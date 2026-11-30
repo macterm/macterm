@@ -10897,6 +10897,22 @@
         }
       }
     },
+    "The folder of this project is gone: %@" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 프로젝트의 폴더가 없습니다: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此项目的文件夹已不存在：%@"
+          }
+        }
+      }
+    },
     "The host has no Macterm server, so this shell runs in one window only." : {
       "comment" : "Under 'Showing in another window', in a pane whose ssh shell runs in another window",
       "localizations" : {

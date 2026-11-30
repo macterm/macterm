@@ -178,6 +178,62 @@ struct FilesPaletteScopeTests {
         #expect(scans.value == 1, "told again on top of the stack, nothing restarts")
     }
 
+    /// A deleted project folder shows one notice with its path, with no
+    /// Retry and no scan: an empty list would give no reason.
+    @Test
+    func a_deleted_project_folder_shows_the_notice_and_does_not_scan() throws {
+        let root = try makeTree()
+        try FileManager.default.removeItem(at: root)
+        let context = makeContext(path: root.path(percentEncoded: false))
+        let scans = Counter()
+        let scope = FilesPaletteScope(scan: { _ in
+            scans.increment()
+            return []
+        })
+        var redraws = 0
+        scope.activate(context: context) { redraws += 1 }
+        let path = ProjectPath.homeContracted(root.path(percentEncoded: false))
+        #expect(scope.failure == PaletteFailure(title: "The folder of this project is gone: \(path)", retryable: false))
+        #expect(scope.loading == nil)
+        #expect(scope.sections(for: PaletteQuery(raw: ""), context: context).isEmpty)
+        #expect(redraws == 1)
+        #expect(scans.value == 0)
+    }
+
+    /// A file where the folder was is the same notice.
+    @Test
+    func a_file_in_place_of_the_project_folder_shows_the_notice() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("macterm-files-file-\(UUID().uuidString)")
+        try "x".write(to: file, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let project = Project(name: "proj", path: file.path, sortOrder: 0)
+        #expect(FilesPaletteScope.folderFailure(of: project)?.title == "The folder of this project is gone: \(file.path)")
+    }
+
+    /// An empty folder that exists is a list with no rows and no notice,
+    /// and a project with no folder (design 013) is not a gone folder.
+    @Test
+    func an_empty_folder_and_a_project_with_no_folder_get_no_notice() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("macterm-files-empty-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let context = makeContext(path: root.path(percentEncoded: false))
+        let scope = FilesPaletteScope()
+        scope.activate(context: context) {}
+        for _ in 0 ..< 100 where scope.loading != nil {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(scope.loading == nil)
+        #expect(scope.failure == nil)
+        #expect(scope.sections(for: PaletteQuery(raw: ""), context: context).isEmpty)
+        #expect(PaletteNotice
+            .resolve(failure: scope.failure, loading: scope.loading, hasRows: false, isInput: false, queryIsEmpty: true) == nil)
+
+        #expect(FilesPaletteScope.folderFailure(of: Project(name: "group", path: "", sortOrder: 0)) == nil)
+        #expect(FilesPaletteScope.folderFailure(of: Project(name: "proj", path: root.path, sortOrder: 0)) == nil)
+    }
+
     /// With no pane to split beside, a directory still opens where it was
     /// picked — a new tab in it, not one at the project root.
     @Test

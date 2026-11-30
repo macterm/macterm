@@ -84,6 +84,7 @@ This file loads when you work in `Macterm/Palette/`. The root `AGENTS.md` has th
     - `PasswordPaletteScope`.
     - `FilesPaletteScope`: the files and directories of the active local project.
       - `FileIndex.scan` walks a level at a time, so that the cap of 20k cuts the deepest level, never the top. It skips hidden directories and the directories for dependencies and builds. It lists a linked directory, and it never enters it.
+      - A project whose folder is gone (`PathProblem`) gets the notice `The folder of this project is gone: <path>`, with no Retry, and no scan (`FilesPaletteScope.folderFailure`). A project with no folder is not this case.
       - Macterm indexes one time on `activate`, off the main actor. The search is by name or by part of a path. It shows 50 rows.
       - Enter opens a split next to the focused pane (a tab in that directory when the project has none). A directory opens as a shell there. A file opens in the terminal editor.
       - `PaletteItem.alt` of the row opens it with the default app, with ⌥↩ or ⌥-click. The subtitle is swapped while Option is down, to show the alt action. There are no ⌥↩ caps, because the held key implies them. Macterm decides from the event of Return or the click. It never decides from the flag that it tracks.
