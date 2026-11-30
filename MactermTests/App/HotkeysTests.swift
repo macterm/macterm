@@ -4,22 +4,23 @@ import Testing
 
 @MainActor
 struct HotkeysTests {
-    // MARK: - Remove keeps the id of Close Tab
+    // MARK: - Close Tab and Remove Project
 
-    /// Close Tab and Remove Current Project are one command, Remove (design
-    /// 013 §2.7). A binding, a flag and a Shortcuts action saved under the
-    /// id of Close Tab read to it, and it keeps no default chord (⌘W is
-    /// Close Pane).
+    /// Close Tab keeps its id, so a binding, a flag and a Shortcuts action
+    /// saved under it still work. Remove Project is bindable now, with no
+    /// default keybind (⌘W stays Close Pane).
     @Test
-    func the_id_of_close_tab_reads_to_remove() {
-        #expect(HotkeyAction(rawValue: "close_tab") == .remove)
-        #expect(HotkeyAction.remove.defaultsKey == "macterm.hotkey.close_tab")
-        #expect(HotkeyAction.remove.appCommand == .remove)
-        #expect(AppCommand.remove.hotkeyAction == .remove)
-        #expect(MactermKeybind(rawValue: "close_tab")?.hotkeyAction == .remove)
-        #expect(HotkeyAction.remove.defaultShortcut == "none")
+    func close_tab_keeps_its_id_and_remove_project_is_bindable() {
+        #expect(HotkeyAction(rawValue: "close_tab") == .closeTab)
+        #expect(HotkeyAction.closeTab.defaultsKey == "macterm.hotkey.close_tab")
+        #expect(MactermKeybind(rawValue: "close_tab")?.hotkeyAction == .closeTab)
+        #expect(AppCommand.removeProject.hotkeyAction == .removeProject)
+        #expect(HotkeyAction.removeProject.appCommand == .removeProject)
+        #expect(MactermKeybind(rawValue: "remove_project")?.hotkeyAction == .removeProject)
+        #expect(HotkeyAction.closeTab.defaultShortcut == "none")
+        #expect(HotkeyAction.removeProject.defaultShortcut == "none")
         #expect(HotkeyAction.closePane.defaultShortcut == "cmd+w")
-        #expect(AppCommand.remove.searchAliases.contains("Remove Current Project"))
+        #expect(AppCommand.removeProject.searchAliases.contains("Remove Current Project"))
     }
 
     // MARK: - parseShortcut

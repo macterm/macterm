@@ -21,7 +21,7 @@ enum MactermKeybind: String, AppEnum {
 
     case newTab = "new_tab"
     case closePane = "close_pane"
-    case remove = "close_tab"
+    case closeTab = "close_tab"
     case splitRight = "split_right"
     case splitDown = "split_down"
     case splitAuto = "split_auto"
@@ -62,6 +62,7 @@ enum MactermKeybind: String, AppEnum {
     case toggleQuickTerminal = "toggle_quick_terminal"
     case renameTab = "rename_tab"
     case renameProject = "rename_project"
+    case removeProject = "remove_project"
     case copySessionID = "copy_session_id"
     case capturePane = "capture_pane"
     case copyMode = "copy_mode"
@@ -94,7 +95,7 @@ enum MactermKeybind: String, AppEnum {
     static let caseDisplayRepresentations: [MactermKeybind: DisplayRepresentation] = [
         .newTab: "New Tab",
         .closePane: "Close Pane",
-        .remove: "Close Tab or Remove Project",
+        .closeTab: "Close Tab",
         .splitRight: "Split Right",
         .splitDown: "Split Down",
         .splitAuto: "Split Automatically",
@@ -134,6 +135,7 @@ enum MactermKeybind: String, AppEnum {
         .openMactermConfig: "Open Macterm Config",
         .toggleQuickTerminal: "Toggle Quick Terminal",
         .renameTab: "Rename Current Tab",
+        .removeProject: "Remove Project",
         .renameProject: "Rename Current Project",
         .copySessionID: "Copy Session ID",
         .capturePane: "Capture Pane",

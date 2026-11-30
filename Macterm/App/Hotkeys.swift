@@ -12,10 +12,7 @@ final class HotkeyCaptureState {
 enum HotkeyAction: String, CaseIterable, Identifiable {
     case newTab = "new_tab"
     case closePane = "close_pane"
-    /// Close Tab or Remove Project (`AppCommand.remove`). The raw value is
-    /// the id of the old Close Tab, so a binding, a passthrough or global
-    /// flag and a Shortcuts action saved under it keep working.
-    case remove = "close_tab"
+    case closeTab = "close_tab"
     case splitRight = "split_right"
     case splitDown = "split_down"
     case splitAuto = "split_auto"
@@ -56,6 +53,7 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
     case toggleQuickTerminal = "toggle_quick_terminal"
     case renameTab = "rename_tab"
     case renameProject = "rename_project"
+    case removeProject = "remove_project"
     case copySessionID = "copy_session_id"
     case capturePane = "capture_pane"
     case copyMode = "copy_mode"
@@ -128,7 +126,10 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
         // Unbound by default: cmd+w already closes the tab pane-by-pane, and
         // a whole-tab close on a stray chord ends every session in it (busy
         // panes still confirm; a pinned tab only unloads).
-        case .remove: "none"
+        // Unbound by default, as Close Tab: a stray chord would end every
+        // session of the project (a project with tabs still asks first).
+        case .removeProject: "none"
+        case .closeTab: "none"
         case .splitRight: "cmd+d"
         case .splitDown: "cmd+shift+d"
         case .splitAuto: "none"

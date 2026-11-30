@@ -17,7 +17,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
     case newTab
     case newScratchTab
     case closePane
-    case remove
+    case closeTab
     case renameTab
     case nextTab
     case previousTab
@@ -61,6 +61,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
     case newProject
     case newRemoteProject
     case renameProject
+    case removeProject
     case replaceProjectPathWithCurrentDir
     case applyLayout
     case saveLayout
@@ -106,7 +107,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
     private var formerTitles: [String] {
         switch self {
         case .newProject: ["Open Project", "Add Project"]
-        case .remove: ["Close Tab", "Remove Project", "Remove Current Project"]
+        case .removeProject: ["Remove Current Project"]
         default: []
         }
     }
@@ -122,7 +123,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .newTab: "New Tab"
         case .newScratchTab: "New Scratch Tab"
         case .closePane: "Close Pane"
-        case .remove: "Close Tab or Remove Project"
+        case .closeTab: "Close Tab"
         case .renameTab: "Rename Current Tab"
         case .nextTab: "Next Tab"
         case .previousTab: "Previous Tab"
@@ -165,6 +166,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .newProject: "New Project"
         case .newRemoteProject: "New Remote Project"
         case .renameProject: "Rename Current Project"
+        case .removeProject: "Remove Project"
         case .replaceProjectPathWithCurrentDir: "Replace Project Path with Current Directory"
         case .files: "Files"
         case .applyLayout: "Apply Layout"
@@ -198,7 +200,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .newTab,
              .newScratchTab,
              .closePane,
-             .remove,
+             .closeTab,
              .renameTab,
              .nextTab,
              .previousTab,
@@ -240,6 +242,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .newProject,
              .newRemoteProject,
              .renameProject,
+             .removeProject,
              .replaceProjectPathWithCurrentDir,
              .applyLayout,
              .saveLayout,
@@ -270,7 +273,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .newTab: .newTab
         case .newScratchTab: .newScratchTab
         case .closePane: .closePane
-        case .remove: .remove
+        case .closeTab: .closeTab
         case .nextTab: .nextGlobalTab
         case .previousTab: .previousGlobalTab
         case .nextTabInProject: .nextTabInProject
@@ -331,6 +334,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .newProjectInside: .newProjectInside
         case .moveToProject: .moveToProject
         case .moveOutOfProject: .moveOutOfProject
+        case .removeProject: .removeProject
         case .newRemoteProject,
              .newDesktopWidget,
              .replaceProjectPathWithCurrentDir,
@@ -345,6 +349,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
         switch self {
         case .passwordManager: .passwords
         case .files: .files
+        case .newRemoteProject: .remoteHosts
         case .newProject: .input(.newProject)
         default: nil
         }

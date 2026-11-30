@@ -70,17 +70,18 @@ extension AppState {
     /// screen (a click on its sidebar row) or with no tab.
     private func shownNode(in window: WindowState?) -> SidebarItem? {
         guard let projectID = activeProjectID else { return nil }
-        let tab = window.map { selectedTab(for: projectID, in: $0) } ?? workspaces[projectID]?.activeTab
+        let tab = window.map { selectedTab(for: projectID, in: $0) } ?? model.activeTab(of: projectID)
         if let tab { return .tab(projectID: projectID, tabID: tab.id) }
         return .project(projectID)
     }
 
-    /// A tab that is open in its workspace (an unloaded pinned row has
-    /// nothing to close), or a project row of the store.
+    /// A tab that is open in its project (an unloaded pinned row has
+    /// nothing to close), or a project row of the tree (Pinned and Scratch
+    /// Tabs are not removable).
     private func nodeExists(_ node: SidebarItem, store: ProjectStore) -> Bool {
         switch node {
-        case let .project(id): store.row(id) != nil
-        case let .tab(projectID, tabID): workspaces[projectID]?.tabs.contains { $0.id == tabID } == true
+        case let .project(id): store.row(id) != nil && model.project(id).map { $0.removable && $0.isTreeProject } != false
+        case let .tab(projectID, tabID): model.tabs(of: projectID).contains { $0.id == tabID }
         }
     }
 
@@ -91,7 +92,7 @@ extension AppState {
         case let .project(id):
             store.row(id).map { SidebarTree.pathName(of: $0, in: store) }
         case let .tab(projectID, tabID):
-            workspaces[projectID]?.tabs.first { $0.id == tabID }?.sidebarTitle
+            model.tabs(of: projectID).first { $0.id == tabID }?.sidebarTitle
         }
     }
 

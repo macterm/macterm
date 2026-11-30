@@ -189,6 +189,8 @@ pub const Error = error{
     /// in a `single_tab` project, the removal of a project that is not
     /// `removable`, the selection of a project that no window draws.
     Refused,
+    /// The name of a `tree` project contains a slash (`nameAllowed`).
+    SlashInName,
 };
 
 /// The most recent ids first, with no duplicates.
@@ -385,10 +387,11 @@ pub const Model = struct {
     /// Adds a project with no tabs (`p.tabs` and `p.active_tab` are not
     /// read). Its capability fields must keep the rules of `validate`: a
     /// unique `alias`, and a parent only for a `tree` project, in a `tree`
-    /// project.
+    /// project. The name of a `tree` project has no slash (`nameAllowed`).
     pub fn addProject(m: *Model, p: Project) Error!void {
         const a = m.alloc();
         if (p.id.isEmpty()) return error.BadRequest;
+        if (!nameAllowed(p.sidebar, p.name)) return error.SlashInName;
         if (m.findProject(p.id) != null) return error.DuplicateId;
         if (p.alias) |x| {
             if (x.len == 0) return error.BadRequest;
@@ -414,6 +417,25 @@ pub const Model = struct {
             .alias = try dupeText(a, p.alias),
         };
         m.data.projects = try appendOne(Project, a, m.data.projects, copy);
+    }
+
+    /// Gives the project `id` the name `name`. The name of a `tree` project
+    /// has no slash (`nameAllowed`).
+    pub fn renameProject(m: *Model, id: ProjectId, name: []const u8) Error!void {
+        const p = m.findProject(id) orelse return error.NotFound;
+        if (!nameAllowed(p.sidebar, name)) return error.SlashInName;
+        p.name = try m.alloc().dupe(u8, name);
+    }
+
+    /// Whether a project of `sidebar` can have the name `name`. A nested
+    /// project is named by the path of names from the top level
+    /// (`Work/api`), so a slash in the name of a `tree` project makes that
+    /// path ambiguous. A hidden project is not on such a path: a widget
+    /// keeps the name that `widgets.yaml` gives it. `validate` does not
+    /// apply this rule, so that a model with a name from before the rule
+    /// still reads.
+    pub fn nameAllowed(sidebar: ProjectSidebar, name: []const u8) bool {
+        return sidebar != .tree or std.mem.indexOfScalar(u8, name, '/') == null;
     }
 
     /// The project that holds `p`, or null for the top level. An unknown
@@ -774,6 +796,55 @@ pub const Model = struct {
         const tab = m.findPaneTab(x) orelse return error.NotFound;
         if (!tree.contains(&tab.root, y)) return error.BadRequest;
         if (!tree.swap(&tab.root, x, y)) return error.BadRequest;
+    }
+
+    /// Puts `new_pane` in the place of pane `pane_id`. The focus, the zoom
+    /// and the focus history move to the new pane. Returns the old pane: it
+    /// left the model.
+    pub fn replacePane(m: *Model, pane_id: PaneId, new_pane: Pane) Error!Pane {
+        const a = m.alloc();
+        const tab = m.findPaneTab(pane_id) orelse return error.NotFound;
+        if (new_pane.id.isEmpty() or new_pane.session.len == 0) return error.BadRequest;
+        if (m.nodeIdInUse(new_pane.id.text)) return error.DuplicateId;
+        const fresh = try tree.clonePane(a, new_pane);
+        const slot = tree.findPaneMut(&tab.root, pane_id).?;
+        const old = slot.*;
+        slot.* = fresh;
+        if (tab.focused != null and tab.focused.?.eql(old.id)) tab.focused = fresh.id;
+        if (m.zoomed.getPtr(tab.id)) |z| {
+            if (z.eql(old.id)) z.* = fresh.id;
+        }
+        if (m.pane_history.getPtr(tab.id)) |h| h.remove(old.id);
+        return old;
+    }
+
+    /// Sets the folders of a pane that are not null.
+    pub fn setPaneFolders(m: *Model, pane_id: PaneId, cwd: ?[]const u8, host_session_dir: ?[]const u8) Error!void {
+        const a = m.alloc();
+        const tab = m.findPaneTab(pane_id) orelse return error.NotFound;
+        const pane = tree.findPaneMut(&tab.root, pane_id).?;
+        if (cwd) |c| pane.cwd = try a.dupe(u8, c);
+        if (host_session_dir) |d| pane.host_session_dir = try a.dupe(u8, d);
+    }
+
+    /// Puts `root` in place of the tree of a tab. A pane or a split of the
+    /// old tree can keep its id in the new one. The focus is `focused` when
+    /// the new tree has it, else the first pane. Any zoom ends. Returns the
+    /// panes of the old tree that are not in the new one.
+    pub fn setTabRoot(m: *Model, tab_id: TabId, root: SplitNode, focused: ?PaneId) Error![]const Pane {
+        const a = m.alloc();
+        const tab = m.findTab(tab_id) orelse return error.NotFound;
+        try m.checkFreshIds(&root, &tab.root);
+        const copy = try tree.clone(a, root);
+        var old: std.ArrayList(Pane) = .empty;
+        try appendPanes(a, &tab.root, &old);
+        var gone: std.ArrayList(Pane) = .empty;
+        for (old.items) |p| if (!tree.contains(&copy, p.id)) try gone.append(a, p);
+        tab.root = copy;
+        tab.focused = if (focused) |f| (if (tree.findPane(&copy, f)) |p| p.id else tree.firstPane(&copy).id) else tree.firstPane(&copy).id;
+        _ = m.zoomed.remove(tab.id);
+        _ = m.pane_history.remove(tab.id);
+        return gone.items;
     }
 
     pub fn setAttention(m: *Model, pane_id: PaneId, attention: tree.ModelAttention) Error!void {
