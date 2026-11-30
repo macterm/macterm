@@ -68,7 +68,7 @@ assert cli.call("ping") == {}
 PY
 }
 
-@test "app actions: the end of the app's connection fails the actions that wait" {
+@test "app actions: the end of the app's connection fails the actions that wait, and only then can another connection be the app" {
   "$ZMX" server
   python3 - <<'PY'
 from v2client import ServerClient, CONTROL
@@ -84,13 +84,17 @@ assert found()[0]["err"]["code"] == "no_app", found()
 cli.next_id = 8
 assert cli.request("palette.list")["err"]["code"] == "no_app"
 
-# A second app takes the place of the first.
+# A new app takes the place of the app that left. While it is connected,
+# another connection cannot take its place.
 a2 = ServerClient(level=3)
 a2.call("app.serve")
 a3 = ServerClient(level=3)
-a3.call("app.serve")
+assert a3.request("app.serve")["err"]["code"] == "refused"
+assert a2.call("app.serve") == {}
 cli.send_msg(CONTROL, {"id": 20, "m": "window.new", "a": {}})
-a3.wait(lambda: [v for v in a3.control() if isinstance(v, dict) and v.get("m") == "window.new"], what="the request at the new app")
-assert not [v for v in a2.control() if isinstance(v, dict) and v.get("m") == "window.new"]
+a2.wait(lambda: [v for v in a2.control() if isinstance(v, dict) and v.get("m") == "window.new"], what="the request at the app")
+assert not [v for v in a3.control() if isinstance(v, dict) and v.get("m") == "window.new"]
+a2.close()
+a3.wait(lambda: a3.request("app.serve").get("ok") == {}, what="the place of the app that left")
 PY
 }

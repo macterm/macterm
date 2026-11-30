@@ -142,12 +142,21 @@ final class ModelConnection {
         if let connection, connection.isOpen { sendAppServe(connection) }
     }
 
+    /// Sends `app.serve`, and again each second until it works while `link`
+    /// is the open connection. The server refuses it while another
+    /// connection is the app: an earlier connection of this app that the
+    /// server did not see end yet, or another client.
     private func sendAppServe(_ link: ServerConnection) {
-        guard appActions != nil else { return }
+        guard appActions != nil, connection === link, link.isOpen else { return }
         do {
             try link.callBlocking(MactermProtocol.AppServe.self, .init(), timeout: Self.requestTimeout)
         } catch {
             logger.error("model: app.serve failed: \(String(describing: error), privacy: .public)")
+            Task { [weak self, weak link] in
+                try? await Task.sleep(for: .seconds(1))
+                guard let self, let link else { return }
+                sendAppServe(link)
+            }
         }
     }
 

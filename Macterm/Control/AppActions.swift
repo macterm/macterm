@@ -150,8 +150,9 @@ final class AppActions {
         return value
     }
 
-    /// The protocol's code for a v1 code. A code with no match is
-    /// `refused`: the CLI shows the message either way.
+    /// The protocol's code for a v1 code. The protocol has no code for
+    /// `no_surface`, `read_only`, `unsupported_version` and `cancelled`, so
+    /// they become `refused`. The message and the hint stay.
     static func code(_ code: ControlErrorCode) -> String {
         switch code {
         case .starting: "starting"

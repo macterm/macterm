@@ -17,6 +17,9 @@ const Peer = peers.Peer;
 /// the CLI waits for a reply, so the CLI shows why it got none.
 pub const answer_ms = 8_000;
 
+/// The most actions that wait for the app at one time.
+const max_pending = 256;
+
 /// An action that went to the app and waits for its answer.
 const Pending = struct {
     /// The id of the server's request to the app.
@@ -47,9 +50,16 @@ pub const State = struct {
 
 const no_app_message = "The Macterm app is not running.";
 
-/// `app.serve`: `p` is the app from now on.
+/// `app.serve`: `p` is the app from now on. While the connection of the
+/// app is open, another connection cannot take its place (`refused`): a
+/// local client cannot take the actions away from a running app. The app
+/// sends `app.serve` again until it works (`ModelConnection`).
 pub fn serve(s: *Server, p: *Peer, re: u64) void {
-    if (s.app.app) |old| if (old != p.id) failFor(s, old, "Another connection of the app took its place.");
+    if (s.app.app) |old| if (old != p.id) {
+        if (peers.findPeer(s, old) != null)
+            return peers.replyError(s, p.id, re, .refused, "Another connection is the app.");
+        failFor(s, old, "The Macterm app closed its connection.");
+    };
     s.app.app = p.id;
     peers.reply(s, p.id, re, m.AppServe, .{});
 }
@@ -62,6 +72,8 @@ pub fn forward(s: *Server, p: *Peer, req: m.Request) void {
         s.app.app = null;
         return replyNoApp(s, p.id, req.id);
     };
+    if (s.app.pending.items.len >= max_pending)
+        return peers.replyError(s, p.id, req.id, .busy, "The Macterm app has too many actions to answer.");
     const id = s.app.next_id;
     s.app.pending.append(s.gpa, .{ .id = id, .peer = p.id, .re = req.id, .deadline = s.now() + answer_ms }) catch
         return peers.replyError(s, p.id, req.id, .unavailable, "The server is out of memory.");
@@ -105,7 +117,8 @@ pub fn peerGone(s: *Server, id: u64) void {
     }
 }
 
-/// Fails each action that waits, and forgets the app `id`.
+/// Fails each action that waits, and forgets the app `id`. The app can
+/// have done an action before its connection ended.
 fn failFor(s: *Server, id: u64, message: []const u8) void {
     if (s.app.app == id) s.app.app = null;
     const waiting = s.app.pending.toOwnedSlice(s.gpa) catch return;

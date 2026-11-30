@@ -1712,8 +1712,8 @@ pub const WidgetList = struct {
     };
 };
 
-/// The widget is locked, in the middle of the desktop, as one that the menu
-/// makes.
+/// The widget is locked and at the center of the desktop, as the menu makes
+/// it.
 pub const WidgetNew = struct {
     pub const name = "widget.new";
     pub const doc = "Adds a locked desktop widget that runs the login shell, in the middle of the desktop.";

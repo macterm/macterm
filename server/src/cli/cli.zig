@@ -1158,9 +1158,12 @@ fn appRequest(ctx: Context, parsed: command.Parsed, comptime M: type, args: M.Ar
     };
 }
 
+/// No app, or an app that did not answer, exits 2: v1 exited 2 when the app
+/// did not answer.
 fn appError(ctx: Context, e: m.ErrorInfo) error{ OutOfMemory, WriteFailed }!u8 {
     try output.writeError(ctx.err, e.message, e.hint);
-    return if (std.mem.eql(u8, e.code, @tagName(m.ErrorCode.no_app))) 2 else 1;
+    const unreachable_app = std.mem.eql(u8, e.code, @tagName(m.ErrorCode.no_app)) or std.mem.eql(u8, e.code, @tagName(m.ErrorCode.timeout));
+    return if (unreachable_app) 2 else 1;
 }
 
 /// An action whose result has nothing to print: `--json` prints the empty
@@ -1234,8 +1237,8 @@ fn appVerb(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFailed
 
 /// How many times `tutor` asks again while the app starts, and the time
 /// between. The first-run seed runs `macterm tutor` in a pane that can start
-/// before the app answers app actions: a tutorial that printed that error
-/// would be worse than a short wait.
+/// before the app answers app actions. A `tutor` that runs with no app also
+/// waits these 5 s before it exits 2.
 const tutor_retries = 20;
 const tutor_retry_ms = 250;
 
@@ -2135,6 +2138,69 @@ test "window close and layout apply send their options, and a refusal prints the
     try testing.expectEqualStrings("api", args.project.?);
     try testing.expect(!args.force);
     try testing.expectEqualStrings("macterm: the stand-in refused\n  hint: re-run with --force to apply anyway\n", apply.err);
+}
+
+test "each app verb sends its method with its arguments" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const widget: m.WidgetInfo = .{ .index = 2, .id = "G2", .session = "macterm-widget-2", .size = "4x4", .columns = 4, .rows = 4, .editing = true, .x = 0, .y = 0 };
+    const row = "widget:2  -  4x4  editing  macterm-widget-2  -\n";
+
+    const focus = try runStub(a, try okStub(a, m.WindowFocus, .{}), &.{ "window", "focus", "window:2" }, &.{});
+    try testing.expectEqualStrings("window.focus", focus.method);
+    try testing.expectEqualStrings("window:2", (try decodedArgs(a, m.WindowFocus, focus)).window);
+
+    const set = try runStub(a, try okStub(a, m.WidgetSet, .{ .widget = widget }), &.{ "widget", "set", "2", "--size", "4x4" }, &.{});
+    try testing.expectEqualStrings("widget.set", set.method);
+    const set_args = try decodedArgs(a, m.WidgetSet, set);
+    try testing.expectEqualStrings("2", set_args.widget);
+    try testing.expectEqualStrings("4x4", set_args.size.?);
+    try testing.expectEqualStrings(row, set.out);
+
+    const edit = try runStub(a, try okStub(a, m.WidgetEdit, .{ .widget = widget }), &.{ "widget", "edit", "2" }, &.{});
+    try testing.expectEqualStrings("widget.edit", edit.method);
+    try testing.expectEqualStrings("2", (try decodedArgs(a, m.WidgetEdit, edit)).widget);
+    try testing.expectEqualStrings(row, edit.out);
+
+    const done = try runStub(a, try okStub(a, m.WidgetDone, .{}), &.{ "widget", "done" }, &.{});
+    try testing.expectEqualStrings("widget.done", done.method);
+    try testing.expectEqualStrings("", done.out);
+
+    const remove = try runStub(a, try okStub(a, m.WidgetRemove, .{}), &.{ "widget", "remove", "widget:2", "--force" }, &.{});
+    try testing.expectEqualStrings("widget.remove", remove.method);
+    const remove_args = try decodedArgs(a, m.WidgetRemove, remove);
+    try testing.expectEqualStrings("widget:2", remove_args.widget);
+    try testing.expect(remove_args.force);
+
+    const palettes = try runStub(a, try okStub(a, m.PaletteList, .{ .palettes = &.{
+        .{ .id = "git/branches", .file = "/x/branches.yaml", .name = "Git Branches", .keybind = "cmd+shift+b" },
+        .{ .id = "mine/broken", .file = "/x/broken.yaml", .@"error" = "line 3: no such key" },
+    } }), &.{ "palette", "list" }, &.{});
+    try testing.expectEqualStrings("palette.list", palettes.method);
+    try testing.expectEqualStrings("git/branches  cmd+shift+b  Git Branches\nmine/broken   -            error: line 3: no such key\n", palettes.out);
+    // `palette` with no word is `palette list`.
+    const default = try runStub(a, try okStub(a, m.PaletteList, .{ .palettes = &.{} }), &.{"palette"}, &.{});
+    try testing.expectEqualStrings("No palettes. Install an extension in Settings \u{2192} Extensions.\n", default.out);
+
+    const save = try runStub(a, try okStub(a, m.LayoutSave, .{}), &.{ "layout", "save", "--project", "2" }, &.{});
+    try testing.expectEqualStrings("layout.save", save.method);
+    try testing.expectEqualStrings("2", (try decodedArgs(a, m.LayoutSave, save)).project.?);
+
+    const windows = try runStub(a, try okStub(a, m.WindowList, .{ .windows = &.{
+        .{ .index = 1, .id = "W1", .project_id = "P1", .project = "api", .focused = true },
+        .{ .index = 2, .id = "W2", .focused = false },
+    } }), &.{"window"}, &.{});
+    try testing.expectEqualStrings("window.list", windows.method);
+    try testing.expectEqualStrings("window:1  *  api\nwindow:2     (no project)\n", windows.out);
+}
+
+test "an app that does not answer in time exits 2" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const late: Stub = .{ .listen_fd = -1, .build = build_options.version, .reply = .err, .err_code = "timeout" };
+    const r = try runStub(arena_state.allocator(), late, &.{ "widget", "list" }, &.{});
+    try testing.expectEqual(2, r.exit);
 }
 
 test "an app verb exits 2 when no app answers app actions" {
