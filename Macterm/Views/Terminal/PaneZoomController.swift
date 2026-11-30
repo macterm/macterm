@@ -49,6 +49,11 @@ final class PaneZoomController {
 
     var isZoomed: Bool { !zoom.isIdentity }
 
+    /// libghostty has the zoom that the user asked for. A send waits while
+    /// the frame of the send before it has not shown, at most
+    /// `frameTimeout`.
+    var isSent: Bool { sent == zoom }
+
     /// One pinch event over the pane, at `point` (points, top-left origin).
     func pinch(by magnification: CGFloat, at point: CGPoint) {
         guard let size = paneSize else { return }

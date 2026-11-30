@@ -7,6 +7,7 @@ terminal core has (`pane inspect`) and the size that the shell reads
 """
 
 import json
+import re
 import uuid
 
 from _harness import wait_for
@@ -30,12 +31,11 @@ def _tput(app, session):
         session=session,
     )
 
+    pattern = re.compile(rf"^tput-{nonce}-(\d+)-(\d+)", re.MULTILINE)
+
     def read():
-        for line in (app.pane_text(session=session, scrollback=True) or "").splitlines():
-            if line.startswith(f"tput-{nonce}-"):
-                cols, lines = line.removeprefix(f"tput-{nonce}-").split("-")[:2]
-                return int(cols), int(lines)
-        return None
+        found = pattern.search(app.pane_text(session=session, scrollback=True) or "")
+        return (int(found[1]), int(found[2])) if found else None
 
     return wait_for(read, timeout=60, message="the tput line")
 
@@ -46,8 +46,8 @@ def test_pinch_zooms_the_picture_and_keeps_the_grid(app, live_pane):
     size = _tput(app, session)
 
     zoom = _pinch(app, session, "2@40,30")
-    assert zoom["scale"] == 2
-    assert zoom["offset_x"] <= 0 and zoom["offset_y"] <= 0
+    # The point 40,30 stays in place: 2 * 40 + offset_x == 40.
+    assert zoom == {"scale": 2, "offset_x": -40, "offset_y": -30}
     assert _grid(app, session) == grid
     assert _tput(app, session) == size
 

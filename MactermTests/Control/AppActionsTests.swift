@@ -47,6 +47,7 @@ struct AppActionsTests {
         #expect(readOnly.readOnly)
     }
 
+    #if DEBUG
     /// `pane pinch` needs the view of the pane; the zoom itself is
     /// `PaneZoomTests`' and the e2e suite's (a test makes no view).
     @Test
@@ -71,6 +72,7 @@ struct AppActionsTests {
         #expect(noView.err?.code == "refused")
         #expect(noView.err?.message == "The pane has no view.")
     }
+    #endif
 
     @Test
     func project_view_answers_the_titles_and_the_run_state_of_each_tab_and_pane() async throws {
