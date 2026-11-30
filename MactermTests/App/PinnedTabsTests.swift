@@ -78,7 +78,7 @@ struct PinnedTabsTests {
     @Test
     func reserves_its_own_name_in_any_case_and_padding_only() {
         // Every spelling `ControlHandler.resolveProject` reads as the pinned
-        // workspace, plus the padded ones that would look like it in a row.
+        // project, plus the padded ones that would look like it in a row.
         for name in ["Pinned", "pinned", "PINNED", "pInNeD", " Pinned ", "\tpinned\n"] {
             #expect(PinnedTabs.reservesName(name), "\(name)")
         }
@@ -90,7 +90,7 @@ struct PinnedTabsTests {
     // MARK: - Pin
 
     @Test
-    func pinTab_moves_tab_into_pinned_workspace_and_records_it() throws {
+    func pinTab_moves_tab_into_the_pinned_project_and_records_it() throws {
         let fx = makeFixture()
         let p = seedProject(fx.state)
         let tab = try #require(fx.state.liveTabs[p.id]?.activeTab)
@@ -133,7 +133,7 @@ struct PinnedTabsTests {
     }
 
     @Test
-    func new_tab_created_inside_pinned_workspace_gets_a_record() throws {
+    func new_tab_created_inside_the_pinned_project_gets_a_record() throws {
         let fx = makeFixture()
         fx.state.selectPinnedProject()
         let tabID = try #require(
@@ -261,7 +261,7 @@ struct PinnedTabsTests {
     // MARK: - Close = unload
 
     /// One `AppCommand.closeTab` serves both kinds of tab: on the pinned
-    /// workspace it unloads (record kept), on a project it closes for good.
+    /// project it unloads (record kept), on a project it closes for good.
     @Test
     func closeTab_command_unloads_pinned_and_closes_normal_tabs() throws {
         let fx = makeFixture()

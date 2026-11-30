@@ -17,7 +17,7 @@ protocol DesktopWidgetPresenting: AnyObject {
 /// Desktop widgets: terminals on the desktop, each one pane whose session
 /// persists the way a pinned tab's does — in the same two layers.
 ///
-/// - The snapshot (`WorkspacesFile.desktopWidgets`) carries each widget's
+/// - The snapshot (`V1TabsFile.desktopWidgets`) carries each widget's
 ///   session identity, so a relaunch reattaches its shell; the orphan reaper
 ///   counts those sessions as claimed.
 /// - `widgets.yaml` (`WidgetLayoutStore`) is the declaration: which widgets
@@ -29,8 +29,9 @@ protocol DesktopWidgetPresenting: AnyObject {
 /// A widget is locked — no input reaches it at all — unless it is the one
 /// being edited. Editing is one widget at a time and never persisted.
 ///
-/// Widget panes live outside every workspace, like the quick terminal's, so
-/// the workspace machinery (leadership, mirrors, the poll) never sees them.
+/// Each widget is a hidden project (`sidebar: none`), as the quick terminal
+/// is, so no window draws its pane: the machinery of the window's tabs
+/// (leadership, mirrors, the poll) never sees it.
 /// A widget's session is never shared, which is why removal kills it
 /// directly rather than through `releaseSessions`.
 extension AppState {

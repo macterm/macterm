@@ -25,7 +25,7 @@ struct CustomPaletteScopeTests {
         }
         let state = AppState(
             modelConnection: TestModel.connection(),
-            workspaceStore: WorkspaceStore(fileURL: base.appendingPathComponent("workspaces.json")),
+            v1TabsStore: V1TabsStore(fileURL: base.appendingPathComponent("workspaces_v3.json")),
             guiStateStore: GUIStateStore(fileURL: base.appendingPathComponent("gui-state.json")),
             projectFiles: ProjectFileStore(
                 directoryURL: base.appendingPathComponent("projects", isDirectory: true),

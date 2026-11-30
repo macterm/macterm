@@ -5,7 +5,7 @@ import Testing
 /// Pins the Ghostty-mirror drop algorithm: a drag resolves purely LOCALLY to
 /// the hovered pane — its four triangular edge zones pick the closest edge
 /// and the preview is that pane's half. Never a root-edge or divider target:
-/// the old workspace bands could show two different overlays for the same
+/// the old tab area bands could show two different overlays for the same
 /// final tree (H(a,b) with a in hand: a full-width top strip and b's top
 /// half both produced V(a,b)).
 @MainActor
@@ -27,10 +27,10 @@ struct TabDropPlacementTests {
     }
 
     @Test
-    func zones_are_relative_to_the_pane_not_the_workspace() throws {
+    func zones_are_relative_to_the_pane_not_the_tab_area() throws {
         // Pane a spans x 0..0.5; its zone triangles normalize to ITS size, so
         // x=0.45 (90% across the pane) is the right zone even though it sits
-        // left of the workspace midline.
+        // left of the tab area midline.
         let (root, ids) = twoColumns()
         let r = try #require(TabDropPlacer.resolve(point: CGPoint(x: 0.45, y: 0.5), in: root))
         #expect(try r.target == .pane(#require(ids["a"]), .right))

@@ -31,10 +31,10 @@ final class TabCycler {
     /// erase a frame, so a card can only ever go from nothing to a picture.
     private(set) var panePreviews: [UUID: PanePreview] = [:]
 
-    /// Aspect ratio of the region a workspace's panes fill on screen, so the
+    /// Aspect ratio of the region a tab's panes fill on screen, so the
     /// switcher's cards can be shaped like the thing they picture rather than
     /// cropping it. Measured from whichever tab is visible; every tab in the
-    /// workspace fills the same container, so one value shapes the strip.
+    /// tab area fills the same container, so one value shapes the strip.
     private(set) var paneContainerAspect: CGFloat?
 
     /// The panes whose renderers a cycle in flight is keeping awake
@@ -94,7 +94,7 @@ final class TabCycler {
         return selected
     }
 
-    /// Ready the cards for the workspace a cycle is about to walk: shape them
+    /// Ready the cards for the tabs a cycle is about to walk: shape them
     /// from the visible tab (the only one with a measurable on-screen region),
     /// forget panes that have closed, and start sampling. Skipped entirely
     /// when the overlay is off, so the default cycling path costs nothing.
@@ -104,7 +104,7 @@ final class TabCycler {
             paneContainerAspect = aspect
         }
         // Drop previews of panes that have closed. Checked across every
-        // workspace, not just this one — a cached preview belongs to a pane,
+        // project, not just this one — a cached preview belongs to a pane,
         // and a pane in another project is still alive.
         let live = livePaneIDs()
         panePreviews = panePreviews.filter { live.contains($0.key) }

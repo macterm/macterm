@@ -16,8 +16,8 @@ import Observation
 /// written — there are far more of those than there are genuine selection
 /// sites — while the views that render a specific window read this instead.
 ///
-/// Deliberately NOT a place for tab or pane selection yet. `Workspace`
-/// activeTabID and `TerminalTab.focusedPaneID` stay shared, so two windows
+/// Deliberately NOT a place for pane selection. The project's active tab
+/// (`ModelMirror.activeTabID(of:)`) and `TerminalTab.focusedPaneID` stay shared, so two windows
 /// showing the SAME project still share a selected tab. That is a real
 /// limitation, and not the case #345 asks for: its motivation is one project
 /// per Space, where the windows show different projects and never collide.
@@ -61,7 +61,7 @@ final class WindowState: Identifiable {
     /// project id.
     ///
     /// Per window so that two windows can show different tabs of one project.
-    /// `Workspace.activeTabID` stays the KEY window's selection — a mirror of
+    /// The project's active tab (`ModelMirror.activeTabID(of:)`) stays the KEY window's selection — a mirror of
     /// this map, the same shape as `AppState.activeProjectID` — so every "the
     /// tab the user is working in" call site keeps working unchanged. Two
     /// windows that select one tab draw the same panes, each with a surface of

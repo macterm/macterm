@@ -141,7 +141,7 @@ struct ProjectStoreTests {
     }
 
     @Test
-    func create_disambiguates_the_pinned_workspaces_name() {
+    func create_disambiguates_the_pinned_projects_name() {
         // Every creation path funnels here, and most name a project after its
         // folder: a name nobody chose, so it is suffixed rather than refused.
         let store = makeStore()
@@ -155,7 +155,7 @@ struct ProjectStoreTests {
     }
 
     @Test
-    func rename_refuses_the_pinned_workspaces_name() throws {
+    func rename_refuses_the_pinned_projects_name() throws {
         let store = makeStore()
         let project = try #require(store.create(name: "alpha", path: "/tmp"))
 

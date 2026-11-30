@@ -145,7 +145,7 @@ extension Project {
 
     /// Why a typed project name is refused, or nil when it is allowed. The
     /// one test every naming path applies. A name cannot contain a slash
-    /// (`hasSlash`). A sentinel workspace reserves its name, because
+    /// (`hasSlash`). A hidden project reserves its name, because
     /// `ControlHandler` resolves it before any project
     /// (`PinnedTabs.reservesName`, `ScratchTabs.reservesName`).
     static func nameRefusal(for name: String) -> String? {
@@ -155,7 +155,7 @@ extension Project {
         return nil
     }
 
-    /// Whether a sentinel workspace reserves `name`.
+    /// Whether a hidden project reserves `name`.
     static func reservesName(_ name: String) -> Bool {
         PinnedTabs.reservesName(name) || ScratchTabs.reservesName(name)
     }

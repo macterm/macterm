@@ -403,11 +403,11 @@ struct TabCommand: ParsableCommand {
     }
 
     #if DEBUG
-    /// DEBUG-only (#227): the sidebar tab-into-workspace drop as a verb, so
+    /// DEBUG-only (#227): the sidebar tab-into-tab drop as a verb, so
     /// merges can be reproduced and regression-tested without a mouse.
     struct Merge: ParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "[debug] Merge a tab into the active tab, next to a pane (--dest) or at the edge of the workspace."
+            abstract: "[debug] Merge a tab into the active tab, next to a pane (--dest) or at the edge of the tab."
         )
 
         @Option(help: "Source tab (title, UUID, or index).")
@@ -416,7 +416,7 @@ struct TabCommand: ParsableCommand {
         @Option(help: "Side to land on: left, right, top, or bottom.")
         var zone: String
 
-        @Option(help: "Destination pane in the active tab (UUID or index). Leave it out for the edge of the workspace.")
+        @Option(help: "Destination pane in the active tab (UUID or index). Leave it out for the edge of the tab.")
         var dest: String?
 
         @Option(help: "Project (name, UUID, or index). The default is the active project.")
@@ -1076,13 +1076,13 @@ struct PaneCommand: ParsableCommand {
     /// reorders can be reproduced and regression-tested without a mouse.
     struct Move: ParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "[debug] Move a pane, next to another pane (--dest) or to the edge of the workspace."
+            abstract: "[debug] Move a pane, next to another pane (--dest) or to the edge of the tab."
         )
 
         @Option(help: "Side to land on: left, right, top, or bottom.")
         var zone: String
 
-        @Option(help: "Destination pane (UUID or index, same tab). Leave it out for the edge of the workspace.")
+        @Option(help: "Destination pane (UUID or index, same tab). Leave it out for the edge of the tab.")
         var dest: String?
 
         @OptionGroup var target: PaneTarget
@@ -1188,7 +1188,7 @@ struct LayoutCommand: ParsableCommand {
 
     struct Apply: ParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Change the workspace to match the layout file of the project."
+            abstract: "Change the tabs of the project to match its layout file."
         )
 
         @Option(help: "Project (name, UUID, or index). The default is the active project.")
@@ -1210,7 +1210,7 @@ struct LayoutCommand: ParsableCommand {
 
     struct Save: ParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "Save the live workspace as the project's layout file."
+            abstract: "Save the live tabs of the project as its layout file."
         )
 
         @Option(help: "Project (name, UUID, or index). The default is the active project.")

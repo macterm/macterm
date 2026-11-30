@@ -180,7 +180,7 @@ struct OpenFolderTests {
 
     @Test
     func a_folder_named_pinned_opens_as_pinned_2() {
-        // The folder's own name would collide with the pinned workspace's (see
+        // The folder's own name would collide with the pinned project's (see
         // `PinnedTabs.reservesName`); opening the folder must still work.
         let state = makeAppState()
         let store = makeProjectStore(state)

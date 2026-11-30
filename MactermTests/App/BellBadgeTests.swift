@@ -176,7 +176,7 @@ struct BellBadgeAppStateTests {
     }
 
     @Test
-    func the_badge_counts_tabs_across_every_workspace() throws {
+    func the_badge_counts_tabs_across_every_project() throws {
         let (state, _, first) = makeAppState(appActive: false)
         let firstPane = try ringingPane(state, first)
         let second = TestModel.project(state, name: "other", path: "/tmp/other")

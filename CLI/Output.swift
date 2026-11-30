@@ -113,7 +113,7 @@ enum Output {
             return [
                 // Never the row's offset in this reply, which is `project:1`
                 // for every single-project reply. A row without an index (the
-                // pinned workspace, or an older app) prints its id, which
+                // pinned project, or an older app) prints its id, which
                 // `--project` resolves just the same.
                 project.index.map { "project:\($0)" } ?? project.id,
                 project.active ? "*" : " ",

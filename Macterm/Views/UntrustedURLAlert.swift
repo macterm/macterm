@@ -7,8 +7,8 @@ import AppKit
 @MainActor
 enum UntrustedURLAlert {
     static func presentConfirmation(for url: URL, displayString: String, in window: NSWindow?) {
-        let workspace = NSWorkspace.shared
-        let handler = workspace.urlForApplication(toOpen: url)?.deletingPathExtension().lastPathComponent
+        let appKitWorkspace = NSWorkspace.shared
+        let handler = appKitWorkspace.urlForApplication(toOpen: url)?.deletingPathExtension().lastPathComponent
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.icon = NSImage(named: NSImage.cautionName)
@@ -25,7 +25,7 @@ enum UntrustedURLAlert {
         present(alert, in: window) { response in
             // Cancel is deliberately the default button.
             guard response == .alertSecondButtonReturn else { return }
-            workspace.open(url)
+            appKitWorkspace.open(url)
         }
     }
 

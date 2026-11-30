@@ -9,7 +9,7 @@ import UniformTypeIdentifiers
 // `NSDraggingSession` carrying the pane's UUID, which two different columns
 // can receive:
 //
-// - The workspace, where every other pane is a drop target split into four
+// - The tab area, where every other pane is a drop target split into four
 //   triangular edge zones highlighting the half the pane will land in. Handled
 //   by `ModelWriter.paneMove`, reshaping the tab's tree.
 // - The sidebar, where a drop separates the pane into its own tab at the slot
@@ -35,7 +35,7 @@ extension NSPasteboard.PasteboardType {
 /// `NSDraggingSession` (see `PaneDragSource`), never through `.draggable`, so
 /// there is no export side to declare, and the two importers that do exist —
 /// the sidebar's `SidebarDropItem` and `TabSlotDropItem` unions — decode these
-/// bytes as one case among several. The workspace leaves read the pasteboard
+/// bytes as one case among several. The tab area leaves read the pasteboard
 /// directly instead (`fromDragPasteboard`), so every path decodes the same 16
 /// bytes through `init?(payload:)`.
 struct MovablePane {
@@ -60,7 +60,7 @@ struct MovablePane {
     }
 
     /// Decode the drag's payload synchronously off the drag pasteboard — the
-    /// path the workspace leaves take, since a raw `DropDelegate` gets the
+    /// path the tab area leaves take, since a raw `DropDelegate` gets the
     /// session but not a decoded payload. The bytes are written eagerly at
     /// mouseDragged, so nil simply means "not a pane drag".
     static func fromDragPasteboard() -> MovablePane? {
@@ -329,19 +329,19 @@ private struct PaneDragSource: NSViewRepresentable {
     }
 }
 
-// MARK: - Workspace drop target (#227)
+// MARK: - Tab drop target (#227)
 
 /// Everything a leaf's drop target needs to resolve against the WHOLE
-/// workspace: the rendered tree, the shared resolution/preview binding owned
-/// by the workspace view, the pane currently being dragged, and the actions
+/// tab area: the rendered tree, the shared resolution/preview binding owned
+/// by the tab area view, the pane currently being dragged, and the actions
 /// to perform on release. Leaves only capture events; placement always goes
-/// through `TabDropPlacer` in workspace space.
+/// through `TabDropPlacer` in tab-area space.
 struct PaneDropContext {
     let root: SplitNode
     let resolution: Binding<TabDropResolution?>
     let draggedPaneID: UUID?
-    /// The tab whose split tree this workspace is rendering. A sidebar drag
-    /// of that tab over its own workspace could only self-merge — a no-op in
+    /// The tab whose split tree this tab area is rendering. A sidebar drag
+    /// of that tab over its own tab area could only self-merge — a no-op in
     /// `AppState.mergeTab` — so the leaves refuse it instead of previewing a
     /// split that won't happen. nil (the quick terminal) skips the check; it
     /// refuses tab payloads entirely anyway.
@@ -356,14 +356,14 @@ struct PaneDropContext {
     }
 }
 
-/// Renders the shared drop preview over the whole workspace. Deliberately NOT
+/// Renders the shared drop preview over the whole tab area. Deliberately NOT
 /// a drop target: SwiftUI routes a drag to the topmost target by geometry and
 /// does not fall through on a type mismatch, so any full-area target layered
 /// above the leaves would swallow every session the leaves should get. The
-/// leaves (which tile the workspace exactly) own all drop handling — see
+/// leaves (which tile the tab area exactly) own all drop handling — see
 /// `LeafDropDelegate` — and report into `resolution`; this view only draws
 /// the region the drop would occupy.
-struct WorkspaceDropPreview: View {
+struct TabDropPreview: View {
     let resolution: TabDropResolution?
 
     var body: some View {
@@ -387,11 +387,11 @@ struct WorkspaceDropPreview: View {
 }
 
 /// Per-leaf drop capture for BOTH drags — a pane's grab handle and a sidebar
-/// tab. Per leaf, not one whole-workspace target, for two reasons: AppKit
+/// tab. Per leaf, not one whole-tab target, for two reasons: AppKit
 /// only fires dragging-entered on a transition INTO a destination, so a
 /// whole-area target never hears about a pane drag that started inside it;
 /// and SwiftUI's topmost-wins routing means a full-area target would shadow
-/// everything beneath. Each leaf converts its local location into workspace
+/// everything beneath. Each leaf converts its local location into tab area
 /// space via the pane's frame in the tree and resolves through the same
 /// `TabDropPlacer` into the shared resolution, so the placement zones and
 /// preview are identical for every drag. The dragged pane's own leaf carries
@@ -457,7 +457,7 @@ struct LeafDropDelegate: DropDelegate {
         return true
     }
 
-    /// True when the drag is the sidebar row of the tab this workspace is
+    /// True when the drag is the sidebar row of the tab this tab area is
     /// already rendering — the one tab payload whose drop could only
     /// self-merge, which `AppState.mergeTab` refuses. Falls open when the
     /// Transferable payload isn't on the drag pasteboard yet; the preview

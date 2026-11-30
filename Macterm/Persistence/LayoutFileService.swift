@@ -2,7 +2,7 @@ import Foundation
 
 /// The project layout files in `~/.config/macterm/projects/`: find, read and
 /// write them, and tell what a save collided with. It reads and writes files
-/// only. Applying a layout to a workspace and the dialogs stay in `AppState`,
+/// only. Applying a layout to a project and the dialogs stay in `AppState`,
 /// so this service survives the model cut-over unchanged.
 @MainActor @Observable
 final class LayoutFileService {
