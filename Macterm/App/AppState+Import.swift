@@ -7,7 +7,8 @@ private let logger = Logger(subsystem: appBundleID, category: "Import")
 /// the first launch whose server has a model with no `imported_v1`. The app
 /// converts (`ModelConversion`), and the server validates and stores. The
 /// v1 files are never written: a return to an earlier build finds them as
-/// they were at the cut-over. Migration code: 0228 removes it.
+/// they were at the cut-over. Migration code: remove it with the v1
+/// readers, one major release after v2 (design/010 §9, step 7).
 extension AppState {
     func importV1Files() {
         let (rows, projectsFailed) = ProjectStore.readV1(fileURL: v1ProjectsURL)

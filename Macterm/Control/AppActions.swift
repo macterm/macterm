@@ -10,13 +10,23 @@ private let logger = Logger(subsystem: appBundleID, category: "AppActions")
 ///
 /// Each action runs the code of the v1 verb of the same name in
 /// `ControlHandler`, so the two ways in cannot disagree while `control.sock`
-/// is still there.
+/// is still there. `pane.surface` has no v1 verb: the server asks it before
+/// it types into a session or inspects one.
 @MainActor
 final class AppActions {
     private let handler: ControlHandler
+    private let appState: AppState
+    /// The `macos-option-as-alt` that libghostty uses now.
+    private let optionAsAlt: () -> MactermProtocol.OptionAsAlt
 
-    init(handler: ControlHandler) {
+    init(
+        handler: ControlHandler,
+        appState: AppState,
+        optionAsAlt: @escaping () -> MactermProtocol.OptionAsAlt = { GhosttyApp.shared.optionAsAlt }
+    ) {
         self.handler = handler
+        self.appState = appState
+        self.optionAsAlt = optionAsAlt
     }
 
     /// The response to one relayed request, with the request's id.
@@ -96,9 +106,32 @@ final class AppActions {
             let args = try decode(request, Proto.LayoutSave.self)
             _ = try await perform("layout.save", ControlArgs(project: args.project))
             return reply(request, Proto.LayoutSave.self, .init())
+        case Proto.PaneSurface.name:
+            let args = try decode(request, Proto.PaneSurface.self)
+            guard let pane = appState.localPane(session: args.id) else {
+                throw Failure(code: "not_found", message: "No pane of the app shows this session.")
+            }
+            return reply(request, Proto.PaneSurface.self, .init(surface: surfaceState(of: pane)))
         default:
             throw Failure(code: "unknown_method", message: "The app has no action \(request.m).")
         }
+    }
+
+    /// What v1's `pane inspect` read from the pane's preferred surface, and
+    /// what `pane run` and `pane key` refused on. A pane with no view has no
+    /// sizes, and a view in no window has no scale.
+    private func surfaceState(of pane: Pane) -> MactermProtocol.SurfaceState {
+        let view = SurfaceRegistry.shared.view(of: pane)
+        let size = view?.surfaceSize
+        return MactermProtocol.SurfaceState(
+            readOnly: SurfaceRegistry.shared.preferredSurface(of: pane).isReadOnly,
+            cellWidthPx: size.map { UInt32($0.cell_width_px) },
+            cellHeightPx: size.map { UInt32($0.cell_height_px) },
+            widthPx: size.map { UInt32($0.width_px) },
+            heightPx: size.map { UInt32($0.height_px) },
+            contentScale: view?.window.map { Double($0.backingScaleFactor) },
+            optionAsAlt: optionAsAlt()
+        )
     }
 
     /// Why an action failed, as the protocol says it.

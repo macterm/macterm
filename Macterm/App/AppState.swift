@@ -1913,6 +1913,12 @@ final class AppState {
         allLivePanes().first { $0.isRemote && $0.sessionName == session }
     }
 
+    /// The pane of the model that shows the local session `session`: a pane
+    /// of a project, the pinned tabs, the quick terminal or a widget.
+    func localPane(session: String) -> Pane? {
+        allLivePanes().first { !$0.isRemote && $0.sessionName == session }
+    }
+
     /// Every client of a session that Macterm knows of: the surfaces of the
     /// live panes, a second window's surfaces included. The first surfaces
     /// come first. A count of what the model knows, never of what the session has.
@@ -2250,27 +2256,6 @@ final class AppState {
         guard store.projects.first(where: { $0.id == projectID })?.name != name else { return nil }
         store.rename(id: projectID, to: name)
         return nil
-    }
-
-    /// Update the active project's path to wherever the focused pane currently
-    /// sits (via OSC 7 — `SurfaceRegistry.shared.view(of: pane).currentPwd`).
-    /// Useful when a project started in one directory but the user has settled
-    /// into a subdirectory and wants new tabs / persisted state to start there.
-    ///
-    /// No-op when there's no active project or no resolvable pwd. We don't
-    /// touch open panes or projects. They keep their current cwd. Future tabs
-    /// use the new directory when "New tab directory" is set to Project.
-    func replaceProjectPathWithCurrentDir(projectStore: ProjectStore) {
-        guard let projectID = activeProjectID,
-              let project = projectStore.projects.first(where: { $0.id == projectID }),
-              // Remote projects (#104): the reported pwd is a REMOTE
-              // directory — adopting it would corrupt the project's identity.
-              !project.isRemote,
-              let pane = focusedPane(for: projectID),
-              let pwd = SurfaceRegistry.shared.view(of: pane)?.currentPwd,
-              !pwd.isEmpty
-        else { return }
-        projectStore.setPath(id: projectID, to: pwd)
     }
 
     /// Point every window showing `projectID` at nothing.

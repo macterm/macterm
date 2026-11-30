@@ -337,14 +337,6 @@ extension MactermProtocol {
 }
 
 extension MactermProtocol {
-    enum ModelReplace: ProtocolMethod {
-        static let name = "model.replace"
-        static let since: UInt32 = 3
-        static let senders: [MactermProtocol.Trust] = [.local]
-    }
-}
-
-extension MactermProtocol {
     enum ModelOptions: ProtocolMethod {
         static let name = "model.options"
         static let since: UInt32 = 3
@@ -523,6 +515,14 @@ extension MactermProtocol {
 extension MactermProtocol {
     enum LayoutSave: ProtocolMethod {
         static let name = "layout.save"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum PaneSurface: ProtocolMethod {
+        static let name = "pane.surface"
         static let since: UInt32 = 3
         static let senders: [MactermProtocol.Trust] = [.local]
     }
@@ -1834,26 +1834,36 @@ extension MactermProtocol.SessionInspect.Args: ProtocolValue {
 extension MactermProtocol.SessionInspect {
     struct Result: Equatable {
         var terminal: MactermProtocol.TerminalState
+        var surface: MactermProtocol.SurfaceState?
     }
 }
 
 extension MactermProtocol.SessionInspect.Result: ProtocolValue {
     init(from reader: inout MessagePackReader) throws {
         var terminal: MactermProtocol.TerminalState?
+        var surface: MactermProtocol.SurfaceState?
         try reader.readMap { key, reader in
             switch key {
             case "terminal": terminal = try MactermProtocol.TerminalState(from: &reader)
+            case "surface": surface = try reader.readOptional(MactermProtocol.SurfaceState.self)
             default: return false
             }
             return true
         }
         self.terminal = try MessagePackReader.required(terminal, "terminal")
+        self.surface = surface
     }
 
     func encode(to writer: inout MessagePackWriter) {
-        writer.writeMapHeader(1)
+        var keyCount = 1
+        if surface != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
         writer.writeString("terminal")
         terminal.encode(to: &writer)
+        if let surface {
+            writer.writeString("surface")
+            surface.encode(to: &writer)
+        }
     }
 }
 
@@ -1944,6 +1954,105 @@ extension MactermProtocol.TerminalState: ProtocolValue {
         }
         writer.writeString("exited")
         exited.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol {
+    struct SurfaceState: Equatable {
+        var readOnly: Bool
+        var cellWidthPx: UInt32?
+        var cellHeightPx: UInt32?
+        var widthPx: UInt32?
+        var heightPx: UInt32?
+        var contentScale: Double?
+        var optionAsAlt: MactermProtocol.OptionAsAlt
+    }
+}
+
+extension MactermProtocol.SurfaceState: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var readOnly: Bool?
+        var cellWidthPx: UInt32?
+        var cellHeightPx: UInt32?
+        var widthPx: UInt32?
+        var heightPx: UInt32?
+        var contentScale: Double?
+        var optionAsAlt: MactermProtocol.OptionAsAlt?
+        try reader.readMap { key, reader in
+            switch key {
+            case "read_only": readOnly = try Bool(from: &reader)
+            case "cell_width_px": cellWidthPx = try reader.readOptional(UInt32.self)
+            case "cell_height_px": cellHeightPx = try reader.readOptional(UInt32.self)
+            case "width_px": widthPx = try reader.readOptional(UInt32.self)
+            case "height_px": heightPx = try reader.readOptional(UInt32.self)
+            case "content_scale": contentScale = try reader.readOptional(Double.self)
+            case "option_as_alt": optionAsAlt = try MactermProtocol.OptionAsAlt(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.readOnly = try MessagePackReader.required(readOnly, "read_only")
+        self.cellWidthPx = cellWidthPx
+        self.cellHeightPx = cellHeightPx
+        self.widthPx = widthPx
+        self.heightPx = heightPx
+        self.contentScale = contentScale
+        self.optionAsAlt = try MessagePackReader.required(optionAsAlt, "option_as_alt")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 2
+        if cellWidthPx != nil { keyCount += 1 }
+        if cellHeightPx != nil { keyCount += 1 }
+        if widthPx != nil { keyCount += 1 }
+        if heightPx != nil { keyCount += 1 }
+        if contentScale != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        writer.writeString("read_only")
+        readOnly.encode(to: &writer)
+        if let cellWidthPx {
+            writer.writeString("cell_width_px")
+            cellWidthPx.encode(to: &writer)
+        }
+        if let cellHeightPx {
+            writer.writeString("cell_height_px")
+            cellHeightPx.encode(to: &writer)
+        }
+        if let widthPx {
+            writer.writeString("width_px")
+            widthPx.encode(to: &writer)
+        }
+        if let heightPx {
+            writer.writeString("height_px")
+            heightPx.encode(to: &writer)
+        }
+        if let contentScale {
+            writer.writeString("content_scale")
+            contentScale.encode(to: &writer)
+        }
+        writer.writeString("option_as_alt")
+        optionAsAlt.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol {
+    enum OptionAsAlt: String, Equatable {
+        case `false`
+        case `true`
+        case left
+        case right
+    }
+}
+
+extension MactermProtocol.OptionAsAlt: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        let tag = try reader.readString()
+        guard let value = Self(rawValue: tag) else { throw MessagePackError.unknownEnumTag(tag) }
+        self = value
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeString(rawValue)
     }
 }
 
@@ -2167,16 +2276,28 @@ extension MactermProtocol.LinkClose.Result: ProtocolValue {
 }
 
 extension MactermProtocol.StateSubscribe {
-    struct Args: Equatable {}
+    struct Args: Equatable {
+        var statusRead: Bool = true
+    }
 }
 
 extension MactermProtocol.StateSubscribe.Args: ProtocolValue {
     init(from reader: inout MessagePackReader) throws {
-        try reader.readMap { _, _ in false }
+        var statusRead: Bool?
+        try reader.readMap { key, reader in
+            switch key {
+            case "status_read": statusRead = try Bool(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.statusRead = statusRead ?? true
     }
 
     func encode(to writer: inout MessagePackWriter) {
-        writer.writeMapHeader(0)
+        writer.writeMapHeader(1)
+        writer.writeString("status_read")
+        statusRead.encode(to: &writer)
     }
 }
 
@@ -4063,46 +4184,6 @@ extension MactermProtocol.ModelImport.Result: ProtocolValue {
     }
 }
 
-extension MactermProtocol.ModelReplace {
-    struct Args: Equatable {
-        var model: MactermProtocol.ModelData
-    }
-}
-
-extension MactermProtocol.ModelReplace.Args: ProtocolValue {
-    init(from reader: inout MessagePackReader) throws {
-        var model: MactermProtocol.ModelData?
-        try reader.readMap { key, reader in
-            switch key {
-            case "model": model = try MactermProtocol.ModelData(from: &reader)
-            default: return false
-            }
-            return true
-        }
-        self.model = try MessagePackReader.required(model, "model")
-    }
-
-    func encode(to writer: inout MessagePackWriter) {
-        writer.writeMapHeader(1)
-        writer.writeString("model")
-        model.encode(to: &writer)
-    }
-}
-
-extension MactermProtocol.ModelReplace {
-    struct Result: Equatable {}
-}
-
-extension MactermProtocol.ModelReplace.Result: ProtocolValue {
-    init(from reader: inout MessagePackReader) throws {
-        try reader.readMap { _, _ in false }
-    }
-
-    func encode(to writer: inout MessagePackWriter) {
-        writer.writeMapHeader(0)
-    }
-}
-
 extension MactermProtocol.ModelOptions {
     struct Args: Equatable {
         var autoTiling: Bool
@@ -5513,6 +5594,58 @@ extension MactermProtocol.LayoutSave.Result: ProtocolValue {
     }
 }
 
+extension MactermProtocol.PaneSurface {
+    struct Args: Equatable {
+        var id: String
+    }
+}
+
+extension MactermProtocol.PaneSurface.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var id: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "id": id = try String(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.id = try MessagePackReader.required(id, "id")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("id")
+        id.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.PaneSurface {
+    struct Result: Equatable {
+        var surface: MactermProtocol.SurfaceState
+    }
+}
+
+extension MactermProtocol.PaneSurface.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var surface: MactermProtocol.SurfaceState?
+        try reader.readMap { key, reader in
+            switch key {
+            case "surface": surface = try MactermProtocol.SurfaceState(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.surface = try MessagePackReader.required(surface, "surface")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("surface")
+        surface.encode(to: &writer)
+    }
+}
+
 extension MactermProtocol {
     struct SessionExit: Equatable {
         var id: String
@@ -6896,26 +7029,36 @@ extension MactermProtocol.TtyMode: ProtocolValue {
 extension MactermProtocol {
     struct Key: Equatable {
         var chord: String
+        var optionAsAlt: MactermProtocol.OptionAsAlt?
     }
 }
 
 extension MactermProtocol.Key: ProtocolValue {
     init(from reader: inout MessagePackReader) throws {
         var chord: String?
+        var optionAsAlt: MactermProtocol.OptionAsAlt?
         try reader.readMap { key, reader in
             switch key {
             case "chord": chord = try String(from: &reader)
+            case "option_as_alt": optionAsAlt = try reader.readOptional(MactermProtocol.OptionAsAlt.self)
             default: return false
             }
             return true
         }
         self.chord = try MessagePackReader.required(chord, "chord")
+        self.optionAsAlt = optionAsAlt
     }
 
     func encode(to writer: inout MessagePackWriter) {
-        writer.writeMapHeader(1)
+        var keyCount = 1
+        if optionAsAlt != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
         writer.writeString("chord")
         chord.encode(to: &writer)
+        if let optionAsAlt {
+            writer.writeString("option_as_alt")
+            optionAsAlt.encode(to: &writer)
+        }
     }
 }
 
@@ -7466,6 +7609,7 @@ extension MactermProtocol {
         case duplicateId
         case modelReadonly
         case noApp
+        case readOnly
         case unknown(String)
 
         init(_ code: String) {
@@ -7484,6 +7628,7 @@ extension MactermProtocol {
             case "duplicate_id": self = .duplicateId
             case "model_readonly": self = .modelReadonly
             case "no_app": self = .noApp
+            case "read_only": self = .readOnly
             default: self = .unknown(code)
             }
         }

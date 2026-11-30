@@ -139,12 +139,14 @@ fn ensureParent(path: []const u8) void {
 
 // ── state.subscribe ─────────────────────────────────────────────────────────
 
-pub fn subscribe(s: *Server, p: *Peer, re: u64) void {
-    if (registry.allSettled(s)) return replySubscribe(s, p.id, re);
-    registry.wait(s, &s.list_waiters, .{ .peer = p.id, .re = re, .kind = .subscribe });
+pub fn subscribe(s: *Server, p: *Peer, re: u64, status_read: bool) void {
+    if (registry.allSettled(s)) return replySubscribe(s, p.id, re, status_read);
+    registry.wait(s, &s.list_waiters, .{ .peer = p.id, .re = re, .kind = .subscribe, .status_read = status_read });
 }
 
-pub fn replySubscribe(s: *Server, peer: u64, re: u64) void {
+/// With `status_read`, each exited session in the reply is a status read
+/// (`registry.listRead`).
+pub fn replySubscribe(s: *Server, peer: u64, re: u64, status_read: bool) void {
     const p = peers.findPeer(s, peer) orelse return;
     var list = registry.sessions(s) catch return peers.replyError(s, peer, re, .unavailable, "The server is out of memory.");
     defer list.deinit(s.gpa);
@@ -164,7 +166,7 @@ pub fn replySubscribe(s: *Server, peer: u64, re: u64) void {
         .sessions = list.items,
         .client = p.client,
     });
-    registry.listRead(s);
+    if (status_read) registry.listRead(s);
 }
 
 // ── Requests ────────────────────────────────────────────────────────────────
@@ -239,10 +241,8 @@ fn change(s: *Server, comptime M: type, a: std.mem.Allocator, p: *Peer, re: u64,
     const after = try Snapshot.take(a, now_model);
     var events: std.ArrayList(m.Event) = .empty;
     var removed: std.ArrayList(m.RemovedPane) = .empty;
-    try diff(a, &before, &after, &events, &removed, M != m.ModelImport and M != m.ModelReplace);
-    // The app sends a replace after each save, mostly with no change: such
-    // a replace writes no file.
-    if (M != m.ModelReplace or events.items.len > 0) s.model.dirty_since = s.model.dirty_since orelse s.now();
+    try diff(a, &before, &after, &events, &removed, M != m.ModelImport);
+    s.model.dirty_since = s.model.dirty_since orelse s.now();
     if (events.items.len > 0) peers.emitBatch(s, events.items, .{ .peer = p.id, .re = re });
     // A session that a pane of the model still names stays (fail closed).
     for (removed.items) |pane| if (pane.host == null and !after.sessions.contains(pane.session)) registry.endSession(s, pane.session);
@@ -346,8 +346,7 @@ fn apply(s: *Server, comptime M: type, mo: *Model, a: std.mem.Allocator, args: M
                 else => modelError(err),
             };
         },
-        m.ModelImport => return putModel(s, a, args.model, .{ .import = args.source }),
-        m.ModelReplace => return putModel(s, a, args.model, .replace),
+        m.ModelImport => return importModel(s, a, args.model, args.source),
         else => @compileError("not a model request: " ++ M.name),
     }
     return done;
@@ -407,11 +406,10 @@ fn splitDir(s: *Server, mo: *const Model, target: model.PaneId, dir: m.SplitDir)
     };
 }
 
-/// `model.import` (once, and the model gets `imported_v1`) and
-/// `model.replace` (the shadow stage, design/010 §9 step 3): the client's
-/// model in place of this one. Both are refused once the model has
-/// `imported_v1`.
-fn putModel(s: *Server, a: std.mem.Allocator, data: model.ModelData, how: union(enum) { import: []const u8, replace }) !Outcome {
+/// `model.import`: the client's conversion of the v1 files in place of this
+/// model, one time. The model then has `imported_v1`, and a second import is
+/// refused.
+fn importModel(s: *Server, a: std.mem.Allocator, data: model.ModelData, source: []const u8) !Outcome {
     const st = &s.model;
     if (st.model.?.data.imported_v1) return fail(.refused, "The model has an import.");
     // Through JSON: the file's reader copies, validates and refuses a newer
@@ -425,15 +423,12 @@ fn putModel(s: *Server, a: std.mem.Allocator, data: model.ModelData, how: union(
         error.NewerVersion => return fail(.invalid_args, "The model version is newer than this server."),
         error.Syntax => return fail(.invalid_args, "The model does not decode."),
     };
-    fresh.data.imported_v1 = how == .import;
+    fresh.data.imported_v1 = true;
     // The panes of the old model stay in the scratch snapshot, which holds
     // copies: the old arena can go.
     st.model.?.deinit();
     st.model = fresh;
-    switch (how) {
-        .import => |source| std.log.info("server: model imported from {s}: {d} projects", .{ source, fresh.data.projects.len }),
-        .replace => {},
-    }
+    std.log.info("server: model imported from {s}: {d} projects", .{ source, fresh.data.projects.len });
     return .ok;
 }
 

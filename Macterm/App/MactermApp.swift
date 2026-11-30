@@ -223,10 +223,10 @@ struct MactermApp: App {
                 )
                 AppCommandMenuItem(command: .removeProject, appState: appState, projectStore: projectStore, titleOverride: "Remove Project")
                 AppCommandMenuItem(
-                    command: .replaceProjectPathWithCurrentDir,
+                    command: .changeProjectDirectory,
                     appState: appState,
                     projectStore: projectStore,
-                    titleOverride: "Set Project Path to Current Directory"
+                    titleOverride: "Change Project Directory…"
                 )
                 Divider()
                 AppCommandMenuItem(
@@ -909,7 +909,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let handler = ControlHandler(appState: appState, projectStore: projectStore)
         controlHandler = handler
         controlServer.attach { raw, peer in await handler.handle(raw, peerPID: peer) }
-        let actions = AppActions(handler: handler)
+        let actions = AppActions(handler: handler, appState: appState)
         appState.modelConnection.serveAppActions { await actions.respond(to: $0) }
         // The sheets of a login, and the question before a server install.
         SSHConnections.shared.loginUI = SSHLoginPrompts.shared

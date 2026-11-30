@@ -170,7 +170,7 @@ pub const ModelData = struct {
     pub const field_doc = .{
         .version = "The version of the format of the model.",
         .epoch_hint = "A number that the server keeps and sends back with no change. It has no other use.",
-        .imported_v1 = "If true, the model has the import of the v1 files, and model.import and model.replace are refused. The server sets it: it ignores the value that a client sends.",
+        .imported_v1 = "If true, the model has the import of the v1 files, and model.import is refused. The server sets it: it ignores the value that a client sends.",
         .projects = "Every project of the model.",
         .selection = "What is selected in the model.",
     };
@@ -989,6 +989,33 @@ fn topLevelIfEmpty(id: ?ProjectId) ?ProjectId {
 fn findIn(projects: []const Project, id: ProjectId) ?*const Project {
     for (projects) |*p| if (p.id.eql(id)) return p;
     return null;
+}
+
+/// The `tree` projects in the order of the sidebar: depth first, a parent
+/// before its children, and the children of each parent in `sort_order`.
+/// `ProjectStore.projects` has the same order, and `project:N` counts in it.
+pub fn treeOrder(a: Allocator, projects: []const Project) Allocator.Error![]const *const Project {
+    var out: std.ArrayList(*const Project) = .empty;
+    try appendChildren(a, projects, null, &out);
+    return out.items;
+}
+
+fn appendChildren(a: Allocator, projects: []const Project, parent: ?ProjectId, out: *std.ArrayList(*const Project)) Allocator.Error!void {
+    var children: std.ArrayList(*const Project) = .empty;
+    for (projects) |*p| {
+        const up = parentIn(projects, p);
+        const same = if (up == null or parent == null) up == null and parent == null else up.?.eql(parent.?);
+        if (p.sidebar == .tree and same) try children.append(a, p);
+    }
+    std.sort.insertion(*const Project, children.items, {}, struct {
+        fn lessThan(_: void, x: *const Project, y: *const Project) bool {
+            return x.sort_order < y.sort_order;
+        }
+    }.lessThan);
+    for (children.items) |p| {
+        try out.append(a, p);
+        try appendChildren(a, projects, p.id, out);
+    }
 }
 
 /// `Model.parentOf` over a list of projects, so that `validate` reads the
