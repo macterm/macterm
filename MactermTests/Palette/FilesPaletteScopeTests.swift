@@ -137,26 +137,55 @@ struct FilesPaletteScopeTests {
     func the_index_lists_the_guarded_home_folders_and_does_not_enter_them() throws {
         let (users, home) = try makeHome()
         defer { try? FileManager.default.removeItem(at: users.deletingLastPathComponent()) }
-        let skipping = FileIndex.protectedDirectories(home: home, fullDiskAccess: false)
-        let paths = Set(FileIndex.scan(root: home, skipping: skipping).map(\.relativePath))
+        let skipping = FileIndex.GuardedFolders(home: home, fullDiskAccess: false)
+        let paths = Set(FileIndex.scan(root: home, guarded: skipping).map(\.relativePath))
         for folder in FileIndex.ProtectedFolder.allCases.map(\.rawValue) {
             #expect(paths.contains(folder), "\(folder) is listed, so its row opens a shell in it")
             #expect(!paths.contains { $0.hasPrefix("\(folder)/") }, "\(folder) is not entered")
         }
         #expect(paths.contains("Pictures/photo.jpg") && paths.contains("dev/proj/main.swift"), "other folders are entered")
 
-        let fromAbove = Set(FileIndex.scan(root: users, skipping: skipping).map(\.relativePath))
+        let fromAbove = Set(FileIndex.scan(root: users, guarded: skipping).map(\.relativePath))
         #expect(fromAbove.contains("me/Documents") && !fromAbove.contains("me/Documents/report.txt"), "skipped from above home too")
 
         // Another path to the same folders, as the firmlink
         // `/System/Volumes/Data/Users/me` is to `/Users/me`.
         let alias = users.deletingLastPathComponent().appendingPathComponent("alias")
         try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: users)
-        let viaAlias = Set(FileIndex.scan(root: alias.appendingPathComponent("me"), skipping: skipping).map(\.relativePath))
+        let viaAlias = Set(FileIndex.scan(root: alias.appendingPathComponent("me"), guarded: skipping).map(\.relativePath))
         #expect(viaAlias.contains("Documents") && !viaAlias.contains("Documents/report.txt"), "skipped by identity, not by path")
 
-        let unsure = FileIndex.protectedDirectories(home: home, fullDiskAccess: nil)
-        #expect(!FileIndex.scan(root: home, skipping: unsure).contains { $0.relativePath == "Documents/report.txt" }, "no evidence skips")
+        let unsure = FileIndex.GuardedFolders(home: home, fullDiskAccess: nil)
+        #expect(!FileIndex.scan(root: home, guarded: unsure).contains { $0.relativePath == "Documents/report.txt" }, "no evidence skips")
+    }
+
+    /// A guarded folder is listed from its name alone: the scan asks the
+    /// file system nothing about it, because a stat or a resource key of a
+    /// guarded folder can make macOS ask for access (ui-review 0635: the
+    /// Apple Music prompt). Each guarded entry here is a link to nothing, so
+    /// any question would make it a file, not a directory.
+    @Test
+    func a_guarded_folder_or_media_library_is_listed_from_its_name_alone() throws {
+        let (users, home) = try makeHome()
+        defer { try? FileManager.default.removeItem(at: users.deletingLastPathComponent()) }
+        let nowhere = users.appendingPathComponent("nowhere")
+        try FileManager.default.removeItem(at: home.appendingPathComponent("Music"))
+        try FileManager.default.createSymbolicLink(at: home.appendingPathComponent("Music"), withDestinationURL: nowhere)
+        try FileManager.default.createDirectory(at: home.appendingPathComponent("Movies/TV"), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(
+            at: home.appendingPathComponent("Movies/TV/TV Library.tvlibrary"),
+            withDestinationURL: nowhere
+        )
+        let photos = home.appendingPathComponent("Pictures/Photos Library.photoslibrary/database")
+        try FileManager.default.createDirectory(at: photos, withIntermediateDirectories: true)
+
+        let entries = FileIndex.scan(root: home, guarded: FileIndex.GuardedFolders(home: home, fullDiskAccess: false))
+        let byPath = Dictionary(uniqueKeysWithValues: entries.map { ($0.relativePath, $0) })
+        #expect(byPath["Music"]?.isDirectory == true, "listed from the name, not from a stat")
+        #expect(byPath["Movies/TV/TV Library.tvlibrary"]?.isDirectory == true, "a media library anywhere")
+        #expect(byPath["Pictures/Photos Library.photoslibrary"]?.isDirectory == true)
+        #expect(byPath["Pictures/Photos Library.photoslibrary/database"] == nil, "and not entered")
+        #expect(byPath["Pictures/photo.jpg"] != nil && byPath["Movies/TV"] != nil, "Pictures and Movies are entered")
     }
 
     /// With Full Disk Access the index enters the folders it includes, not
@@ -167,16 +196,16 @@ struct FilesPaletteScopeTests {
     func the_guarded_folders_are_entered_with_full_disk_access_or_as_the_project_root() throws {
         let (users, home) = try makeHome()
         defer { try? FileManager.default.removeItem(at: users.deletingLastPathComponent()) }
-        let granted = Set(FileIndex.scan(root: home, skipping: FileIndex.protectedDirectories(home: home, fullDiskAccess: true))
+        let granted = Set(FileIndex.scan(root: home, guarded: FileIndex.GuardedFolders(home: home, fullDiskAccess: true))
             .map(\.relativePath))
         #expect(granted.contains("Documents/report.txt") && granted.contains("Desktop/note.txt"))
         #expect(granted.contains("Music") && !granted.contains("Music/song.mp3"), "Full Disk Access does not prove Music")
 
-        let skipping = FileIndex.protectedDirectories(home: home, fullDiskAccess: false)
+        let skipping = FileIndex.GuardedFolders(home: home, fullDiskAccess: false)
         let documents = home.appendingPathComponent("Documents", isDirectory: true)
-        #expect(FileIndex.scan(root: documents, skipping: skipping).map(\.relativePath) == ["report.txt"])
+        #expect(FileIndex.scan(root: documents, guarded: skipping).map(\.relativePath) == ["report.txt"])
         let project = home.appendingPathComponent("dev/proj", isDirectory: true)
-        #expect(FileIndex.scan(root: project, skipping: skipping).map(\.relativePath) == ["main.swift"])
+        #expect(FileIndex.scan(root: project, guarded: skipping).map(\.relativePath) == ["main.swift"])
     }
 
     @Test

@@ -58,7 +58,7 @@ enum FullDiskAccess {
     }
 
     /// Probe the real system. `nil` means no evidence. A caller that warns
-    /// treats it as granted; `FileIndex.protectedDirectories`, which must
+    /// treats it as granted; `FileIndex.GuardedFolders`, which must
     /// not make a prompt, treats it as not granted.
     static func isGranted() -> Bool? {
         let home = FileManager.default.homeDirectoryForCurrentUser
