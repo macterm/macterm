@@ -217,6 +217,25 @@ struct PinnedTabsTests {
         #expect(fx.state.liveTabs[p.id]?.tabs.map(\.id) == [tab.id])
     }
 
+    /// A move into the pinned project by another client pins the tab as
+    /// `pinTab` does: the record keeps the project the tab came from.
+    @Test
+    func a_move_into_pinned_by_another_client_records_its_origin() async throws {
+        let fx = makeFixture()
+        let p = seedProject(fx.state)
+        let tab = try #require(fx.state.liveTabs[p.id]?.activeTab)
+        let pinned = fx.pinnedID
+
+        let other = ModelWriter(connection: TestModel.reconnect(fx.state))
+        #expect(other.tabMove(tab.id, to: pinned))
+        for _ in 0 ..< 300 where fx.state.pinnedRecords.isEmpty {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+
+        #expect(fx.state.pinnedRecords.map(\.id) == [tab.id])
+        #expect(fx.state.pinnedRecords.first?.originProjectID == p.id)
+    }
+
     /// The same move by another client (the Zig CLI's `tab move`) unpins
     /// too: the app reads it from the model's batch.
     @Test

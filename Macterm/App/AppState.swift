@@ -1315,7 +1315,7 @@ final class AppState {
         model.onActiveTabChanged = { [weak self] projectID in self?.projectActiveTabDidChange(projectID) }
         model.onPanesRemoved = { [weak self] panes, records in self?.panesLeftModel(panes, records: records) }
         model.onProjectsRemoved = { [weak self] ids in self?.projectsLeftModel(ids) }
-        model.onTabsMoved = { [weak self] moves, foreign in self?.tabsMovedInModel(moves, foreign: foreign) }
+        model.onTabsMoved = { [weak self] moves in self?.tabsMovedInModel(moves) }
         modelConnection.onInstall = { [weak self] state in self?.modelDidInstall(state) }
         let autoTileToken = NotificationCenter.default.addObserver(
             forName: .autoTilingEnabledDidChange,
@@ -2305,10 +2305,17 @@ final class AppState {
     /// comes through here, so each window lets go of a removed project in
     /// the same way, and a removed project's memory never outlives it.
     private func projectsLeftModel(_ projectIDs: [UUID]) {
-        for projectID in projectIDs {
-            for window in windows {
-                window.expandedRows.remove(projectID)
+        let gone = Set(projectIDs)
+        for window in windows {
+            window.expandedRows.subtract(gone)
+            window.sidebar.selection = window.sidebar.selection.filter { item in
+                switch item {
+                case let .project(id): !gone.contains(id)
+                case let .tab(projectID, _): !gone.contains(projectID)
+                }
             }
+        }
+        for projectID in projectIDs {
             vacateWindows(showing: projectID)
             if ProjectMemory.isSupported { ProjectMemory.shared.forget(projectID) }
         }
@@ -2784,19 +2791,27 @@ final class AppState {
         if dest.isTreeProject { recordProjectVisit(destProjectID) }
     }
 
-    /// The mirror's hook: tabs went to another project, by the app's own
-    /// move or by another client (`tab move --to-project` of the CLI). A
-    /// move OUT of the pinned project is the unpin: the record (and its
-    /// `pinned.yaml` entry) goes with it. A move of another client then does
-    /// what the sidebar's Move to Project does after its own request
-    /// (`moveItem`): the key window shows the destination, with its row and
-    /// the rows above it open. The app's own moves do that in their command.
-    private func tabsMovedInModel(_ moves: [ModelMirror.TabMove], foreign: Bool) {
-        for move in moves where move.to != pinnedProjectID {
-            removePinnedRecord(forTab: move.tab)
-        }
-        guard foreign else { return }
+    /// The mirror's hook: tabs went to another project, by any client. A
+    /// move out of the pinned project is the unpin: the record goes. A move
+    /// that the app did not ask for (`tab move --to-project` of the CLI)
+    /// then does what Move to Project does after its request: a move into
+    /// the pinned project gets its record with its origin (`pinTab`), and
+    /// the key window shows the destination with its rows open (`moveItem`).
+    /// The app's own moves do that in their command, which knows its record
+    /// and its selection.
+    private func tabsMovedInModel(_ moves: [ModelMirror.TabMove]) {
+        let pinned = pinnedProjectID
         for move in moves {
+            if move.to != pinned { removePinnedRecord(forTab: move.tab) }
+            guard move.foreign else { continue }
+            if move.to == pinned, pinnedRecord(move.tab) == nil, let tab = model.tab(move.tab) {
+                let record = PinnedTabRecord(
+                    id: move.tab,
+                    declaration: LayoutSerializer.pinnedDeclaration(for: tab),
+                    originProjectID: move.from
+                )
+                pinnedRecords.insert(record, at: recordIndex(forLiveTab: move.tab, in: pinnedTabs))
+            }
             landOnMovedTab(in: move.to)
             guard model.project(move.to)?.isTreeProject == true else { continue }
             var open = [move.to]
