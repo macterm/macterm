@@ -235,15 +235,18 @@ struct AppStateProjectDirectoryTests {
             paneDirectory: { "~/other/" },
             listFolders: { _, _ in nil },
             probeFolder: { _, _ in nil },
+            hostPaneFolder: { nil },
             folderCheck: { folder, destination in
                 asked.append((folder, destination))
                 return answer
             }
         )
-        let empty = try #require(action(input, "", fixture))
-        #expect(empty.title == "Current Pane's Directory")
-        #expect(empty.subtitle == "~/other", "the remote pane's folder")
         let context = PaletteContext(appState: fixture.state, projectStore: fixture.store)
+        let paneScope = InputPaletteScope(input: input)
+        paneScope.activate(context: context) {}
+        let paneRows = try await settledItems(paneScope, "", context)
+        #expect(paneRows.first?.title == "Current Pane's Directory")
+        #expect(paneRows.first?.subtitle == "~/other", "no answer from the host: the remote pane's report")
         let scope = InputPaletteScope(input: input)
         var redraws = 0
         scope.activate(context: context) { redraws += 1 }
@@ -283,7 +286,7 @@ struct AppStateProjectDirectoryTests {
         #expect(path(of: fixture) == "me@devbox:/srv/web", "a slash at the end goes")
         #expect(notice(input, "api", fixture) == "Path api doesn't exist", "a session starts only in a folder from / or ~")
 
-        #expect(empty.run() == .done, "the pane row needs no check")
+        #expect(paneScope.press(paneRows[0]) == .closed, "the pane row needs no check")
         #expect(path(of: fixture) == "me@devbox:~/other")
     }
 
@@ -400,45 +403,65 @@ struct AppStateProjectDirectoryTests {
     }
 
     @Test
-    func a_remote_pane_row_falls_back_to_the_folder_of_the_shell_process() async throws {
+    func a_remote_pane_row_reads_the_shell_process_on_the_host_first() async throws {
         let fixture = makeFixture(path: "devbox:~/proj")
-        var reported: String?
         var asked = 0
+        // UI review 0631: the pane's report still named the project's own
+        // folder after a `cd` in a shell with no OSC 7, and the row never
+        // showed. The host's process is asked first.
         let input = fixture.state.changeProjectDirectoryInput(
             for: fixture.project,
             projectStore: fixture.store,
-            paneDirectory: { reported },
+            paneDirectory: { "~/proj" },
             listFolders: { _, _ in nil },
             probeFolder: { _, _ in nil },
             hostPaneFolder: {
                 asked += 1
-                return "/srv/app"
+                try? await Task.sleep(for: .milliseconds(50))
+                return "/home/me/other"
             }
         )
         let context = PaletteContext(appState: fixture.state, projectStore: fixture.store)
         let scope = InputPaletteScope(input: input)
         scope.activate(context: context) {}
+        _ = scope.sections(for: PaletteQuery(raw: ""), context: context)
+        #expect(scope.loading != nil, "the field shows the spinner while the host answers")
         let rows = try await settledItems(scope, "", context)
-        #expect(rows.first?.title == "Current Pane's Directory", "a shell that reports no folder: the host reads its process")
-        #expect(rows.first?.subtitle == "/srv/app")
+        #expect(rows.first?.title == "Current Pane's Directory", "the host's answer, not the stale report")
+        #expect(rows.first?.subtitle == "/home/me/other")
         #expect(asked == 1)
         #expect(scope.press(rows[0]) == .closed)
-        #expect(path(of: fixture) == "devbox:/srv/app")
+        #expect(path(of: fixture) == "devbox:/home/me/other")
 
-        reported = "/home/me/web"
-        let second = fixture.state.changeProjectDirectoryInput(
+        // No answer from the host (a plain ssh shell has no session): the
+        // shell's report.
+        let plain = fixture.state.changeProjectDirectoryInput(
             for: fixture.project,
             projectStore: fixture.store,
-            paneDirectory: { reported },
+            paneDirectory: { "/srv/web" },
             listFolders: { _, _ in nil },
             probeFolder: { _, _ in nil },
-            hostPaneFolder: {
-                asked += 1
-                return "/srv/app"
-            }
+            hostPaneFolder: { nil }
         )
-        #expect(action(second, "", fixture)?.subtitle == "/home/me/web", "the shell's report first, as for a local pane")
-        #expect(asked == 1, "with a report, the host is not asked")
+        let plainScope = InputPaletteScope(input: plain)
+        plainScope.activate(context: context) {}
+        let reported = try await settledItems(plainScope, "", context)
+        #expect(reported.first?.subtitle == "/srv/web", "with no answer from the host, the shell's report")
+
+        // A pane in the project's own folder: no row.
+        let moved = try #require(fixture.store.projects.first { $0.id == fixture.project.id })
+        let same = fixture.state.changeProjectDirectoryInput(
+            for: moved,
+            projectStore: fixture.store,
+            paneDirectory: { nil },
+            listFolders: { _, _ in nil },
+            probeFolder: { _, _ in nil },
+            hostPaneFolder: { "/home/me/other" }
+        )
+        let sameScope = InputPaletteScope(input: same)
+        sameScope.activate(context: context) {}
+        let none = try await settledItems(sameScope, "", context)
+        #expect(none.map(\.title) == ["Cancel"], "the pane is in the project's folder")
     }
 
     /// The rows of `text` once the host's requests have ended. A listing can start a probe of the path, so it draws until no

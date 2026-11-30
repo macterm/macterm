@@ -61,9 +61,14 @@ extension AppState {
                 check: { [self] text, _ in
                     let folder = Self.hostFolder(text)
                     if folder.isEmpty {
-                        // The shell's report first, as for a local pane,
-                        // else the folder of its process on the host.
-                        let paneFolder = readPaneDirectory() ?? lister.paneFolder(read: readHostPaneFolder)
+                        // The folder of the shell's process on the host
+                        // first: it is always current, and a shell with no
+                        // OSC 7 reports nothing (UI review 0631). The
+                        // shell's report only when the host gives none (a
+                        // plain ssh shell has no session to ask).
+                        let fromHost = lister.paneFolder(read: readHostPaneFolder)
+                        if fromHost == nil, lister.isAskingPaneFolder { return .nothing }
+                        let paneFolder = fromHost ?? readPaneDirectory()
                         return paneDirectoryAction(paneFolder, for: project, projectStore: projectStore)
                     }
                     // A session starts only in a folder from `/` or `~`.
@@ -206,8 +211,9 @@ extension AppState {
     /// `project`. A local pane's folder comes from its shell's report, else
     /// from its process. A remote pane's report (OSC 7) comes through the
     /// session (`Pane.sessionDirectory`) on a host with the server, else
-    /// through the surface. With no report, the screen asks the host for
-    /// the folder of the shell's process (`hostProcessFolder`).
+    /// through the surface. The screen asks the host for the folder of the
+    /// shell's process first (`hostProcessFolder`), and reads this report
+    /// only when the host gives none.
     func currentPaneDirectory(of project: Project) -> String? {
         guard !keyWindowShowsProjectScreen, let pane = focusedPane(for: project.id) else { return nil }
         if project.isRemote { return pane.sessionDirectory ?? SurfaceRegistry.shared.view(of: pane)?.currentPwd }

@@ -233,6 +233,9 @@ final class HostFolderLister {
         return nil
     }
 
+    /// Whether the pane's folder is being asked now.
+    var isAskingPaneFolder: Bool { paneFolderRequest != nil }
+
     /// Whether a request is in flight.
     var isListing: Bool { !requests.isEmpty || paneFolderRequest != nil }
 
