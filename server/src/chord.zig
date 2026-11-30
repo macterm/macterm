@@ -13,6 +13,7 @@
 //!   not from the keyboard layout.
 
 const std = @import("std");
+const builtin = @import("builtin");
 const vt = @import("ghostty-vt");
 const input = vt.input;
 const m = @import("protocol/protocol.zig").messages;
@@ -150,7 +151,8 @@ pub fn optionAsAlt(value: ?m.OptionAsAlt) OptionAsAlt {
 
 /// Writes the bytes of a press and a release of the chord, as the terminal's
 /// modes encode them. A release writes nothing unless the kitty flags ask
-/// for it. `opt` is the left Option key, as the app's `pane key` sent it.
+/// for it. The `opt` of a chord is the left Option key, as v1's `pane key`
+/// sent it: with `right`, it is not Alt.
 pub fn encode(w: *std.Io.Writer, chord: Chord, term: *const vt.Terminal, option_as_alt: OptionAsAlt) std.Io.Writer.Error!void {
     var opts: input.KeyEncodeOptions = .fromTerminal(term);
     opts.macos_option_as_alt = option_as_alt;
@@ -221,7 +223,9 @@ test "chord: the app's macos-option-as-alt decides what opt sends" {
     const as_alt = try encodedAs("opt+x", "", .left);
     defer testing.allocator.free(as_alt);
     try testing.expectEqualSlices(u8, "\x1bx", as_alt);
-    // Option is not Alt: no ESC goes before the key.
+    // Option is not Alt: no ESC goes before the key. ghostty's encoder reads
+    // the setting only on macOS, where the app is.
+    if (builtin.os.tag != .macos) return;
     for ([_]OptionAsAlt{ .false, .right }) |value| {
         const plain = try encodedAs("opt+x", "", value);
         defer testing.allocator.free(plain);

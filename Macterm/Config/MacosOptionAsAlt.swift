@@ -28,9 +28,12 @@ enum MacosOptionAsAlt {
     /// The input source id of the keyboard layout now, as ghostty reads it
     /// (`TISCopyCurrentKeyboardLayoutInputSource`).
     static func currentLayoutID() -> String? {
-        guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
-              let raw = TISGetInputSourceProperty(source, kTISPropertyInputSourceID)
-        else { return nil }
-        return Unmanaged<CFString>.fromOpaque(raw).takeUnretainedValue() as String
+        guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue() else { return nil }
+        // The property belongs to `source` (the Get rule): keep it alive
+        // until the copy to a String.
+        return withExtendedLifetime(source) {
+            guard let raw = TISGetInputSourceProperty(source, kTISPropertyInputSourceID) else { return nil }
+            return Unmanaged<CFString>.fromOpaque(raw).takeUnretainedValue() as String
+        }
     }
 }

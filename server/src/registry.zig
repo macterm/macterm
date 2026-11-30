@@ -734,7 +734,7 @@ pub fn send(s: *Server, p: *Peer, re: u64, args: m.SessionSend.Args) void {
 /// Asks the app for the pane's view before the input goes, or sends it now
 /// when no app serves. The server owns `input`.
 fn hold(s: *Server, p: *Peer, re: u64, id: []const u8, input: Input) void {
-    if (!app_relay.serving(s)) return typeInput(s, p, re, id, input);
+    if (!app_relay.asksFor(s, p.id)) return typeInput(s, p, re, id, input);
     const owned = s.gpa.dupe(u8, id) catch {
         input.deinit(s.gpa);
         return peers.replyError(s, p.id, re, .unavailable, "The server is out of memory.");
@@ -742,21 +742,30 @@ fn hold(s: *Server, p: *Peer, re: u64, id: []const u8, input: Input) void {
     app_relay.ask(s, p.id, re, .{ .input = .{ .id = owned, .input = input } });
 }
 
-/// The app answered for held input, or did not (`surface` null). A
-/// read-only pane refuses it: libghostty drops input to it, so the input
-/// would say ok for text that the program never gets. With no answer, the
-/// input goes as when no app serves.
-pub fn release(s: *Server, peer: u64, re: u64, id: []const u8, input: Input, surface: ?m.SurfaceState) void {
+/// Held input after the app's answer. The input goes to the pty, not
+/// through a surface, so this check is the only one: a read-only pane
+/// refuses it, as the keyboard of the pane does. An app that gives no view
+/// refuses it too (fail closed). With no app, the input goes.
+pub fn release(s: *Server, peer: u64, re: u64, id: []const u8, input: Input, surface: app_relay.Answer) void {
     const p = peers.findPeer(s, peer) orelse return input.deinit(s.gpa);
-    if (surface) |v| if (v.read_only) {
-        input.deinit(s.gpa);
-        return peers.replyErrorHint(s, p.id, re, .read_only, read_only_refusal, read_only_hint);
-    };
     var held = input;
-    if (surface) |v| switch (held) {
-        .key => |*k| k.option_as_alt = v.option_as_alt,
-        .text => {},
-    };
+    switch (surface) {
+        .none => {},
+        .failed => |f| {
+            input.deinit(s.gpa);
+            return peers.replyError(s, p.id, re, f.code, f.message);
+        },
+        .view => |v| {
+            if (v.read_only) {
+                input.deinit(s.gpa);
+                return peers.replyErrorHint(s, p.id, re, .read_only, read_only_refusal, read_only_hint);
+            }
+            switch (held) {
+                .key => |*k| k.option_as_alt = v.option_as_alt,
+                .text => {},
+            }
+        },
+    }
     typeInput(s, p, re, id, held);
 }
 
@@ -905,22 +914,27 @@ pub fn tailLines(text: []const u8, n: u32) Tail {
     return .{ .text = text, .cut = 0 };
 }
 
-/// `session.inspect`: the reply goes when the session's `inspect` comes.
-/// `session.inspect`: while an app serves, the app first gives the state of
-/// the pane's view (`app_relay.ask`), and the reply has both.
+/// `session.inspect`: while an app serves, the app first gives the view of
+/// the pane (`app_relay.ask`). The reply goes when the session's `inspect`
+/// comes, and has both.
 pub fn readInspect(s: *Server, p: *Peer, re: u64, id: []const u8) void {
     _ = terminalEntry(s, p, re, id, false) orelse return;
-    if (!app_relay.serving(s)) return inspectNow(s, p.id, re, id, null);
+    if (!app_relay.asksFor(s, p.id)) return inspectNow(s, p.id, re, id, .none);
     const owned = s.gpa.dupe(u8, id) catch
         return peers.replyError(s, p.id, re, .unavailable, "The server is out of memory.");
     app_relay.ask(s, p.id, re, .{ .inspect = owned });
 }
 
-/// Asks the session for its terminal. The reply has `surface`.
-pub fn inspectNow(s: *Server, peer: u64, re: u64, id: []const u8, surface: ?m.SurfaceState) void {
+/// Asks the session for its terminal. The reply has the app's view, when
+/// the app gave one.
+pub fn inspectNow(s: *Server, peer: u64, re: u64, id: []const u8, surface: app_relay.Answer) void {
     const p = peers.findPeer(s, peer) orelse return;
     const e = terminalEntry(s, p, re, id, false) orelse return;
-    wait(s, &e.waiters, .{ .peer = p.id, .re = re, .kind = .inspect, .surface = surface });
+    const view: ?m.SurfaceState = switch (surface) {
+        .view => |v| v,
+        .none, .failed => null,
+    };
+    wait(s, &e.waiters, .{ .peer = p.id, .re = re, .kind = .inspect, .surface = view });
     sendEntryPane(s, e, m.InspectRead, .{});
 }
 

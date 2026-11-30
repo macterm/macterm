@@ -22,8 +22,8 @@ const Peer = peers.Peer;
 /// the CLI waits for a reply, so the CLI shows why it got none.
 pub const answer_ms = 8_000;
 
-/// How long the server waits for the app's `pane.surface` before it types
-/// or inspects with no answer. The input waits for it, so it is short.
+/// How long the server waits for the app's `pane.surface`. The input waits
+/// for it, so it is short.
 pub const ask_ms = 2_000;
 
 /// The most actions that wait for the app at one time.
@@ -33,9 +33,10 @@ const max_pending = 256;
 pub const Then = union(enum) {
     /// A client's action: the answer goes back to it.
     forward,
-    /// Input of the client for the session `id` (`registry.release`).
+    /// `session.send` or `session.key` of the client, to the session `id`
+    /// (`registry.release`).
     input: struct { id: []u8, input: registry.Input },
-    /// `session.inspect` of the client for this session (`registry.inspectNow`).
+    /// `session.inspect` of the client, of this session (`registry.inspectNow`).
     inspect: []u8,
 
     fn deinit(t: Then, gpa: std.mem.Allocator) void {
@@ -113,36 +114,49 @@ pub fn forward(s: *Server, p: *Peer, req: m.Request) void {
     peers.sendControl(s, target, m.Request{ .id = id, .m = req.m, .a = req.a });
 }
 
-/// An app serves: its connection is open.
-pub fn serving(s: *Server) bool {
+/// The server asks the app before a request of the client `peer`: an app
+/// serves, and the client is not the app. The app's own request does not
+/// wait for the app, which waits for its reply.
+pub fn asksFor(s: *Server, peer: u64) bool {
     const id = s.app.app orelse return false;
-    return peers.findPeer(s, id) != null;
+    return id != peer and peers.findPeer(s, id) != null;
 }
 
-/// Asks the app for the state of the view of the pane that shows the session
-/// of `then`, for the request `re` of the client `peer`. The server owns
-/// `then`. When the app cannot get the request, the server goes on as with
-/// no app.
+/// What the server knows of the pane's view after it asked the app.
+pub const Answer = union(enum) {
+    /// The app's view of the pane.
+    view: m.SurfaceState,
+    /// No app serves now, or no pane of the app shows the session: the
+    /// request goes on as with no app.
+    none,
+    /// The app serves but gave no view. Input fails with this error, so that
+    /// a read-only pane never takes it (fail closed). An inspect has no view.
+    failed: struct { code: m.ErrorCode, message: []const u8 },
+};
+
+/// Asks the app for the view of the pane that shows the session of `then`,
+/// for the request `re` of the client `peer`. The server owns `then`.
 pub fn ask(s: *Server, peer: u64, re: u64, then: Then) void {
     const id = switch (then) {
         .forward => unreachable,
         .input => |i| i.id,
         .inspect => |sid| sid,
     };
-    const target = (if (s.app.app) |a| peers.findPeer(s, a) else null) orelse return proceed(s, peer, re, then, null);
-    if (s.app.pending.items.len >= max_pending) return proceed(s, peer, re, then, null);
-    const args = msgpack.encodeAlloc(s.gpa, m.PaneSurface.Args{ .id = id }) catch return proceed(s, peer, re, then, null);
+    const target = (if (s.app.app) |a| peers.findPeer(s, a) else null) orelse return proceed(s, peer, re, then, .none);
+    if (s.app.pending.items.len >= max_pending)
+        return proceed(s, peer, re, then, .{ .failed = .{ .code = .busy, .message = "The Macterm app has too many requests to answer." } });
+    const out_of_memory: Answer = .{ .failed = .{ .code = .unavailable, .message = "The server is out of memory." } };
+    const args = msgpack.encodeAlloc(s.gpa, m.PaneSurface.Args{ .id = id }) catch return proceed(s, peer, re, then, out_of_memory);
     defer s.gpa.free(args);
     const rid = s.app.next_id;
     s.app.pending.append(s.gpa, .{ .id = rid, .peer = peer, .re = re, .deadline = s.now() + ask_ms, .then = then }) catch
-        return proceed(s, peer, re, then, null);
+        return proceed(s, peer, re, then, out_of_memory);
     s.app.next_id += 1;
     peers.sendControl(s, target, m.Request{ .id = rid, .m = m.PaneSurface.name, .a = .{ .bytes = args } });
 }
 
-/// Goes on with the request that waited for the app: `surface` is null when
-/// the app did not answer, or knows no pane of the session.
-fn proceed(s: *Server, peer: u64, re: u64, then: Then, surface: ?m.SurfaceState) void {
+/// Goes on with the request that waited for the app.
+fn proceed(s: *Server, peer: u64, re: u64, then: Then, surface: Answer) void {
     switch (then) {
         .forward => unreachable,
         .input => |i| {
@@ -161,14 +175,28 @@ fn proceed(s: *Server, peer: u64, re: u64, then: Then, surface: ?m.SurfaceState)
 pub fn answer(s: *Server, p: *Peer, res: m.Response) void {
     if (s.app.app != p.id) return;
     for (s.app.pending.items, 0..) |w, i| if (w.id == res.re) {
-        _ = s.app.pending.swapRemove(i);
+        // Ordered: held input of one client keeps its order.
+        _ = s.app.pending.orderedRemove(i);
         if (w.then == .forward)
             return peers.sendControl(s, peers.findPeer(s, w.peer) orelse return, m.Response{ .re = w.re, .ok = res.ok, .err = res.err });
         var arena_state: std.heap.ArenaAllocator = .init(s.gpa);
         defer arena_state.deinit();
-        const result = m.decodeResult(m.PaneSurface, arena_state.allocator(), res) catch null;
-        return proceed(s, w.peer, w.re, w.then, if (result) |r| r.surface else null);
+        return proceed(s, w.peer, w.re, w.then, surfaceAnswer(arena_state.allocator(), res));
     };
+}
+
+/// The app's response to `pane.surface`. `not_found` (no pane shows the
+/// session) and `unknown_method` (an older app) mean that there is nothing
+/// to check.
+fn surfaceAnswer(arena: std.mem.Allocator, res: m.Response) Answer {
+    if (res.err) |e| {
+        if (std.mem.eql(u8, e.code, "not_found") or std.mem.eql(u8, e.code, "unknown_method")) return .none;
+        std.log.warn("server: the app could not give the view of a pane: {s}", .{e.code});
+        return .{ .failed = .{ .code = .unavailable, .message = "The Macterm app could not read the pane." } };
+    }
+    const result = m.decodeResult(m.PaneSurface, arena, res) catch
+        return .{ .failed = .{ .code = .unavailable, .message = "The Macterm app could not read the pane." } };
+    return .{ .view = result.surface };
 }
 
 /// Fails each action that waited too long.
@@ -181,10 +209,10 @@ pub fn timers(s: *Server) void {
             i += 1;
             continue;
         }
-        _ = s.app.pending.swapRemove(i);
+        _ = s.app.pending.orderedRemove(i);
         if (w.then != .forward) {
             std.log.warn("server: the app did not answer pane.surface in {d} ms", .{ask_ms});
-            proceed(s, w.peer, w.re, w.then, null);
+            proceed(s, w.peer, w.re, w.then, .{ .failed = .{ .code = .timeout, .message = "The Macterm app did not answer." } });
             continue;
         }
         std.log.warn("server: the app did not answer an action in {d} ms", .{answer_ms});
@@ -203,21 +231,21 @@ pub fn peerGone(s: *Server, id: u64) void {
             i += 1;
             continue;
         }
-        _ = s.app.pending.swapRemove(i);
+        _ = s.app.pending.orderedRemove(i);
         w.then.deinit(s.gpa);
     }
 }
 
 /// Fails each action that waits, and forgets the app `id`. The app can
-/// have done an action before its connection ended. A request of the server
-/// itself goes on with no answer.
+/// have done an action before its connection ended. A request that waits
+/// for the view of a pane goes on as with no app.
 fn failFor(s: *Server, id: u64, message: []const u8) void {
     if (s.app.app == id) s.app.app = null;
     const waiting = s.app.pending.toOwnedSlice(s.gpa) catch return;
     defer s.gpa.free(waiting);
     for (waiting) |w| {
         if (w.then != .forward) {
-            proceed(s, w.peer, w.re, w.then, null);
+            proceed(s, w.peer, w.re, w.then, .none);
             continue;
         }
         peers.sendControl(s, peers.findPeer(s, w.peer) orelse continue, m.Response{ .re = w.re, .err = .{

@@ -2051,6 +2051,28 @@ test "pane inspect prints the session's state and - for the GUI's fields" {
     try testing.expectEqualStrings("macterm-x", (try decodedArgs(a, m.SessionInspect, r)).id);
 }
 
+test "pane inspect prints the app's view of the pane, and pane run prints a read-only refusal with its hint" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const state: m.TerminalState = .{ .cols = 120, .rows = 40, .scrollback_total = 500, .scrollback_offset = 460, .scrollback_len = 40, .alt_screen = false };
+    const view: m.SurfaceState = .{ .read_only = true, .cell_width_px = 16, .cell_height_px = 34, .width_px = 1920, .height_px = 1360, .content_scale = 2.0, .option_as_alt = .true };
+    const r = try runStub(a, try okStub(a, m.SessionInspect, .{ .terminal = state, .surface = view }), &.{ "pane", "inspect", "--session", "macterm-x" }, &.{});
+    try testing.expectEqual(0, r.exit);
+    try testing.expect(std.mem.indexOf(u8, r.out, "cell px             16\u{d7}34\nsurface px          1920\u{d7}1360\n") != null);
+    try testing.expect(std.mem.indexOf(u8, r.out, "content scale       2.0\n") != null);
+    try testing.expect(std.mem.endsWith(u8, r.out, "read-only           true\n"));
+    const j = try runStub(a, try okStub(a, m.SessionInspect, .{ .terminal = state, .surface = view }), &.{ "pane", "inspect", "--json", "--session", "macterm-x" }, &.{});
+    try testing.expect(std.mem.indexOf(u8, j.out, "\"cellWidthPx\" : 16,") != null);
+    try testing.expect(std.mem.indexOf(u8, j.out, "\"contentScale\" : 2,") != null or std.mem.indexOf(u8, j.out, "\"contentScale\" : 2.0,") != null);
+    try testing.expect(std.mem.indexOf(u8, j.out, "\"readOnly\" : true") != null);
+
+    const refused: Stub = .{ .listen_fd = -1, .build = build_options.version, .reply = .err, .err_code = "read_only", .err_hint = "run Read-Only Mode" };
+    const typed = try runStub(a, refused, &.{ "pane", "run", "--session", "macterm-x", "--", "ls" }, &.{});
+    try testing.expectEqual(1, typed.exit);
+    try testing.expectEqualStrings("macterm: the stand-in refused\n  hint: run Read-Only Mode\n", typed.err);
+}
+
 test "session list prints running sessions, with - where the pane is not known" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
