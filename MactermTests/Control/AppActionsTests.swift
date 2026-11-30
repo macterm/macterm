@@ -63,6 +63,15 @@ struct AppActionsTests {
         #expect(view.panes.first?.title == pane.displayTitle)
         #expect(view.panes.first?.state == .idle)
         #expect(view.panes.first?.mirror == false)
+        #expect(view.panes.first?.leader == appState.isLeader(pane))
+        #expect(view.panes.first?.process == pane.foregroundProcessName)
+    }
+
+    @Test
+    func project_view_names_each_run_state_as_the_tab_row_does() {
+        #expect(AppActions.runState(.idle) == .idle)
+        #expect(AppActions.runState(.running) == .running)
+        #expect(AppActions.runState(.done) == .done)
     }
 
     @Test

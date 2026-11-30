@@ -145,6 +145,9 @@ final class AppActions {
     /// the project.
     private func projectView(_ id: UUID) -> MactermProtocol.ProjectView.Result {
         let tabs = appState.model.tabs(of: id)
+        // One walk of the clients for the whole project, not one for each
+        // pane (`AppState.isMirrored`).
+        let clients = appState.sessionAttachments()
         return .init(
             tabs: tabs.map { .init(id: $0.id.uuidString, title: $0.sidebarTitle) },
             panes: tabs.flatMap { $0.splitRoot.allPanes() }.map { pane in
@@ -153,14 +156,14 @@ final class AppActions {
                     title: pane.displayTitle,
                     process: pane.foregroundProcessName,
                     state: Self.runState(pane.executionState),
-                    mirror: appState.isMirrored(pane),
+                    mirror: (clients[pane.sessionName]?.count ?? 0) > 1,
                     leader: appState.isLeader(pane)
                 )
             }
         )
     }
 
-    private static func runState(_ state: TerminalExecutionState) -> MactermProtocol.PaneRunState {
+    static func runState(_ state: TerminalExecutionState) -> MactermProtocol.PaneRunState {
         switch state {
         case .idle: .idle
         case .running: .running

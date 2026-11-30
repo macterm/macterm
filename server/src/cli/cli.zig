@@ -629,15 +629,16 @@ fn nonEmpty(value: ?[]const u8) ?[]const u8 {
 }
 
 /// The pane that a pane verb acts on: its session, and its row when the
-/// model has the pane. Each string is a copy: the model of the reply is gone
-/// after the next request.
+/// model has the pane.
 const Target = struct { session: []const u8, row: ?PaneRow = null };
 
 /// The pane that the selectors name, from the model, or null after the
 /// error is printed (exit 1). A session that no pane of the model shows is
 /// still a target when only `--session` names it: the session verbs act on
-/// any session.
-fn resolveTarget(ctx: Context, conn: *client.Connection, parsed: command.Parsed) error{ OutOfMemory, WriteFailed }!?Target {
+/// any session. `row`: the verb prints the pane's row, so the CLI asks the
+/// app for its fields. It also asks when `--tab` can be a title that only
+/// the app has.
+fn resolveTarget(ctx: Context, conn: *client.Connection, parsed: command.Parsed, row: bool) error{ OutOfMemory, WriteFailed }!?Target {
     var s = selectorsOf(ctx.env, parsed);
     const state = switch (conn.request(m.StateSubscribe, .{ .status_read = false }) catch |err| {
         _ = try requestFailed(ctx, conn.*, err);
@@ -650,27 +651,31 @@ fn resolveTarget(ctx: Context, conn: *client.Connection, parsed: command.Parsed)
         },
     };
     const only_session = nonEmpty(s.session) != null and nonEmpty(s.project) == null and nonEmpty(s.tab) == null and nonEmpty(s.pane) == null;
-    const reply_model = state.model orelse {
-        if (only_session) return .{ .session = try ctx.arena.dupe(u8, s.session.?) };
+    const data = state.model orelse {
+        if (only_session) return .{ .session = s.session.? };
         try output.writeError(ctx.err, "this server has no model: name the pane with --session <name>", "run `macterm session list` to see live sessions");
         return null;
     };
-    // The reply's model points into the connection's buffer, and the next
-    // request reuses it: keep a copy in the arena.
-    const data = try ownModel(ctx.arena, reply_model);
-    const project = try panes.projectOf(ctx.arena, &data, s);
-    const view = if (project) |p| try appView(ctx, conn, p.id.text) else null;
-    if (view) |v| {
-        const titles = try ctx.arena.alloc(panes.TabTitle, v.tabs.len);
-        for (v.tabs, titles) |t, *out| out.* = .{ .id = t.id, .title = t.title };
-        s.tab_titles = titles;
-    }
     if (only_session) {
-        const found = try panes.findSession(ctx.arena, &data, s.session.?);
-        return .{ .session = try ctx.arena.dupe(u8, s.session.?), .row = if (found) |f| try rowOf(ctx.arena, f, view) else null };
+        const found = (try panes.findSession(ctx.arena, &data, s.session.?)) orelse return .{ .session = s.session.? };
+        const view = if (row) switch (try appView(ctx, conn, found.project.id.text)) {
+            .view => |v| v,
+            .none => null,
+            .failed => return null,
+        } else null;
+        return .{ .session = s.session.?, .row = try rowOf(ctx.arena, found, view) };
     }
+    var view: ?m.ProjectView.Result = null;
+    if (row or panes.needsTabTitles(s)) if (try panes.projectOf(ctx.arena, &data, s)) |project| {
+        switch (try appView(ctx, conn, project.id.text)) {
+            .view => |v| view = v,
+            .none => {},
+            .failed => return null,
+        }
+    };
+    if (view) |v| s.tab_titles = v.tabs;
     switch (try panes.resolve(ctx.arena, &data, s)) {
-        .found => |f| return .{ .session = try ctx.arena.dupe(u8, f.pane.session), .row = try rowOf(ctx.arena, f, view) },
+        .found => |f| return .{ .session = f.pane.session, .row = try rowOf(ctx.arena, f, view) },
         .failed => |f| {
             try output.writeError(ctx.err, f.message, f.action);
             return null;
@@ -678,37 +683,32 @@ fn resolveTarget(ctx: Context, conn: *client.Connection, parsed: command.Parsed)
     }
 }
 
-/// A copy of `data` in `a`: encoded, then decoded from those bytes, which
-/// stay.
-fn ownModel(a: std.mem.Allocator, data: anytype) error{OutOfMemory}!@TypeOf(data) {
-    const bytes = msgpack.encodeAlloc(a, data) catch return error.OutOfMemory;
-    return msgpack.decodeSlice(@TypeOf(data), a, bytes) catch return error.OutOfMemory;
-}
+/// What the app shows of the tabs and panes of a project (`project.view`).
+const AppView = union(enum) {
+    view: m.ProjectView.Result,
+    /// No app, an app of an older build, or an app that does not have the
+    /// project yet: the row has no title, process, state, mirror or leader,
+    /// and `--tab` matches only the name that the user gave.
+    none,
+    /// Any other error, printed: the verb stops, so that a slow app never
+    /// gives a wrong "no tab matches".
+    failed,
+};
 
-/// What the app shows of the tabs and panes of `project` (`project.view`),
-/// or null when no app answers: the row then has no title, process, state,
-/// mirror or leader, and `--tab` matches only the name that the user gave.
-/// The strings are copies, as the reply is gone after the next request.
-fn appView(ctx: Context, conn: *client.Connection, project: []const u8) error{OutOfMemory}!?m.ProjectView.Result {
-    return switch (conn.request(m.ProjectView, .{ .project = project }) catch return null) {
-        .ok => |r| try copyView(ctx.arena, r),
-        .err => null,
+fn appView(ctx: Context, conn: *client.Connection, project: []const u8) error{ OutOfMemory, WriteFailed }!AppView {
+    const reply = conn.request(m.ProjectView, .{ .project = project }) catch |err| {
+        _ = try requestFailed(ctx, conn.*, err);
+        return .failed;
     };
-}
-
-fn copyView(a: std.mem.Allocator, v: m.ProjectView.Result) error{OutOfMemory}!m.ProjectView.Result {
-    const tabs = try a.alloc(m.TabView, v.tabs.len);
-    for (v.tabs, tabs) |t, *out| out.* = .{ .id = try a.dupe(u8, t.id), .title = try a.dupe(u8, t.title) };
-    const views = try a.alloc(m.PaneView, v.panes.len);
-    for (v.panes, views) |p, *out| out.* = .{
-        .id = try a.dupe(u8, p.id),
-        .title = try a.dupe(u8, p.title),
-        .process = if (p.process) |x| try a.dupe(u8, x) else null,
-        .state = p.state,
-        .mirror = p.mirror,
-        .leader = p.leader,
+    return switch (reply) {
+        .ok => |r| .{ .view = r },
+        .err => |e| {
+            for ([_][]const u8{ "no_app", "unknown_method", "not_found" }) |quiet|
+                if (std.mem.eql(u8, e.code, quiet)) return .none;
+            try output.writeError(ctx.err, e.message, e.hint);
+            return .failed;
+        },
     };
-    return .{ .tabs = tabs, .panes = views };
 }
 
 /// One pane, with the JSON keys of v1 (`ControlPaneInfo`). The title, the
@@ -879,7 +879,7 @@ fn paneVerb(ctx: Context, parsed: command.Parsed, comptime M: type, args: M.Args
         .exit => |code| return code,
     };
     defer conn.close();
-    const target = (try resolveTarget(ctx, &conn, parsed)) orelse return 1;
+    const target = (try resolveTarget(ctx, &conn, parsed, true)) orelse return 1;
     var sent = args;
     sent.id = target.session;
     switch (conn.request(M, sent) catch |err| return requestFailed(ctx, conn, err)) {
@@ -944,7 +944,7 @@ fn paneDump(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFaile
         .exit => |code| return code,
     };
     defer conn.close();
-    const target = (try resolveTarget(ctx, &conn, parsed)) orelse return 1;
+    const target = (try resolveTarget(ctx, &conn, parsed, false)) orelse return 1;
     const id = target.session;
     const scrollback = parsed.flag("--scrollback");
     const result = switch (conn.request(m.SessionHistory, .{ .id = id, .scrollback = scrollback }) catch |err| return requestFailed(ctx, conn, err)) {
@@ -1004,7 +1004,7 @@ fn paneInspect(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFa
         .exit => |code| return code,
     };
     defer conn.close();
-    const target = (try resolveTarget(ctx, &conn, parsed)) orelse return 1;
+    const target = (try resolveTarget(ctx, &conn, parsed, false)) orelse return 1;
     const id = target.session;
     const r = switch (conn.request(m.SessionInspect, .{ .id = id }) catch |err| return requestFailed(ctx, conn, err)) {
         .ok => |r| r,
@@ -1953,8 +1953,9 @@ const Stub = struct {
     /// answered as any request.
     state: ?[]const u8 = null,
     /// The encoded result of `project.view`, and the project that the CLI
-    /// asked for. Null: `no_app`, as with no app.
+    /// asked for. Null: `view_err`, `no_app` by default, as with no app.
     view: ?[]const u8 = null,
+    view_err: []const u8 = "no_app",
     view_project: []const u8 = "",
 
     fn serve(s: *Stub) void {
@@ -1985,7 +1986,7 @@ const Stub = struct {
                 } else |_| {};
                 if (s.view) |view| {
                     sendMessage(a, fd, struct { re: u64, ok: msgpack.Raw }{ .re = req.id, .ok = .{ .bytes = view } });
-                } else sendMessage(a, fd, struct { re: u64, err: m.ErrorInfo }{ .re = req.id, .err = .{ .code = "no_app", .message = "no app" } });
+                } else sendMessage(a, fd, struct { re: u64, err: m.ErrorInfo }{ .re = req.id, .err = .{ .code = s.view_err, .message = "the stand-in app refused" } });
                 continue;
             }
             s.method = req.m;
@@ -2049,7 +2050,7 @@ const Stub = struct {
     }
 };
 
-const StubRun = struct { exit: u8, out: []const u8, err: []const u8, method: []const u8, args: []const u8, path: []const u8 };
+const StubRun = struct { exit: u8, out: []const u8, err: []const u8, method: []const u8, args: []const u8, path: []const u8, view_project: []const u8 = "" };
 
 fn runAgainstStub(arena: std.mem.Allocator, build: []const u8, reply: @FieldType(Stub, "reply"), json: bool) !StubRun {
     const words: []const []const u8 = if (json) &.{ "status", "--json" } else &.{"status"};
@@ -2094,7 +2095,7 @@ fn runStubWith(arena: std.mem.Allocator, init: Stub, words: []const []const u8, 
     } else words.len;
     const exit = try run(ctx, try std.mem.concat(arena, []const u8, &.{ words[0..at], &.{ "--socket", path }, words[at..] }));
     thread.join();
-    return .{ .exit = exit, .out = out.written(), .err = err.written(), .method = try arena.dupe(u8, stub.method), .args = try arena.dupe(u8, stub.args), .path = path };
+    return .{ .exit = exit, .out = out.written(), .err = err.written(), .method = try arena.dupe(u8, stub.method), .args = try arena.dupe(u8, stub.args), .path = path, .view_project = try arena.dupe(u8, stub.view_project) };
 }
 
 test "status sends ping and prints the server's build and the pid of its socket" {
@@ -2250,6 +2251,31 @@ test "with an app, pane run prints the app's fields of the row, and --tab matche
     const r = try runStub(a, stub, &.{ "pane", "run", "--session", "macterm-x", "ls" }, &.{});
     try testing.expectEqual(0, r.exit);
     try testing.expectEqualStrings("tab:1  pane:1  *  macterm-x  vim  /tmp/api  running\n", r.out);
+    try testing.expectEqualStrings("P1", r.view_project);
+    var key_stub = try withState(a, try okStub(a, m.SessionKey, .{}), try testModel(a), &.{});
+    key_stub.view = stub.view;
+    const key = try runStub(a, key_stub, &.{ "pane", "key", "ctrl+c", "--tab", "2" }, &.{});
+    try testing.expectEqualStrings("tab:2  pane:1     macterm-y  cargo  /tmp/b  done\n", key.out);
+
+    // The app does not show a pane of the model yet: the row has dashes.
+    var short = stub;
+    short.view = try msgpack.encodeAlloc(a, m.ProjectView.Result{ .tabs = view.tabs, .panes = view.panes[1..] });
+    const missing = try runStub(a, short, &.{ "pane", "run", "--session", "macterm-x", "ls" }, &.{});
+    try testing.expectEqualStrings("tab:1  pane:1  *  macterm-x  -  /tmp/api  -\n", missing.out);
+
+    // pane dump prints no row: it does not ask the app.
+    var dump_stub = try withState(a, try okStub(a, m.SessionHistory, .{ .text = .{ .bytes = "x" } }), try testModel(a), &.{});
+    dump_stub.view = stub.view;
+    const dumped = try runStub(a, dump_stub, &.{ "pane", "dump", "--session", "macterm-x" }, &.{});
+    try testing.expectEqualStrings("", dumped.view_project);
+
+    // An app that fails is not taken for no app: nothing is typed.
+    var slow = try withState(a, try okStub(a, m.SessionSend, .{}), try testModel(a), &.{});
+    slow.view_err = "timeout";
+    const late = try runStub(a, slow, &.{ "pane", "run", "--tab", "cargo", "ls" }, &.{});
+    try testing.expectEqual(1, late.exit);
+    try testing.expectEqualStrings("", late.method);
+    try testing.expectEqualStrings("macterm: the stand-in app refused\n", late.err);
 
     // The title that the program of T2 set names the tab.
     const titled = try runStub(a, stub, &.{ "pane", "run", "--tab", "cargo", "--json", "ls" }, &.{});
