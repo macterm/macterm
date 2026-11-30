@@ -469,7 +469,16 @@ pub fn writeTabAfter(ctx: Context, parsed: command.Parsed, conn: *client.Connect
         .ok => |s| s,
         .exit => |code| return code,
     };
-    const row = (try findTabRow(ctx.arena, &after.model.?, id)) orelse return writeNothing(ctx, parsed);
+    var row = (try findTabRow(ctx.arena, &after.model.?, id)) orelse return writeNothing(ctx, parsed);
+    // The sidebar title is the app's: the name that the user gave, else the
+    // title that the program set.
+    if (row.parentID) |project| switch (try cli.appView(ctx, conn, project)) {
+        .view => |v| for (v.tabs) |t| if (std.ascii.eqlIgnoreCase(t.id, row.id)) {
+            row.title = t.title;
+        },
+        .none => {},
+        .failed => return 1,
+    };
     try writeTabs(ctx, &.{row}, parsed.flag("--json"));
     return 0;
 }

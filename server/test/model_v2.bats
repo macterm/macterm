@@ -595,12 +595,18 @@ app = ServerClient(level=3)
 app.call("app.serve")
 open(sys.argv[1], "w").close()
 done = set()
+made = 0
 pending = lambda: [v for v in app.control() if isinstance(v, dict) and "m" in v and v["id"] not in done]
-while len(done) < 2:
+while made < 4:
     app.wait(pending, what="a relayed request", timeout=30)
     for req in pending():
         done.add(req["id"])
         a = req.get("a") or {}
+        if req["m"] == "project.view":
+            # No titles: the rows show what the model has.
+            app.send_msg(CONTROL, {"re": req["id"], "err": {"code": "unknown_method", "message": "no"}})
+            continue
+        made += 1
         if req["m"] == "tab.new":
             assert a.get("project") == "One" and a.get("run") == "ls" and a.get("focus") is False, a
             app.call("session.create", id="macterm-mk-b", command=[b"/bin/sh"])
@@ -611,6 +617,13 @@ while len(done) < 2:
             app.call("session.create", id="macterm-mk-c", command=[b"/bin/sh"])
             app.call("pane.split", tab="t1", target="a", new={"id": "c", "session": "macterm-mk-c"}, split_id="s1", dir="horizontal")
             app.send_msg(CONTROL, {"re": req["id"], "ok": {"id": "c"}})
+        elif req["m"] == "grid":
+            assert a.get("pane") == "1" and a.get("rows") == 2 and a.get("columns") == 1 and a.get("run") == "top", a
+            app.send_msg(CONTROL, {"re": req["id"], "ok": {"ids": ["c"]}})
+        elif req["m"] == "project.new":
+            assert (a["path"], a["name"], a["parent"], a["select"], a.get("skip_folder_check", False)) == ("/tmp/two", "Two", "One", True, False), a
+            app.call("project.create", id="p2", name="Two", path="/tmp/two", parent="p1")
+            app.send_msg(CONTROL, {"re": req["id"], "ok": {"id": "p2"}})
         else:
             app.send_msg(CONTROL, {"re": req["id"], "err": {"code": "unknown_method", "message": "no"}})
 PY
@@ -621,5 +634,15 @@ PY
   run "$ZMX" pane split --session macterm-mk-a --direction right
   [ "$status" -eq 0 ]
   [[ "$output" == "tab:1  pane:2  "*"macterm-mk-c"* ]]
+  run "$ZMX" grid 2x1 --pane 1 --run top
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"macterm-mk-c"* ]]
+  run "$ZMX" project create /tmp/two --name Two --parent One --select
+  [ "$status" -eq 0 ]
+  [ "$output" = "project:2     Two  One  0 tabs  /tmp/two" ]
+  # The CLI refuses a grid over 16 cells before it asks the app.
+  run "$ZMX" grid 5x4
+  [ "$status" -eq 1 ]
+  [ "$output" = "macterm: grid caps at 16 cells" ]
   wait
 }

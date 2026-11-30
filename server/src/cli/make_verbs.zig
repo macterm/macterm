@@ -173,6 +173,16 @@ fn grid(ctx: Context, parsed: command.Parsed) Error!u8 {
         try output.writeError(ctx.err, "grid shape must look like 2x2", null);
         return 1;
     };
+    // v1's checks, before the app multiplies the two numbers.
+    const cells = @as(u64, shape.rows) * shape.columns;
+    if (shape.rows < 1 or shape.columns < 1 or cells < 2) {
+        try output.writeError(ctx.err, "grid requires rows\u{d7}cols with at least 2 cells", null);
+        return 1;
+    }
+    if (cells > 16) {
+        try output.writeError(ctx.err, "grid caps at 16 cells", null);
+        return 1;
+    }
     const s = cli.selectorsOf(ctx.env, parsed);
     var r: m.Grid.Result = undefined;
     var conn = switch (try act(ctx, parsed, m.Grid, .{

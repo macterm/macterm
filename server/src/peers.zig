@@ -222,7 +222,7 @@ pub fn handleRequest(s: *Server, p: *Peer, arena: std.mem.Allocator, req: m.Requ
             }
             const args = m.decodeArgs(M, arena, req) catch
                 return replyError(s, p.id, req.id, .invalid_args, "The arguments do not decode.");
-            if (comptime m.isAppAction(M)) return app_relay.forward(s, p, req, app_relay.answerMs(M));
+            if (comptime m.isAppAction(M)) return app_relay.forward(s, p, req, app_relay.answerMs(M, args));
             if (comptime model_ipc.isWrite(M)) return model_ipc.call(s, M, p, req.id, req.a, args);
             return call(s, M, p, req.id, args);
         }

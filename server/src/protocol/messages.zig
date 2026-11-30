@@ -2017,8 +2017,12 @@ pub const ProjectNew = struct {
     pub const doc = "Adds a project for a local folder or a remote [user@]host:dir. The app checks the folder; for a remote folder it connects to the host, and it can ask for the login.";
     pub const since = 3;
     pub const senders: []const Trust = &.{.local};
-    /// A remote folder waits for the login, as long as v1 waited.
-    pub const answer_ms = 600_000;
+    /// A remote folder can wait for the login: it has as long as v1 gave
+    /// it. A local folder has the usual time (`app_relay.answer_ms`).
+    pub fn answerMs(args: Args) ?i64 {
+        const local = std.mem.startsWith(u8, args.path, "/") or std.mem.startsWith(u8, args.path, "~");
+        return if (local) null else 600_000;
+    }
 
     pub const Args = struct {
         pub const field_doc = .{

@@ -22,10 +22,11 @@ const Peer = peers.Peer;
 /// the CLI waits for a reply, so the CLI shows why it got none.
 pub const answer_ms = 8_000;
 
-/// The time that the app has for action `M`: its own `answer_ms` (a login
-/// on a host), else `answer_ms`.
-pub fn answerMs(comptime M: type) i64 {
-    return if (@hasDecl(M, "answer_ms")) M.answer_ms else answer_ms;
+/// The time that the app has for this request of action `M`: what the
+/// method says for its arguments (a login on a host), else `answer_ms`.
+pub fn answerMs(comptime M: type, args: M.Args) i64 {
+    if (@hasDecl(M, "answerMs")) if (M.answerMs(args)) |ms| return ms;
+    return answer_ms;
 }
 
 /// How long the server waits for the app's `pane.surface`. The input waits
@@ -222,7 +223,7 @@ pub fn timers(s: *Server) void {
             proceed(s, w.peer, w.re, w.then, .{ .failed = .{ .code = .timeout, .message = "The Macterm app did not answer." } });
             continue;
         }
-        std.log.warn("server: the app did not answer an action in {d} ms", .{answer_ms});
+        std.log.warn("server: the app did not answer an action in time", .{});
         peers.replyError(s, w.peer, w.re, .timeout, "The Macterm app did not answer.");
     }
 }

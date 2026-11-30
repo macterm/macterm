@@ -139,6 +139,11 @@ final class AppActions {
             return reply(request, Proto.PaneNew.self, .init(id: pane.id))
         case Proto.Grid.name:
             let args = try decode(request, Proto.Grid.self)
+            // v1 multiplies the two in `Int`: refuse a size that the grid cap
+            // refuses anyway, before that.
+            guard args.rows <= 16, args.columns <= 16 else {
+                throw Failure(code: "invalid_args", message: "grid caps at 16 cells")
+            }
             let control = ControlArgs(
                 project: args.project, tab: args.tab, pane: args.pane, session: args.session,
                 run: args.run, rows: Int(args.rows), cols: Int(args.columns)
