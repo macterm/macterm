@@ -244,7 +244,7 @@
       "select",
       "api"
     ],
-    "method": null,
+    "method": "window.select",
     "responses": {
       "project.select": {
         "data": {
@@ -279,7 +279,7 @@
       "--window",
       "2"
     ],
-    "method": null,
+    "method": "window.select",
     "responses": {
       "project.select": {
         "data": {
@@ -550,7 +550,7 @@
       "select",
       "2"
     ],
-    "method": null,
+    "method": "window.select",
     "responses": {
       "tab.select": {
         "data": {
@@ -1090,7 +1090,7 @@
       "--pane",
       "2"
     ],
-    "method": null,
+    "method": "pane.reveal",
     "responses": {
       "pane.focus": {
         "data": {
@@ -1129,7 +1129,7 @@
       "--direction",
       "left"
     ],
-    "method": null,
+    "method": "pane.reveal",
     "responses": {
       "pane.focus": {
         "data": {
@@ -2251,7 +2251,7 @@
       "--window",
       "1"
     ],
-    "method": null,
+    "method": "window.select",
     "responses": {
       "tab.select": {
         "data": {
@@ -2341,7 +2341,7 @@
       "--pane",
       "1"
     ],
-    "method": null,
+    "method": "pane.reveal",
     "responses": {
       "pane.focus": {
         "error": {

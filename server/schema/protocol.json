@@ -751,6 +751,28 @@
       "args": "ProjectView.Args",
       "result": "ProjectView.Result",
       "doc": "Gives what the app shows of the tabs and panes of a project: their titles, the foreground process and run state of each pane, and if a pane is a mirror or the leader of its session."
+    },
+    {
+      "name": "window.select",
+      "type": "WindowSelect",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "WindowSelect.Args",
+      "result": "WindowSelect.Result",
+      "doc": "Makes a window show a project, or a tab of a project. The default is the key window."
+    },
+    {
+      "name": "pane.reveal",
+      "type": "PaneReveal",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "PaneReveal.Args",
+      "result": "PaneReveal.Result",
+      "doc": "Selects the tab of a pane, brings its window to the front and gives the pane the keyboard focus. With a direction, the pane next to it in that direction gets the focus."
     }
   ],
   "events": [
@@ -4733,6 +4755,91 @@
         "running",
         "done"
       ],
+      "variants": []
+    },
+    {
+      "name": "WindowSelect.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "window",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The window: its index from 1 (2 or window:2), or its id. Null is the key window."
+        },
+        {
+          "name": "project",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the project."
+        },
+        {
+          "name": "tab",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The id of a tab of the project. Null shows the project as a selection in the sidebar shows it."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WindowSelect.Result",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneReveal.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the pane."
+        },
+        {
+          "name": "direction",
+          "type": "PaneDirection",
+          "optional": true,
+          "since": 3,
+          "doc": "left, down, up or right: the nearest pane in this direction gets the focus. When no pane is in that direction, the pane itself gets it."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneDirection",
+      "kind": "enum",
+      "fields": [],
+      "cases": [
+        "left",
+        "down",
+        "up",
+        "right"
+      ],
+      "variants": []
+    },
+    {
+      "name": "PaneReveal.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the pane that got the focus."
+        }
+      ],
+      "cases": [],
       "variants": []
     },
     {

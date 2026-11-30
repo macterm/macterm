@@ -11,7 +11,9 @@ private let logger = Logger(subsystem: appBundleID, category: "AppActions")
 /// Each action runs the code of the v1 verb of the same name in
 /// `ControlHandler`, so the two ways in cannot disagree while `control.sock`
 /// is still there. `pane.surface` has no v1 verb: the server asks it before
-/// it types into a session or inspects one.
+/// it types into a session or inspects one. `window.select` runs v1's
+/// `project.select` or `tab.select`, and `pane.reveal` runs v1's
+/// `pane.focus`: the model's `tab.select` and `pane.focus` have those names.
 @MainActor
 final class AppActions {
     private let handler: ControlHandler
@@ -118,6 +120,16 @@ final class AppActions {
                 throw Failure(code: "not_found", message: "No project of the app has this id.")
             }
             return reply(request, Proto.ProjectView.self, projectView(id))
+        case Proto.WindowSelect.name:
+            let args = try decode(request, Proto.WindowSelect.self)
+            var control = Self.windowArgs(args.window)
+            control.project = appState.model.uuid(args.project).uuidString
+            control.tab = args.tab.map { appState.model.uuid($0).uuidString }
+            _ = try await perform(args.tab == nil ? "project.select" : "tab.select", control)
+            return reply(request, Proto.WindowSelect.self, .init())
+        case Proto.PaneReveal.name:
+            let args = try decode(request, Proto.PaneReveal.self)
+            return try await reply(request, Proto.PaneReveal.self, .init(id: reveal(args)))
         default:
             throw Failure(code: "unknown_method", message: "The app has no action \(request.m).")
         }
@@ -138,6 +150,22 @@ final class AppActions {
             contentScale: view?.window.map { Double($0.backingScaleFactor) },
             optionAsAlt: optionAsAlt()
         )
+    }
+
+    /// v1's `pane focus` on the pane's session, which finds the project that
+    /// holds it. Gives the wire id of the pane that got the focus: with a
+    /// direction, the neighbor, or the pane itself at an edge.
+    private func reveal(_ args: MactermProtocol.PaneReveal.Args) async throws -> String {
+        guard let pane = appState.model.pane(appState.model.uuid(args.id)) else {
+            throw Failure(code: "not_found", message: "No pane of the app has this id.")
+        }
+        var control = ControlArgs()
+        control.session = pane.sessionName
+        control.direction = args.direction?.rawValue
+        let data = try await perform("pane.focus", control)
+        let focused = try Self.required(data.panes?.first)
+        guard let id = UUID(uuidString: focused.id) else { return focused.id }
+        return appState.model.wire(id)
     }
 
     /// What v1's pane row read from the app (`ControlHandler.paneInfo`), and
