@@ -991,6 +991,33 @@ fn findIn(projects: []const Project, id: ProjectId) ?*const Project {
     return null;
 }
 
+/// The `tree` projects in the order of the sidebar: depth first, a parent
+/// before its children, and the children of each parent in `sort_order`.
+/// `ProjectStore.projects` has the same order, and `project:N` counts in it.
+pub fn treeOrder(a: Allocator, projects: []const Project) Allocator.Error![]const *const Project {
+    var out: std.ArrayList(*const Project) = .empty;
+    try appendChildren(a, projects, null, &out);
+    return out.items;
+}
+
+fn appendChildren(a: Allocator, projects: []const Project, parent: ?ProjectId, out: *std.ArrayList(*const Project)) Allocator.Error!void {
+    var children: std.ArrayList(*const Project) = .empty;
+    for (projects) |*p| {
+        const up = parentIn(projects, p);
+        const same = if (up == null or parent == null) up == null and parent == null else up.?.eql(parent.?);
+        if (p.sidebar == .tree and same) try children.append(a, p);
+    }
+    std.sort.insertion(*const Project, children.items, {}, struct {
+        fn lessThan(_: void, x: *const Project, y: *const Project) bool {
+            return x.sort_order < y.sort_order;
+        }
+    }.lessThan);
+    for (children.items) |p| {
+        try out.append(a, p);
+        try appendChildren(a, projects, p.id, out);
+    }
+}
+
 /// `Model.parentOf` over a list of projects, so that `validate` reads the
 /// tree as the model does.
 fn parentIn(projects: []const Project, p: *const Project) ?ProjectId {
