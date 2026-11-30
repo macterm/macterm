@@ -645,6 +645,7 @@ PY
   [ "$status" -eq 1 ]
   [ "$output" = "macterm: grid caps at 16 cells" ]
   wait
+}
 
 @test "model: project move changes the parent and the slot, as the sidebar does" {
   unset MACTERM_SESSION
