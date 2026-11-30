@@ -170,6 +170,7 @@ pub fn replySubscribe(s: *Server, peer: u64, re: u64) void {
 // ── Requests ────────────────────────────────────────────────────────────────
 
 pub fn isWrite(comptime M: type) bool {
+    @setEvalBranchQuota(10_000);
     inline for (m.model_writes) |W| if (W == M) return true;
     return false;
 }
@@ -257,6 +258,7 @@ fn modelError(err: model.Error) Outcome {
         error.DuplicateId => fail(.duplicate_id, "An object has this id."),
         error.BadRequest => fail(.invalid_args, "The model refuses this change."),
         error.Refused => fail(.refused, "The project does not allow this change."),
+        error.SlashInName => fail(.invalid_args, "A project name cannot contain a slash."),
         error.OutOfMemory => fail(.unavailable, "The server is out of memory."),
     };
 }
@@ -284,9 +286,11 @@ fn apply(s: *Server, comptime M: type, mo: *Model, a: std.mem.Allocator, args: M
         }) catch |err| return modelError(err),
         m.ProjectSet => {
             const p = mo.findProject(args.id) orelse return modelError(error.NotFound);
+            // Check the name before a change: a request changes all or nothing.
+            if (args.name) |n| if (!Model.nameAllowed(p.sidebar, n)) return modelError(error.SlashInName);
             if (args.parent) |parent| mo.setParent(args.id, parent) catch |err| return modelError(err);
+            if (args.name) |n| mo.renameProject(args.id, n) catch |err| return modelError(err);
             const al = mo.arena.allocator();
-            if (args.name) |n| p.name = try al.dupe(u8, n);
             if (args.path) |path| p.path = try al.dupe(u8, path);
             if (args.color) |c| p.color = if (c.len == 0) null else try al.dupe(u8, c);
         },
@@ -328,12 +332,48 @@ fn apply(s: *Server, comptime M: type, mo: *Model, a: std.mem.Allocator, args: M
             }
             if (holder) |h| mo.selectTab(h.id, args.tab.?) catch |err| return modelError(err);
         },
+        m.PaneSwap => mo.swapPanes(args.id, args.other) catch |err| return modelError(err),
+        m.PaneReplace => _ = mo.replacePane(args.id, args.new) catch |err| return modelError(err),
+        m.PaneSet => mo.setPaneFolders(args.id, args.cwd, args.host_session_dir) catch |err| return modelError(err),
+        m.TabLayout => _ = mo.setTabRoot(args.id, args.root, args.focused) catch |err| return modelError(err),
+        m.TabRebalance => mo.rebalanceTab(args.id) catch |err| return modelError(err),
+        m.PaneGrid => {
+            const cells = @as(usize, args.rows) * @as(usize, args.columns);
+            if (cells < 2 or args.new.len != cells - 1 or args.split_ids.len != cells - 1) return modelError(error.BadRequest);
+            var gen: GridIds = .{ .a = mo.arena.allocator(), .panes = args.new, .splits = args.split_ids };
+            _ = mo.makeGrid(args.tab, args.target, args.rows, args.columns, &gen) catch |err| return switch (err) {
+                error.OutOfMemory => error.OutOfMemory,
+                else => modelError(err),
+            };
+        },
         m.ModelImport => return putModel(s, a, args.model, .{ .import = args.source }),
         m.ModelReplace => return putModel(s, a, args.model, .replace),
         else => @compileError("not a model request: " ++ M.name),
     }
     return done;
 }
+
+/// The ids of `pane.grid`, in the order that `tree.makeGrid` asks for them.
+/// The ids are copied into the model's arena: the request's memory goes.
+const GridIds = struct {
+    a: std.mem.Allocator,
+    panes: []const model.Pane,
+    splits: []const model.SplitId,
+    next_pane: usize = 0,
+    next_split: usize = 0,
+
+    pub fn newPane(g: *GridIds) !model.Pane {
+        if (g.next_pane >= g.panes.len) return error.BadRequest;
+        defer g.next_pane += 1;
+        return tree.clonePane(g.a, g.panes[g.next_pane]);
+    }
+
+    pub fn newSplitId(g: *GridIds) !model.SplitId {
+        if (g.next_split >= g.splits.len) return error.BadRequest;
+        defer g.next_split += 1;
+        return g.splits[g.next_split].dupe(g.a);
+    }
+};
 
 /// The `sort_order` after the last `tree` child of `parent`.
 fn nextSortOrder(mo: *const Model, parent: ?model.ProjectId) i64 {
