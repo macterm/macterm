@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+"""Check that no tracked file uses the word "workspace" for a project.
+
+Macterm has one word for a row of the project tree and for a hidden project
+(the pinned tabs, the scratch tabs, the quick terminal, a desktop widget):
+"project" (design/010 section 11, WRITING.md). This check reads every tracked
+text file and fails on each line that has "workspace" in any case, except for
+the uses below. Each use has its reason.
+
+To add an exception, add it here with its reason. Do not add an exception for
+a project, a tab or the tabs of a project: write "project" or "tabs".
+
+Exit status 1 means that a line was found.
+"""
+
+import re
+import subprocess
+import sys
+
+ROOT = subprocess.run(
+    ["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=True
+).stdout.strip()
+
+# Words inside a line that are not about a project. The rest of the line is
+# still checked.
+ALLOWED_TOKENS = [
+    # AppKit's class.
+    "NSWorkspace",
+    # The folder of a GitHub Actions run.
+    "github.workspace",
+    # The name of v1's file. The import reads it (design/010 section 8).
+    "workspaces_v3.json",
+    # A key of v1's model.json, which the server still reads.
+    "`workspaces`",
+    # The agent skill. Issue 0557 removes all skills.
+    "macterm-workspace",
+]
+
+# A line that names the window manager uses its word for a desktop space.
+ALLOWED_LINE = re.compile(r"AeroSpace")
+
+# Files in which the word is not about a project, with the reason.
+ALLOWED_FILES = {
+    # This check names the word.
+    "scripts/check-words.py": "the check",
+    # The glossary names the word not to use.
+    "WRITING.md": "the glossary",
+    # The v1 import reads the keys of workspaces_v3.json. Issue 0228 removes it.
+    "Macterm/Persistence/V1TabsFile.swift": "v1 import",
+    "Macterm/Model/ModelConversion.swift": "v1 import",
+    "Macterm/App/AppState+Import.swift": "v1 import",
+    "MactermTests/Persistence/V1TabsSerializerTests.swift": "v1 import",
+    "MactermTests/Model/ModelConversionTests.swift": "v1 import",
+    # The server reads a model.json of version 1, which has `workspaces`.
+    "server/src/model/file.zig": "version 1 of model.json",
+    "server/src/model/tests.zig": "version 1 of model.json",
+    "server/test/model_v2.bats": "version 1 of model.json",
+    # The names of the removed protocol messages (`workspace.create`).
+    "server/tools/schema.zig": "removed messages",
+    # The agent skill. Issue 0557 removes all skills.
+    "Macterm/Control/AgentSkills/WorkspaceSkill.swift": "agent skill",
+    "Macterm/Control/AgentSkills/AgentSkills.swift": "agent skill",
+    "server/src/cli/skills/macterm-workspace/SKILL.md": "agent skill",
+}
+
+# Folders in which the word is not about a project: the demo scripts use
+# `/workspace` as a container path and `workspace` as the name of a demo
+# project.
+ALLOWED_PREFIXES = ["scripts/record-demos/"]
+
+WORD = re.compile(r"workspace", re.IGNORECASE)
+
+
+def tracked_files():
+    out = subprocess.run(
+        ["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, check=True
+    ).stdout
+    return [p for p in out.decode().split("\0") if p]
+
+
+def allowed_file(path):
+    return path in ALLOWED_FILES or any(path.startswith(p) for p in ALLOWED_PREFIXES)
+
+
+def check_line(line):
+    if ALLOWED_LINE.search(line):
+        return False
+    for token in ALLOWED_TOKENS:
+        line = line.replace(token, "")
+    return WORD.search(line) is not None
+
+
+def main():
+    found = []
+    for path in tracked_files():
+        if allowed_file(path):
+            continue
+        try:
+            with open(f"{ROOT}/{path}", "rb") as f:
+                data = f.read()
+        except OSError:
+            continue
+        if b"\0" in data[:8192]:
+            continue
+        text = data.decode("utf-8", errors="replace")
+        for number, line in enumerate(text.splitlines(), 1):
+            if check_line(line):
+                found.append(f"{path}:{number}: {line.strip()[:160]}")
+    for entry in found:
+        print(entry)
+    if found:
+        print(
+            f"\n{len(found)} line(s) use the word workspace. Write project, or the tabs "
+            "of a project (WRITING.md). An exception goes in scripts/check-words.py.",
+            file=sys.stderr,
+        )
+        return 1
+    print("No line uses the word workspace outside the exceptions.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

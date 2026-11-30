@@ -4,7 +4,7 @@ A macOS terminal emulator built with SwiftUI and libghostty. It has a project-ba
 
 This file is the map: the build, the architecture, the folders and the conventions. Each area has its own `AGENTS.md` with the rules of that area, and it loads when you work in its folder (`CLAUDE.md` is a symlink to it in each folder). A rule has no backstory. The reason for a rule is in the doc comment on the symbol that the rule names and in the PR that introduced it. When you change a rule, change its doc comment too.
 
-`scripts/check-agents.py` checks that each symbol and path in backticks in an `AGENTS.md` exists in the tree (CI job `Checks / Agents Map`). Run it after you rename or remove a symbol that a file names.
+`scripts/check-agents.py` checks that each symbol and path in backticks in an `AGENTS.md` exists in the tree (CI job `Checks / Agents Map`). Run it after you rename or remove a symbol that a file names. `scripts/check-words.py` (the same job) fails on the word "workspace" for a project. The one word is "project" (`WRITING.md`).
 
 ## Area files
 
