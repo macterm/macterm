@@ -163,7 +163,7 @@ struct CommandPaletteTests {
     func project_rename_from_a_palette_row_by_return_selects_the_name() async throws {
         let h = try await makeHarness(onProjectScreen: true)
         defer { h.close() }
-        try await type("rename current project", in: h)
+        try await type("rename", in: h)
         pressReturn(in: h)
         await expectSelected("admin", on: .rename, in: h)
     }
@@ -172,7 +172,7 @@ struct CommandPaletteTests {
     func project_rename_from_a_palette_row_by_click_selects_the_name() async throws {
         let h = try await makeHarness(onProjectScreen: true)
         defer { h.close() }
-        try await type("rename current project", in: h)
+        try await type("rename", in: h)
         try clickFirstRow(in: h)
         await expectSelected("admin", on: .rename, in: h)
     }
@@ -182,7 +182,7 @@ struct CommandPaletteTests {
         let h = try await makeHarness()
         defer { h.close() }
         let name = try #require(h.state.liveTabs[h.project.id]?.activeTab?.sidebarTitle)
-        try await type("rename current tab", in: h)
+        try await type("rename", in: h)
         pressReturn(in: h)
         await expectSelected(name, on: .rename, in: h)
     }
@@ -194,7 +194,7 @@ struct CommandPaletteTests {
         let h = try await makeHarness()
         defer { h.close() }
         let name = try #require(h.state.liveTabs[h.project.id]?.activeTab?.sidebarTitle)
-        try await type("rename current tab", in: h)
+        try await type("rename", in: h)
         try clickFirstRow(in: h)
         await expectSelected(name, on: .rename, in: h)
     }

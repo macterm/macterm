@@ -53,8 +53,8 @@ extension AppState {
     }
 
     /// The items that a command acts on (design 013 §2.1): Remove, Move to
-    /// Project, Rename, Move Up and Move Down. While the palette is up, the items that it
-    /// recorded when it opened (`WindowState.paletteTarget`): the palette
+    /// Project, Rename, Move Up and Move Down. While the palette is up, the
+    /// items that it recorded when it opened (`WindowState.paletteTarget`): the palette
     /// takes the focus from the sidebar, so the focus at that moment cannot
     /// choose. Otherwise the items that the key window gives now
     /// (`liveCommandTarget(in:)`). Only items that still exist, in the

@@ -48,14 +48,6 @@ struct CommandSourceTests {
         #expect(findItem(title: AppCommand.rename.title, in: ctx) == nil)
     }
 
-    /// The old titles still find the row.
-    @Test
-    func rename_is_found_by_its_former_titles() {
-        let (ctx, _) = makeContext()
-        #expect(queryItem(title: AppCommand.rename.title, query: "rename current project", in: ctx) != nil)
-        #expect(queryItem(title: AppCommand.rename.title, query: "rename current tab", in: ctx) != nil)
-    }
-
     // MARK: - rename row
 
     /// The row opens the input screen of the tab that was active when the

@@ -116,9 +116,6 @@ enum AppCommand: String, CaseIterable, Identifiable {
         switch self {
         case .newProject: ["Open Project", "Add Project"]
         case .removeProject: ["Remove Current Project"]
-        case .rename: ["Rename Current Tab", "Rename Current Project", "Rename Tab", "Rename Project"]
-        case .moveUp: ["Move Tab Up"]
-        case .moveDown: ["Move Tab Down"]
         default: []
         }
     }

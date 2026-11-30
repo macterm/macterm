@@ -2274,7 +2274,7 @@ final class AppState {
     }
 
     /// The one check and write of a project rename in the GUI (the sidebar
-    /// row and the palette's Rename Current Project). Returns why `name` is
+    /// row and the palette's Rename). Returns why `name` is
     /// refused, and then changes nothing. Returns nil when the rename is
     /// done or when the name does not change. An unchanged name writes
     /// nothing.
@@ -3511,7 +3511,7 @@ final class AppState {
     }
 
     /// The one write of a tab's custom title from the GUI (the sidebar row,
-    /// the palette's Rename Current Tab, the ghostty keybind). nil gives back
+    /// the palette's Rename, the ghostty keybind). nil gives back
     /// the automatic title.
     func setTabTitle(_ tab: TerminalTab, title: String?) {
         writer.tabSet(tab.id, title: title)

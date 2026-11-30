@@ -151,7 +151,16 @@ struct MactermApp: App {
                 )
                 // Rename acts on the command target, a tab or a project, so
                 // it is in the File menu with Close Tab and Remove Project.
-                AppCommandMenuItem(command: .rename, appState: appState, projectStore: projectStore, titleOverride: "Rename…")
+                // It carries no keybind: its ⌘R is the palette's Retry while
+                // a screen shows a failed listing, and a menu item with ⌘R
+                // would take that key first (`PaletteResponder`).
+                AppCommandMenuItem(
+                    command: .rename,
+                    appState: appState,
+                    projectStore: projectStore,
+                    titleOverride: "Rename…",
+                    carriesKeybind: false
+                )
                 Divider()
                 AppCommandMenuItem(command: .closePane, appState: appState, projectStore: projectStore, titleOverride: "Close Pane")
                 // Its title counts a set of tabs (`AppCommand.title(in:)`).

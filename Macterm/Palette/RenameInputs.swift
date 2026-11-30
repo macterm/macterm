@@ -1,9 +1,9 @@
 import Foundation
 
 /// The input screens of Rename (`AppCommand.rename`), one for a tab and
-/// one for a project. The user types the name in the palette, and the one action row `Rename to "<name>"` sets it. The
-/// inline rename of a sidebar row (a double-click, the context menu) stays
-/// as it is.
+/// one for a project. The user types the name in the palette, and the one
+/// action row `Rename to "<name>"` sets it. The inline rename of a sidebar
+/// row (a double-click, the context menu) stays as it is.
 extension PaletteInput {
     /// Rename the tab `tabID` of the project `projectID`. The field
     /// starts on the name that the sidebar shows.
