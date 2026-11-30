@@ -15,9 +15,6 @@ extension AppCommand {
     var actsOnShownTab: Bool {
         switch self {
         case .closePane,
-             .renameTab,
-             .moveTabUp,
-             .moveTabDown,
              .separateAllPanes,
              .pinTab,
              .separateCurrentPane,
@@ -53,6 +50,32 @@ extension AppCommand {
         }
     }
 
+    /// Whether the command acts on one node of the tree (design 013 §2):
+    /// Rename and the actions of one kind of node. It does nothing while
+    /// the target holds more than one node (§2.6).
+    var actsOnOneNode: Bool {
+        switch self {
+        case .rename,
+             .pinTab,
+             .unpinTab,
+             .separateAllPanes,
+             .newProjectInside,
+             .moveOutOfProject,
+             .changeProjectDirectory,
+             .applyLayout,
+             .saveLayout:
+            true
+        default:
+            false
+        }
+    }
+
+    /// True when the command acts on one node and the target holds more.
+    @MainActor
+    private func targetHasMoreThanOneNode(in ctx: AppCommandContext) -> Bool {
+        actsOnOneNode && ctx.appState.commandTarget(store: ctx.projectStore).count > 1
+    }
+
     /// The input screen this command asks its value on (`PaletteInput`), or
     /// nil when it asks none or has no target. Unlike `paletteScope`, the
     /// screen is about one thing (the active tab, the current project), so
@@ -60,18 +83,16 @@ extension AppCommand {
     /// keybind or the menu opens the palette on it.
     @MainActor
     func inputScope(in ctx: AppCommandContext) -> PaletteScopeID? {
-        guard let projectID = ctx.appState.activeProjectID else { return nil }
-        // Rename is for one row: a sidebar selection of more rows has none.
-        if self == .renameTab || self == .renameProject, ctx.appState.commandTarget(store: ctx.projectStore).count > 1 {
-            return nil
-        }
+        guard let projectID = ctx.appState.activeProjectID, !targetHasMoreThanOneNode(in: ctx) else { return nil }
         let input: PaletteInput? = switch self {
-        case .renameTab:
-            ctx.appState.model.activeTab(of: projectID).flatMap { tab in
-                PaletteInput.renameTab(tab.id, in: projectID, appState: ctx.appState)
+        case .rename:
+            // The one node of the target: the shown tab, the project on its
+            // project screen, or the one selected row.
+            switch ctx.appState.singleTarget(store: ctx.projectStore) {
+            case let .tab(owner, tabID): PaletteInput.renameTab(tabID, in: owner, appState: ctx.appState)
+            case let .project(id): PaletteInput.renameProject(id, appState: ctx.appState, store: ctx.projectStore)
+            case nil: nil
             }
-        case .renameProject:
-            PaletteInput.renameProject(projectID, appState: ctx.appState, store: ctx.projectStore)
         case .changeProjectDirectory:
             ctx.projectStore.projects.first { $0.id == projectID }.map { project in
                 ctx.appState.changeProjectDirectoryInput(for: project, projectStore: ctx.projectStore)
@@ -90,6 +111,7 @@ extension AppCommand {
     @MainActor
     func action(in ctx: AppCommandContext) -> (@MainActor () -> Void)? {
         if actsOnShownTab, ctx.appState.keyWindowShowsProjectScreen { return nil }
+        if targetHasMoreThanOneNode(in: ctx) { return nil }
         let projectID = ctx.appState.activeProjectID
         let current = projectID.flatMap { id in ctx.projectStore.projects.first(where: { $0.id == id }) }
 
@@ -135,29 +157,31 @@ extension AppCommand {
             return { ctx.appState.cycleRecentTab(projectID: projectID) }
         // nil at either end of the list, so the palette hides the row and
         // the menu disables it.
-        case .moveTabUp:
-            guard let projectID, ctx.appState.activeTabMoveOffset(step: -1, projectID: projectID) != nil else { return nil }
-            return { ctx.appState.moveActiveTab(step: -1, projectID: projectID) }
-        case .moveTabDown:
-            guard let projectID, ctx.appState.activeTabMoveOffset(step: 1, projectID: projectID) != nil else { return nil }
-            return { ctx.appState.moveActiveTab(step: 1, projectID: projectID) }
-        case .renameTab,
-             .renameProject:
+        // The nodes of the target, tabs of one project or projects of one
+        // parent. A mixed target has no one order, so it has neither.
+        case .moveUp:
+            guard ctx.appState.canMoveTarget(step: -1, store: ctx.projectStore) else { return nil }
+            return { ctx.appState.moveTarget(step: -1, store: ctx.projectStore) }
+        case .moveDown:
+            guard ctx.appState.canMoveTarget(step: 1, store: ctx.projectStore) else { return nil }
+            return { ctx.appState.moveTarget(step: 1, store: ctx.projectStore) }
+        case .rename:
             guard let scope = inputScope(in: ctx) else { return nil }
             return { ctx.appState.openCommandPalette(scope: scope) }
         case .pinTab:
-            // Pin the active tab. Not from the pinned project — its own tabs
+            // The tab of the target, through the move of Move to Project
+            // (`AppState.pin`). Not from the pinned project: its own tabs
             // are already pinned.
-            guard let projectID, !ctx.appState.showsPinnedRecords(projectID),
-                  let tab = ctx.appState.model.activeTab(of: projectID)
+            guard case let .tab(owner, tabID) = ctx.appState.singleTarget(store: ctx.projectStore),
+                  !ctx.appState.showsPinnedRecords(owner)
             else { return nil }
-            return { ctx.appState.pinTab(tab.id, fromProject: projectID) }
+            return { ctx.appState.pin(tabID, fromProject: owner, store: ctx.projectStore, in: ctx.appState.keyWindow) }
         case .unpinTab:
-            // Unpin the active pinned tab — back to its origin project.
-            guard let projectID, let tab = ctx.appState.model.activeTab(of: projectID),
-                  ctx.appState.pinnedRecord(tab.id) != nil
+            // The pinned tab of the target, back to its origin project.
+            guard case let .tab(_, tabID) = ctx.appState.singleTarget(store: ctx.projectStore),
+                  ctx.appState.pinnedRecord(tabID) != nil
             else { return nil }
-            return { ctx.appState.unpinTab(tab.id, projects: ctx.projectStore.projects) }
+            return { ctx.appState.unpinTab(tabID, projects: ctx.projectStore.projects) }
         case .separateAllPanes:
             // The palette/keybind form of the tab context menu's "Separate
             // Panes": every pane of the active tab after the first opens in
@@ -301,8 +325,8 @@ extension AppCommand {
         case .newProject:
             return { ctx.appState.toggleCommandPalette(scope: .input(.newProject)) }
         // The tree of projects and tabs (design 013). Move to Project acts
-        // on the row that the key window shows; the others act on the
-        // active project, as the items of its sidebar menu do.
+        // on the nodes of the target; the others act on the active project,
+        // as the items of its sidebar menu do.
         case .newProjectInside:
             guard let current else { return nil }
             return { ctx.appState.newProject(inside: current, store: ctx.projectStore, in: ctx.appState.keyWindow) }
@@ -514,6 +538,13 @@ extension AppCommand {
             guard items.count == 1, let item = items.first else { return nil }
             return ctx.appState.displayName(of: item, store: ctx.projectStore)
         }
+        if namesItsNode {
+            // The node that the command acts on, so that "Rename" and "Move
+            // Up" say which (design 013 §2.2).
+            return ctx.appState.singleTarget(store: ctx.projectStore).flatMap {
+                ctx.appState.displayName(of: $0, store: ctx.projectStore)
+            }
+        }
         guard self == .applyLayout,
               let projectID = ctx.appState.activeProjectID,
               let current = ctx.projectStore.projects.first(where: { $0.id == projectID })
@@ -538,6 +569,18 @@ extension AppCommand {
         return self == .closeTab
             ? String(localized: "Close \(count) Tabs")
             : String(localized: "Remove \(count) Projects")
+    }
+
+    /// Whether the palette row names the one node of the target as its
+    /// subtitle.
+    private var namesItsNode: Bool {
+        switch self {
+        case .rename,
+             .moveUp,
+             .moveDown,
+             .moveToProject: true
+        default: false
+        }
     }
 
     /// The items that Close Tab or Remove Project removes now.

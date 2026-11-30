@@ -62,6 +62,15 @@ extension AppState {
 
     // MARK: - Pin / Unpin
 
+    /// Pin Tab: the one move of a node (`moveNode`, as Move to Project),
+    /// with the hidden Pinned project as the destination. `moveTab` sees
+    /// that destination and pins (`pinTab`): the tab goes after the pinned
+    /// rows with its declaration captured.
+    func pin(_ tabID: UUID, fromProject sourceProjectID: UUID, store: ProjectStore, in window: WindowState?) {
+        guard sourceProjectID != pinnedProjectID, let pinned = ensurePinnedProject() else { return }
+        moveNode(.tab(projectID: sourceProjectID, tabID: tabID), to: pinned, store: store, in: window)
+    }
+
     /// Move a project tab into the pinned project, capturing its live
     /// layout (cwd/run/shell per pane — the same seams Save Layout reads) as
     /// the record's declaration. `toRecordIndex` is the sidebar slot among

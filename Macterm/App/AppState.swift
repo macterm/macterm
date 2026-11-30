@@ -2864,36 +2864,6 @@ final class AppState {
         return max(0, min(to, count - 1))
     }
 
-    /// Where Move Tab Up (`step` -1) or Move Tab Down (`step` 1) would put
-    /// the active tab, as a drop offset for `reorderTab`, or nil when it is
-    /// already at that end. A tab with a pinned record steps through the
-    /// RECORDS — the sidebar rows, unloaded ones included — so one keystroke
-    /// moves the tab past exactly one row.
-    func activeTabMoveOffset(step: Int, projectID: UUID) -> Int? {
-        guard let tabID = model.activeTabID(of: projectID) else { return nil }
-        let ids = pinnedRecord(tabID) != nil ? pinnedRecords.map(\.id) : model.tabs(of: projectID).map(\.id)
-        guard let from = ids.firstIndex(of: tabID) else { return nil }
-        let to = from + step
-        guard ids.indices.contains(to) else { return nil }
-        // A drop offset is in pre-removal space: one past the target slot
-        // when the tab moves toward the end.
-        return step > 0 ? to + 1 : to
-    }
-
-    /// Move the active tab one place up or down in its project's tab list
-    /// (Move Tab Up / Move Tab Down). Selection and the tab's sessions stay;
-    /// only its position changes. A no-op at either end.
-    func moveActiveTab(step: Int, projectID: UUID) {
-        guard let offset = activeTabMoveOffset(step: step, projectID: projectID),
-              let tabID = model.activeTabID(of: projectID)
-        else { return }
-        if pinnedRecord(tabID) != nil {
-            reorderPinnedTab(tabID, toIndex: offset)
-        } else {
-            reorderTab(tabID, inProject: projectID, toIndex: offset)
-        }
-    }
-
     func selectNextTab(projectID: UUID) {
         stepTab(1, projectID: projectID)
     }

@@ -149,6 +149,9 @@ struct MactermApp: App {
                     projectStore: projectStore,
                     titleOverride: "Restart Session"
                 )
+                // Rename acts on the command target, a tab or a project, so
+                // it is in the File menu with Close Tab and Remove Project.
+                AppCommandMenuItem(command: .rename, appState: appState, projectStore: projectStore, titleOverride: "Rename…")
                 Divider()
                 AppCommandMenuItem(command: .closePane, appState: appState, projectStore: projectStore, titleOverride: "Close Pane")
                 // Its title counts a set of tabs (`AppCommand.title(in:)`).
@@ -221,12 +224,6 @@ struct MactermApp: App {
             }
             CommandMenu("Project") {
                 AppCommandMenuItem(command: .newProject, appState: appState, projectStore: projectStore, titleOverride: "New Project…")
-                AppCommandMenuItem(
-                    command: .renameProject,
-                    appState: appState,
-                    projectStore: projectStore,
-                    titleOverride: "Rename Project…"
-                )
                 AppCommandMenuItem(command: .removeProject, appState: appState, projectStore: projectStore, carriesKeybind: false)
                 AppCommandMenuItem(
                     command: .changeProjectDirectory,

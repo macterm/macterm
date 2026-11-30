@@ -811,9 +811,9 @@ final class ControlHandler {
             // Check the slot before the move, so that a bad slot moves nothing.
             let target = tabs(of: destination)
             if let slot = args.slot { try Self.checkSlot(slot, count: target.tabs.count + 1) }
-            appState.moveItem(
+            appState.moveNode(
                 .tab(projectID: project.id, tabID: tab.id),
-                to: destination,
+                to: destination.id,
                 store: projectStore,
                 in: appState.keyWindow
             )

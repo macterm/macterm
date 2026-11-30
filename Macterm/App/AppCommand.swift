@@ -18,14 +18,14 @@ enum AppCommand: String, CaseIterable, Identifiable {
     case newScratchTab
     case closePane
     case closeTab
-    case renameTab
+    case rename
     case nextTab
     case previousTab
     case nextTabInProject
     case previousTabInProject
     case recentTab
-    case moveTabUp
-    case moveTabDown
+    case moveUp
+    case moveDown
     case separateAllPanes
     case pinTab
     case unpinTab
@@ -60,7 +60,6 @@ enum AppCommand: String, CaseIterable, Identifiable {
     // Projects
     case newProject
     case newRemoteProject
-    case renameProject
     case removeProject
     case changeProjectDirectory
     case applyLayout
@@ -117,6 +116,9 @@ enum AppCommand: String, CaseIterable, Identifiable {
         switch self {
         case .newProject: ["Open Project", "Add Project"]
         case .removeProject: ["Remove Current Project"]
+        case .rename: ["Rename Current Tab", "Rename Current Project", "Rename Tab", "Rename Project"]
+        case .moveUp: ["Move Tab Up"]
+        case .moveDown: ["Move Tab Down"]
         default: []
         }
     }
@@ -133,14 +135,14 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .newScratchTab: "New Scratch Tab"
         case .closePane: "Close Pane"
         case .closeTab: "Close Tab"
-        case .renameTab: "Rename Current Tab"
+        case .rename: "Rename"
         case .nextTab: "Next Tab"
         case .previousTab: "Previous Tab"
         case .nextTabInProject: "Next Tab in Project"
         case .previousTabInProject: "Previous Tab in Project"
         case .recentTab: "Recent Tab"
-        case .moveTabUp: "Move Tab Up"
-        case .moveTabDown: "Move Tab Down"
+        case .moveUp: "Move Up"
+        case .moveDown: "Move Down"
         case .separateAllPanes: "Separate All Panes"
         case .pinTab: "Pin Tab"
         case .unpinTab: "Unpin Tab"
@@ -174,7 +176,6 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .passwordManager: "Password Manager"
         case .newProject: "New Project"
         case .newRemoteProject: "New Remote Project"
-        case .renameProject: "Rename Current Project"
         case .removeProject: "Remove Project"
         case .changeProjectDirectory: "Change Project Directory"
         case .files: "Files"
@@ -210,14 +211,14 @@ enum AppCommand: String, CaseIterable, Identifiable {
              .newScratchTab,
              .closePane,
              .closeTab,
-             .renameTab,
+             .rename,
              .nextTab,
              .previousTab,
              .nextTabInProject,
              .previousTabInProject,
              .recentTab,
-             .moveTabUp,
-             .moveTabDown,
+             .moveUp,
+             .moveDown,
              .separateAllPanes,
              .pinTab,
              .unpinTab: .tabs
@@ -250,7 +251,6 @@ enum AppCommand: String, CaseIterable, Identifiable {
              .autofillPassword: .panes
         case .newProject,
              .newRemoteProject,
-             .renameProject,
              .removeProject,
              .changeProjectDirectory,
              .applyLayout,
@@ -288,8 +288,8 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .nextTabInProject: .nextTabInProject
         case .previousTabInProject: .previousTabInProject
         case .recentTab: .recentTab
-        case .moveTabUp: .moveTabUp
-        case .moveTabDown: .moveTabDown
+        case .moveUp: .moveUp
+        case .moveDown: .moveDown
         case .separateAllPanes: .separateAllPanes
         case .pinTab: .pinTab
         case .unpinTab: .unpinTab
@@ -325,8 +325,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .reloadGhosttyConfig: .reloadGhosttyConfig
         case .openMactermConfig: .openMactermConfig
         case .toggleQuickTerminal: .toggleQuickTerminal
-        case .renameTab: .renameTab
-        case .renameProject: .renameProject
+        case .rename: .rename
         case .changeProjectDirectory: .changeProjectDirectory
         case .copySessionID: .copySessionID
         case .capturePane: .capturePane
@@ -365,16 +364,14 @@ enum AppCommand: String, CaseIterable, Identifiable {
     }
 
     /// The palette screen this command opens now: `paletteScope`, or a
-    /// screen about the row that the key window shows (Move to Project),
+    /// screen about the nodes of the command target (Move to Project),
     /// which needs the context to name it. nil when the command opens no
     /// screen, or when it does not apply.
     @MainActor
     func paletteScope(in ctx: AppCommandContext) -> PaletteScopeID? {
         guard self == .moveToProject else { return paletteScope }
-        guard let item = ctx.appState.moveToProjectItem(store: ctx.projectStore),
-              !SidebarTree.moveDestinations(for: item, in: ctx.projectStore).isEmpty
-        else { return nil }
-        return .moveToProject(item)
+        let items = ctx.appState.moveToProjectTarget(store: ctx.projectStore)
+        return items.isEmpty ? nil : .moveToProject(items)
     }
 
     /// The raw value is an identifier, never shown: `title` is the label.

@@ -1017,7 +1017,7 @@ struct SidebarContent: View {
             Menu("Move to Project") {
                 ForEach(targets) { target in
                     Button(SidebarTree.pathName(of: target, in: projectStore)) {
-                        appState.moveItem(item, to: target, store: projectStore, in: windowState)
+                        appState.moveNode(item, to: target.id, store: projectStore, in: windowState)
                     }
                 }
             }
@@ -1164,11 +1164,11 @@ struct SidebarContent: View {
             // Out of the project, shells intact (#665). The tab keeps its own
             // working directory; only its row moves below the projects.
             Button("Move to Scratch Tabs") {
-                appState.moveTabToScratchTabs(tab.id, from: project.id)
+                appState.moveToScratchTabs(tab.id, from: project.id, store: projectStore, in: windowState)
             }
         }
         Button("Pin Tab") {
-            appState.pinTab(tab.id, fromProject: project.id)
+            appState.pin(tab.id, fromProject: project.id, store: projectStore, in: windowState)
         }
         Divider()
         Button("Close Tab", role: .destructive) {

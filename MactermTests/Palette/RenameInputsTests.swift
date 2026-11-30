@@ -2,7 +2,7 @@ import Foundation
 @testable import Macterm
 import Testing
 
-/// The input screens of Rename Current Tab and Rename Current Project
+/// The input screens of Rename for a tab and for a project
 /// (`PaletteInput.renameTab`, `.renameProject`), driven as the palette
 /// drives them: through `InputPaletteScope`, where Return runs only the
 /// selected action row.
@@ -51,7 +51,7 @@ struct RenameInputsTests {
         let input = try #require(PaletteInput.renameTab(tab.id, in: project.id, appState: state))
         let screen = try scope(input)
         #expect(screen.placeholder == "Tab name")
-        #expect(PaletteScopeID.input(input).pill == PalettePill(title: AppCommand.renameTab.title), "an input pill has no glyph")
+        #expect(PaletteScopeID.input(input).pill == PalettePill(title: AppCommand.rename.title), "an input pill has no glyph")
         #expect(screen.initialQuery == tab.sidebarTitle)
         #expect(rows(screen, screen.initialQuery, state, store).isEmpty, "the name the tab has gives no row")
         #expect(screen.press(nil) == .nothing, "Return with no row does nothing")
@@ -167,7 +167,7 @@ struct RenameInputsTests {
         let input = try #require(PaletteInput.renameProject(project.id, appState: state, store: store))
         let screen = try scope(input)
         #expect(screen.placeholder == "Project name")
-        #expect(PaletteScopeID.input(input).pill == PalettePill(title: AppCommand.renameProject.title), "an input pill has no glyph")
+        #expect(PaletteScopeID.input(input).pill == PalettePill(title: AppCommand.rename.title), "an input pill has no glyph")
         #expect(screen.initialQuery == "alpha")
         #expect(rows(screen, "alpha", state, store).isEmpty)
     }

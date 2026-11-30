@@ -30,9 +30,9 @@ enum PaletteScopeID: Hashable {
     case custom(CustomPaletteTarget)
     /// A screen that asks for one value (`PaletteInput`).
     case input(PaletteInput)
-    /// The projects that this row, a project or a tab, can move to
+    /// The projects that these nodes, projects or tabs, can move to
     /// (`MoveToProjectPaletteScope`).
-    case moveToProject(SidebarItem)
+    case moveToProject([SidebarItem])
 
     /// The screens Macterm ships.
     static let builtIn: [PaletteScopeID] = [.passwords, .files]
@@ -86,7 +86,7 @@ enum PaletteScopeID: Hashable {
         case .remoteHosts: RemoteHostsPaletteScope()
         case let .custom(target): CustomPaletteScope(target: target)
         case let .input(input): InputPaletteScope(input: input)
-        case let .moveToProject(item): MoveToProjectPaletteScope(item: item)
+        case let .moveToProject(items): MoveToProjectPaletteScope(items: items)
         }
     }
 }

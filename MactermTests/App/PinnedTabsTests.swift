@@ -686,7 +686,7 @@ struct PinnedTabsTests {
     }
 
     @Test
-    func moveActiveTab_in_pinned_steps_past_one_sidebar_row() throws {
+    func moveTarget_in_pinned_steps_past_one_sidebar_row() throws {
         let fx = makeFixture()
         let p = seedProject(fx.state)
         let tab = try #require(fx.state.liveTabs[p.id]?.activeTab)
@@ -700,11 +700,12 @@ struct PinnedTabsTests {
         ))
         fx.state.writer.tabPeek(tab.id, in: fx.pinnedID)
 
-        #expect(fx.state.activeTabMoveOffset(step: -1, projectID: fx.pinnedID) == nil)
-        fx.state.moveActiveTab(step: 1, projectID: fx.pinnedID)
+        let store = TestModel.projectStore(fx.state)
+        #expect(!fx.state.canMoveTarget(step: -1, store: store))
+        fx.state.moveTarget(step: 1, store: store)
         #expect(fx.state.pinnedRecords.map(\.id) == [unloadedID, tab.id])
-        #expect(fx.state.activeTabMoveOffset(step: 1, projectID: fx.pinnedID) == nil)
-        fx.state.moveActiveTab(step: -1, projectID: fx.pinnedID)
+        #expect(!fx.state.canMoveTarget(step: 1, store: store))
+        fx.state.moveTarget(step: -1, store: store)
         #expect(fx.state.pinnedRecords.map(\.id) == [tab.id, unloadedID])
     }
 

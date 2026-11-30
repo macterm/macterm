@@ -36,8 +36,10 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
     case resizePaneDown = "resize_pane_down"
     case resizePaneUp = "resize_pane_up"
     case resizePaneRight = "resize_pane_right"
-    case moveTabUp = "move_tab_up"
-    case moveTabDown = "move_tab_down"
+    // Move Up and Move Down keep the ids of Move Tab Up and Move Tab Down,
+    // so that a chord the user stored still binds them.
+    case moveUp = "move_tab_up"
+    case moveDown = "move_tab_down"
     case movePaneLeft = "move_pane_left"
     case movePaneDown = "move_pane_down"
     case movePaneUp = "move_pane_up"
@@ -51,8 +53,10 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
     case reloadGhosttyConfig = "reload_ghostty_config"
     case openMactermConfig = "open_macterm_config"
     case toggleQuickTerminal = "toggle_quick_terminal"
-    case renameTab = "rename_tab"
-    case renameProject = "rename_project"
+    // Rename keeps the id of Rename Current Tab. The id of Rename Current
+    // Project is retired: its stored chord is read into Rename
+    // (`retiredDefaultsKeys`).
+    case rename = "rename_tab"
     case removeProject = "remove_project"
     case changeProjectDirectory = "change_project_directory"
     case copySessionID = "copy_session_id"
@@ -102,6 +106,18 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
     }
 
     var defaultsKey: String { "macterm.hotkey.\(rawValue)" }
+
+    /// The keys of actions that merged into this one (design 013 §2.7). The
+    /// user's keymap can still hold a chord under one of them. It binds
+    /// this action while the action's own key holds nothing, so a merge
+    /// keeps the chord the user chose. Rename Current Project merged into
+    /// Rename.
+    var retiredDefaultsKeys: [String] {
+        switch self {
+        case .rename: ["macterm.hotkey.rename_project"]
+        default: []
+        }
+    }
 
     /// Per-action opt-in (default off): while a full-screen program owns the
     /// focused pane's keyboard, hand this binding's chord to the program
@@ -169,8 +185,8 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
         case .resizePaneRight: "cmd+shift+l"
         // ⌃⇧[/⌃⇧] move the tab through the sidebar's list, next to ⌃[/⌃]
         // that step through it. No ghostty default binds them.
-        case .moveTabUp: "ctrl+shift+["
-        case .moveTabDown: "ctrl+shift+]"
+        case .moveUp: "ctrl+shift+["
+        case .moveDown: "ctrl+shift+]"
         // ⌘⌃ + an arrow moves the pane as ⌘⌃ + h/j/k/l moves focus.
         case .movePaneLeft: "cmd+ctrl+left"
         case .movePaneDown: "cmd+ctrl+down"
@@ -189,8 +205,7 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
         // action rather than a reflex, and ⌘, already belongs to Settings.
         case .openMactermConfig: "none"
         case .toggleQuickTerminal: "ctrl+`"
-        case .renameTab: "cmd+r"
-        case .renameProject: "none"
+        case .rename: "cmd+r"
         case .changeProjectDirectory: "none"
         case .copySessionID: "none"
         case .capturePane: "none"
@@ -586,7 +601,19 @@ enum HotkeyRegistry {
     }
 
     static func selectedShortcutString(for action: HotkeyAction) -> String {
-        Preferences.defaults.string(forKey: action.defaultsKey) ?? action.defaultShortcut
+        selectedShortcutString(for: action, in: Preferences.defaults)
+    }
+
+    /// The chord of `action` in `defaults`: its own key, else a chord stored
+    /// under a retired id (`HotkeyAction.retiredDefaultsKeys`), else the
+    /// default. A retired "none" is the default of a merged action, not the
+    /// user's choice, so it is passed over.
+    static func selectedShortcutString(for action: HotkeyAction, in defaults: UserDefaults) -> String {
+        if let own = defaults.string(forKey: action.defaultsKey) { return own }
+        let retired = action.retiredDefaultsKeys.lazy
+            .compactMap { defaults.string(forKey: $0) }
+            .first { $0 != "none" }
+        return retired ?? action.defaultShortcut
     }
 
     /// Cache of parsed shortcuts keyed by action. `MainAppResponder.handle`

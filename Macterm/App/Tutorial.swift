@@ -67,7 +67,7 @@ enum Tutorial {
             (.openProject, "new project"),
             (.splitDown, "split down"),
             (.toggleSidebar, "toggle sidebar"),
-            (.renameTab, "rename tab"),
+            (.rename, "rename tab"),
             (.zoomPane, "zoom a pane"),
             (.toggleQuickTerminal, "quick terminal"),
         ], style: s, shortcut: shortcut)

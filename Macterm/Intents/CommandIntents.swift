@@ -45,8 +45,8 @@ enum MactermKeybind: String, AppEnum {
     case resizePaneDown = "resize_pane_down"
     case resizePaneUp = "resize_pane_up"
     case resizePaneRight = "resize_pane_right"
-    case moveTabUp = "move_tab_up"
-    case moveTabDown = "move_tab_down"
+    case moveUp = "move_tab_up"
+    case moveDown = "move_tab_down"
     case movePaneLeft = "move_pane_left"
     case movePaneDown = "move_pane_down"
     case movePaneUp = "move_pane_up"
@@ -60,8 +60,7 @@ enum MactermKeybind: String, AppEnum {
     case reloadGhosttyConfig = "reload_ghostty_config"
     case openMactermConfig = "open_macterm_config"
     case toggleQuickTerminal = "toggle_quick_terminal"
-    case renameTab = "rename_tab"
-    case renameProject = "rename_project"
+    case rename = "rename_tab"
     case removeProject = "remove_project"
     case changeProjectDirectory = "change_project_directory"
     case copySessionID = "copy_session_id"
@@ -120,8 +119,8 @@ enum MactermKeybind: String, AppEnum {
         .resizePaneDown: "Resize Pane Down",
         .resizePaneUp: "Resize Pane Up",
         .resizePaneRight: "Resize Pane Right",
-        .moveTabUp: "Move Tab Up",
-        .moveTabDown: "Move Tab Down",
+        .moveUp: "Move Up",
+        .moveDown: "Move Down",
         .movePaneLeft: "Move Pane Left",
         .movePaneDown: "Move Pane Down",
         .movePaneUp: "Move Pane Up",
@@ -135,9 +134,8 @@ enum MactermKeybind: String, AppEnum {
         .reloadGhosttyConfig: "Reload Ghostty Config",
         .openMactermConfig: "Open Macterm Config",
         .toggleQuickTerminal: "Toggle Quick Terminal",
-        .renameTab: "Rename Current Tab",
+        .rename: "Rename",
         .removeProject: "Remove Project",
-        .renameProject: "Rename Current Project",
         .changeProjectDirectory: "Change Project Directory",
         .copySessionID: "Copy Session ID",
         .capturePane: "Capture Pane",

@@ -45,7 +45,12 @@ struct CommandPaletteTests {
     /// A palette in a window, with the project "admin" and its first tab.
     /// `scope` is the screen that shows when the palette appears (the
     /// keybind of a screen with the palette closed); nil is the root.
-    private func makeHarness(scope: ((AppState, ProjectStore) -> PaletteScopeID?)? = nil) async throws -> Harness {
+    /// `onProjectScreen` shows the project screen in the key window, so
+    /// that the command target is the project (design 013 §2.1).
+    private func makeHarness(
+        onProjectScreen: Bool = false,
+        scope: ((AppState, ProjectStore) -> PaletteScopeID?)? = nil
+    ) async throws -> Harness {
         let state = TestModel.appState()
         let store = TestModel.projectStore(state)
         store.onAdd = { [weak state] in state?.projectAdded($0) }
@@ -59,6 +64,10 @@ struct CommandPaletteTests {
         )
         window.isReleasedWhenClosed = false
         let windowState = state.canonicalWindowState(for: window, proposed: WindowState(activeProjectID: project.id))
+        if onProjectScreen {
+            state.noteKeyWindow(windowState)
+            state.showProjectScreen(project, in: windowState)
+        }
         if let scope = scope?(state, store) {
             state.openCommandPalette(scope: scope)
         } else {
@@ -152,20 +161,20 @@ struct CommandPaletteTests {
 
     @Test
     func project_rename_from_a_palette_row_by_return_selects_the_name() async throws {
-        let h = try await makeHarness()
+        let h = try await makeHarness(onProjectScreen: true)
         defer { h.close() }
         try await type("rename current project", in: h)
         pressReturn(in: h)
-        await expectSelected("admin", on: .renameProject, in: h)
+        await expectSelected("admin", on: .rename, in: h)
     }
 
     @Test
     func project_rename_from_a_palette_row_by_click_selects_the_name() async throws {
-        let h = try await makeHarness()
+        let h = try await makeHarness(onProjectScreen: true)
         defer { h.close() }
         try await type("rename current project", in: h)
         try clickFirstRow(in: h)
-        await expectSelected("admin", on: .renameProject, in: h)
+        await expectSelected("admin", on: .rename, in: h)
     }
 
     @Test
@@ -175,7 +184,7 @@ struct CommandPaletteTests {
         let name = try #require(h.state.liveTabs[h.project.id]?.activeTab?.sidebarTitle)
         try await type("rename current tab", in: h)
         pressReturn(in: h)
-        await expectSelected(name, on: .renameTab, in: h)
+        await expectSelected(name, on: .rename, in: h)
     }
 
     /// The row was row 6 of the root list. A click ran the index of that
@@ -187,7 +196,7 @@ struct CommandPaletteTests {
         let name = try #require(h.state.liveTabs[h.project.id]?.activeTab?.sidebarTitle)
         try await type("rename current tab", in: h)
         try clickFirstRow(in: h)
-        await expectSelected(name, on: .renameTab, in: h)
+        await expectSelected(name, on: .rename, in: h)
     }
 
     /// The keybind and the menu item run the command's action (this test
@@ -195,21 +204,21 @@ struct CommandPaletteTests {
     /// that shows.
     @Test
     func rename_by_its_command_with_the_palette_up_selects_the_name() async throws {
-        let h = try await makeHarness()
+        let h = try await makeHarness(onProjectScreen: true)
         defer { h.close() }
         try await type("something", in: h)
-        let action = try #require(AppCommand.renameProject.action(in: AppCommandContext(appState: h.state, projectStore: h.store)))
+        let action = try #require(AppCommand.rename.action(in: AppCommandContext(appState: h.state, projectStore: h.store)))
         action()
-        await expectSelected("admin", on: .renameProject, in: h)
+        await expectSelected("admin", on: .rename, in: h)
     }
 
     /// With the palette closed, the keybind opens it on the screen.
     @Test
     func rename_by_its_command_with_the_palette_closed_selects_the_name() async throws {
-        let h = try await makeHarness { state, store in
-            AppCommand.renameProject.inputScope(in: AppCommandContext(appState: state, projectStore: store))
+        let h = try await makeHarness(onProjectScreen: true) { state, store in
+            AppCommand.rename.inputScope(in: AppCommandContext(appState: state, projectStore: store))
         }
         defer { h.close() }
-        await expectSelected("admin", on: .renameProject, in: h)
+        await expectSelected("admin", on: .rename, in: h)
     }
 }

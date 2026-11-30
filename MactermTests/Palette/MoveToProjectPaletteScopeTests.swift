@@ -26,7 +26,7 @@ struct MoveToProjectPaletteScopeTests {
 
         /// The rows of the screen that moves `item` for `query`.
         func screen(_ item: SidebarItem, _ query: String) -> [PaletteItem] {
-            MoveToProjectPaletteScope(item: item)
+            MoveToProjectPaletteScope(items: [item])
                 .sections(for: PaletteQuery(raw: query), context: palette)
                 .flatMap(\.items)
         }
@@ -132,8 +132,9 @@ struct MoveToProjectPaletteScopeTests {
     func move_to_project_opens_its_screen_from_the_palette() throws {
         let f = try makeFixture()
         let row = try #require(CommandSource().emptyItems(context: f.palette)?.first { $0.title == AppCommand.moveToProject.title })
-        let item = try #require(f.state.moveToProjectItem(store: f.store))
-        #expect(row.opensScope == .moveToProject(item))
+        let items = f.state.moveToProjectTarget(store: f.store)
+        #expect(!items.isEmpty)
+        #expect(row.opensScope == .moveToProject(items))
     }
 
     // MARK: - A tab
@@ -151,7 +152,7 @@ struct MoveToProjectPaletteScopeTests {
         let tab = try makeTab(f, in: f.moving)
         f.state.pinTab(tab, fromProject: f.moving.id)
         let pinnedID = try #require(f.state.pinnedProjectID)
-        #expect(f.state.moveItem(.tab(projectID: pinnedID, tabID: tab), to: f.api, store: f.store, in: nil))
+        #expect(f.state.moveNode(.tab(projectID: pinnedID, tabID: tab), to: f.api.id, store: f.store, in: nil))
         #expect(f.state.liveTabs[f.api.id]?.tabs.contains { $0.id == tab } == true)
         #expect(f.state.pinnedRecord(tab) == nil)
     }
@@ -168,11 +169,14 @@ struct MoveToProjectPaletteScopeTests {
         let f = try makeFixture()
         let tab = try makeTab(f, in: f.moving)
         let window = WindowState()
-        #expect(f.state.moveItem(.tab(projectID: f.moving.id, tabID: tab), to: f.api, store: f.store, in: window))
+        #expect(f.state.moveNode(.tab(projectID: f.moving.id, tabID: tab), to: f.api.id, store: f.store, in: window))
         #expect(f.state.liveTabs[f.api.id]?.tabs.contains { $0.id == tab } == true)
         #expect(f.state.liveTabs[f.moving.id]?.tabs.contains { $0.id == tab } != true)
         #expect(window.expandedRows.isSuperset(of: [f.api.id, f.work.id]))
-        #expect(!f.state.moveItem(.tab(projectID: f.api.id, tabID: tab), to: f.api, store: f.store, in: window), "not into its own project")
+        #expect(
+            !f.state.moveNode(.tab(projectID: f.api.id, tabID: tab), to: f.api.id, store: f.store, in: window),
+            "not into its own project"
+        )
     }
 
     @Test
@@ -183,11 +187,11 @@ struct MoveToProjectPaletteScopeTests {
         f.state.noteKeyWindow(window)
         let tab = try makeTab(f, in: f.moving)
         f.state.selectTab(tab, projectID: f.moving.id, in: window)
-        #expect(f.state.moveToProjectItem(store: f.store) == .tab(projectID: f.moving.id, tabID: tab))
+        #expect(f.state.moveToProjectTarget(store: f.store) == [.tab(projectID: f.moving.id, tabID: tab)])
         f.state.showProjectScreen(f.moving, in: window)
-        #expect(f.state.moveToProjectItem(store: f.store) == .project(f.moving.id))
+        #expect(f.state.moveToProjectTarget(store: f.store) == [.project(f.moving.id)])
         let row = try #require(CommandSource().emptyItems(context: f.palette)?.first { $0.title == AppCommand.moveToProject.title })
-        #expect(row.opensScope == .moveToProject(.project(f.moving.id)))
+        #expect(row.opensScope == .moveToProject([.project(f.moving.id)]))
     }
 
     // MARK: - When the commands apply
