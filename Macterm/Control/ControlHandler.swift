@@ -179,8 +179,8 @@ final class ControlHandler {
     }
 
     private func tabList(_ args: ControlArgs) throws -> ControlData {
-        let (_, workspace) = try resolveProjectTabs(args)
-        return ControlData(tabs: tabInfos(in: workspace))
+        let (_, projectTabs) = try resolveProjectTabs(args)
+        return ControlData(tabs: tabInfos(in: projectTabs))
     }
 
     // MARK: - Palettes
@@ -300,13 +300,13 @@ final class ControlHandler {
         )
     }
 
-    /// A desktop widget's pane named by `--session`. Widgets are outside every
-    /// workspace, so for the pane verbs that read or type into a pane (dump,
-    /// inspect, run, key) the session name — which the widget's shell also
-    /// sees as `MACTERM_SESSION` — is their address. Only a bare session
-    /// selector qualifies; with `--project` or `--pane` the caller means a
-    /// workspace pane. The lock is on the widget's own mouse and keyboard, so
-    /// a locked widget still answers here.
+    /// A desktop widget's pane named by `--session`. Widgets are hidden
+    /// projects that `project list` does not show, so for the pane verbs that
+    /// read or type into a pane (dump, inspect, run, key) the session name —
+    /// which the widget's shell also sees as `MACTERM_SESSION` — is their
+    /// address. Only a bare session selector qualifies; with `--project` or
+    /// `--pane` the caller means a pane of a project. The lock is on the
+    /// widget's own mouse and keyboard, so a locked widget still answers here.
     private func widgetTarget(_ args: ControlArgs) -> WidgetTarget? {
         guard args.project == nil, args.pane == nil, let session = args.session, !session.isEmpty else { return nil }
         for (index, widget) in zip(1..., appState.desktopWidgets) {
@@ -415,16 +415,16 @@ final class ControlHandler {
     }
 
     private func paneList(_ args: ControlArgs) throws -> ControlData {
-        let (_, workspace) = try resolveProjectTabs(args)
+        let (_, projectTabs) = try resolveProjectTabs(args)
         let tabs: [(Int, TerminalTab)]
         if args.tab != nil {
-            let (index, tab) = try resolveTab(args, in: workspace)
+            let (index, tab) = try resolveTab(args, in: projectTabs)
             tabs = [(index, tab)]
         } else {
-            tabs = Array(zip(1..., workspace.tabs))
+            tabs = Array(zip(1..., projectTabs.tabs))
         }
         let infos = tabs.flatMap { _, tab in
-            tab.splitRoot.allPanes().map { paneInfo($0, in: tab, workspace: workspace) }
+            tab.splitRoot.allPanes().map { paneInfo($0, in: tab, projectTabs: projectTabs) }
         }
         return ControlData(panes: infos)
     }
@@ -540,7 +540,7 @@ final class ControlHandler {
     /// Create a project for a local directory or a remote spec — always a new
     /// one (see the `create` call). A `--name` is held to `project.rename`'s
     /// rules: trimmed, then refused when empty or reserved by the pinned
-    /// workspace. Leaving the flag out takes the directory's own name, which
+    /// project. Leaving the flag out takes the directory's own name, which
     /// nobody typed, so that one is `ProjectStore.create`'s to disambiguate.
     /// A remote spec is created only when its folder is on the host
     /// (`RemoteHosts.checkFolder`, 0358), after the other checks, so a bad
@@ -708,7 +708,7 @@ final class ControlHandler {
         throw ControlError(code: .badRequest, message: message, action: "select another name")
     }
 
-    /// Remove a project and every project inside it: their workspaces and
+    /// Remove a project and every project inside it: their tabs and
     /// their `ProjectStore` rows, the same set that every removal in the app
     /// removes (`AppState.removeProject(_:store:)`). Their panes' zmx
     /// sessions end. Files on disk (the project directory, its layout
@@ -755,44 +755,44 @@ final class ControlHandler {
     // MARK: - Tab mutations
 
     private func tabNew(_ args: ControlArgs) throws -> ControlData {
-        let (project, workspace) = try resolveProjectTabs(args)
+        let (project, projectTabs) = try resolveProjectTabs(args)
         guard let tabID = appState.createTab(
             projectID: project.id,
             projects: projectStore.projects,
             command: args.run.map(PaneStartCommand.typed),
             focus: args.focus ?? true
         ),
-            let index = workspace.tabs.firstIndex(where: { $0.id == tabID })
+            let index = projectTabs.tabs.firstIndex(where: { $0.id == tabID })
         else {
             throw ControlError(code: .internalError, message: "tab creation failed")
         }
-        return ControlData(tabs: [tabInfo(workspace.tabs[index], index: index + 1, in: workspace)])
+        return ControlData(tabs: [tabInfo(projectTabs.tabs[index], index: index + 1, in: projectTabs)])
     }
 
     private func tabSelect(_ args: ControlArgs) throws -> ControlData {
         guard args.tab != nil else {
             throw ControlError(code: .badRequest, message: "tab.select requires a tab selector")
         }
-        let (project, workspace) = try resolveProjectTabs(args)
-        let (index, tab) = try resolveTab(args, in: workspace)
+        let (project, projectTabs) = try resolveProjectTabs(args)
+        let (index, tab) = try resolveTab(args, in: projectTabs)
         // `--window` selects in that window's own tab record (#345); without
-        // it, the workspace's active tab — the key window's.
+        // it, the project's active tab — the key window's.
         if let window = try resolveWindow(args) {
             appState.selectTab(tab.id, projectID: project.id, in: window)
         } else {
             appState.selectTab(tab.id, projectID: project.id)
         }
-        return ControlData(tabs: [tabInfo(tab, index: index, in: workspace)])
+        return ControlData(tabs: [tabInfo(tab, index: index, in: projectTabs)])
     }
 
     /// Move a tab to another project (`toProject`), to a slot (#224), or
     /// both. The move to a project is Move to Project of the sidebar
-    /// (`AppState.moveNode`): the tab goes to the end of the tabs of that
+    /// (`AppState.moveItem`): the tab goes to the end of the tabs of that
     /// project, and that project becomes active, as in the app. A
     /// destination that is the tab's own project is a plain reorder.
     ///
     /// `slot` is the tab's FINAL 1-based position in the project that holds
-    /// it at the end: `tab move tab:4 2` makes it second. `Workspace.moveTab`
+    /// it at the end: `tab move tab:4 2` makes it second. The server's `tab.move`
     /// takes a drop offset in the pre-removal coordinate space instead, where
     /// a drop past the origin lands one slot earlier. So a downward move
     /// passes `slot`, and any other passes `slot - 1`.
@@ -803,15 +803,15 @@ final class ControlHandler {
         guard args.slot != nil || args.toProject != nil else {
             throw ControlError(code: .badRequest, message: "tab.move requires a destination slot or project")
         }
-        let (project, workspace) = try resolveProjectTabs(args)
-        let (_, tab) = try resolveTab(args, in: workspace)
+        let (project, projectTabs) = try resolveProjectTabs(args)
+        let (_, tab) = try resolveTab(args, in: projectTabs)
         let destination = try args.toProject.map { try resolveTreeProject($0, role: "destination") }
-        var holder = (project, workspace)
+        var holder = (project, projectTabs)
         if let destination, destination.id != project.id {
             // Check the slot before the move, so that a bad slot moves nothing.
             let target = tabs(of: destination)
             if let slot = args.slot { try Self.checkSlot(slot, count: target.tabs.count + 1) }
-            appState.moveNode(
+            appState.moveItem(
                 .tab(projectID: project.id, tabID: tab.id),
                 to: destination,
                 store: projectStore,
@@ -873,21 +873,21 @@ final class ControlHandler {
             )
         }
 
-        let (_, workspace) = try resolveProjectTabs(args)
-        let (index, tab) = try resolveTab(args, in: workspace)
+        let (_, projectTabs) = try resolveProjectTabs(args)
+        let (index, tab) = try resolveTab(args, in: projectTabs)
 
         appState.writer.tabSet(tab.id, title: newTitle)
         appState.persistState()
 
-        return ControlData(tabs: [tabInfo(tab, index: index, in: workspace)])
+        return ControlData(tabs: [tabInfo(tab, index: index, in: projectTabs)])
     }
 
     private func tabClose(_ args: ControlArgs) async throws -> ControlData {
         guard args.tab != nil else {
             throw ControlError(code: .badRequest, message: "tab.close requires a tab selector")
         }
-        let (project, workspace) = try resolveProjectTabs(args)
-        let (_, tab) = try resolveTab(args, in: workspace)
+        let (project, projectTabs) = try resolveProjectTabs(args)
+        let (_, tab) = try resolveTab(args, in: projectTabs)
         // Closing kills the panes' zmx sessions. (For a PINNED tab, close is
         // an unload: sessions end but the record and its pinned.yaml entry
         // stay, and the next launch starts it again — unpin in the app is the
@@ -931,8 +931,8 @@ final class ControlHandler {
     }
 
     private func paneSplit(_ args: ControlArgs) throws -> ControlData {
-        let (project, workspace) = try resolveProjectTabs(args)
-        let target = try resolvePane(args, in: workspace)
+        let (project, projectTabs) = try resolveProjectTabs(args)
+        let target = try resolvePane(args, in: projectTabs)
         let placement = try splitPlacement(args, relativeTo: target.pane)
         guard let newID = appState.splitPane(
             target.pane.id,
@@ -946,12 +946,12 @@ final class ControlHandler {
         else {
             throw ControlError(code: .internalError, message: "split failed")
         }
-        return ControlData(panes: [paneInfo(newPane, in: target.tab, workspace: workspace)])
+        return ControlData(panes: [paneInfo(newPane, in: target.tab, projectTabs: projectTabs)])
     }
 
     private func paneFocus(_ args: ControlArgs) throws -> ControlData {
-        let (project, workspace) = try resolveProjectTabs(args)
-        let target = try resolvePane(args, in: workspace)
+        let (project, projectTabs) = try resolveProjectTabs(args)
+        let target = try resolvePane(args, in: projectTabs)
         // With a direction the resolved pane is the ORIGIN, not the
         // destination: move to its nearest neighbour that way. Same
         // `nearestPane` primitive the focus keybinds use, so a CLI move and a
@@ -982,15 +982,15 @@ final class ControlHandler {
         // navigateToPane selects the containing tab, fronts the window, and
         // restores first responder — everything "focus" means for a human.
         appState.navigateToPane(pane.id, projectID: project.id)
-        return ControlData(panes: [paneInfo(pane, in: target.tab, workspace: workspace)])
+        return ControlData(panes: [paneInfo(pane, in: target.tab, projectTabs: projectTabs)])
     }
 
     private func paneClose(_ args: ControlArgs) async throws -> ControlData {
-        let (project, workspace) = try resolveProjectTabs(args)
+        let (project, projectTabs) = try resolveProjectTabs(args)
         guard args.pane != nil || args.session != nil else {
             throw ControlError(code: .badRequest, message: "pane.close requires a pane or session selector")
         }
-        let target = try resolvePane(args, in: workspace)
+        let target = try resolvePane(args, in: projectTabs)
         // The app's own verdict (AppState.judgeClose).
         if args.force != true, await appState.judgeClose([target.pane]) {
             throw ControlError(
@@ -1026,8 +1026,8 @@ final class ControlHandler {
             guard let view = SurfaceRegistry.shared.view(of: target.pane), view.sendText(text) else { throw Self.widgetNotLive }
             return ControlData(widgets: [widgetInfo(index: target.index, widget: target.widget)])
         }
-        let (_, workspace) = try resolveProjectTabs(args)
-        let target = try resolvePane(args, in: workspace)
+        let (_, projectTabs) = try resolveProjectTabs(args)
+        let target = try resolvePane(args, in: projectTabs)
         if SurfaceRegistry.shared.preferredSurface(of: target.pane).isReadOnly { throw Self.paneReadOnly }
         guard let view = SurfaceRegistry.shared.view(of: target.pane), view.sendText(text) else {
             throw ControlError(
@@ -1036,7 +1036,7 @@ final class ControlHandler {
                 action: "select its tab one time to start its terminal, then try again"
             )
         }
-        return ControlData(panes: [paneInfo(target.pane, in: target.tab, workspace: workspace)])
+        return ControlData(panes: [paneInfo(target.pane, in: target.tab, projectTabs: projectTabs)])
     }
 
     /// Send a single key chord to the pane through libghostty's key-encoding
@@ -1076,8 +1076,8 @@ final class ControlHandler {
             }
             return ControlData(widgets: [widgetInfo(index: target.index, widget: target.widget)])
         }
-        let (_, workspace) = try resolveProjectTabs(args)
-        let target = try resolvePane(args, in: workspace)
+        let (_, projectTabs) = try resolveProjectTabs(args)
+        let target = try resolvePane(args, in: projectTabs)
         try refuseIfReadOnly(target.pane)
         guard let view = SurfaceRegistry.shared.view(of: target.pane),
               view.sendKey(keyCode: shortcut.keyCode, mods: shortcut.modifiers)
@@ -1088,18 +1088,18 @@ final class ControlHandler {
                 action: "select its tab one time to start its terminal, then try again"
             )
         }
-        return ControlData(panes: [paneInfo(target.pane, in: target.tab, workspace: workspace)])
+        return ControlData(panes: [paneInfo(target.pane, in: target.tab, projectTabs: projectTabs)])
     }
 
     /// Toggle zoom on the target pane (#166) — the same `ModelWriter.paneZoom`
     /// the Cmd+Shift+Enter keybind drives. Purely a layout-state change, so it
     /// needs no live surface; the pane just has to exist.
     private func paneZoom(_ args: ControlArgs) throws -> ControlData {
-        let (_, workspace) = try resolveProjectTabs(args)
-        let target = try resolvePane(args, in: workspace)
+        let (_, projectTabs) = try resolveProjectTabs(args)
+        let target = try resolvePane(args, in: projectTabs)
         appState.writer.paneZoom(tab: target.tab.id, pane: target.tab.zoomedPaneID == target.pane.id ? nil : target.pane.id)
         appState.persistState()
-        return ControlData(panes: [paneInfo(target.pane, in: target.tab, workspace: workspace)])
+        return ControlData(panes: [paneInfo(target.pane, in: target.tab, projectTabs: projectTabs)])
     }
 
     /// Set an absolute split ratio around the target pane (#166): adjusts the
@@ -1124,8 +1124,8 @@ final class ControlHandler {
         guard ratio >= 0.15, ratio <= 0.85 else {
             throw ControlError(code: .badRequest, message: "ratio must be between 0.15 and 0.85")
         }
-        let (_, workspace) = try resolveProjectTabs(args)
-        let target = try resolvePane(args, in: workspace)
+        let (_, projectTabs) = try resolveProjectTabs(args)
+        let target = try resolvePane(args, in: projectTabs)
         guard let branch = target.tab.splitRoot.nearestBranch(of: target.pane.id, axis: axis) else {
             throw ControlError(
                 code: .notFound,
@@ -1135,7 +1135,7 @@ final class ControlHandler {
         }
         appState.writer.splitRatio(branch.id, ratio: CGFloat(ratio))
         appState.persistState()
-        return ControlData(panes: [paneInfo(target.pane, in: target.tab, workspace: workspace)])
+        return ControlData(panes: [paneInfo(target.pane, in: target.tab, projectTabs: projectTabs)])
     }
 
     #if DEBUG
@@ -1148,8 +1148,8 @@ final class ControlHandler {
         guard let cols = args.cols, let rows = args.rows, cols >= 1, rows >= 1 else {
             throw ControlError(code: .badRequest, message: "pane.resize requires cols and rows ≥ 1")
         }
-        let (_, workspace) = try resolveProjectTabs(args)
-        let target = try resolvePane(args, in: workspace)
+        let (_, projectTabs) = try resolveProjectTabs(args)
+        let target = try resolvePane(args, in: projectTabs)
         guard let view = SurfaceRegistry.shared.view(of: target.pane), view.debugResizeSurface(cols: cols, rows: rows) else {
             throw ControlError(
                 code: .noSurface,
@@ -1157,7 +1157,7 @@ final class ControlHandler {
                 action: "select its tab one time to start its terminal, then try again"
             )
         }
-        return ControlData(panes: [paneInfo(target.pane, in: target.tab, workspace: workspace)])
+        return ControlData(panes: [paneInfo(target.pane, in: target.tab, projectTabs: projectTabs)])
     }
 
     /// DEBUG-ONLY: the password monitor's view of a pane, and the bubble's
@@ -1165,8 +1165,8 @@ final class ControlHandler {
     /// nobody at the keyboard. Reports phase, prompt, command and which bubble
     /// is up — never a password. A pane with no surface yet is simply `idle`.
     private func panePassword(_ args: ControlArgs) throws -> ControlData {
-        let (_, workspace) = try resolveProjectTabs(args)
-        let target = try resolvePane(args, in: workspace)
+        let (_, projectTabs) = try resolveProjectTabs(args)
+        let target = try resolvePane(args, in: projectTabs)
         let monitor = PasswordPromptMonitor.shared
         if let answer = args.answer {
             guard let reply = PasswordPromptMonitor.Reply(rawValue: answer) else {
@@ -1244,8 +1244,8 @@ final class ControlHandler {
     /// goes through the same gate as a real key) and read the selection back
     /// instead of the clipboard.
     private func paneCopyMode(_ args: ControlArgs) throws -> ControlData {
-        let (_, workspace) = try resolveProjectTabs(args)
-        let target = try resolvePane(args, in: workspace)
+        let (_, projectTabs) = try resolveProjectTabs(args)
+        let target = try resolvePane(args, in: projectTabs)
         guard let view = SurfaceRegistry.shared.view(of: target.pane) else {
             throw ControlError(code: .noSurface, message: "that pane has no surface")
         }
@@ -1274,21 +1274,21 @@ final class ControlHandler {
     /// no keyboard. libghostty reports the change asynchronously: read it
     /// back with `pane inspect`.
     private func paneReadOnly(_ args: ControlArgs) throws -> ControlData {
-        let (_, workspace) = try resolveProjectTabs(args)
-        let target = try resolvePane(args, in: workspace)
+        let (_, projectTabs) = try resolveProjectTabs(args)
+        let target = try resolvePane(args, in: projectTabs)
         guard let view = SurfaceRegistry.shared.view(of: target.pane), view.surface != nil else {
             throw ControlError(code: .noSurface, message: "that pane has no surface")
         }
         view.sendBindingAction("toggle_readonly")
-        return ControlData(panes: [paneInfo(target.pane, in: target.tab, workspace: workspace)])
+        return ControlData(panes: [paneInfo(target.pane, in: target.tab, projectTabs: projectTabs)])
     }
 
     /// DEBUG-ONLY: Explain Output as a verb. `start` explains the pane's
     /// selection or last command as the command does; `close` closes the
     /// popover. The reply streams in after the verb returns: poll it.
     private func paneExplain(_ args: ControlArgs) throws -> ControlData {
-        let (_, workspace) = try resolveProjectTabs(args)
-        let target = try resolvePane(args, in: workspace)
+        let (_, projectTabs) = try resolveProjectTabs(args)
+        let target = try resolvePane(args, in: projectTabs)
         guard let view = SurfaceRegistry.shared.view(of: target.pane), view.surface != nil else {
             throw ControlError(code: .noSurface, message: "that pane has no surface")
         }
@@ -1315,7 +1315,7 @@ final class ControlHandler {
     /// DEBUG-ONLY (#227): drive `ModelWriter.paneMove` — the grab-handle
     /// drag-and-drop reshape — headlessly, so reorders can be reproduced and
     /// regression-tested without a mouse. `dest` targets a pane in the same
-    /// tab (a local `.pane` drop); omitting it moves to the workspace edge on
+    /// tab (a local `.pane` drop); omitting it moves to the tab edge on
     /// the `zone` side (a `.rootEdge` drop).
     private func paneMove(_ args: ControlArgs) throws -> ControlData {
         let zone: PaneDropZone
@@ -1327,14 +1327,14 @@ final class ControlHandler {
         default:
             throw ControlError(code: .badRequest, message: "pane.move requires a zone: left, right, top, or bottom")
         }
-        let (_, workspace) = try resolveProjectTabs(args)
-        let source = try resolvePane(args, in: workspace)
+        let (_, projectTabs) = try resolveProjectTabs(args)
+        let source = try resolvePane(args, in: projectTabs)
         let target: TabDropResolution.Target
         if let destSelector = args.dest, !destSelector.isEmpty {
             var destArgs = args
             destArgs.pane = destSelector
             destArgs.session = nil
-            let dest = try resolvePane(destArgs, in: workspace)
+            let dest = try resolvePane(destArgs, in: projectTabs)
             guard dest.tab === source.tab else {
                 throw ControlError(code: .badRequest, message: "destination pane must be in the same tab")
             }
@@ -1342,20 +1342,20 @@ final class ControlHandler {
         } else {
             target = .rootEdge(zone)
         }
-        guard appState.writer.paneMove(source.pane.id, in: source.tab, projectID: workspace.id, to: target) else {
+        guard appState.writer.paneMove(source.pane.id, in: source.tab, projectID: projectTabs.id, to: target) else {
             throw ControlError(
                 code: .badRequest,
                 message: "move failed: the target is the pane itself, or the pane is the only pane of the tab"
             )
         }
         appState.persistState()
-        return ControlData(panes: [paneInfo(source.pane, in: source.tab, workspace: workspace)])
+        return ControlData(panes: [paneInfo(source.pane, in: source.tab, projectTabs: projectTabs)])
     }
 
     /// DEBUG-ONLY (#227): drive `AppState.mergeTab(at:)` — the sidebar
-    /// tab-into-workspace drop — headlessly. The source tab (`tab` selector)
+    /// drop of a tab on the tab area — headlessly. The source tab (`tab` selector)
     /// merges into the project's ACTIVE tab at the resolved target: beside
-    /// `dest` (a pane in the active tab) or at the workspace edge.
+    /// `dest` (a pane in the active tab) or at the tab edge.
     private func tabMerge(_ args: ControlArgs) throws -> ControlData {
         let zone: PaneDropZone
         switch args.zone {
@@ -1366,24 +1366,24 @@ final class ControlHandler {
         default:
             throw ControlError(code: .badRequest, message: "tab.merge requires a zone: left, right, top, or bottom")
         }
-        let (project, workspace) = try resolveProjectTabs(args)
-        let (_, sourceTab) = try resolveTab(args, in: workspace)
+        let (project, projectTabs) = try resolveProjectTabs(args)
+        let (_, sourceTab) = try resolveTab(args, in: projectTabs)
         let target: TabDropResolution.Target
         if let destSelector = args.dest, !destSelector.isEmpty {
             var destArgs = args
             destArgs.pane = destSelector
             destArgs.session = nil
             destArgs.tab = nil
-            let dest = try resolvePane(destArgs, in: workspace)
+            let dest = try resolvePane(destArgs, in: projectTabs)
             target = .pane(dest.pane.id, zone)
         } else {
             target = .rootEdge(zone)
         }
         appState.mergeTab(sourceTab.id, from: project.id, at: target, inProject: project.id)
-        guard let active = workspace.activeTab else {
+        guard let active = projectTabs.activeTab else {
             throw ControlError(code: .notFound, message: "no active tab after merge")
         }
-        return ControlData(panes: active.splitRoot.allPanes().map { paneInfo($0, in: active, workspace: workspace) })
+        return ControlData(panes: active.splitRoot.allPanes().map { paneInfo($0, in: active, projectTabs: projectTabs) })
     }
     #endif
 
@@ -1395,8 +1395,8 @@ final class ControlHandler {
         guard rows * cols <= cellCap else {
             throw ControlError(code: .badRequest, message: "grid caps at \(cellCap) cells")
         }
-        let (project, workspace) = try resolveProjectTabs(args)
-        let target = try resolvePane(args, in: workspace)
+        let (project, projectTabs) = try resolveProjectTabs(args)
+        let target = try resolvePane(args, in: projectTabs)
         let created = appState.makeGrid(
             target.pane.id,
             rows: rows,
@@ -1409,7 +1409,7 @@ final class ControlHandler {
             throw ControlError(code: .internalError, message: "grid produced no panes")
         }
         let infos = created.compactMap { id in
-            target.tab.splitRoot.findPane(id: id).map { paneInfo($0, in: target.tab, workspace: workspace) }
+            target.tab.splitRoot.findPane(id: id).map { paneInfo($0, in: target.tab, projectTabs: projectTabs) }
         }
         return ControlData(panes: infos)
     }
@@ -1478,7 +1478,7 @@ final class ControlHandler {
     /// as a real one: `layout save` would write a project file declaring the
     /// home directory (which Apply Layout on any home-rooted project would
     /// then pick up), and `layout apply --force` would swap the pinned
-    /// workspace's tabs out from under the records.
+    /// project's tabs out from under the records.
     private func rejectSynthetic(_ project: Project, verb: String) throws {
         guard !project.hasFolder else { return }
         throw ControlError(
@@ -1491,13 +1491,13 @@ final class ControlHandler {
     // MARK: - Selector resolution
 
     /// Resolve the project selector (name, UUID, or 1-based list index) to a
-    /// project and its workspace (a group has none); defaults to the active project — except
-    /// for a session selector with no project. A session names one pane
-    /// wherever it lives, so it resolves in the project holding it: otherwise
-    /// `--session`, and the `MACTERM_SESSION` self-target the CLI sends the
-    /// same way, answered `not_found` for as long as the user was looking at
-    /// another project, which is exactly when a script or agent in a
-    /// background pane is still working.
+    /// project and its tabs (a project with no folder has none); defaults to
+    /// the active project — except for a session selector with no project. A
+    /// session names one pane wherever it lives, so it resolves in the project
+    /// holding it: otherwise `--session`, and the `MACTERM_SESSION` self-target
+    /// the CLI sends the same way, answered `not_found` for as long as the user
+    /// was looking at another project, which is exactly when a script or agent
+    /// in a background pane is still working.
     private func resolveProjectTabs(_ args: ControlArgs) throws -> (Project, ProjectTabs) {
         if args.project == nil, let session = args.session, !session.isEmpty {
             return try projectTabs(holding: session)
@@ -1534,7 +1534,7 @@ final class ControlHandler {
         )
     }
 
-    /// A project of the tree that a node can go in: `project create
+    /// A project of the tree that a project or a tab can go in: `project create
     /// --parent` and `tab move --to-project`. The pinned, the scratch and
     /// the quick terminal's projects are hidden, so they are refused, as the
     /// list of Move to Project leaves them out (design 013 §2.3).
@@ -1608,25 +1608,25 @@ final class ControlHandler {
     }
 
     /// Resolve the tab selector (1-based index, `tab:N` ref, UUID, or exact
-    /// title) within a workspace.
-    private func resolveTab(_ args: ControlArgs, in workspace: ProjectTabs) throws -> (Int, TerminalTab) {
+    /// title) within a project.
+    private func resolveTab(_ args: ControlArgs, in projectTabs: ProjectTabs) throws -> (Int, TerminalTab) {
         guard let selector = args.tab, !selector.isEmpty else {
-            guard let active = workspace.activeTab,
-                  let index = workspace.tabs.firstIndex(where: { $0.id == active.id })
+            guard let active = projectTabs.activeTab,
+                  let index = projectTabs.tabs.firstIndex(where: { $0.id == active.id })
             else {
                 throw ControlError(code: .notFound, message: "the project has no active tab")
             }
             return (index + 1, active)
         }
         if let id = UUID(uuidString: selector),
-           let index = workspace.tabs.firstIndex(where: { $0.id == id })
+           let index = projectTabs.tabs.firstIndex(where: { $0.id == id })
         {
-            return (index + 1, workspace.tabs[index])
+            return (index + 1, projectTabs.tabs[index])
         }
-        if let index = parseIndex(selector, prefix: "tab"), workspace.tabs.indices.contains(index - 1) {
-            return (index, workspace.tabs[index - 1])
+        if let index = parseIndex(selector, prefix: "tab"), projectTabs.tabs.indices.contains(index - 1) {
+            return (index, projectTabs.tabs[index - 1])
         }
-        let byTitle = workspace.tabs.enumerated().filter { $0.element.sidebarTitle == selector }
+        let byTitle = projectTabs.tabs.enumerated().filter { $0.element.sidebarTitle == selector }
         switch byTitle.count {
         case 1: return (byTitle[0].offset + 1, byTitle[0].element)
         case 0:
@@ -1655,16 +1655,16 @@ final class ControlHandler {
     }
 
     /// Resolve the pane target: `session` (restart-stable name, searched
-    /// across the whole workspace), `pane` (UUID anywhere, or `pane:N` index
+    /// across the whole project), `pane` (UUID anywhere, or `pane:N` index
     /// within the resolved tab), else the focused pane of the active tab.
     /// `session` and `pane` together conflict — an explicit error, never a
     /// silent winner.
-    private func resolvePane(_ args: ControlArgs, in workspace: ProjectTabs) throws -> (tab: TerminalTab, pane: Pane) {
+    private func resolvePane(_ args: ControlArgs, in projectTabs: ProjectTabs) throws -> (tab: TerminalTab, pane: Pane) {
         if args.session != nil, args.pane != nil {
             throw ControlError(code: .badRequest, message: "pass either --session or --pane, not both")
         }
         if let session = args.session, !session.isEmpty {
-            for tab in workspace.tabs {
+            for tab in projectTabs.tabs {
                 if let pane = tab.splitRoot.allPanes().first(where: { $0.sessionName == session }) {
                     return (tab, pane)
                 }
@@ -1677,14 +1677,14 @@ final class ControlHandler {
         }
         if let selector = args.pane, !selector.isEmpty {
             if let id = UUID(uuidString: selector) {
-                for tab in workspace.tabs {
+                for tab in projectTabs.tabs {
                     if let pane = tab.splitRoot.findPane(id: id) {
                         return (tab, pane)
                     }
                 }
                 throw ControlError(code: .notFound, message: "no pane with id \(selector)")
             }
-            let (_, tab) = try resolveTab(args, in: workspace)
+            let (_, tab) = try resolveTab(args, in: projectTabs)
             let panes = tab.splitRoot.allPanes()
             guard let index = parseIndex(selector, prefix: "pane"), panes.indices.contains(index - 1) else {
                 throw ControlError(
@@ -1697,7 +1697,7 @@ final class ControlHandler {
         }
         // No pane selector: an explicit tab selector means "that tab's
         // focused pane"; otherwise the active tab's.
-        let (_, tab) = try resolveTab(args, in: workspace)
+        let (_, tab) = try resolveTab(args, in: projectTabs)
         guard let focusedID = tab.focusedPaneID, let pane = tab.splitRoot.findPane(id: focusedID) else {
             throw ControlError(code: .notFound, message: "the tab has no focused pane")
         }
@@ -1729,29 +1729,29 @@ final class ControlHandler {
         )
     }
 
-    private func tabInfo(_ tab: TerminalTab, index: Int, in workspace: ProjectTabs) -> ControlTabInfo {
-        let project = appState.model.project(workspace.id)
+    private func tabInfo(_ tab: TerminalTab, index: Int, in projectTabs: ProjectTabs) -> ControlTabInfo {
+        let project = appState.model.project(projectTabs.id)
         return ControlTabInfo(
             index: index,
             id: tab.id.uuidString,
             title: tab.sidebarTitle,
-            active: tab.id == workspace.activeTabID,
+            active: tab.id == projectTabs.activeTabID,
             paneCount: tab.splitRoot.allPanes().count,
             parent: project?.name ?? "",
-            parentID: workspace.id.uuidString
+            parentID: projectTabs.id.uuidString
         )
     }
 
-    private func tabInfos(in workspace: ProjectTabs) -> [ControlTabInfo] {
-        zip(1..., workspace.tabs).map { index, tab in
-            tabInfo(tab, index: index, in: workspace)
+    private func tabInfos(in projectTabs: ProjectTabs) -> [ControlTabInfo] {
+        zip(1..., projectTabs.tabs).map { index, tab in
+            tabInfo(tab, index: index, in: projectTabs)
         }
     }
 
-    private func paneInfo(_ pane: Pane, in tab: TerminalTab, workspace: ProjectTabs) -> ControlPaneInfo {
+    private func paneInfo(_ pane: Pane, in tab: TerminalTab, projectTabs: ProjectTabs) -> ControlPaneInfo {
         let panes = tab.splitRoot.allPanes()
         let paneIndex = (panes.firstIndex(where: { $0.id == pane.id }) ?? 0) + 1
-        let tabIndex = (workspace.tabs.firstIndex(where: { $0.id == tab.id }) ?? 0) + 1
+        let tabIndex = (projectTabs.tabs.firstIndex(where: { $0.id == tab.id }) ?? 0) + 1
         return ControlPaneInfo(
             index: paneIndex,
             id: pane.id.uuidString,
@@ -1761,7 +1761,7 @@ final class ControlHandler {
             title: pane.displayTitle,
             process: pane.foregroundProcessName,
             cwd: SurfaceRegistry.shared.view(of: pane)?.currentPwd ?? pane.projectPath,
-            focused: tab.id == workspace.activeTabID && pane.id == tab.focusedPaneID,
+            focused: tab.id == projectTabs.activeTabID && pane.id == tab.focusedPaneID,
             state: controlState(for: pane.executionState),
             mirror: appState.isMirrored(pane),
             leader: appState.isLeader(pane)
@@ -1781,7 +1781,7 @@ final class ControlHandler {
     /// The live pane bound to each session name.
     private func paneIDBySessionName() -> [String: String] {
         var table = appState.sessionAttachments().compactMapValues { $0.first?.pane.id.uuidString }
-        // Desktop widget panes live outside every workspace; their sessions
+        // Desktop widget panes live outside every project of the tree; their sessions
         // are bound all the same, never orphans.
         for pane in appState.desktopWidgets.compactMap(\.pane) {
             table[pane.sessionName] = pane.id.uuidString

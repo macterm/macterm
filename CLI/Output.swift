@@ -113,7 +113,7 @@ enum Output {
             return [
                 // Never the row's offset in this reply, which is `project:1`
                 // for every single-project reply. A row without an index (the
-                // pinned workspace, or an older app) prints its id, which
+                // pinned project, or an older app) prints its id, which
                 // `--project` resolves just the same.
                 project.index.map { "project:\($0)" } ?? project.id,
                 project.active ? "*" : " ",
@@ -128,7 +128,7 @@ enum Output {
 
     /// To a pipe, each tab has the name of its project after its title, as
     /// a project has the name of its parent in `renderProjects`: the two
-    /// lists name a node with the same columns (design 013). A terminal
+    /// lists name the place in the tree with the same columns (design 013). A terminal
     /// shows one project's tabs, so it leaves the column out. An older app
     /// sends no project, and the column is "-".
     private static func renderTabs(_ tabs: [ControlTabInfo]) {

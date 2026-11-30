@@ -98,6 +98,19 @@ pub const tools = [_]Tool{
     .{ .method = "pane.zoom", .hints = idempotent },
     .{ .method = "split.ratio", .hints = idempotent },
     .{ .method = "select.set", .hints = idempotent },
+    .{ .method = "window.list", .hints = read_only },
+    .{ .method = "window.new" },
+    .{ .method = "window.focus", .hints = idempotent },
+    .{ .method = "window.close", .hints = destructive },
+    .{ .method = "widget.list", .hints = read_only },
+    .{ .method = "widget.new" },
+    .{ .method = "widget.set", .hints = idempotent },
+    .{ .method = "widget.edit", .hints = idempotent },
+    .{ .method = "widget.done", .hints = idempotent },
+    .{ .method = "widget.remove", .hints = destructive, .note = "If it fails with busy, ask the user before you use force." },
+    .{ .method = "palette.list", .hints = read_only, .note = "Use it after you write a palette file: it shows the error of a file that does not read." },
+    .{ .method = "layout.apply", .hints = destructive, .note = "If it fails with busy, ask the user before you use force." },
+    .{ .method = "layout.save", .hints = idempotent },
 };
 
 /// A file format that an agent writes and Macterm reads.

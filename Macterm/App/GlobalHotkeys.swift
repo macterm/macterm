@@ -203,7 +203,7 @@ final class GlobalHotkeys {
 
     /// Give fired actions their `AppCommand` context, from `installResponders`.
     /// Until this lands only the quick-terminal toggle can act — it is the one
-    /// action that needs no workspace.
+    /// action that needs no project.
     func attach(appState: AppState, projectStore: ProjectStore) {
         context = AppCommandContext(appState: appState, projectStore: projectStore)
     }
@@ -342,7 +342,7 @@ final class GlobalHotkeys {
         guard let context else {
             // Responders aren't installed yet, so no window has appeared. The
             // quick terminal needs neither; everything else has nothing to act
-            // on until the workspace exists.
+            // on until the project exists.
             if binding == .action(.toggleQuickTerminal) { QuickTerminalService.shared.toggle() }
             return
         }

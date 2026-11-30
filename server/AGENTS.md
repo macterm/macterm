@@ -80,6 +80,12 @@ The port of the Swift CLI to Zig is in `src/cli/`. The Swift CLI stays `Resource
   - The cache key of `ssh` is the hash of that text. The Swift CLI hashes the output of `infocmp` with its comment, so after the swap each host gets the entry one more time.
   - `ssh` becomes the real ssh with `execvp`. The install's `ControlPath` has the pid in its name.
   - `askpass` sends the v1 request `ssh.askpass` to `MACTERM_ASKPASS_SOCKET`, which is the app's `control.sock`.
+- **The app actions go through the server to the app** (design/011, Decision; `src/app_relay.zig`). `window`, `widget`, `palette list`, `tutor` and `layout` need the app, and `control.sock` is frozen. Each verb is one method (`window.list`, `widget.new`, `layout.apply`, …, the list `m.app_actions`). The server does not do them: it sends the request, with the same arguments, to the connection that sent `app.serve` last, and sends the app's response back with the client's request id.
+  - While the app's connection is open, the server refuses `app.serve` from another connection, so a local client cannot take the actions away from the app. The app sends `app.serve` again until it works.
+  - With no app, the server answers `no_app`, and the CLI exits 2, as for no server. When the app's connection ends, each action that waits fails with `no_app` (the app can have done it). An app that does not answer in `answer_ms` of `src/app_relay.zig` (8 s, less than the CLI's 10 s) gives `timeout`, and the CLI exits 2 as v1 did.
+  - `ErrorInfo.hint` carries v1's `action`, so the CLI prints the same `hint:` line.
+  - `tutor` asks again for 5 s while the app answers `starting` or `no_app`: the first-run seed runs it in a pane that can start before the app serves. With no app, `tutor` therefore exits 2 after 5 s.
+  - `palette exec` is not ported yet (design/011 issue 11).
 - **Use a streaming writer for output** (`writerStreaming`). A positional writer writes at the start of a file, also when the shell opened the file to append.
 
 ## The roaming link (design/009, issue 0201)

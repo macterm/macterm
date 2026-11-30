@@ -13,7 +13,7 @@ private let logger = Logger(subsystem: appBundleID, category: "ProjectMemory")
 ///
 /// macOS 26 and later only (`isSupported`), needs Apple Intelligence
 /// (`modelAvailability`), and is off until the user turns it on
-/// (`isEnabled`). The pinned and scratch workspaces, the
+/// (`isEnabled`). The pinned and scratch projects, the
 /// quick terminal and desktop widgets are not projects, and are never
 /// recorded.
 @MainActor @Observable
@@ -276,7 +276,7 @@ final class ProjectMemory {
     /// Hand the feature the project list, and delete the memory of projects
     /// that were removed while Macterm was not running. A project list that
     /// did not load is not the user's: nothing is pruned against it, as the
-    /// reapers skip a workspace file that did not load.
+    /// reapers skip a model that did not load.
     func attach(projectStore: ProjectStore, panelShows: @escaping (UUID) -> Bool) {
         projectLookup = { [weak projectStore] id in projectStore?.projects.first { $0.id == id } }
         self.panelShows = panelShows

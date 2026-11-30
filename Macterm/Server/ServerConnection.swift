@@ -36,6 +36,10 @@ final class ServerConnection: @unchecked Sendable {
     /// Takes each event batch on the reader thread, in place of `events`
     /// (`setBatchHandler`).
     private var batchHandler: (@Sendable (ServerEventBatch?) -> Void)?
+    /// Takes each request that the server sends (an app action), on the
+    /// reader thread (`setRequestHandler`). With none, a request ends the
+    /// connection as a protocol error.
+    private var requestHandler: (@Sendable (MactermProtocol.Request) -> Void)?
     private var isClosed = false
     /// The open pane channels, by number (`openChannel`).
     private var channelSinks: [UInt32: PaneChannel.Sink] = [:]
@@ -182,6 +186,17 @@ final class ServerConnection: @unchecked Sendable {
     /// no batch.
     func setBatchHandler(_ handler: @escaping @Sendable (ServerEventBatch?) -> Void) {
         lock.withLock { batchHandler = handler }
+    }
+
+    /// Takes the requests that the server sends to this connection after
+    /// `app.serve` (the app actions). Answer each one with `respond`.
+    func setRequestHandler(_ handler: @escaping @Sendable (MactermProtocol.Request) -> Void) {
+        lock.withLock { requestHandler = handler }
+    }
+
+    /// Sends the response to a request of the server.
+    func respond(_ response: MactermProtocol.Response) throws {
+        try send(.response(response))
     }
 
     /// The requests that wait for a response. Tests read it.
@@ -350,8 +365,10 @@ final class ServerConnection: @unchecked Sendable {
             } else {
                 eventSink.yield(value)
             }
+        case let .request(request):
+            guard let handler = lock.withLock({ requestHandler }) else { throw ServerClientError.protocolError }
+            handler(request)
         case .hello,
-             .request,
              .refuse:
             throw ServerClientError.protocolError
         case .unknown:

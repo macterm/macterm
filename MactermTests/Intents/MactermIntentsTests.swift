@@ -353,9 +353,9 @@ struct MactermIntentsTests {
         defer { teardown() }
         let project = seedProject(appState, projectStore)
         _ = appState.createTab(projectID: project.id, projects: projectStore.projects)
-        let workspace = try #require(appState.liveTabs[project.id])
-        let first = try #require(workspace.tabs.first)
-        try appState.selectTab(#require(workspace.tabs.last).id, projectID: project.id)
+        let projectTabs = try #require(appState.liveTabs[project.id])
+        let first = try #require(projectTabs.tabs.first)
+        try appState.selectTab(#require(projectTabs.tabs.last).id, projectID: project.id)
 
         let intent = FocusMactermTabIntent()
         intent.tab = MactermTabEntity(
@@ -365,7 +365,7 @@ struct MactermIntentsTests {
         )
         _ = try await intent.perform()
 
-        #expect(workspace.activeTabID == first.id)
+        #expect(projectTabs.activeTabID == first.id)
     }
 
     @Test
@@ -374,9 +374,9 @@ struct MactermIntentsTests {
         defer { teardown() }
         let project = seedProject(appState, projectStore)
         _ = appState.createTab(projectID: project.id, projects: projectStore.projects)
-        let workspace = try #require(appState.liveTabs[project.id])
-        let doomed = try #require(workspace.tabs.last)
-        let before = workspace.tabs.count
+        let projectTabs = try #require(appState.liveTabs[project.id])
+        let doomed = try #require(projectTabs.tabs.last)
+        let before = projectTabs.tabs.count
 
         let intent = CloseMactermTabIntent()
         intent.tab = MactermTabEntity(
@@ -386,8 +386,8 @@ struct MactermIntentsTests {
         )
         _ = try await intent.perform()
 
-        #expect(workspace.tabs.count == before - 1)
-        #expect(!workspace.tabs.contains { $0.id == doomed.id })
+        #expect(projectTabs.tabs.count == before - 1)
+        #expect(!projectTabs.tabs.contains { $0.id == doomed.id })
     }
 
     @Test
@@ -444,7 +444,7 @@ struct MactermIntentsTests {
     }
 
     @Test
-    func a_workspace_panes_view_names_its_pane_entity_for_siri() throws {
+    func a_project_panes_view_names_its_pane_entity_for_siri() throws {
         guard #available(macOS 15.4, *) else { return }
         let (appState, projectStore) = makeHost()
         defer { teardown() }
@@ -708,7 +708,7 @@ struct MactermIntentsTests {
         let result = try await intent.perform()
         #expect(String(describing: result.value).contains("The last command, make test, failed with exit code 2"))
 
-        // The pinned workspace is not a project, so it has no memory.
+        // The pinned project is not a project, so it has no memory.
         let pinned = GetMactermProjectMemoryIntent()
         let pinnedID = try #require(appState.ensurePinnedProject())
         pinned.project = try MactermProjectEntity(#require(appState.model.project(pinnedID)))

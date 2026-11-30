@@ -230,7 +230,7 @@ struct ProjectsSettings: View {
     }
 
     /// Add a project for this file's declaration and select it. The new
-    /// project opens with the default workspace. The file's layout takes
+    /// project opens with the default tab. The file's layout takes
     /// effect through Apply Layout (the row menu beside it), never on
     /// selection. A remote path gets the folder check of New Remote Project
     /// first (`RemoteHosts.refusal`, 0366). A refusal shows in an alert and
@@ -383,7 +383,7 @@ private struct ProjectRow: View {
                 // A layout file matches a project by its folder.
                 .disabled(!project.hasFolder)
 
-                // A project from a dev build's group row has no folder
+                // A row that a dev build made can have no folder
                 // (design 013 §1): its shells start in the home folder
                 // until the user chooses one here.
                 if !project.hasFolder {

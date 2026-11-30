@@ -19,7 +19,7 @@ struct SplitTreeView: View {
     let onAdaptiveBackgroundChange: (UUID, CGColor?) -> Void
     let onToggleZoom: (UUID) -> Void
     /// When present, each leaf (except the dragged pane's own) becomes a drop
-    /// target for grab-handle pane drags, reporting into the shared workspace
+    /// target for grab-handle pane drags, reporting into the shared tab area
     /// resolution (see `PaneDropContext`).
     let paneDrop: PaneDropContext?
 
@@ -112,7 +112,7 @@ struct SplitTreeView: View {
 
 /// One leaf of the split tree: the terminal pane plus the grab handle that
 /// starts a pane drag and the leaf's own pane-drop capture, which reports
-/// into the shared workspace resolution (see `PaneDropContext`). Shared with
+/// into the shared tab area resolution (see `PaneDropContext`). Shared with
 /// `AnimatedSplitView`, which lays the same leaves out flat.
 struct SplitLeafView: View {
     let pane: Pane
@@ -186,7 +186,7 @@ struct SplitLeafView: View {
         .background {
             // Pane-drag drop capture, one target per leaf: AppKit only fires
             // dragging-entered on a transition INTO a destination, so a
-            // whole-workspace target never hears about a drag that started
+            // whole-tab target never hears about a drag that started
             // inside it. The dragged pane's own leaf carries no target.
             if let paneDrop, paneDrop.draggedPaneID != pane.id {
                 GeometryReader { geo in

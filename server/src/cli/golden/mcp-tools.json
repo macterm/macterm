@@ -589,7 +589,7 @@
               },
               "imported_v1": {
                 "type": "boolean",
-                "description": "If true, the model has the import of the v1 workspaces, and model.import and model.replace are refused. The server sets it: it ignores the value that a client sends.",
+                "description": "If true, the model has the import of the v1 files, and model.import and model.replace are refused. The server sets it: it ignores the value that a client sends.",
                 "default": false
               },
               "projects": {
@@ -2071,6 +2071,756 @@
           "tab": {
             "type": "string",
             "description": "The tab that becomes the active tab of the project."
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "window_list",
+      "description": "Lists the open windows of the app and the project that each one shows.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "windows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/WindowInfo"
+            },
+            "description": "The open windows, in the order in which they opened."
+          }
+        },
+        "required": [
+          "windows"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "WindowInfo": {
+            "type": "object",
+            "properties": {
+              "index": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4294967295,
+                "description": "The position of the window in the order in which it opened, from 1. The CLI shows it as window:N."
+              },
+              "id": {
+                "type": "string",
+                "description": "The id of the window."
+              },
+              "project_id": {
+                "type": "string",
+                "description": "The project that the window shows. Null when it shows none."
+              },
+              "project": {
+                "type": "string",
+                "description": "The name of the project that the window shows, as its title bar shows it."
+              },
+              "focused": {
+                "type": "boolean",
+                "description": "True for the key window."
+              },
+              "sidebar_width": {
+                "type": "number",
+                "description": "The width of the sidebar of the window, in points."
+              },
+              "tab_id": {
+                "type": "string",
+                "description": "The tab that the window shows in its project."
+              },
+              "mirrored": {
+                "type": "boolean",
+                "description": "True when a window that opened before this one shows the same tab."
+              }
+            },
+            "required": [
+              "index",
+              "id",
+              "focused"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "window_new",
+      "description": "Opens a new window of the app.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "window_focus",
+      "description": "Brings a window to the front. It becomes the key window.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "window": {
+            "type": "string",
+            "description": "The window: its index from 1 (2 or window:2), or its id."
+          }
+        },
+        "required": [
+          "window"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "window_close",
+      "description": "Closes a window. The last visible window hides.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "window": {
+            "type": "string",
+            "description": "The window: its index from 1 (2 or window:2), or its id. Null is the key window."
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "widget_list",
+      "description": "Lists the desktop widgets.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "widgets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/WidgetInfo"
+            },
+            "description": "The widgets, in the order in which they were made."
+          }
+        },
+        "required": [
+          "widgets"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "WidgetInfo": {
+            "type": "object",
+            "properties": {
+              "index": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4294967295,
+                "description": "The position of the widget in the order in which it was made, from 1. The CLI shows it as widget:N."
+              },
+              "id": {
+                "type": "string",
+                "description": "The id of the widget."
+              },
+              "name": {
+                "type": "string",
+                "description": "The name of the widget."
+              },
+              "session": {
+                "type": "string",
+                "description": "The id of the session of the pane of the widget."
+              },
+              "size": {
+                "type": "string",
+                "description": "The size as a grid span, COLUMNSxROWS."
+              },
+              "columns": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4294967295,
+                "description": "The count of grid columns that the widget covers."
+              },
+              "rows": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4294967295,
+                "description": "The count of grid rows that the widget covers."
+              },
+              "editing": {
+                "type": "boolean",
+                "description": "True for the widget that is unlocked for editing. At most one widget is."
+              },
+              "x": {
+                "type": "number",
+                "description": "The left edge of the widget, in global screen points."
+              },
+              "y": {
+                "type": "number",
+                "description": "The top edge of the widget, in global screen points, with y up (AppKit)."
+              },
+              "command": {
+                "type": "string",
+                "description": "The command that the widget types into each new shell."
+              }
+            },
+            "required": [
+              "index",
+              "id",
+              "session",
+              "size",
+              "columns",
+              "rows",
+              "editing",
+              "x",
+              "y"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "widget_new",
+      "description": "Adds a locked desktop widget that runs the login shell, in the middle of the desktop.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "size": {
+            "type": "string",
+            "description": "The size as a grid span, COLUMNSxROWS: 3x2, for example. Null is the size of Settings, Widgets."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name of the widget."
+          },
+          "run": {
+            "type": "string",
+            "description": "The command to type into each new shell of the widget."
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "widget": {
+            "$ref": "#/$defs/WidgetInfo",
+            "description": "The new widget."
+          }
+        },
+        "required": [
+          "widget"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "WidgetInfo": {
+            "type": "object",
+            "properties": {
+              "index": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4294967295,
+                "description": "The position of the widget in the order in which it was made, from 1. The CLI shows it as widget:N."
+              },
+              "id": {
+                "type": "string",
+                "description": "The id of the widget."
+              },
+              "name": {
+                "type": "string",
+                "description": "The name of the widget."
+              },
+              "session": {
+                "type": "string",
+                "description": "The id of the session of the pane of the widget."
+              },
+              "size": {
+                "type": "string",
+                "description": "The size as a grid span, COLUMNSxROWS."
+              },
+              "columns": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4294967295,
+                "description": "The count of grid columns that the widget covers."
+              },
+              "rows": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4294967295,
+                "description": "The count of grid rows that the widget covers."
+              },
+              "editing": {
+                "type": "boolean",
+                "description": "True for the widget that is unlocked for editing. At most one widget is."
+              },
+              "x": {
+                "type": "number",
+                "description": "The left edge of the widget, in global screen points."
+              },
+              "y": {
+                "type": "number",
+                "description": "The top edge of the widget, in global screen points, with y up (AppKit)."
+              },
+              "command": {
+                "type": "string",
+                "description": "The command that the widget types into each new shell."
+              }
+            },
+            "required": [
+              "index",
+              "id",
+              "session",
+              "size",
+              "columns",
+              "rows",
+              "editing",
+              "x",
+              "y"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "widget_set",
+      "description": "Changes the size of a desktop widget. It snaps to the grid of the desktop.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "widget": {
+            "type": "string",
+            "description": "The widget: its index from 1 (2 or widget:2), or its id."
+          },
+          "size": {
+            "type": "string",
+            "description": "The size as a grid span, COLUMNSxROWS: 3x2, for example. Null keeps the size."
+          }
+        },
+        "required": [
+          "widget"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "widget": {
+            "$ref": "#/$defs/WidgetInfo",
+            "description": "The widget."
+          }
+        },
+        "required": [
+          "widget"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "WidgetInfo": {
+            "type": "object",
+            "properties": {
+              "index": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4294967295,
+                "description": "The position of the widget in the order in which it was made, from 1. The CLI shows it as widget:N."
+              },
+              "id": {
+                "type": "string",
+                "description": "The id of the widget."
+              },
+              "name": {
+                "type": "string",
+                "description": "The name of the widget."
+              },
+              "session": {
+                "type": "string",
+                "description": "The id of the session of the pane of the widget."
+              },
+              "size": {
+                "type": "string",
+                "description": "The size as a grid span, COLUMNSxROWS."
+              },
+              "columns": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4294967295,
+                "description": "The count of grid columns that the widget covers."
+              },
+              "rows": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4294967295,
+                "description": "The count of grid rows that the widget covers."
+              },
+              "editing": {
+                "type": "boolean",
+                "description": "True for the widget that is unlocked for editing. At most one widget is."
+              },
+              "x": {
+                "type": "number",
+                "description": "The left edge of the widget, in global screen points."
+              },
+              "y": {
+                "type": "number",
+                "description": "The top edge of the widget, in global screen points, with y up (AppKit)."
+              },
+              "command": {
+                "type": "string",
+                "description": "The command that the widget types into each new shell."
+              }
+            },
+            "required": [
+              "index",
+              "id",
+              "session",
+              "size",
+              "columns",
+              "rows",
+              "editing",
+              "x",
+              "y"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "widget_edit",
+      "description": "Unlocks a desktop widget, so that it takes input and can move and change size.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "widget": {
+            "type": "string",
+            "description": "The widget: its index from 1 (2 or widget:2), or its id."
+          }
+        },
+        "required": [
+          "widget"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "widget": {
+            "$ref": "#/$defs/WidgetInfo",
+            "description": "The widget."
+          }
+        },
+        "required": [
+          "widget"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "WidgetInfo": {
+            "type": "object",
+            "properties": {
+              "index": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4294967295,
+                "description": "The position of the widget in the order in which it was made, from 1. The CLI shows it as widget:N."
+              },
+              "id": {
+                "type": "string",
+                "description": "The id of the widget."
+              },
+              "name": {
+                "type": "string",
+                "description": "The name of the widget."
+              },
+              "session": {
+                "type": "string",
+                "description": "The id of the session of the pane of the widget."
+              },
+              "size": {
+                "type": "string",
+                "description": "The size as a grid span, COLUMNSxROWS."
+              },
+              "columns": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4294967295,
+                "description": "The count of grid columns that the widget covers."
+              },
+              "rows": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4294967295,
+                "description": "The count of grid rows that the widget covers."
+              },
+              "editing": {
+                "type": "boolean",
+                "description": "True for the widget that is unlocked for editing. At most one widget is."
+              },
+              "x": {
+                "type": "number",
+                "description": "The left edge of the widget, in global screen points."
+              },
+              "y": {
+                "type": "number",
+                "description": "The top edge of the widget, in global screen points, with y up (AppKit)."
+              },
+              "command": {
+                "type": "string",
+                "description": "The command that the widget types into each new shell."
+              }
+            },
+            "required": [
+              "index",
+              "id",
+              "session",
+              "size",
+              "columns",
+              "rows",
+              "editing",
+              "x",
+              "y"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "widget_done",
+      "description": "Locks the desktop widget that is unlocked, if there is one.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "widget_remove",
+      "description": "Removes a desktop widget and ends its session. If it fails with busy, ask the user before you use force.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "widget": {
+            "type": "string",
+            "description": "The widget: its index from 1 (2 or widget:2), or its id."
+          },
+          "force": {
+            "type": "boolean",
+            "description": "True: remove the widget also while a program runs in it.",
+            "default": false
+          }
+        },
+        "required": [
+          "widget"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "palette_list",
+      "description": "Lists the palette files of the installed extensions, with the error of each file that does not read. Use it after you write a palette file: it shows the error of a file that does not read.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "palettes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/PaletteInfo"
+            },
+            "description": "The palette files."
+          }
+        },
+        "required": [
+          "palettes"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "PaletteInfo": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "The id of the palette: the extension and the file name with no extension, as git/branches."
+              },
+              "file": {
+                "type": "string",
+                "description": "The path of the palette file."
+              },
+              "name": {
+                "type": "string",
+                "description": "The name of the palette. Null when the file does not read."
+              },
+              "description": {
+                "type": "string",
+                "description": "The description of the palette."
+              },
+              "keybind": {
+                "type": "string",
+                "description": "The keybind of the palette, as the user wrote it."
+              },
+              "error": {
+                "type": "string",
+                "description": "Why the app cannot read the file. Null when it reads."
+              }
+            },
+            "required": [
+              "id",
+              "file"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "layout_apply",
+      "description": "Changes the tabs and panes of a project to match its layout file. If it fails with busy, ask the user before you use force.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "The project: its name, its id or its index from 1. Null is the active project."
+          },
+          "force": {
+            "type": "boolean",
+            "description": "True: apply the file also when it closes panes and ends their programs.",
+            "default": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "layout_save",
+      "description": "Writes the tabs and panes of a project to its layout file.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "The project: its name, its id or its index from 1. Null is the active project."
           }
         },
         "additionalProperties": false

@@ -1,4 +1,4 @@
-OVERVIEW: Change the workspace to match the layout file of the project.
+OVERVIEW: Change the tabs of the project to match its layout file.
 
 USAGE: macterm layout apply [--project <project>] [--force] [--socket <socket>] [--json]
 

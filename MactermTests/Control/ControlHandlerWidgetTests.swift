@@ -123,7 +123,7 @@ struct ControlHandlerWidgetTests {
         #expect(state.desktopWidget(id: widget.id) == nil)
     }
 
-    /// Widgets are outside every workspace, so the pane verbs reach a
+    /// Widgets are outside every project of the tree, so the pane verbs reach a
     /// widget's pane by its session name — here it has no surface yet (no
     /// window in a unit test), which is the typed miss, not a not-found.
     @Test
