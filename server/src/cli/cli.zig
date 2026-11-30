@@ -2665,6 +2665,31 @@ test "with an app, tab list and pane list print the app's titles and fields, and
     const late_close = try runStub(a, slow, &.{ "tab", "close", "--force", "cargo" }, &.{});
     try testing.expectEqual(1, late_close.exit);
     try testing.expectEqualStrings("", late_close.method);
+
+    // The row after a change has the app's fields, and a pane verb finds
+    // the tab by a program's title.
+    var zoom = try withState(a, try okStub(a, m.PaneZoom, .{}), try testModel(a), &.{});
+    zoom.view = encoded;
+    const zoomed = try runStub(a, zoom, &.{ "pane", "zoom", "--tab", "cargo" }, &.{});
+    try testing.expectEqual(0, zoomed.exit);
+    try testing.expectEqualStrings("B1", (try decodedArgs(a, m.PaneZoom, zoomed)).pane.?.text);
+    try testing.expectEqualStrings("tab:2  pane:1     macterm-y  cargo  /tmp/b  done\n", zoomed.out);
+    var rename = try withState(a, try okStub(a, m.TabSet, .{}), try testModel(a), &.{});
+    rename.view = encoded;
+    const renamed = try runStub(a, rename, &.{ "tab", "rename", "1", "edit" }, &.{});
+    try testing.expectEqual(0, renamed.exit);
+    try testing.expectEqualStrings("tab:1  *  vim a.txt  api  1 pane\n", renamed.out);
+
+    // An app that fails after the change: the change is made, so the verb
+    // prints the row of the model and exits 0.
+    var late_zoom = zoom;
+    late_zoom.view = null;
+    late_zoom.view_err = "timeout";
+    const after = try runStub(a, late_zoom, &.{ "pane", "zoom", "--session", "macterm-y" }, &.{});
+    try testing.expectEqual(0, after.exit);
+    try testing.expectEqualStrings("B1", (try decodedArgs(a, m.PaneZoom, after)).pane.?.text);
+    try testing.expectEqualStrings("tab:2  pane:1     macterm-y  -  /tmp/b  -\n", after.out);
+    try testing.expectEqualStrings("macterm: the stand-in app refused\n", after.err);
 }
 
 test "pane zoom turns zoom on, and resize-split needs a split on its axis" {

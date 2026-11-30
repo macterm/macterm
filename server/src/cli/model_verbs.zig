@@ -316,6 +316,16 @@ fn appView(ctx: Context, conn: *client.Connection, project: []const u8) Error!Vi
     };
 }
 
+/// The view for the row after a change. The change is made: an app that
+/// fails gives a row with only what the model has, and the verb still
+/// exits 0, so that a script does not do the change again.
+fn viewAfterChange(ctx: Context, conn: *client.Connection, project: []const u8) Error!?m.ProjectView.Result {
+    return switch (try cli.appView(ctx, conn, project)) {
+        .view => |v| v,
+        .none, .failed => null,
+    };
+}
+
 /// The view of `project` when `tab` can be a title that only the app has.
 fn titlesFor(ctx: Context, conn: *client.Connection, project: *const model.Project, tab: []const u8) Error!View {
     if (!panes.needsTabTitles(.{ .tab = tab })) return .{ .ok = null };
@@ -497,10 +507,7 @@ fn writeTabAfter(ctx: Context, parsed: command.Parsed, conn: *client.Connection,
         .exit => |code| return code,
     };
     for (after.model.?.projects) |*p| for (p.tabs, 1..) |*t, i| if (std.mem.eql(u8, t.id.text, id)) {
-        const view = switch (try appView(ctx, conn, p.id.text)) {
-            .ok => |v| v,
-            .exit => |code| return code,
-        };
+        const view = try viewAfterChange(ctx, conn, p.id.text);
         try writeTabs(ctx, &.{try tabRow(ctx.arena, p, t, i, view)}, parsed.flag("--json"));
         return 0;
     };
@@ -706,10 +713,7 @@ fn writePaneAfter(ctx: Context, parsed: command.Parsed, conn: *client.Connection
         .exit => |code| return code,
     };
     const f = (try panes.findPane(ctx.arena, &after.model.?, id)) orelse return writeNothing(ctx, parsed);
-    const view = switch (try appView(ctx, conn, f.project.id.text)) {
-        .ok => |v| v,
-        .exit => |code| return code,
-    };
+    const view = try viewAfterChange(ctx, conn, f.project.id.text);
     try cli.writePanes(ctx, &.{try cli.rowOf(ctx.arena, f, view)}, parsed.flag("--json"));
     return 0;
 }
