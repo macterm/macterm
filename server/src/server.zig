@@ -37,6 +37,7 @@ const registry = @import("registry.zig");
 const runs = @import("runs.zig");
 const peers = @import("peers.zig");
 const model_ipc = @import("model_ipc.zig");
+const app_relay = @import("app_relay.zig");
 
 const Peer = peers.Peer;
 const Entry = registry.Entry;
@@ -249,6 +250,8 @@ pub const Server = struct {
     pending_peers: std.ArrayList(i32) = .empty,
     /// The model, when the app gave a state folder (`model_ipc.zig`).
     model: model_ipc.State = .{},
+    /// The app actions that wait for the app (`app_relay.zig`).
+    app: app_relay.State = .{},
 
     pub fn init(gpa: std.mem.Allocator, io: std.Io, dir: []const u8, fds: Bound) !Server {
         var epoch: u64 = undefined;
@@ -376,6 +379,7 @@ pub const Server = struct {
     pub fn pollTimeout(s: *const Server) i32 {
         const t = s.now();
         var next: ?i64 = s.model.deadline();
+        if (s.app.deadline()) |d| next = @min(next orelse d, d);
         if (s.idle_since) |since| next = @min(next orelse since + idle_exit_ms, since + idle_exit_ms);
         for (s.spawns.items) |sp| {
             const d = sp.started_at + spawn_ms;
@@ -517,6 +521,7 @@ pub const Server = struct {
         runs.finishRuns(s);
         registry.answerLists(s);
         model_ipc.timers(s);
+        app_relay.timers(s);
     }
 
     pub fn sweep(s: *Server) void {
@@ -526,6 +531,7 @@ pub const Server = struct {
             const p = s.peers.items[i];
             if (p.conn.dead) {
                 registry.cancelWaits(s, p.id);
+                app_relay.peerGone(s, p.id);
                 // Nobody waits for its commands: they end now, and free
                 // their places (`max_runs`).
                 for (s.runs.items) |r| if (r.peer == p.id and !r.timed_out) {
