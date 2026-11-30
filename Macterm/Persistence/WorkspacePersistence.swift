@@ -5,26 +5,9 @@ private let logger = Logger(subsystem: appBundleID, category: "WorkspacePersiste
 
 // MARK: - File envelope
 
-/// Current schema version. Bump when the snapshot types change shape.
-/// Adding an optional field does NOT require a bump — Codable decodes
-/// missing fields as nil / default. Removing or renaming fields does.
-/// v5 adds the `pinned` section; the bump is deliberate even though the key
-/// is optional, because an older build would restore without pinned tabs and
-/// then SAVE without them — the version gate turns that into refuse-to-save,
-/// so a downgrade preserves pinned state instead of silently dropping it.
-/// v6 adds `windows`. Same reasoning as v5's bump: the key is optional, but an
-/// older build would restore ignoring the window list and then SAVE without it,
-/// silently collapsing a multi-window setup back to one. The version gate turns
-/// that into refuse-to-save instead.
-/// v7 adds `desktopWidgets`, for v5's reason again: an older build would
-/// restore without the widgets and then save without them — and its orphan
-/// reaper would kill their sessions, since nothing it restored claims them.
-/// Unlike v5 and v6, it is written only while there ARE widgets to protect:
-/// a file with none is written as v6, so switching to an older build (the
-/// stable channel after a spell on tip) keeps saving for everyone who never
-/// made a widget, whom the gate would otherwise freeze for nothing.
+/// The highest schema version that v1 wrote. The import reads a file of
+/// this version or older; a newer file is refused (`loadFailed`).
 private let currentSchemaVersion = 7
-private let widgetFreeSchemaVersion = 6
 
 /// Top-level on-disk representation. Wraps the workspace array so we can
 /// evolve the file format (add fields, do migrations) without renaming the
@@ -295,8 +278,8 @@ final class WorkspaceStore {
         do {
             data = try Data(contentsOf: fileURL)
         } catch {
-            // Could not even read the bytes (transient I/O). Preserve the file:
-            // don't let the next save overwrite what we couldn't read.
+            // Could not even read the bytes (transient I/O). The import
+            // tries again at the next launch.
             logger.error("Failed to read workspaces file: \(error, privacy: .public)")
             loadFailed = true
             return Loaded()
@@ -308,12 +291,11 @@ final class WorkspaceStore {
         do {
             let file = try decoder.decode(WorkspacesFile.self, from: data)
             guard file.version <= currentSchemaVersion else {
-                // A newer build wrote this. Decoding dropped keys it doesn't
-                // know, so re-saving would silently downgrade + lose data.
-                // Refuse to persist over it this session.
+                // A newer build wrote this. Decoding dropped keys it does not
+                // know, so the import refuses it.
                 logger.error("""
                 Workspaces file schema v\(file.version, privacy: .public) is newer than \
-                supported v\(currentSchemaVersion, privacy: .public); not overwriting
+                supported v\(currentSchemaVersion, privacy: .public); not importing
                 """)
                 loadFailed = true
                 return Loaded(file)
@@ -321,13 +303,13 @@ final class WorkspaceStore {
             return Loaded(file)
         } catch let envelopeError {
             // Fallback: pre-envelope format where the file was a bare array of
-            // WorkspaceSnapshot. Upgrade on next save.
+            // WorkspaceSnapshot.
             if let bare = try? decoder.decode([WorkspaceSnapshot].self, from: data) {
                 return Loaded(workspaces: bare)
             }
             // Present but decodable as neither shape → corrupt or a format we
-            // don't understand. Log the PRIMARY (envelope) error and preserve
-            // the file rather than clobbering it with the next save.
+            // don't understand. Log the PRIMARY (envelope) error; the import
+            // refuses the file.
             logger.error("Failed to decode workspaces file: \(envelopeError, privacy: .public)")
             loadFailed = true
             return Loaded()
