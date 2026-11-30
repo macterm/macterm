@@ -256,13 +256,13 @@ const layout_project_option: Option = .{ .names = &.{"--project"}, .value = "pro
 
 const layout_apply_command: Command = .{
     .name = "apply",
-    .abstract = "Change the workspace to match the layout file of the project.",
+    .abstract = "Change the tabs of the project to match its layout file.",
     .options = &([_]Option{ layout_project_option, .{ .names = &.{"--force"}, .abstract = "Apply even when it would close panes." } } ++ connection_options),
 };
 
 const layout_save_command: Command = .{
     .name = "save",
-    .abstract = "Save the live workspace as the project's layout file.",
+    .abstract = "Save the live tabs of the project as its layout file.",
     .options = &([_]Option{layout_project_option} ++ connection_options),
 };
 
