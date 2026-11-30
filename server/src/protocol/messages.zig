@@ -899,7 +899,14 @@ pub const StateSubscribe = struct {
     pub const since = 3;
     pub const senders: []const Trust = &.{.local};
 
-    pub const Args = struct {};
+    pub const Args = struct {
+        pub const field_doc = .{
+            .status_read = "True: each exited session in the reply counts as a read of its exit status, and the server ends it. A client that shows the exit status to no one (the CLI) sends false.",
+        };
+        pub const field_since = .{ .status_read = 3 };
+
+        status_read: bool = true,
+    };
     pub const Result = struct {
         pub const field_doc = .{
             .epoch = "A random id for each start of the server.",

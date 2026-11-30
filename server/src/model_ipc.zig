@@ -139,12 +139,14 @@ fn ensureParent(path: []const u8) void {
 
 // ── state.subscribe ─────────────────────────────────────────────────────────
 
-pub fn subscribe(s: *Server, p: *Peer, re: u64) void {
-    if (registry.allSettled(s)) return replySubscribe(s, p.id, re);
-    registry.wait(s, &s.list_waiters, .{ .peer = p.id, .re = re, .kind = .subscribe });
+pub fn subscribe(s: *Server, p: *Peer, re: u64, status_read: bool) void {
+    if (registry.allSettled(s)) return replySubscribe(s, p.id, re, status_read);
+    registry.wait(s, &s.list_waiters, .{ .peer = p.id, .re = re, .kind = .subscribe, .status_read = status_read });
 }
 
-pub fn replySubscribe(s: *Server, peer: u64, re: u64) void {
+/// With `status_read`, each exited session in the reply is a status read
+/// (`registry.listRead`).
+pub fn replySubscribe(s: *Server, peer: u64, re: u64, status_read: bool) void {
     const p = peers.findPeer(s, peer) orelse return;
     var list = registry.sessions(s) catch return peers.replyError(s, peer, re, .unavailable, "The server is out of memory.");
     defer list.deinit(s.gpa);
@@ -164,7 +166,7 @@ pub fn replySubscribe(s: *Server, peer: u64, re: u64) void {
         .sessions = list.items,
         .client = p.client,
     });
-    registry.listRead(s);
+    if (status_read) registry.listRead(s);
 }
 
 // ── Requests ────────────────────────────────────────────────────────────────

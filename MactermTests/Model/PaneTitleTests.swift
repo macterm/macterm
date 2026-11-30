@@ -211,12 +211,15 @@ struct PaneTitleTests {
     }
 
     @Test
-    func the_state_message_of_a_remote_session_is_not_kept() {
+    func the_state_message_of_a_remote_session_keeps_only_the_hosts_pid() {
         let pane = makeRemotePane()
         pane.receiveSessionState(MactermProtocol.State(
             pid: 10, shellPid: 11, pty: ProtocolBin(Data("/dev/pts/3".utf8)), cols: 80, rows: 24
         ))
-        #expect(pane.sessionShell == nil)
+        #expect(pane.sessionShell == nil, "the pid is on the host, never a local process")
+        #expect(pane.hostShellPID == 11, "Change Project Directory asks the host about it")
+        pane.surfacesWillTearDown(hadView: true)
+        #expect(pane.hostShellPID == nil)
     }
 
     @Test

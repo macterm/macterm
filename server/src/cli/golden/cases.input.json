@@ -1346,7 +1346,7 @@
       "session",
       "list"
     ],
-    "method": "session.list",
+    "method": "state.subscribe",
     "responses": {
       "session.list": {
         "data": {
@@ -1373,7 +1373,7 @@
       "list",
       "--json"
     ],
-    "method": "session.list",
+    "method": "state.subscribe",
     "responses": {
       "session.list": {
         "data": {
@@ -1400,7 +1400,7 @@
       "info",
       "macterm-api-8f327ce4a3f8"
     ],
-    "method": "session.info",
+    "method": "state.subscribe",
     "responses": {
       "session.info": {
         "data": {
@@ -2043,7 +2043,7 @@
       "--pane",
       "1"
     ],
-    "method": null,
+    "method": "session.inspect",
     "responses": {
       "pane.inspect": {
         "data": {

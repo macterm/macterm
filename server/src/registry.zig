@@ -48,6 +48,8 @@ pub const Waiter = struct {
     kind: enum { create, info, kill, list, seen, history, inspect, subscribe, wait, typing },
     /// `history`: the `tail_lines` of the request.
     tail_lines: ?u32 = null,
+    /// `subscribe`: the `status_read` of the request.
+    status_read: bool = true,
     /// `wait`: the tag of the session's `wait`, and when the server stops
     /// to wait for its `waited` (`wait_grace_ms` after the timeout).
     tag: u64 = 0,
@@ -898,7 +900,7 @@ pub fn answerLists(s: *Server) void {
     const waiters = s.list_waiters.toOwnedSlice(s.gpa) catch return;
     defer s.gpa.free(waiters);
     for (waiters) |w| switch (w.kind) {
-        .subscribe => model_ipc.replySubscribe(s, w.peer, w.re),
+        .subscribe => model_ipc.replySubscribe(s, w.peer, w.re, w.status_read),
         else => replyList(s, w.peer, w.re),
     };
 }

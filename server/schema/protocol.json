@@ -2237,7 +2237,16 @@
     {
       "name": "StateSubscribe.Args",
       "kind": "struct",
-      "fields": [],
+      "fields": [
+        {
+          "name": "status_read",
+          "type": "bool",
+          "optional": false,
+          "default": "true",
+          "since": 3,
+          "doc": "True: each exited session in the reply counts as a read of its exit status, and the server ends it. A client that shows the exit status to no one (the CLI) sends false."
+        }
+      ],
       "cases": [],
       "variants": []
     },
