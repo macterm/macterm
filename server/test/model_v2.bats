@@ -572,3 +572,49 @@ assert {"tab": "t2", "pane": "c"} in st["zoomed"], st["zoomed"]
   run "$ZMX" project list
   [ "$output" = "" ]
 }
+
+@test "model: project move changes the parent and the slot, as the sidebar does" {
+  unset MACTERM_SESSION
+  "$ZMX" server
+  python3 - <<'PY2'
+from v2client import ServerClient
+c = ServerClient(level=3)
+c.call("project.create", id="p1", name="One", path="/tmp/one")
+c.call("project.create", id="p2", name="Two", path="/tmp/two")
+c.call("project.create", id="p3", name="Three", path="/tmp/three")
+c.call("project.create", id="p4", name="Four", path="/tmp/four", parent="p1")
+PY2
+  run "$ZMX" project move Three --to One
+  [ "$status" -eq 0 ]
+  [ "$output" = "project:3     Three  One  0 tabs  /tmp/three" ]
+  run "$ZMX" project move Three --to One --slot 1
+  [ "$status" -eq 0 ]
+  run "$ZMX" project list
+  [ "${lines[1]}" = "project:2     Three  One  0 tabs  /tmp/three" ]
+  [ "${lines[2]}" = "project:3     Four   One  0 tabs  /tmp/four" ]
+  run "$ZMX" project move Four --to root --slot 1
+  [ "$status" -eq 0 ]
+  run "$ZMX" project list
+  [ "${lines[0]}" = "project:1     Four   -    0 tabs  /tmp/four" ]
+  [ "${lines[3]}" = "project:4     Two    -    0 tabs  /tmp/two" ]
+  # A project cannot go inside itself, and a bad slot changes nothing.
+  run "$ZMX" project move One --to Three
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'"Three" is "One" or a project inside it'* ]]
+  run "$ZMX" project move Two --slot 9
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"slot must be between 1 and 3"* ]]
+  run "$ZMX" project move Two
+  [ "$status" -eq 1 ]
+  run "$ZMX" project move Two --slot x
+  [ "$status" -eq 64 ]
+  # The order of the top level has no gap after a move out of it.
+  run "$ZMX" api call state.subscribe --args '{"status_read": false}'
+  printf '%s' "$output" | python3 -c '
+import json, sys
+st = json.load(sys.stdin)
+order = {p["id"]: p.get("sort_order") for p in st["model"]["projects"]}
+assert order["p4"] == 0 and order["p1"] == 1 and order["p2"] == 2, order
+assert order["p3"] == 0, order
+'
+}

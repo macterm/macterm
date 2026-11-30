@@ -1533,6 +1533,7 @@ const golden_help = .{
     .{ [_]*const Command{&session_command}, @embedFile("golden/help/session.txt") },
     .{ [_]*const Command{ &model_verbs.project_command, &model_verbs.project_list_command }, @embedFile("golden/help/project-list.txt") },
     .{ [_]*const Command{ &model_verbs.project_command, &model_verbs.project_rename_command }, @embedFile("golden/help/project-rename.txt") },
+    .{ [_]*const Command{ &model_verbs.project_command, &model_verbs.project_move_command }, @embedFile("golden/help/project-move.txt") },
     .{ [_]*const Command{ &model_verbs.project_command, &model_verbs.project_remove_command }, @embedFile("golden/help/project-remove.txt") },
     .{ [_]*const Command{ &model_verbs.tab_command, &model_verbs.tab_list_command }, @embedFile("golden/help/tab-list.txt") },
     .{ [_]*const Command{ &model_verbs.tab_command, &model_verbs.tab_move_command }, @embedFile("golden/help/tab-move.txt") },
@@ -1577,10 +1578,11 @@ fn collapse(arena: std.mem.Allocator, text: []const u8) ![]const u8 {
     return out.items;
 }
 
-/// The commands that v1 did not have (design 011 §4), and `skills`, which
-/// v2 replaced with a notice (design 014 step H). The contract has no line
+/// The commands that v1 did not have (design 011 §4, and `project move`,
+/// which Ethan put in the Zig CLI only), and `skills`, which v2 replaced
+/// with a notice (design 014 step H). The contract has no line
 /// for them, or a line that no longer holds.
-const new_in_v2 = [_]*const Command{ &api_command, &mcp_command, &skills_command };
+const new_in_v2 = [_]*const Command{ &api_command, &mcp_command, &skills_command, &model_verbs.project_move_command };
 
 fn expectCommandMatchesContract(arena: std.mem.Allocator, spec: contract.Contract, path: []const *const Command) !void {
     const c = path[path.len - 1];

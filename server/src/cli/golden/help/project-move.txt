@@ -1,0 +1,22 @@
+OVERVIEW: Move a project into another project, to the top level, to a slot, or
+both.
+
+With --to, the project and the projects inside it go to the end of the projects
+of the destination. "root" is the top level: to name a project with the name
+"root", use its UUID or index. The slot is the final position of the project
+among the projects of its parent, counted from 1.
+
+USAGE: macterm project move <project> [--to <project>] [--slot <slot>] [--socket <socket>] [--json]
+
+ARGUMENTS:
+  <project>               Project name, UUID, or index.
+
+OPTIONS:
+  --to <project>          Destination: a project (name, UUID, or index), or
+                          root for the top level.
+  --slot <slot>           Destination slot: the position of the project at the
+                          end, counted from 1.
+  --socket <socket>       Control socket path. It overrides discovery.
+  --json                  Print the raw JSON payload instead of a table.
+  -h, --help              Show help information.
+
