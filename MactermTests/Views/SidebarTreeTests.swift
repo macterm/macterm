@@ -1,6 +1,8 @@
+import AppKit
 import Foundation
 @testable import Macterm
 import Testing
+import UniformTypeIdentifiers
 
 @MainActor
 struct SidebarTreeTests {
@@ -129,5 +131,55 @@ struct SidebarTreeTests {
         let f = makeFixture()
         #expect(SidebarTree.pathName(of: f.c, in: f.store) == "g/inner/c")
         #expect(SidebarTree.pathName(of: f.g, in: f.store) == "g")
+    }
+
+    @Test
+    func a_header_accepts_a_project_that_the_drop_moves() {
+        let f = makeFixture()
+        // Into another project, also one inside another project.
+        #expect(SidebarTree.accepts(f.a.id, onto: f.d, in: f.store))
+        #expect(SidebarTree.accepts(f.a.id, onto: f.c, in: f.store))
+        #expect(SidebarTree.accepts(f.b.id, onto: f.inner, in: f.store))
+        // Not onto itself, not into a project inside it, not into its parent.
+        #expect(!SidebarTree.accepts(f.a.id, onto: f.a, in: f.store))
+        #expect(!SidebarTree.accepts(f.g.id, onto: f.c, in: f.store))
+        #expect(!SidebarTree.accepts(f.b.id, onto: f.g, in: f.store))
+    }
+
+    @Test
+    func the_header_highlight_follows_what_the_drop_does() throws {
+        let f = makeFixture()
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("macterm-test-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        let projectType = NSPasteboard.PasteboardType(UTType.mactermProject.identifier)
+        func project(_ id: UUID) throws {
+            pasteboard.clearContents()
+            try pasteboard.setData(JSONEncoder().encode(MovableProject(projectID: id)), forType: projectType)
+        }
+
+        try project(f.a.id)
+        #expect(SidebarDropTarget.highlights(pasteboard, onto: f.d, in: f.store))
+        #expect(!SidebarDropTarget.highlights(pasteboard, onto: f.a, in: f.store))
+        try project(f.g.id)
+        #expect(!SidebarDropTarget.highlights(pasteboard, onto: f.inner, in: f.store))
+
+        // A tab or a pane always goes into the project.
+        pasteboard.clearContents()
+        try pasteboard.setData(
+            JSONEncoder().encode(MovableTab(tabID: UUID(), sourceProjectID: f.a.id)),
+            forType: NSPasteboard.PasteboardType(UTType.mactermTab.identifier)
+        )
+        #expect(SidebarDropTarget.highlights(pasteboard, onto: f.a, in: f.store))
+        pasteboard.clearContents()
+        pasteboard.setData(MovablePane.payload(for: UUID()), forType: .mactermPaneID)
+        #expect(SidebarDropTarget.highlights(pasteboard, onto: f.d, in: f.store))
+
+        // Text, or a project payload that does not decode: no highlight.
+        pasteboard.clearContents()
+        pasteboard.setString("/tmp", forType: .string)
+        #expect(!SidebarDropTarget.highlights(pasteboard, onto: f.d, in: f.store))
+        pasteboard.clearContents()
+        pasteboard.setData(Data("x".utf8), forType: projectType)
+        #expect(!SidebarDropTarget.highlights(pasteboard, onto: f.d, in: f.store))
     }
 }

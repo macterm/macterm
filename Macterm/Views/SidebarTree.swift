@@ -54,6 +54,13 @@ enum SidebarTree {
         return store.move(id, into: target.id)
     }
 
+    /// True when a drop of the project `id` on the header of `target` moves
+    /// it: `target` is not the project, not a project inside it, and not its
+    /// parent already. The header shows its drop highlight only then.
+    static func accepts(_ id: UUID, onto target: Project, in store: ProjectStore) -> Bool {
+        id != target.id && store.row(id)?.parent != target.id && !store.ancestors(of: target.id).contains(id)
+    }
+
     /// The projects that `id` can move into with Move to Project: every
     /// project except its own parent, itself, and the projects inside it.
     static func moveTargets(for id: UUID, in store: ProjectStore) -> [Project] {

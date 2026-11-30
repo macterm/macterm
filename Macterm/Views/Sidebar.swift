@@ -229,6 +229,10 @@ struct SidebarContent: View {
     /// while no tab is pinned (`PinTabDropZone`).
     @State
     private var pinDrag = PinDragPresence()
+    /// The project whose header holds a drag that a drop puts into it. Its
+    /// row shows the system drop highlight (`SidebarRowDropHighlight`).
+    @State
+    private var dropTargetProject: UUID?
     private let isInteractive: Bool
     private let paintsFallbackFooterBackground: Bool
     private let forcesScrollEdgeEffects: Bool
@@ -743,6 +747,7 @@ struct SidebarContent: View {
             onNewTab: { createTab(in: project) }
         )
         .tag(SidebarItem.project(project.id))
+        .background { SidebarRowDropHighlight(isOn: dropTargetProject == project.id) }
         // ONE drop destination for every payload (see `SidebarDropItem` for
         // why stacking two is a landmine). A TAB dropped here appends to this
         // project — the only drop path for a collapsed or empty project,
@@ -754,6 +759,7 @@ struct SidebarContent: View {
         // appear there.
         .dropDestination(for: SidebarDropItem.self) { items, _ in
             pinDrag.reset()
+            dropTargetProject = nil
             // False when the store refused every project of the drop (a
             // project into itself or into a project inside it).
             var accepted = false
@@ -773,10 +779,16 @@ struct SidebarContent: View {
         } isTargeted: { targeted in
             // Spring-open a collapsed project while hovering a drag over it,
             // so the user can see where a tab will land. This also fires for
-            // project drags (the union payload can't be inspected here); the
-            // hovered header itself doesn't move when it expands, so the
-            // drop stays on target.
+            // project drags; the hovered header itself doesn't move when it
+            // expands, so the drop stays on target. The row shows the system
+            // drop highlight while a drop here goes into the project
+            // (`SidebarDropTarget`: not for a project that it refuses).
             if targeted { windowState.expandedRows.insert(project.id) }
+            if targeted, SidebarDropTarget.highlights(NSPasteboard(name: .drag), onto: project, in: projectStore) {
+                dropTargetProject = project.id
+            } else if dropTargetProject == project.id {
+                dropTargetProject = nil
+            }
             pinDrag.set(
                 .header(project.id),
                 holds: targeted && PinDragPresence.isPinnable(NSPasteboard(name: .drag))
