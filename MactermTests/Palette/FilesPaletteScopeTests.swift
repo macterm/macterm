@@ -121,7 +121,7 @@ struct FilesPaletteScopeTests {
         let home = users.appendingPathComponent("me", isDirectory: true)
         let files = [
             "Desktop/note.txt", "Documents/report.txt", "Downloads/setup.dmg", "Music/song.mp3",
-            "Pictures/photo.jpg", "dev/proj/main.swift",
+            "Movies/clip.mov", "Pictures/photo.jpg", "dev/proj/main.swift",
         ]
         for file in files {
             let url = home.appendingPathComponent(file)
@@ -143,7 +143,7 @@ struct FilesPaletteScopeTests {
             #expect(paths.contains(folder), "\(folder) is listed, so its row opens a shell in it")
             #expect(!paths.contains { $0.hasPrefix("\(folder)/") }, "\(folder) is not entered")
         }
-        #expect(paths.contains("Pictures/photo.jpg") && paths.contains("dev/proj/main.swift"), "other folders are entered")
+        #expect(paths.contains("dev/proj/main.swift"), "other folders are entered")
 
         let fromAbove = Set(FileIndex.scan(root: users, guarded: skipping).map(\.relativePath))
         #expect(fromAbove.contains("me/Documents") && !fromAbove.contains("me/Documents/report.txt"), "skipped from above home too")
@@ -193,7 +193,7 @@ struct FilesPaletteScopeTests {
     /// A guarded folder or a media library is listed from its name alone: the
     /// scan asks the file system nothing about it, not even a stat, because
     /// any question can make macOS ask for access (ui-review 0635: the Apple
-    /// Music prompt). A link under another name that ends in one is a
+    /// Music prompt; ui-review 0651: a stat of `~/Movies/TV`). A link under another name that ends in one is a
     /// directory from its text alone. The log of every path the scan asks
     /// about proves it, with Full Disk Access and without.
     @Test
@@ -201,7 +201,7 @@ struct FilesPaletteScopeTests {
         let (users, home) = try makeHome()
         defer { try? FileManager.default.removeItem(at: users.deletingLastPathComponent()) }
         let tvLibrary = home.appendingPathComponent("Movies/TV/TV Library.tvlibrary")
-        let photos = home.appendingPathComponent("Pictures/Photos Library.photoslibrary")
+        let photos = home.appendingPathComponent("dev/Photos Library.photoslibrary")
         for library in [tvLibrary, photos] {
             try FileManager.default.createDirectory(at: library.appendingPathComponent("database"), withIntermediateDirectories: true)
         }
@@ -219,7 +219,7 @@ struct FilesPaletteScopeTests {
             let entries = FileIndex.scan(root: home, guarded: guarded, fileSystem: log.fileSystem)
             let byPath = Dictionary(uniqueKeysWithValues: entries.map { ($0.relativePath, $0) })
 
-            var untouched = [home.appendingPathComponent("Music"), tvLibrary, photos]
+            var untouched = ["Music", "Movies", "Pictures"].map { home.appendingPathComponent($0) } + [photos]
             if !fullDiskAccess {
                 untouched += ["Desktop", "Documents", "Downloads"].map { home.appendingPathComponent($0) }
             }
@@ -227,12 +227,13 @@ struct FilesPaletteScopeTests {
                 let asked = log.paths.filter { $0 == folder || $0.hasPrefix(folder + "/") }
                 #expect(asked.isEmpty, "the scan asked about \(asked) (Full Disk Access: \(fullDiskAccess))")
             }
-            #expect(byPath["Music"]?.isDirectory == true)
-            #expect(byPath["Movies/TV/TV Library.tvlibrary"]?.isDirectory == true, "a media library anywhere")
-            #expect(byPath["Pictures/Photos Library.photoslibrary"]?.isDirectory == true)
+            for folder in ["Music", "Movies", "Pictures"] {
+                #expect(byPath[folder]?.isDirectory == true, "\(folder) is listed by name")
+            }
+            #expect(byPath["dev/Photos Library.photoslibrary"]?.isDirectory == true, "a media library anywhere")
             #expect(byPath["dev/tunes"]?.isDirectory == true && byPath["dev/shows"]?.isDirectory == true)
             #expect(byPath["dev/hop"]?.isDirectory == true, "a link to a link to Music")
-            #expect(byPath["Pictures/photo.jpg"] != nil && byPath["Movies/TV"] != nil, "Pictures and Movies are entered")
+            #expect(!byPath.keys.contains { $0.hasPrefix("Movies/") || $0.hasPrefix("Pictures/") }, "media folders are leaves")
         }
     }
 
@@ -253,7 +254,7 @@ struct FilesPaletteScopeTests {
     }
 
     /// With Full Disk Access the index enters the folders it includes, not
-    /// Music. A project inside a guarded folder is the folder the user asked
+    /// the media folders. A project inside a guarded folder is the folder the user asked
     /// for, so its index enters it. A project that touches none of them is
     /// unchanged.
     @Test
@@ -263,7 +264,9 @@ struct FilesPaletteScopeTests {
         let granted = Set(FileIndex.scan(root: home, guarded: FileIndex.GuardedFolders(home: home, fullDiskAccess: true))
             .map(\.relativePath))
         #expect(granted.contains("Documents/report.txt") && granted.contains("Desktop/note.txt"))
-        #expect(granted.contains("Music") && !granted.contains("Music/song.mp3"), "Full Disk Access does not prove Music")
+        for (folder, file) in [("Music", "song.mp3"), ("Movies", "clip.mov"), ("Pictures", "photo.jpg")] {
+            #expect(granted.contains(folder) && !granted.contains("\(folder)/\(file)"), "Full Disk Access does not prove \(folder)")
+        }
 
         let skipping = FileIndex.GuardedFolders(home: home, fullDiskAccess: false)
         let documents = home.appendingPathComponent("Documents", isDirectory: true)

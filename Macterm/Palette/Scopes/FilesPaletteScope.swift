@@ -27,22 +27,37 @@ enum FileIndex {
     /// something a palette can show anyway, and the scan has to end.
     static let limit = 20000
 
-    /// The folders of the home folder that macOS guards with a prompt.
-    /// When the walk asks about one, macOS can ask the user for access to a
-    /// folder that the user did not ask for. `~/Library` and `/Volumes` are
-    /// hidden, so the walk does not enter them. `~/Pictures` and `~/Movies`
-    /// are not guarded: macOS guards the libraries in them, which
-    /// `guardedLibraryExtensions` covers.
+    /// The folders of the home folder that macOS guards with a prompt, and
+    /// the media folders of the home folder. When the walk asks about one,
+    /// macOS can ask the user for access to a folder that the user did not
+    /// ask for. `~/Library` and `/Volumes` are hidden, so the walk does not
+    /// enter them.
     enum GuardedFolder: String, CaseIterable {
         /// Files and Folders. Full Disk Access includes these.
         case desktop = "Desktop"
         case documents = "Documents"
         case downloads = "Downloads"
-        /// Media and Apple Music. Macterm cannot prove that Full Disk Access
-        /// includes it, so the walk never enters it.
+        /// Media and Apple Music. A stat of `~/Movies/TV` (the TV app's media
+        /// folder) made the Apple Music prompt on a clean Mac (ui-review
+        /// 0651), so each media folder is a leaf. Macterm cannot prove that
+        /// Full Disk Access includes Media and Apple Music, so the walk never
+        /// enters these folders.
         case music = "Music"
+        case movies = "Movies"
+        case pictures = "Pictures"
 
-        var fullDiskAccessIncludes: Bool { self != .music }
+        var fullDiskAccessIncludes: Bool { !isMedia }
+
+        var isMedia: Bool {
+            switch self {
+            case .music,
+                 .movies,
+                 .pictures: true
+            case .desktop,
+                 .documents,
+                 .downloads: false
+            }
+        }
     }
 
     /// The media libraries that macOS guards with a prompt (Apple Music,
