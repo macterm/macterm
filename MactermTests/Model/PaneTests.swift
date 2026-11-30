@@ -238,6 +238,7 @@ struct PaneTests {
         #expect(p.programStatus == PaneProgramStatus(state: .blocked, kind: .permission, message: "Run rm?", progress: 10))
         #expect(p.programBadge == .blocked(.permission))
         p.receiveLinkEvent(.programStatus([]))
+        #expect(p.programRecords.isEmpty)
         #expect(p.programStatus == nil)
         #expect(p.programBadge == nil)
     }
@@ -258,12 +259,13 @@ struct PaneTests {
         #expect(p.programStatus == nil)
     }
 
-    /// A program's result shows until the user looks, as a plain
-    /// command's does: the badge follows the session's `unseen` flag.
+    /// A `done` record gives no badge: the session does not record when the
+    /// user saw it. The run's own `unseen` flag still gives one.
     @Test
-    func a_done_program_badge_ends_when_the_pane_is_seen() {
+    func a_done_record_gives_no_badge_and_a_seen_run_ends_its_badge() {
         let p = Pane(projectPath: "/", projectID: UUID())
         p.receiveProgramStatus([MactermProtocol.ProgramRecord(id: "", state: .done)])
+        #expect(p.programBadge == nil)
         p.receiveAttention(MactermProtocol.Attention(unseen: true))
         #expect(p.programBadge == .done)
         p.markSeen()

@@ -166,26 +166,26 @@ final class Pane: Identifiable {
         sendSeenToSession()
     }
 
-    /// The OSC 7501 program status of the pane's session: the record that
-    /// stands for the pane (`PaneProgramStatus`). nil when the session holds
-    /// no record that stands for anything. The session sends every record at
-    /// each change, and at an attach when it holds one; the pane keeps no
-    /// copy past the session's word. It clears when the session sends no
-    /// records, when the channel that the link reads ends
-    /// (`PaneSession.channelEnded`), when the session ends, and at a
-    /// teardown of the pane's surfaces.
-    private(set) var programStatus: PaneProgramStatus?
+    /// Every OSC 7501 record of the pane's session, as the session sent
+    /// them last. The session sends all of them at each change, and at an
+    /// attach when it has one. They clear when the session sends none, when
+    /// the channel ends (`PaneSession.channelEnded`), when the session ends,
+    /// and at a teardown.
+    private(set) var programRecords: [MactermProtocol.ProgramRecord] = []
 
-    func receiveProgramStatus(_ records: [MactermProtocol.ProgramRecord]) {
-        let status = PaneProgramStatus(records: records)
-        guard status != programStatus else { return }
-        let text = status.map { "\($0.state.rawValue) kind=\($0.kind?.rawValue ?? "none")" } ?? "none"
-        logger.info("pane \(self.id, privacy: .public) program status: \(text, privacy: .public)")
-        programStatus = status
+    /// The record that represents the pane (`PaneProgramStatus`).
+    var programStatus: PaneProgramStatus? {
+        PaneProgramStatus(records: programRecords)
     }
 
-    /// The status badge of the pane (`ProgramBadge`): the program status,
-    /// the run state and the attention flags, by one rule.
+    func receiveProgramStatus(_ records: [MactermProtocol.ProgramRecord]) {
+        guard records != programRecords else { return }
+        let states = records.map(\.state.rawValue).joined(separator: ",")
+        logger.info("pane \(self.id, privacy: .public) program records: [\(states, privacy: .public)]")
+        programRecords = records
+    }
+
+    /// The status badge of the pane (`ProgramBadge`).
     var programBadge: ProgramBadge? {
         ProgramBadge.badge(program: programStatus, running: isSessionRunning, attention: attention)
     }
@@ -291,7 +291,7 @@ final class Pane: Identifiable {
         case let .notification(title, body): postDesktopNotification(title: title, body: body)
         case .bell: ringBell()
         case .ended:
-            programStatus = nil
+            programRecords = []
             sessionDidEnd()
         case let .plainShellRunsIn(host): plainShellSurfaceID = host?.surfaceID
         }
@@ -560,7 +560,7 @@ final class Pane: Identifiable {
         // Only the copy here clears. Before the guard, so that a pane with
         // no view also clears.
         attention = MactermProtocol.Attention()
-        programStatus = nil
+        programRecords = []
         guard hadView else { return }
         lineMode = nil
         // The reports described the channels that go now. The next channel's
