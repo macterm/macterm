@@ -399,7 +399,7 @@ private struct TerminalSurface: NSViewRepresentable {
         context.coordinator.wasFocused = focused
         view.isFocused = focused
         view.rendersForeignGeometry = isNonLeaderMirror
-        view.isCursorDisabled = pane.isRemoteLinkLost
+        view.isCursorDisabled = pane.looksRemoteLinkLost
         if focused, !wasFocused {
             AdaptiveTerminalChrome.shared.focusDidChange(to: view)
             view.notifySurfaceFocused()

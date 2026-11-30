@@ -121,6 +121,9 @@ final class RemoteHost {
         /// The folder of a session that the app told a client to make, until
         /// the session attaches.
         var creating: String?
+        /// The session's channel runs on the roaming link. While that link
+        /// is quiet, the pane looks lost (`isOnQuietLink`).
+        var roaming = false
     }
 
     let destination: String
@@ -184,6 +187,13 @@ final class RemoteHost {
 
     func isReconnecting(_ session: String) -> Bool {
         sessions[session]?.reconnecting ?? false
+    }
+
+    /// The session's channel runs on the roaming link, and the link hears
+    /// nothing from the host now (`isQuiet`). The channel stays, so the
+    /// pane is live again with no try when a packet comes (0329).
+    func isOnQuietLink(_ session: String) -> Bool {
+        isQuiet && sessions[session]?.roaming == true
     }
 
     // MARK: - A pane
@@ -286,6 +296,7 @@ final class RemoteHost {
             justCreated: justCreated,
             projectDirectory: directory
         )
+        entry.roaming = link.isRoaming
         switch step {
         case .attach:
             sessions[session] = entry
