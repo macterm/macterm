@@ -262,7 +262,7 @@ Desktop widgets are terminals on the desktop (`DesktopWidget`, `AppState+Desktop
 
 `FirstRunSeed` (pure) and `AppState.seedFirstRunIfNeeded` seed a fresh install with one project (the home directory) and one pinned "Welcome" tab. The pinned tab runs `macterm tutor pinned` as its `run:`. The project's first tab is a plain shell that runs no command.
 
-- It runs after `restoreSelection`.
+- `AppState.restoreAtLaunch` runs it after `restoreSelection`. Then it starts the pinned tabs (`materializeRestoredPinnedTabs`) one time, after the seed. Nothing else starts them at launch: a second start makes the pane of a new pinned tab again and leaves its first session with no pane.
 - `Preferences.hasSeededFirstRun` is written on the first launch that can answer, seeded or not. The exception is `.postpone` on `AppState.snapshotLoadFailed` (a model that did not read).
 - It is off (postponed, not skipped) under `MACTERM_BENCHMARK=1`. The harnesses look like fresh installs, and they do not isolate the defaults domain.
 - The seeded `run:` is bare words, so that it tokenizes in the same way in every login shell.

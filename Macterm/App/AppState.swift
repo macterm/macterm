@@ -1519,6 +1519,20 @@ final class AppState {
 
     // MARK: - Restore / Save
 
+    /// The launch restore, in its one order: the GUI state, then the
+    /// first-run seed, then the pinned tabs. The seed adds a pinned record,
+    /// so the pinned tabs start after it, and only one time. A second start
+    /// finds the tab that the first one made, whose new session the server
+    /// does not list as running yet. It takes the tab for dead and makes its
+    /// panes again, and the first pane's session stays with no pane.
+    /// Returns the start of the pinned tabs, for the tests.
+    @discardableResult
+    func restoreAtLaunch(projectStore: ProjectStore) -> Task<Void, Never> {
+        restoreSelection(projects: projectStore.projects)
+        seedFirstRunIfNeeded(projectStore: projectStore)
+        return Task { await materializeRestoredPinnedTabs() }
+    }
+
     func restoreSelection(projects: [Project]) {
         logger.info("restoreSelection: \(projects.count, privacy: .public) projects")
         hasRestoredSelection = true
@@ -1554,7 +1568,6 @@ final class AppState {
                 warmFocusedProject()
             }
         }
-        Task { await materializeRestoredPinnedTabs() }
         // A model that did not read gives no names: nothing is ended (an
         // empty claim set would mark every live session an orphan).
         guard !snapshotLoadFailed else { return }

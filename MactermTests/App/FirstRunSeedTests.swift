@@ -166,6 +166,49 @@ struct FirstRunSeedTests {
         #expect(state.pinnedRecords.count == 1)
     }
 
+    /// A first start makes one session for each pane, and no session
+    /// without a pane. The server does not list a new session as running
+    /// at once, so a second start of the pinned tabs took the new Welcome
+    /// tab for dead and made its pane again: three sessions for two panes.
+    @Test
+    func the_first_launch_warms_each_pane_once_and_keeps_every_warmed_pane() async throws {
+        let prior = Preferences.shared.hasSeededFirstRun
+        let priorActive = Preferences.shared.activeProjectID
+        defer {
+            Preferences.shared.hasSeededFirstRun = prior
+            Preferences.shared.activeProjectID = priorActive
+        }
+        Preferences.shared.hasSeededFirstRun = false
+
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("macterm-firstrun-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+
+        let state = TestModel.appState(
+            projectFiles: ProjectFileStore(directoryURL: tmp.appendingPathComponent("projects", isDirectory: true))
+        )
+        // A bundled server that lists no session yet: the state just after
+        // a new pane asks for its session.
+        var server = SessionClient.noop
+        server.isBundled = { true }
+        server.listSessions = { [] }
+        state.sessionClient = server
+        var warmed: [UUID] = []
+        state.incubatePane = { warmed.append($0.id) }
+        let store = TestModel.projectStore(state)
+
+        await state.restoreAtLaunch(projectStore: store).value
+
+        let pinned = try #require(state.pinnedProjectID)
+        let pinnedPanes = state.model.tabs(of: pinned).flatMap { $0.splitRoot.allPanes() }
+        #expect(pinnedPanes.count == 1)
+        let inModel = Set(state.model.projects.flatMap { state.model.tabs(of: $0.id) }.flatMap { $0.splitRoot.allPanes() }.map(\.id))
+        #expect(Set(warmed).isSubset(of: inModel), "a warmed pane that left the model leaves its session with no pane")
+        #expect(warmed.count == Set(warmed).count)
+        #expect(warmed.contains(pinnedPanes[0].id))
+    }
+
     @Test
     func seeding_does_not_record_the_flag_when_the_snapshot_failed_to_load() throws {
         let prior = Preferences.shared.hasSeededFirstRun
