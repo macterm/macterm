@@ -2,6 +2,8 @@ import os
 import SwiftUI
 import UniformTypeIdentifiers
 
+private let logger = Logger(subsystem: appBundleID, category: "Sidebar")
+
 /// A sidebar row's content region extends past the selection highlight's
 /// trailing edge. A short label never reaches out there, but content that
 /// fills the row — split segments, the merge drop slot, a fading title —
@@ -803,10 +805,13 @@ struct SidebarContent: View {
             // drop highlight while a drop here goes into the project
             // (`SidebarDropTarget`). The header does not move when it opens.
             let drag = NSPasteboard(name: .drag)
+            let highlights = targeted && SidebarDropTarget.highlights(drag, onto: project, in: projectStore)
+            let id = project.id.uuidString
+            logger.debug("header drag \(id, privacy: .public): on \(targeted, privacy: .public), pill \(highlights, privacy: .public)")
             if targeted, !SidebarDropTarget.refuses(drag, onto: project, in: projectStore) {
                 windowState.expandedRows.insert(project.id)
             }
-            if targeted, SidebarDropTarget.highlights(drag, onto: project, in: projectStore) {
+            if highlights {
                 dropTargetProject = project.id
             } else if dropTargetProject == project.id {
                 dropTargetProject = nil
@@ -1388,7 +1393,9 @@ private struct SidebarProjectHeader: View {
         .overlay(alignment: .trailing) { newTabButton }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RowHoverTracker(isHovered: $isHovered))
-        .animation(projectActionRevealAnimation, value: isRevealed)
+        // The action goes off at once on a drop target: the drop
+        // highlight has no animation either.
+        .animation(isDropTarget ? nil : projectActionRevealAnimation, value: isRevealed)
     }
 
     private var newTabButton: some View {
