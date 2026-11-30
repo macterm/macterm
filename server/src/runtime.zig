@@ -67,7 +67,7 @@ pub fn ensureDir(path: []const u8) DirError!void {
             const saved = buf[i];
             buf[i] = 0;
             const part = buf[0..i :0];
-            if (!exists(part) and std.c.mkdir(part, 0o700) != 0 and std.c._errno().* != @backingInt(std.c.E.EXIST))
+            if (!exists(part) and std.c.mkdir(part, 0o700) != 0 and std.c._errno().* != @intFromEnum(std.c.E.EXIST))
                 return error.Unreadable;
             buf[i] = saved;
         }
@@ -122,7 +122,7 @@ pub fn socketFile(path: [:0]const u8) SocketFile {
     } else {
         var st: std.c.Stat = undefined;
         if (std.c.fstatat(std.c.AT.FDCWD, path.ptr, &st, 0) != 0)
-            return if (std.c._errno().* == @backingInt(std.c.E.NOENT)) .missing else .unreadable;
+            return if (std.c._errno().* == @intFromEnum(std.c.E.NOENT)) .missing else .unreadable;
         return if (st.mode & s_ifmt == s_ifsock) .socket else .not_a_socket;
     }
 }
