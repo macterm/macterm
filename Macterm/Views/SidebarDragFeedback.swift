@@ -520,6 +520,11 @@ enum OutlineGapDropGuard {
     /// outline view's coordinates. `topLevel` is the range of `topLevelSlots`.
     /// Nil means no drop.
     ///
+    /// - Below the last row of the list: the end of the top level. With no
+    ///   rows after the projects (`topLevel` ends at the last top-level
+    ///   row), also on the lower half of the last row (issue 0637: a drop
+    ///   at the bottom of the list went into the last project). A drop
+    ///   into the last project, at its end, stays on its header.
     /// - In a top-level row outside `topLevel` (a pinned row): no drop.
     /// - On the upper half of the row of `item`: before `item`.
     /// - Among the expandable children of an open `item`: the proposal.
@@ -544,6 +549,9 @@ enum OutlineGapDropGuard {
         location: NSPoint,
         topLevel: ClosedRange<Int>
     ) -> Slot? {
+        if let bottom = bottomEdge(of: outline, topLevel: topLevel), location.y >= bottom {
+            return Slot(item: nil, index: topLevel.upperBound)
+        }
         guard index >= 0 else { return nil }
         guard let item else {
             guard index >= topLevel.lowerBound else { return nil }
@@ -587,6 +595,16 @@ enum OutlineGapDropGuard {
             if location.y >= shifted.minY, location.y < shifted.maxY { return next }
         }
         return before
+    }
+
+    /// The y below which a project drag goes to the end of the top level:
+    /// the bottom of the last row, or its middle when no rows follow the
+    /// projects. Nil when the list has no rows.
+    private static func bottomEdge(of outline: NSOutlineView, topLevel: ClosedRange<Int>) -> CGFloat? {
+        let last = outline.numberOfRows - 1
+        guard last >= 0 else { return nil }
+        let rect = outline.rect(ofRow: last)
+        return topLevel.upperBound == outline.numberOfChildren(ofItem: nil) ? rect.midY : rect.maxY
     }
 
     /// The vertical band of the row `row` that a drop view of the row (a

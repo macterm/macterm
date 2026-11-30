@@ -214,6 +214,85 @@ struct SidebarDragFeedbackTests {
         #expect(await drop(row: 13, fraction: 0.9) == ["scratch 0"])
     }
 
+    /// A project dropped at the bottom of the list goes to the end of the
+    /// top level, also when the last project has a project inside it
+    /// (issue 0637). Before, a drop on the lower half of the last row and
+    /// just below it went into the last project, and a drop far below the
+    /// rows went to the top of the list.
+    @Test
+    func a_project_drag_at_the_bottom_of_the_list_goes_to_the_top_level() async throws {
+        let drops = DropLog()
+        let tree = [
+            ProbeNode(name: "A", tabs: ["A0"], children: []),
+            ProbeNode(name: "D", tabs: ["D0"], children: [ProbeNode(name: "D.e", tabs: ["De0"], children: [])]),
+        ]
+        let projectType = NSPasteboard.PasteboardType(UTType.mactermProject.identifier)
+        let content = List {
+            ForEach(tree) { ProbeProjectRow(node: $0, drops: drops) }
+                .dropDestination(for: MovableProject.self) { _, offset in
+                    drops.entries.append("top \(offset)")
+                }
+        }
+        .listStyle(.sidebar)
+        .background {
+            SidebarDragFeedback(
+                branches: .init(types: [projectType], topLevelCount: tree.count),
+                isGuarded: .constant(false)
+            )
+        }
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 240, height: 600),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = NSHostingView(rootView: content)
+        window.layoutIfNeeded()
+
+        // Rows: 0 A, 1 A0, 2 D, 3 D0, 4 D.e, 5 De0.
+        let outline = try #require(await poll {
+            window.contentView.flatMap { Self.outlines(in: $0).first }.flatMap {
+                $0.draggingDestinationFeedbackStyle == .gap && $0.numberOfRows == 6 ? $0 : nil
+            }
+        })
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("macterm-test-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        try pasteboard.setData(JSONEncoder().encode(MovableProject(projectID: UUID())), forType: projectType)
+
+        func drop(row: Int, fraction: CGFloat, x: CGFloat = 0.5) async -> [String] {
+            drops.entries = []
+            let rect = outline.rect(ofRow: row)
+            let location = outline.convert(
+                NSPoint(x: rect.minX + rect.width * x, y: rect.minY + rect.height * fraction),
+                to: nil
+            )
+            let drag = FakeDrag(location: location, pasteboard: pasteboard, window: window)
+            _ = outline.draggingEntered(drag)
+            _ = outline.draggingUpdated(drag)
+            guard outline.prepareForDragOperation(drag), outline.performDragOperation(drag) else {
+                outline.draggingExited(drag)
+                return []
+            }
+            outline.concludeDragOperation(drag)
+            return await poll { drops.entries.isEmpty ? nil : drops.entries } ?? []
+        }
+
+        // The upper half of the last row: inside D, as before.
+        #expect(await drop(row: 5, fraction: 0.2) == ["into D 1"])
+        // The lower half of the last row, just below it, and far below it,
+        // at the left and in the middle: the end of the top level.
+        for fraction: CGFloat in [0.7, 1.5, 4] {
+            for x: CGFloat in [0.05, 0.5] {
+                #expect(await drop(row: 5, fraction: fraction, x: x) == ["top 2"], "\(fraction) \(x)")
+            }
+        }
+        // The other slots do not change: on D's tab, inside D.
+        #expect(await drop(row: 3, fraction: 0.5) == ["into D 0"])
+    }
+
     /// A held drag opens a closed project while the gap is open (the
     /// spring-open of a project header), and closes it again. SwiftUI then
     /// adds and removes rows in the middle of the drag, and the drop changes
