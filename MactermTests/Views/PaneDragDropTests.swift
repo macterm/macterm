@@ -2,7 +2,7 @@ import Foundation
 @testable import Macterm
 import Testing
 
-/// The pane drag's wire form. Two drop paths decode it — the workspace
+/// The pane drag's wire form. Two drop paths decode it — the tab area
 /// leaves read the drag pasteboard directly, the sidebar imports it as a
 /// `Transferable` — and both go through `MovablePane(payload:)`, so this
 /// pins the codec they share.

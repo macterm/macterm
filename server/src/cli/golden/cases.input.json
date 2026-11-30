@@ -1441,7 +1441,7 @@
       "--project",
       "api"
     ],
-    "method": null,
+    "method": "layout.apply",
     "responses": {
       "layout.apply": {
         "ok": true
@@ -1454,7 +1454,7 @@
       "apply",
       "--force"
     ],
-    "method": null,
+    "method": "layout.apply",
     "responses": {
       "layout.apply": {
         "ok": true
@@ -1468,7 +1468,7 @@
       "--project",
       "api"
     ],
-    "method": null,
+    "method": "layout.save",
     "responses": {
       "layout.save": {
         "ok": true
@@ -1480,7 +1480,7 @@
       "window",
       "list"
     ],
-    "method": null,
+    "method": "window.list",
     "responses": {
       "window.list": {
         "data": {
@@ -1509,7 +1509,7 @@
       "list",
       "--json"
     ],
-    "method": null,
+    "method": "window.list",
     "responses": {
       "window.list": {
         "data": {
@@ -1537,7 +1537,7 @@
       "window",
       "new"
     ],
-    "method": null,
+    "method": "window.new",
     "responses": {
       "window.new": {
         "data": {
@@ -1566,7 +1566,7 @@
       "focus",
       "2"
     ],
-    "method": null,
+    "method": "window.focus",
     "responses": {
       "window.focus": {
         "data": {
@@ -1596,7 +1596,7 @@
       "--window",
       "2"
     ],
-    "method": null,
+    "method": "window.close",
     "responses": {
       "window.close": {
         "ok": true
@@ -1608,7 +1608,7 @@
       "widget",
       "list"
     ],
-    "method": null,
+    "method": "widget.list",
     "responses": {
       "widget.list": {
         "data": {
@@ -1649,7 +1649,7 @@
       "list",
       "--json"
     ],
-    "method": null,
+    "method": "widget.list",
     "responses": {
       "widget.list": {
         "data": {
@@ -1693,7 +1693,7 @@
       "--run",
       "btop"
     ],
-    "method": null,
+    "method": "widget.new",
     "responses": {
       "widget.new": {
         "data": {
@@ -1736,7 +1736,7 @@
       "--size",
       "4x4"
     ],
-    "method": null,
+    "method": "widget.set",
     "responses": {
       "widget.set": {
         "data": {
@@ -1777,7 +1777,7 @@
       "edit",
       "1"
     ],
-    "method": null,
+    "method": "widget.edit",
     "responses": {
       "widget.edit": {
         "data": {
@@ -1817,7 +1817,7 @@
       "widget",
       "done"
     ],
-    "method": null,
+    "method": "widget.done",
     "responses": {
       "widget.done": {
         "data": {
@@ -1858,7 +1858,7 @@
       "remove",
       "1"
     ],
-    "method": null,
+    "method": "widget.remove",
     "responses": {
       "widget.remove": {
         "ok": true
@@ -1870,7 +1870,7 @@
       "palette",
       "list"
     ],
-    "method": null,
+    "method": "palette.list",
     "responses": {
       "palette.list": {
         "data": {
@@ -1898,7 +1898,7 @@
       "list",
       "--json"
     ],
-    "method": null,
+    "method": "palette.list",
     "responses": {
       "palette.list": {
         "data": {
@@ -1925,7 +1925,7 @@
       "palette",
       "list"
     ],
-    "method": null,
+    "method": "palette.list",
     "responses": {
       "palette.list": {
         "data": {
@@ -1940,7 +1940,7 @@
       "tutor",
       "project"
     ],
-    "method": null,
+    "method": "tutor.render",
     "responses": {
       "tutor.render": {
         "data": {
@@ -2283,7 +2283,7 @@
       "--name",
       "load"
     ],
-    "method": null,
+    "method": "widget.new",
     "responses": {
       "widget.new": {
         "data": {

@@ -81,8 +81,8 @@ struct ControlHandlerTests {
     func a_request_requiring_a_newer_protocol_fails_before_any_side_effect() async throws {
         let (handler, appState, projectStore) = makeHandler()
         let project = seedProject(appState, projectStore, name: "target")
-        let workspace = try #require(appState.liveTabs[project.id])
-        let tabsBefore = workspace.tabs.count
+        let projectTabs = try #require(appState.liveTabs[project.id])
+        let tabsBefore = projectTabs.tabs.count
 
         var req = request("tab.new", args: ControlArgs(project: project.name))
         req.v = ControlProtocol.version + 1
@@ -91,7 +91,7 @@ struct ControlHandlerTests {
         #expect(!response.ok)
         #expect(response.error?.code == .unsupportedVersion)
         #expect(response.error?.action?.contains("upgrade") == true)
-        #expect(workspace.tabs.count == tabsBefore, "the gate must run before dispatch")
+        #expect(projectTabs.tabs.count == tabsBefore, "the gate must run before dispatch")
     }
 
     // MARK: - status
@@ -568,7 +568,7 @@ struct ControlHandlerTests {
 
     @Test
     func project_create_refuses_a_reserved_name() async throws {
-        // `resolveProject` matches the pinned workspace's name before any
+        // `resolveProject` matches the pinned project's name before any
         // project's, so a project created under it could never be targeted by
         // name — the state `project.rename` refuses. A typed `--name` gets the
         // same refusal, in every spelling the resolver would match.
@@ -670,7 +670,7 @@ struct ControlHandlerTests {
         let byName = await handler.handle(request("project.select", args: ControlArgs(project: project.name)))
         #expect(byName.data?.projects?.first?.id == project.id.uuidString)
         #expect(appState.activeProjectID == project.id)
-        // …while `pinned` still means the pinned workspace, first.
+        // …while `pinned` still means the pinned project, first.
         let pinned = await handler.handle(request("project.select", args: ControlArgs(project: "Pinned")))
         #expect(pinned.data?.projects?.first?.id == appState.pinnedProjectID?.uuidString)
     }
@@ -692,7 +692,7 @@ struct ControlHandlerTests {
 
     // A single-project reply carries its project's `project list` position,
     // which the CLI prints as the `project:N` ref. Each project under test
-    // sits past position 1 (the pinned workspace has none), where a reply
+    // sits past position 1 (the pinned project has none), where a reply
     // numbered from its own rows would still read `project:1`.
 
     @Test
@@ -735,7 +735,7 @@ struct ControlHandlerTests {
 
     @Test
     func project_select_pinned_reports_no_index() async {
-        // The pinned workspace is not a `project list` row, so any index
+        // The pinned project is not a `project list` row, so any index
         // reported for it would name the project at that position instead.
         let (handler, appState, projectStore) = makeHandler()
         _ = seedProject(appState, projectStore, name: "api")
@@ -793,7 +793,7 @@ struct ControlHandlerTests {
 
         // Refuse the sentinel's display name: `resolveProject` matches it
         // before any user project, so allowing it would strand this project's
-        // name selector on the pinned workspace.
+        // name selector on the pinned project.
         let reserved = await handler.handle(request("project.rename", args: ControlArgs(project: "alpha", name: "Pinned")))
         #expect(reserved.error?.code == .badRequest)
         #expect(reserved.error?.message == "\"Pinned\" is a reserved name for the pinned tabs")
@@ -810,7 +810,7 @@ struct ControlHandlerTests {
     }
 
     @Test
-    func project_remove_deletes_project_and_workspace() async {
+    func project_remove_deletes_the_project_and_its_tabs() async {
         let (handler, appState, projectStore) = makeHandler()
         let project = seedProject(appState, projectStore, name: "alpha")
         #expect(projectStore.projects.count == 1)
@@ -903,9 +903,9 @@ struct ControlHandlerTests {
         let info = try #require(response.data?.tabs?.first)
         #expect(info.index == 2)
         #expect(info.active == true)
-        let workspace = try #require(appState.liveTabs[project.id])
-        #expect(workspace.tabs.count == 2)
-        let newPane = try #require(workspace.tabs.last?.focusedPane)
+        let projectTabs = try #require(appState.liveTabs[project.id])
+        #expect(projectTabs.tabs.count == 2)
+        let newPane = try #require(projectTabs.tabs.last?.focusedPane)
         #expect(newPane.projectPath == "/target-project/src")
         #expect(newPane.sessionSlug == "target-project")
         // The declared command reaches the new tab's pane (spawns via
@@ -922,7 +922,7 @@ struct ControlHandlerTests {
         let selected = appState.activeProjectID
         // Added but never opened: it has its first tab, and no window shows it.
         let remote = try #require(projectStore.add(Project(name: "remote", path: "host:~/repo")))
-        let workspace = try #require(appState.liveTabs[remote.id])
+        let projectTabs = try #require(appState.liveTabs[remote.id])
         var warmed: [UUID] = []
         appState.incubatePane = { pane in warmed.append(pane.id) }
 
@@ -933,10 +933,10 @@ struct ControlHandlerTests {
         #expect(response.ok)
         let child: Pane
         if command == "tab.new" {
-            child = try #require(workspace.tabs.last?.focusedPane)
+            child = try #require(projectTabs.tabs.last?.focusedPane)
         } else {
             let childID = try #require(response.data?.panes?.first?.id)
-            child = try #require(workspace.activeTab?.splitRoot.allPanes().first { $0.id.uuidString == childID })
+            child = try #require(projectTabs.activeTab?.splitRoot.allPanes().first { $0.id.uuidString == childID })
         }
         #expect(child.isRemote)
         #expect(warmed == (focus ? [] : [child.id]))
@@ -952,8 +952,8 @@ struct ControlHandlerTests {
     ) async throws {
         let (handler, appState, projectStore) = makeHandler()
         let project = seedProject(appState, projectStore, name: "caller")
-        let workspace = try #require(appState.liveTabs[project.id])
-        let sourceTab = try #require(workspace.activeTab)
+        let projectTabs = try #require(appState.liveTabs[project.id])
+        let sourceTab = try #require(projectTabs.activeTab)
         let source = try #require(sourceTab.focusedPane)
         appState.splitPane(direction: .horizontal, projectID: project.id, projects: projectStore.projects)
         let sourceFocus = sourceTab.focusedPaneID
@@ -968,7 +968,7 @@ struct ControlHandlerTests {
         appState.selectTab(sourceTab.id, projectID: project.id, in: background)
         let backgroundSelections = background.activeTabIDs
         let keySelections = key.activeTabIDs
-        let recency = workspace.recencyOrder()
+        let recency = projectTabs.recencyOrder()
         let recentProjects = appState.recentProjects(from: projectStore.projects).map(\.id)
         var selections = 0
         let onSelection = appState.model.onActiveTabChanged
@@ -989,19 +989,19 @@ struct ControlHandlerTests {
         if command == "tab.new" {
             let info = try #require(response.data?.tabs?.first)
             #expect(!info.active)
-            let tab = try #require(workspace.tabs.first { $0.id.uuidString == info.id })
+            let tab = try #require(projectTabs.tabs.first { $0.id.uuidString == info.id })
             child = try #require(tab.focusedPane)
-            #expect(workspace.recencyOrder() == recency + [tab.id])
+            #expect(projectTabs.recencyOrder() == recency + [tab.id])
         } else {
             let info = try #require(response.data?.panes?.first)
             #expect(!info.focused)
             child = try #require(sourceTab.splitRoot.allPanes().first { $0.id.uuidString == info.id })
-            #expect(workspace.recencyOrder() == recency)
+            #expect(projectTabs.recencyOrder() == recency)
         }
         #expect(child.start == .typed("echo child"))
         #expect(warmed == [child.id])
         #expect(selections == 0)
-        #expect(workspace.activeTabID == selectedTabID)
+        #expect(projectTabs.activeTabID == selectedTabID)
         #expect(sourceTab.focusedPaneID == sourceFocus)
         #expect(sourceTab.zoomedPaneID == sourceFocus)
         #expect(background.activeTabIDs == backgroundSelections)
@@ -1026,10 +1026,10 @@ struct ControlHandlerTests {
         )))
         let info = try #require(created.data?.tabs?.first)
         let tabID = try #require(UUID(uuidString: info.id))
-        let workspace = try #require(appState.liveTabs[projectID])
-        let tab = try #require(workspace.tabs.first { $0.id == tabID })
+        let projectTabs = try #require(appState.liveTabs[projectID])
+        let tab = try #require(projectTabs.tabs.first { $0.id == tabID })
         let source = try #require(tab.focusedPane)
-        let selected = workspace.activeTabID
+        let selected = projectTabs.activeTabID
         var child = source
         if command == "pane.split" {
             let split = await handler.handle(request("pane.split", args: ControlArgs(
@@ -1047,12 +1047,12 @@ struct ControlHandlerTests {
 
         #expect(appState.activeProjectID == activeProject)
         let expectedSelection = command == "tab.new" && selected == tabID ? nil : selected
-        #expect(workspace.activeTabID == expectedSelection)
+        #expect(projectTabs.activeTabID == expectedSelection)
         if command == "pane.split" {
             #expect(tab.splitRoot.allPanes().map(\.id) == [source.id])
             #expect(tab.focusedPaneID == source.id)
         } else {
-            #expect(!workspace.tabs.contains { $0.id == tabID })
+            #expect(!projectTabs.tabs.contains { $0.id == tabID })
             if pinned {
                 #expect(appState.pinnedRecord(tabID) != nil)
                 #expect(!appState.isPinnedTabLoaded(tabID))
@@ -1065,8 +1065,8 @@ struct ControlHandlerTests {
         let (handler, appState, projectStore) = makeHandler()
         appState.sessionClient = .noop
         let remote = try #require(projectStore.add(Project(name: "remote", path: "host:~/repo")))
-        let workspace = try #require(appState.liveTabs[remote.id])
-        let tab = try #require(workspace.activeTab)
+        let projectTabs = try #require(appState.liveTabs[remote.id])
+        let tab = try #require(projectTabs.activeTab)
         appState.splitPane(direction: .horizontal, projectID: remote.id, projects: projectStore.projects)
         var warmed: [UUID] = []
         appState.incubatePane = { warmed.append($0.id) }
@@ -1087,8 +1087,8 @@ struct ControlHandlerTests {
     func foreground_creation_still_selects_without_incubation(command: String, focus: Bool?) async throws {
         let (handler, appState, projectStore) = makeHandler()
         let project = seedProject(appState, projectStore)
-        let workspace = try #require(appState.liveTabs[project.id])
-        let tab = try #require(workspace.activeTab)
+        let projectTabs = try #require(appState.liveTabs[project.id])
+        let tab = try #require(projectTabs.activeTab)
         let previous = tab.focusedPaneID
         var warmed: [UUID] = []
         appState.incubatePane = { warmed.append($0.id) }
@@ -1099,7 +1099,7 @@ struct ControlHandlerTests {
         #expect(warmed.isEmpty)
         if command == "tab.new" {
             #expect(response.data?.tabs?.first?.active == true)
-            #expect(workspace.activeTabID != tab.id)
+            #expect(projectTabs.activeTabID != tab.id)
         } else {
             #expect(response.data?.panes?.first?.focused == true)
             #expect(tab.focusedPaneID != previous)
@@ -1111,12 +1111,12 @@ struct ControlHandlerTests {
         let (handler, appState, projectStore) = makeHandler()
         let project = seedProject(appState, projectStore)
         appState.createTab(projectID: project.id, projectPath: project.path)
-        let workspace = try #require(appState.liveTabs[project.id])
-        let firstID = try #require(workspace.tabs.first?.id)
+        let projectTabs = try #require(appState.liveTabs[project.id])
+        let firstID = try #require(projectTabs.tabs.first?.id)
 
         let response = await handler.handle(request("tab.select", args: ControlArgs(tab: "tab:1")))
         #expect(response.ok)
-        #expect(workspace.activeTabID == firstID)
+        #expect(projectTabs.activeTabID == firstID)
 
         let empty = await handler.handle(request("tab.select"))
         #expect(empty.error?.code == .badRequest)
@@ -1127,12 +1127,12 @@ struct ControlHandlerTests {
         let (handler, appState, projectStore) = makeHandler()
         let project = seedProject(appState, projectStore)
         appState.createTab(projectID: project.id, projectPath: project.path)
-        let workspace = try #require(appState.liveTabs[project.id])
-        #expect(workspace.tabs.count == 2)
+        let projectTabs = try #require(appState.liveTabs[project.id])
+        #expect(projectTabs.tabs.count == 2)
 
         let response = await handler.handle(request("tab.close", args: ControlArgs(tab: "tab:2")))
         #expect(response.ok)
-        #expect(workspace.tabs.count == 1)
+        #expect(projectTabs.tabs.count == 1)
 
         let empty = await handler.handle(request("tab.close"))
         #expect(empty.error?.code == .badRequest)
@@ -1142,7 +1142,7 @@ struct ControlHandlerTests {
 
     /// `slot` is the tab's FINAL position, in both directions — the toward-end
     /// case is the one that would regress if the handler ever passed the slot
-    /// straight into `Workspace.moveTab`'s pre-removal drop-offset coordinates
+    /// straight into `the server's `tab.move``'s pre-removal drop-offset coordinates
     /// (the tab would land one slot short).
     @Test
     func tab_move_places_tab_at_final_slot_in_both_directions() async throws {
@@ -1150,24 +1150,24 @@ struct ControlHandlerTests {
         let project = seedProject(appState, projectStore)
         appState.createTab(projectID: project.id, projectPath: project.path)
         appState.createTab(projectID: project.id, projectPath: project.path)
-        let workspace = try #require(appState.liveTabs[project.id])
-        let ids = workspace.tabs.map(\.id)
+        let projectTabs = try #require(appState.liveTabs[project.id])
+        let ids = projectTabs.tabs.map(\.id)
         #expect(ids.count == 3)
 
         // Toward the front: third tab to slot 1.
         let front = await handler.handle(request("tab.move", args: ControlArgs(tab: "tab:3", slot: 1)))
         #expect(front.ok)
         #expect(front.data?.tabs?.first?.index == 1)
-        #expect(workspace.tabs.map(\.id) == [ids[2], ids[0], ids[1]])
+        #expect(projectTabs.tabs.map(\.id) == [ids[2], ids[0], ids[1]])
 
         // Toward the end: first tab (the just-moved one) to the last slot.
         let back = await handler.handle(request("tab.move", args: ControlArgs(tab: "tab:1", slot: 3)))
         #expect(back.ok)
         #expect(back.data?.tabs?.first?.index == 3)
-        #expect(workspace.tabs.map(\.id) == ids)
+        #expect(projectTabs.tabs.map(\.id) == ids)
 
         // Selection keys on the tab's UUID, so it follows the tab, not the slot.
-        #expect(workspace.activeTabID == ids[2])
+        #expect(projectTabs.activeTabID == ids[2])
     }
 
     @Test
@@ -1175,13 +1175,13 @@ struct ControlHandlerTests {
         let (handler, appState, projectStore) = makeHandler()
         let project = seedProject(appState, projectStore)
         appState.createTab(projectID: project.id, projectPath: project.path)
-        let workspace = try #require(appState.liveTabs[project.id])
-        let before = workspace.tabs.map(\.id)
+        let projectTabs = try #require(appState.liveTabs[project.id])
+        let before = projectTabs.tabs.map(\.id)
 
         let response = await handler.handle(request("tab.move", args: ControlArgs(tab: "tab:2", slot: 2)))
         #expect(response.ok)
         #expect(response.data?.tabs?.first?.index == 2)
-        #expect(workspace.tabs.map(\.id) == before)
+        #expect(projectTabs.tabs.map(\.id) == before)
     }
 
     @Test
@@ -1189,8 +1189,8 @@ struct ControlHandlerTests {
         let (handler, appState, projectStore) = makeHandler()
         let project = seedProject(appState, projectStore)
         appState.createTab(projectID: project.id, projectPath: project.path)
-        let workspace = try #require(appState.liveTabs[project.id])
-        let before = workspace.tabs.map(\.id)
+        let projectTabs = try #require(appState.liveTabs[project.id])
+        let before = projectTabs.tabs.map(\.id)
 
         let noTab = await handler.handle(request("tab.move", args: ControlArgs(slot: 1)))
         #expect(noTab.error?.code == .badRequest)
@@ -1207,7 +1207,7 @@ struct ControlHandlerTests {
         let unknown = await handler.handle(request("tab.move", args: ControlArgs(tab: "tab:9", slot: 1)))
         #expect(unknown.error?.code == .notFound)
 
-        #expect(workspace.tabs.map(\.id) == before)
+        #expect(projectTabs.tabs.map(\.id) == before)
     }
 
     /// `--to-project` is Move to Project: the tab goes to the end of the
@@ -1328,8 +1328,8 @@ struct ControlHandlerTests {
     func tab_rename_sets_custom_title_and_persists() async throws {
         let (handler, appState, projectStore) = makeHandler()
         let project = seedProject(appState, projectStore)
-        let workspace = try #require(appState.liveTabs[project.id])
-        let tab = try #require(workspace.tabs.first)
+        let projectTabs = try #require(appState.liveTabs[project.id])
+        let tab = try #require(projectTabs.tabs.first)
         #expect(tab.customTitle == nil)
 
         let response = await handler.handle(request("tab.rename", args: ControlArgs(tab: "tab:1", title: "Auth Worker")))
@@ -1343,8 +1343,8 @@ struct ControlHandlerTests {
     func tab_rename_reset_clears_custom_title_and_restores_auto_title() async throws {
         let (handler, appState, projectStore) = makeHandler()
         let project = seedProject(appState, projectStore)
-        let workspace = try #require(appState.liveTabs[project.id])
-        let tab = try #require(workspace.tabs.first)
+        let projectTabs = try #require(appState.liveTabs[project.id])
+        let tab = try #require(projectTabs.tabs.first)
         appState.writer.tabSet(tab.id, title: "Custom Name")
 
         let response = await handler.handle(request("tab.rename", args: ControlArgs(tab: "tab:1", reset: true)))
@@ -1357,8 +1357,8 @@ struct ControlHandlerTests {
     func tab_rename_trims_whitespace() async throws {
         let (handler, appState, projectStore) = makeHandler()
         let project = seedProject(appState, projectStore)
-        let workspace = try #require(appState.liveTabs[project.id])
-        let tab = try #require(workspace.tabs.first)
+        let projectTabs = try #require(appState.liveTabs[project.id])
+        let tab = try #require(projectTabs.tabs.first)
 
         let response = await handler.handle(request("tab.rename", args: ControlArgs(tab: "tab:1", title: "  Trimmed Title  ")))
         #expect(response.ok)
@@ -1524,17 +1524,17 @@ struct ControlHandlerTests {
     func pane_focus_selects_pane_across_tabs() async throws {
         let (handler, appState, projectStore) = makeHandler()
         let project = seedProject(appState, projectStore)
-        let workspace = try #require(appState.liveTabs[project.id])
-        let firstTab = try #require(workspace.tabs.first)
+        let projectTabs = try #require(appState.liveTabs[project.id])
+        let firstTab = try #require(projectTabs.tabs.first)
         let firstPane = try #require(firstTab.splitRoot.allPanes().first)
         appState.createTab(projectID: project.id, projectPath: project.path)
-        #expect(workspace.activeTabID != firstTab.id)
+        #expect(projectTabs.activeTabID != firstTab.id)
 
         let response = await handler.handle(request(
             "pane.focus", args: ControlArgs(pane: firstPane.id.uuidString)
         ))
         #expect(response.ok)
-        #expect(workspace.activeTabID == firstTab.id)
+        #expect(projectTabs.activeTabID == firstTab.id)
         #expect(firstTab.focusedPaneID == firstPane.id)
     }
 
@@ -1989,7 +1989,7 @@ struct ControlHandlerTests {
         #expect(saved.ok)
         #expect(appState.projectFiles.find(forProjectPath: dir.path) != nil)
 
-        // Reconciling the unchanged workspace against its own save is
+        // Reconciling the unchanged project against its own save is
         // non-destructive: applies cleanly without --force.
         let applied = await handler.handle(request("layout.apply"))
         #expect(applied.ok)

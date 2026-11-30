@@ -197,13 +197,13 @@ struct PaletteResponderTests {
         let fx = makeFixture()
         let restore = bind(action, to: chord)
         defer { restore() }
-        let workspace = try #require(fx.state.liveTabs[fx.project.id])
-        let tabs = workspace.tabs.map(\.id)
-        let panes = workspace.activeTab?.splitRoot.allPanes().map(\.id)
+        let projectTabs = try #require(fx.state.liveTabs[fx.project.id])
+        let tabs = projectTabs.tabs.map(\.id)
+        let panes = projectTabs.activeTab?.splitRoot.allPanes().map(\.id)
 
         #expect(try fx.responder.handle(keyDown(chord)) == .handled)
-        #expect(workspace.tabs.map(\.id) == tabs)
-        #expect(workspace.activeTab?.splitRoot.allPanes().map(\.id) == panes)
+        #expect(projectTabs.tabs.map(\.id) == tabs)
+        #expect(projectTabs.activeTab?.splitRoot.allPanes().map(\.id) == panes)
         #expect(fx.window.paletteScope == nil)
         #expect(fx.state.isCommandPaletteVisible)
     }

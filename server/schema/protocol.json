@@ -575,6 +575,171 @@
       "args": "PaneGrid.Args",
       "result": "PaneGrid.Result",
       "doc": "Splits a pane into a grid of equal cells."
+    },
+    {
+      "name": "app.serve",
+      "type": "AppServe",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "AppServe.Args",
+      "result": "AppServe.Result",
+      "doc": "Makes this connection the app that answers the app actions."
+    },
+    {
+      "name": "window.list",
+      "type": "WindowList",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "WindowList.Args",
+      "result": "WindowList.Result",
+      "doc": "Lists the open windows of the app and the project that each one shows."
+    },
+    {
+      "name": "window.new",
+      "type": "WindowNew",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "WindowNew.Args",
+      "result": "WindowNew.Result",
+      "doc": "Opens a new window of the app."
+    },
+    {
+      "name": "window.focus",
+      "type": "WindowFocus",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "WindowFocus.Args",
+      "result": "WindowFocus.Result",
+      "doc": "Brings a window to the front. It becomes the key window."
+    },
+    {
+      "name": "window.close",
+      "type": "WindowClose",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "WindowClose.Args",
+      "result": "WindowClose.Result",
+      "doc": "Closes a window. The last visible window hides."
+    },
+    {
+      "name": "widget.list",
+      "type": "WidgetList",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "WidgetList.Args",
+      "result": "WidgetList.Result",
+      "doc": "Lists the desktop widgets."
+    },
+    {
+      "name": "widget.new",
+      "type": "WidgetNew",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "WidgetNew.Args",
+      "result": "WidgetNew.Result",
+      "doc": "Adds a locked desktop widget that runs the login shell, in the middle of the desktop."
+    },
+    {
+      "name": "widget.set",
+      "type": "WidgetSet",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "WidgetSet.Args",
+      "result": "WidgetSet.Result",
+      "doc": "Changes the size of a desktop widget. It snaps to the grid of the desktop."
+    },
+    {
+      "name": "widget.edit",
+      "type": "WidgetEdit",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "WidgetEdit.Args",
+      "result": "WidgetEdit.Result",
+      "doc": "Unlocks a desktop widget, so that it takes input and can move and change size."
+    },
+    {
+      "name": "widget.done",
+      "type": "WidgetDone",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "WidgetDone.Args",
+      "result": "WidgetDone.Result",
+      "doc": "Locks the desktop widget that is unlocked, if there is one."
+    },
+    {
+      "name": "widget.remove",
+      "type": "WidgetRemove",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "WidgetRemove.Args",
+      "result": "WidgetRemove.Result",
+      "doc": "Removes a desktop widget and ends its session."
+    },
+    {
+      "name": "palette.list",
+      "type": "PaletteList",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "PaletteList.Args",
+      "result": "PaletteList.Result",
+      "doc": "Lists the palette files of the installed extensions, with the error of each file that does not read."
+    },
+    {
+      "name": "tutor.render",
+      "type": "TutorRender",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "TutorRender.Args",
+      "result": "TutorRender.Result",
+      "doc": "Gives the text of a short tutorial, with the keybinds of the user."
+    },
+    {
+      "name": "layout.apply",
+      "type": "LayoutApply",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "LayoutApply.Args",
+      "result": "LayoutApply.Result",
+      "doc": "Changes the tabs and panes of a project to match its layout file."
+    },
+    {
+      "name": "layout.save",
+      "type": "LayoutSave",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "LayoutSave.Args",
+      "result": "LayoutSave.Result",
+      "doc": "Writes the tabs and panes of a project to its layout file."
     }
   ],
   "events": [
@@ -1129,6 +1294,13 @@
           "optional": true,
           "since": 1,
           "doc": "The protocol level that the request needs, when the peer speaks a lower one."
+        },
+        {
+          "name": "hint",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "What to do next, as text for people. The CLI shows it under the message."
         }
       ],
       "cases": [],
@@ -2174,7 +2346,7 @@
           "optional": false,
           "default": "false",
           "since": 3,
-          "doc": "If true, the model has the import of the v1 workspaces, and model.import and model.replace are refused. The server sets it: it ignores the value that a client sends."
+          "doc": "If true, the model has the import of the v1 files, and model.import and model.replace are refused. The server sets it: it ignores the value that a client sends."
         },
         {
           "name": "projects",
@@ -3760,6 +3932,595 @@
       "variants": []
     },
     {
+      "name": "AppServe.Args",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "AppServe.Result",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WindowList.Args",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WindowList.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "windows",
+          "type": "[WindowInfo]",
+          "optional": false,
+          "since": 3,
+          "doc": "The open windows, in the order in which they opened."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WindowInfo",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "index",
+          "type": "u32",
+          "optional": false,
+          "since": 3,
+          "doc": "The position of the window in the order in which it opened, from 1. The CLI shows it as window:N."
+        },
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the window."
+        },
+        {
+          "name": "project_id",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The project that the window shows. Null when it shows none."
+        },
+        {
+          "name": "project",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The name of the project that the window shows, as its title bar shows it."
+        },
+        {
+          "name": "focused",
+          "type": "bool",
+          "optional": false,
+          "since": 3,
+          "doc": "True for the key window."
+        },
+        {
+          "name": "sidebar_width",
+          "type": "f64",
+          "optional": true,
+          "since": 3,
+          "doc": "The width of the sidebar of the window, in points."
+        },
+        {
+          "name": "tab_id",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The tab that the window shows in its project."
+        },
+        {
+          "name": "mirrored",
+          "type": "bool",
+          "optional": true,
+          "since": 3,
+          "doc": "True when a window that opened before this one shows the same tab."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WindowNew.Args",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WindowNew.Result",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WindowFocus.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "window",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The window: its index from 1 (2 or window:2), or its id."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WindowFocus.Result",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WindowClose.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "window",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The window: its index from 1 (2 or window:2), or its id. Null is the key window."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WindowClose.Result",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WidgetList.Args",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WidgetList.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "widgets",
+          "type": "[WidgetInfo]",
+          "optional": false,
+          "since": 3,
+          "doc": "The widgets, in the order in which they were made."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WidgetInfo",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "index",
+          "type": "u32",
+          "optional": false,
+          "since": 3,
+          "doc": "The position of the widget in the order in which it was made, from 1. The CLI shows it as widget:N."
+        },
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the widget."
+        },
+        {
+          "name": "name",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The name of the widget."
+        },
+        {
+          "name": "session",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the session of the pane of the widget."
+        },
+        {
+          "name": "size",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The size as a grid span, COLUMNSxROWS."
+        },
+        {
+          "name": "columns",
+          "type": "u32",
+          "optional": false,
+          "since": 3,
+          "doc": "The count of grid columns that the widget covers."
+        },
+        {
+          "name": "rows",
+          "type": "u32",
+          "optional": false,
+          "since": 3,
+          "doc": "The count of grid rows that the widget covers."
+        },
+        {
+          "name": "editing",
+          "type": "bool",
+          "optional": false,
+          "since": 3,
+          "doc": "True for the widget that is unlocked for editing. At most one widget is."
+        },
+        {
+          "name": "x",
+          "type": "f64",
+          "optional": false,
+          "since": 3,
+          "doc": "The left edge of the widget, in global screen points."
+        },
+        {
+          "name": "y",
+          "type": "f64",
+          "optional": false,
+          "since": 3,
+          "doc": "The top edge of the widget, in global screen points, with y up (AppKit)."
+        },
+        {
+          "name": "command",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The command that the widget types into each new shell."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WidgetNew.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "size",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The size as a grid span, COLUMNSxROWS: 3x2, for example. Null is the size of Settings, Widgets."
+        },
+        {
+          "name": "name",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The name of the widget."
+        },
+        {
+          "name": "run",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The command to type into each new shell of the widget."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WidgetNew.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "widget",
+          "type": "WidgetInfo",
+          "optional": false,
+          "since": 3,
+          "doc": "The new widget."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WidgetSet.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "widget",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The widget: its index from 1 (2 or widget:2), or its id."
+        },
+        {
+          "name": "size",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The size as a grid span, COLUMNSxROWS: 3x2, for example. Null keeps the size."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WidgetSet.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "widget",
+          "type": "WidgetInfo",
+          "optional": false,
+          "since": 3,
+          "doc": "The widget."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WidgetEdit.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "widget",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The widget: its index from 1 (2 or widget:2), or its id."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WidgetEdit.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "widget",
+          "type": "WidgetInfo",
+          "optional": false,
+          "since": 3,
+          "doc": "The widget."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WidgetDone.Args",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WidgetDone.Result",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WidgetRemove.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "widget",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The widget: its index from 1 (2 or widget:2), or its id."
+        },
+        {
+          "name": "force",
+          "type": "bool",
+          "optional": false,
+          "default": "false",
+          "since": 3,
+          "doc": "True: remove the widget also while a program runs in it."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WidgetRemove.Result",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaletteList.Args",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaletteList.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "palettes",
+          "type": "[PaletteInfo]",
+          "optional": false,
+          "since": 3,
+          "doc": "The palette files."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaletteInfo",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the palette: the extension and the file name with no extension, as git/branches."
+        },
+        {
+          "name": "file",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The path of the palette file."
+        },
+        {
+          "name": "name",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The name of the palette. Null when the file does not read."
+        },
+        {
+          "name": "description",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The description of the palette."
+        },
+        {
+          "name": "keybind",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The keybind of the palette, as the user wrote it."
+        },
+        {
+          "name": "error",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "Why the app cannot read the file. Null when it reads."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "TutorRender.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "topic",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The topic: project or pinned. Null is project."
+        },
+        {
+          "name": "styled",
+          "type": "bool",
+          "optional": false,
+          "default": "false",
+          "since": 3,
+          "doc": "True: the text has terminal styles (bold, dim)."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "TutorRender.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "topic",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The topic of the text."
+        },
+        {
+          "name": "text",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The text of the tutorial."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "LayoutApply.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "project",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The project: its name, its id or its index from 1. Null is the active project."
+        },
+        {
+          "name": "force",
+          "type": "bool",
+          "optional": false,
+          "default": "false",
+          "since": 3,
+          "doc": "True: apply the file also when it closes panes and ends their programs."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "LayoutApply.Result",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "LayoutSave.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "project",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The project: its name, its id or its index from 1. Null is the active project."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "LayoutSave.Result",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
       "name": "SessionExit",
       "kind": "struct",
       "fields": [
@@ -4907,6 +5668,7 @@
     "unavailable",
     "unknown_method",
     "duplicate_id",
-    "model_readonly"
+    "model_readonly",
+    "no_app"
   ]
 }

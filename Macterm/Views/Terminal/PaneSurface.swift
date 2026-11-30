@@ -509,7 +509,7 @@ final class SurfaceRegistry {
 extension Pane {
     /// Whether closing this pane must be confirmed first because a foreground
     /// program is running. Every busy-close guard reads it, through
-    /// `AppState.judgeClose` for a pane in a workspace. For a plain shell (a
+    /// `AppState.judgeClose` for a pane in a project. For a plain shell (a
     /// host with no server) under `confirm-close-surface = true`,
     /// `judgeClose` asks the host first, and the host's answer replaces it.
     ///

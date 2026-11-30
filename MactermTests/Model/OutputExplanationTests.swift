@@ -237,7 +237,7 @@ struct OutputExplanationTests {
 
     @Test @MainActor
     func fit_grows_text_that_the_estimate_counts_high() async {
-        let text = (1 ... 3000).map { "Compiling crate number \($0) of the workspace" }.joined(separator: "\n")
+        let text = (1 ... 3000).map { "Compiling crate number \($0) of the build" }.joined(separator: "\n")
         let estimated = OutputExplanation(source: .output, text: text, contextSize: 8192)
         let counter = Counter(charactersPerToken: 4)
         var explanation = estimated

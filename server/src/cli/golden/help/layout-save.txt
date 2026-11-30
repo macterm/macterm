@@ -1,4 +1,4 @@
-OVERVIEW: Save the live workspace as the project's layout file.
+OVERVIEW: Save the live tabs of the project as its layout file.
 
 USAGE: macterm layout save [--project <project>] [--socket <socket>] [--json]
 

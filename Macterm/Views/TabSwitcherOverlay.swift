@@ -25,7 +25,7 @@ import SwiftUI
 /// gesture: it has to show where the next press lands, not just confirm where
 /// the last one did.
 /// One tab in the strip: where it sits in the cycle, its 1-based number in
-/// the workspace (what the numbered tab icons show), and the tab itself.
+/// the project (what the numbered tab icons show), and the tab itself.
 struct TabSwitcherEntry {
     let index: Int
     let number: Int
@@ -249,7 +249,7 @@ private struct CenteredRows: Layout {
 /// name, over the tab's title row.
 private struct TabSwitcherCard: View {
     let tab: TerminalTab
-    /// The tab's 1-based number in the workspace, for the numbered tab icons.
+    /// The tab's 1-based number in the project, for the numbered tab icons.
     let number: Int
     let isSelected: Bool
     let paneAspect: CGFloat?
@@ -268,7 +268,7 @@ private struct TabSwitcherCard: View {
     /// from the top padding as the window changed shape.
     private static let widthTarget: CGFloat = 116
     /// Aspect assumed before anything has been measured. Only reachable for a
-    /// workspace whose panes have never been on screen this run.
+    /// tab whose panes have never been on screen this run.
     static let fallbackAspect: CGFloat = 16.0 / 10.0
     private static let cornerRadius: CGFloat = 8
     /// Halo left around the preview for the selection fill to show in. Zero
