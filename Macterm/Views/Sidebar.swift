@@ -799,21 +799,21 @@ struct SidebarContent: View {
             }
             return accepted
         } isTargeted: { targeted in
-            // While a drop here goes into the project (`SidebarDropTarget`),
-            // the row shows the drop highlight, and a closed project opens
-            // under the held drag, so that the user sees where the drop
-            // lands. The hovered header does not move when it opens, so the
-            // drop stays on target. A project that the drop refuses (the
-            // dragged project, a project inside it) does not open.
-            if targeted, SidebarDropTarget.highlights(NSPasteboard(name: .drag), onto: project, in: projectStore) {
+            // A closed project opens under the drag, and the row shows the
+            // drop highlight while a drop here goes into the project
+            // (`SidebarDropTarget`). The header does not move when it opens.
+            let drag = NSPasteboard(name: .drag)
+            if targeted, !SidebarDropTarget.refuses(drag, onto: project, in: projectStore) {
                 windowState.expandedRows.insert(project.id)
+            }
+            if targeted, SidebarDropTarget.highlights(drag, onto: project, in: projectStore) {
                 dropTargetProject = project.id
             } else if dropTargetProject == project.id {
                 dropTargetProject = nil
             }
             pinDrag.set(
                 .header(project.id),
-                holds: targeted && PinDragPresence.isPinnable(NSPasteboard(name: .drag))
+                holds: targeted && PinDragPresence.isPinnable(drag)
             )
         }
     }

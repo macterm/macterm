@@ -183,6 +183,29 @@ struct SidebarTreeTests {
         #expect(!highlights(f.a, onto: f.d))
     }
 
+    /// A closed project opens under a drag unless the drop refuses it: a
+    /// project into itself or into a project inside it.
+    @Test
+    func a_header_opens_under_a_drag_that_it_does_not_refuse() {
+        let f = makeFixture()
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("macterm-test-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        pasteboard.setData(Data(), forType: NSPasteboard.PasteboardType(UTType.mactermProject.identifier))
+        func refuses(_ dragged: Project?, onto target: Project) -> Bool {
+            SidebarDropTarget.refuses(pasteboard, onto: target, in: f.store, dragged: dragged?.id)
+        }
+        #expect(!refuses(f.a, onto: f.d))
+        #expect(refuses(f.a, onto: f.a))
+        #expect(refuses(f.g, onto: f.inner))
+        #expect(!refuses(nil, onto: f.d))
+
+        // A tab opens every closed project, also before its data is written.
+        pasteboard.clearContents()
+        pasteboard.setData(Data(), forType: NSPasteboard.PasteboardType(UTType.mactermTab.identifier))
+        #expect(!refuses(f.a, onto: f.a))
+    }
+
     @Test
     func a_project_drag_records_the_project_when_it_begins() {
         let id = UUID()

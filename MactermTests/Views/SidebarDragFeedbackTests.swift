@@ -631,10 +631,11 @@ struct SidebarDragFeedbackTests {
         #expect(log?.first?.hasPrefix("tab A ") == true)
     }
 
-    /// Over the middle of a project header, the header's own drop view takes
-    /// the drag: the drop goes into the project, and the header shows the
-    /// highlight. Near the top or bottom edge of the row, the outline view
-    /// takes it: the gap opens between the rows.
+    /// The geometry of a header with a drop destination of the height of
+    /// its label, as in the sidebar: over the middle of the row, the
+    /// header's own drop view takes the drag. Near the top or bottom edge,
+    /// the outline view takes it. Then a project drag on the rows does not
+    /// show again a row that the drag hid.
     @Test
     func the_middle_of_a_header_takes_the_drop_and_its_edges_open_the_gap() async throws {
         let drops = DropLog()
@@ -676,6 +677,36 @@ struct SidebarDragFeedbackTests {
             #expect(taker(row: row, fraction: 0.03) === outline)
             #expect(taker(row: row, fraction: 0.97) === outline)
         }
+
+        // AppKit's private step hides the dragged row as a real drag does. A
+        // unit test cannot start a real drag session.
+        let begin = NSSelectorFromString("_beginGapFeedbackDragIfNeededForRows:startRow:")
+        try #require(outline.responds(to: begin))
+        let imp: IMP? = outline.method(for: begin)
+        let beginDrag = try unsafeBitCast(
+            #require(imp),
+            to: (@convention(c) (AnyObject, Selector, NSIndexSet, Int) -> Void).self
+        )
+        beginDrag(outline, begin, IndexSet(integer: 2) as NSIndexSet, 2)
+        #expect(outline.hiddenRowIndexes == IndexSet(integer: 2))
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("macterm-test-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        try pasteboard.setData(
+            JSONEncoder().encode(MovableProject(projectID: UUID())),
+            forType: NSPasteboard.PasteboardType(UTType.mactermProject.identifier)
+        )
+        let rect = outline.rect(ofRow: 1)
+        let drag = FakeDrag(
+            location: outline.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil),
+            pasteboard: pasteboard,
+            window: window
+        )
+        _ = outline.draggingEntered(drag)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(outline.hiddenRowIndexes == IndexSet(integer: 2))
+        outline.draggingExited(drag)
+        outline.unhideRows(at: outline.hiddenRowIndexes, withAnimation: [])
     }
 
     private func sidebarList() -> some View {

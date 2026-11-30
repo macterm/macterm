@@ -214,6 +214,14 @@ struct SidebarDragFeedback: NSViewRepresentable {
 /// drop. The exit of point 3 is not a real exit, so the observer does not
 /// get it.
 ///
+/// The guard never shows a hidden row again during a drag. In the gap style,
+/// the outline view hides the dragged row when the drag begins (for a
+/// project, the header only, so its tabs stay under an empty place). The
+/// outline view keeps a record of the dragged rows, and it hides them again
+/// each time its style becomes the gap. A build that showed the header again
+/// opened a gap over the middle of other headers in place of their drop
+/// highlight (ui-review 0653).
+///
 /// `SidebarDragFeedbackTests` drives a fake drag on a hosted List. Without
 /// the guard, the exit crashes, a project that opens during a drag crashes,
 /// and a project drag drops at the wrong slots. A crash stops the whole test
@@ -481,9 +489,9 @@ enum OutlineGapDropGuard {
     /// The deepest view in `outline` (with `outline` itself) that is under
     /// `point` (window coordinates) and takes drags. A row with its own drop
     /// destination (a project header) takes the drag from the outline view.
-    /// Over the middle of a project header, that is the header's drop view:
-    /// the drop goes into the project. Near the edges of the row, it is the
-    /// outline view: the gap opens between the rows.
+    /// The view that takes a drag at `point`: the deepest view that takes
+    /// drags. A project header's drop view takes the drag from the outline
+    /// view where it covers the row.
     static func dropView(at point: NSPoint, in outline: NSOutlineView) -> NSView? {
         deepestDropView(in: outline) { $0.convert($0.bounds, to: nil).contains(point) }
     }

@@ -108,4 +108,19 @@ enum SidebarDropTarget {
         guard types.contains(project), let dragged else { return false }
         return SidebarTree.accepts(dragged, onto: target, in: store)
     }
+
+    /// Whether a drop of the drag on `pasteboard` on the header of `target`
+    /// is refused: a project drag that the tree does not accept
+    /// (`SidebarTree.accepts`). A closed project that refuses the drop does
+    /// not open under the drag. Any other drag is not refused here.
+    static func refuses(
+        _ pasteboard: NSPasteboard,
+        onto target: Project,
+        in store: ProjectStore,
+        dragged: UUID? = MovableProject.lastDragged
+    ) -> Bool {
+        let project = NSPasteboard.PasteboardType(UTType.mactermProject.identifier)
+        guard pasteboard.types?.contains(project) == true, let dragged else { return false }
+        return !SidebarTree.accepts(dragged, onto: target, in: store)
+    }
 }
