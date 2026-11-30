@@ -231,6 +231,8 @@ pub const Connection = struct {
     /// A method with a `timeout_ms` (`session.wait`, `command.run`) can
     /// reply that late: the client waits that long, and then the usual time.
     fn replyTimeoutMs(comptime M: type, args: M.Args) i32 {
+        // An app action that can wait for a login waits that long too.
+        if (@hasDecl(M, "answer_ms")) return M.answer_ms + request_timeout_ms;
         if (!@hasField(M.Args, "timeout_ms")) return request_timeout_ms;
         return @intCast(@min(@as(u64, args.timeout_ms) + request_timeout_ms, std.math.maxInt(i32)));
     }

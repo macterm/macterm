@@ -21,6 +21,7 @@ const mcp = @import("mcp.zig");
 const ssh = @import("ssh.zig");
 const askpass = @import("askpass.zig");
 const model_verbs = @import("model_verbs.zig");
+const make_verbs = @import("make_verbs.zig");
 const panes = @import("panes.zig");
 const model = @import("../model/model.zig");
 
@@ -121,7 +122,7 @@ const pane_key_command: Command = .{
 const pane_command: Command = .{
     .name = "pane",
     .abstract = "List, inspect, split, focus and close panes, and run commands in them.",
-    .subcommands = &.{ &model_verbs.pane_list_command, &pane_inspect_command, &pane_dump_command, &model_verbs.pane_close_command, &pane_run_command, &pane_key_command, &model_verbs.pane_zoom_command, &model_verbs.pane_resize_split_command },
+    .subcommands = &.{ &model_verbs.pane_list_command, &pane_inspect_command, &pane_dump_command, &make_verbs.pane_split_command, &model_verbs.pane_close_command, &pane_run_command, &pane_key_command, &model_verbs.pane_zoom_command, &model_verbs.pane_resize_split_command },
     .default = &model_verbs.pane_list_command,
 };
 
@@ -525,7 +526,7 @@ fn mcpRun(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFailed 
 pub const root: Command = .{
     .name = "macterm",
     .abstract = "Control a running Macterm: projects, tabs, panes, zmx sessions.",
-    .subcommands = &.{ &status_command, &model_verbs.project_command, &model_verbs.tab_command, &window_command, &widget_command, &palette_command, &pane_command, &session_command, &layout_command, &tutor_command, &ssh_command, &skills_command, &askpass_command, &api_command, &mcp_command, &help_command },
+    .subcommands = &.{ &status_command, &model_verbs.project_command, &model_verbs.tab_command, &window_command, &widget_command, &palette_command, &pane_command, &make_verbs.grid_command, &session_command, &layout_command, &tutor_command, &ssh_command, &skills_command, &askpass_command, &api_command, &mcp_command, &help_command },
 };
 
 /// Runs one argument line (without the program name) and returns the exit
@@ -544,6 +545,7 @@ pub fn run(ctx: Context, words: []const []const u8) error{ OutOfMemory, WriteFai
             const c = parsed.command();
             if (c == &status_command) return status(ctx, parsed);
             if (try model_verbs.run(ctx, parsed)) |code| return code;
+            if (try make_verbs.run(ctx, parsed)) |code| return code;
             if (c == &pane_run_command) return paneRun(ctx, parsed);
             if (c == &pane_key_command) return paneKey(ctx, parsed);
             if (c == &pane_dump_command) return paneDump(ctx, parsed);
@@ -698,7 +700,7 @@ fn resolveTarget(ctx: Context, conn: *client.Connection, parsed: command.Parsed,
 }
 
 /// What the app shows of the tabs and panes of a project (`project.view`).
-const AppView = union(enum) {
+pub const AppView = union(enum) {
     view: m.ProjectView.Result,
     /// No app, an app of an older build, or an app that does not have the
     /// project yet: the row has no title, process, state, mirror or leader,
@@ -709,7 +711,7 @@ const AppView = union(enum) {
     failed,
 };
 
-fn appView(ctx: Context, conn: *client.Connection, project: []const u8) error{ OutOfMemory, WriteFailed }!AppView {
+pub fn appView(ctx: Context, conn: *client.Connection, project: []const u8) error{ OutOfMemory, WriteFailed }!AppView {
     const reply = conn.request(m.ProjectView, .{ .project = project }) catch |err| {
         _ = try requestFailed(ctx, conn.*, err);
         return .failed;
@@ -762,6 +764,19 @@ pub fn rowOf(a: std.mem.Allocator, f: panes.Found, view: ?m.ProjectView.Result) 
         .tabID = try a.dupe(u8, f.tab.id.text),
         .cwd = if (cwd) |c| try a.dupe(u8, c) else null,
         .focused = panes.isFocused(f),
+    };
+}
+
+/// Adds what the app shows of the pane to `row`. The strings point into
+/// the reply: print the row before the next request.
+pub fn addView(row: *PaneRow, view: m.ProjectView.Result) void {
+    for (view.panes) |p| if (std.ascii.eqlIgnoreCase(p.id, row.id)) {
+        row.title = p.title;
+        row.process = p.process;
+        row.state = @tagName(p.state);
+        row.mirror = p.mirror;
+        row.leader = p.leader;
+        return;
     };
 }
 
@@ -1360,7 +1375,7 @@ fn appRequest(ctx: Context, parsed: command.Parsed, comptime M: type, args: M.Ar
 
 /// No app, or an app that did not answer, exits 2: v1 exited 2 when the app
 /// did not answer.
-fn appError(ctx: Context, e: m.ErrorInfo) error{ OutOfMemory, WriteFailed }!u8 {
+pub fn appError(ctx: Context, e: m.ErrorInfo) error{ OutOfMemory, WriteFailed }!u8 {
     try output.writeError(ctx.err, e.message, e.hint);
     const unreachable_app = std.mem.eql(u8, e.code, @tagName(m.ErrorCode.no_app)) or std.mem.eql(u8, e.code, @tagName(m.ErrorCode.timeout));
     return if (unreachable_app) 2 else 1;
@@ -1543,6 +1558,10 @@ const golden_help = .{
     .{ [_]*const Command{ &pane_command, &model_verbs.pane_close_command }, @embedFile("golden/help/pane-close.txt") },
     .{ [_]*const Command{ &pane_command, &model_verbs.pane_zoom_command }, @embedFile("golden/help/pane-zoom.txt") },
     .{ [_]*const Command{ &pane_command, &model_verbs.pane_resize_split_command }, @embedFile("golden/help/pane-resize-split.txt") },
+    .{ [_]*const Command{ &model_verbs.project_command, &make_verbs.project_create_command }, @embedFile("golden/help/project-create.txt") },
+    .{ [_]*const Command{ &model_verbs.tab_command, &make_verbs.tab_new_command }, @embedFile("golden/help/tab-new.txt") },
+    .{ [_]*const Command{ &pane_command, &make_verbs.pane_split_command }, @embedFile("golden/help/pane-split.txt") },
+    .{ [_]*const Command{&make_verbs.grid_command}, @embedFile("golden/help/grid.txt") },
     .{ [_]*const Command{ &session_command, &session_list_command }, @embedFile("golden/help/session-list.txt") },
     .{ [_]*const Command{ &session_command, &session_info_command }, @embedFile("golden/help/session-info.txt") },
     .{ [_]*const Command{ &session_command, &session_kill_command }, @embedFile("golden/help/session-kill.txt") },
@@ -1703,6 +1722,7 @@ test "the root help lists the ported commands as the golden text does, and api a
         \\                          show if Macterm can read each one.
         \\  pane                    List, inspect, split, focus and close panes, and run
         \\                          commands in them.
+        \\  grid                    Split a pane into an equal ROWSxCOLS grid.
         \\  session                 Inspect and kill terminal sessions that zmx runs.
         \\  layout                  Apply or save the declarative layout file of a
         \\                          project.
@@ -1778,8 +1798,8 @@ test "status and usage errors print the golden output" {
     }
     // Five status lines, the unknown verb, the 16 lines of the session verbs,
     // the stray flag of `pane run`, the 20 lines of the app verbs and the 26
-    // lines of the model verbs.
-    try testing.expectEqual(69, checked);
+    // lines of the model verbs and the 11 lines of the verbs that make panes.
+    try testing.expectEqual(80, checked);
 }
 
 /// The session a golden line acts on when it names none.
@@ -1835,6 +1855,10 @@ const model_verb_methods = .{
     .{ &model_verbs.pane_close_command, "pane.close", "pane.close" },
     .{ &model_verbs.pane_zoom_command, "pane.zoom", "pane.zoom" },
     .{ &model_verbs.pane_resize_split_command, "split.ratio", "pane.resize-split" },
+    .{ &make_verbs.project_create_command, "project.new", "project.create" },
+    .{ &make_verbs.tab_new_command, "tab.new", "tab.new" },
+    .{ &make_verbs.pane_split_command, "pane.new", "pane.split" },
+    .{ &make_verbs.grid_command, "grid", "grid" },
 };
 
 fn isModelVerb(c: *const Command) bool {

@@ -22,6 +22,12 @@ const Peer = peers.Peer;
 /// the CLI waits for a reply, so the CLI shows why it got none.
 pub const answer_ms = 8_000;
 
+/// The time that the app has for action `M`: its own `answer_ms` (a login
+/// on a host), else `answer_ms`.
+pub fn answerMs(comptime M: type) i64 {
+    return if (@hasDecl(M, "answer_ms")) M.answer_ms else answer_ms;
+}
+
 /// How long the server waits for the app's `pane.surface`. The input waits
 /// for it, so it is short.
 pub const ask_ms = 2_000;
@@ -98,8 +104,9 @@ pub fn serve(s: *Server, p: *Peer, re: u64) void {
 }
 
 /// Sends the client's request `req` to the app. Its arguments go as they
-/// came: the server decoded them once to refuse a bad request early.
-pub fn forward(s: *Server, p: *Peer, req: m.Request) void {
+/// came: the server decoded them once to refuse a bad request early. The app
+/// has `wait_ms` to answer (`answerMs`).
+pub fn forward(s: *Server, p: *Peer, req: m.Request, wait_ms: i64) void {
     const app = if (s.app.app) |id| peers.findPeer(s, id) else null;
     const target = app orelse {
         s.app.app = null;
@@ -108,7 +115,7 @@ pub fn forward(s: *Server, p: *Peer, req: m.Request) void {
     if (s.app.pending.items.len >= max_pending)
         return peers.replyError(s, p.id, req.id, .busy, "The Macterm app has too many actions to answer.");
     const id = s.app.next_id;
-    s.app.pending.append(s.gpa, .{ .id = id, .peer = p.id, .re = req.id, .deadline = s.now() + answer_ms }) catch
+    s.app.pending.append(s.gpa, .{ .id = id, .peer = p.id, .re = req.id, .deadline = s.now() + wait_ms }) catch
         return peers.replyError(s, p.id, req.id, .unavailable, "The server is out of memory.");
     s.app.next_id += 1;
     peers.sendControl(s, target, m.Request{ .id = id, .m = req.m, .a = req.a });

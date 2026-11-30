@@ -372,7 +372,7 @@ fn writeOption(w: *std.Io.Writer, o: Option) std.Io.Writer.Error!void {
 fn writeRow(w: *std.Io.Writer, label: []const u8, abstract: []const u8, max: usize, last_max: usize) std.Io.Writer.Error!void {
     try w.writeAll("  ");
     try w.writeAll(label);
-    if (2 + label.len + 2 > abstract_column) {
+    if (2 + label.len + 1 > abstract_column) {
         try w.writeByte('\n');
         try w.splatByteAll(' ', abstract_column);
     } else {

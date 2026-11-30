@@ -118,6 +118,33 @@ final class AppActions {
                 throw Failure(code: "not_found", message: "No project of the app has this id.")
             }
             return reply(request, Proto.ProjectView.self, projectView(id))
+        case Proto.ProjectNew.name:
+            let args = try decode(request, Proto.ProjectNew.self)
+            var control = ControlArgs(path: args.path, name: args.name, select: args.select, force: args.skipFolderCheck ? true : nil)
+            control.parent = args.parent
+            let project = try await Self.required(perform("project.create", control).projects?.first)
+            return reply(request, Proto.ProjectNew.self, .init(id: project.id))
+        case Proto.TabNew.name:
+            let args = try decode(request, Proto.TabNew.self)
+            let control = ControlArgs(project: args.project, run: args.run, focus: args.focus)
+            let tab = try await Self.required(perform("tab.new", control).tabs?.first)
+            return reply(request, Proto.TabNew.self, .init(id: tab.id))
+        case Proto.PaneNew.name:
+            let args = try decode(request, Proto.PaneNew.self)
+            let control = ControlArgs(
+                project: args.project, tab: args.tab, pane: args.pane, session: args.session,
+                run: args.run, focus: args.focus, direction: args.direction
+            )
+            let pane = try await Self.required(perform("pane.split", control).panes?.first)
+            return reply(request, Proto.PaneNew.self, .init(id: pane.id))
+        case Proto.Grid.name:
+            let args = try decode(request, Proto.Grid.self)
+            let control = ControlArgs(
+                project: args.project, tab: args.tab, pane: args.pane, session: args.session,
+                run: args.run, rows: Int(args.rows), cols: Int(args.columns)
+            )
+            let panes = try await Self.required(perform("grid", control).panes)
+            return reply(request, Proto.Grid.self, .init(ids: panes.map(\.id)))
         default:
             throw Failure(code: "unknown_method", message: "The app has no action \(request.m).")
         }
