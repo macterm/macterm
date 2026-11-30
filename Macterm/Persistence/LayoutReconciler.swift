@@ -4,7 +4,7 @@ import os
 
 private let logger = Logger(subsystem: appBundleID, category: "LayoutReconciler")
 
-/// Reconciles a live workspace toward a declared `LayoutFile` with *minimal
+/// Reconciles the live tabs of a project toward a declared `LayoutFile` with *minimal
 /// destruction*: panes that already match the declaration are kept — their
 /// surfaces re-parented into the declared tree shape rather than torn down — so
 /// changing only a ratio resizes in place, and a moved-but-unchanged pane
@@ -53,7 +53,7 @@ enum LayoutReconciler {
         var isDestructive: Bool { !panesToDestroy.isEmpty || !tabsToClose.isEmpty }
     }
 
-    /// Compute a reconcile plan from a declared layout against a live workspace.
+    /// Compute a reconcile plan from a declared layout against the live tabs of a project.
     /// Reuses live `Pane` objects for matched leaves (so their surfaces survive)
     /// and constructs new `Pane`s (via `LayoutBuilder`) for spawns/respawns.
     /// `liveCommand` returns a pane's current foreground command (what's

@@ -87,7 +87,7 @@ struct FocusMactermTabIntent: AppIntent {
         let (projectID, target) = try IntentTargets.tab(tab.id, in: ctx)
         ctx.appState.appDelegate?.showWindow()
         // Selecting the tab's project first: a tab in a project no window is
-        // showing would otherwise be selected into a workspace nobody is
+        // showing would otherwise be selected into a project nobody is
         // looking at.
         let project = try IntentTargets.project(projectID, in: ctx)
         if project.isTreeProject {

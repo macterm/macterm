@@ -39,7 +39,7 @@ struct WindowStateTests {
     ) -> AppState {
         AppState(
             modelConnection: TestModel.reconnect(writer),
-            workspaceStore: WorkspaceStore(fileURL: TestModel.folder("state").appending(path: "workspaces_v3.json")),
+            v1TabsStore: V1TabsStore(fileURL: TestModel.folder("state").appending(path: "workspaces_v3.json")),
             guiStateStore: GUIStateStore(fileURL: gui),
             projectFiles: files,
             quickTerminal: QuickTerminalSplitState(),
@@ -257,7 +257,7 @@ struct WindowStateTests {
     @Test
     func vacating_a_project_clears_every_window_showing_it() {
         // Removal tears the shells down; a window still showing the project
-        // would render a workspace that no longer exists.
+        // would render a project that no longer exists.
         let state = makeAppState()
         let project = Project(name: "p", path: "/tmp", sortOrder: 0)
         addToModel([project], state)
@@ -1020,7 +1020,7 @@ struct WindowStateTests {
     @Test
     func a_window_keeps_its_tab_when_the_key_window_switches_tabs() throws {
         // A window with no record of its own used to fall back to the
-        // workspace's active tab — the KEY window's — and so followed every
+        // project's active tab — the KEY window's — and so followed every
         // tab switch made in the other window, rebuilding its mirror each time.
         let state = makeAppState()
         let (project, ws) = try seedProject(state, tabs: 2)
@@ -1288,12 +1288,12 @@ struct WindowStateTests {
     }
 
     @Test
-    func a_window_on_the_pinned_workspace_follows_its_active_tab() throws {
+    func a_window_on_the_pinned_project_follows_its_active_tab() throws {
         // Cmd+T on a pinned tab created the tab and the sidebar selected it,
         // but the window kept rendering the old one: a per-window record for
         // the sentinel (seeded by the restore paths) was read by
-        // `selectedTab` while nothing maintained it — the workspace hook,
-        // reconcile and align all skip the pinned workspace.
+        // `selectedTab` while nothing maintained it — the selection hook,
+        // reconcile and align all skip the pinned project.
         let state = makeAppState()
         state.sessionClient = .noop
         state.incubatePane = { _ in }
@@ -1315,7 +1315,7 @@ struct WindowStateTests {
     }
 
     @Test
-    func restoring_a_window_on_the_pinned_workspace_records_no_tab_for_it() async throws {
+    func restoring_a_window_on_the_pinned_project_records_no_tab_for_it() async throws {
         // The pinned selection is the server's active tab of the pinned
         // project; the window snapshot's copy of it must not become a stale
         // per-window record.
@@ -1386,7 +1386,7 @@ struct WindowStateTests {
         #expect(window.showsProjectScreen)
         #expect(state.selectedTab(for: project.id, in: window) == nil, "the window shows no tab")
         #expect(state.keyWindowShowsProjectScreen)
-        #expect(ws.activeTabID == ws.tabs[1].id, "the workspace keeps the tab that the screen replaced")
+        #expect(ws.activeTabID == ws.tabs[1].id, "the project keeps the tab that the screen replaced")
         #expect(ws.tabs.count == 2, "the tabs stay")
     }
 
@@ -1406,8 +1406,8 @@ struct WindowStateTests {
         let (project, ws, window) = try keyWindowOnTwoTabs(state)
         let other = TestModel.project(state, name: "q", select: false)
         state.selectProject(other, in: window)
-        // The workspace's active tab moves while the window is away, so the
-        // window's own record and the workspace disagree.
+        // The project's active tab moves while the window is away, so the
+        // window's own record and the project disagree.
         state.writer.tabSelect(ws.tabs[0].id, in: project.id)
 
         try runPaletteRow(of: project, in: state)

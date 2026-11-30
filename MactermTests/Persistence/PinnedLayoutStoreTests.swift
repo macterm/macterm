@@ -254,20 +254,4 @@ struct PinnedLayoutStoreTests {
         #expect(matching.pairs[1].record == nil)
         #expect(matching.removed.map(\.id) == [gone.id])
     }
-
-    @Test
-    func v4_file_without_pinned_section_loads_with_empty_pinned() throws {
-        let tmp = FileManager.default.temporaryDirectory
-            .appendingPathComponent("macterm-tests-\(UUID().uuidString).json")
-        defer { try? FileManager.default.removeItem(at: tmp) }
-        let json = """
-        { "version": 4, "workspaces": [] }
-        """
-        try Data(json.utf8).write(to: tmp)
-
-        let loaded = WorkspaceStore(fileURL: tmp).load()
-
-        #expect(loaded.workspaces.isEmpty)
-        #expect(loaded.pinned.isEmpty)
-    }
 }

@@ -10,7 +10,7 @@ final class Pane: Identifiable {
     /// The pane's id. It is also its session id, and a restore keeps it.
     let id: UUID
     let projectPath: String
-    /// The workspace this pane currently belongs to — the ROUTING identity used
+    /// The project this pane currently belongs to — the ROUTING identity used
     /// to locate the pane's tab (notification-click navigation bakes this into
     /// `userInfo`; the quit sweep groups panes by it). Restampable because a tab
     /// can be moved between projects (`AppState.moveTab`); `rebind(projectID:)`
@@ -623,7 +623,7 @@ final class Pane: Identifiable {
         self.env = env
     }
 
-    /// Re-point this pane at a new workspace after its tab is moved between
+    /// Re-point this pane at a new project after its tab is moved between
     /// projects (`AppState.moveTab`). Updates ONLY the routing identity — the
     /// `projectID` that notification navigation and the quit sweep key on — so a
     /// notification click after a move finds the tab in its new project.

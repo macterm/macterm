@@ -4,7 +4,7 @@ A macOS terminal emulator built with SwiftUI and libghostty. It has a project-ba
 
 This file is the map: the build, the architecture, the folders and the conventions. Each area has its own `AGENTS.md` with the rules of that area, and it loads when you work in its folder (`CLAUDE.md` is a symlink to it in each folder). A rule has no backstory. The reason for a rule is in the doc comment on the symbol that the rule names and in the PR that introduced it. When you change a rule, change its doc comment too.
 
-`scripts/check-agents.py` checks that each symbol and path in backticks in an `AGENTS.md` exists in the tree (CI job `Checks / Agents Map`). Run it after you rename or remove a symbol that a file names.
+`scripts/check-agents.py` checks that each symbol and path in backticks in an `AGENTS.md` exists in the tree (CI job `Checks / Agents Map`). Run it after you rename or remove a symbol that a file names. `scripts/check-words.py` (the same job) fails on the old word for a project, outside its exceptions. The one word is "project" (`WRITING.md`).
 
 ## Area files
 
@@ -74,7 +74,7 @@ MactermApp (SwiftUI @main)
   └─ WindowGroup                       one scene, N windows (#353)
        └─ MainWindow  ── WindowState   per window: project, tab per project, sidebar, sheets
             ├─ SidebarContent          List with native selection
-            └─ WorkspaceView
+            └─ TabContentView
                  └─ SplitTreeView      recursive
                       └─ TerminalPane
                            └─ TerminalSurface (NSViewRepresentable)
@@ -108,7 +108,7 @@ A `Pane` is the record of one terminal: its identity, its session, and the state
 - `Macterm/Ghostty/`: `GhosttyApp` (init, config, tick), `GhosttyCallbacks`, `ThemeResolver`, `Theme` (all UI colors), `AdaptiveTerminalBackground`, `AdaptiveTerminalChrome`.
 - `Macterm/Model/`: `ModelMirror` (with `TerminalTab` and `SplitBranch`), `ModelWriter`, `ModelConversion`, `SplitNode`, `Pane`, `Project`, `ProjectPath`, `PinnedTabs`, `ScratchTabs`, `DesktopWidget`, `ForegroundSample`, `TerminalExecutionState`, `CopyMode`, `OutputExplanation`, `PasswordPrompt`, `FileLink`, `TextFileEditor`.
 - `Macterm/Memory/`: Project Insights.
-- `Macterm/Persistence/`: `GUIStateStore`, `WorkspacePersistence` (v1's file, read by the import), `ProjectStore`, `LayoutFileService`, `ProjectFileStore`, the layout files, `PinnedLayoutStore`, `WidgetLayoutStore`, `PasswordStore`.
+- `Macterm/Persistence/`: `GUIStateStore`, `V1TabsFile` (v1's file, read by the import), `ProjectStore`, `LayoutFileService`, `ProjectFileStore`, the layout files, `PinnedLayoutStore`, `WidgetLayoutStore`, `PasswordStore`.
 - `Macterm/System/`: `ProcessInspector`, `SSHWrapper`, `OnDeviceModel`, `ProcessRunner` and other wrappers of system services.
 - `Macterm/Config/`: `MactermConfig`, `MactermConfigFile`, `GhosttyConfigSource` and the readers of single ghostty keys.
 - `Macterm/Settings/`: the Settings panes.

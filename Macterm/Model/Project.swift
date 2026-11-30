@@ -116,8 +116,8 @@ extension Project {
     /// nil when untagged, or tagged with a value this build doesn't know.
     var color: ProjectColor? { colorName.flatMap(ProjectColor.init(rawValue:)) }
 
-    /// Whether the project has a folder. Only a row of a dev build that
-    /// was a group has none (design 013): no command makes one. The places
+    /// Whether the project has a folder. Only a project that a dev build
+    /// made can have none (design 013): no command makes one. The places
     /// that read `path` skip a project with no folder.
     var hasFolder: Bool { !path.isEmpty }
 
@@ -145,7 +145,7 @@ extension Project {
 
     /// Why a typed project name is refused, or nil when it is allowed. The
     /// one test every naming path applies. A name cannot contain a slash
-    /// (`hasSlash`). A sentinel workspace reserves its name, because
+    /// (`hasSlash`). A hidden project reserves its name, because
     /// `ControlHandler` resolves it before any project
     /// (`PinnedTabs.reservesName`, `ScratchTabs.reservesName`).
     static func nameRefusal(for name: String) -> String? {
@@ -155,7 +155,7 @@ extension Project {
         return nil
     }
 
-    /// Whether a sentinel workspace reserves `name`.
+    /// Whether a hidden project reserves `name`.
     static func reservesName(_ name: String) -> Bool {
         PinnedTabs.reservesName(name) || ScratchTabs.reservesName(name)
     }

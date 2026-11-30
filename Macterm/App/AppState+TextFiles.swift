@@ -81,12 +81,12 @@ extension AppState {
     /// window, or a quick terminal pane. nil for a pane in neither: a
     /// desktop widget's.
     private enum EditorAnchor {
-        case workspace(projectID: UUID, pane: Pane)
+        case projectTab(projectID: UUID, pane: Pane)
         case quickTerminal(Pane)
 
         var pane: Pane {
             switch self {
-            case let .workspace(_, pane),
+            case let .projectTab(_, pane),
                  let .quickTerminal(pane): pane
             }
         }
@@ -96,7 +96,7 @@ extension AppState {
         guard let (projectID, tab) = model.locate(pane: pane.id), let project = model.project(projectID),
               let found = tab.splitRoot.findPane(id: pane.id)
         else { return nil }
-        if project.isSelectable { return .workspace(projectID: projectID, pane: found) }
+        if project.isSelectable { return .projectTab(projectID: projectID, pane: found) }
         return project.alias == QuickTerminalService.alias ? .quickTerminal(found) : nil
     }
 
@@ -114,7 +114,7 @@ extension AppState {
         // The size of the pane's view picks the axis of the split.
         let direction = SplitDirection.auto(for: SurfaceRegistry.shared.view(of: clicked)?.bounds.size ?? .zero)
         switch anchor {
-        case let .workspace(projectID, pane):
+        case let .projectTab(projectID, pane):
             logger.info("link: \(path, privacy: .public) beside pane \(pane.id, privacy: .public)")
             // A pinned tab's editor always splits: a tab born pinned is
             // pinned for good, and quitting the editor would leave it behind

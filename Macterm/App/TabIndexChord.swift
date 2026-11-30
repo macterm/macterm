@@ -1,7 +1,7 @@
 import Foundation
 
 /// Accumulates Cmd+digit presses into a multi-digit tab number, so a
-/// workspace with more than nine tabs is still fully reachable from the
+/// project with more than nine tabs is still fully reachable from the
 /// keyboard (Cmd+1 then 2 → tab 12, Cmd+1 then 0 → tab 10).
 ///
 /// Selection stays EAGER: the first digit switches immediately, exactly as
@@ -24,7 +24,7 @@ struct TabIndexChord {
 
     /// Records a digit press and returns the 1-based tab number it addresses,
     /// or nil when no tab can be addressed (a bare `0`, or a digit past the
-    /// end of a workspace too small for it).
+    /// end of a project too small for it).
     ///
     /// A digit that can't extend the current number restarts the run rather
     /// than being dropped — with 5 tabs, Cmd+1 then Cmd+2 selects tab 2 (12

@@ -40,6 +40,7 @@ The server owns the projects, the tabs and the panes; the app's `ModelMirror` is
 
 - **A request blocks the main actor until its reply** (`ModelConnection.send`, `ServerConnection.callBlocking`). The reader thread queues each event batch before it hands over the reply, because the server sends a request's batch first, and `send` applies the queued batches before it returns. A batch of another client is applied in a main-queue turn (`setBatchHandler`). A request that fails throws `ModelRequestError`: `unavailable` (no connection or no reply in 2 s; the connection is made again in the background) or `refused` (the server's error).
 - `LocalServer.bundled` gives the server `MACTERM_STATE_DIR`, the App Support folder, so `model.json` is next to the v1 files.
+- **The model's connection also answers the app actions** (`ModelConnection.serveAppActions`, `Macterm/Control/AGENTS.md`). After each `state.subscribe` it sends `app.serve`. The reader thread gives each request of the server to the main actor, and the response goes back on the connection that got the request.
 - `connect` installs the state of `state.subscribe` and calls `onInstall` (the v1 import, `model.options`). The launch waits for it before the restore (`MainWindow`). The unit-test host connects nothing; a test runs a server of its own in `/tmp` (`TestModel`).
 
 ## Local panes are v2 sessions

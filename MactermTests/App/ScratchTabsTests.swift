@@ -2,7 +2,7 @@ import Foundation
 @testable import Macterm
 import Testing
 
-/// Scratch tabs (#665): the sentinel workspace, creation in home, moves in and
+/// Scratch tabs (#665): the hidden project, creation in home, moves in and
 /// out of projects, a close that removes, and the snapshot round trip.
 @MainActor
 struct ScratchTabsTests {
@@ -62,7 +62,7 @@ struct ScratchTabsTests {
     // MARK: - Creation
 
     @Test
-    func createScratchTab_makes_the_workspace_with_one_tab_in_home_and_selects_it() throws {
+    func createScratchTab_makes_the_project_with_one_tab_in_home_and_selects_it() throws {
         let state = makeState()
         #expect(state.scratchProjectID == nil)
         #expect(!state.hasScratchTabs)
@@ -117,7 +117,7 @@ struct ScratchTabsTests {
     }
 
     @Test
-    func selectScratchTabs_selects_the_workspace_and_its_first_tab() throws {
+    func selectScratchTabs_selects_the_project_and_its_first_tab() throws {
         let state = makeState()
         let id = try #require(state.createScratchTab(focus: false))
         let scratchID = try #require(state.scratchProjectID)
@@ -186,7 +186,7 @@ struct ScratchTabsTests {
     }
 
     @Test
-    func unpin_with_no_project_and_no_scratch_origin_lands_in_the_scratch_workspace() throws {
+    func unpin_with_no_project_and_no_scratch_origin_lands_in_the_scratch_project() throws {
         let state = makeState()
         let p = seedProject(state)
         let tab = try #require(state.liveTabs[p.id]?.activeTab)
@@ -205,7 +205,7 @@ struct ScratchTabsTests {
     // MARK: - Close
 
     @Test
-    func closing_a_scratch_tab_removes_it_and_keeps_the_workspace() throws {
+    func closing_a_scratch_tab_removes_it_and_keeps_the_project() throws {
         let state = makeState()
         let first = try #require(state.createScratchTab())
         let second = try #require(state.createScratchTab())
@@ -217,7 +217,7 @@ struct ScratchTabsTests {
         state.closeTab(first, projectID: scratchID)
         #expect(scratch(state)?.tabs.isEmpty == true)
         #expect(!state.hasScratchTabs)
-        // Still the active workspace: the sidebar keeps the rows' place
+        // Still the active project: the sidebar keeps the rows' place
         // while the user is there, and Cmd+T makes a new scratch tab.
         #expect(state.activeProjectID == scratchID)
     }
@@ -225,7 +225,7 @@ struct ScratchTabsTests {
     // MARK: - Guards
 
     @Test
-    func the_scratch_workspace_is_never_removed() throws {
+    func the_scratch_project_is_never_removed() throws {
         let state = makeState()
         let id = try #require(state.createScratchTab())
         let scratchID = try #require(state.scratchProjectID)
@@ -235,7 +235,7 @@ struct ScratchTabsTests {
     }
 
     @Test
-    func configuredProjectDirectory_is_home_for_the_scratch_workspace() throws {
+    func configuredProjectDirectory_is_home_for_the_scratch_project() throws {
         let state = makeState()
         let scratchID = try #require(state.ensureScratchProject())
         #expect(state.configuredProjectDirectory(projectID: scratchID, projects: []) == ProjectPath.currentHome)
