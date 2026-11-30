@@ -1942,6 +1942,53 @@ pub const PaneSurface = struct {
     };
 };
 
+/// The zoom of the picture of a pane (design/012): a point `p` of the
+/// picture at 1x draws at `scale * p + offset`, in points from the top left
+/// of the view.
+pub const PictureZoom = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .scale = "The scale of the picture: 1 is no zoom, 3 is the largest.",
+        .offset_x = "The horizontal offset of the picture, in points. It is 0 or less.",
+        .offset_y = "The vertical offset of the picture, in points. It is 0 or less.",
+    };
+
+    scale: f64,
+    offset_x: f64,
+    offset_y: f64,
+};
+
+/// A debug action: only a Debug build of the app does it. A Release build
+/// answers `unknown_method`. The grid, the font size and the pty size do not
+/// change.
+pub const PanePinch = struct {
+    pub const name = "pane.pinch";
+    pub const doc = "Debug builds only. Zooms the picture of the pane that shows a session, as a pinch does, then makes it sharp at once. Or sets it back to 1x.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .id = "The id of the session.",
+            .factor = "Multiplies the scale by this value, about the point x, y. Null with reset.",
+            .x = "The point that stays in place, in points from the left of the view.",
+            .y = "The point that stays in place, in points from the top of the view.",
+            .reset = "True: set the zoom back to 1x. The other fields are not used.",
+        };
+
+        id: []const u8,
+        factor: ?f64 = null,
+        x: f64 = 0,
+        y: f64 = 0,
+        reset: bool = false,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .zoom = "The zoom after the action." };
+
+        zoom: PictureZoom,
+    };
+};
+
 /// What the app shows of one tab.
 pub const TabView = struct {
     pub const since = 3;
@@ -2007,7 +2054,7 @@ pub const ProjectView = struct {
 pub const app_actions = .{
     WindowList, WindowNew,    WidgetDone,  WindowFocus, WindowClose,  WidgetList,  WidgetNew,
     WidgetSet,  WidgetEdit,   WidgetRemove, PaletteList, TutorRender, LayoutApply, LayoutSave,
-    PaneSurface, ProjectView,
+    PaneSurface, ProjectView, PanePinch,
 };
 
 pub fn isAppAction(comptime M: type) bool {
@@ -2026,7 +2073,7 @@ pub const methods = .{
     SessionWait,    PaneSwap,       PaneReplace,   PaneSet,      TabLayout,     TabRebalance,   PaneGrid,
     AppServe,       WindowList,     WindowNew,     WindowFocus,  WindowClose,   WidgetList,     WidgetNew,
     WidgetSet,      WidgetEdit,     WidgetDone,    WidgetRemove, PaletteList,   TutorRender,    LayoutApply,
-    LayoutSave,     PaneSurface,    ProjectView,
+    LayoutSave,     PaneSurface,    ProjectView,   PanePinch,
 };
 
 /// The methods that change the model. The server answers one of them sent

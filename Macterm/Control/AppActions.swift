@@ -5,8 +5,9 @@ private let logger = Logger(subsystem: appBundleID, category: "AppActions")
 
 /// Answers the app actions that the server relays to the app (design/011,
 /// Decision): windows, desktop widgets, palettes, the tutorial and layout
-/// files. The CLI sends each one to the server, and the server sends it to
-/// the connection that sent `app.serve` (`ModelConnection`).
+/// files. `pane.pinch` is a Debug action (design/012 §4). The CLI sends
+/// each one to the server, and the server sends it to the connection that
+/// sent `app.serve` (`ModelConnection`).
 ///
 /// Each action runs the code of the v1 verb of the same name in
 /// `ControlHandler`, so the two ways in cannot disagree while `control.sock`
@@ -118,10 +119,41 @@ final class AppActions {
                 throw Failure(code: "not_found", message: "No project of the app has this id.")
             }
             return reply(request, Proto.ProjectView.self, projectView(id))
+        #if DEBUG
+        case Proto.PanePinch.name:
+            let args = try decode(request, Proto.PanePinch.self)
+            return try reply(request, Proto.PanePinch.self, .init(zoom: pinch(args)))
+        #endif
         default:
             throw Failure(code: "unknown_method", message: "The app has no action \(request.m).")
         }
     }
+
+    #if DEBUG
+    /// `pane pinch` (design/012 §4): the zoom of a pinch with no trackpad.
+    /// It settles at once, so the next read sees the sharp zoom. A Release
+    /// build has no case for it and answers `unknown_method`.
+    private func pinch(_ args: MactermProtocol.PanePinch.Args) throws -> MactermProtocol.PictureZoom {
+        guard let pane = appState.localPane(session: args.id) else {
+            throw Failure(code: "not_found", message: "No pane of the app shows this session.")
+        }
+        guard let view = SurfaceRegistry.shared.view(of: pane) else {
+            throw Failure(code: "refused", message: "The pane has no view.")
+        }
+        let controller = view.pictureZoom
+        if args.reset {
+            controller.reset()
+        } else {
+            guard let factor = args.factor, factor > 0, factor.isFinite else {
+                throw Failure(code: "invalid_args", message: "The factor must be above 0.")
+            }
+            controller.pinch(by: CGFloat(factor) - 1, at: CGPoint(x: args.x, y: args.y))
+            controller.settle()
+        }
+        let zoom = controller.zoom
+        return .init(scale: Double(zoom.scale), offsetX: Double(zoom.offset.x), offsetY: Double(zoom.offset.y))
+    }
+    #endif
 
     /// What v1's `pane inspect` read from the pane's preferred surface, and
     /// what `pane run` and `pane key` refused on. A pane with no view has no

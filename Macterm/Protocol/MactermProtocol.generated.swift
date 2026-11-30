@@ -537,6 +537,14 @@ extension MactermProtocol {
 }
 
 extension MactermProtocol {
+    enum PanePinch: ProtocolMethod {
+        static let name = "pane.pinch"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
     struct Hello: Equatable {
         var level: UInt32
         var minLevel: UInt32
@@ -5821,6 +5829,124 @@ extension MactermProtocol.PaneRunState: ProtocolValue {
 
     func encode(to writer: inout MessagePackWriter) {
         writer.writeString(rawValue)
+    }
+}
+
+extension MactermProtocol.PanePinch {
+    struct Args: Equatable {
+        var id: String
+        var factor: Double?
+        var x: Double = 0
+        var y: Double = 0
+        var reset: Bool = false
+    }
+}
+
+extension MactermProtocol.PanePinch.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var id: String?
+        var factor: Double?
+        var x: Double?
+        var y: Double?
+        var reset: Bool?
+        try reader.readMap { key, reader in
+            switch key {
+            case "id": id = try String(from: &reader)
+            case "factor": factor = try reader.readOptional(Double.self)
+            case "x": x = try Double(from: &reader)
+            case "y": y = try Double(from: &reader)
+            case "reset": reset = try Bool(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.id = try MessagePackReader.required(id, "id")
+        self.factor = factor
+        self.x = x ?? 0
+        self.y = y ?? 0
+        self.reset = reset ?? false
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 4
+        if factor != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        writer.writeString("id")
+        id.encode(to: &writer)
+        if let factor {
+            writer.writeString("factor")
+            factor.encode(to: &writer)
+        }
+        writer.writeString("x")
+        x.encode(to: &writer)
+        writer.writeString("y")
+        y.encode(to: &writer)
+        writer.writeString("reset")
+        reset.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.PanePinch {
+    struct Result: Equatable {
+        var zoom: MactermProtocol.PictureZoom
+    }
+}
+
+extension MactermProtocol.PanePinch.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var zoom: MactermProtocol.PictureZoom?
+        try reader.readMap { key, reader in
+            switch key {
+            case "zoom": zoom = try MactermProtocol.PictureZoom(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.zoom = try MessagePackReader.required(zoom, "zoom")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("zoom")
+        zoom.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol {
+    struct PictureZoom: Equatable {
+        var scale: Double
+        var offsetX: Double
+        var offsetY: Double
+    }
+}
+
+extension MactermProtocol.PictureZoom: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var scale: Double?
+        var offsetX: Double?
+        var offsetY: Double?
+        try reader.readMap { key, reader in
+            switch key {
+            case "scale": scale = try Double(from: &reader)
+            case "offset_x": offsetX = try Double(from: &reader)
+            case "offset_y": offsetY = try Double(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.scale = try MessagePackReader.required(scale, "scale")
+        self.offsetX = try MessagePackReader.required(offsetX, "offset_x")
+        self.offsetY = try MessagePackReader.required(offsetY, "offset_y")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(3)
+        writer.writeString("scale")
+        scale.encode(to: &writer)
+        writer.writeString("offset_x")
+        offsetX.encode(to: &writer)
+        writer.writeString("offset_y")
+        offsetY.encode(to: &writer)
     }
 }
 
