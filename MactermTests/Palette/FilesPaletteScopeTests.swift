@@ -192,7 +192,9 @@ struct FilesPaletteScopeTests {
         })
         var redraws = 0
         scope.activate(context: context) { redraws += 1 }
-        let path = ProjectPath.homeContracted(root.path(percentEncoded: false))
+        let stored = try #require(context.projectStore.projects.first).path
+        #expect(!stored.hasSuffix("/"))
+        let path = ProjectPath.homeContracted(stored)
         #expect(scope.failure == PaletteFailure(title: "The folder of this project is gone: \(path)", retryable: false))
         #expect(scope.loading == nil)
         #expect(scope.sections(for: PaletteQuery(raw: ""), context: context).isEmpty)
