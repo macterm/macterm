@@ -153,7 +153,8 @@ final class AppActions {
     }
 
     /// v1's `pane focus` on the pane's session, which finds the project that
-    /// holds it. Gives the wire id of the pane that got the focus: with a
+    /// holds it. A pane of the model has one session, and v1's selectors
+    /// have no project-free pane id. Gives the wire id of the pane that got the focus: with a
     /// direction, the neighbor, or the pane itself at an edge.
     private func reveal(_ args: MactermProtocol.PaneReveal.Args) async throws -> String {
         guard let pane = appState.model.pane(appState.model.uuid(args.id)) else {

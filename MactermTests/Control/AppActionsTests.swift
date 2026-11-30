@@ -98,6 +98,16 @@ struct AppActionsTests {
         )).result(of: Proto.PaneReveal.self)
         #expect(edge.id == appState.model.wire(pane.id))
 
+        // A split puts a pane to the right: it gets the focus.
+        appState.splitPane(direction: .horizontal, projectID: project.id, projects: [project])
+        let right = try #require(appState.model.tabs(of: project.id).first?.splitRoot.allPanes().first { $0.id != pane.id })
+        let moved = try await actions.respond(to: Proto.Request(
+            id: 15,
+            method: Proto.PaneReveal.self,
+            args: .init(id: appState.model.wire(pane.id), direction: .right)
+        )).result(of: Proto.PaneReveal.self)
+        #expect(moved.id == appState.model.wire(right.id))
+
         let gone = await actions.respond(to: Proto.Request(id: 11, method: Proto.PaneReveal.self, args: .init(id: UUID().uuidString)))
         #expect(gone.err?.code == "not_found")
     }
@@ -115,6 +125,17 @@ struct AppActionsTests {
         ))
         #expect(throws: Never.self) { try selected.result(of: Proto.WindowSelect.self) }
         #expect(appState.model.activeTabID(of: project.id) == tab.id)
+
+        // With no tab, the project becomes the active project.
+        let other = TestModel.project(appState, name: "other")
+        #expect(appState.activeProjectID == other.id)
+        let shown = await actions.respond(to: Proto.Request(
+            id: 16,
+            method: Proto.WindowSelect.self,
+            args: .init(project: appState.model.wire(project.id))
+        ))
+        #expect(throws: Never.self) { try shown.result(of: Proto.WindowSelect.self) }
+        #expect(appState.activeProjectID == project.id)
 
         // A v1 error keeps its text: `--window` names no window.
         let noWindow = await actions.respond(to: Proto.Request(

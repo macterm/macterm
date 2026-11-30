@@ -2682,6 +2682,19 @@ test "project select and tab select ask the app to show the target, and print it
     try testing.expectEqualStrings("macterm: the stand-in refused\n", refused.err);
 }
 
+test "project select of the pinned project prints its row with no index, as v1 did" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    var data = try testModel(a);
+    data.projects = try std.mem.concat(a, model.Project, &.{ data.projects, &.{.{ .id = .of("PIN"), .name = "Pinned", .path = "", .sidebar = .top, .removable = false, .alias = "pinned" }} });
+    const r = try runStub(a, try withState(a, try okStub(a, m.WindowSelect, .{}), data, &.{}), &.{ "project", "select", "pinned", "--json" }, &.{});
+    try testing.expectEqual(0, r.exit);
+    try testing.expectEqualStrings("PIN", (try decodedArgs(a, m.WindowSelect, r)).project);
+    try testing.expect(std.mem.indexOf(u8, r.out, "\"id\" : \"PIN\"") != null);
+    try testing.expect(std.mem.indexOf(u8, r.out, "\"index\"") == null);
+}
+
 test "pane focus asks the app to reveal the pane, and prints the row of the pane that got the focus" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
@@ -2704,6 +2717,15 @@ test "pane focus asks the app to reveal the pane, and prints the row of the pane
     const own = try runStub(a, stub, &.{ "pane", "focus", "--tab", "cargo" }, &.{.{ "MACTERM_SESSION", "macterm-x" }});
     try testing.expectEqualStrings("B1", (try decodedArgs(a, m.PaneReveal, own)).id);
     try testing.expect((try decodedArgs(a, m.PaneReveal, own)).direction == null);
+
+    // With no app, nothing is focused, and the verb exits 2.
+    var no_app = try withState(a, try okStub(a, m.PaneReveal, .{ .id = "A1" }), try testModel(a), &.{});
+    no_app.reply = .err;
+    no_app.err_code = "no_app";
+    const refused = try runStub(a, no_app, &.{ "pane", "focus", "--session", "macterm-x" }, &.{});
+    try testing.expectEqual(2, refused.exit);
+    try testing.expectEqualStrings("pane.reveal", refused.method);
+    try testing.expectEqualStrings("", refused.out);
 
     const bad = try runOffline(a, &.{ "pane", "focus", "--direction", "sideways" }, &.{});
     try testing.expectEqual(1, bad.exit);

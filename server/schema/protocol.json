@@ -4780,7 +4780,7 @@
           "type": "str",
           "optional": true,
           "since": 3,
-          "doc": "The id of a tab of the project. Null shows the project as a selection in the sidebar shows it."
+          "doc": "The id of a tab of the project. Null shows the project only, as a click on its sidebar row does."
         }
       ],
       "cases": [],

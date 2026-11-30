@@ -2015,7 +2015,7 @@ pub const WindowSelect = struct {
         pub const field_doc = .{
             .window = "The window: its index from 1 (2 or window:2), or its id. Null is the key window.",
             .project = "The id of the project.",
-            .tab = "The id of a tab of the project. Null shows the project as a selection in the sidebar shows it.",
+            .tab = "The id of a tab of the project. Null shows the project only, as a click on its sidebar row does.",
         };
 
         window: ?[]const u8 = null,
