@@ -8,10 +8,53 @@ import Testing
 struct AppActionsTests {
     private typealias Proto = MactermProtocol
 
-    private func makeActions() -> AppActions {
-        let appState = TestModel.appState()
+    private func makeActions(_ appState: AppState = TestModel.appState()) -> AppActions {
         let projectStore = TestModel.projectStore(appState)
-        return AppActions(handler: ControlHandler(appState: appState, projectStore: projectStore) { _, _ in .unreachable })
+        return AppActions(
+            handler: ControlHandler(appState: appState, projectStore: projectStore) { _, _ in .unreachable },
+            appState: appState,
+            optionAsAlt: { .left }
+        )
+    }
+
+    @Test
+    func pane_surface_answers_the_state_of_the_view_of_the_pane_of_the_session() async throws {
+        let appState = TestModel.appState()
+        TestModel.project(appState)
+        let pane = try #require(appState.model.allTabs.first?.tab.splitRoot.allPanes().first)
+        let actions = makeActions(appState)
+
+        let writable = try await actions.respond(to: Proto.Request(
+            id: 3,
+            method: Proto.PaneSurface.self,
+            args: .init(id: pane.sessionName)
+        ))
+        .result(of: Proto.PaneSurface.self).surface
+        #expect(writable.readOnly == false)
+        #expect(writable.optionAsAlt == .left)
+        // The test makes no view: no sizes and no scale.
+        #expect(writable.cellWidthPx == nil)
+        #expect(writable.contentScale == nil)
+
+        SurfaceRegistry.shared.preferredSurface(of: pane).isReadOnly = true
+        defer { SurfaceRegistry.shared.preferredSurface(of: pane).isReadOnly = false }
+        let readOnly = try await actions.respond(to: Proto.Request(
+            id: 4,
+            method: Proto.PaneSurface.self,
+            args: .init(id: pane.sessionName)
+        ))
+        .result(of: Proto.PaneSurface.self).surface
+        #expect(readOnly.readOnly)
+    }
+
+    @Test
+    func pane_surface_of_a_session_that_no_pane_shows_is_not_found() async {
+        let response = await makeActions().respond(to: Proto.Request(
+            id: 5,
+            method: Proto.PaneSurface.self,
+            args: .init(id: "no-such-session")
+        ))
+        #expect(response.err?.code == "not_found")
     }
 
     @Test

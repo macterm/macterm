@@ -1913,6 +1913,12 @@ final class AppState {
         allLivePanes().first { $0.isRemote && $0.sessionName == session }
     }
 
+    /// The pane of the model that shows the local session `session`: a pane
+    /// of a project, the pinned tabs, the quick terminal or a widget.
+    func localPane(session: String) -> Pane? {
+        allLivePanes().first { !$0.isRemote && $0.sessionName == session }
+    }
+
     /// Every client of a session that Macterm knows of: the surfaces of the
     /// live panes, a second window's surfaces included. The first surfaces
     /// come first. A count of what the model knows, never of what the session has.

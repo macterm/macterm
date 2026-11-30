@@ -597,6 +597,13 @@ final class GhosttyApp {
         ConfirmCloseSurface.resolve(configValue: read(ConfirmCloseSurface.key))
     }
 
+    /// `macos-option-as-alt`, with ghostty's default for the keyboard layout
+    /// when no config sets it. The server's `session.key` encodes Option with
+    /// it (`AppActions`, `pane.surface`).
+    var optionAsAlt: MactermProtocol.OptionAsAlt {
+        MacosOptionAsAlt.resolve(configValue: read(MacosOptionAsAlt.key), layoutID: MacosOptionAsAlt.currentLayoutID())
+    }
+
     /// The app's config, and the same config with the disabled cursor last
     /// (`MactermConfig.disabledCursorBody`) for a remote pane whose
     /// connection is lost. Both come from the same files at the same moment.

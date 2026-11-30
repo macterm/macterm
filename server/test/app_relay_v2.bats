@@ -98,3 +98,90 @@ a2.close()
 a3.wait(lambda: a3.request("app.serve").get("ok") == {}, what="the place of the app that left")
 PY
 }
+
+# The server asks the app for the pane's view (`pane.surface`) before it
+# types into a session or inspects one (issue 0445). test/pane_surface.py
+# holds the steps that the two tests share.
+@test "pane surface: a read-only pane refuses input, a writable one takes it, and the view goes into session.inspect" {
+  "$ZMX" server
+  "$ZMX" __create-session s1 -- /bin/sh
+  python3 - <<'PY'
+from v2client import ServerClient, CONTROL
+from pane_surface import Steps
+t = Steps()
+
+t.cli.send_msg(CONTROL, {"id": 50, "m": "session.send", "a": {"id": "s1", "text": b"echo REFUSED_MARK"}})
+t.answer(read_only=True)
+res = t.reply(50)
+assert res["err"]["code"] == "read_only", res
+assert res["err"]["hint"], res
+t.cli.send_msg(CONTROL, {"id": 51, "m": "session.key", "a": {"id": "s1", "chord": "ctrl+c"}})
+t.answer(read_only=True)
+assert t.reply(51)["err"]["code"] == "read_only"
+
+t.cli.send_msg(CONTROL, {"id": 52, "m": "session.send", "a": {"id": "s1", "text": b"echo TYPED_$((1+1))"}})
+t.answer()
+assert t.reply(52).get("ok") == {}
+t.wait_text(b"TYPED_2")
+assert b"REFUSED_MARK" not in t.history()
+
+t.cli.send_msg(CONTROL, {"id": 53, "m": "session.inspect", "a": {"id": "s1"}})
+t.answer(cell_width_px=16, cell_height_px=34, width_px=1920, height_px=1360, content_scale=2.0)
+res = t.reply(53)["ok"]
+assert res["surface"]["cell_width_px"] == 16 and res["surface"]["content_scale"] == 2.0, res
+assert res["terminal"]["cols"] > 0, res
+PY
+}
+
+@test "pane surface: pane key follows the app's macos-option-as-alt, and a pane that the app does not know takes input" {
+  "$ZMX" server
+  "$ZMX" __create-session s1 -- /bin/sh -c 'exec cat -v'
+  python3 - <<'PY'
+from v2client import ServerClient, CONTROL
+from pane_surface import Steps
+t = Steps()
+
+def key(rid, chord, **surface):
+    t.cli.send_msg(CONTROL, {"id": rid, "m": "session.key", "a": {"id": "s1", "chord": chord}})
+    t.answer(**surface)
+    assert t.reply(rid).get("ok") == {}
+
+# Option is Alt: opt+x sends ESC x, which cat -v shows as ^[x.
+key(60, "opt+x", option_as_alt="true")
+key(61, "return")
+t.wait_text(b"^[x")
+escapes = t.history().count(b"^[")
+# Option is not Alt: no ESC.
+key(62, "opt+x", option_as_alt="false")
+key(63, "shift+1")
+key(64, "return")
+t.wait_text(b"!")
+assert t.history().count(b"^[") == escapes, t.history()
+
+# The app knows no pane of the session: the input goes as with no app.
+t.cli.send_msg(CONTROL, {"id": 65, "m": "session.send", "a": {"id": "s1", "text": b"NO_PANE"}})
+t.app.wait(t.asked, what="the server's pane.surface")
+req = t.asked()[0]
+t.done.add(req["id"])
+t.app.send_msg(CONTROL, {"re": req["id"], "err": {"code": "not_found", "message": "No pane."}})
+assert t.reply(65).get("ok") == {}
+t.wait_text(b"NO_PANE")
+PY
+}
+
+@test "pane surface: with no answer from the app, the input goes after the wait" {
+  "$ZMX" server
+  "$ZMX" __create-session s1 -- /bin/sh
+  python3 - <<'PY'
+import time
+from v2client import ServerClient, CONTROL
+from pane_surface import Steps
+t = Steps()
+start = time.monotonic()
+t.cli.send_msg(CONTROL, {"id": 70, "m": "session.send", "a": {"id": "s1", "text": b"echo LATE_$((2+2))"}})
+t.app.wait(t.asked, what="the server's pane.surface")
+assert t.reply(70).get("ok") == {}
+assert time.monotonic() - start >= 1.5
+t.wait_text(b"LATE_4")
+PY
+}
