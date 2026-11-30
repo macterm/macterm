@@ -166,6 +166,30 @@ final class Pane: Identifiable {
         sendSeenToSession()
     }
 
+    /// The OSC 7501 program status of the pane's session: the record that
+    /// stands for the pane (`PaneProgramStatus`). nil when the session holds
+    /// no record that stands for anything. The session sends every record at
+    /// each change, and at an attach when it holds one; the pane keeps no
+    /// copy past the session's word. It clears when the session sends no
+    /// records, when the channel that the link reads ends
+    /// (`PaneSession.channelEnded`), when the session ends, and at a
+    /// teardown of the pane's surfaces.
+    private(set) var programStatus: PaneProgramStatus?
+
+    func receiveProgramStatus(_ records: [MactermProtocol.ProgramRecord]) {
+        let status = PaneProgramStatus(records: records)
+        guard status != programStatus else { return }
+        let text = status.map { "\($0.state.rawValue) kind=\($0.kind?.rawValue ?? "none")" } ?? "none"
+        logger.info("pane \(self.id, privacy: .public) program status: \(text, privacy: .public)")
+        programStatus = status
+    }
+
+    /// The status badge of the pane (`ProgramBadge`): the program status,
+    /// the run state and the attention flags, by one rule.
+    var programBadge: ProgramBadge? {
+        ProgramBadge.badge(program: programStatus, running: isSessionRunning, attention: attention)
+    }
+
     /// The pane's run state, from its session only (design/004 §2): the
     /// session's status says `running`; else a run ended that no client
     /// showed (`attention.unseen`) is `.done`; else `.idle`. A pane with no
@@ -263,9 +287,12 @@ final class Pane: Identifiable {
         case let .cwd(path): sessionDirectory = path
         case let .status(status): receiveSessionStatus(status)
         case let .attention(flags): receiveAttention(flags)
+        case let .programStatus(records): receiveProgramStatus(records)
         case let .notification(title, body): postDesktopNotification(title: title, body: body)
         case .bell: ringBell()
-        case .ended: sessionDidEnd()
+        case .ended:
+            programStatus = nil
+            sessionDidEnd()
         case let .plainShellRunsIn(host): plainShellSurfaceID = host?.surfaceID
         }
     }
@@ -533,6 +560,7 @@ final class Pane: Identifiable {
         // Only the copy here clears. Before the guard, so that a pane with
         // no view also clears.
         attention = MactermProtocol.Attention()
+        programStatus = nil
         guard hadView else { return }
         lineMode = nil
         // The reports described the channels that go now. The next channel's

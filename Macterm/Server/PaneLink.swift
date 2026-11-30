@@ -15,6 +15,8 @@ enum PaneLinkEvent {
     case cwd(String)
     case status(MactermProtocol.Status)
     case attention(MactermProtocol.Attention)
+    /// Every OSC 7501 program status record of the pane.
+    case programStatus([MactermProtocol.ProgramRecord])
     /// A desktop notification that a program asked for (OSC 9, OSC 777).
     case notification(title: String, body: String)
     /// The program rang the bell.

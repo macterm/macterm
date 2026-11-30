@@ -49,6 +49,10 @@ protocol PaneSessionHost: AnyObject, Sendable {
     /// The session's attention flags: at an attach when one is set, and at
     /// each change (design/004 §6). All clear when the channel ends.
     func paneAttention(_ flags: MactermProtocol.Attention)
+    /// Every OSC 7501 program status record of the pane: at an attach when
+    /// the session holds one, and at each change. None when the channel
+    /// ends.
+    func paneProgramStatus(_ records: [MactermProtocol.ProgramRecord])
     /// The session says whether this client leads: its size is the pty's.
     /// Nil when the channel ended: the next attach tells again.
     func paneLead(_ leader: Bool?)
@@ -95,6 +99,7 @@ extension PaneSessionHost {
     func paneNotification(title _: Data, body _: Data) {}
     func paneBell() {}
     func paneAttention(_: MactermProtocol.Attention) {}
+    func paneProgramStatus(_: [MactermProtocol.ProgramRecord]) {}
     func paneLead(_: Bool?) {}
     func paneLinkLost() {}
     func paneInputUndelivered(_: Data) {}
@@ -671,6 +676,8 @@ actor PaneSession: PaneInputRoute {
                 deliver { $0.paneTtyMode(mode) }
             case let .attention(flags):
                 deliver { $0.paneAttention(flags) }
+            case let .programStatus(records):
+                deliver { $0.paneProgramStatus(records) }
             case let .exit(exit):
                 deliver { $0.paneExited(code: exit.code, signal: exit.signal) }
                 return true
@@ -742,13 +749,15 @@ actor PaneSession: PaneInputRoute {
         _ = try await connection.call(MactermProtocol.SessionCreate.self, args)
     }
 
-    /// The channel ended. The lead, the flags and the run status were this
-    /// channel's: the next attach tells them again. The session sends its
-    /// flags and its status at an attach only when they are not clear, so a
-    /// copy kept here could stay wrong.
+    /// The channel ended. The lead, the flags, the run status and the
+    /// program records were this channel's: the next attach tells them
+    /// again. The session sends its flags, its status and its records at an
+    /// attach only when they are not clear, so a copy kept here could stay
+    /// wrong.
     private func channelEnded() {
         deliver { $0.paneLead(nil) }
         deliver { $0.paneAttention(MactermProtocol.Attention()) }
+        deliver { $0.paneProgramStatus([]) }
         deliver { $0.paneStatus(MactermProtocol.Status(state: .idle)) }
     }
 

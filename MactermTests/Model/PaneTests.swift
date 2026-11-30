@@ -228,6 +228,50 @@ struct PaneTests {
     }
 
     @Test
+    func program_status_comes_from_the_session_and_clears_with_no_records() {
+        let p = Pane(projectPath: "/", projectID: UUID())
+        #expect(p.programStatus == nil)
+        #expect(p.programBadge == nil)
+        p.receiveLinkEvent(.programStatus([
+            MactermProtocol.ProgramRecord(id: "", state: .blocked, kind: .permission, progress: 10, msg: "Run rm?"),
+        ]))
+        #expect(p.programStatus == PaneProgramStatus(state: .blocked, kind: .permission, message: "Run rm?", progress: 10))
+        #expect(p.programBadge == .blocked(.permission))
+        p.receiveLinkEvent(.programStatus([]))
+        #expect(p.programStatus == nil)
+        #expect(p.programBadge == nil)
+    }
+
+    @Test
+    func program_status_clears_when_the_session_ends() {
+        let p = Pane(projectPath: "/", projectID: UUID())
+        p.receiveProgramStatus([MactermProtocol.ProgramRecord(id: "", state: .working)])
+        p.receiveLinkEvent(.ended)
+        #expect(p.programStatus == nil)
+    }
+
+    @Test
+    func teardown_drops_the_program_status() {
+        let p = Pane(projectPath: "/", projectID: UUID())
+        p.receiveProgramStatus([MactermProtocol.ProgramRecord(id: "", state: .working)])
+        p.surfacesWillTearDown(hadView: false)
+        #expect(p.programStatus == nil)
+    }
+
+    /// A program's result shows until the user looks, as a plain
+    /// command's does: the badge follows the session's `unseen` flag.
+    @Test
+    func a_done_program_badge_ends_when_the_pane_is_seen() {
+        let p = Pane(projectPath: "/", projectID: UUID())
+        p.receiveProgramStatus([MactermProtocol.ProgramRecord(id: "", state: .done)])
+        p.receiveAttention(MactermProtocol.Attention(unseen: true))
+        #expect(p.programBadge == .done)
+        p.markSeen()
+        #expect(p.programBadge == nil)
+        #expect(p.programStatus?.state == .done)
+    }
+
+    @Test
     func init_stores_project_path() {
         let p = Pane(projectPath: "/tmp/foo", projectID: UUID())
         #expect(p.projectPath == "/tmp/foo")
