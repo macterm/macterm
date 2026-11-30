@@ -139,9 +139,12 @@ struct CommandTargetTests {
     }
 
     @Test
-    func the_rows_of_pinned_and_scratch_tabs_are_not_nodes() {
+    func the_project_of_pinned_tabs_is_not_a_node() throws {
         let f = try Fixture()
-        f.window.sidebar.selection = [.project(PinnedTabs.workspaceID), .project(ScratchTabs.workspaceID)]
+        let pinned = try f.newTab(in: f.b)
+        f.state.pinTab(pinned, fromProject: f.b.id)
+        let pinnedProject = try #require(f.state.pinnedProjectID)
+        f.window.sidebar.selection = [.project(pinnedProject)]
         f.sidebarFocused = true
         #expect(f.state.commandTarget(store: f.store).isEmpty)
         #expect(AppCommand.closeTab.action(in: f.ctx) == nil)
@@ -224,11 +227,14 @@ struct CommandTargetTests {
     }
 
     @Test
-    func a_project_inside_a_selected_project_goes_with_it() {
+    func a_project_inside_a_selected_project_goes_with_it() throws {
         let f = try Fixture()
-        let child = f.store.create(name: "child", path: "/tmp/child", parent: f.b.id)
+        let child = try #require(f.store.create(name: "child", path: "/tmp/child", parent: f.b.id))
         f.state.requestRemove([.project(f.a.id), .project(f.b.id), .project(child.id)], store: f.store)
-        #expect(f.state.pendingDialog?.message == "The selected items contain 2 tabs and 1 nested project.")
+        #expect(
+            f.state.pendingDialog?.message == "The selected items contain 3 tabs and 1 nested project.",
+            "each project has its first tab"
+        )
         f.state.confirmPendingDialog()
         #expect(f.store.projects.isEmpty)
     }
@@ -262,7 +268,7 @@ struct CommandTargetTests {
     }
 
     @Test
-    func a_busy_project_in_a_set_says_that_a_process_runs() {
+    func a_busy_project_in_a_set_says_that_a_process_runs() throws {
         let f = try Fixture()
         f.state.paneNeedsConfirmClose = { _ in true }
         f.state.requestRemove([.project(f.a.id), .project(f.b.id)], store: f.store)
@@ -275,7 +281,8 @@ struct CommandTargetTests {
         let f = try Fixture()
         let pinned = try f.newTab(in: f.b)
         f.state.pinTab(pinned, fromProject: f.b.id)
-        f.state.requestRemove([.project(f.a.id), .tab(projectID: PinnedTabs.workspaceID, tabID: pinned)], store: f.store)
+        let pinnedProject = try #require(f.state.pinnedProjectID)
+        f.state.requestRemove([.project(f.a.id), .tab(projectID: pinnedProject, tabID: pinned)], store: f.store)
 
         #expect(
             f.state.pendingDialog?.message == "The selected items contain 1 tab and 0 nested projects.",
@@ -284,7 +291,7 @@ struct CommandTargetTests {
         f.state.confirmPendingDialog()
         #expect(f.store.row(f.a.id) == nil)
         #expect(f.state.pinnedRecords.map(\.id) == [pinned], "the row stays")
-        #expect(f.state.pinnedWorkspace?.tabs.isEmpty == true, "its processes end")
+        #expect(f.state.pinnedTabs.isEmpty, "its processes end")
     }
 
     @Test

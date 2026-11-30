@@ -2447,7 +2447,7 @@ final class AppState {
         // stays).
         let removedSet = Set(removed)
         let tabCount = tabsInProjects + tabs.count(where: {
-            !removedSet.contains($0.projectID) && $0.projectID != PinnedTabs.workspaceID
+            !removedSet.contains($0.projectID) && $0.projectID != pinnedProjectID
         })
         let selectedSet = Set(selected)
         let nested = removed.count(where: { !selectedSet.isDisjoint(with: store.ancestors(of: $0)) })

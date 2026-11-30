@@ -2489,22 +2489,6 @@
         }
       }
     },
-    "Close Tab or Remove Project" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "탭 닫기 또는 프로젝트 제거"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "关闭标签页或移除项目"
-          }
-        }
-      }
-    },
     "Close Window" : {
       "localizations" : {
         "ko" : {
