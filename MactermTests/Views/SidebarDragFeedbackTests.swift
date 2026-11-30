@@ -631,6 +631,77 @@ struct SidebarDragFeedbackTests {
         #expect(log?.first?.hasPrefix("tab A ") == true)
     }
 
+    /// In the gap style, the outline view hides the row of a drag that
+    /// begins on it. A project header stays: its tabs would stay under an
+    /// empty place. The test hides the row as AppKit does at the start of a
+    /// drag, with AppKit's own private step, because a unit test cannot start
+    /// a real drag session.
+    @Test
+    func a_project_drag_keeps_its_header_in_its_place() async throws {
+        let drops = DropLog()
+        let expansion = ProbeExpansion(open: ["A"])
+        let tree = [
+            ProbeNode(name: "A", tabs: ["A0", "A1"], children: []),
+            ProbeNode(name: "B", tabs: ["B0"], children: []),
+        ]
+        let content = List {
+            ForEach(tree) { ProbeProjectRow(node: $0, drops: drops, expansion: expansion) }
+        }
+        .listStyle(.sidebar)
+        .background { SidebarDragFeedback(isGuarded: .constant(false)) }
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 240, height: 320),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = NSHostingView(rootView: content)
+        window.layoutIfNeeded()
+
+        // Rows: 0 A, 1 A0, 2 A1, 3 B (closed).
+        let outline = try #require(await poll {
+            window.contentView.flatMap { Self.outlines(in: $0).first }.flatMap {
+                $0.draggingDestinationFeedbackStyle == .gap && $0.numberOfRows == 4 ? $0 : nil
+            }
+        })
+        let begin = NSSelectorFromString("_beginGapFeedbackDragIfNeededForRows:startRow:")
+        let imp: IMP? = outline.method(for: begin)
+        let hideForDrag = try unsafeBitCast(
+            #require(imp),
+            to: (@convention(c) (AnyObject, Selector, NSIndexSet, Int) -> Void).self
+        )
+        func hide(row: Int) async -> Bool {
+            hideForDrag(outline, begin, IndexSet(integer: row) as NSIndexSet, row)
+            return await poll { outline.hiddenRowIndexes.contains(row) ? true : nil } == true
+        }
+
+        // The header of A, when a project drag begins.
+        #expect(await hide(row: 0))
+        NotificationCenter.default.post(name: MovableProject.didBeginDrag, object: nil)
+        #expect(await poll { outline.hiddenRowIndexes.isEmpty ? true : nil } == true)
+
+        // A project drag on the rows also shows it.
+        #expect(await hide(row: 3))
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("macterm-test-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        try pasteboard.setData(
+            JSONEncoder().encode(MovableProject(projectID: UUID())),
+            forType: NSPasteboard.PasteboardType(UTType.mactermProject.identifier)
+        )
+        let rect = outline.rect(ofRow: 1)
+        let drag = FakeDrag(
+            location: outline.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil),
+            pasteboard: pasteboard,
+            window: window
+        )
+        _ = outline.draggingEntered(drag)
+        #expect(await poll { outline.hiddenRowIndexes.isEmpty ? true : nil } == true)
+        outline.draggingExited(drag)
+    }
+
     private func sidebarList() -> some View {
         List {
             Section {

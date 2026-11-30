@@ -138,11 +138,17 @@ extension MovableProject {
     private static let lastDraggedStore = OSAllocatedUnfairLock<UUID?>(initialState: nil)
 
     /// The payload of a project header's drag. SwiftUI calls it when the
-    /// drag begins, and it records the project.
+    /// drag begins, and it records the project. On the next turn of the main
+    /// run loop it posts `didBeginDrag`, after the outline view hid the
+    /// header for its gap (`OutlineGapDropGuard.showDraggedRows`).
     static func beginDrag(_ id: UUID) -> MovableProject {
         lastDraggedStore.withLock { $0 = id }
+        DispatchQueue.main.async { NotificationCenter.default.post(name: didBeginDrag, object: nil) }
         return MovableProject(projectID: id)
     }
+
+    /// Posted after a project header's drag begins.
+    static let didBeginDrag = Notification.Name("MovableProject.didBeginDrag")
 }
 
 extension UTType {
@@ -764,6 +770,7 @@ struct SidebarContent: View {
             project: project,
             presentation: presentation,
             isInteractive: isInteractive,
+            isDropTarget: dropTargetProject == project.id,
             onRename: { appState.renameProject(project.id, to: $0, store: projectStore) },
             onNewTab: { createTab(in: project) }
         )
@@ -1317,6 +1324,10 @@ private struct SidebarProjectHeader: View {
     @Bindable
     var presentation: SidebarPresentationState
     let isInteractive: Bool
+    /// True while the row shows the drop highlight. The action stays hidden
+    /// then: the pointer of a drag is on the row, but the action is not a
+    /// drop target.
+    let isDropTarget: Bool
     let onRename: (String) -> Void
     let onNewTab: () -> Void
     @AppStorage(Preferences.Keys.showProjectNewTabButton)
@@ -1332,7 +1343,7 @@ private struct SidebarProjectHeader: View {
     /// one is driven off this ONE Bool as a numeric value — a padding, an
     /// opacity, a hit-test flag — never as a branch in the view tree.
     private var isRevealed: Bool {
-        isInteractive && showProjectNewTabButton && isHovered
+        isInteractive && showProjectNewTabButton && isHovered && !isDropTarget
     }
 
     var body: some View {

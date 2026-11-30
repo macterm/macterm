@@ -2,6 +2,7 @@ import AppKit
 import ObjectiveC
 import os
 import SwiftUI
+import UniformTypeIdentifiers
 
 private let logger = Logger(subsystem: appBundleID, category: "SidebarDragFeedback")
 
@@ -116,7 +117,13 @@ struct SidebarDragFeedback: NSViewRepresentable {
                 switch OutlineGapDropGuard.install(on: found, branches: branches) {
                 case .installed:
                     outline = found
-                    OutlineGapDropGuard.observeRowDrag(on: found) { [weak self] event in self?.onRowDrag(event) }
+                    OutlineGapDropGuard.observeRowDrag(on: found) { [weak self, weak found] event in
+                        if case let .over(info) = event, let found, OutlineGapDropGuard.isProjectDrag(info.draggingPasteboard) {
+                            OutlineGapDropGuard.showDraggedRows(in: found)
+                        }
+                        self?.onRowDrag(event)
+                    }
+                    observeProjectDrags()
                     gapIsAllowed = true
                     if found.draggingDestinationFeedbackStyle != .gap {
                         found.draggingDestinationFeedbackStyle = .gap
@@ -141,6 +148,28 @@ struct SidebarDragFeedback: NSViewRepresentable {
             guard triesLeft > 0 else { return }
             isScheduled = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.apply() }
+        }
+
+        private var observesProjectDrags = false
+
+        /// Shows the header of a project drag again when the drag begins
+        /// (`OutlineGapDropGuard.showDraggedRows`). The notification center
+        /// removes a selector observer when it goes away.
+        private func observeProjectDrags() {
+            guard !observesProjectDrags else { return }
+            observesProjectDrags = true
+            NotificationCenter.default.addObserver(
+                self,
+                selector: #selector(projectDragDidBegin),
+                name: MovableProject.didBeginDrag,
+                object: nil
+            )
+        }
+
+        @objc
+        private func projectDragDidBegin() {
+            guard isGuarded, let outline else { return }
+            OutlineGapDropGuard.showDraggedRows(in: outline)
         }
 
         /// The outline view whose scroll view covers most of `frame` (window
@@ -326,6 +355,26 @@ enum OutlineGapDropGuard {
     /// open its pin band.
     static func observeRowDrag(on outline: NSOutlineView, _ body: @escaping (RowDrag) -> Void) {
         objc_setAssociatedObject(outline, &observerKey, ObserverBox(body), .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+    }
+
+    /// Shows the rows that the outline view hid for a project drag.
+    ///
+    /// In the gap style, the outline view hides the dragged row while the
+    /// drag runs. For a project, that row is the header only: its tab rows
+    /// and the projects inside it stay, under an empty place. So the header
+    /// of a project drag stays in its place, and the drag image shows the
+    /// lift. A tab drag keeps the gap look: its row is all of the tab. The
+    /// outline view shows its hidden rows again after the drag, so a row
+    /// that this shows first is not a problem.
+    static func showDraggedRows(in outline: NSOutlineView) {
+        let hidden = outline.hiddenRowIndexes
+        guard !hidden.isEmpty else { return }
+        outline.unhideRows(at: hidden, withAnimation: [])
+    }
+
+    /// True when the drag on `pasteboard` moves a project.
+    static func isProjectDrag(_ pasteboard: NSPasteboard) -> Bool {
+        pasteboard.types?.contains(NSPasteboard.PasteboardType(UTType.mactermProject.identifier)) == true
     }
 
     /// The branches of `outline`. Each outline view has its own: the guard

@@ -2,17 +2,23 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The system drop highlight on the row of a project header while a drop on
-/// the header goes into that project. It is the highlight that
-/// AppKit draws round the target row of a drop on an item, in the Finder
-/// sidebar and in Mail: `NSTableRowView.isTargetForDropOperation`.
+/// The drop highlight on the row of a project header while a drop on the
+/// header goes into that project. It is the emphasized selection of the row:
+/// the inset rounded pill in the accent color, of the same size and shape as
+/// a selected row, because the row view draws it.
 ///
-/// The outline view cannot draw it by itself here: a header has its own drop
-/// view, which takes the drag from the outline view. So this view is a
-/// `.background` of the header. It finds the row view that holds it and sets
-/// the property while `isOn`. The property is public AppKit. If SwiftUI
-/// stops putting rows in an `NSTableRowView`, no highlight shows, and the
-/// drop works as before. The highlight has no animation.
+/// Not `NSTableRowView.isTargetForDropOperation`: in a SwiftUI sidebar the
+/// row view then draws a full-width bar under the pill, for each feedback
+/// style of the outline view and of the row. A unit test measures the two.
+///
+/// The outline view cannot draw a drop on a header by itself here: a header
+/// has its own drop view, which takes the drag from the outline view. So
+/// this view is a `.background` of the header. It finds the row view that
+/// holds it and sets `isSelected` and `isEmphasized` while `isOn`. Then it
+/// gives the row the selection of the outline view again. The outline's own
+/// selection does not change. If SwiftUI stops putting rows in an
+/// `NSTableRowView`, no highlight shows, and the drop works as before. The
+/// highlight has no animation.
 ///
 /// A drop between rows shows the gap (`SidebarDragFeedback`), not this.
 struct SidebarRowDropHighlight: NSViewRepresentable {
@@ -35,9 +41,10 @@ struct SidebarRowDropHighlight: NSViewRepresentable {
             didSet { if isOn != oldValue { apply() } }
         }
 
-        /// The row view that has the highlight from this view. The property
-        /// is cleared only on it: the outline view sets the property too.
+        /// The row view that has the highlight from this view.
         private weak var highlighted: NSTableRowView?
+        /// The emphasis of `highlighted` before the highlight.
+        private var wasEmphasized = false
 
         override func hitTest(_: NSPoint) -> NSView? {
             nil
@@ -56,12 +63,24 @@ struct SidebarRowDropHighlight: NSViewRepresentable {
         private func apply() {
             let target = isOn && window != nil ? rowView : nil
             if let highlighted, highlighted !== target {
-                highlighted.isTargetForDropOperation = false
+                restore(highlighted)
                 self.highlighted = nil
             }
             guard let target else { return }
-            target.isTargetForDropOperation = true
-            highlighted = target
+            if highlighted !== target {
+                wasEmphasized = target.isEmphasized
+                highlighted = target
+            }
+            target.isSelected = true
+            target.isEmphasized = true
+        }
+
+        /// Gives `row` the selection of its outline view again.
+        private func restore(_ row: NSTableRowView) {
+            let table = sequence(first: row.superview, next: { $0?.superview }).lazy.compactMap { $0 as? NSTableView }.first
+            let index = table?.row(for: row) ?? -1
+            row.isSelected = index >= 0 && table?.isRowSelected(index) == true
+            row.isEmphasized = wasEmphasized
         }
     }
 }
