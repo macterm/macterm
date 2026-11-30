@@ -938,12 +938,12 @@ struct SidebarContent: View {
         }
     }
 
-    /// Move to Project for a node of the tree, a project or a tab (Ethan,
-    /// ui-review 0601): one menu of the projects that the node can move to,
+    /// Move to Project for a row of the tree, a project or a tab (Ethan,
+    /// ui-review 0601): one menu of the projects that the row can move to,
     /// each by its path of names, as the palette's screen lists them.
     @ViewBuilder
-    private func moveToProjectMenu(_ node: SidebarItem) -> some View {
-        let targets = SidebarTree.moveDestinations(for: node, in: projectStore)
+    private func moveToProjectMenu(_ item: SidebarItem) -> some View {
+        let targets = SidebarTree.moveDestinations(for: item, in: projectStore)
         if targets.isEmpty {
             // A disabled item, not a disabled `Menu`: see `worktreesMenu`.
             Button("Move to Project") {}
@@ -952,7 +952,7 @@ struct SidebarContent: View {
             Menu("Move to Project") {
                 ForEach(targets) { target in
                     Button(SidebarTree.pathName(of: target, in: projectStore)) {
-                        appState.moveNode(node, to: target, store: projectStore, in: windowState)
+                        appState.moveItem(item, to: target, store: projectStore, in: windowState)
                     }
                 }
             }

@@ -454,7 +454,7 @@ struct ProjectMemoryTests {
     func memory_covers_projects_only() {
         #expect(ProjectMemory.covers(Project(name: "p", path: "/tmp")))
         #expect(!ProjectMemory.covers(nil))
-        // A group: a project of the tree with no folder.
+        // A project of the tree with no folder.
         #expect(!ProjectMemory.covers(Project(name: "g", path: "")))
         #expect(!ProjectMemory.covers(PinnedTabs.newProject()))
         #expect(!ProjectMemory.covers(ScratchTabs.newProject()))

@@ -31,12 +31,12 @@ Define a term only when it is Macterm-specific or when it is ambiguous. Do not d
 
 | Term | Meaning |
 |---|---|
-| **project** | A folder, or a folder on a remote host. It has an entry in the sidebar. It holds tabs, and it can hold other projects ("inside" a project: New Project Inside, Move to Project). |
+| **project** | Any row of the project tree: a folder, a folder on a remote host, or a project with no folder. It holds tabs, and it can hold other projects ("inside" a project: New Project Inside, Move to Project). The pinned tabs, the scratch tabs, the quick terminal and each desktop widget are hidden projects: the sidebar does not show them as project rows. Write "hidden project" only in code and in design text. |
 | **tab** | One row under a project. It holds one or more panes. |
 | **pane** | One terminal. A tab can have several panes. |
 | **split** | The division of a tab into panes. As a verb, "split a pane" makes a new pane. |
 | **session** | A shell that keeps running in the background, with its programs. Each pane has one session. Use "session" for this only. |
-| **pinned tab** | A tab that belongs to no project. It sits above all projects. |
+| **pinned tab** | A tab above all projects in the sidebar. In code, it is a tab of the hidden pinned project. |
 | **unload** | Do not use in user text. Macterm starts and stops shells by itself. Say what happens: the processes end, and the row stays. |
 | **layout** | A YAML file that lists the tabs, splits and commands of a project. |
 | **remote project** | A project whose folder is on another machine. Its sessions run on that machine. |
@@ -60,6 +60,7 @@ Each row has one word to use. The words in the second column have more than one 
 
 | Use | Do not use | Note |
 |---|---|---|
+| project | workspace, node, group | One word for a row of the project tree and for a hidden project. Write "node" only for a split tree of panes (`SplitNode`). `scripts/check-agents.py` refuses "workspace" outside its list of exceptions. |
 | keep running | persist, survive | "Persist" and "survive" have other meanings. |
 | disconnect, connect | detach, attach, reattach | These are `zmx` words. Write them only inside a command or a quotation. |
 | connect again | reconnect, reattach | Use for a network drop and for a relaunch. |

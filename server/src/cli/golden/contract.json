@@ -1143,7 +1143,7 @@
       "usage" : "macterm tab remove <tab> [--project <project>] [--force] [--socket <socket>] [--json]"
     },
     {
-      "abstract" : "[debug] Merge a tab into the active tab, next to a pane (--dest) or at the edge of the workspace.",
+      "abstract" : "[debug] Merge a tab into the active tab, next to a pane (--dest) or at the edge of the tab.",
       "arguments" : [
 
       ],
@@ -1173,7 +1173,7 @@
           "value" : "zone"
         },
         {
-          "abstract" : "Destination pane in the active tab (UUID or index). Leave it out for the edge of the workspace.",
+          "abstract" : "Destination pane in the active tab (UUID or index). Leave it out for the edge of the tab.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -3196,7 +3196,7 @@
       "usage" : "macterm pane resize --cols <cols> --rows <rows> [--project <project>] [--tab <tab>] [--pane <pane>] [--session <session>] [--socket <socket>] [--json]"
     },
     {
-      "abstract" : "[debug] Move a pane, next to another pane (--dest) or to the edge of the workspace.",
+      "abstract" : "[debug] Move a pane, next to another pane (--dest) or to the edge of the tab.",
       "arguments" : [
 
       ],
@@ -3215,7 +3215,7 @@
           "value" : "zone"
         },
         {
-          "abstract" : "Destination pane (UUID or index, same tab). Leave it out for the edge of the workspace.",
+          "abstract" : "Destination pane (UUID or index, same tab). Leave it out for the edge of the tab.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -4054,7 +4054,7 @@
       "usage" : "macterm layout <subcommand>"
     },
     {
-      "abstract" : "Change the workspace to match the layout file of the project.",
+      "abstract" : "Change the tabs of the project to match its layout file.",
       "arguments" : [
 
       ],
@@ -4125,7 +4125,7 @@
       "usage" : "macterm layout apply [--project <project>] [--force] [--socket <socket>] [--json]"
     },
     {
-      "abstract" : "Save the live workspace as the project's layout file.",
+      "abstract" : "Save the live tabs of the project as its layout file.",
       "arguments" : [
 
       ],
@@ -4348,7 +4348,7 @@
         }
       ],
       "debug" : false,
-      "discussion" : "Prints Agent Skills: SKILL.md files that Claude Code, Codex, OpenCode, Gemini CLI, Cursor and other agents load from a skills directory. They teach an agent to run commands in panes and read their output, to build a workspace that persists, to run sub-agents in panes of their own, and to write extensions that add screens to the command palette. There is no installer. The agent installs them itself. To set one up, give it this prompt:\n\n  Run `macterm skills` and install each skill it prints into your skills\n  directory as <name>/SKILL.md, exactly as printed. Then tell me what you\n  installed and where. (Outside a Macterm pane, `macterm` is\n  /Applications/Macterm.app/Contents/Resources/bin/macterm.)\n\nWith no arguments, it prints every skill after a short header about the install. A line with its path introduces each skill (==> <name>/SKILL.md <==). With a name, it prints only that SKILL.md, exactly as it is, ready to redirect into place.",
+      "discussion" : "Prints Agent Skills: SKILL.md files that Claude Code, Codex, OpenCode, Gemini CLI, Cursor and other agents load from a skills directory. They teach an agent to run commands in panes and read their output, to build a project that persists, to run sub-agents in panes of their own, and to write extensions that add screens to the command palette. There is no installer. The agent installs them itself. To set one up, give it this prompt:\n\n  Run `macterm skills` and install each skill it prints into your skills\n  directory as <name>/SKILL.md, exactly as printed. Then tell me what you\n  installed and where. (Outside a Macterm pane, `macterm` is\n  /Applications/Macterm.app/Contents/Resources/bin/macterm.)\n\nWith no arguments, it prints every skill after a short header about the install. A line with its path introduces each skill (==> <name>/SKILL.md <==). With a name, it prints only that SKILL.md, exactly as it is, ready to redirect into place.",
       "hidden" : false,
       "options" : [
         {

@@ -24,7 +24,7 @@ enum ControlProtocol {
     /// option.
     static let focusFieldVersion = 2
 
-    /// The version that introduced the fields that place a node in the tree
+    /// The version that introduced the fields that place a project or a tab in the tree
     /// of projects (design 013): `parent` (`project.create`) and
     /// `toProject` (`tab.move`). An older app ignores them, and then makes
     /// a top-level project or reorders the tab in its own project.
@@ -516,7 +516,7 @@ struct ControlTabInfo: Codable, Equatable {
     var active: Bool
     var paneCount: Int
     /// The name of the project that holds the tab, as `ControlProjectInfo`
-    /// names a parent: `project list` and `tab list` name a node with the
+    /// names a parent: `project list` and `tab list` name a parent with the
     /// same fields (design 013). Absent from an older app.
     var parent: String?
     /// The id of that project.

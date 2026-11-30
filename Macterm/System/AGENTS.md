@@ -2,7 +2,7 @@
 
 This file loads when you work in `Macterm/System/`. The root `AGENTS.md` has the build, the architecture and the conventions.
 
-- `Macterm/Persistence/`: `WorkspacePersistence` (snapshots, `V1TabsStore`), `ProjectStore`, `FileStorage`, `ProjectFile` and `ProjectFileStore` (`~/.config/macterm/projects/`), `LayoutFileService`, `LayoutBuilder`, `LayoutSerializer` and `LayoutReconciler`, `LayoutFile` (only in memory), `PinnedLayoutStore`, `WidgetLayoutStore`, and `PasswordStore` (Keychain and `PasswordVault`).
+- `Macterm/Persistence/`: `V1TabsFile` (v1's snapshots, `V1TabsStore`), `ProjectStore`, `FileStorage`, `ProjectFile` and `ProjectFileStore` (`~/.config/macterm/projects/`), `LayoutFileService`, `LayoutBuilder`, `LayoutSerializer` and `LayoutReconciler`, `LayoutFile` (only in memory), `PinnedLayoutStore`, `WidgetLayoutStore`, and `PasswordStore` (Keychain and `PasswordVault`).
 - `Macterm/System/`
   - `ProcessInspector` (foreground pid → `runningCommand`, `runningShell` and `runningProcessName`).
   - `SessionClient` (the session paths of the panes, injectable), `ZmxRefreshGate`.

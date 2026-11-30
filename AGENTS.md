@@ -74,7 +74,7 @@ MactermApp (SwiftUI @main)
   └─ WindowGroup                       one scene, N windows (#353)
        └─ MainWindow  ── WindowState   per window: project, tab per project, sidebar, sheets
             ├─ SidebarContent          List with native selection
-            └─ WorkspaceView
+            └─ TabContentView
                  └─ SplitTreeView      recursive
                       └─ TerminalPane
                            └─ TerminalSurface (NSViewRepresentable)
@@ -108,7 +108,7 @@ A `Pane` is the record of one terminal: its identity, its session, and the state
 - `Macterm/Ghostty/`: `GhosttyApp` (init, config, tick), `GhosttyCallbacks`, `ThemeResolver`, `Theme` (all UI colors), `AdaptiveTerminalBackground`, `AdaptiveTerminalChrome`.
 - `Macterm/Model/`: `ModelMirror` (with `TerminalTab` and `SplitBranch`), `ModelWriter`, `ModelConversion`, `SplitNode`, `Pane`, `Project`, `ProjectPath`, `PinnedTabs`, `ScratchTabs`, `DesktopWidget`, `ForegroundSample`, `TerminalExecutionState`, `CopyMode`, `OutputExplanation`, `PasswordPrompt`, `FileLink`, `TextFileEditor`.
 - `Macterm/Memory/`: Project Insights.
-- `Macterm/Persistence/`: `GUIStateStore`, `WorkspacePersistence` (v1's file, read by the import), `ProjectStore`, `LayoutFileService`, `ProjectFileStore`, the layout files, `PinnedLayoutStore`, `WidgetLayoutStore`, `PasswordStore`.
+- `Macterm/Persistence/`: `GUIStateStore`, `V1TabsFile` (v1's file, read by the import), `ProjectStore`, `LayoutFileService`, `ProjectFileStore`, the layout files, `PinnedLayoutStore`, `WidgetLayoutStore`, `PasswordStore`.
 - `Macterm/System/`: `ProcessInspector`, `SSHWrapper`, `OnDeviceModel`, `ProcessRunner` and other wrappers of system services.
 - `Macterm/Config/`: `MactermConfig`, `MactermConfigFile`, `GhosttyConfigSource` and the readers of single ghostty keys.
 - `Macterm/Settings/`: the Settings panes.

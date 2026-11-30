@@ -33,8 +33,8 @@ final class TabCycler {
 
     /// Aspect ratio of the region a tab's panes fill on screen, so the
     /// switcher's cards can be shaped like the thing they picture rather than
-    /// cropping it. Measured from whichever tab is visible; every tab in the
-    /// tab area fills the same container, so one value shapes the strip.
+    /// cropping it. Measured from whichever tab is visible; every tab fills
+    /// the same container, so one value shapes the strip.
     private(set) var paneContainerAspect: CGFloat?
 
     /// The panes whose renderers a cycle in flight is keeping awake

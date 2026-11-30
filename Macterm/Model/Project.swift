@@ -117,7 +117,7 @@ extension Project {
     var color: ProjectColor? { colorName.flatMap(ProjectColor.init(rawValue:)) }
 
     /// Whether the project has a folder. Only a row of a dev build that
-    /// was a group has none (design 013): no command makes one. The places
+    /// had no folder has none (design 013): no command makes one. The places
     /// that read `path` skip a project with no folder.
     var hasFolder: Bool { !path.isEmpty }
 

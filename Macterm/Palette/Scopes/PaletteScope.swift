@@ -30,7 +30,7 @@ enum PaletteScopeID: Hashable {
     case custom(CustomPaletteTarget)
     /// A screen that asks for one value (`PaletteInput`).
     case input(PaletteInput)
-    /// The projects that this node, a project or a tab, can move to
+    /// The projects that this row, a project or a tab, can move to
     /// (`MoveToProjectPaletteScope`).
     case moveToProject(SidebarItem)
 
@@ -86,7 +86,7 @@ enum PaletteScopeID: Hashable {
         case .remoteHosts: RemoteHostsPaletteScope()
         case let .custom(target): CustomPaletteScope(target: target)
         case let .input(input): InputPaletteScope(input: input)
-        case let .moveToProject(node): MoveToProjectPaletteScope(node: node)
+        case let .moveToProject(item): MoveToProjectPaletteScope(item: item)
         }
     }
 }

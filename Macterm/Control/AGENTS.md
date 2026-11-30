@@ -12,7 +12,7 @@ The verbs:
 
 - `status`
 - `project list/create/select/rename/remove`. `project create --parent` is New Project Inside.
-- `tab list/new/select/move/rename/close/remove/merge`. `tab move --to-project` is Move to Project (`AppState.moveNode`). `tab remove` is `tab close`. A tab and a project have the same fields that name a node: `id`, `parent` and `parentID`.
+- `tab list/new/select/move/rename/close/remove/merge`. `tab move --to-project` is Move to Project (`AppState.moveItem`). `tab remove` is `tab close`. A tab and a project have the same fields that name a node: `id`, `parent` and `parentID`.
 - `pane list/inspect/dump/split/focus/close/run/key/zoom/resize-split`
 - `grid RxC`
 - `session list/info/kill`
@@ -39,14 +39,14 @@ Rules:
   - `pane run` therefore types as given only what follows `--`. Before `--`, its own flags parse at any place, and plain words are typed. Any other word with a leading dash fails validation, and Macterm sends nothing.
   - Its text is one `.allUnrecognized` array that Macterm splits at the `--` by hand. A second array with `.postTerminator` fails the validation of ArgumentParser in debug builds.
   - `ssh` keeps `.captureForPassthrough`. It mirrors the own argv of ssh. It answers a leading `-h` or `--help` itself (`startsWithHelpFlag`).
-- **Agent skills** (`macterm skills`). There are four Agent Skills (panes, workspace, sub-agents, palettes). They are `SKILL.md` files in the format of agentskills.io. They teach coding agents this CLI.
+- **Agent skills** (`macterm skills`). There are four Agent Skills (`macterm-panes`, `macterm-workspace`, `macterm-subagents`, `macterm-palettes`). They are `SKILL.md` files in the format of agentskills.io. They teach coding agents this CLI.
   - They are compiled into the binary from `Macterm/Control/AgentSkills/` (shared with the CLI target, like `ControlProtocol`). The CLI prints them offline: every skill after a header about the install, or one skill as it is. Agents install them themselves.
   - The Zig CLI embeds the same text as files in `server/src/cli/skills/`. `AgentSkillsTests` checks that the files are the text of `AgentSkills`. Change both together.
   - Agents load one skill at a time, so each skill embeds `AgentSkills.groundRules`.
   - We ran every example against a hermetic instance before it shipped. Keep it that way.
   - `AgentSkillsTests` runs every `macterm …` line in them against the tree of `--experimental-dump-help` of the bundled CLI. If you rename a verb or a flag, a test fails until the skills follow.
 - **`tab new --no-focus` and `pane split --no-focus`** send the optional `ControlArgs.focus = false` (absent means true).
-  - Creation skips the selection at the mutation of the model. It never selects and then restores. The history of tabs and panes and the selections of windows stay untouched. A split with no focus keeps the zoom. An empty workspace adopts its first tab with no history, because there is no selection to keep.
+  - Creation skips the selection at the mutation of the model. It never selects and then restores. The history of tabs and panes and the selections of windows stay untouched. A split with no focus keeps the zoom. An empty project adopts its first tab with no history, because there is no selection to keep.
   - `AppState.createTab` and `splitPane` incubate only children that no window renders (this includes panes that zoom hides). Visible splits then start at their real size.
   - Every warm goes through `warmPane`: project selection, the restore of pinned tabs and the creation by the CLI. The `incubatePane` that you can inject supplies the surface. One exit closure reads `pane.projectID` at the time of the exit, so that moving a tab cannot strand it.
   - A background split starts only the new pane. The other panes of a project that no window showed yet start when the project is selected.

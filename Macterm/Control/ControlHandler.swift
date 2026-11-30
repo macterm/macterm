@@ -787,7 +787,7 @@ final class ControlHandler {
 
     /// Move a tab to another project (`toProject`), to a slot (#224), or
     /// both. The move to a project is Move to Project of the sidebar
-    /// (`AppState.moveNode`): the tab goes to the end of the tabs of that
+    /// (`AppState.moveItem`): the tab goes to the end of the tabs of that
     /// project, and that project becomes active, as in the app. A
     /// destination that is the tab's own project is a plain reorder.
     ///
@@ -811,7 +811,7 @@ final class ControlHandler {
             // Check the slot before the move, so that a bad slot moves nothing.
             let target = tabs(of: destination)
             if let slot = args.slot { try Self.checkSlot(slot, count: target.tabs.count + 1) }
-            appState.moveNode(
+            appState.moveItem(
                 .tab(projectID: project.id, tabID: tab.id),
                 to: destination,
                 store: projectStore,
@@ -1534,7 +1534,7 @@ final class ControlHandler {
         )
     }
 
-    /// A project of the tree that a node can go in: `project create
+    /// A project of the tree that a project or a tab can go in: `project create
     /// --parent` and `tab move --to-project`. The pinned, the scratch and
     /// the quick terminal's projects are hidden, so they are refused, as the
     /// list of Move to Project leaves them out (design 013 §2.3).

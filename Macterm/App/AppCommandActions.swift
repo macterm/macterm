@@ -295,7 +295,7 @@ extension AppCommand {
         case .newProject:
             return { ctx.appState.toggleCommandPalette(scope: .input(.newProject)) }
         // The tree of projects and tabs (design 013). Move to Project acts
-        // on the node that the key window shows; the others act on the
+        // on the row that the key window shows; the others act on the
         // active project, as the items of its sidebar menu do.
         case .newProjectInside:
             guard let current else { return nil }
