@@ -3,7 +3,7 @@
     "arguments": [
       "status"
     ],
-    "method": "ping",
+    "method": "state.subscribe",
     "responses": {
       "status": {
         "data": {
@@ -23,7 +23,7 @@
       "status",
       "--json"
     ],
-    "method": "ping",
+    "method": "state.subscribe",
     "responses": {
       "status": {
         "data": {
@@ -42,7 +42,7 @@
     "arguments": [
       "status"
     ],
-    "method": "ping",
+    "method": "state.subscribe",
     "responses": {
       "status": {
         "data": {
@@ -60,7 +60,7 @@
       "project",
       "list"
     ],
-    "method": null,
+    "method": "state.subscribe",
     "responses": {
       "project.list": {
         "data": {
@@ -93,7 +93,7 @@
       "list",
       "--json"
     ],
-    "method": null,
+    "method": "state.subscribe",
     "responses": {
       "project.list": {
         "data": {
@@ -313,7 +313,7 @@
       "api",
       "backend"
     ],
-    "method": null,
+    "method": "project.set",
     "responses": {
       "project.rename": {
         "data": {
@@ -347,7 +347,7 @@
       "api",
       "Work/api"
     ],
-    "method": null,
+    "method": "project.set",
     "responses": {
       "project.rename": {
         "error": {
@@ -366,7 +366,7 @@
       "api",
       "--force"
     ],
-    "method": null,
+    "method": "project.remove",
     "responses": {
       "project.remove": {
         "ok": true
@@ -379,7 +379,7 @@
       "remove",
       "api"
     ],
-    "method": null,
+    "method": "project.remove",
     "responses": {
       "project.remove": {
         "error": {
@@ -396,7 +396,7 @@
       "tab",
       "list"
     ],
-    "method": null,
+    "method": "state.subscribe",
     "responses": {
       "tab.list": {
         "data": {
@@ -429,7 +429,7 @@
       "api",
       "--json"
     ],
-    "method": null,
+    "method": "state.subscribe",
     "responses": {
       "tab.list": {
         "data": {
@@ -459,7 +459,7 @@
       "tab",
       "list"
     ],
-    "method": null,
+    "method": "state.subscribe",
     "responses": {
       "tab.list": {
         "data": {
@@ -582,7 +582,7 @@
       "2",
       "build"
     ],
-    "method": null,
+    "method": "tab.set",
     "responses": {
       "tab.rename": {
         "data": {
@@ -614,7 +614,7 @@
       "2",
       "--reset"
     ],
-    "method": null,
+    "method": "tab.set",
     "responses": {
       "tab.rename": {
         "data": {
@@ -646,7 +646,7 @@
       "2",
       "1"
     ],
-    "method": null,
+    "method": "tab.reorder",
     "responses": {
       "tab.move": {
         "data": {
@@ -679,7 +679,7 @@
       "--to-project",
       "web"
     ],
-    "method": null,
+    "method": "tab.move",
     "responses": {
       "tab.move": {
         "data": {
@@ -710,7 +710,7 @@
       "--project",
       "api"
     ],
-    "method": null,
+    "method": "tab.move",
     "responses": {
       "tab.move": {
         "data": {
@@ -749,7 +749,7 @@
       "2",
       "--force"
     ],
-    "method": null,
+    "method": "tab.close",
     "responses": {
       "tab.close": {
         "ok": true
@@ -762,7 +762,7 @@
       "close",
       "9"
     ],
-    "method": null,
+    "method": "tab.close",
     "responses": {
       "tab.close": {
         "error": {
@@ -780,7 +780,7 @@
       "2",
       "--force"
     ],
-    "method": null,
+    "method": "tab.close",
     "responses": {
       "tab.close": {
         "ok": true
@@ -792,7 +792,7 @@
       "pane",
       "list"
     ],
-    "method": null,
+    "method": "state.subscribe",
     "responses": {
       "pane.list": {
         "data": {
@@ -830,7 +830,7 @@
       "list",
       "--json"
     ],
-    "method": null,
+    "method": "state.subscribe",
     "responses": {
       "pane.list": {
         "data": {
@@ -1169,7 +1169,7 @@
       "2",
       "--force"
     ],
-    "method": null,
+    "method": "pane.close",
     "responses": {
       "pane.close": {
         "ok": true
@@ -1256,7 +1256,7 @@
       "pane",
       "zoom"
     ],
-    "method": null,
+    "method": "pane.zoom",
     "responses": {
       "pane.zoom": {
         "data": {
@@ -1297,7 +1297,7 @@
       "--ratio",
       "0.3"
     ],
-    "method": null,
+    "method": "split.ratio",
     "responses": {
       "pane.resize-split": {
         "ok": true
@@ -1957,7 +1957,7 @@
     "arguments": [
       "status"
     ],
-    "method": "ping",
+    "method": "state.subscribe",
     "responses": {
       "status": {
         "error": {
@@ -1972,7 +1972,7 @@
     "arguments": [
       "status"
     ],
-    "method": "ping",
+    "method": "state.subscribe",
     "responses": {
       "status": {
         "error": {
@@ -1991,7 +1991,7 @@
       "--project",
       "nope"
     ],
-    "method": null,
+    "method": "state.subscribe",
     "responses": {
       "pane.list": {
         "error": {
@@ -2023,7 +2023,7 @@
       "tab",
       "rename"
     ],
-    "method": null
+    "method": "tab.set"
   },
   {
     "arguments": [
@@ -2127,7 +2127,7 @@
       "--pane",
       "2"
     ],
-    "method": null,
+    "method": "pane.zoom",
     "responses": {
       "pane.zoom": {
         "data": {
@@ -2168,7 +2168,7 @@
       "--tab",
       "2"
     ],
-    "method": null,
+    "method": "state.subscribe",
     "responses": {
       "pane.list": {
         "data": {

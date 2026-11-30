@@ -112,6 +112,12 @@ final class AppActions {
                 throw Failure(code: "not_found", message: "No pane of the app shows this session.")
             }
             return reply(request, Proto.PaneSurface.self, .init(surface: surfaceState(of: pane)))
+        case Proto.ProjectView.name:
+            let args = try decode(request, Proto.ProjectView.self)
+            guard let id = UUID(uuidString: args.project), appState.model.project(id) != nil else {
+                throw Failure(code: "not_found", message: "No project of the app has this id.")
+            }
+            return reply(request, Proto.ProjectView.self, projectView(id))
         default:
             throw Failure(code: "unknown_method", message: "The app has no action \(request.m).")
         }
@@ -132,6 +138,37 @@ final class AppActions {
             contentScale: view?.window.map { Double($0.backingScaleFactor) },
             optionAsAlt: optionAsAlt()
         )
+    }
+
+    /// What v1's pane row read from the app (`ControlHandler.paneInfo`), and
+    /// the sidebar title that v1's `--tab` matched, for each tab and pane of
+    /// the project.
+    private func projectView(_ id: UUID) -> MactermProtocol.ProjectView.Result {
+        let tabs = appState.model.tabs(of: id)
+        // One walk of the clients for the whole project, not one for each
+        // pane (`AppState.isMirrored`).
+        let clients = appState.sessionAttachments()
+        return .init(
+            tabs: tabs.map { .init(id: $0.id.uuidString, title: $0.sidebarTitle) },
+            panes: tabs.flatMap { $0.splitRoot.allPanes() }.map { pane in
+                .init(
+                    id: pane.id.uuidString,
+                    title: pane.displayTitle,
+                    process: pane.foregroundProcessName,
+                    state: Self.runState(pane.executionState),
+                    mirror: (clients[pane.sessionName]?.count ?? 0) > 1,
+                    leader: appState.isLeader(pane)
+                )
+            }
+        )
+    }
+
+    static func runState(_ state: TerminalExecutionState) -> MactermProtocol.PaneRunState {
+        switch state {
+        case .idle: .idle
+        case .running: .running
+        case .done: .done
+        }
     }
 
     /// Why an action failed, as the protocol says it.

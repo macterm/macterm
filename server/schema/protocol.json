@@ -740,6 +740,17 @@
       "args": "PaneSurface.Args",
       "result": "PaneSurface.Result",
       "doc": "Gives the state of the view of the pane that shows a session in the app: read-only, the cell and view sizes, the content scale and Option as Alt."
+    },
+    {
+      "name": "project.view",
+      "type": "ProjectView",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "ProjectView.Args",
+      "result": "ProjectView.Result",
+      "doc": "Gives what the app shows of the tabs and panes of a project: their titles, the foreground process and run state of each pane, and if a pane is a mirror or the leader of its session."
     }
   ],
   "events": [
@@ -4602,6 +4613,126 @@
         }
       ],
       "cases": [],
+      "variants": []
+    },
+    {
+      "name": "ProjectView.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "project",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the project."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "ProjectView.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "tabs",
+          "type": "[TabView]",
+          "optional": false,
+          "since": 3,
+          "doc": "Each tab of the project."
+        },
+        {
+          "name": "panes",
+          "type": "[PaneView]",
+          "optional": false,
+          "since": 3,
+          "doc": "Each pane of the project."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "TabView",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the tab."
+        },
+        {
+          "name": "title",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The title of the tab in the sidebar: the name that the user gave it, else the title that its program set."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneView",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the pane."
+        },
+        {
+          "name": "title",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The title of the pane: the title that its program set, else the name of its process."
+        },
+        {
+          "name": "process",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The name of the foreground process. Null when the app does not know it."
+        },
+        {
+          "name": "state",
+          "type": "PaneRunState",
+          "optional": false,
+          "since": 3,
+          "doc": "idle, running, or done: a run ended and nobody looked at the pane since."
+        },
+        {
+          "name": "mirror",
+          "type": "bool",
+          "optional": false,
+          "since": 3,
+          "doc": "True when another window of the app also shows the session of the pane."
+        },
+        {
+          "name": "leader",
+          "type": "bool",
+          "optional": false,
+          "since": 3,
+          "doc": "True when this pane sets the size of the pty of its session."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneRunState",
+      "kind": "enum",
+      "fields": [],
+      "cases": [
+        "idle",
+        "running",
+        "done"
+      ],
       "variants": []
     },
     {
