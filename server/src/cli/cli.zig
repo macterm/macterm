@@ -20,6 +20,7 @@ const api = @import("api.zig");
 const mcp = @import("mcp.zig");
 const ssh = @import("ssh.zig");
 const askpass = @import("askpass.zig");
+const model_verbs = @import("model_verbs.zig");
 const panes = @import("panes.zig");
 const model = @import("../model/model.zig");
 
@@ -37,10 +38,12 @@ pub const Context = struct {
     err: *std.Io.Writer,
     /// stdin, for `api call --args -`.
     in: ?*std.Io.Reader = null,
+    /// stdout is a terminal: `project list` shows a tree.
+    tty: bool = false,
 };
 
-const socket_option: Option = .{ .names = &.{"--socket"}, .value = "socket", .abstract = "Control socket path. It overrides discovery." };
-const json_option: Option = .{ .names = &.{"--json"}, .abstract = "Print the raw JSON payload instead of a table." };
+pub const socket_option: Option = .{ .names = &.{"--socket"}, .value = "socket", .abstract = "Control socket path. It overrides discovery." };
+pub const json_option: Option = .{ .names = &.{"--json"}, .abstract = "Print the raw JSON payload instead of a table." };
 
 const status_command: Command = .{
     .name = "status",
@@ -53,11 +56,11 @@ const help_command: Command = .{ .name = "help", .abstract = "Show subcommand he
 
 // ── The pane and session verbs (design 011 issue 5) ─────────────────────────
 
-const project_option: Option = .{ .names = &.{"--project"}, .value = "project", .abstract = "Project scope (name, UUID, or index). The default is the active project." };
-const tab_option: Option = .{ .names = &.{"--tab"}, .value = "tab", .abstract = "Tab scope (title, UUID, or index)." };
-const pane_option: Option = .{ .names = &.{"--pane"}, .value = "pane", .abstract = "Target pane by UUID, or index within the tab (pane:2)." };
-const session_option: Option = .{ .names = &.{"--session"}, .value = "session", .abstract = "Target pane by zmx session name (restart-stable)." };
-const target_and_connection = [_]Option{ project_option, tab_option, pane_option, session_option, socket_option, json_option };
+pub const project_option: Option = .{ .names = &.{"--project"}, .value = "project", .abstract = "Project scope (name, UUID, or index). The default is the active project." };
+pub const tab_option: Option = .{ .names = &.{"--tab"}, .value = "tab", .abstract = "Tab scope (title, UUID, or index)." };
+pub const pane_option: Option = .{ .names = &.{"--pane"}, .value = "pane", .abstract = "Target pane by UUID, or index within the tab (pane:2)." };
+pub const session_option: Option = .{ .names = &.{"--session"}, .value = "session", .abstract = "Target pane by zmx session name (restart-stable)." };
+pub const target_and_connection = [_]Option{ project_option, tab_option, pane_option, session_option, socket_option, json_option };
 
 const pane_inspect_command: Command = .{
     .name = "inspect",
@@ -118,7 +121,8 @@ const pane_key_command: Command = .{
 const pane_command: Command = .{
     .name = "pane",
     .abstract = "List, inspect, split, focus and close panes, and run commands in them.",
-    .subcommands = &.{ &pane_inspect_command, &pane_dump_command, &pane_run_command, &pane_key_command },
+    .subcommands = &.{ &model_verbs.pane_list_command, &pane_inspect_command, &pane_dump_command, &model_verbs.pane_close_command, &pane_run_command, &pane_key_command, &model_verbs.pane_zoom_command, &model_verbs.pane_resize_split_command },
+    .default = &model_verbs.pane_list_command,
 };
 
 const session_name_argument: command.Argument = .{ .name = "name", .abstract = "Session name (macterm-<slug>-<hex>)." };
@@ -152,7 +156,7 @@ const session_command: Command = .{
 
 // ── The app actions (design 011, Decision) ─────────────────────────────────
 
-const connection_options = [_]Option{ socket_option, json_option };
+pub const connection_options = [_]Option{ socket_option, json_option };
 
 const window_list_command: Command = .{
     .name = "list",
@@ -521,7 +525,7 @@ fn mcpRun(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFailed 
 pub const root: Command = .{
     .name = "macterm",
     .abstract = "Control a running Macterm: projects, tabs, panes, zmx sessions.",
-    .subcommands = &.{ &status_command, &window_command, &widget_command, &palette_command, &pane_command, &session_command, &layout_command, &tutor_command, &ssh_command, &skills_command, &askpass_command, &api_command, &mcp_command, &help_command },
+    .subcommands = &.{ &status_command, &model_verbs.project_command, &model_verbs.tab_command, &window_command, &widget_command, &palette_command, &pane_command, &session_command, &layout_command, &tutor_command, &ssh_command, &skills_command, &askpass_command, &api_command, &mcp_command, &help_command },
 };
 
 /// Runs one argument line (without the program name) and returns the exit
@@ -539,6 +543,7 @@ pub fn run(ctx: Context, words: []const []const u8) error{ OutOfMemory, WriteFai
         .run => |parsed| {
             const c = parsed.command();
             if (c == &status_command) return status(ctx, parsed);
+            if (try model_verbs.run(ctx, parsed)) |code| return code;
             if (c == &pane_run_command) return paneRun(ctx, parsed);
             if (c == &pane_key_command) return paneKey(ctx, parsed);
             if (c == &pane_dump_command) return paneDump(ctx, parsed);
@@ -579,14 +584,23 @@ fn status(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFailed 
         .exit => |code| return code,
     };
     defer conn.close();
-    switch (conn.request(m.Ping, .{}) catch |err| return requestFailed(ctx, conn, err)) {
-        .ok => {},
+    const state = switch (conn.request(m.StateSubscribe, .{ .status_read = false }) catch |err| return requestFailed(ctx, conn, err)) {
+        .ok => |r| r,
         .err => |e| {
             try output.writeError(ctx.err, e.message, null);
             return 1;
         },
-    }
-    try writeStatus(ctx, .{ .version = conn.hello.build, .pid = if (conn.pid) |p| p else null }, parsed.flag("--json"));
+    };
+    var s: Status = .{ .version = conn.hello.build, .pid = if (conn.pid) |p| p else null };
+    // The project that the key window shows (the app sends `select.set`), as
+    // v1 named it: only a project of the tree.
+    if (state.model) |data| if (data.selection.active_project) |id| for (data.projects) |p| {
+        if (p.sidebar == .tree and p.id.eql(id)) {
+            s.activeProject = p.name;
+            s.activeProjectID = p.id.text;
+        }
+    };
+    try writeStatus(ctx, s, parsed.flag("--json"));
     return 0;
 }
 
@@ -669,18 +683,23 @@ fn resolveTarget(ctx: Context, conn: *client.Connection, parsed: command.Parsed)
 }
 
 /// One pane, with the JSON keys of v1 (`ControlPaneInfo`). The server does
-/// not have the pane's title, process and run state: the GUI reads them.
+/// not have the pane's title, process and run state: the GUI reads them,
+/// and a row from the model has none. A row of v1 (the golden lines) has
+/// them.
 pub const PaneRow = struct {
     index: usize,
     id: []const u8,
     session: []const u8,
     tabIndex: usize,
     tabID: []const u8,
+    title: ?[]const u8 = null,
+    process: ?[]const u8 = null,
     cwd: ?[]const u8 = null,
     focused: bool,
+    state: ?[]const u8 = null,
 };
 
-fn rowOf(a: std.mem.Allocator, f: panes.Found) error{OutOfMemory}!PaneRow {
+pub fn rowOf(a: std.mem.Allocator, f: panes.Found) error{OutOfMemory}!PaneRow {
     // v1 gave the live folder, else the folder of the project.
     const cwd = f.pane.cwd orelse if (f.pane.origin_path.len > 0) f.pane.origin_path else null;
     return .{
@@ -696,7 +715,7 @@ fn rowOf(a: std.mem.Allocator, f: panes.Found) error{OutOfMemory}!PaneRow {
 
 /// v1's pane table (`renderPanes`): `tab:N  pane:M  *  session  process
 /// cwd  state`.
-fn writePanes(ctx: Context, rows: []const PaneRow, json: bool) error{ OutOfMemory, WriteFailed }!void {
+pub fn writePanes(ctx: Context, rows: []const PaneRow, json: bool) error{ OutOfMemory, WriteFailed }!void {
     if (json) {
         var data: std.json.ObjectMap = .empty;
         if (rows.len > 0) {
@@ -713,9 +732,9 @@ fn writePanes(ctx: Context, rows: []const PaneRow, json: bool) error{ OutOfMemor
         try std.fmt.allocPrint(ctx.arena, "pane:{d}", .{row.index}),
         if (row.focused) "*" else " ",
         row.session,
-        "-",
+        row.process orelse "-",
         row.cwd orelse "-",
-        "-",
+        row.state orelse "-",
     });
     try output.writeColumns(ctx.arena, ctx.out, table);
 }
@@ -1208,7 +1227,7 @@ fn paletteRow(p: m.PaletteInfo) PaletteRow {
 }
 
 /// `{"<key>": [rows]}`, as v1 printed a list.
-fn writeJsonList(ctx: Context, key: []const u8, rows: anytype) error{ OutOfMemory, WriteFailed }!void {
+pub fn writeJsonList(ctx: Context, key: []const u8, rows: anytype) error{ OutOfMemory, WriteFailed }!void {
     var list: std.json.Array = .init(ctx.arena);
     for (rows) |row| try list.append(try toJson(ctx.arena, row));
     var data: std.json.ObjectMap = .empty;
@@ -1393,11 +1412,11 @@ fn tutor(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFailed }
 
 // ── The connection ──────────────────────────────────────────────────────────
 
-const Connected = union(enum) { ok: client.Connection, exit: u8 };
+pub const Connected = union(enum) { ok: client.Connection, exit: u8 };
 
 /// Connects as `--socket` and the environment say, or prints why not and
 /// gives the exit code.
-fn connect(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFailed }!Connected {
+pub fn connect(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFailed }!Connected {
     const pin = parsed.value("--socket");
     const paths = try client.candidates(ctx.arena, ctx.env, pin);
     switch (try client.connect(ctx.arena, paths)) {
@@ -1423,7 +1442,7 @@ fn connect(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFailed
     }
 }
 
-fn requestFailed(ctx: Context, conn: client.Connection, err: client.Connection.RequestError) error{ OutOfMemory, WriteFailed }!u8 {
+pub fn requestFailed(ctx: Context, conn: client.Connection, err: client.Connection.RequestError) error{ OutOfMemory, WriteFailed }!u8 {
     switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.NoReply => {
@@ -1454,6 +1473,18 @@ const golden_help = .{
     .{ [_]*const Command{ &pane_command, &pane_run_command }, @embedFile("golden/help/pane-run.txt") },
     .{ [_]*const Command{ &pane_command, &pane_key_command }, @embedFile("golden/help/pane-key.txt") },
     .{ [_]*const Command{&session_command}, @embedFile("golden/help/session.txt") },
+    .{ [_]*const Command{ &model_verbs.project_command, &model_verbs.project_list_command }, @embedFile("golden/help/project-list.txt") },
+    .{ [_]*const Command{ &model_verbs.project_command, &model_verbs.project_rename_command }, @embedFile("golden/help/project-rename.txt") },
+    .{ [_]*const Command{ &model_verbs.project_command, &model_verbs.project_remove_command }, @embedFile("golden/help/project-remove.txt") },
+    .{ [_]*const Command{ &model_verbs.tab_command, &model_verbs.tab_list_command }, @embedFile("golden/help/tab-list.txt") },
+    .{ [_]*const Command{ &model_verbs.tab_command, &model_verbs.tab_move_command }, @embedFile("golden/help/tab-move.txt") },
+    .{ [_]*const Command{ &model_verbs.tab_command, &model_verbs.tab_rename_command }, @embedFile("golden/help/tab-rename.txt") },
+    .{ [_]*const Command{ &model_verbs.tab_command, &model_verbs.tab_close_command }, @embedFile("golden/help/tab-close.txt") },
+    .{ [_]*const Command{ &model_verbs.tab_command, &model_verbs.tab_remove_command }, @embedFile("golden/help/tab-remove.txt") },
+    .{ [_]*const Command{ &pane_command, &model_verbs.pane_list_command }, @embedFile("golden/help/pane-list.txt") },
+    .{ [_]*const Command{ &pane_command, &model_verbs.pane_close_command }, @embedFile("golden/help/pane-close.txt") },
+    .{ [_]*const Command{ &pane_command, &model_verbs.pane_zoom_command }, @embedFile("golden/help/pane-zoom.txt") },
+    .{ [_]*const Command{ &pane_command, &model_verbs.pane_resize_split_command }, @embedFile("golden/help/pane-resize-split.txt") },
     .{ [_]*const Command{ &session_command, &session_list_command }, @embedFile("golden/help/session-list.txt") },
     .{ [_]*const Command{ &session_command, &session_info_command }, @embedFile("golden/help/session-info.txt") },
     .{ [_]*const Command{ &session_command, &session_kill_command }, @embedFile("golden/help/session-kill.txt") },
@@ -1605,6 +1636,9 @@ test "the root help lists the ported commands as the golden text does, and api a
         \\SUBCOMMANDS:
         \\  status                  Show whether Macterm is running and which project is
         \\                          active.
+        \\  project                 List, create, select, rename, move, and remove
+        \\                          projects.
+        \\  tab                     List, create, select, move, and close tabs.
         \\  window                  List, open and close terminal windows.
         \\  widget                  List, add, edit and remove desktop widgets.
         \\  palette                 List the palettes of the installed extensions and
@@ -1662,9 +1696,10 @@ test "status and usage errors print the golden output" {
         const ctx: Context = .{ .arena = arena, .io = testing.io, .env = &env, .out = &out.writer, .err = &err.writer };
         const exit: u8 = switch (try command.parse(arena, &root, input.arguments)) {
             // A word that is not a command: the other verbs are not ported yet.
-            .usage_error => if (spec.find(input.arguments[0..1]) == null) try run(ctx, input.arguments) else continue,
+            // A usage error of a ported verb (its line has a method) too.
+            .usage_error => if (spec.find(input.arguments[0..1]) == null or input.method != null) try run(ctx, input.arguments) else continue,
             .run => |parsed| if (try cannedVerb(ctx, parsed, input, golden)) |code| code else if (parsed.command() == &status_command) exit: {
-                try testing.expectEqualStrings("ping", input.method.?);
+                try testing.expectEqualStrings("state.subscribe", input.method.?);
                 const canned = try std.json.parseFromValueLeaky(CannedStatus, arena, input.responses.?.object.get("status").?, .{});
                 if (canned.ok) {
                     try writeStatus(ctx, canned.data.?.status, parsed.flag("--json"));
@@ -1684,8 +1719,9 @@ test "status and usage errors print the golden output" {
         checked += 1;
     }
     // Five status lines, the unknown verb, the 16 lines of the session verbs,
-    // the stray flag of `pane run` and the 20 lines of the app verbs.
-    try testing.expectEqual(43, checked);
+    // the stray flag of `pane run`, the 20 lines of the app verbs and the 26
+    // lines of the model verbs.
+    try testing.expectEqual(69, checked);
 }
 
 /// The session a golden line acts on when it names none.
@@ -1721,18 +1757,65 @@ fn methodOf(c: *const Command) ?struct { v2: []const u8, v1: []const u8 } {
     if (c == &session_info_command) return .{ .v2 = "state.subscribe", .v1 = "session.info" };
     if (c == &session_kill_command) return .{ .v2 = "session.kill", .v1 = "session.kill" };
     inline for (app_verbs) |entry| if (c == entry[0]) return .{ .v2 = entry[1], .v1 = entry[1] };
+    inline for (model_verb_methods) |entry| if (c == entry[0]) return .{ .v2 = entry[1], .v1 = entry[2] };
     return null;
+}
+
+/// The model verbs, the method that changes the model (or `state.subscribe`
+/// for a list), and the v1 wire command of their lines. `tab move` sends
+/// `tab.reorder` for a slot in the same project.
+const model_verb_methods = .{
+    .{ &model_verbs.project_list_command, "state.subscribe", "project.list" },
+    .{ &model_verbs.project_rename_command, "project.set", "project.rename" },
+    .{ &model_verbs.project_remove_command, "project.remove", "project.remove" },
+    .{ &model_verbs.tab_list_command, "state.subscribe", "tab.list" },
+    .{ &model_verbs.tab_rename_command, "tab.set", "tab.rename" },
+    .{ &model_verbs.tab_close_command, "tab.close", "tab.close" },
+    .{ &model_verbs.tab_remove_command, "tab.close", "tab.close" },
+    .{ &model_verbs.tab_move_command, "tab.move", "tab.move" },
+    .{ &model_verbs.pane_list_command, "state.subscribe", "pane.list" },
+    .{ &model_verbs.pane_close_command, "pane.close", "pane.close" },
+    .{ &model_verbs.pane_zoom_command, "pane.zoom", "pane.zoom" },
+    .{ &model_verbs.pane_resize_split_command, "split.ratio", "pane.resize-split" },
+};
+
+fn isModelVerb(c: *const Command) bool {
+    inline for (model_verb_methods) |entry| if (c == entry[0]) return true;
+    return false;
+}
+
+/// A golden line of a model verb: the canned v1 data prints with this CLI's
+/// writers. The resolution and the requests are tested on a stand-in server
+/// and in `panes.zig`.
+fn cannedModel(ctx: Context, parsed: command.Parsed, canned: std.json.ObjectMap) !u8 {
+    const a = ctx.arena;
+    const json = parsed.flag("--json");
+    if (!canned.get("ok").?.bool) {
+        const e = canned.get("error").?.object;
+        try output.writeError(ctx.err, e.get("message").?.string, jsonString(e.get("action")));
+        return 1;
+    }
+    const data = if (canned.get("data")) |d| d.object else std.json.ObjectMap.empty;
+    if (data.get("projects")) |v| {
+        try model_verbs.writeProjects(ctx, try std.json.parseFromValueLeaky([]const model_verbs.ProjectRow, a, v, .{}), json);
+    } else if (data.get("tabs")) |v| {
+        try model_verbs.writeTabs(ctx, try std.json.parseFromValueLeaky([]const model_verbs.TabRow, a, v, .{}), json);
+    } else if (data.get("panes")) |v| {
+        const rows = try std.json.parseFromValueLeaky([]const PaneRow, a, v, .{});
+        if (json) try writeJsonList(ctx, "panes", rows) else try writePanes(ctx, rows, false);
+    } else if (json) try output.writeJson(a, ctx.out, .{ .object = .empty });
+    return 0;
 }
 
 /// The app verbs and their method, which is also the v1 wire command.
 const app_verbs = .{
-    .{ &window_list_command, "window.list" },     .{ &window_new_command, "window.new" },
-    .{ &window_focus_command, "window.focus" },   .{ &window_close_command, "window.close" },
-    .{ &widget_list_command, "widget.list" },     .{ &widget_new_command, "widget.new" },
-    .{ &widget_set_command, "widget.set" },       .{ &widget_edit_command, "widget.edit" },
-    .{ &widget_done_command, "widget.done" },     .{ &widget_remove_command, "widget.remove" },
-    .{ &palette_list_command, "palette.list" },   .{ &layout_apply_command, "layout.apply" },
-    .{ &layout_save_command, "layout.save" },     .{ &tutor_command, "tutor.render" },
+    .{ &window_list_command, "window.list" },   .{ &window_new_command, "window.new" },
+    .{ &window_focus_command, "window.focus" }, .{ &window_close_command, "window.close" },
+    .{ &widget_list_command, "widget.list" },   .{ &widget_new_command, "widget.new" },
+    .{ &widget_set_command, "widget.set" },     .{ &widget_edit_command, "widget.edit" },
+    .{ &widget_done_command, "widget.done" },   .{ &widget_remove_command, "widget.remove" },
+    .{ &palette_list_command, "palette.list" }, .{ &layout_apply_command, "layout.apply" },
+    .{ &layout_save_command, "layout.save" },   .{ &tutor_command, "tutor.render" },
 };
 
 fn isAppVerb(c: *const Command) bool {
@@ -1796,7 +1879,9 @@ fn cannedVerb(ctx: Context, parsed: command.Parsed, input: contract.Case, golden
         try testing.expect(try runLine(ctx.arena, parsed.positionals) == .stray);
         return try run(ctx, input.arguments);
     }
-    try testing.expectEqualStrings(names.v2, input.method.?);
+    if (!(c == &model_verbs.tab_move_command and std.mem.eql(u8, input.method.?, "tab.reorder")))
+        try testing.expectEqualStrings(names.v2, input.method.?);
+    if (isModelVerb(c)) return try cannedModel(ctx, parsed, input.responses.?.object.get(names.v1).?.object);
 
     // The request.
     try testing.expectEqual(1, golden.requests.len);
@@ -1977,7 +2062,8 @@ const StubRun = struct { exit: u8, out: []const u8, err: []const u8, method: []c
 
 fn runAgainstStub(arena: std.mem.Allocator, build: []const u8, reply: @FieldType(Stub, "reply"), json: bool) !StubRun {
     const words: []const []const u8 = if (json) &.{ "status", "--json" } else &.{"status"};
-    return runStub(arena, .{ .listen_fd = -1, .build = build, .reply = reply }, words, &.{});
+    const empty = try msgpack.encodeAlloc(arena, m.StateSubscribe.Result{ .epoch = 1, .seq = 0, .sessions = &.{}, .client = 1 });
+    return runStub(arena, .{ .listen_fd = -1, .build = build, .reply = reply, .result = empty }, words, &.{});
 }
 
 /// Runs `words` with `--socket <stand-in>` against a stand-in that answers as
@@ -2021,15 +2107,20 @@ fn runStubWith(arena: std.mem.Allocator, init: Stub, words: []const []const u8, 
     return .{ .exit = exit, .out = out.written(), .err = err.written(), .method = try arena.dupe(u8, stub.method), .args = try arena.dupe(u8, stub.args), .path = path };
 }
 
-test "status sends ping and prints the server's build and the pid of its socket" {
+test "status reads the state and prints the server's build, the pid of its socket and the active project" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     // The stand-in runs in this process, so its pid is ours.
     const r = try runAgainstStub(arena, build_options.version, .ok, false);
     try testing.expectEqual(0, r.exit);
-    try testing.expectEqualStrings("ping", r.method);
+    try testing.expectEqualStrings("state.subscribe", r.method);
     try testing.expectEqualStrings(try std.fmt.allocPrint(arena, "Macterm {s} (pid {d})\n", .{ build_options.version, std.c.getpid() }), r.out);
+    try testing.expect(!(try decodedArgs(arena, m.StateSubscribe, r)).status_read);
+
+    const stub = try withState(arena, try okStub(arena, m.Ping, .{}), try testModel(arena), &.{});
+    const active = try runStub(arena, stub, &.{"status"}, &.{});
+    try testing.expectEqualStrings(try std.fmt.allocPrint(arena, "Macterm {s} (pid {d}) \u{2014} active project: api\n", .{ build_options.version, std.c.getpid() }), active.out);
     try testing.expectEqualStrings("", r.err);
 
     const j = try runAgainstStub(arena, build_options.version, .ok, true);
