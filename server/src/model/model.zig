@@ -1001,6 +1001,15 @@ pub fn treeOrder(a: Allocator, projects: []const Project) Allocator.Error![]cons
 }
 
 fn appendChildren(a: Allocator, projects: []const Project, parent: ?ProjectId, out: *std.ArrayList(*const Project)) Allocator.Error!void {
+    for (try childrenIn(a, projects, parent)) |p| {
+        try out.append(a, p);
+        try appendChildren(a, projects, p.id, out);
+    }
+}
+
+/// The `tree` projects whose parent is `parent` (null: the top level), in
+/// sidebar order.
+pub fn childrenIn(a: Allocator, projects: []const Project, parent: ?ProjectId) Allocator.Error![]const *const Project {
     var children: std.ArrayList(*const Project) = .empty;
     for (projects) |*p| {
         const up = parentIn(projects, p);
@@ -1012,10 +1021,7 @@ fn appendChildren(a: Allocator, projects: []const Project, parent: ?ProjectId, o
             return x.sort_order < y.sort_order;
         }
     }.lessThan);
-    for (children.items) |p| {
-        try out.append(a, p);
-        try appendChildren(a, projects, p.id, out);
-    }
+    return children.items;
 }
 
 /// `Model.parentOf` over a list of projects, so that `validate` reads the

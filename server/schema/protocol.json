@@ -2975,7 +2975,7 @@
           "type": "str",
           "optional": true,
           "since": 3,
-          "doc": "The new parent project. An empty string moves the project to the top level."
+          "doc": "The new parent project. An empty string moves the project to the top level. A project with a new parent goes to the end of it."
         }
       ],
       "cases": [],
