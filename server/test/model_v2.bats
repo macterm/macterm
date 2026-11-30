@@ -525,3 +525,25 @@ PY
   [[ "$output" == *"macterm-cli-a "*"attached-pane"* ]]
   [[ "$output" == *"macterm-cli-orphan "*"orphan"* ]]
 }
+
+@test "model: the CLI reads the model and ends no session whose shell exited" {
+  unset MACTERM_SESSION
+  "$ZMX" server
+  python3 - <<'PY'
+import time
+from v2client import ServerClient
+c = ServerClient(level=3)
+c.call("state.subscribe", status_read=False)
+c.call("session.create", id="macterm-cli-done", command=[b"/bin/sh", b"-c", b"echo last-words; exit 3"])
+c.wait_event("session.exit", lambda a: a["id"] == "macterm-cli-done")
+PY
+  for _ in 1 2; do
+    run "$ZMX" pane dump --session macterm-cli-done
+    [ "$status" -eq 0 ]
+    [[ "$output" == *last-words* ]]
+  done
+  run "$ZMX" session list
+  [ "$status" -eq 0 ]
+  run "$ZMX" pane dump --session macterm-cli-done
+  [ "$status" -eq 0 ]
+}

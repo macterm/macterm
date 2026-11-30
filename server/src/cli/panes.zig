@@ -48,15 +48,20 @@ pub const Resolved = union(enum) { found: Found, failed: Failure };
 pub fn resolve(a: Allocator, data: *const ModelData, s: Selectors) Allocator.Error!Resolved {
     const session = given(s.session);
     const pane = given(s.pane);
-    if (session != null and pane != null) return fail("pass either --session or --pane, not both", null);
+    const conflict = "pass either --session or --pane, not both";
+    // v1 first finds the project that holds the session, then checks the
+    // pane selectors.
     if (given(s.project) == null) if (session) |name| {
-        if (try findSession(a, data, name)) |f| return .{ .found = f };
-        return fail(try std.fmt.allocPrint(a, "no pane runs session \"{s}\"", .{name}), "run `macterm session list` for live sessions");
+        const f = (try findSession(a, data, name)) orelse
+            return fail(try std.fmt.allocPrint(a, "no pane runs session \"{s}\"", .{name}), "run `macterm session list` for live sessions");
+        if (pane != null) return fail(conflict, null);
+        return .{ .found = f };
     };
     const project = switch (try resolveProject(a, data, s.project)) {
         .found => |p| p,
         .failed => |f| return .{ .failed = f },
     };
+    if (session != null and pane != null) return fail(conflict, null);
     if (session) |name| {
         for (project.tabs, 1..) |*t, ti| if (try paneOfSession(a, t, name)) |hit|
             return .{ .found = .{ .project = project, .tab = t, .tab_index = ti, .pane = hit.pane, .pane_index = hit.index } };
@@ -315,4 +320,8 @@ test "a session is found in every project, or in the project that is given" {
     try expectFailure(try resolve(a, &data, .{ .session = "s-x" }), "no pane runs session \"s-x\"");
     try expectFailure(try resolve(a, &data, .{ .session = "s-d1", .project = "api" }), "no pane in this project runs session \"s-d1\"");
     try expectFailure(try resolve(a, &data, .{ .session = "s-a1", .pane = "1" }), "pass either --session or --pane, not both");
+    try expectFailure(try resolve(a, &data, .{ .session = "s-x", .pane = "1" }), "no pane runs session \"s-x\"");
+    try expectFailure(try resolve(a, &data, .{ .session = "s-x", .pane = "1", .project = "api" }), "pass either --session or --pane, not both");
+    // An empty selector is not given.
+    try expectPane(try resolve(a, &data, .{ .session = "" }), "B2", 2, 2);
 }

@@ -271,7 +271,7 @@ pub fn call(s: *Server, comptime M: type, p: *Peer, re: u64, args: M.Args) void 
             p.conn.closing = true;
         },
         m.ControlResume => resumeControl(s, p, re, args),
-        m.StateSubscribe => model_ipc.subscribe(s, p, re),
+        m.StateSubscribe => model_ipc.subscribe(s, p, re, args.status_read),
         m.ChannelOpen => openChannel(s, p, re, args.session),
         m.ChannelClose => {
             const ch = p.findChannel(args.channel) orelse

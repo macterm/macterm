@@ -478,14 +478,15 @@ fn writeStatus(ctx: Context, s: Status, json: bool) error{ OutOfMemory, WriteFai
 
 /// The selectors of a pane verb (v1's `PaneTarget`). `MACTERM_SESSION`
 /// counts only when no `--session`, `--tab` or `--pane` is given: a tab or a
-/// pane names another pane than this one.
+/// pane names another pane than this one. `--session ""` is given, and
+/// selects no session.
 pub fn selectorsOf(env: *const std.process.Environ.Map, parsed: command.Parsed) panes.Selectors {
     const in_tab = parsed.value("--tab") != null or parsed.value("--pane") != null;
     return .{
         .project = parsed.value("--project"),
         .tab = parsed.value("--tab"),
         .pane = parsed.value("--pane"),
-        .session = nonEmpty(parsed.value("--session")) orelse if (in_tab) null else nonEmpty(env.get("MACTERM_SESSION")),
+        .session = parsed.value("--session") orelse if (in_tab) null else nonEmpty(env.get("MACTERM_SESSION")),
     };
 }
 
@@ -505,7 +506,7 @@ const Target = struct { session: []const u8, row: ?PaneRow = null };
 /// any session.
 fn resolveTarget(ctx: Context, conn: *client.Connection, parsed: command.Parsed) error{ OutOfMemory, WriteFailed }!?Target {
     const s = selectorsOf(ctx.env, parsed);
-    const state = switch (conn.request(m.StateSubscribe, .{}) catch |err| {
+    const state = switch (conn.request(m.StateSubscribe, .{ .status_read = false }) catch |err| {
         _ = try requestFailed(ctx, conn.*, err);
         return null;
     }) {
@@ -515,7 +516,7 @@ fn resolveTarget(ctx: Context, conn: *client.Connection, parsed: command.Parsed)
             return null;
         },
     };
-    const only_session = s.session != null and nonEmpty(s.project) == null and nonEmpty(s.tab) == null and nonEmpty(s.pane) == null;
+    const only_session = nonEmpty(s.session) != null and nonEmpty(s.project) == null and nonEmpty(s.tab) == null and nonEmpty(s.pane) == null;
     const data = state.model orelse {
         if (only_session) return .{ .session = try ctx.arena.dupe(u8, s.session.?) };
         try output.writeError(ctx.err, "this server has no model: name the pane with --session <name>", "run `macterm session list` to see live sessions");
@@ -941,9 +942,10 @@ fn rowOfSession(arena: std.mem.Allocator, s: m.Session, data: ?*const model.Mode
     };
 }
 
-/// `state.subscribe` gives the sessions and the model in one reply.
+/// `state.subscribe` gives the sessions and the model in one reply. The CLI
+/// shows no exit status, so its read ends no exited session.
 fn sessionState(ctx: Context, conn: *client.Connection, missing: ?[]const u8) error{ OutOfMemory, WriteFailed }!?m.StateSubscribe.Result {
-    return switch (conn.request(m.StateSubscribe, .{}) catch |err| {
+    return switch (conn.request(m.StateSubscribe, .{ .status_read = false }) catch |err| {
         _ = try requestFailed(ctx, conn.*, err);
         return null;
     }) {
