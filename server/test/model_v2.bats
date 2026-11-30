@@ -572,3 +572,86 @@ assert {"tab": "t2", "pane": "c"} in st["zoomed"], st["zoomed"]
   run "$ZMX" project list
   [ "$output" = "" ]
 }
+
+@test "model: project move changes the parent and the slot, as the sidebar does" {
+  unset MACTERM_SESSION
+  "$ZMX" server
+  python3 - <<'PY2'
+from v2client import ServerClient
+c = ServerClient(level=3)
+c.call("project.create", id="p1", name="One", path="/tmp/one")
+c.call("project.create", id="p2", name="Two", path="/tmp/two")
+c.call("project.create", id="p3", name="Three", path="/tmp/three")
+c.call("project.create", id="p4", name="Four", path="/tmp/four", parent="p1")
+c.call("project.create", id="pq", name="Quick", path="/tmp", sidebar="none", alias="quick")
+PY2
+  # --to alone: the end of the destination.
+  run "$ZMX" project move Three --to One
+  [ "$status" -eq 0 ]
+  [ "$output" = "project:3     Three  One  0 tabs  /tmp/three" ]
+  run "$ZMX" project move Three --to One --slot 1
+  [ "$status" -eq 0 ]
+  run "$ZMX" project list
+  [ "${lines[1]}" = "project:2     Three  One  0 tabs  /tmp/three" ]
+  [ "${lines[2]}" = "project:3     Four   One  0 tabs  /tmp/four" ]
+  run "$ZMX" project move Four --to root --slot 1
+  [ "$status" -eq 0 ]
+  run "$ZMX" project list
+  [ "${lines[0]}" = "project:1     Four   -    0 tabs  /tmp/four" ]
+  [ "${lines[3]}" = "project:4     Two    -    0 tabs  /tmp/two" ]
+  # A move to the place where the project is changes nothing and works.
+  run "$ZMX" project move Three --to One
+  [ "$status" -eq 0 ]
+  [ "$output" = "project:3     Three  One  0 tabs  /tmp/three" ]
+  run "$ZMX" project move project:4 --slot 2 --json
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s' "$output" | python3 -c 'import json,sys; r=json.load(sys.stdin)["projects"]; print(r[0]["id"], r[0]["index"])')" = "p2 2" ]
+  run "$ZMX" project list
+  before="$output"
+  # Refusals change nothing.
+  run "$ZMX" project move One --to Three
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'cannot move "One" into "Three": "Three" is inside "One"'* ]]
+  run "$ZMX" project move One --to One
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'cannot move "One" into itself'* ]]
+  run "$ZMX" project move Two --slot 9
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"slot must be between 1 and 3"* ]]
+  run "$ZMX" project move Two --slot 0
+  [ "$status" -eq 1 ]
+  run "$ZMX" project move Two
+  [ "$status" -eq 1 ]
+  run "$ZMX" project move Two --to ""
+  [ "$status" -eq 1 ]
+  run "$ZMX" project move Two --slot x
+  [ "$status" -eq 64 ]
+  run "$ZMX" project move quick --to One
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"the Quick section cannot be moved"* ]]
+  run "$ZMX" project move Two --to quick
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Quick is not a project of the tree"* ]]
+  run "$ZMX" project list
+  [ "$output" = "$before" ]
+  # A name that two projects have stays ambiguous, for each selector.
+  run "$ZMX" api call project.create --args '{"id": "p5", "name": "Two", "path": "/tmp/two2", "parent": "p1"}'
+  [ "$status" -eq 0 ]
+  run "$ZMX" project move Two --to root
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'2 projects are named "Two"'* ]]
+  run "$ZMX" project move Four --to Two
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'2 projects are named "Two"'* ]]
+  # One request moves the project to the end of its new parent.
+  run "$ZMX" api call project.set --args '{"id": "p4", "parent": "p1"}'
+  [ "$status" -eq 0 ]
+  run "$ZMX" api call state.subscribe --args '{"status_read": false}'
+  printf '%s' "$output" | python3 -c '
+import json, sys
+st = json.load(sys.stdin)
+order = {p["id"]: p.get("sort_order") for p in st["model"]["projects"]}
+inside = sorted((v, k) for k, v in order.items() if k in ("p3", "p5", "p4"))
+assert [k for _, k in inside] == ["p3", "p5", "p4"], order
+'
+}

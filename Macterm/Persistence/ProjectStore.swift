@@ -123,8 +123,8 @@ final class ProjectStore {
         guard project.parent != parent else { return true }
         let oldParent = project.parent
         guard writer.projectSet(id, parent: .some(parent)) else { return false }
-        // The server keeps the order number: put the project at the end, and
-        // number the rows that it left from 0 again.
+        // The server puts the project at the end of its new parent. Number
+        // the rows of the two parents from 0 again.
         writer.projectReorder(parent: parent, ids: children(of: parent).map(\.id).filter { $0 != id } + [id])
         let left = children(of: oldParent).map(\.id)
         if !left.isEmpty { writer.projectReorder(parent: oldParent, ids: left) }

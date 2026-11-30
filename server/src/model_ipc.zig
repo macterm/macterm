@@ -288,7 +288,16 @@ fn apply(s: *Server, comptime M: type, mo: *Model, a: std.mem.Allocator, args: M
             const p = mo.findProject(args.id) orelse return modelError(error.NotFound);
             // Check the name before a change: a request changes all or nothing.
             if (args.name) |n| if (!Model.nameAllowed(p.sidebar, n)) return modelError(error.SlashInName);
-            if (args.parent) |parent| mo.setParent(args.id, parent) catch |err| return modelError(err);
+            if (args.parent) |parent| {
+                // A project that changes parent goes to the end of its new
+                // parent, so that one request moves it to a known place.
+                const before = mo.parentOf(p);
+                const next = nextSortOrder(mo, parent);
+                mo.setParent(args.id, parent) catch |err| return modelError(err);
+                const after = mo.parentOf(p);
+                const same = if (before == null or after == null) before == null and after == null else before.?.eql(after.?);
+                if (!same) p.sort_order = next;
+            }
             if (args.name) |n| mo.renameProject(args.id, n) catch |err| return modelError(err);
             const al = mo.arena.allocator();
             if (args.path) |path| p.path = try al.dupe(u8, path);

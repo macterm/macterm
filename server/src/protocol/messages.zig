@@ -990,7 +990,7 @@ pub const ProjectSet = struct {
             .name = "The new name.",
             .path = "The new path: a local path, or user@host:dir.",
             .color = "The new color tag. An empty string removes the color.",
-            .parent = "The new parent project. An empty string moves the project to the top level.",
+            .parent = "The new parent project. An empty string moves the project to the top level. A project with a new parent goes to the end of it.",
         };
 
         id: ProjectId,

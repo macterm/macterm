@@ -1595,6 +1595,7 @@ const golden_help = .{
     .{ [_]*const Command{ &model_verbs.project_command, &model_verbs.project_list_command }, @embedFile("golden/help/project-list.txt") },
     .{ [_]*const Command{ &model_verbs.project_command, &model_verbs.project_select_command }, @embedFile("golden/help/project-select.txt") },
     .{ [_]*const Command{ &model_verbs.project_command, &model_verbs.project_rename_command }, @embedFile("golden/help/project-rename.txt") },
+    .{ [_]*const Command{ &model_verbs.project_command, &model_verbs.project_move_command }, @embedFile("golden/help/project-move.txt") },
     .{ [_]*const Command{ &model_verbs.project_command, &model_verbs.project_remove_command }, @embedFile("golden/help/project-remove.txt") },
     .{ [_]*const Command{ &model_verbs.tab_command, &model_verbs.tab_list_command }, @embedFile("golden/help/tab-list.txt") },
     .{ [_]*const Command{ &model_verbs.tab_command, &model_verbs.tab_select_command }, @embedFile("golden/help/tab-select.txt") },
@@ -1642,9 +1643,10 @@ fn collapse(arena: std.mem.Allocator, text: []const u8) ![]const u8 {
 }
 
 /// The commands that v1 did not have (design 011 §4; `pane pinch`, design
-/// 012 §4), and `skills`, which v2 replaced with a notice (design 014 step
-/// H). The contract has no line for them, or a line that no longer holds.
-const new_in_v2 = [_]*const Command{ &api_command, &mcp_command, &skills_command, &pane_pinch_command };
+/// 012 §4; `project move`, which only this CLI has), and `skills`, which v2
+/// replaced with a notice (design 014 step H). The contract has no line for
+/// them, or a line that no longer holds.
+const new_in_v2 = [_]*const Command{ &api_command, &mcp_command, &skills_command, &pane_pinch_command, &model_verbs.project_move_command };
 
 fn expectCommandMatchesContract(arena: std.mem.Allocator, spec: contract.Contract, path: []const *const Command) !void {
     const c = path[path.len - 1];
