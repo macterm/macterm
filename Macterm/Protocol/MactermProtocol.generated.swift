@@ -2284,16 +2284,28 @@ extension MactermProtocol.LinkClose.Result: ProtocolValue {
 }
 
 extension MactermProtocol.StateSubscribe {
-    struct Args: Equatable {}
+    struct Args: Equatable {
+        var statusRead: Bool = true
+    }
 }
 
 extension MactermProtocol.StateSubscribe.Args: ProtocolValue {
     init(from reader: inout MessagePackReader) throws {
-        try reader.readMap { _, _ in false }
+        var statusRead: Bool?
+        try reader.readMap { key, reader in
+            switch key {
+            case "status_read": statusRead = try Bool(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.statusRead = statusRead ?? true
     }
 
     func encode(to writer: inout MessagePackWriter) {
-        writer.writeMapHeader(0)
+        writer.writeMapHeader(1)
+        writer.writeString("status_read")
+        statusRead.encode(to: &writer)
     }
 }
 

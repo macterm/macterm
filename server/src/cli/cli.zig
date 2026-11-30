@@ -20,6 +20,8 @@ const api = @import("api.zig");
 const mcp = @import("mcp.zig");
 const ssh = @import("ssh.zig");
 const askpass = @import("askpass.zig");
+const panes = @import("panes.zig");
+const model = @import("../model/model.zig");
 
 const Command = command.Command;
 const Option = command.Option;
@@ -607,19 +609,18 @@ fn writeStatus(ctx: Context, s: Status, json: bool) error{ OutOfMemory, WriteFai
 
 // ── Pane targets ────────────────────────────────────────────────────────────
 
-/// The session that a pane verb acts on, or the text of a failure (exit 1).
-pub const Target = union(enum) { session: []const u8, failed: []const u8 };
-
-/// `--session`, or else `MACTERM_SESSION` when no `--tab` or `--pane` names
-/// another pane (v1's `PaneTarget`). `--project`, `--tab` and `--pane` name a
-/// pane in the model (design 010), which this CLI does not read yet.
-pub fn paneTarget(env: *const std.process.Environ.Map, parsed: command.Parsed) Target {
-    if (nonEmpty(parsed.value("--session"))) |name| return .{ .session = name };
+/// The selectors of a pane verb (v1's `PaneTarget`). `MACTERM_SESSION`
+/// counts only when no `--session`, `--tab` or `--pane` is given: a tab or a
+/// pane names another pane than this one. `--session ""` is given, and
+/// selects no session.
+pub fn selectorsOf(env: *const std.process.Environ.Map, parsed: command.Parsed) panes.Selectors {
     const in_tab = parsed.value("--tab") != null or parsed.value("--pane") != null;
-    if (!in_tab) if (nonEmpty(env.get("MACTERM_SESSION"))) |name| return .{ .session = name };
-    if (in_tab or parsed.value("--project") != null)
-        return .{ .failed = "--project, --tab and --pane are not available in this CLI yet: use --session <name>" };
-    return .{ .failed = "no pane to act on: use --session <name>, or run the command in a Macterm pane" };
+    return .{
+        .project = parsed.value("--project"),
+        .tab = parsed.value("--tab"),
+        .pane = parsed.value("--pane"),
+        .session = parsed.value("--session") orelse if (in_tab) null else nonEmpty(env.get("MACTERM_SESSION")),
+    };
 }
 
 fn nonEmpty(value: ?[]const u8) ?[]const u8 {
@@ -627,14 +628,96 @@ fn nonEmpty(value: ?[]const u8) ?[]const u8 {
     return if (v.len == 0) null else v;
 }
 
-fn targetOrExit(ctx: Context, parsed: command.Parsed) error{WriteFailed}!?[]const u8 {
-    switch (paneTarget(ctx.env, parsed)) {
-        .session => |name| return name,
-        .failed => |message| {
-            try output.writeError(ctx.err, message, "run `macterm session list` to see live sessions");
+/// The pane that a pane verb acts on: its session, and its row when the
+/// model has the pane. Each string is a copy: the model of the reply is gone
+/// after the next request.
+const Target = struct { session: []const u8, row: ?PaneRow = null };
+
+/// The pane that the selectors name, from the model, or null after the
+/// error is printed (exit 1). A session that no pane of the model shows is
+/// still a target when only `--session` names it: the session verbs act on
+/// any session.
+fn resolveTarget(ctx: Context, conn: *client.Connection, parsed: command.Parsed) error{ OutOfMemory, WriteFailed }!?Target {
+    const s = selectorsOf(ctx.env, parsed);
+    const state = switch (conn.request(m.StateSubscribe, .{ .status_read = false }) catch |err| {
+        _ = try requestFailed(ctx, conn.*, err);
+        return null;
+    }) {
+        .ok => |r| r,
+        .err => |e| {
+            try output.writeError(ctx.err, e.message, null);
+            return null;
+        },
+    };
+    const only_session = nonEmpty(s.session) != null and nonEmpty(s.project) == null and nonEmpty(s.tab) == null and nonEmpty(s.pane) == null;
+    const data = state.model orelse {
+        if (only_session) return .{ .session = try ctx.arena.dupe(u8, s.session.?) };
+        try output.writeError(ctx.err, "this server has no model: name the pane with --session <name>", "run `macterm session list` to see live sessions");
+        return null;
+    };
+    if (only_session) {
+        const found = try panes.findSession(ctx.arena, &data, s.session.?);
+        return .{ .session = try ctx.arena.dupe(u8, s.session.?), .row = if (found) |f| try rowOf(ctx.arena, f) else null };
+    }
+    switch (try panes.resolve(ctx.arena, &data, s)) {
+        .found => |f| return .{ .session = try ctx.arena.dupe(u8, f.pane.session), .row = try rowOf(ctx.arena, f) },
+        .failed => |f| {
+            try output.writeError(ctx.err, f.message, f.action);
             return null;
         },
     }
+}
+
+/// One pane, with the JSON keys of v1 (`ControlPaneInfo`). The server does
+/// not have the pane's title, process and run state: the GUI reads them.
+pub const PaneRow = struct {
+    index: usize,
+    id: []const u8,
+    session: []const u8,
+    tabIndex: usize,
+    tabID: []const u8,
+    cwd: ?[]const u8 = null,
+    focused: bool,
+};
+
+fn rowOf(a: std.mem.Allocator, f: panes.Found) error{OutOfMemory}!PaneRow {
+    // v1 gave the live folder, else the folder of the project.
+    const cwd = f.pane.cwd orelse if (f.pane.origin_path.len > 0) f.pane.origin_path else null;
+    return .{
+        .index = f.pane_index,
+        .id = try a.dupe(u8, f.pane.id.text),
+        .session = try a.dupe(u8, f.pane.session),
+        .tabIndex = f.tab_index,
+        .tabID = try a.dupe(u8, f.tab.id.text),
+        .cwd = if (cwd) |c| try a.dupe(u8, c) else null,
+        .focused = panes.isFocused(f),
+    };
+}
+
+/// v1's pane table (`renderPanes`): `tab:N  pane:M  *  session  process
+/// cwd  state`.
+fn writePanes(ctx: Context, rows: []const PaneRow, json: bool) error{ OutOfMemory, WriteFailed }!void {
+    if (json) {
+        var data: std.json.ObjectMap = .empty;
+        if (rows.len > 0) {
+            var list: std.json.Array = .init(ctx.arena);
+            for (rows) |row| try list.append(try toJson(ctx.arena, row));
+            try data.put(ctx.arena, "panes", .{ .array = list });
+        }
+        return output.writeJson(ctx.arena, ctx.out, .{ .object = data });
+    }
+    if (rows.len == 0) return;
+    const table = try ctx.arena.alloc([]const []const u8, rows.len);
+    for (rows, table) |row, *cells| cells.* = try ctx.arena.dupe([]const u8, &.{
+        try std.fmt.allocPrint(ctx.arena, "tab:{d}", .{row.tabIndex}),
+        try std.fmt.allocPrint(ctx.arena, "pane:{d}", .{row.index}),
+        if (row.focused) "*" else " ",
+        row.session,
+        "-",
+        row.cwd orelse "-",
+        "-",
+    });
+    try output.writeColumns(ctx.arena, ctx.out, table);
 }
 
 // ── pane run ────────────────────────────────────────────────────────────────
@@ -716,8 +799,7 @@ fn paneRun(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFailed
         try output.writeError(ctx.err, "nothing to run", null);
         return 1;
     }
-    const id = (try targetOrExit(ctx, parsed)) orelse return 1;
-    return simple(ctx, parsed, m.SessionSend, .{ .id = id, .text = .{ .bytes = text }, .submit = !parsed.flag("--no-submit") });
+    return paneVerb(ctx, parsed, m.SessionSend, .{ .id = "", .text = .{ .bytes = text }, .submit = !parsed.flag("--no-submit") });
 }
 
 // ── pane key ────────────────────────────────────────────────────────────────
@@ -729,8 +811,27 @@ fn paneKey(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFailed
         try output.writeError(ctx.err, message, "use a name such as ctrl+c, escape, up or ctrl+\\ (see `macterm pane key --help`)");
         return 1;
     }
-    const id = (try targetOrExit(ctx, parsed)) orelse return 1;
-    return simple(ctx, parsed, m.SessionKey, .{ .id = id, .chord = raw });
+    return paneVerb(ctx, parsed, m.SessionKey, .{ .id = "", .chord = raw });
+}
+
+/// Sends `args` to the session of the target pane, then prints the pane's
+/// row, as v1 did.
+fn paneVerb(ctx: Context, parsed: command.Parsed, comptime M: type, args: M.Args) error{ OutOfMemory, WriteFailed }!u8 {
+    var conn = switch (try connect(ctx, parsed)) {
+        .ok => |c| c,
+        .exit => |code| return code,
+    };
+    defer conn.close();
+    const target = (try resolveTarget(ctx, &conn, parsed)) orelse return 1;
+    var sent = args;
+    sent.id = target.session;
+    switch (conn.request(M, sent) catch |err| return requestFailed(ctx, conn, err)) {
+        .ok => {},
+        .err => |e| return serverError(ctx, e, target.session),
+    }
+    const rows: []const PaneRow = if (target.row) |r| &.{r} else &.{};
+    try writePanes(ctx, rows, parsed.flag("--json"));
+    return 0;
 }
 
 /// Sends a request whose result has nothing to print. `--json` prints the
@@ -771,7 +872,7 @@ fn writeNoSession(ctx: Context, name: []const u8) error{ OutOfMemory, WriteFaile
 // ── pane dump ───────────────────────────────────────────────────────────────
 
 /// What `pane dump` prints, with the JSON keys of v1. `id` is the pane's,
-/// from the model (design 010): absent until then.
+/// from the model: absent for a session that no pane shows.
 pub const Dump = struct {
     id: ?[]const u8 = null,
     session: []const u8,
@@ -781,19 +882,20 @@ pub const Dump = struct {
 };
 
 fn paneDump(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFailed }!u8 {
-    const id = (try targetOrExit(ctx, parsed)) orelse return 1;
     var conn = switch (try connect(ctx, parsed)) {
         .ok => |c| c,
         .exit => |code| return code,
     };
     defer conn.close();
+    const target = (try resolveTarget(ctx, &conn, parsed)) orelse return 1;
+    const id = target.session;
     const scrollback = parsed.flag("--scrollback");
     const result = switch (conn.request(m.SessionHistory, .{ .id = id, .scrollback = scrollback }) catch |err| return requestFailed(ctx, conn, err)) {
         .ok => |r| r,
         .err => |e| return serverError(ctx, e, id),
     };
     const text = result.text.bytes;
-    try writeDump(ctx, .{ .session = id, .scrollback = scrollback, .bytes = text.len, .text = text }, parsed.flag("--json"));
+    try writeDump(ctx, .{ .id = if (target.row) |r| r.id else null, .session = id, .scrollback = scrollback, .bytes = text.len, .text = text }, parsed.flag("--json"));
     if (result.truncated)
         try ctx.err.print("macterm: the text is longer than one reply holds: this is its last {d} KiB\n", .{text.len / 1024});
     return 0;
@@ -815,7 +917,8 @@ fn writeDump(ctx: Context, d: Dump, json: bool) error{ OutOfMemory, WriteFailed 
 
 /// What `pane inspect` prints, with the JSON keys of v1. The cell and
 /// surface sizes, the content scale and read-only are the app's: null when
-/// no app answers. `id` is the model's.
+/// no app answers. `id` is the pane's, from the model: null for a session
+/// that no pane shows.
 pub const Inspect = struct {
     id: ?[]const u8 = null,
     session: []const u8,
@@ -839,17 +942,20 @@ pub const Inspect = struct {
 };
 
 fn paneInspect(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFailed }!u8 {
-    const id = (try targetOrExit(ctx, parsed)) orelse return 1;
     var conn = switch (try connect(ctx, parsed)) {
         .ok => |c| c,
         .exit => |code| return code,
     };
     defer conn.close();
+    const target = (try resolveTarget(ctx, &conn, parsed)) orelse return 1;
+    const id = target.session;
     const r = switch (conn.request(m.SessionInspect, .{ .id = id }) catch |err| return requestFailed(ctx, conn, err)) {
         .ok => |r| r,
         .err => |e| return serverError(ctx, e, id),
     };
-    try writeInspect(ctx, try inspectOf(ctx.arena, id, r.terminal, r.surface), parsed.flag("--json"));
+    var inspect = try inspectOf(ctx.arena, id, r.terminal, r.surface);
+    if (target.row) |row| inspect.id = row.id;
+    try writeInspect(ctx, inspect, parsed.flag("--json"));
     return 0;
 }
 
@@ -933,8 +1039,8 @@ fn optText(arena: std.mem.Allocator, v: anytype) error{OutOfMemory}![]const u8 {
 
 // ── session list, info, kill ────────────────────────────────────────────────
 
-/// One session, with the JSON keys of v1. `paneID` is the pane that shows
-/// it, from the model (design 010).
+/// One session, with the JSON keys of v1. `paneID` is the pane of the
+/// model that shows it.
 pub const SessionRow = struct {
     name: []const u8,
     clients: ?i64 = null,
@@ -942,9 +1048,9 @@ pub const SessionRow = struct {
     paneID: ?[]const u8 = null,
 };
 
-/// `panes`: the rows say which pane shows each session. Until the model
-/// (design 010) the CLI cannot say, and the last column is `-`.
-fn writeSessions(ctx: Context, rows: []const SessionRow, panes: bool, json: bool) error{ OutOfMemory, WriteFailed }!void {
+/// `panes`: the rows say which pane shows each session. A server with no
+/// model cannot say, and the last column is `-`.
+fn writeSessions(ctx: Context, rows: []const SessionRow, panes_known: bool, json: bool) error{ OutOfMemory, WriteFailed }!void {
     if (json) {
         var list: std.json.Array = .init(ctx.arena);
         for (rows) |row| try list.append(try toJson(ctx.arena, row));
@@ -954,7 +1060,7 @@ fn writeSessions(ctx: Context, rows: []const SessionRow, panes: bool, json: bool
     }
     const table = try ctx.arena.alloc([]const []const u8, rows.len);
     for (rows, table) |row, *cells| {
-        const pane: []const u8 = if (!panes) "-" else if (row.paneID != null) "attached-pane" else "orphan";
+        const pane: []const u8 = if (!panes_known) "-" else if (row.paneID != null) "attached-pane" else "orphan";
         cells.* = try ctx.arena.dupe([]const u8, &.{
             row.name,
             try std.fmt.allocPrint(ctx.arena, "clients:{s}", .{if (row.clients) |n| try std.fmt.allocPrint(ctx.arena, "{d}", .{n}) else "?"}),
@@ -965,8 +1071,29 @@ fn writeSessions(ctx: Context, rows: []const SessionRow, panes: bool, json: bool
     try output.writeColumns(ctx.arena, ctx.out, table);
 }
 
-fn rowOf(arena: std.mem.Allocator, s: m.Session) error{OutOfMemory}!SessionRow {
-    return .{ .name = try arena.dupe(u8, s.id), .clients = if (s.clients) |n| n else null, .leaderPID = s.shell_pid };
+fn rowOfSession(arena: std.mem.Allocator, s: m.Session, data: ?*const model.ModelData) error{OutOfMemory}!SessionRow {
+    const found = if (data) |d| try panes.findSession(arena, d, s.id) else null;
+    return .{
+        .name = try arena.dupe(u8, s.id),
+        .clients = if (s.clients) |n| n else null,
+        .leaderPID = s.shell_pid,
+        .paneID = if (found) |f| try arena.dupe(u8, f.pane.id.text) else null,
+    };
+}
+
+/// `state.subscribe` gives the sessions and the model in one reply. The CLI
+/// shows no exit status, so its read ends no exited session.
+fn sessionState(ctx: Context, conn: *client.Connection, missing: ?[]const u8) error{ OutOfMemory, WriteFailed }!?m.StateSubscribe.Result {
+    return switch (conn.request(m.StateSubscribe, .{ .status_read = false }) catch |err| {
+        _ = try requestFailed(ctx, conn.*, err);
+        return null;
+    }) {
+        .ok => |r| r,
+        .err => |e| {
+            _ = try serverError(ctx, e, missing);
+            return null;
+        },
+    };
 }
 
 fn sessionList(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFailed }!u8 {
@@ -975,14 +1102,12 @@ fn sessionList(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFa
         .exit => |code| return code,
     };
     defer conn.close();
-    const sessions = switch (conn.request(m.SessionList, .{}) catch |err| return requestFailed(ctx, conn, err)) {
-        .ok => |r| r.sessions,
-        .err => |e| return serverError(ctx, e, null),
-    };
+    const state = (try sessionState(ctx, &conn, null)) orelse return 1;
+    const data: ?*const model.ModelData = if (state.model) |*d| d else null;
     // Only running sessions, as v1 listed them.
     var rows: std.ArrayList(SessionRow) = .empty;
-    for (sessions) |s| if (s.state == .running) try rows.append(ctx.arena, try rowOf(ctx.arena, s));
-    try writeSessions(ctx, rows.items, false, parsed.flag("--json"));
+    for (state.sessions) |s| if (s.state == .running) try rows.append(ctx.arena, try rowOfSession(ctx.arena, s, data));
+    try writeSessions(ctx, rows.items, data != null, parsed.flag("--json"));
     return 0;
 }
 
@@ -993,16 +1118,14 @@ fn sessionInfo(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFa
         .exit => |code| return code,
     };
     defer conn.close();
-    const s = switch (conn.request(m.SessionInfo, .{ .id = name }) catch |err| return requestFailed(ctx, conn, err)) {
-        .ok => |r| r.session,
-        .err => |e| return serverError(ctx, e, name),
+    const state = (try sessionState(ctx, &conn, name)) orelse return 1;
+    const data: ?*const model.ModelData = if (state.model) |*d| d else null;
+    for (state.sessions) |s| if (s.state == .running and std.mem.eql(u8, s.id, name)) {
+        try writeSessions(ctx, &.{try rowOfSession(ctx.arena, s, data)}, data != null, parsed.flag("--json"));
+        return 0;
     };
-    if (s.state != .running) {
-        try writeNoSession(ctx, name);
-        return 1;
-    }
-    try writeSessions(ctx, &.{try rowOf(ctx.arena, s)}, false, parsed.flag("--json"));
-    return 0;
+    try writeNoSession(ctx, name);
+    return 1;
 }
 
 fn sessionKill(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFailed }!u8 {
@@ -1566,13 +1689,33 @@ test "status and usage errors print the golden output" {
         try testing.expectEqual(golden.exit, exit);
         checked += 1;
     }
-    // Five status lines, the unknown verb, the 15 lines of the session verbs,
+    // Five status lines, the unknown verb, the 16 lines of the session verbs,
     // the stray flag of `pane run` and the 20 lines of the app verbs.
-    try testing.expectEqual(42, checked);
+    try testing.expectEqual(43, checked);
 }
 
 /// The session a golden line acts on when it names none.
 const env_session = "macterm-env-session";
+
+/// The model behind the golden lines that name a pane by project, tab and
+/// pane: project "api" with tabs T1 (pane Z1) and T2 (A1, Z2).
+fn goldenModel(a: std.mem.Allocator) !model.ModelData {
+    const split = try a.create(model.tree.Split);
+    split.* = .{
+        .id = .of("S1"),
+        .dir = .horizontal,
+        .first = .{ .pane = .{ .id = .of("A1"), .session = "macterm-api-8f327ce4a3f8" } },
+        .second = .{ .pane = .{ .id = .of("Z2"), .session = "macterm-api-0a1b2c3d4e5f" } },
+    };
+    const tabs = try a.dupe(model.Tab, &.{
+        .{ .id = .of("T1"), .root = .{ .pane = .{ .id = .of("Z1"), .session = "macterm-api-ffffffffffff" } }, .focused = .of("Z1") },
+        .{ .id = .of("T2"), .root = .{ .split = split }, .focused = .of("Z2") },
+    });
+    return .{
+        .projects = try a.dupe(model.Project, &.{.{ .id = .of("P1"), .name = "api", .path = "/tmp/api", .tabs = tabs, .active_tab = .of("T1") }}),
+        .selection = .{ .active_project = .of("P1") },
+    };
+}
 
 /// The v2 method of each ported verb, and the v1 wire command of its line.
 fn methodOf(c: *const Command) ?struct { v2: []const u8, v1: []const u8 } {
@@ -1580,8 +1723,8 @@ fn methodOf(c: *const Command) ?struct { v2: []const u8, v1: []const u8 } {
     if (c == &pane_key_command) return .{ .v2 = "session.key", .v1 = "pane.key" };
     if (c == &pane_dump_command) return .{ .v2 = "session.history", .v1 = "pane.dump" };
     if (c == &pane_inspect_command) return .{ .v2 = "session.inspect", .v1 = "pane.inspect" };
-    if (c == &session_list_command) return .{ .v2 = "session.list", .v1 = "session.list" };
-    if (c == &session_info_command) return .{ .v2 = "session.info", .v1 = "session.info" };
+    if (c == &session_list_command) return .{ .v2 = "state.subscribe", .v1 = "session.list" };
+    if (c == &session_info_command) return .{ .v2 = "state.subscribe", .v1 = "session.info" };
     if (c == &session_kill_command) return .{ .v2 = "session.kill", .v1 = "session.kill" };
     inline for (app_verbs) |entry| if (c == entry[0]) return .{ .v2 = entry[1], .v1 = entry[1] };
     return null;
@@ -1670,11 +1813,21 @@ fn cannedVerb(ctx: Context, parsed: command.Parsed, input: contract.Case, golden
     if (c == &session_info_command or c == &session_kill_command) {
         try testing.expectEqualStrings(jsonString(v1.get("session")).?, parsed.positionals[0]);
     } else if (c != &session_list_command) {
-        const id = switch (paneTarget(ctx.env, parsed)) {
-            .session => |name| name,
-            .failed => return error.NoTarget,
-        };
-        try testing.expectEqualStrings(jsonString(v1.get("session")) orelse env_session, id);
+        const s = selectorsOf(ctx.env, parsed);
+        if (s.project == null and s.tab == null and s.pane == null) {
+            try testing.expectEqualStrings(jsonString(v1.get("session")) orelse env_session, s.session.?);
+        } else {
+            // The selectors of v1 find the pane of v1's reply in the model.
+            const data = try goldenModel(ctx.arena);
+            const found = switch (try panes.resolve(ctx.arena, &data, s)) {
+                .found => |f| f,
+                .failed => return error.NoTarget,
+            };
+            const reply = input.responses.?.object.get(names.v1).?.object.get("data").?.object;
+            const shown = reply.get("inspect") orelse reply.get("dump").?;
+            try testing.expectEqualStrings(shown.object.get("id").?.string, found.pane.id.text);
+            try testing.expectEqualStrings(shown.object.get("session").?.string, found.pane.session);
+        }
     }
     if (c == &pane_run_command) {
         try testing.expectEqualStrings(jsonString(v1.get("run")).?, (try runLine(ctx.arena, parsed.positionals)).text);
@@ -1739,6 +1892,9 @@ const Stub = struct {
     method: []const u8 = "",
     /// The encoded arguments of the request.
     args: []const u8 = &.{0x80},
+    /// The encoded result of `state.subscribe`. Null: `state.subscribe` is
+    /// answered as any request.
+    state: ?[]const u8 = null,
 
     fn serve(s: *Stub) void {
         const a = s.arena.allocator();
@@ -1753,19 +1909,23 @@ const Stub = struct {
         }
         sendMessage(a, fd, m.Hello{ .level = m.level, .min_level = m.min_level, .build = s.build, .role = .server, .epoch = 1, .caps = &.{} });
         _ = readMessage(a, fd) orelse return; // the CLI's hello
-        const body = readMessage(a, fd) orelse return;
-        const req = switch (m.decodeControl(a, body) catch return) {
-            .request => |r| r,
-            else => return,
-        };
-        s.method = req.m;
-        if (req.a) |args| s.args = args.bytes;
-        switch (s.reply) {
-            .ok => sendMessage(a, fd, struct { re: u64, ok: msgpack.Raw }{ .re = req.id, .ok = .{ .bytes = s.result } }),
-            .err => sendMessage(a, fd, struct { re: u64, err: m.ErrorInfo }{ .re = req.id, .err = .{ .code = s.err_code, .message = "the stand-in refused", .hint = s.err_hint } }),
-            .garbage => unreachable,
+        while (readMessage(a, fd)) |body| {
+            const req = switch (m.decodeControl(a, body) catch return) {
+                .request => |r| r,
+                else => return,
+            };
+            if (s.state) |state| if (std.mem.eql(u8, req.m, m.StateSubscribe.name)) {
+                sendMessage(a, fd, struct { re: u64, ok: msgpack.Raw }{ .re = req.id, .ok = .{ .bytes = state } });
+                continue;
+            };
+            s.method = req.m;
+            if (req.a) |args| s.args = args.bytes;
+            switch (s.reply) {
+                .ok => sendMessage(a, fd, struct { re: u64, ok: msgpack.Raw }{ .re = req.id, .ok = .{ .bytes = s.result } }),
+                .err => sendMessage(a, fd, struct { re: u64, err: m.ErrorInfo }{ .re = req.id, .err = .{ .code = s.err_code, .message = "the stand-in refused", .hint = s.err_hint } }),
+                .garbage => unreachable,
+            }
         }
-        drain(fd);
     }
 
     fn sendMessage(a: std.mem.Allocator, fd: i32, value: anytype) void {
@@ -1935,20 +2095,40 @@ fn okStub(arena: std.mem.Allocator, comptime M: type, result: M.Result) !Stub {
     return .{ .listen_fd = -1, .build = build_options.version, .reply = .ok, .result = try msgpack.encodeAlloc(arena, result) };
 }
 
+/// `stub` with a `state.subscribe` reply of `data` and `sessions`.
+fn withState(arena: std.mem.Allocator, stub: Stub, data: ?model.ModelData, sessions: []const m.Session) !Stub {
+    var out = stub;
+    out.state = try msgpack.encodeAlloc(arena, m.StateSubscribe.Result{ .epoch = 1, .seq = 0, .model = data, .sessions = sessions, .client = 1 });
+    return out;
+}
+
+/// Project "api" (active) with tab T1 (pane A1 on macterm-x, in /tmp/api)
+/// and tab T2 (pane B1 on macterm-y).
+fn testModel(a: std.mem.Allocator) !model.ModelData {
+    const tabs = try a.dupe(model.Tab, &.{
+        .{ .id = .of("T1"), .root = .{ .pane = .{ .id = .of("A1"), .session = "macterm-x", .cwd = "/tmp/api" } }, .focused = .of("A1") },
+        .{ .id = .of("T2"), .root = .{ .pane = .{ .id = .of("B1"), .session = "macterm-y", .origin_path = "/tmp/b" } }, .focused = .of("B1") },
+    });
+    return .{
+        .projects = try a.dupe(model.Project, &.{.{ .id = .of("P1"), .name = "api", .path = "/tmp/api", .tabs = tabs, .active_tab = .of("T1") }}),
+        .selection = .{ .active_project = .of("P1") },
+    };
+}
+
 fn decodedArgs(arena: std.mem.Allocator, comptime M: type, r: StubRun) !M.Args {
     try testing.expectEqualStrings(M.name, r.method);
     return msgpack.decodeSlice(M.Args, arena, r.args);
 }
 
-test "pane run sends session.send to --session, or to MACTERM_SESSION" {
+test "pane run sends session.send to --session, or to MACTERM_SESSION, and prints the pane's row" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const a = arena_state.allocator();
-    const stub = try okStub(a, m.SessionSend, .{});
+    const stub = try withState(a, try okStub(a, m.SessionSend, .{}), try testModel(a), &.{});
 
     const r = try runStub(a, stub, &.{ "pane", "run", "--session", "macterm-x", "ls" }, &.{});
     try testing.expectEqual(0, r.exit);
-    try testing.expectEqualStrings("", r.out);
+    try testing.expectEqualStrings("tab:1  pane:1  *  macterm-x  -  /tmp/api  -\n", r.out);
     const args = try decodedArgs(a, m.SessionSend, r);
     try testing.expectEqualStrings("macterm-x", args.id);
     try testing.expectEqualStrings("ls", args.text.bytes);
@@ -1961,9 +2141,56 @@ test "pane run sends session.send to --session, or to MACTERM_SESSION" {
     try testing.expectEqualStrings("macterm-env", nargs.id);
     try testing.expectEqualStrings("git commit -h", nargs.text.bytes);
     try testing.expect(!nargs.submit);
+    // No pane of the model shows macterm-env: the text is typed, and there is no row.
+    try testing.expectEqualStrings("", n.out);
 
-    const j = try runStub(a, stub, &.{ "pane", "run", "--json", "--session", "macterm-x", "ls" }, &.{});
-    try testing.expectEqualStrings("{\n\n}\n", j.out);
+    const j = try runStub(a, stub, &.{ "pane", "run", "--json", "--session", "macterm-y", "ls" }, &.{});
+    try testing.expectEqualStrings(
+        \\{
+        \\  "panes" : [
+        \\    {
+        \\      "cwd" : "\/tmp\/b",
+        \\      "focused" : false,
+        \\      "id" : "B1",
+        \\      "index" : 1,
+        \\      "session" : "macterm-y",
+        \\      "tabID" : "T2",
+        \\      "tabIndex" : 2
+        \\    }
+        \\  ]
+        \\}
+        \\
+    , j.out);
+}
+
+test "pane run finds the pane by project, tab and pane, or the focused pane of the active tab" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const stub = try withState(a, try okStub(a, m.SessionSend, .{}), try testModel(a), &.{});
+
+    const r = try runStub(a, stub, &.{ "pane", "run", "--project", "api", "--tab", "2", "--pane", "1", "ls" }, &.{.{ "MACTERM_SESSION", "macterm-x" }});
+    try testing.expectEqual(0, r.exit);
+    try testing.expectEqualStrings("macterm-y", (try decodedArgs(a, m.SessionSend, r)).id);
+    try testing.expectEqualStrings("tab:2  pane:1     macterm-y  -  /tmp/b  -\n", r.out);
+
+    const active = try runStub(a, stub, &.{ "pane", "run", "ls" }, &.{});
+    try testing.expectEqualStrings("macterm-x", (try decodedArgs(a, m.SessionSend, active)).id);
+
+    // A selector that finds nothing types nothing.
+    const missing = try runStub(a, stub, &.{ "pane", "run", "--tab", "3", "ls" }, &.{});
+    try testing.expectEqual(1, missing.exit);
+    try testing.expectEqualStrings("", missing.method);
+    try testing.expectEqualStrings("macterm: no tab matches \"3\"\n  hint: run `macterm tab list`\n", missing.err);
+
+    // A server with no model knows only sessions.
+    const bare = try withState(a, try okStub(a, m.SessionSend, .{}), null, &.{});
+    const none = try runStub(a, bare, &.{ "pane", "run", "ls" }, &.{});
+    try testing.expectEqual(1, none.exit);
+    try testing.expectEqualStrings("macterm: this server has no model: name the pane with --session <name>\n  hint: run `macterm session list` to see live sessions\n", none.err);
+    const named = try runStub(a, bare, &.{ "pane", "run", "--session", "macterm-z", "ls" }, &.{});
+    try testing.expectEqual(0, named.exit);
+    try testing.expectEqualStrings("macterm-z", (try decodedArgs(a, m.SessionSend, named)).id);
 }
 
 /// Runs a line that fails before it connects.
@@ -1977,7 +2204,7 @@ fn runOffline(arena: std.mem.Allocator, words: []const []const u8, env_pairs: []
     return .{ .exit = exit, .out = out.written(), .err = err.written(), .method = "", .args = "", .path = "" };
 }
 
-test "pane run types nothing for a stray flag, an empty line or no pane" {
+test "pane run types nothing for a stray flag or an empty line" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const a = arena_state.allocator();
@@ -1987,24 +2214,18 @@ test "pane run types nothing for a stray flag, an empty line or no pane" {
     const empty = try runOffline(a, &.{ "pane", "run", "--session", "x", "--" }, &.{});
     try testing.expectEqual(1, empty.exit);
     try testing.expectEqualStrings("macterm: nothing to run\n", empty.err);
-    const none = try runOffline(a, &.{ "pane", "run", "ls" }, &.{});
-    try testing.expectEqual(1, none.exit);
-    try testing.expectEqualStrings("macterm: no pane to act on: use --session <name>, or run the command in a Macterm pane\n  hint: run `macterm session list` to see live sessions\n", none.err);
-    // A tab or a pane names another pane than this one: MACTERM_SESSION does not count.
-    const tab = try runOffline(a, &.{ "pane", "run", "--tab", "2", "ls" }, &.{.{ "MACTERM_SESSION", "macterm-env" }});
-    try testing.expectEqual(1, tab.exit);
-    try testing.expect(std.mem.startsWith(u8, tab.err, "macterm: --project, --tab and --pane are not available"));
 }
 
 test "pane key sends the chord, and refuses one that does not parse" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const a = arena_state.allocator();
-    const r = try runStub(a, try okStub(a, m.SessionKey, .{}), &.{ "pane", "key", "ctrl+c", "--session", "macterm-x" }, &.{});
+    const r = try runStub(a, try withState(a, try okStub(a, m.SessionKey, .{}), try testModel(a), &.{}), &.{ "pane", "key", "ctrl+c", "--session", "macterm-x" }, &.{});
     try testing.expectEqual(0, r.exit);
     const args = try decodedArgs(a, m.SessionKey, r);
     try testing.expectEqualStrings("macterm-x", args.id);
     try testing.expectEqualStrings("ctrl+c", args.chord);
+    try testing.expectEqualStrings("tab:1  pane:1  *  macterm-x  -  /tmp/api  -\n", r.out);
 
     const bad = try runOffline(a, &.{ "pane", "key", "hyper+q", "--session", "macterm-x" }, &.{});
     try testing.expectEqual(1, bad.exit);
@@ -2015,14 +2236,14 @@ test "pane dump prints the session's text with one newline at the end" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const a = arena_state.allocator();
-    const r = try runStub(a, try okStub(a, m.SessionHistory, .{ .text = .{ .bytes = "$ ls\nREADME.md\n$" } }), &.{ "pane", "dump", "--scrollback", "--session", "macterm-x" }, &.{});
+    const r = try runStub(a, try withState(a, try okStub(a, m.SessionHistory, .{ .text = .{ .bytes = "$ ls\nREADME.md\n$" } }), try testModel(a), &.{}), &.{ "pane", "dump", "--scrollback", "--session", "macterm-x" }, &.{});
     try testing.expectEqual(0, r.exit);
     try testing.expectEqualStrings("$ ls\nREADME.md\n$\n", r.out);
     const args = try decodedArgs(a, m.SessionHistory, r);
     try testing.expect(args.scrollback);
 
-    const cut = try runStub(a, try okStub(a, m.SessionHistory, .{ .text = .{ .bytes = "end\n" }, .truncated = true }), &.{ "pane", "dump", "--json", "--session", "macterm-x" }, &.{});
-    try testing.expectEqualStrings("{\n  \"dump\" : {\n    \"bytes\" : 4,\n    \"scrollback\" : false,\n    \"session\" : \"macterm-x\",\n    \"text\" : \"end\\n\"\n  }\n}\n", cut.out);
+    const cut = try runStub(a, try withState(a, try okStub(a, m.SessionHistory, .{ .text = .{ .bytes = "end\n" }, .truncated = true }), try testModel(a), &.{}), &.{ "pane", "dump", "--json", "--session", "macterm-x" }, &.{});
+    try testing.expectEqualStrings("{\n  \"dump\" : {\n    \"bytes\" : 4,\n    \"id\" : \"A1\",\n    \"scrollback\" : false,\n    \"session\" : \"macterm-x\",\n    \"text\" : \"end\\n\"\n  }\n}\n", cut.out);
     try testing.expectEqualStrings("macterm: the text is longer than one reply holds: this is its last 0 KiB\n", cut.err);
 }
 
@@ -2032,7 +2253,8 @@ test "pane inspect prints the session's state and - for the GUI's fields" {
     const a = arena_state.allocator();
     const argv = [_]msgpack.Bin{ .{ .bytes = "vim" }, .{ .bytes = "a.txt" } };
     const state: m.TerminalState = .{ .cols = 120, .rows = 40, .scrollback_total = 500, .scrollback_offset = 460, .scrollback_len = 40, .alt_screen = false, .foreground_pid = 901, .foreground_argv = &argv, .busy = true };
-    const r = try runStub(a, try okStub(a, m.SessionInspect, .{ .terminal = state }), &.{ "pane", "inspect", "--session", "macterm-x" }, &.{});
+    const stub = try withState(a, try okStub(a, m.SessionInspect, .{ .terminal = state }), try testModel(a), &.{});
+    const r = try runStub(a, stub, &.{ "pane", "inspect", "--session", "macterm-x" }, &.{});
     try testing.expectEqual(0, r.exit);
     try testing.expectEqualStrings(
         \\session             macterm-x
@@ -2049,6 +2271,8 @@ test "pane inspect prints the session's state and - for the GUI's fields" {
         \\
     , r.out);
     try testing.expectEqualStrings("macterm-x", (try decodedArgs(a, m.SessionInspect, r)).id);
+    const j = try runStub(a, stub, &.{ "pane", "inspect", "--json", "--tab", "1" }, &.{});
+    try testing.expect(std.mem.indexOf(u8, j.out, "\"id\" : \"A1\",") != null);
 }
 
 test "pane inspect prints the app's view of the pane, and pane run prints a read-only refusal with its hint" {
@@ -2057,23 +2281,24 @@ test "pane inspect prints the app's view of the pane, and pane run prints a read
     const a = arena_state.allocator();
     const state: m.TerminalState = .{ .cols = 120, .rows = 40, .scrollback_total = 500, .scrollback_offset = 460, .scrollback_len = 40, .alt_screen = false };
     const view: m.SurfaceState = .{ .read_only = true, .cell_width_px = 16, .cell_height_px = 34, .width_px = 1920, .height_px = 1360, .content_scale = 2.0, .option_as_alt = .true };
-    const r = try runStub(a, try okStub(a, m.SessionInspect, .{ .terminal = state, .surface = view }), &.{ "pane", "inspect", "--session", "macterm-x" }, &.{});
+    const stub = try withState(a, try okStub(a, m.SessionInspect, .{ .terminal = state, .surface = view }), try testModel(a), &.{});
+    const r = try runStub(a, stub, &.{ "pane", "inspect", "--session", "macterm-x" }, &.{});
     try testing.expectEqual(0, r.exit);
     try testing.expect(std.mem.indexOf(u8, r.out, "cell px             16\u{d7}34\nsurface px          1920\u{d7}1360\n") != null);
     try testing.expect(std.mem.indexOf(u8, r.out, "content scale       2.0\n") != null);
     try testing.expect(std.mem.endsWith(u8, r.out, "read-only           true\n"));
-    const j = try runStub(a, try okStub(a, m.SessionInspect, .{ .terminal = state, .surface = view }), &.{ "pane", "inspect", "--json", "--session", "macterm-x" }, &.{});
+    const j = try runStub(a, stub, &.{ "pane", "inspect", "--json", "--session", "macterm-x" }, &.{});
     try testing.expect(std.mem.indexOf(u8, j.out, "\"cellWidthPx\" : 16,") != null);
     try testing.expect(std.mem.indexOf(u8, j.out, "\"contentScale\" : 2,") != null or std.mem.indexOf(u8, j.out, "\"contentScale\" : 2.0,") != null);
     try testing.expect(std.mem.indexOf(u8, j.out, "\"readOnly\" : true") != null);
 
     const refused: Stub = .{ .listen_fd = -1, .build = build_options.version, .reply = .err, .err_code = "read_only", .err_hint = "run Read-Only Mode" };
-    const typed = try runStub(a, refused, &.{ "pane", "run", "--session", "macterm-x", "--", "ls" }, &.{});
+    const typed = try runStub(a, try withState(a, refused, try testModel(a), &.{}), &.{ "pane", "run", "--session", "macterm-x", "--", "ls" }, &.{});
     try testing.expectEqual(1, typed.exit);
     try testing.expectEqualStrings("macterm: the stand-in refused\n  hint: run Read-Only Mode\n", typed.err);
 }
 
-test "session list prints running sessions, with - where the pane is not known" {
+test "session list prints running sessions and the panes that show them" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const a = arena_state.allocator();
@@ -2082,24 +2307,30 @@ test "session list prints running sessions, with - where the pane is not known" 
         .{ .id = "macterm-old-2", .state = .exited, .build = "b", .level = 3 },
         .{ .id = "macterm-new-3", .state = .running, .build = "b", .level = 3 },
     };
-    const r = try runStub(a, try okStub(a, m.SessionList, .{ .sessions = &sessions }), &.{ "session", "list" }, &.{});
+    const bare = try withState(a, try okStub(a, m.Ping, .{}), null, &sessions);
+    const r = try runStub(a, bare, &.{ "session", "list" }, &.{});
     try testing.expectEqual(0, r.exit);
     try testing.expectEqualStrings("macterm-api-1  clients:1  pid:777  -\nmacterm-new-3  clients:?  pid:-    -\n", r.out);
+    // With a model, a session is on a pane or an orphan.
+    var data = try testModel(a);
+    data.projects[0].tabs[0].root.pane.session = "macterm-api-1";
+    const shown = try withState(a, try okStub(a, m.Ping, .{}), data, &sessions);
+    const p = try runStub(a, shown, &.{ "session", "list" }, &.{});
+    try testing.expectEqualStrings("macterm-api-1  clients:1  pid:777  attached-pane\nmacterm-new-3  clients:?  pid:-    orphan\n", p.out);
     // `session` alone runs `list`.
-    const alone = try runStub(a, try okStub(a, m.SessionList, .{ .sessions = &sessions }), &.{ "session", "--json" }, &.{});
-    try testing.expectEqualStrings("session.list", alone.method);
-    try testing.expect(std.mem.startsWith(u8, alone.out, "{\n  \"sessions\" : [\n    {\n      \"clients\" : 1,\n      \"leaderPID\" : 777,\n"));
+    const alone = try runStub(a, shown, &.{ "session", "--json" }, &.{});
+    try testing.expectEqualStrings("", alone.method);
+    try testing.expect(std.mem.startsWith(u8, alone.out, "{\n  \"sessions\" : [\n    {\n      \"clients\" : 1,\n      \"leaderPID\" : 777,\n      \"name\" : \"macterm-api-1\",\n      \"paneID\" : \"A1\"\n"));
 }
 
 test "session info and kill name a missing session as v1 did" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const a = arena_state.allocator();
-    const missing: Stub = .{ .listen_fd = -1, .build = build_options.version, .reply = .err, .err_code = "not_found" };
+    const missing = try withState(a, try okStub(a, m.Ping, .{}), try testModel(a), &.{});
     const info = try runStub(a, missing, &.{ "session", "info", "macterm-gone" }, &.{});
     try testing.expectEqual(1, info.exit);
     try testing.expectEqualStrings("macterm: no zmx session named \"macterm-gone\"\n  hint: run `macterm session list` to see live sessions\n", info.err);
-    try testing.expectEqualStrings("macterm-gone", (try decodedArgs(a, m.SessionInfo, info)).id);
 
     const kill = try runStub(a, try okStub(a, m.SessionKill, .{}), &.{ "session", "kill", "macterm-x", "--json" }, &.{});
     try testing.expectEqual(0, kill.exit);
@@ -2107,8 +2338,12 @@ test "session info and kill name a missing session as v1 did" {
     try testing.expectEqualStrings("macterm-x", (try decodedArgs(a, m.SessionKill, kill)).id);
 
     // A session whose shell exited is not live, as v1 listed none.
-    const exited = try runStub(a, try okStub(a, m.SessionInfo, .{ .session = .{ .id = "macterm-x", .state = .exited, .build = "b", .level = 3 } }), &.{ "session", "info", "macterm-x" }, &.{});
+    const gone = [_]m.Session{.{ .id = "macterm-x", .state = .exited, .build = "b", .level = 3 }};
+    const exited = try runStub(a, try withState(a, try okStub(a, m.Ping, .{}), try testModel(a), &gone), &.{ "session", "info", "macterm-x" }, &.{});
     try testing.expectEqual(1, exited.exit);
+    const live = [_]m.Session{.{ .id = "macterm-x", .state = .running, .build = "b", .level = 3, .clients = 1 }};
+    const found = try runStub(a, try withState(a, try okStub(a, m.Ping, .{}), try testModel(a), &live), &.{ "session", "info", "macterm-x" }, &.{});
+    try testing.expectEqualStrings("macterm-x  clients:1  pid:-  attached-pane\n", found.out);
 }
 
 // ── Tests: the app actions ──────────────────────────────────────────────────

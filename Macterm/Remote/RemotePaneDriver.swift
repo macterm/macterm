@@ -696,6 +696,14 @@ final class RemotePaneDriver {
             surface.paneCwd(url)
         }
 
+        /// The shell's pid on the host goes to the pane
+        /// (`Pane.hostShellPID`): Change Project Directory reads the
+        /// folder of that process (UI review 0631). Without this, the
+        /// default of `PaneSessionHost` dropped the message in silence.
+        func paneState(_ state: MactermProtocol.State) {
+            surface.paneState(state)
+        }
+
         func paneMark(_ mark: MactermProtocol.Mark) {
             surface.paneMark(mark)
         }

@@ -13,6 +13,8 @@ final class RecordingPaneHost: PaneSessionHost, @unchecked Sendable {
         var undelivered = Data()
         var resets = 0
         var foreground: MactermProtocol.Foreground?
+        /// The shell's pid of the last `state` message.
+        var shellPid: Int64?
         /// Each `lead` message, in order. A nil is an end of the channel.
         var leads: [Bool?] = []
         /// Each set of attention flags, in order.
@@ -104,6 +106,12 @@ final class RecordingPaneHost: PaneSessionHost, @unchecked Sendable {
     func paneForeground(_ foreground: MactermProtocol.Foreground) {
         lock.lock()
         state.foreground = foreground
+        lock.unlock()
+    }
+
+    func paneState(_ state: MactermProtocol.State) {
+        lock.lock()
+        self.state.shellPid = state.shellPid
         lock.unlock()
     }
 

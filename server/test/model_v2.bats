@@ -495,3 +495,55 @@ wait_dead(pid)
 PY
   [ "$(cat "$RT/state/model.json")" = "not json" ]
 }
+
+@test "model: the CLI finds a pane by project, tab and pane, and names the pane of a session" {
+  unset MACTERM_SESSION
+  "$ZMX" server
+  python3 - <<'PY'
+from v2client import ServerClient
+c = ServerClient(level=3)
+c.call("session.create", id="macterm-cli-a", command=[b"/bin/sh"])
+c.call("session.create", id="macterm-cli-b", command=[b"/bin/sh"])
+c.call("session.create", id="macterm-cli-orphan", command=[b"/bin/sh"])
+c.call("project.create", id="p1", name="One", path="/tmp/one")
+c.call("tab.create", project="p1", id="t1", root={"t": "pane", "a": {"id": "a", "session": "macterm-cli-a"}})
+c.call("tab.create", project="p1", id="t2", root={"t": "pane", "a": {"id": "b", "session": "macterm-cli-b", "cwd": "/tmp/b"}})
+c.call("select.set", project="p1", tab="t2")
+PY
+  run "$ZMX" pane inspect --project One --tab 1 --json
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s' "$output" | python3 -c 'import json,sys; i=json.load(sys.stdin)["inspect"]; print(i["id"], i["session"])')" = "a macterm-cli-a" ]
+  # No selector: the focused pane of the active tab of the active project.
+  run "$ZMX" pane key return
+  [ "$status" -eq 0 ]
+  [ "$output" = "tab:2  pane:1  *  macterm-cli-b  -  /tmp/b  -" ]
+  run "$ZMX" pane run --project One --tab 3 -- ls
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'no tab matches "3"'* ]]
+  run "$ZMX" session list
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"macterm-cli-a "*"attached-pane"* ]]
+  [[ "$output" == *"macterm-cli-orphan "*"orphan"* ]]
+}
+
+@test "model: the CLI reads the model and ends no session whose shell exited" {
+  unset MACTERM_SESSION
+  "$ZMX" server
+  python3 - <<'PY'
+import time
+from v2client import ServerClient
+c = ServerClient(level=3)
+c.call("state.subscribe", status_read=False)
+c.call("session.create", id="macterm-cli-done", command=[b"/bin/sh", b"-c", b"echo last-words; exit 3"])
+c.wait_event("session.exit", lambda a: a["id"] == "macterm-cli-done")
+PY
+  for _ in 1 2; do
+    run "$ZMX" pane dump --session macterm-cli-done
+    [ "$status" -eq 0 ]
+    [[ "$output" == *last-words* ]]
+  done
+  run "$ZMX" session list
+  [ "$status" -eq 0 ]
+  run "$ZMX" pane dump --session macterm-cli-done
+  [ "$status" -eq 0 ]
+}
