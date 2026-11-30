@@ -151,6 +151,8 @@ class MactermHarness:
         self.binary = os.path.join(self.app, "Contents", "MacOS", executable)
         self.bundle_id = read_info_plist_key(self.app, "CFBundleIdentifier")
         self.cli_path = os.path.join(self.app, "Contents", "Resources", "bin", "macterm")
+        # The Zig CLI is the bundled server until the swap (design/011 §3).
+        self.server_cli_path = os.path.join(self.app, "Contents", "Resources", "zmx", "zmx")
         self.home = tempfile.mkdtemp(prefix=home_prefix, dir="/tmp")
         self.data_dir = os.path.join(self.home, "app-data")
         self.socket = os.path.join(self.data_dir, "control.sock")
@@ -371,6 +373,17 @@ class MactermHarness:
 
     def cli_json(self, *args):
         return json.loads(self.cli(*args, "--json").stdout)
+
+    def server_cli(self, *args, check=True, timeout=60):
+        """Run a verb of the Zig CLI (the bundled server binary) against this
+        instance's server. It reaches the verbs that only the Zig CLI has, as
+        the relayed debug action `pane pinch`. `--socket` goes after the
+        args, as in cli()."""
+        socket = os.path.join(self.env["MACTERM_RUNTIME_DIR"], ".server")
+        result = sh([self.server_cli_path, *args, "--socket", socket], timeout=timeout)
+        if check and result.returncode != 0:
+            raise HarnessError(f"zmx {' '.join(args)} failed: {result.stderr.strip()}")
+        return result
 
     def pane_run(self, command, pane=None, session=None, submit=True):
         """Type `command` into a live pane's shell, with a trailing newline

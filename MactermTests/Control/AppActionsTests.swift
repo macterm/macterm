@@ -47,6 +47,33 @@ struct AppActionsTests {
         #expect(readOnly.readOnly)
     }
 
+    #if DEBUG
+    /// `pane pinch` needs the view of the pane; the zoom itself is
+    /// `PaneZoomTests`' and the e2e suite's (a test makes no view).
+    @Test
+    func pane_pinch_refuses_a_session_with_no_pane_or_no_view() async throws {
+        let appState = TestModel.appState()
+        TestModel.project(appState)
+        let pane = try #require(appState.model.allTabs.first?.tab.splitRoot.allPanes().first)
+        let actions = makeActions(appState)
+
+        let noPane = await actions.respond(to: Proto.Request(
+            id: 5,
+            method: Proto.PanePinch.self,
+            args: .init(id: "macterm-none", factor: 2)
+        ))
+        #expect(noPane.err?.code == "not_found")
+
+        let noView = await actions.respond(to: Proto.Request(
+            id: 6,
+            method: Proto.PanePinch.self,
+            args: .init(id: pane.sessionName, reset: true)
+        ))
+        #expect(noView.err?.code == "refused")
+        #expect(noView.err?.message == "The pane has no view.")
+    }
+    #endif
+
     @Test
     func project_view_answers_the_titles_and_the_run_state_of_each_tab_and_pane() async throws {
         let appState = TestModel.appState()
