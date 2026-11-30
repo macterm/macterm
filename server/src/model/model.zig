@@ -170,7 +170,7 @@ pub const ModelData = struct {
     pub const field_doc = .{
         .version = "The version of the format of the model.",
         .epoch_hint = "A number that the server keeps and sends back with no change. It has no other use.",
-        .imported_v1 = "If true, the model has the import of the v1 workspaces, and model.import and model.replace are refused. The server sets it: it ignores the value that a client sends.",
+        .imported_v1 = "If true, the model has the import of the v1 workspaces, and model.import is refused. The server sets it: it ignores the value that a client sends.",
         .projects = "Every project of the model.",
         .selection = "What is selected in the model.",
     };

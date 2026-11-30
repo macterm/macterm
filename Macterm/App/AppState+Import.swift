@@ -7,10 +7,12 @@ private let logger = Logger(subsystem: appBundleID, category: "Import")
 /// the first launch whose server has a model with no `imported_v1`. The app
 /// converts (`ModelConversion`), and the server validates and stores. The
 /// v1 files are never written: a return to an earlier build finds them as
-/// they were at the cut-over. Migration code: 0228 removes it.
+/// they were at the cut-over. A v1 name with a slash stays as it is: the
+/// server reads a name from before the rule. Migration code: it stays with
+/// the v1 readers for one major release (design/010 §9, step 7).
 extension AppState {
     func importV1Files() {
-        let (rows, projectsFailed) = ProjectStore.readV1(fileURL: v1ProjectsURL)
+        let (projects, projectsFailed) = ProjectStore.readV1(fileURL: v1ProjectsURL)
         let loaded = workspaceStore.load()
         guard !projectsFailed, !workspaceStore.loadFailed else {
             // Nothing is written over a file that did not read. The flag
@@ -22,7 +24,6 @@ extension AppState {
             )
             return
         }
-        let projects = ModelConversion.namesWithoutSlash(rows)
         // One pane is one session, across every section.
         let valid = Set(projects.map(\.id)).union([ModelConversion.V1.scratchID])
         let clean = WorkspaceSerializer.withoutRepeatedSessions(loaded, validIDs: valid)

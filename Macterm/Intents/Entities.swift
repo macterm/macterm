@@ -7,7 +7,7 @@ import Foundation
 
 /// A project in the sidebar, as Shortcuts sees it.
 ///
-/// Identity is `Project.id`, which `projects.json` persists — so a shortcut
+/// Identity is `Project.id`, which the server's model persists — so a shortcut
 /// written against a project still names it after a relaunch, a rename, or a
 /// path change. The pinned workspace appears too, under its synthetic
 /// project, because tab and pane actions work there like anywhere else.

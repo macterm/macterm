@@ -3,7 +3,7 @@ import Foundation
 /// The model of design/010 §1 and §11, made from v1's files: the rows of
 /// `projects.json` and the snapshots of `workspaces_v3.json`. The import of
 /// the cut-over (§8) sends it in `model.import`, one time. It is migration
-/// code: 0228 removes it with the rest of the v1 import.
+/// code: it stays with the v1 readers for one major release (§9, step 7).
 ///
 /// The model has one type, the project: v1's pinned and scratch
 /// workspaces, the quick terminal's tab and each widget's tab become hidden
@@ -165,22 +165,6 @@ enum ModelConversion {
             sessionName: ZmxSessionName.make(projectName: (path as NSString).lastPathComponent, paneSessionID: paneID)
         )
         return TabSnapshot(id: UUID(), customTitle: nil, focusedPaneID: paneID, splitRoot: .pane(pane))
-    }
-
-    /// v1 names with a slash: each slash becomes a hyphen, one time, and a
-    /// name that another project has then gets " 2" (issue 0524). A name
-    /// with no slash stays.
-    static func namesWithoutSlash(_ projects: [Project]) -> [Project] {
-        var taken = Set(projects.filter { !Project.hasSlash($0.name) }.map(\.name))
-        return projects.map { project in
-            guard Project.hasSlash(project.name) else { return project }
-            var copy = project
-            var name = project.name.replacingOccurrences(of: "/", with: "-")
-            if taken.contains(name) { name += " 2" }
-            taken.insert(name)
-            copy.name = name
-            return copy
-        }
     }
 
     static func id(_ uuid: UUID) -> String {

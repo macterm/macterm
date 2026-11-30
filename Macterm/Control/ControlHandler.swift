@@ -643,8 +643,8 @@ final class ControlHandler {
     }
 
     /// Rename a project — the same `ProjectStore.rename` the sidebar row's
-    /// inline edit calls, so both paths have identical reach: `projects.json`
-    /// only. Layout files are deliberately untouched (nothing but an explicit
+    /// inline edit calls, so both paths have identical reach: the server's
+    /// model only. Layout files are deliberately untouched (nothing but an explicit
     /// Save Layout rewrites one), and a declaration matches on its `path:`
     /// rather than its filename, so a rename doesn't orphan it. The name IS a
     /// layout identity in one narrow case — the `ProjectSlug` tiebreaker that

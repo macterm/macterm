@@ -187,8 +187,8 @@ struct ProjectStoreTests {
 
     @Test
     func a_v1_name_with_a_slash_still_reads() throws {
-        // Names from before the rule stay as they are in the file. The
-        // import changes them (`ModelConversion.namesWithoutSlash`).
+        // Names from before the rule stay as they are in the file, and the
+        // import keeps them.
         let id = UUID()
         let v1 = try readV1(Data("""
         [{"createdAt": 0, "id": "\(id)", "name": "Work/api", "path": "/tmp", "sortOrder": 0}]

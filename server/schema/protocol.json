@@ -478,17 +478,6 @@
       "doc": "Puts the conversion of the v1 files in place of the model, one time."
     },
     {
-      "name": "model.replace",
-      "type": "ModelReplace",
-      "since": 3,
-      "senders": [
-        "local"
-      ],
-      "args": "ModelReplace.Args",
-      "result": "ModelReplace.Result",
-      "doc": "Puts the copy of the model of the client in place of the model of the server."
-    },
-    {
       "name": "model.options",
       "type": "ModelOptions",
       "since": 3,
@@ -2165,7 +2154,7 @@
           "optional": false,
           "default": "false",
           "since": 3,
-          "doc": "If true, the model has the import of the v1 workspaces, and model.import and model.replace are refused. The server sets it: it ignores the value that a client sends."
+          "doc": "If true, the model has the import of the v1 workspaces, and model.import is refused. The server sets it: it ignores the value that a client sends."
         },
         {
           "name": "projects",
@@ -3402,28 +3391,6 @@
     },
     {
       "name": "ModelImport.Result",
-      "kind": "struct",
-      "fields": [],
-      "cases": [],
-      "variants": []
-    },
-    {
-      "name": "ModelReplace.Args",
-      "kind": "struct",
-      "fields": [
-        {
-          "name": "model",
-          "type": "ModelData",
-          "optional": false,
-          "since": 3,
-          "doc": "The model of the client."
-        }
-      ],
-      "cases": [],
-      "variants": []
-    },
-    {
-      "name": "ModelReplace.Result",
       "kind": "struct",
       "fields": [],
       "cases": [],

@@ -1528,27 +1528,6 @@ pub const ModelImport = struct {
     pub const Result = struct {};
 };
 
-/// Puts the client's copy of its own model in place of this one, any number
-/// of times (design/010 §9, step 3: the shadow stage). The app
-/// sends it after each save while it still owns the model, so that the
-/// server's model, its file and its events follow the app's. It ends no
-/// session and leaves `imported_v1` false. The server refuses it with
-/// `refused` when the model has `imported_v1`, and refuses a model that
-/// does not validate as `model.import` does. Step 7 removes it.
-pub const ModelReplace = struct {
-    pub const name = "model.replace";
-    pub const doc = "Puts the copy of the model of the client in place of the model of the server.";
-    pub const since = 3;
-    pub const senders: []const Trust = &.{.local};
-
-    pub const Args = struct {
-        pub const field_doc = .{ .model = "The model of the client." };
-
-        model: model.ModelData,
-    };
-    pub const Result = struct {};
-};
-
 /// The client's defaults for a request that does not say. The server keeps
 /// them in memory only.
 pub const ModelOptions = struct {
@@ -1572,7 +1551,7 @@ pub const methods = .{
     SessionInspect, ServerExit,     CommandRun,    LinkOpen,     LinkClose,     StateSubscribe, ProjectCreate,
     ProjectSet,     ProjectReorder, ProjectRemove, TabCreate,    TabClose,      TabSet,         TabSelect,
     TabReorder,     TabMove,        TabMerge,      PaneSplit,    PaneClose,     PaneMove,       PaneSeparate,
-    PaneFocus,      PaneZoom,       SplitRatio,    SelectSet,    ModelImport,   ModelReplace,   ModelOptions,
+    PaneFocus,      PaneZoom,       SplitRatio,    SelectSet,    ModelImport,   ModelOptions,
     SessionWait,    PaneSwap,       PaneReplace,   PaneSet,      TabLayout,     TabRebalance,   PaneGrid,
 };
 
@@ -1581,8 +1560,8 @@ pub const methods = .{
 pub const model_writes = .{
     ProjectCreate, ProjectSet, ProjectReorder, ProjectRemove, TabCreate, TabClose,    TabSet,
     TabSelect,     TabReorder, TabMove,        TabMerge,      PaneSplit, PaneClose,   PaneMove,
-    PaneSeparate,  PaneFocus,  PaneZoom,       SplitRatio,    SelectSet, ModelImport, ModelReplace,
-    ModelOptions,  PaneSwap,   PaneReplace,    PaneSet,       TabLayout, TabRebalance, PaneGrid,
+    PaneSeparate,  PaneFocus,  PaneZoom,       SplitRatio,    SelectSet, ModelImport, ModelOptions,
+    PaneSwap,      PaneReplace, PaneSet,       TabLayout,     TabRebalance, PaneGrid,
 };
 
 // ── Events ──────────────────────────────────────────────────────────────────

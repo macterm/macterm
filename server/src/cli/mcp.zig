@@ -468,7 +468,7 @@ test "each tool is a method that a local client may send, with a doc, and its na
         try testing.expect(std.mem.indexOfScalar(u8, t.name, '.') == null);
     }
     // Plumbing is not a tool.
-    inline for (.{ "command.run", "server.exit", "model.replace", "model.import", "channel.open", "link.open", "control.resume", "pane.seen", "ping" }) |name| {
+    inline for (.{ "command.run", "server.exit", "model.import", "channel.open", "link.open", "control.resume", "pane.seen", "ping" }) |name| {
         try testing.expect(!isTool(name));
     }
 }
