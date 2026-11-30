@@ -2385,6 +2385,100 @@ test "session list prints running sessions and the panes that show them" {
     try testing.expect(std.mem.startsWith(u8, alone.out, "{\n  \"sessions\" : [\n    {\n      \"clients\" : 1,\n      \"leaderPID\" : 777,\n      \"name\" : \"macterm-api-1\",\n      \"paneID\" : \"A1\"\n"));
 }
 
+test "project list prints the tree projects, and rename sends project.set after the name rules" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const stub = try withState(a, try okStub(a, m.ProjectSet, .{}), try testModel(a), &.{});
+    const list = try runStub(a, stub, &.{ "project", "list" }, &.{});
+    try testing.expectEqual(0, list.exit);
+    try testing.expectEqualStrings("project:1  *  api  -  2 tabs  /tmp/api\n", list.out);
+
+    const r = try runStub(a, stub, &.{ "project", "rename", "1", " backend " }, &.{});
+    try testing.expectEqual(0, r.exit);
+    const args = try decodedArgs(a, m.ProjectSet, r);
+    try testing.expectEqualStrings("P1", args.id.text);
+    try testing.expectEqualStrings("backend", args.name.?);
+
+    const slash = try runStub(a, stub, &.{ "project", "rename", "api", "Work/api" }, &.{});
+    try testing.expectEqual(1, slash.exit);
+    try testing.expectEqualStrings("", slash.method);
+    try testing.expectEqualStrings("macterm: a project name cannot contain a slash\n  hint: select another name\n", slash.err);
+    const pinned = try runStub(a, stub, &.{ "project", "rename", "api", "Pinned" }, &.{});
+    try testing.expectEqualStrings("macterm: \"Pinned\" is a reserved name for the pinned tabs\n  hint: select another name\n", pinned.err);
+}
+
+test "project remove and tab close refuse a busy pane without --force" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const removed = try runStub(a, try withState(a, try okStub(a, m.ProjectRemove, .{}), try testModel(a), &.{}), &.{ "project", "remove", "api", "--force" }, &.{});
+    try testing.expectEqual(0, removed.exit);
+    try testing.expectEqualStrings("P1", (try decodedArgs(a, m.ProjectRemove, removed)).id.text);
+
+    const closed = try runStub(a, try withState(a, try okStub(a, m.TabClose, .{}), try testModel(a), &.{}), &.{ "tab", "close", "2", "--force" }, &.{});
+    try testing.expectEqual(0, closed.exit);
+    try testing.expectEqualStrings("T2", (try decodedArgs(a, m.TabClose, closed)).id.text);
+
+    // The stand-in says that a program holds the pty: nothing is closed.
+    const busy: m.TerminalState = .{ .cols = 80, .rows = 24, .scrollback_total = 24, .scrollback_offset = 0, .scrollback_len = 24, .alt_screen = false, .busy = true };
+    const stub = try withState(a, try okStub(a, m.SessionInspect, .{ .terminal = busy }), try testModel(a), &.{});
+    const tab = try runStub(a, stub, &.{ "tab", "close", "1" }, &.{});
+    try testing.expectEqual(1, tab.exit);
+    try testing.expectEqualStrings("session.inspect", tab.method);
+    try testing.expectEqualStrings("macterm: a pane in that tab has a running program (closing kills its session)\n  hint: re-run with --force to close anyway\n", tab.err);
+    const project = try runStub(a, stub, &.{ "project", "remove", "api" }, &.{});
+    try testing.expectEqual(1, project.exit);
+    try testing.expectEqualStrings("session.inspect", project.method);
+    const pane = try runStub(a, stub, &.{ "pane", "close", "--session", "macterm-x" }, &.{});
+    try testing.expectEqualStrings("macterm: that pane has a running program (closing kills its session)\n  hint: re-run with --force to close anyway\n", pane.err);
+    // pane close names its pane: the focused pane is not a default.
+    const none = try runOffline(a, &.{ "pane", "close" }, &.{});
+    try testing.expectEqualStrings("macterm: pane.close requires a pane or session selector\n", none.err);
+}
+
+test "tab move sends a reorder in its project and checks the slot" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const stub = try withState(a, try okStub(a, m.TabReorder, .{}), try testModel(a), &.{});
+    const r = try runStub(a, stub, &.{ "tab", "move", "2", "1" }, &.{});
+    try testing.expectEqual(0, r.exit);
+    const args = try decodedArgs(a, m.TabReorder, r);
+    try testing.expectEqualStrings("T2", args.id.text);
+    try testing.expectEqual(@as(u32, 0), args.index);
+    try testing.expectEqualStrings("tab:2     -  api  1 pane\n", r.out);
+
+    const far = try runStub(a, stub, &.{ "tab", "move", "2", "3" }, &.{});
+    try testing.expectEqual(1, far.exit);
+    try testing.expectEqualStrings("macterm: slot must be between 1 and 2\n  hint: run `macterm tab list` for the current order\n", far.err);
+    const same = try runStub(a, stub, &.{ "tab", "move", "2", "--to-project", "api" }, &.{});
+    try testing.expectEqualStrings("macterm: the tab is already in \"api\"\n", same.err);
+    const word = try runOffline(a, &.{ "tab", "move", "2", "x" }, &.{});
+    try testing.expectEqual(64, word.exit);
+}
+
+test "pane zoom turns zoom on, and resize-split needs a split on its axis" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const zoom = try runStub(a, try withState(a, try okStub(a, m.PaneZoom, .{}), try testModel(a), &.{}), &.{ "pane", "zoom", "--session", "macterm-y" }, &.{});
+    try testing.expectEqual(0, zoom.exit);
+    const args = try decodedArgs(a, m.PaneZoom, zoom);
+    try testing.expectEqualStrings("T2", args.tab.text);
+    try testing.expectEqualStrings("B1", args.pane.?.text);
+
+    const stub = try withState(a, try okStub(a, m.SplitRatio, .{}), try testModel(a), &.{});
+    const lone = try runStub(a, stub, &.{ "pane", "resize-split", "--axis", "h", "--ratio", "0.3" }, &.{});
+    try testing.expectEqual(1, lone.exit);
+    try testing.expectEqualStrings("macterm: no horizontal split around that pane to resize\n  hint: the pane must be inside a split on that axis\n", lone.err);
+    const wide = try runOffline(a, &.{ "pane", "resize-split", "--axis", "vertical", "--ratio", "0.9" }, &.{});
+    try testing.expectEqualStrings("macterm: ratio must be between 0.15 and 0.85\n", wide.err);
+    const missing = try runOffline(a, &.{ "pane", "resize-split", "--ratio", "0.5" }, &.{});
+    try testing.expectEqual(64, missing.exit);
+    try testing.expect(std.mem.startsWith(u8, missing.err, "Error: Missing expected argument '--axis <axis>'\nHelp:  --axis <axis>  Split axis to resize: horizontal or vertical.\n"));
+}
+
 test "session info and kill name a missing session as v1 did" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
