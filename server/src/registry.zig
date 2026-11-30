@@ -22,6 +22,7 @@ const runs = @import("runs.zig");
 const model_ipc = @import("model_ipc.zig");
 const peers = @import("peers.zig");
 const chord = @import("chord.zig");
+const app_relay = @import("app_relay.zig");
 const Server = server.Server;
 
 const Peer = peers.Peer;
@@ -55,19 +56,21 @@ pub const Waiter = struct {
     /// `typing`: the input that waits for the session's `tty_mode`. The
     /// server owns it.
     input: ?Input = null,
+    /// `inspect`: the app's state of the pane's view, for the reply.
+    surface: ?m.SurfaceState = null,
 };
 
-/// Input of an `mcp` client that waits for the password check.
+/// Input that waits for the app (`app_relay.ask`) or for the password check.
 pub const Input = union(enum) {
     /// `session.send`: the text, and if a newline follows.
     text: struct { bytes: []u8, submit: bool },
-    /// `session.key`: the chord.
-    key: []u8,
+    /// `session.key`: the chord, and the pane's Option as Alt.
+    key: struct { chord: []u8, option_as_alt: ?m.OptionAsAlt = null },
 
     pub fn deinit(i: Input, gpa: std.mem.Allocator) void {
         switch (i) {
             .text => |t| gpa.free(t.bytes),
-            .key => |k| gpa.free(k),
+            .key => |k| gpa.free(k.chord),
         }
     }
 };
@@ -313,7 +316,7 @@ pub fn handleEntryFrame(s: *Server, e: *Entry, f: frame.Frame, arena: std.mem.Al
     } else if (std.mem.eql(u8, msg.t, m.Inspect.name)) {
         const i = m.decodePane(m.Inspect, arena, msg) catch return brokenEntry(s, e, "a bad inspect");
         const w = takeWaiter(e, .inspect) orelse return;
-        peers.reply(s, w.peer, w.re, m.SessionInspect, .{ .terminal = i.terminal });
+        peers.reply(s, w.peer, w.re, m.SessionInspect, .{ .terminal = i.terminal, .surface = w.surface });
     } else if (std.mem.eql(u8, msg.t, m.TtyMode.name)) {
         // The server never asks for `tty_mode` in an `attach`, so each one
         // is the answer to a `tty_read`.
@@ -331,7 +334,7 @@ pub fn handleEntryFrame(s: *Server, e: *Entry, f: frame.Frame, arena: std.mem.Al
         if (e.conn.dead or e.exit != null) return peers.replyError(s, w.peer, w.re, .exited, "The session's shell exited.");
         switch (input) {
             .text => |t| typeText(s, w.peer, w.re, e, t.bytes, t.submit),
-            .key => |k| typeKey(s, w.peer, w.re, e, k),
+            .key => |k| typeKey(s, w.peer, w.re, e, k.chord, k.option_as_alt),
         }
     } else if (std.mem.eql(u8, msg.t, m.Exit.name)) {
         const x = m.decodePane(m.Exit, arena, msg) catch return brokenEntry(s, e, "a bad exit");
@@ -716,16 +719,61 @@ fn readsPassword(mode: m.TtyMode) bool {
 }
 
 /// `session.send`: the text goes to the session as input of a client that
-/// does not show the pane, so the leader stays. For an `mcp` client, the
-/// session first says if the pane reads a password (`guard`).
+/// does not show the pane, so the leader stays. While an app serves, the
+/// app first says if the pane is read-only (`app_relay.ask`). For an `mcp`
+/// client, the session then says if the pane reads a password (`guard`).
 pub fn send(s: *Server, p: *Peer, re: u64, args: m.SessionSend.Args) void {
     if (args.text.bytes.len > m.send_max)
         return peers.replyError(s, p.id, re, .invalid_args, "The text is over 64 KiB.");
-    const e = terminalEntry(s, p, re, args.id, true) orelse return;
-    if (p.role != .mcp) return typeText(s, p.id, re, e, args.text.bytes, args.submit);
+    _ = terminalEntry(s, p, re, args.id, true) orelse return;
     const bytes = s.gpa.dupe(u8, args.text.bytes) catch
         return peers.replyError(s, p.id, re, .unavailable, "The server is out of memory.");
-    guard(s, p, re, e, .{ .text = .{ .bytes = bytes, .submit = args.submit } });
+    hold(s, p, re, args.id, .{ .text = .{ .bytes = bytes, .submit = args.submit } });
+}
+
+/// Asks the app for the pane's view before the input goes, or sends it now
+/// when no app serves. The server owns `input`.
+fn hold(s: *Server, p: *Peer, re: u64, id: []const u8, input: Input) void {
+    if (!app_relay.serving(s)) return typeInput(s, p, re, id, input);
+    const owned = s.gpa.dupe(u8, id) catch {
+        input.deinit(s.gpa);
+        return peers.replyError(s, p.id, re, .unavailable, "The server is out of memory.");
+    };
+    app_relay.ask(s, p.id, re, .{ .input = .{ .id = owned, .input = input } });
+}
+
+/// The app answered for held input, or did not (`surface` null). A
+/// read-only pane refuses it: libghostty drops input to it, so the input
+/// would say ok for text that the program never gets. With no answer, the
+/// input goes as when no app serves.
+pub fn release(s: *Server, peer: u64, re: u64, id: []const u8, input: Input, surface: ?m.SurfaceState) void {
+    const p = peers.findPeer(s, peer) orelse return input.deinit(s.gpa);
+    if (surface) |v| if (v.read_only) {
+        input.deinit(s.gpa);
+        return peers.replyErrorHint(s, p.id, re, .read_only, read_only_refusal, read_only_hint);
+    };
+    var held = input;
+    if (surface) |v| switch (held) {
+        .key => |*k| k.option_as_alt = v.option_as_alt,
+        .text => {},
+    };
+    typeInput(s, p, re, id, held);
+}
+
+/// The error of input to a read-only pane, and what to do (v1's text).
+pub const read_only_refusal = "The pane is read-only, so the terminal does not send input to its program.";
+pub const read_only_hint = "Click the Read-Only pill of the pane or run Read-Only Mode, then try again.";
+
+/// Types `input` now, or holds it for the password check of an `mcp`
+/// client. The server owns `input`.
+fn typeInput(s: *Server, p: *Peer, re: u64, id: []const u8, input: Input) void {
+    const e = terminalEntry(s, p, re, id, true) orelse return input.deinit(s.gpa);
+    if (p.role == .mcp) return guard(s, p, re, e, input);
+    defer input.deinit(s.gpa);
+    switch (input) {
+        .text => |t| typeText(s, p.id, re, e, t.bytes, t.submit),
+        .key => |k| typeKey(s, p.id, re, e, k.chord, k.option_as_alt),
+    }
 }
 
 fn typeText(s: *Server, peer: u64, re: u64, e: *Entry, text: []const u8, submit: bool) void {
@@ -743,19 +791,18 @@ fn lostEntry(s: *Server, peer: u64, re: u64, e: *Entry) void {
 
 /// `session.key`: the session parses and encodes the chord itself. The
 /// server parses it too, so that a chord that does not parse gets an error.
-/// For an `mcp` client, the session first says if the pane reads a password.
+/// The input waits as for `send`.
 pub fn sendKey(s: *Server, p: *Peer, re: u64, args: m.SessionKey.Args) void {
     if (chord.parse(args.chord) == null)
         return peers.replyError(s, p.id, re, .invalid_args, "The key combination does not parse.");
-    const e = terminalEntry(s, p, re, args.id, true) orelse return;
-    if (p.role != .mcp) return typeKey(s, p.id, re, e, args.chord);
+    _ = terminalEntry(s, p, re, args.id, true) orelse return;
     const key = s.gpa.dupe(u8, args.chord) catch
         return peers.replyError(s, p.id, re, .unavailable, "The server is out of memory.");
-    guard(s, p, re, e, .{ .key = key });
+    hold(s, p, re, args.id, .{ .key = .{ .chord = key } });
 }
 
-fn typeKey(s: *Server, peer: u64, re: u64, e: *Entry, key: []const u8) void {
-    e.conn.sendPane(s.gpa, m.Key, .{ .chord = key }) catch return lostEntry(s, peer, re, e);
+fn typeKey(s: *Server, peer: u64, re: u64, e: *Entry, key: []const u8, option_as_alt: ?m.OptionAsAlt) void {
+    e.conn.sendPane(s.gpa, m.Key, .{ .chord = key, .option_as_alt = option_as_alt }) catch return lostEntry(s, peer, re, e);
     peers.reply(s, peer, re, m.SessionKey, .{});
 }
 
@@ -859,9 +906,21 @@ pub fn tailLines(text: []const u8, n: u32) Tail {
 }
 
 /// `session.inspect`: the reply goes when the session's `inspect` comes.
+/// `session.inspect`: while an app serves, the app first gives the state of
+/// the pane's view (`app_relay.ask`), and the reply has both.
 pub fn readInspect(s: *Server, p: *Peer, re: u64, id: []const u8) void {
+    _ = terminalEntry(s, p, re, id, false) orelse return;
+    if (!app_relay.serving(s)) return inspectNow(s, p.id, re, id, null);
+    const owned = s.gpa.dupe(u8, id) catch
+        return peers.replyError(s, p.id, re, .unavailable, "The server is out of memory.");
+    app_relay.ask(s, p.id, re, .{ .inspect = owned });
+}
+
+/// Asks the session for its terminal. The reply has `surface`.
+pub fn inspectNow(s: *Server, peer: u64, re: u64, id: []const u8, surface: ?m.SurfaceState) void {
+    const p = peers.findPeer(s, peer) orelse return;
     const e = terminalEntry(s, p, re, id, false) orelse return;
-    wait(s, &e.waiters, .{ .peer = p.id, .re = re, .kind = .inspect });
+    wait(s, &e.waiters, .{ .peer = p.id, .re = re, .kind = .inspect, .surface = surface });
     sendEntryPane(s, e, m.InspectRead, .{});
 }
 

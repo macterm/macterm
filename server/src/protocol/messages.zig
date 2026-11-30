@@ -211,6 +211,9 @@ pub const ErrorCode = enum {
     model_readonly,
     /// An app action came while no app answers them (`app.serve`).
     no_app,
+    /// The pane that shows the session is read-only: its terminal sends no
+    /// input to its program (`session.send`, `session.key`).
+    read_only,
 };
 
 pub const Event = struct {
@@ -701,9 +704,13 @@ pub const SessionInspect = struct {
         id: []const u8,
     };
     pub const Result = struct {
-        pub const field_doc = .{ .terminal = "The state of the terminal of the session." };
+        pub const field_doc = .{
+            .terminal = "The state of the terminal of the session.",
+            .surface = "The state of the view of the pane in the app. Null when no app answers, or no pane of the app shows the session.",
+        };
 
         terminal: TerminalState,
+        surface: ?SurfaceState = null,
     };
 };
 
@@ -1902,11 +1909,59 @@ pub const LayoutSave = struct {
     pub const Result = struct {};
 };
 
+/// Ghostty's `macos-option-as-alt`: which Option keys are Alt. The tags are
+/// ghostty's own.
+pub const OptionAsAlt = enum { false, true, left, right };
+
+/// What the app knows of the view of a pane, and the terminal does not.
+pub const SurfaceState = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .read_only = "The pane is read-only: its terminal sends no input to its program.",
+        .cell_width_px = "The width of a cell, in pixels. Null when the pane has no view yet.",
+        .cell_height_px = "The height of a cell, in pixels. Null when the pane has no view yet.",
+        .width_px = "The width of the view, in pixels. Null when the pane has no view yet.",
+        .height_px = "The height of the view, in pixels. Null when the pane has no view yet.",
+        .content_scale = "The backing scale of the window of the view. Null when the view is in no window.",
+        .option_as_alt = "The macos-option-as-alt of the pane, with ghostty's default for the keyboard layout when the config does not set it.",
+    };
+
+    read_only: bool,
+    cell_width_px: ?u32 = null,
+    cell_height_px: ?u32 = null,
+    width_px: ?u32 = null,
+    height_px: ?u32 = null,
+    content_scale: ?f64 = null,
+    option_as_alt: OptionAsAlt,
+};
+
+/// The state of the view of the pane that shows a session. The server asks
+/// the app for it before `session.send`, `session.key` and
+/// `session.inspect` (`app_relay.ask`).
+pub const PaneSurface = struct {
+    pub const name = "pane.surface";
+    pub const doc = "Gives the state of the view of the pane that shows a session in the app: read-only, the cell and view sizes, the content scale and Option as Alt.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{ .id = "The id of the session." };
+
+        id: []const u8,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .surface = "The state of the view of the pane." };
+
+        surface: SurfaceState,
+    };
+};
+
 /// The methods that the server does not do itself: it sends each one to the
 /// app (`app.serve`) as a request, and sends the app's answer back.
 pub const app_actions = .{
     WindowList, WindowNew,    WidgetDone,  WindowFocus, WindowClose,  WidgetList,  WidgetNew,
     WidgetSet,  WidgetEdit,   WidgetRemove, PaletteList, TutorRender, LayoutApply, LayoutSave,
+    PaneSurface,
 };
 
 pub fn isAppAction(comptime M: type) bool {
@@ -1925,7 +1980,7 @@ pub const methods = .{
     SessionWait,    PaneSwap,       PaneReplace,   PaneSet,      TabLayout,     TabRebalance,   PaneGrid,
     AppServe,       WindowList,     WindowNew,     WindowFocus,  WindowClose,   WidgetList,     WidgetNew,
     WidgetSet,      WidgetEdit,     WidgetDone,    WidgetRemove, PaletteList,   TutorRender,    LayoutApply,
-    LayoutSave,
+    LayoutSave,     PaneSurface,
 };
 
 /// The methods that change the model. The server answers one of them sent
@@ -2470,9 +2525,12 @@ pub const Key = struct {
     pub const senders = from_client;
 
     chord: []const u8,
+    /// Null: the session uses `true`, the default of the app.
+    option_as_alt: ?OptionAsAlt = null,
 
     pub const field_doc = .{
         .chord = "The key press, in the keybind grammar of the app: ctrl+c, for example.",
+        .option_as_alt = "The macos-option-as-alt of the pane in the app. Null: true, the default of the app.",
     };
 };
 

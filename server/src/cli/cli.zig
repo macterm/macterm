@@ -256,13 +256,13 @@ const layout_project_option: Option = .{ .names = &.{"--project"}, .value = "pro
 
 const layout_apply_command: Command = .{
     .name = "apply",
-    .abstract = "Change the workspace to match the layout file of the project.",
+    .abstract = "Change the tabs of the project to match its layout file.",
     .options = &([_]Option{ layout_project_option, .{ .names = &.{"--force"}, .abstract = "Apply even when it would close panes." } } ++ connection_options),
 };
 
 const layout_save_command: Command = .{
     .name = "save",
-    .abstract = "Save the live workspace as the project's layout file.",
+    .abstract = "Save the live tabs of the project as its layout file.",
     .options = &([_]Option{layout_project_option} ++ connection_options),
 };
 
@@ -759,7 +759,7 @@ fn serverError(ctx: Context, e: m.ErrorInfo, session: ?[]const u8) error{ OutOfM
         try writeNoSession(ctx, name);
         return 1;
     };
-    try output.writeError(ctx.err, e.message, null);
+    try output.writeError(ctx.err, e.message, e.hint);
     return 1;
 }
 
@@ -814,8 +814,8 @@ fn writeDump(ctx: Context, d: Dump, json: bool) error{ OutOfMemory, WriteFailed 
 // ── pane inspect ────────────────────────────────────────────────────────────
 
 /// What `pane inspect` prints, with the JSON keys of v1. The cell and
-/// surface sizes, the content scale and read-only are the GUI's, and `id` is
-/// the model's: null until the server asks the GUI (design 011 §1).
+/// surface sizes, the content scale and read-only are the app's: null when
+/// no app answers. `id` is the model's.
 pub const Inspect = struct {
     id: ?[]const u8 = null,
     session: []const u8,
@@ -845,15 +845,15 @@ fn paneInspect(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFa
         .exit => |code| return code,
     };
     defer conn.close();
-    const t = switch (conn.request(m.SessionInspect, .{ .id = id }) catch |err| return requestFailed(ctx, conn, err)) {
-        .ok => |r| r.terminal,
+    const r = switch (conn.request(m.SessionInspect, .{ .id = id }) catch |err| return requestFailed(ctx, conn, err)) {
+        .ok => |r| r,
         .err => |e| return serverError(ctx, e, id),
     };
-    try writeInspect(ctx, try inspectOf(ctx.arena, id, t), parsed.flag("--json"));
+    try writeInspect(ctx, try inspectOf(ctx.arena, id, r.terminal, r.surface), parsed.flag("--json"));
     return 0;
 }
 
-pub fn inspectOf(arena: std.mem.Allocator, session: []const u8, t: m.TerminalState) error{OutOfMemory}!Inspect {
+pub fn inspectOf(arena: std.mem.Allocator, session: []const u8, t: m.TerminalState, surface: ?m.SurfaceState) error{OutOfMemory}!Inspect {
     var argv: ?[]const []const u8 = null;
     if (t.foreground_argv) |words| {
         const list = try arena.alloc([]const u8, words.len);
@@ -872,6 +872,12 @@ pub fn inspectOf(arena: std.mem.Allocator, session: []const u8, t: m.TerminalSta
         .foregroundArgv = argv,
         .processExited = t.exited,
         .needsConfirmQuit = if (t.exited) false else t.busy,
+        .cellWidthPx = if (surface) |v| if (v.cell_width_px) |x| x else null else null,
+        .cellHeightPx = if (surface) |v| if (v.cell_height_px) |x| x else null else null,
+        .widthPx = if (surface) |v| if (v.width_px) |x| x else null else null,
+        .heightPx = if (surface) |v| if (v.height_px) |x| x else null else null,
+        .contentScale = if (surface) |v| v.content_scale else null,
+        .readOnly = if (surface) |v| v.read_only else null,
     };
 }
 

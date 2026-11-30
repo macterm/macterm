@@ -367,6 +367,12 @@ pub fn replyError(s: *Server, peer: u64, re: u64, code: m.ErrorCode, message: []
     sendControl(s, p, m.Response{ .re = re, .err = .{ .code = @tagName(code), .message = message } });
 }
 
+/// An error with what to do next (`ErrorInfo.hint`).
+pub fn replyErrorHint(s: *Server, peer: u64, re: u64, code: m.ErrorCode, message: []const u8, hint: []const u8) void {
+    const p = findPeer(s, peer) orelse return;
+    sendControl(s, p, m.Response{ .re = re, .err = .{ .code = @tagName(code), .message = message, .hint = hint } });
+}
+
 /// One event is one batch: one consistent state (design/003 §5).
 pub fn emit(s: *Server, comptime E: type, value: E) void {
     const args = msgpack.encodeAlloc(s.gpa, value) catch return;

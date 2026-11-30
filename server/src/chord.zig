@@ -15,6 +15,8 @@
 const std = @import("std");
 const vt = @import("ghostty-vt");
 const input = vt.input;
+const m = @import("protocol/protocol.zig").messages;
+const OptionAsAlt = @FieldType(input.KeyEncodeOptions, "macos_option_as_alt");
 
 pub const Chord = struct {
     key: input.Key,
@@ -135,14 +137,23 @@ fn text(chord: Chord, buf: *[1]u8) ?[]const u8 {
     return buf[0..1];
 }
 
+/// The pane's `macos-option-as-alt`, from the app. With no app, Option is
+/// Alt, the app's default (`MactermConfig.defaultsBody`).
+pub fn optionAsAlt(value: ?m.OptionAsAlt) OptionAsAlt {
+    return switch (value orelse .true) {
+        .false => .false,
+        .true => .true,
+        .left => .left,
+        .right => .right,
+    };
+}
+
 /// Writes the bytes of a press and a release of the chord, as the terminal's
 /// modes encode them. A release writes nothing unless the kitty flags ask
-/// for it.
-pub fn encode(w: *std.Io.Writer, chord: Chord, term: *const vt.Terminal) std.Io.Writer.Error!void {
+/// for it. `opt` is the left Option key, as the app's `pane key` sent it.
+pub fn encode(w: *std.Io.Writer, chord: Chord, term: *const vt.Terminal, option_as_alt: OptionAsAlt) std.Io.Writer.Error!void {
     var opts: input.KeyEncodeOptions = .fromTerminal(term);
-    // The app's default (`MactermConfig.defaultsBody`): Option is Alt, so
-    // `opt+x` sends ESC x, as v1's `pane key` did.
-    opts.macos_option_as_alt = .true;
+    opts.macos_option_as_alt = option_as_alt;
     var buf: [1]u8 = undefined;
     const typed = text(chord, &buf);
     const event: input.KeyEvent = .{
@@ -168,6 +179,10 @@ pub fn encode(w: *std.Io.Writer, chord: Chord, term: *const vt.Terminal) std.Io.
 const testing = std.testing;
 
 fn encoded(raw: []const u8, vt_data: []const u8) ![]const u8 {
+    return encodedAs(raw, vt_data, .true);
+}
+
+fn encodedAs(raw: []const u8, vt_data: []const u8, option_as_alt: OptionAsAlt) ![]const u8 {
     const chord = parse(raw) orelse return error.NoParse;
     var term = try vt.Terminal.init(testing.io, testing.allocator, .{ .cols = 80, .rows = 24 });
     defer term.deinit(testing.allocator);
@@ -176,7 +191,7 @@ fn encoded(raw: []const u8, vt_data: []const u8) ![]const u8 {
     stream.nextSlice(vt_data);
     var out: std.Io.Writer.Allocating = .init(testing.allocator);
     errdefer out.deinit();
-    try encode(&out.writer, chord, &term);
+    try encode(&out.writer, chord, &term, option_as_alt);
     return out.toOwnedSlice();
 }
 
@@ -198,6 +213,20 @@ test "chord: the keys of the pane key help" {
     try expectEncoded("\r", "return", "");
     try expectEncoded("A", "Shift + A", "");
     try expectEncoded("\x1bx", "opt+x", "");
+}
+
+test "chord: the app's macos-option-as-alt decides what opt sends" {
+    try testing.expectEqual(OptionAsAlt.true, optionAsAlt(null));
+    try testing.expectEqual(OptionAsAlt.right, optionAsAlt(.right));
+    const as_alt = try encodedAs("opt+x", "", .left);
+    defer testing.allocator.free(as_alt);
+    try testing.expectEqualSlices(u8, "\x1bx", as_alt);
+    // Option is not Alt: no ESC goes before the key.
+    for ([_]OptionAsAlt{ .false, .right }) |value| {
+        const plain = try encodedAs("opt+x", "", value);
+        defer testing.allocator.free(plain);
+        try testing.expect(std.mem.indexOfScalar(u8, plain, 0x1b) == null);
+    }
 }
 
 test "chord: the terminal's modes decide the bytes" {
