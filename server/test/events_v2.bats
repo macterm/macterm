@@ -102,10 +102,10 @@ assert first["idle"] is True, first
 c.type("sleep 30\r")
 def last():
     return c.messages("foreground")[-1]["a"]
-# The group can change before the child `exec`s sleep, and on Linux the
-# name changes before the args: `exec` sets `comm` before it sets up the
-# argument pages, so `/proc/<pid>/cmdline` reads empty for a moment. The
-# next read (`poll_interval_ms`) sends the args. Wait for the two together.
+# The group can change before the child `exec`s sleep. On Linux, the name
+# also changes before the args. `exec` sets `comm` first, and
+# `/proc/<pid>/cmdline` reads empty until the kernel sets the arguments.
+# The next read (`poll_interval_ms`) sends the args. Wait for both.
 c.wait(
     lambda: b"sleep" in last()["comm"] and last()["args"] == b"sleep 30",
     what="the sleep foreground with its args",
