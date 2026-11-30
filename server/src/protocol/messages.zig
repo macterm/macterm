@@ -211,6 +211,9 @@ pub const ErrorCode = enum {
     model_readonly,
     /// An app action came while no app answers them (`app.serve`).
     no_app,
+    /// The pane that shows the session is read-only: its terminal sends no
+    /// input to its program (`session.send`, `session.key`).
+    read_only,
 };
 
 pub const Event = struct {
@@ -701,9 +704,13 @@ pub const SessionInspect = struct {
         id: []const u8,
     };
     pub const Result = struct {
-        pub const field_doc = .{ .terminal = "The state of the terminal of the session." };
+        pub const field_doc = .{
+            .terminal = "The state of the terminal of the session.",
+            .surface = "The state of the view of the pane in the app. Null when no app answers, or no pane of the app shows the session.",
+        };
 
         terminal: TerminalState,
+        surface: ?SurfaceState = null,
     };
 };
 
@@ -899,7 +906,14 @@ pub const StateSubscribe = struct {
     pub const since = 3;
     pub const senders: []const Trust = &.{.local};
 
-    pub const Args = struct {};
+    pub const Args = struct {
+        pub const field_doc = .{
+            .status_read = "True: each exited session in the reply counts as a read of its exit status, and the server ends it. A client that shows the exit status to no one (the CLI) sends false.",
+        };
+        pub const field_since = .{ .status_read = 3 };
+
+        status_read: bool = true,
+    };
     pub const Result = struct {
         pub const field_doc = .{
             .epoch = "A random id for each start of the server.",
@@ -1534,27 +1548,6 @@ pub const ModelImport = struct {
     pub const Result = struct {};
 };
 
-/// Puts the client's copy of its own model in place of this one, any number
-/// of times (design/010 §9, step 3: the shadow stage). The app
-/// sends it after each save while it still owns the model, so that the
-/// server's model, its file and its events follow the app's. It ends no
-/// session and leaves `imported_v1` false. The server refuses it with
-/// `refused` when the model has `imported_v1`, and refuses a model that
-/// does not validate as `model.import` does. Step 7 removes it.
-pub const ModelReplace = struct {
-    pub const name = "model.replace";
-    pub const doc = "Puts the copy of the model of the client in place of the model of the server.";
-    pub const since = 3;
-    pub const senders: []const Trust = &.{.local};
-
-    pub const Args = struct {
-        pub const field_doc = .{ .model = "The model of the client." };
-
-        model: model.ModelData,
-    };
-    pub const Result = struct {};
-};
-
 /// The client's defaults for a request that does not say. The server keeps
 /// them in memory only.
 pub const ModelOptions = struct {
@@ -1902,11 +1895,59 @@ pub const LayoutSave = struct {
     pub const Result = struct {};
 };
 
+/// Ghostty's `macos-option-as-alt`: which Option keys are Alt. The tags are
+/// ghostty's own.
+pub const OptionAsAlt = enum { false, true, left, right };
+
+/// What the app knows of the view of a pane, and the terminal does not.
+pub const SurfaceState = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .read_only = "The pane is read-only: its terminal sends no input to its program.",
+        .cell_width_px = "The width of a cell, in pixels. Null when the pane has no view yet.",
+        .cell_height_px = "The height of a cell, in pixels. Null when the pane has no view yet.",
+        .width_px = "The width of the view, in pixels. Null when the pane has no view yet.",
+        .height_px = "The height of the view, in pixels. Null when the pane has no view yet.",
+        .content_scale = "The backing scale of the window of the view. Null when the view is in no window.",
+        .option_as_alt = "The macos-option-as-alt of the pane, with ghostty's default for the keyboard layout when the config does not set it.",
+    };
+
+    read_only: bool,
+    cell_width_px: ?u32 = null,
+    cell_height_px: ?u32 = null,
+    width_px: ?u32 = null,
+    height_px: ?u32 = null,
+    content_scale: ?f64 = null,
+    option_as_alt: OptionAsAlt,
+};
+
+/// The state of the view of the pane that shows a session. The server asks
+/// the app for it before `session.send`, `session.key` and
+/// `session.inspect` (`app_relay.ask`).
+pub const PaneSurface = struct {
+    pub const name = "pane.surface";
+    pub const doc = "Gives the state of the view of the pane that shows a session in the app: read-only, the cell and view sizes, the content scale and Option as Alt.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{ .id = "The id of the session." };
+
+        id: []const u8,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .surface = "The state of the view of the pane." };
+
+        surface: SurfaceState,
+    };
+};
+
 /// The methods that the server does not do itself: it sends each one to the
 /// app (`app.serve`) as a request, and sends the app's answer back.
 pub const app_actions = .{
     WindowList, WindowNew,    WidgetDone,  WindowFocus, WindowClose,  WidgetList,  WidgetNew,
     WidgetSet,  WidgetEdit,   WidgetRemove, PaletteList, TutorRender, LayoutApply, LayoutSave,
+    PaneSurface,
 };
 
 pub fn isAppAction(comptime M: type) bool {
@@ -1921,11 +1962,11 @@ pub const methods = .{
     SessionInspect, ServerExit,     CommandRun,    LinkOpen,     LinkClose,     StateSubscribe, ProjectCreate,
     ProjectSet,     ProjectReorder, ProjectRemove, TabCreate,    TabClose,      TabSet,         TabSelect,
     TabReorder,     TabMove,        TabMerge,      PaneSplit,    PaneClose,     PaneMove,       PaneSeparate,
-    PaneFocus,      PaneZoom,       SplitRatio,    SelectSet,    ModelImport,   ModelReplace,   ModelOptions,
+    PaneFocus,      PaneZoom,       SplitRatio,    SelectSet,    ModelImport,   ModelOptions,
     SessionWait,    PaneSwap,       PaneReplace,   PaneSet,      TabLayout,     TabRebalance,   PaneGrid,
     AppServe,       WindowList,     WindowNew,     WindowFocus,  WindowClose,   WidgetList,     WidgetNew,
     WidgetSet,      WidgetEdit,     WidgetDone,    WidgetRemove, PaletteList,   TutorRender,    LayoutApply,
-    LayoutSave,
+    LayoutSave,     PaneSurface,
 };
 
 /// The methods that change the model. The server answers one of them sent
@@ -1933,8 +1974,8 @@ pub const methods = .{
 pub const model_writes = .{
     ProjectCreate, ProjectSet, ProjectReorder, ProjectRemove, TabCreate, TabClose,    TabSet,
     TabSelect,     TabReorder, TabMove,        TabMerge,      PaneSplit, PaneClose,   PaneMove,
-    PaneSeparate,  PaneFocus,  PaneZoom,       SplitRatio,    SelectSet, ModelImport, ModelReplace,
-    ModelOptions,  PaneSwap,   PaneReplace,    PaneSet,       TabLayout, TabRebalance, PaneGrid,
+    PaneSeparate,  PaneFocus,  PaneZoom,       SplitRatio,    SelectSet, ModelImport, ModelOptions,
+    PaneSwap,      PaneReplace, PaneSet,       TabLayout,     TabRebalance, PaneGrid,
 };
 
 // ── Events ──────────────────────────────────────────────────────────────────
@@ -2470,9 +2511,12 @@ pub const Key = struct {
     pub const senders = from_client;
 
     chord: []const u8,
+    /// Null: the session uses `true`, the default of the app.
+    option_as_alt: ?OptionAsAlt = null,
 
     pub const field_doc = .{
         .chord = "The key press, in the keybind grammar of the app: ctrl+c, for example.",
+        .option_as_alt = "The macos-option-as-alt of the pane in the app. Null: true, the default of the app.",
     };
 };
 

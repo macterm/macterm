@@ -3,7 +3,8 @@ import Foundation
 /// The model of design/010 §1 and §11, made from v1's files: the rows of
 /// `projects.json` and the snapshots of `workspaces_v3.json`. The import of
 /// the cut-over (§8) sends it in `model.import`, one time. It is migration
-/// code: 0228 removes it with the rest of the v1 import.
+/// code, with the slash conversion (`namesWithoutSlash`): remove it with the
+/// v1 readers, one major release after v2 (design/010 §9, step 7).
 ///
 /// The model has one type, the project: v1's pinned and scratch
 /// workspaces, the quick terminal's tab and each widget's tab become hidden

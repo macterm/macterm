@@ -10,7 +10,7 @@ import Foundation
 /// is a rosy beige), and Rose Pine aliases its bright slots onto its base ones
 /// (`9 == 1`, `13 == 5`), collapsing eight tags into six identical-looking.
 ///
-/// `rawValue` is what `projects.json` stores, so renaming a case migrates
+/// `rawValue` is what the model stores (`color`), so renaming a case migrates
 /// stored data. An unknown value reads as untagged, never as a wrong color.
 enum ProjectColor: String, CaseIterable, Codable {
     case red

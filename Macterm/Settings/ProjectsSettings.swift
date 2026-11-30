@@ -4,8 +4,8 @@ import SwiftUI
 /// Projects settings: the runtime project list and the layout files on disk,
 /// each manageable without touching a file or the CLI.
 ///
-/// The two lists are deliberately separate because the model is: `projects.json`
-/// owns which projects exist, and `~/.config/macterm/projects/*.yaml` owns their
+/// The two lists are deliberately separate because the model is: the server's
+/// model owns which projects exist, and `~/.config/macterm/projects/*.yaml` owns their
 /// declared layouts — matched by path, not identity. A layout file can exist
 /// with no project backing it (hand-authored, or left behind by a removed
 /// project); those orphans are invisible anywhere else in the UI, so the

@@ -661,6 +661,25 @@ test "a project id and an alias are not reused" {
     try testing.expectEqual(@as(?*model.Project, null), m.findAlias("scratch"));
 }
 
+test "treeOrder is depth first, with the children of each parent in sort_order" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const projects = [_]model.Project{
+        .{ .id = .of("b"), .name = "B", .path = "", .sort_order = 2 },
+        .{ .id = .of("pin"), .name = "Pinned", .path = "", .sidebar = .top },
+        .{ .id = .of("a2"), .name = "A2", .path = "", .parent = .of("a"), .sort_order = 1 },
+        .{ .id = .of("a"), .name = "A", .path = "", .sort_order = 1 },
+        .{ .id = .of("a1"), .name = "A1", .path = "", .parent = .of("a"), .sort_order = 0 },
+        .{ .id = .of("lost"), .name = "Lost", .path = "", .parent = .of("zz"), .sort_order = 3 },
+    };
+    const order = try model.treeOrder(a, &projects);
+    var names: std.ArrayList(u8) = .empty;
+    for (order) |p| try names.appendSlice(a, p.name);
+    // A hidden project has no place; an unknown parent reads as the top level.
+    try testing.expectEqualStrings("AA1A2BLost", names.items);
+}
+
 test "the name of a tree project has no slash" {
     var m = try newModel();
     defer m.deinit();

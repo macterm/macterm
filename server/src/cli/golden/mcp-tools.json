@@ -422,6 +422,10 @@
           "terminal": {
             "$ref": "#/$defs/TerminalState",
             "description": "The state of the terminal of the session."
+          },
+          "surface": {
+            "$ref": "#/$defs/SurfaceState",
+            "description": "The state of the view of the pane in the app. Null when no app answers, or no pane of the app shows the session."
           }
         },
         "required": [
@@ -498,6 +502,61 @@
               "alt_screen"
             ],
             "additionalProperties": false
+          },
+          "SurfaceState": {
+            "type": "object",
+            "properties": {
+              "read_only": {
+                "type": "boolean",
+                "description": "The pane is read-only: its terminal sends no input to its program."
+              },
+              "cell_width_px": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4294967295,
+                "description": "The width of a cell, in pixels. Null when the pane has no view yet."
+              },
+              "cell_height_px": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4294967295,
+                "description": "The height of a cell, in pixels. Null when the pane has no view yet."
+              },
+              "width_px": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4294967295,
+                "description": "The width of the view, in pixels. Null when the pane has no view yet."
+              },
+              "height_px": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4294967295,
+                "description": "The height of the view, in pixels. Null when the pane has no view yet."
+              },
+              "content_scale": {
+                "type": "number",
+                "description": "The backing scale of the window of the view. Null when the view is in no window."
+              },
+              "option_as_alt": {
+                "$ref": "#/$defs/OptionAsAlt",
+                "description": "The macos-option-as-alt of the pane, with ghostty's default for the keyboard layout when the config does not set it."
+              }
+            },
+            "required": [
+              "read_only",
+              "option_as_alt"
+            ],
+            "additionalProperties": false
+          },
+          "OptionAsAlt": {
+            "type": "string",
+            "enum": [
+              "false",
+              "true",
+              "left",
+              "right"
+            ]
           }
         }
       },
@@ -513,7 +572,13 @@
       "description": "Gives the full state: the model and the sessions.",
       "inputSchema": {
         "type": "object",
-        "properties": {},
+        "properties": {
+          "status_read": {
+            "type": "boolean",
+            "description": "True: each exited session in the reply counts as a read of its exit status, and the server ends it. A client that shows the exit status to no one (the CLI) sends false.",
+            "default": true
+          }
+        },
         "additionalProperties": false
       },
       "outputSchema": {
@@ -589,7 +654,7 @@
               },
               "imported_v1": {
                 "type": "boolean",
-                "description": "If true, the model has the import of the v1 files, and model.import and model.replace are refused. The server sets it: it ignores the value that a client sends.",
+                "description": "If true, the model has the import of the v1 files, and model.import is refused. The server sets it: it ignores the value that a client sends.",
                 "default": false
               },
               "projects": {

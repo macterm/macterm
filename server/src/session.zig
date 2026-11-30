@@ -741,7 +741,7 @@ const Session = struct {
             const parsed = chord.parse(k.chord) orelse return;
             var buf: [128]u8 = undefined;
             var w: std.Io.Writer = .fixed(&buf);
-            chord.encode(&w, parsed, &s.watch.term) catch return;
+            chord.encode(&w, parsed, &s.watch.term, chord.optionAsAlt(k.option_as_alt)) catch return;
             s.queueUserInput(w.buffered());
         } else if (std.mem.eql(u8, msg.t, m.HistoryRead.name)) {
             const r = try m.decodePane(m.HistoryRead, arena, msg);

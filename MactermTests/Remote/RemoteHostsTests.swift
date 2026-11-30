@@ -68,6 +68,24 @@ struct RemoteHostsTests {
     }
 
     @Test(.enabled(if: LocalSSHD.isAvailable), .timeLimit(.minutes(3)))
+    func the_shells_pid_reaches_the_pane_and_the_host_reads_its_folder() async throws {
+        try await withSSHDHost { host in
+            let fixture = Fixture(host)
+            let session = try await fixture.start(fixture.pane())
+            defer { session.stop() }
+            // The session's `state` message passes the driver's forward
+            // (UI review 0631: it was dropped, so the pid never came).
+            try await session.host.waitFor { $0.shellPid != nil }
+            let pid = try #require(session.host.snapshot().shellPid.flatMap { Int32(exactly: $0) })
+            session.type("mkdir -p sub && cd sub && printf 'in-%s\\n' sub\n")
+            try await session.host.waitFor { $0.screen.contains("in-sub") }
+            let folder = try #require(await fixture.hosts.processFolder(pid: pid, destination: "box"))
+            let expected = URL(fileURLWithPath: fixture.directory).appendingPathComponent("sub").resolvingSymlinksInPath().path
+            #expect(URL(fileURLWithPath: folder).resolvingSymlinksInPath().path == expected, "the folder of the shell after its cd")
+        }
+    }
+
+    @Test(.enabled(if: LocalSSHD.isAvailable), .timeLimit(.minutes(3)))
     func a_background_read_runs_on_the_hosts_server_with_no_login_of_its_own() async throws {
         try await withSSHDHost { host in
             let fixture = Fixture(host)

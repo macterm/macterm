@@ -96,6 +96,10 @@ const removals_before_release = [_][]const u8{
     "TabOrder.project is new, but it is not optional and has no default",
     // `model.json` version 2.
     "ModelData.version: its type or default changed",
+    // Issue 0228 (design/010 §9, step 7): the shadow stage ends.
+    "method model.replace was removed",
+    "type ModelReplace.Args was removed",
+    "type ModelReplace.Result was removed",
 };
 
 fn removalPasses(against: Base, comptime fmt: []const u8, args: anytype) bool {

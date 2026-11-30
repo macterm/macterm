@@ -478,17 +478,6 @@
       "doc": "Puts the conversion of the v1 files in place of the model, one time."
     },
     {
-      "name": "model.replace",
-      "type": "ModelReplace",
-      "since": 3,
-      "senders": [
-        "local"
-      ],
-      "args": "ModelReplace.Args",
-      "result": "ModelReplace.Result",
-      "doc": "Puts the copy of the model of the client in place of the model of the server."
-    },
-    {
       "name": "model.options",
       "type": "ModelOptions",
       "since": 3,
@@ -740,6 +729,17 @@
       "args": "LayoutSave.Args",
       "result": "LayoutSave.Result",
       "doc": "Writes the tabs and panes of a project to its layout file."
+    },
+    {
+      "name": "pane.surface",
+      "type": "PaneSurface",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "PaneSurface.Args",
+      "result": "PaneSurface.Result",
+      "doc": "Gives the state of the view of the pane that shows a session in the app: read-only, the cell and view sizes, the content scale and Option as Alt."
     }
   ],
   "events": [
@@ -2016,6 +2016,13 @@
           "optional": false,
           "since": 3,
           "doc": "The state of the terminal of the session."
+        },
+        {
+          "name": "surface",
+          "type": "SurfaceState",
+          "optional": true,
+          "since": 3,
+          "doc": "The state of the view of the pane in the app. Null when no app answers, or no pane of the app shows the session."
         }
       ],
       "cases": [],
@@ -2098,6 +2105,75 @@
         }
       ],
       "cases": [],
+      "variants": []
+    },
+    {
+      "name": "SurfaceState",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "read_only",
+          "type": "bool",
+          "optional": false,
+          "since": 3,
+          "doc": "The pane is read-only: its terminal sends no input to its program."
+        },
+        {
+          "name": "cell_width_px",
+          "type": "u32",
+          "optional": true,
+          "since": 3,
+          "doc": "The width of a cell, in pixels. Null when the pane has no view yet."
+        },
+        {
+          "name": "cell_height_px",
+          "type": "u32",
+          "optional": true,
+          "since": 3,
+          "doc": "The height of a cell, in pixels. Null when the pane has no view yet."
+        },
+        {
+          "name": "width_px",
+          "type": "u32",
+          "optional": true,
+          "since": 3,
+          "doc": "The width of the view, in pixels. Null when the pane has no view yet."
+        },
+        {
+          "name": "height_px",
+          "type": "u32",
+          "optional": true,
+          "since": 3,
+          "doc": "The height of the view, in pixels. Null when the pane has no view yet."
+        },
+        {
+          "name": "content_scale",
+          "type": "f64",
+          "optional": true,
+          "since": 3,
+          "doc": "The backing scale of the window of the view. Null when the view is in no window."
+        },
+        {
+          "name": "option_as_alt",
+          "type": "OptionAsAlt",
+          "optional": false,
+          "since": 3,
+          "doc": "The macos-option-as-alt of the pane, with ghostty's default for the keyboard layout when the config does not set it."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "OptionAsAlt",
+      "kind": "enum",
+      "fields": [],
+      "cases": [
+        "false",
+        "true",
+        "left",
+        "right"
+      ],
       "variants": []
     },
     {
@@ -2248,7 +2324,16 @@
     {
       "name": "StateSubscribe.Args",
       "kind": "struct",
-      "fields": [],
+      "fields": [
+        {
+          "name": "status_read",
+          "type": "bool",
+          "optional": false,
+          "default": "true",
+          "since": 3,
+          "doc": "True: each exited session in the reply counts as a read of its exit status, and the server ends it. A client that shows the exit status to no one (the CLI) sends false."
+        }
+      ],
       "cases": [],
       "variants": []
     },
@@ -2337,7 +2422,7 @@
           "optional": false,
           "default": "false",
           "since": 3,
-          "doc": "If true, the model has the import of the v1 files, and model.import and model.replace are refused. The server sets it: it ignores the value that a client sends."
+          "doc": "If true, the model has the import of the v1 files, and model.import is refused. The server sets it: it ignores the value that a client sends."
         },
         {
           "name": "projects",
@@ -3580,28 +3665,6 @@
       "variants": []
     },
     {
-      "name": "ModelReplace.Args",
-      "kind": "struct",
-      "fields": [
-        {
-          "name": "model",
-          "type": "ModelData",
-          "optional": false,
-          "since": 3,
-          "doc": "The model of the client."
-        }
-      ],
-      "cases": [],
-      "variants": []
-    },
-    {
-      "name": "ModelReplace.Result",
-      "kind": "struct",
-      "fields": [],
-      "cases": [],
-      "variants": []
-    },
-    {
       "name": "ModelOptions.Args",
       "kind": "struct",
       "fields": [
@@ -4508,6 +4571,36 @@
       "name": "LayoutSave.Result",
       "kind": "struct",
       "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneSurface.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the session."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneSurface.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "surface",
+          "type": "SurfaceState",
+          "optional": false,
+          "since": 3,
+          "doc": "The state of the view of the pane."
+        }
+      ],
       "cases": [],
       "variants": []
     },
@@ -5477,6 +5570,13 @@
           "optional": false,
           "since": 3,
           "doc": "The key press, in the keybind grammar of the app: ctrl+c, for example."
+        },
+        {
+          "name": "option_as_alt",
+          "type": "OptionAsAlt",
+          "optional": true,
+          "since": 3,
+          "doc": "The macos-option-as-alt of the pane in the app. Null: true, the default of the app."
         }
       ],
       "cases": [],
@@ -5660,6 +5760,7 @@
     "unknown_method",
     "duplicate_id",
     "model_readonly",
-    "no_app"
+    "no_app",
+    "read_only"
   ]
 }
