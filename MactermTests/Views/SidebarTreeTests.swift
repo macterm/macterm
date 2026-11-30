@@ -152,16 +152,19 @@ struct SidebarTreeTests {
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("macterm-test-\(UUID().uuidString)"))
         defer { pasteboard.releaseGlobally() }
         let projectType = NSPasteboard.PasteboardType(UTType.mactermProject.identifier)
-        func project(_ id: UUID) throws {
-            pasteboard.clearContents()
-            try pasteboard.setData(JSONEncoder().encode(MovableProject(projectID: id)), forType: projectType)
+        // A project drag: the pasteboard has the type. The header reads the
+        // project whose drag began, not the data, which SwiftUI writes late.
+        pasteboard.clearContents()
+        pasteboard.setData(Data(), forType: projectType)
+        func highlights(_ dragged: Project?, onto target: Project) -> Bool {
+            SidebarDropTarget.highlights(pasteboard, onto: target, in: f.store, dragged: dragged?.id)
         }
-
-        try project(f.a.id)
-        #expect(SidebarDropTarget.highlights(pasteboard, onto: f.d, in: f.store))
-        #expect(!SidebarDropTarget.highlights(pasteboard, onto: f.a, in: f.store))
-        try project(f.g.id)
-        #expect(!SidebarDropTarget.highlights(pasteboard, onto: f.inner, in: f.store))
+        #expect(highlights(f.a, onto: f.d))
+        #expect(!highlights(f.a, onto: f.a))
+        #expect(!highlights(f.g, onto: f.inner))
+        #expect(!highlights(f.b, onto: f.g))
+        // No drag began here: no highlight.
+        #expect(!highlights(nil, onto: f.d))
 
         // A tab or a pane always goes into the project.
         pasteboard.clearContents()
@@ -169,17 +172,21 @@ struct SidebarTreeTests {
             JSONEncoder().encode(MovableTab(tabID: UUID(), sourceProjectID: f.a.id)),
             forType: NSPasteboard.PasteboardType(UTType.mactermTab.identifier)
         )
-        #expect(SidebarDropTarget.highlights(pasteboard, onto: f.a, in: f.store))
+        #expect(highlights(nil, onto: f.a))
         pasteboard.clearContents()
         pasteboard.setData(MovablePane.payload(for: UUID()), forType: .mactermPaneID)
-        #expect(SidebarDropTarget.highlights(pasteboard, onto: f.d, in: f.store))
+        #expect(highlights(nil, onto: f.d))
 
-        // Text, or a project payload that does not decode: no highlight.
+        // Text: no highlight.
         pasteboard.clearContents()
         pasteboard.setString("/tmp", forType: .string)
-        #expect(!SidebarDropTarget.highlights(pasteboard, onto: f.d, in: f.store))
-        pasteboard.clearContents()
-        pasteboard.setData(Data("x".utf8), forType: projectType)
-        #expect(!SidebarDropTarget.highlights(pasteboard, onto: f.d, in: f.store))
+        #expect(!highlights(f.a, onto: f.d))
+    }
+
+    @Test
+    func a_project_drag_records_the_project_when_it_begins() {
+        let id = UUID()
+        #expect(MovableProject.beginDrag(id).projectID == id)
+        #expect(MovableProject.lastDragged == id)
     }
 }

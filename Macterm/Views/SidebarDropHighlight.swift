@@ -3,16 +3,16 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// The system drop highlight on the row of a project header while a drop on
-/// the header goes into that project (issue 0637). It is the highlight that
+/// the header goes into that project. It is the highlight that
 /// AppKit draws round the target row of a drop on an item, in the Finder
 /// sidebar and in Mail: `NSTableRowView.isTargetForDropOperation`.
 ///
 /// The outline view cannot draw it by itself here: a header has its own drop
 /// view, which takes the drag from the outline view. So this view is a
 /// `.background` of the header. It finds the row view that holds it and sets
-/// the property while `isOn`. It is public AppKit: when the row view is not
-/// an `NSTableRowView`, nothing shows, as before. The highlight has no
-/// animation.
+/// the property while `isOn`. The property is public AppKit. If SwiftUI
+/// stops putting rows in an `NSTableRowView`, no highlight shows, and the
+/// drop works as before. The highlight has no animation.
 ///
 /// A drop between rows shows the gap (`SidebarDragFeedback`), not this.
 struct SidebarRowDropHighlight: NSViewRepresentable {
@@ -69,15 +69,23 @@ struct SidebarRowDropHighlight: NSViewRepresentable {
 /// Whether a drop on the header of a project goes into it, for the drag on
 /// `pasteboard`. A tab and a pane always do. A project does when the tree
 /// accepts the move (`SidebarTree.accepts`). Anything else does not.
+///
+/// For a project drag it reads `dragged`, the project whose drag began
+/// (`MovableProject.lastDragged`), and not the pasteboard data: SwiftUI
+/// writes that data late, and a read of it can wait.
 @MainActor
 enum SidebarDropTarget {
-    static func highlights(_ pasteboard: NSPasteboard, onto target: Project, in store: ProjectStore) -> Bool {
+    static func highlights(
+        _ pasteboard: NSPasteboard,
+        onto target: Project,
+        in store: ProjectStore,
+        dragged: UUID? = MovableProject.lastDragged
+    ) -> Bool {
         let tab = NSPasteboard.PasteboardType(UTType.mactermTab.identifier)
         let project = NSPasteboard.PasteboardType(UTType.mactermProject.identifier)
-        if pasteboard.availableType(from: [tab, .mactermPaneID]) != nil { return true }
-        guard let data = pasteboard.data(forType: project),
-              let dragged = try? JSONDecoder().decode(MovableProject.self, from: data)
-        else { return false }
-        return SidebarTree.accepts(dragged.projectID, onto: target, in: store)
+        guard let types = pasteboard.types else { return false }
+        if types.contains(tab) || types.contains(.mactermPaneID) { return true }
+        guard types.contains(project), let dragged else { return false }
+        return SidebarTree.accepts(dragged, onto: target, in: store)
     }
 }

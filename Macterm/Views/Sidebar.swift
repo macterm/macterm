@@ -1,3 +1,4 @@
+import os
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -122,6 +123,25 @@ struct MovableProject: Codable, Transferable {
 
     static var transferRepresentation: some TransferRepresentation {
         CodableRepresentation(contentType: .mactermProject)
+    }
+}
+
+extension MovableProject {
+    /// The project of the last project drag that began in this app. A
+    /// `.draggable` payload is lazy: the drag pasteboard can have the type
+    /// but not yet the data while the drag is on a header. The header reads
+    /// this instead (`SidebarDropTarget`).
+    static var lastDragged: UUID? {
+        lastDraggedStore.withLock { $0 }
+    }
+
+    private static let lastDraggedStore = OSAllocatedUnfairLock<UUID?>(initialState: nil)
+
+    /// The payload of a project header's drag. SwiftUI calls it when the
+    /// drag begins, and it records the project.
+    static func beginDrag(_ id: UUID) -> MovableProject {
+        lastDraggedStore.withLock { $0 = id }
+        return MovableProject(projectID: id)
     }
 }
 
@@ -498,6 +518,7 @@ struct SidebarContent: View {
                         pinDrag.set(.rows, holds: false)
                     case .ended:
                         pinDrag.reset()
+                        dropTargetProject = nil
                     }
                 }
             )
@@ -1332,7 +1353,7 @@ private struct SidebarProjectHeader: View {
         // project drag, and dragging a project by its new-tab button is
         // nonsense. While idle the inset is zero, so the grab area is the
         // whole row exactly as it was.
-        .draggable(MovableProject(projectID: project.id))
+        .draggable(MovableProject.beginDrag(project.id))
         // The action's room opens ONLY while revealed; at rest the title keeps
         // the ordinary row inset and is laid out precisely as it was before
         // this feature. The title yields 14pt to the pointer and takes it

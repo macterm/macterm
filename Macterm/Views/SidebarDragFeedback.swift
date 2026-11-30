@@ -520,11 +520,9 @@ enum OutlineGapDropGuard {
     /// outline view's coordinates. `topLevel` is the range of `topLevelSlots`.
     /// Nil means no drop.
     ///
-    /// - Below the last row of the list: the end of the top level. With no
-    ///   rows after the projects (`topLevel` ends at the last top-level
-    ///   row), also on the lower half of the last row (issue 0637: a drop
-    ///   at the bottom of the list went into the last project). A drop
-    ///   into the last project, at its end, stays on its header.
+    /// - Below the last row of the list: the end of the top level. When the
+    ///   last row is a tab row of the last project, also on its lower half.
+    ///   A drop into the last project, at its end, stays on its header.
     /// - In a top-level row outside `topLevel` (a pinned row): no drop.
     /// - On the upper half of the row of `item`: before `item`.
     /// - Among the expandable children of an open `item`: the proposal.
@@ -597,14 +595,19 @@ enum OutlineGapDropGuard {
         return before
     }
 
-    /// The y below which a project drag goes to the end of the top level:
-    /// the bottom of the last row, or its middle when no rows follow the
-    /// projects. Nil when the list has no rows.
+    /// The y below which a project drag goes to the end of the top level.
+    /// It is the middle of the last row when that row is a tab row of the
+    /// last project. Else it is the bottom of the last row: a header, or a
+    /// row after the projects. A header moves down when the gap opens above
+    /// it, and its middle would then be inside the gap. Nil when the list
+    /// has no rows.
     private static func bottomEdge(of outline: NSOutlineView, topLevel: ClosedRange<Int>) -> CGFloat? {
         let last = outline.numberOfRows - 1
         guard last >= 0 else { return nil }
         let rect = outline.rect(ofRow: last)
-        return topLevel.upperBound == outline.numberOfChildren(ofItem: nil) ? rect.midY : rect.maxY
+        let isLastProjectTab = topLevel.upperBound == outline.numberOfChildren(ofItem: nil)
+            && !outline.isExpandable(outline.item(atRow: last))
+        return isLastProjectTab ? rect.midY : rect.maxY
     }
 
     /// The vertical band of the row `row` that a drop view of the row (a
