@@ -103,6 +103,7 @@ The port of the Swift CLI to Zig is in `src/cli/`. The Swift CLI stays `Resource
   - `ErrorInfo.hint` carries v1's `action`, so the CLI prints the same `hint:` line.
   - `tutor` asks again for 5 s while the app answers `starting` or `no_app`: the first-run seed runs it in a pane that can start before the app serves. With no app, `tutor` therefore exits 2 after 5 s.
   - `palette exec` is not ported yet (design/011 issue 11).
+  - **`pane pinch` is a debug action** (`pane.pinch`, design/012 §4): `<factor>@<x>,<y>` zooms the picture of the pane as a pinch does and settles it at once, `reset` sets it back to 1x, and the reply has the zoom. Only a Debug build of the app has it (`AppActions`, under `#if DEBUG`); a Release build answers `unknown_method`. The verb is hidden and is not in the contract (`new_in_v2`). The e2e suite runs it through the bundled `zmx` (`MactermHarness.server_cli`).
   - The server sends its own `pane.surface` requests to the app on the same connection. When the app leaves, they go on as with no app.
 - **Use a streaming writer for output** (`writerStreaming`). A positional writer writes at the start of a file, also when the shell opened the file to append.
 

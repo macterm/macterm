@@ -753,6 +753,17 @@
       "doc": "Gives what the app shows of the tabs and panes of a project: their titles, the foreground process and run state of each pane, and if a pane is a mirror or the leader of its session."
     },
     {
+      "name": "pane.pinch",
+      "type": "PanePinch",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "PanePinch.Args",
+      "result": "PanePinch.Result",
+      "doc": "Debug builds only. Zooms the picture of the pane that shows a session, as a pinch does, then makes it sharp at once. Or sets it back to 1x."
+    },
+    {
       "name": "window.select",
       "type": "WindowSelect",
       "since": 3,
@@ -4755,6 +4766,96 @@
         "running",
         "done"
       ],
+      "variants": []
+    },
+    {
+      "name": "PanePinch.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the session."
+        },
+        {
+          "name": "factor",
+          "type": "f64",
+          "optional": true,
+          "since": 3,
+          "doc": "Multiplies the scale by this value, about the point x, y. Null with reset."
+        },
+        {
+          "name": "x",
+          "type": "f64",
+          "optional": false,
+          "default": "0",
+          "since": 3,
+          "doc": "The point that stays in place, in points from the left of the view."
+        },
+        {
+          "name": "y",
+          "type": "f64",
+          "optional": false,
+          "default": "0",
+          "since": 3,
+          "doc": "The point that stays in place, in points from the top of the view."
+        },
+        {
+          "name": "reset",
+          "type": "bool",
+          "optional": false,
+          "default": "false",
+          "since": 3,
+          "doc": "True: set the zoom back to 1x. The other fields are not used."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PanePinch.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "zoom",
+          "type": "PictureZoom",
+          "optional": false,
+          "since": 3,
+          "doc": "The zoom after the action."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PictureZoom",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "scale",
+          "type": "f64",
+          "optional": false,
+          "since": 3,
+          "doc": "The scale of the picture: 1 is no zoom, 3 is the largest."
+        },
+        {
+          "name": "offset_x",
+          "type": "f64",
+          "optional": false,
+          "since": 3,
+          "doc": "The horizontal offset of the picture, in points. It is 0 or less."
+        },
+        {
+          "name": "offset_y",
+          "type": "f64",
+          "optional": false,
+          "since": 3,
+          "doc": "The vertical offset of the picture, in points. It is 0 or less."
+        }
+      ],
+      "cases": [],
       "variants": []
     },
     {

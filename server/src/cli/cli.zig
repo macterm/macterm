@@ -118,10 +118,20 @@ const pane_key_command: Command = .{
     .arguments = &.{.{ .name = "chord", .abstract = "The key combination, for example a, space, ctrl+c, escape, up or ctrl+\\." }},
 };
 
+/// A debug verb (design/012 §4): only a Debug build of the app does it, so
+/// help does not show it and v1 had no line for it.
+const pane_pinch_command: Command = .{
+    .name = "pinch",
+    .abstract = "[debug] Zoom the picture of a pane as a pinch does: <factor>@<x>,<y> in points from the top left, or reset.",
+    .hidden = true,
+    .options = &target_and_connection,
+    .arguments = &.{.{ .name = "zoom", .abstract = "<factor>@<x>,<y>, for example 2@100,50, or reset." }},
+};
+
 const pane_command: Command = .{
     .name = "pane",
     .abstract = "List, inspect, split, focus and close panes, and run commands in them.",
-    .subcommands = &.{ &model_verbs.pane_list_command, &pane_inspect_command, &pane_dump_command, &model_verbs.pane_focus_command, &model_verbs.pane_close_command, &pane_run_command, &pane_key_command, &model_verbs.pane_zoom_command, &model_verbs.pane_resize_split_command },
+    .subcommands = &.{ &model_verbs.pane_list_command, &pane_inspect_command, &pane_dump_command, &model_verbs.pane_focus_command, &model_verbs.pane_close_command, &pane_run_command, &pane_key_command, &model_verbs.pane_zoom_command, &model_verbs.pane_resize_split_command, &pane_pinch_command },
     .default = &model_verbs.pane_list_command,
 };
 
@@ -548,6 +558,7 @@ pub fn run(ctx: Context, words: []const []const u8) error{ OutOfMemory, WriteFai
             if (c == &pane_key_command) return paneKey(ctx, parsed);
             if (c == &pane_dump_command) return paneDump(ctx, parsed);
             if (c == &pane_inspect_command) return paneInspect(ctx, parsed);
+            if (c == &pane_pinch_command) return panePinch(ctx, parsed);
             if (c == &session_list_command) return sessionList(ctx, parsed);
             if (c == &session_info_command) return sessionInfo(ctx, parsed);
             if (c == &session_kill_command) return sessionKill(ctx, parsed);
@@ -982,6 +993,56 @@ fn writeDump(ctx: Context, d: Dump, json: bool) error{ OutOfMemory, WriteFailed 
     if (d.text.len == 0) return;
     try ctx.out.writeAll(d.text);
     if (d.text[d.text.len - 1] != '\n') try ctx.out.writeByte('\n');
+}
+
+// ── pane pinch ──────────────────────────────────────────────────────────────
+
+/// The argument of `pane pinch`: a factor about a point, or reset.
+pub const PinchSpec = union(enum) {
+    reset,
+    pinch: struct { factor: f64, x: f64, y: f64 },
+
+    /// Null for text that is neither `reset` nor `<factor>@<x>,<y>` with a
+    /// factor above 0.
+    pub fn parse(text: []const u8) ?PinchSpec {
+        if (std.mem.eql(u8, text, "reset")) return .reset;
+        const at = std.mem.indexOfScalar(u8, text, '@') orelse return null;
+        const comma = std.mem.indexOfScalarPos(u8, text, at, ',') orelse return null;
+        const factor = std.fmt.parseFloat(f64, text[0..at]) catch return null;
+        const x = std.fmt.parseFloat(f64, text[at + 1 .. comma]) catch return null;
+        const y = std.fmt.parseFloat(f64, text[comma + 1 ..]) catch return null;
+        if (!(factor > 0) or !std.math.isFinite(factor) or !std.math.isFinite(x) or !std.math.isFinite(y)) return null;
+        return .{ .pinch = .{ .factor = factor, .x = x, .y = y } };
+    }
+};
+
+fn panePinch(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFailed }!u8 {
+    const spec = PinchSpec.parse(parsed.positionals[0]) orelse {
+        try command.writeUsageError(ctx.err, parsed.path, "the zoom must be <factor>@<x>,<y> with a factor above 0, or reset");
+        return command.usage_exit;
+    };
+    var conn = switch (try connect(ctx, parsed)) {
+        .ok => |c| c,
+        .exit => |code| return code,
+    };
+    defer conn.close();
+    const target = (try resolveTarget(ctx, &conn, parsed, false)) orelse return 1;
+    const args: m.PanePinch.Args = switch (spec) {
+        .reset => .{ .id = target.session, .reset = true },
+        .pinch => |p| .{ .id = target.session, .factor = p.factor, .x = p.x, .y = p.y },
+    };
+    const zoom = switch (conn.request(m.PanePinch, args) catch |err| return requestFailed(ctx, conn, err)) {
+        .ok => |r| r.zoom,
+        .err => |e| return appError(ctx, e),
+    };
+    if (parsed.flag("--json")) {
+        var data: std.json.ObjectMap = .empty;
+        try data.put(ctx.arena, "zoom", try toJson(ctx.arena, zoom));
+        try output.writeJson(ctx.arena, ctx.out, .{ .object = data });
+        return 0;
+    }
+    try ctx.out.print("scale {d}, offset {d},{d}\n", .{ zoom.scale, zoom.offset_x, zoom.offset_y });
+    return 0;
 }
 
 // ── pane inspect ────────────────────────────────────────────────────────────
@@ -1580,10 +1641,10 @@ fn collapse(arena: std.mem.Allocator, text: []const u8) ![]const u8 {
     return out.items;
 }
 
-/// The commands that v1 did not have (design 011 §4), and `skills`, which
-/// v2 replaced with a notice (design 014 step H). The contract has no line
-/// for them, or a line that no longer holds.
-const new_in_v2 = [_]*const Command{ &api_command, &mcp_command, &skills_command };
+/// The commands that v1 did not have (design 011 §4; `pane pinch`, design
+/// 012 §4), and `skills`, which v2 replaced with a notice (design 014 step
+/// H). The contract has no line for them, or a line that no longer holds.
+const new_in_v2 = [_]*const Command{ &api_command, &mcp_command, &skills_command, &pane_pinch_command };
 
 fn expectCommandMatchesContract(arena: std.mem.Allocator, spec: contract.Contract, path: []const *const Command) !void {
     const c = path[path.len - 1];
@@ -2884,6 +2945,63 @@ test "an app verb exits 2 when no app answers app actions" {
     try testing.expectEqual(2, r.exit);
     try testing.expectEqualStrings("window.list", r.method);
     try testing.expectEqualStrings("macterm: the stand-in refused\n  hint: Start Macterm and try again.\n", r.err);
+}
+
+test "pane pinch reads <factor>@<x>,<y> or reset" {
+    const pinch = PinchSpec.parse("2.5@100,40.5").?.pinch;
+    try testing.expectEqual(2.5, pinch.factor);
+    try testing.expectEqual(100, pinch.x);
+    try testing.expectEqual(40.5, pinch.y);
+    try testing.expect(PinchSpec.parse("reset").? == .reset);
+    for ([_][]const u8{ "", "2", "2@1", "0@1,1", "-1@1,1", "nan@1,1", "inf@1,1", "2@x,1", "2@1,1,1", "Reset" }) |text| {
+        try testing.expect(PinchSpec.parse(text) == null);
+    }
+}
+
+test "pane pinch sends pane.pinch for the pane's session and prints the zoom" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const stub = try withState(a, try okStub(a, m.PanePinch, .{ .zoom = .{ .scale = 2, .offset_x = -100, .offset_y = -40 } }), try testModel(a), &.{});
+
+    const r = try runStub(a, stub, &.{ "pane", "pinch", "2@100,40", "--tab", "2" }, &.{});
+    try testing.expectEqual(0, r.exit);
+    try testing.expectEqualStrings("scale 2, offset -100,-40\n", r.out);
+    const args = try decodedArgs(a, m.PanePinch, r);
+    try testing.expectEqualStrings("macterm-y", args.id);
+    try testing.expectEqual(2, args.factor.?);
+    try testing.expectEqual(100, args.x);
+    try testing.expectEqual(40, args.y);
+    try testing.expect(!args.reset);
+
+    const reset = try runStub(a, stub, &.{ "pane", "pinch", "reset", "--session", "macterm-x", "--json" }, &.{});
+    try testing.expectEqual(0, reset.exit);
+    const reset_args = try decodedArgs(a, m.PanePinch, reset);
+    try testing.expectEqualStrings("macterm-x", reset_args.id);
+    try testing.expect(reset_args.reset);
+    try testing.expect(reset_args.factor == null);
+    const zoom = (try std.json.parseFromSliceLeaky(struct { zoom: m.PictureZoom }, a, reset.out, .{})).zoom;
+    try testing.expectEqual(2, zoom.scale);
+
+    // A bad zoom is a usage error, and nothing is sent.
+    const bad = try runStub(a, stub, &.{ "pane", "pinch", "2@1", "--session", "macterm-x" }, &.{});
+    try testing.expectEqual(command.usage_exit, bad.exit);
+    try testing.expectEqualStrings("", bad.method);
+}
+
+test "pane pinch is hidden, and a Release app refuses it" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    var help: std.Io.Writer.Allocating = .init(a);
+    try command.writeHelp(&help.writer, &.{ &root, &pane_command });
+    try testing.expect(std.mem.indexOf(u8, help.written(), "pinch") == null);
+
+    var release: Stub = try withState(a, .{ .listen_fd = -1, .build = build_options.version, .reply = .err, .err_code = "unknown_method" }, try testModel(a), &.{});
+    release.result = &.{0x80};
+    const r = try runStub(a, release, &.{ "pane", "pinch", "reset", "--session", "macterm-x" }, &.{});
+    try testing.expectEqual(1, r.exit);
+    try testing.expectEqualStrings("pane.pinch", r.method);
 }
 
 test "tutor sends the topic and prints the text with a newline" {

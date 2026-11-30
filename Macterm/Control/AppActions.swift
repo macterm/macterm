@@ -5,8 +5,9 @@ private let logger = Logger(subsystem: appBundleID, category: "AppActions")
 
 /// Answers the app actions that the server relays to the app (design/011,
 /// Decision): windows, desktop widgets, palettes, the tutorial and layout
-/// files. The CLI sends each one to the server, and the server sends it to
-/// the connection that sent `app.serve` (`ModelConnection`).
+/// files. `pane.pinch` is a Debug action (design/012 §4). The CLI sends
+/// each one to the server, and the server sends it to the connection that
+/// sent `app.serve` (`ModelConnection`).
 ///
 /// Each action runs the code of the v1 verb of the same name in
 /// `ControlHandler`, so the two ways in cannot disagree while `control.sock`
@@ -130,10 +131,54 @@ final class AppActions {
         case Proto.PaneReveal.name:
             let args = try decode(request, Proto.PaneReveal.self)
             return try await reply(request, Proto.PaneReveal.self, .init(id: reveal(args)))
+        #if DEBUG
+        case Proto.PanePinch.name:
+            let args = try decode(request, Proto.PanePinch.self)
+            return try await reply(request, Proto.PanePinch.self, .init(zoom: pinch(args)))
+        #endif
         default:
             throw Failure(code: "unknown_method", message: "The app has no action \(request.m).")
         }
     }
+
+    #if DEBUG
+    /// The longest time that `pane pinch` waits for libghostty to get the
+    /// zoom: a send that waits for the frame of the send before it waits at
+    /// most `PaneZoomController.frameTimeout`.
+    static let pinchSendTimeout: Duration = .seconds(2)
+
+    /// `pane pinch` (design/012 §4): the zoom of a pinch with no trackpad.
+    /// It settles at once and answers when libghostty has the zoom, so a
+    /// read after it sees the zoom. A Release build has no case for it and
+    /// answers `unknown_method`.
+    private func pinch(_ args: MactermProtocol.PanePinch.Args) async throws -> MactermProtocol.PictureZoom {
+        guard let pane = appState.localPane(session: args.id) else {
+            throw Failure(code: "not_found", message: "No pane of the app shows this session.")
+        }
+        guard let view = SurfaceRegistry.shared.view(of: pane) else {
+            throw Failure(code: "refused", message: "The pane has no view.")
+        }
+        let controller = view.pictureZoom
+        if args.reset {
+            controller.reset()
+        } else {
+            guard let factor = args.factor, factor > 0, factor.isFinite else {
+                throw Failure(code: "invalid_args", message: "The factor must be above 0.")
+            }
+            controller.pinch(by: CGFloat(factor) - 1, at: CGPoint(x: args.x, y: args.y))
+            controller.settle()
+        }
+        let deadline = ContinuousClock.now + Self.pinchSendTimeout
+        while !controller.isSent {
+            guard ContinuousClock.now < deadline else {
+                throw Failure(code: "refused", message: "The pane did not take the zoom.")
+            }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let zoom = controller.zoom
+        return .init(scale: Double(zoom.scale), offsetX: Double(zoom.offset.x), offsetY: Double(zoom.offset.y))
+    }
+    #endif
 
     /// What v1's `pane inspect` read from the pane's preferred surface, and
     /// what `pane run` and `pane key` refused on. A pane with no view has no
