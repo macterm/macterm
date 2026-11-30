@@ -1342,6 +1342,10 @@ private struct SidebarProjectHeader: View {
     private var showProjectNewTabButton: Bool
     @State
     private var isHovered = false
+    /// A press on the row outside the action: it can start a drag of the
+    /// row, and the drag image must not show the action.
+    @State
+    private var isPressed = false
 
     /// Whether the action occupies the row at all. A user who turns the
     /// preference off pays none of its width — which is why this branch is
@@ -1354,7 +1358,7 @@ private struct SidebarProjectHeader: View {
         SidebarProjectAction.isRevealed(
             isInteractive: isInteractive,
             isEnabled: showProjectNewTabButton,
-            isHovered: isHovered,
+            isHovered: isHovered && !isPressed,
             isDropTarget: isDropTarget
         )
     }
@@ -1392,10 +1396,15 @@ private struct SidebarProjectHeader: View {
         // a zero-opacity overlay takes no space and answers no clicks.
         .overlay(alignment: .trailing) { newTabButton }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RowHoverTracker(isHovered: $isHovered))
-        // The action goes off at once on a drop target: the drop
-        // highlight has no animation either.
-        .animation(isDropTarget ? nil : projectActionRevealAnimation, value: isRevealed)
+        .background(RowHoverTracker(
+            isHovered: $isHovered,
+            isPressed: $isPressed,
+            pressExcludesTrailing: projectActionRevealedInset
+        ))
+        // No animation when a press or a drop hides the action: the list
+        // takes the drag image of the row when the drag begins, and the
+        // drop highlight has no animation.
+        .animation(isDropTarget || isPressed ? nil : projectActionRevealAnimation, value: isRevealed)
     }
 
     private var newTabButton: some View {
