@@ -348,7 +348,7 @@ pub fn nameRefusal(name: []const u8) ?[]const u8 {
     if (name.len <= buf.len) {
         const folded = std.ascii.lowerString(&buf, name);
         if (std.mem.eql(u8, folded, "pinned")) return "\"Pinned\" is a reserved name for the pinned tabs";
-        if (std.mem.eql(u8, folded, "scratch tabs")) return "\"Scratch Tabs\" is a reserved name for the tabs without a project";
+        if (std.mem.eql(u8, folded, "scratch tabs") or std.mem.eql(u8, folded, "scratch")) return "\"Scratch Tabs\" is a reserved name for the tabs without a project";
     }
     return null;
 }
@@ -414,6 +414,9 @@ fn projectRemove(ctx: Context, parsed: command.Parsed) Error!u8 {
     var ids: std.ArrayList([]const u8) = .empty;
     var refs: std.ArrayList(PaneRef) = .empty;
     for (try panes.withDescendants(a, data, p)) |x| {
+        // Check each one before the first request: a removal that stops
+        // halfway leaves the projects that it removed removed.
+        if (!x.removable) return refuse(ctx, .{ .message = try std.fmt.allocPrint(a, "the {s} section cannot be removed", .{x.name}) });
         try ids.append(a, try a.dupe(u8, x.id.text));
         for (x.tabs) |*t| try paneRefs(a, t, &refs);
     }
@@ -720,8 +723,8 @@ fn paneResizeSplit(ctx: Context, parsed: command.Parsed) Error!u8 {
         try command.writeUsageError(ctx.err, parsed.path, message);
         return command.usage_exit;
     };
-    // The tree keeps a ratio in 0.15...0.85: refuse a ratio out of it, so
-    // that the server does not change it with no word.
+    // The tree keeps a ratio from 0.15 to 0.85. Refuse a ratio out of that
+    // range: the server would change it and say nothing.
     if (!(ratio >= 0.15 and ratio <= 0.85)) return refuse(ctx, .{ .message = "ratio must be between 0.15 and 0.85" });
     var conn = switch (try cli.connect(ctx, parsed)) {
         .ok => |c| c,
@@ -762,5 +765,25 @@ test "a project name has no slash and is not a reserved name" {
     try testing.expectEqualStrings("a project name cannot contain a slash", nameRefusal("Work/api").?);
     try testing.expectEqualStrings("\"Pinned\" is a reserved name for the pinned tabs", nameRefusal("pinned").?);
     try testing.expectEqualStrings("\"Scratch Tabs\" is a reserved name for the tabs without a project", nameRefusal("Scratch tabs").?);
+    // The short name finds the scratch project first (`panes.resolveProject`).
+    try testing.expect(nameRefusal("scratch") != null);
     try testing.expectEqual(@as(?[]const u8, null), nameRefusal("backend"));
+}
+
+test "project list shows a tree on a terminal and the parent's name to a pipe" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const rows = [_]ProjectRow{
+        .{ .index = 1, .id = "P1", .name = "Work", .path = "/w", .active = true, .tabCount = 1, .parent = "", .parentID = "" },
+        .{ .index = 2, .id = "P2", .name = "api", .path = "/w/api", .active = false, .tabCount = 0, .parent = "Work", .parentID = "P1" },
+    };
+    var env: std.process.Environ.Map = .init(a);
+    var tty_out: std.Io.Writer.Allocating = .init(a);
+    var err: std.Io.Writer.Allocating = .init(a);
+    try writeProjects(.{ .arena = a, .io = testing.io, .env = &env, .out = &tty_out.writer, .err = &err.writer, .tty = true }, &rows, false);
+    try testing.expectEqualStrings("project:1  *  Work   1 tab   /w\nproject:2       api  0 tabs  /w/api\n", tty_out.written());
+    var pipe_out: std.Io.Writer.Allocating = .init(a);
+    try writeProjects(.{ .arena = a, .io = testing.io, .env = &env, .out = &pipe_out.writer, .err = &err.writer }, &rows, false);
+    try testing.expectEqualStrings("project:1  *  Work  -     1 tab   /w\nproject:2     api   Work  0 tabs  /w/api\n", pipe_out.written());
 }

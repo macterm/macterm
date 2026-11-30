@@ -2394,6 +2394,11 @@ test "project list prints the tree projects, and rename sends project.set after 
     try testing.expectEqual(0, list.exit);
     try testing.expectEqualStrings("project:1  *  api  -  2 tabs  /tmp/api\n", list.out);
 
+    const tabs = try runStub(a, stub, &.{ "tab", "list", "--project", "api" }, &.{});
+    try testing.expectEqualStrings("tab:1  *  -  api  1 pane\ntab:2     -  api  1 pane\n", tabs.out);
+    const panes_out = try runStub(a, stub, &.{ "pane", "list", "--tab", "2" }, &.{});
+    try testing.expectEqualStrings("tab:2  pane:1     macterm-y  -  /tmp/b  -\n", panes_out.out);
+
     const r = try runStub(a, stub, &.{ "project", "rename", "1", " backend " }, &.{});
     try testing.expectEqual(0, r.exit);
     const args = try decodedArgs(a, m.ProjectSet, r);
