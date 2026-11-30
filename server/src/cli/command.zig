@@ -25,6 +25,8 @@ pub const Option = struct {
 pub const Argument = struct {
     name: []const u8,
     abstract: []const u8,
+    /// The value when the argument is not given. Help shows it.
+    default: ?[]const u8 = null,
     optional: bool = false,
     /// Takes every word that is left. Only the last argument repeats.
     repeating: bool = false,
@@ -314,7 +316,9 @@ pub fn writeHelp(w: *std.Io.Writer, path: []const *const Command) std.Io.Writer.
         try w.writeAll("ARGUMENTS:\n");
         for (c.arguments) |a| {
             var label: [64]u8 = undefined;
-            try writeRow(w, std.fmt.bufPrint(&label, "<{s}>", .{a.name}) catch a.name, a.abstract, short_width, width);
+            var abstract_buf: [256]u8 = undefined;
+            const abstract = if (a.default) |d| std.fmt.bufPrint(&abstract_buf, "{s} (default: {s})", .{ a.abstract, d }) catch a.abstract else a.abstract;
+            try writeRow(w, std.fmt.bufPrint(&label, "<{s}>", .{a.name}) catch a.name, abstract, short_width, width);
         }
         try w.writeByte('\n');
     }

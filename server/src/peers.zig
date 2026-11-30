@@ -20,6 +20,7 @@ const server = @import("server.zig");
 const registry = @import("registry.zig");
 const runs = @import("runs.zig");
 const model_ipc = @import("model_ipc.zig");
+const app_relay = @import("app_relay.zig");
 const Server = server.Server;
 
 const frame_max = server.frame_max;
@@ -206,6 +207,7 @@ pub fn handlePeerFrame(s: *Server, p: *Peer, f: frame.Frame, arena: std.mem.Allo
     }
     switch (msg) {
         .request => |req| handleRequest(s, p, arena, req),
+        .response => |res| app_relay.answer(s, p, res),
         else => {},
     }
 }
@@ -220,6 +222,7 @@ pub fn handleRequest(s: *Server, p: *Peer, arena: std.mem.Allocator, req: m.Requ
             }
             const args = m.decodeArgs(M, arena, req) catch
                 return replyError(s, p.id, req.id, .invalid_args, "The arguments do not decode.");
+            if (comptime m.isAppAction(M)) return app_relay.forward(s, p, req);
             if (comptime model_ipc.isWrite(M)) return model_ipc.call(s, M, p, req.id, req.a, args);
             return call(s, M, p, req.id, args);
         }
@@ -298,6 +301,7 @@ pub fn call(s: *Server, comptime M: type, p: *Peer, re: u64, args: M.Args) void 
             reply(s, p.id, re, m.ChannelResume, .{});
         },
         m.Ping => reply(s, p.id, re, m.Ping, .{}),
+        m.AppServe => app_relay.serve(s, p, re),
         m.CommandRun => runs.runCommand(s, p, re, args),
         m.LinkOpen => linkOpen(s, p, re, args),
         m.LinkClose => {
