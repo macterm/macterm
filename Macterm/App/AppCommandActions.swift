@@ -106,8 +106,8 @@ extension AppCommand {
             // the tabs of a sidebar selection. A pinned tab only closes: its
             // row stays. `requestRemove` is the one engine of Close Tab and
             // Remove Project: one dialog shape, the busy check, the counts.
-            let nodes = ctx.appState.commandTarget(store: ctx.projectStore)
-            guard !nodes.isEmpty, nodes.allSatisfy(\.isTab) else { return nil }
+            let nodes = ctx.appState.closeTabTarget(store: ctx.projectStore)
+            guard !nodes.isEmpty else { return nil }
             return { ctx.appState.requestRemove(nodes, store: ctx.projectStore) }
         case .nextTab:
             return { ctx.appState.selectGlobalTab(.next, projects: ctx.projectStore.projects) }
@@ -309,9 +309,10 @@ extension AppCommand {
             return { ctx.appState.openCommandPalette(scope: .remoteHosts) }
         case .removeProject:
             // The projects of the target: the project on its project
-            // screen, or the projects of a sidebar selection.
-            let nodes = ctx.appState.commandTarget(store: ctx.projectStore)
-            guard !nodes.isEmpty, !nodes.contains(where: \.isTab) else { return nil }
+            // screen or of the shown tab, or the projects of a sidebar
+            // selection (`AppState.removeProjectTarget`).
+            let nodes = ctx.appState.removeProjectTarget(store: ctx.projectStore)
+            guard !nodes.isEmpty else { return nil }
             return { ctx.appState.requestRemove(nodes, store: ctx.projectStore) }
         case .replaceProjectPathWithCurrentDir:
             // Remote projects (#104): OSC 7 reports a directory on the REMOTE
@@ -489,7 +490,7 @@ extension AppCommand {
     func paletteSubtitle(in ctx: AppCommandContext) -> String? {
         if self == .closeTab || self == .removeProject {
             // The node that goes, so that the row says which.
-            let nodes = ctx.appState.commandTarget(store: ctx.projectStore)
+            let nodes = targetToRemove(in: ctx)
             guard nodes.count == 1, let node = nodes.first else { return nil }
             return ctx.appState.displayName(of: node, store: ctx.projectStore)
         }
@@ -512,10 +513,20 @@ extension AppCommand {
     @MainActor
     func title(in ctx: AppCommandContext) -> String {
         guard self == .closeTab || self == .removeProject else { return title }
-        let count = ctx.appState.commandTarget(store: ctx.projectStore).count
+        let count = targetToRemove(in: ctx).count
         guard count > 1 else { return title }
         return self == .closeTab
             ? String(localized: "Close \(count) Tabs")
             : String(localized: "Remove \(count) Projects")
+    }
+
+    /// The nodes that Close Tab or Remove Project removes now.
+    @MainActor
+    private func targetToRemove(in ctx: AppCommandContext) -> [SidebarItem] {
+        switch self {
+        case .closeTab: ctx.appState.closeTabTarget(store: ctx.projectStore)
+        case .removeProject: ctx.appState.removeProjectTarget(store: ctx.projectStore)
+        default: []
+        }
     }
 }

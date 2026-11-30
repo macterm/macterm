@@ -157,7 +157,7 @@ struct CommandTargetTests {
     func close_tab_acts_on_tabs_and_remove_project_on_projects() throws {
         let f = try Fixture()
         #expect(AppCommand.closeTab.action(in: f.ctx) != nil)
-        #expect(AppCommand.removeProject.action(in: f.ctx) == nil, "the window shows a tab")
+        #expect(AppCommand.removeProject.paletteSubtitle(in: f.ctx) == "a", "the project of the shown tab")
         #expect(AppCommand.closeTab.paletteSubtitle(in: f.ctx) != nil, "the row names the tab")
 
         f.state.showProjectScreen(f.a, in: f.window)
@@ -170,6 +170,26 @@ struct CommandTargetTests {
         f.window.sidebar.selection = [.project(f.a.id), .project(f.b.id)]
         f.sidebarFocused = true
         #expect(AppCommand.removeProject.title(in: f.ctx) == "Remove 2 Projects")
+        #expect(AppCommand.closeTab.title(in: f.ctx) == "Close Tab", "the count is of its own kind")
+        #expect(AppCommand.closeTab.action(in: f.ctx) == nil)
+    }
+
+    @Test
+    func a_mixed_set_keeps_both_titles_plain() throws {
+        let f = try Fixture()
+        let bTab = try #require(f.tabs(of: f.b).first)
+        f.window.sidebar.selection = [.project(f.a.id), .tab(projectID: f.b.id, tabID: bTab)]
+        f.sidebarFocused = true
+        #expect(AppCommand.closeTab.title(in: f.ctx) == "Close Tab")
+        #expect(AppCommand.removeProject.title(in: f.ctx) == "Remove Project")
+    }
+
+    @Test
+    func remove_project_from_a_shown_tab_removes_its_project() throws {
+        let f = try Fixture()
+        let remove = try #require(AppCommand.removeProject.action(in: f.ctx))
+        remove()
+        #expect(f.state.pendingDialog?.kind == .removeProject(f.a.id))
     }
 
     // MARK: - Remove

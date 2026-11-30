@@ -2396,7 +2396,7 @@ final class AppState {
             switch node {
             case let .project(id):
                 // Pinned and Scratch Tabs are not projects of the tree.
-                if store.row(id) != nil, model.project(id).map({ $0.removable && $0.isTreeProject }) != false, !selected.contains(id) {
+                if store.row(id) != nil, model.project(id).map({ $0.removable && $0.isTreeProject }) == true, !selected.contains(id) {
                     selected.append(id)
                 }
             case let .tab(projectID, tabID):

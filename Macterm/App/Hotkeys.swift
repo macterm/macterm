@@ -126,10 +126,10 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
         // Unbound by default: cmd+w already closes the tab pane-by-pane, and
         // a whole-tab close on a stray chord ends every session in it (busy
         // panes still confirm; a pinned tab only unloads).
+        case .closeTab: "none"
         // Unbound by default, as Close Tab: a stray chord would end every
         // session of the project (a project with tabs still asks first).
         case .removeProject: "none"
-        case .closeTab: "none"
         case .splitRight: "cmd+d"
         case .splitDown: "cmd+shift+d"
         case .splitAuto: "none"

@@ -80,9 +80,28 @@ extension AppState {
     /// Tabs are not removable).
     private func nodeExists(_ node: SidebarItem, store: ProjectStore) -> Bool {
         switch node {
-        case let .project(id): store.row(id) != nil && model.project(id).map { $0.removable && $0.isTreeProject } != false
+        case let .project(id): store.row(id) != nil && model.project(id).map { $0.removable && $0.isTreeProject } == true
         case let .tab(projectID, tabID): model.tabs(of: projectID).contains { $0.id == tabID }
         }
+    }
+
+    /// The tabs that Close Tab closes: the target when it holds tabs only.
+    func closeTabTarget(store: ProjectStore) -> [SidebarItem] {
+        let nodes = commandTarget(store: store)
+        return nodes.allSatisfy(\.isTab) ? nodes : []
+    }
+
+    /// The projects that Remove Project removes: the target when it holds
+    /// projects only. For one tab, its project, as Remove Current Project
+    /// did from a tab. A mixed set is neither command's: the sidebar's bulk
+    /// menu removes it.
+    func removeProjectTarget(store: ProjectStore) -> [SidebarItem] {
+        let nodes = commandTarget(store: store)
+        if !nodes.contains(where: \.isTab) { return nodes }
+        if nodes.count == 1, case let .tab(projectID, _) = nodes[0], nodeExists(.project(projectID), store: store) {
+            return [.project(projectID)]
+        }
+        return []
     }
 
     /// The name of `node` as its sidebar row says it: the tab's title, or
