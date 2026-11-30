@@ -957,6 +957,11 @@ final class AppState {
     var renamingTabID: UUID?
     var renamingProjectID: UUID?
     private(set) var hasRestoredSelection = false
+    /// Whether this launch started the pinned tabs. They start one time: a
+    /// second start trusts a session list that does not have the sessions
+    /// of the first start's new panes yet, and makes those panes again.
+    @ObservationIgnored
+    var hasStartedPinnedTabs = false
 
     /// Most-recent-first stack of project IDs. Persisted to UserDefaults.
     @ObservationIgnored
@@ -1521,10 +1526,7 @@ final class AppState {
 
     /// The launch restore, in its one order: the GUI state, then the
     /// first-run seed, then the pinned tabs. The seed adds a pinned record,
-    /// so the pinned tabs start after it, and only one time. A second start
-    /// finds the tab that the first one made, whose new session the server
-    /// does not list as running yet. It takes the tab for dead and makes its
-    /// panes again, and the first pane's session stays with no pane.
+    /// so the pinned tabs start after it (`hasStartedPinnedTabs`).
     /// Returns the start of the pinned tabs, for the tests.
     @discardableResult
     func restoreAtLaunch(projectStore: ProjectStore) -> Task<Void, Never> {

@@ -203,7 +203,12 @@ struct FirstRunSeedTests {
         let pinned = try #require(state.pinnedProjectID)
         let pinnedPanes = state.model.tabs(of: pinned).flatMap { $0.splitRoot.allPanes() }
         #expect(pinnedPanes.count == 1)
-        let inModel = Set(state.model.projects.flatMap { state.model.tabs(of: $0.id) }.flatMap { $0.splitRoot.allPanes() }.map(\.id))
+        let inModel = Set(
+            state.model.projects
+                .flatMap { state.model.tabs(of: $0.id) }
+                .flatMap { $0.splitRoot.allPanes() }
+                .map(\.id)
+        )
         #expect(Set(warmed).isSubset(of: inModel), "a warmed pane that left the model leaves its session with no pane")
         #expect(warmed.count == Set(warmed).count)
         #expect(warmed.contains(pinnedPanes[0].id))
