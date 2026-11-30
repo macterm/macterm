@@ -138,23 +138,11 @@ extension MovableProject {
     private static let lastDraggedStore = OSAllocatedUnfairLock<UUID?>(initialState: nil)
 
     /// The payload of a project header's drag. SwiftUI calls it when the
-    /// drag begins, and it records the project. It posts `didBeginDrag` on
-    /// the next turn of the main run loop and again 0.1 s later, so that the
-    /// sidebar shows the header that the outline view hid for its gap
-    /// (`OutlineGapDropGuard.showDraggedRows`). The header that the drag is
-    /// on posts it too.
+    /// drag begins, and it records the project.
     static func beginDrag(_ id: UUID) -> MovableProject {
         lastDraggedStore.withLock { $0 = id }
-        DispatchQueue.main.async { NotificationCenter.default.post(name: didBeginDrag, object: nil) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-            NotificationCenter.default.post(name: didBeginDrag, object: nil)
-        }
         return MovableProject(projectID: id)
     }
-
-    /// Posted while a project header's drag runs: when it begins, and when
-    /// it comes on a header.
-    static let didBeginDrag = Notification.Name("MovableProject.didBeginDrag")
 }
 
 extension UTType {
@@ -811,19 +799,14 @@ struct SidebarContent: View {
             }
             return accepted
         } isTargeted: { targeted in
-            // Spring-open a collapsed project while hovering a drag over it,
-            // so the user can see where a tab will land. This also fires for
-            // project drags; the hovered header itself doesn't move when it
-            // expands, so the drop stays on target. The row shows the system
-            // drop highlight while a drop here goes into the project
-            // (`SidebarDropTarget`: not for a project that it refuses).
-            if targeted { windowState.expandedRows.insert(project.id) }
-            // The drag can begin before the outline view hides its header,
-            // and the header's own drop view keeps the drag from the rows.
-            if targeted, OutlineGapDropGuard.isProjectDrag(NSPasteboard(name: .drag)) {
-                NotificationCenter.default.post(name: MovableProject.didBeginDrag, object: nil)
-            }
+            // While a drop here goes into the project (`SidebarDropTarget`),
+            // the row shows the drop highlight, and a closed project opens
+            // under the held drag, so that the user sees where the drop
+            // lands. The hovered header does not move when it opens, so the
+            // drop stays on target. A project that the drop refuses (the
+            // dragged project, a project inside it) does not open.
             if targeted, SidebarDropTarget.highlights(NSPasteboard(name: .drag), onto: project, in: projectStore) {
+                windowState.expandedRows.insert(project.id)
                 dropTargetProject = project.id
             } else if dropTargetProject == project.id {
                 dropTargetProject = nil
