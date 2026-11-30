@@ -28,12 +28,12 @@ enum FileIndex {
     static let limit = 20000
 
     /// The folders of the home folder that macOS guards with a prompt.
-    /// When a walk enters one, macOS asks for access to a folder that the
-    /// user did not ask for. `~/Library` and `/Volumes` are hidden, so the
-    /// walk does not enter them. `~/Pictures` and `~/Movies` are not guarded:
-    /// macOS guards the libraries in them, which `guardedLibraryExtensions`
-    /// covers.
-    enum ProtectedFolder: String, CaseIterable {
+    /// When the walk asks about one, macOS can ask the user for access to a
+    /// folder that the user did not ask for. `~/Library` and `/Volumes` are
+    /// hidden, so the walk does not enter them. `~/Pictures` and `~/Movies`
+    /// are not guarded: macOS guards the libraries in them, which
+    /// `guardedLibraryExtensions` covers.
+    enum GuardedFolder: String, CaseIterable {
         /// Files and Folders. Full Disk Access includes these.
         case desktop = "Desktop"
         case documents = "Documents"
@@ -46,9 +46,12 @@ enum FileIndex {
     }
 
     /// The media libraries that macOS guards with a prompt (Apple Music,
-    /// TV, Photos), by extension. The walk lists one as an entry from its
-    /// name alone, wherever it is.
+    /// TV, Photos), by extension, in any folder.
     static let guardedLibraryExtensions: Set<String> = ["musiclibrary", "tvlibrary", "photoslibrary"]
+
+    static func isGuardedLibrary(_ name: String) -> Bool {
+        guardedLibraryExtensions.contains((name as NSString).pathExtension.lowercased())
+    }
 
     /// A directory by its device and inode, so that a firmlink
     /// (`/System/Volumes/Data/Users/…`) or a link to the home folder is the
@@ -66,34 +69,78 @@ enum FileIndex {
         }
     }
 
-    /// The folders that `scan` lists by name and does not enter: the home
-    /// folder, and the names of its `ProtectedFolder`s, lowercased.
+    /// The questions that `scan` asks the file system, each with the path it
+    /// asks about. A test records the paths.
+    struct FileSystem {
+        var names: @Sendable (String) -> [String]?
+        var values: @Sendable (URL, Set<URLResourceKey>) -> URLResourceValues?
+        var identity: @Sendable (String) -> DirectoryID?
+        /// The text of the link at the path. It reads the link, not its target.
+        var linkDestination: @Sendable (String) -> String?
+        /// Whether the path, with links followed, is a directory.
+        var isDirectory: @Sendable (String) -> Bool
+
+        static let live = FileSystem(
+            names: { try? FileManager.default.contentsOfDirectory(atPath: $0) },
+            values: { try? $0.resourceValues(forKeys: $1) },
+            identity: { DirectoryID(path: $0) },
+            linkDestination: { try? FileManager.default.destinationOfSymbolicLink(atPath: $0) },
+            isDirectory: { path in
+                var directory: ObjCBool = false
+                return FileManager.default.fileExists(atPath: path, isDirectory: &directory) && directory.boolValue
+            }
+        )
+    }
+
+    /// The folders that `scan` lists by name and does not enter.
     struct GuardedFolders {
+        /// The home folder, found by identity in the walk.
         let home: DirectoryID?
+        /// The paths of the home folder, lowercased, to check link text.
+        let homePaths: Set<String>
+        /// The names of the guarded folders of the home folder, lowercased.
         let names: Set<String>
 
-        static let none = GuardedFolders(home: nil, names: [])
+        static let none = GuardedFolders(home: nil, homePaths: [], names: [])
 
-        /// Each `ProtectedFolder` of `home`, except those that Full Disk
-        /// Access includes when Macterm has it. `FullDiskAccess` probes it
-        /// with no prompt. `nil` (no evidence) counts as no access. macOS has
-        /// no probe for a grant to one folder that does not prompt. Only the
-        /// home folder itself is read here, never a guarded folder.
+        /// Each `GuardedFolder` of `home`, except those that Full Disk Access
+        /// includes when Macterm has it. `FullDiskAccess` probes it with no
+        /// prompt. `nil` (no evidence) counts as no access. macOS has no probe
+        /// for a grant to one folder that does not prompt. Only the home
+        /// folder itself is read here, never a guarded folder.
         init(home: URL, fullDiskAccess: Bool?) {
             self.home = DirectoryID(path: home.path(percentEncoded: false))
-            names = Set(ProtectedFolder.allCases.compactMap { folder in
+            let paths = [home, home.resolvingSymlinksInPath()].map {
+                ($0.path(percentEncoded: false) as NSString).standardizingPath.lowercased()
+            }
+            let data = "/system/volumes/data"
+            homePaths = Set(paths.flatMap { path in
+                [path, data + path, path.hasPrefix(data + "/") ? String(path.dropFirst(data.count)) : path]
+            })
+            names = Set(GuardedFolder.allCases.compactMap { folder in
                 fullDiskAccess == true && folder.fullDiskAccessIncludes ? nil : folder.rawValue.lowercased()
             })
         }
 
-        private init(home: DirectoryID?, names: Set<String>) {
+        private init(home: DirectoryID?, homePaths: Set<String>, names: Set<String>) {
             self.home = home
+            self.homePaths = homePaths
             self.names = names
         }
 
         /// The guarded folders of this Mac and its Full Disk Access now.
         static func current() -> GuardedFolders {
             GuardedFolders(home: FileManager.default.homeDirectoryForCurrentUser, fullDiskAccess: FullDiskAccess.isGranted())
+        }
+
+        /// Whether a standardized absolute path is in a guarded folder or a
+        /// media library, from its text alone.
+        func contains(path: String) -> Bool {
+            let lower = path.lowercased()
+            if lower.split(separator: "/").contains(where: { FileIndex.isGuardedLibrary(String($0)) }) { return true }
+            return homePaths.contains { home in
+                names.contains { name in lower == "\(home)/\(name)" || lower.hasPrefix("\(home)/\(name)/") }
+            }
         }
     }
 
@@ -107,15 +154,21 @@ enum FileIndex {
     /// up the tree would loop); a package (`.app`) is listed as one entry. An
     /// unreadable directory is skipped, and a cancelled task stops the walk.
     ///
-    /// A guarded folder (`guarded`, `guardedLibraryExtensions`) is listed as
-    /// a directory from its name alone: the walk does not enter it and asks
-    /// the file system nothing about it, not even a stat, because any of
-    /// these can make macOS ask for access. So the walk reads each directory
-    /// as a list of names and asks about each other entry after the name
-    /// check. The root of a different volume is listed and not entered (a
-    /// network or removable disk can need access). The root itself is always
+    /// A guarded folder or a media library (`guarded`,
+    /// `guardedLibraryExtensions`) is listed as a directory from its name
+    /// alone. The walk does not enter it and asks the file system nothing
+    /// about it, not even a stat. The walk reads names first. It asks about
+    /// an entry only after the name check. A link that ends in a guarded
+    /// folder is a directory from its text alone (`linkIsDirectory`). The
+    /// root of a different volume is listed and not entered, because a
+    /// network or removable disk can need access. The root itself is always
     /// entered, because the user asked for it.
-    static func scan(root: URL, limit: Int = limit, guarded: GuardedFolders = .none) -> [FileIndexEntry] {
+    static func scan(
+        root: URL,
+        limit: Int = limit,
+        guarded: GuardedFolders = .none,
+        fileSystem: FileSystem = .live
+    ) -> [FileIndexEntry] {
         let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey, .isPackageKey, .isVolumeKey, .isHiddenKey]
         var entries: [FileIndexEntry] = []
         var level: [(url: URL, relative: String)] = [(root, "")]
@@ -124,26 +177,22 @@ enum FileIndex {
             for (directory, prefix) in level {
                 if Task.isCancelled { break walk }
                 let path = directory.path(percentEncoded: false)
-                guard let names = try? FileManager.default.contentsOfDirectory(atPath: path) else { continue }
-                let inHome = guarded.home != nil && DirectoryID(path: path) == guarded.home
+                guard let names = fileSystem.names(path) else { continue }
+                let inHome = guarded.home != nil && fileSystem.identity(path) == guarded.home
                 for name in names.sorted(by: { $0.lowercased() < $1.lowercased() }) where !name.hasPrefix(".") {
                     let relative = prefix.isEmpty ? name : "\(prefix)/\(name)"
-                    let isGuarded = (inHome && guarded.names.contains(name.lowercased()))
-                        || guardedLibraryExtensions.contains((name as NSString).pathExtension.lowercased())
-                    if isGuarded {
+                    if (inHome && guarded.names.contains(name.lowercased())) || isGuardedLibrary(name) {
                         entries.append(FileIndexEntry(relativePath: relative, isDirectory: true))
                         if entries.count >= limit { break walk }
                         continue
                     }
                     let child = directory.appendingPathComponent(name)
-                    let values = try? child.resourceValues(forKeys: keys)
+                    let values = fileSystem.values(child, keys)
                     if values?.isHidden == true { continue }
                     let isLink = values?.isSymbolicLink ?? false
                     var isDirectory = values?.isDirectory ?? false
                     if isLink {
-                        var target: ObjCBool = false
-                        isDirectory = FileManager.default.fileExists(atPath: child.path(percentEncoded: false), isDirectory: &target)
-                            && target.boolValue
+                        isDirectory = linkIsDirectory(child.path(percentEncoded: false), guarded: guarded, fileSystem: fileSystem)
                     }
                     if isDirectory, excludedDirectories.contains(name) { continue }
                     entries.append(FileIndexEntry(relativePath: relative, isDirectory: isDirectory))
@@ -156,6 +205,26 @@ enum FileIndex {
             level = next
         }
         return entries.sorted { ($0.depth, $0.relativePath.lowercased()) < ($1.depth, $1.relativePath.lowercased()) }
+    }
+
+    /// Whether the link at `path` ends at a directory. It follows the link
+    /// text one hop at a time, up to 8 hops. A hop whose path is in a guarded
+    /// folder is a directory, with no question about it. A link inside the
+    /// text of a hop (a folder on the path that is a link) is not followed
+    /// by name: the last stat follows it.
+    private static func linkIsDirectory(_ path: String, guarded: GuardedFolders, fileSystem: FileSystem) -> Bool {
+        var current = path
+        for _ in 0 ..< 8 {
+            guard let text = fileSystem.linkDestination(current) else { return false }
+            let target = text.hasPrefix("/")
+                ? text
+                : ((current as NSString).deletingLastPathComponent as NSString).appendingPathComponent(text)
+            let hop = (target as NSString).standardizingPath
+            if guarded.contains(path: hop) { return true }
+            guard fileSystem.linkDestination(hop) != nil else { return fileSystem.isDirectory(hop) }
+            current = hop
+        }
+        return false
     }
 
     /// The search index over `entries` (`Macterm/Search/`, built for long

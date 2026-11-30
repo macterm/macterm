@@ -84,7 +84,12 @@ This file loads when you work in `Macterm/Palette/`. The root `AGENTS.md` has th
     - `PasswordPaletteScope`.
     - `FilesPaletteScope`: the files and directories of the active local project.
       - `FileIndex.scan` walks a level at a time, so that the cap of 20k cuts the deepest level, never the top. It skips hidden directories and the directories for dependencies and builds. It lists a linked directory, and it never enters it.
-      - It lists a guarded folder from its name alone, and asks the file system nothing about it, not even a stat: the `FileIndex.ProtectedFolder`s of the home folder (`FileIndex.GuardedFolders`) and the media libraries (`FileIndex.guardedLibraryExtensions`). It finds the home folder by device and inode (`FileIndex.DirectoryID`), so a firmlink to it counts. With Full Disk Access it enters the folders that Full Disk Access includes, never Music. It does not enter the root of a different volume. The project root itself is always entered.
+      - It lists a guarded folder from its name alone. It asks the file system nothing about it, not even a stat.
+        - The guarded folders are the `FileIndex.GuardedFolder`s of the home folder (`FileIndex.GuardedFolders`) and the media libraries (`FileIndex.guardedLibraryExtensions`).
+        - It finds the home folder by device and inode (`FileIndex.DirectoryID`), so a firmlink to it counts.
+        - A link that ends in a guarded folder is a directory from the link text alone.
+        - With Full Disk Access, it enters the folders that Full Disk Access includes. It never enters Music.
+        - It does not enter the root of a different volume. It always enters the project root.
       - Macterm indexes one time on `activate`, off the main actor. The search is by name or by part of a path. It shows 50 rows.
       - Enter opens a split next to the focused pane (a tab in that directory when the project has none). A directory opens as a shell there. A file opens in the terminal editor.
       - `PaletteItem.alt` of the row opens it with the default app, with ⌥↩ or ⌥-click. The subtitle is swapped while Option is down, to show the alt action. There are no ⌥↩ caps, because the held key implies them. Macterm decides from the event of Return or the click. It never decides from the flag that it tracks.
