@@ -51,11 +51,11 @@ pub const project_rename_command: Command = .{
 
 pub const project_move_command: Command = .{
     .name = "move",
-    .abstract = "Move a project into another project, to the top level, to a slot, or both.",
-    .discussion = "With --to, the project and the projects inside it go to the end of the projects of the destination. \"root\" is the top level: to name a project with the name \"root\", use its UUID or index. The slot is the final position of the project among the projects of its parent, counted from 1.",
+    .abstract = "Move a project into another project or to the top level, or change its position.",
+    .discussion = "--to puts the project, with the projects inside it, at the end of the destination. --slot sets its final position among the projects of its parent. Use --to, --slot, or both. --to root is the top level: to name a project with the name \"root\", use its UUID or index.",
     .options = &([_]Option{
         .{ .names = &.{"--to"}, .value = "project", .abstract = "Destination: a project (name, UUID, or index), or root for the top level." },
-        .{ .names = &.{"--slot"}, .value = "slot", .abstract = "Destination slot: the position of the project at the end, counted from 1." },
+        .{ .names = &.{"--slot"}, .value = "slot", .abstract = "Final position among the projects of the parent, counted from 1." },
     } ++ cli.connection_options),
     .arguments = &.{project_argument},
 };
@@ -447,17 +447,6 @@ fn projectRemove(ctx: Context, parsed: command.Parsed) Error!u8 {
     return writeNothing(ctx, parsed);
 }
 
-/// The projects whose parent is `parent` (null: the top level), in order.
-fn childrenOf(a: std.mem.Allocator, data: *const model.ModelData, parent: ?model.ProjectId) error{OutOfMemory}![]const *const model.Project {
-    var out: std.ArrayList(*const model.Project) = .empty;
-    for (try model.treeOrder(a, data.projects)) |p| {
-        const up = model.parentIn(data.projects, p);
-        const same = if (up == null or parent == null) up == null and parent == null else up.?.eql(parent.?);
-        if (same) try out.append(a, p);
-    }
-    return out.items;
-}
-
 /// The order of the children of the destination after `project` moves
 /// there: the others in their order, and `project` at `slot` (from 1), or
 /// at the end. Null when the slot is out of range.
@@ -469,15 +458,14 @@ fn moveOrder(a: std.mem.Allocator, siblings: []const *const model.Project, proje
     return order.items;
 }
 
-/// Sends what the sidebar sends for a drop (`ProjectStore.move`): the new
-/// parent, the order of the destination with the project in its slot, and
-/// the order of the project's old parent from 0 again. The server keeps a
-/// project's order number when its parent changes.
+/// `project.set` with the new parent puts the project at the end of that
+/// parent. A slot is a second request, `project.reorder` of the parent:
+/// when it fails, the project stays at the end of its new parent.
 fn projectMove(ctx: Context, parsed: command.Parsed) Error!u8 {
     const a = ctx.arena;
     const selector = parsed.positionals[0];
     if (std.mem.trim(u8, selector, blank).len == 0)
-        return refuse(ctx, .{ .message = "project.move requires a project selector", .action = "run `macterm project list` for targets" });
+        return refuse(ctx, .{ .message = "project move requires a project selector", .action = "run `macterm project list` for targets" });
     var slot: ?usize = null;
     if (parsed.value("--slot")) |word| {
         slot = std.fmt.parseInt(usize, word, 10) catch {
@@ -486,8 +474,9 @@ fn projectMove(ctx: Context, parsed: command.Parsed) Error!u8 {
             return command.usage_exit;
         };
     }
-    const to_selector = parsed.value("--to");
-    if (slot == null and to_selector == null) return refuse(ctx, .{ .message = "project.move requires a destination (--to) or a slot (--slot)" });
+    const to_selector: ?[]const u8 = if (parsed.value("--to")) |t| std.mem.trim(u8, t, blank) else null;
+    if (to_selector) |t| if (t.len == 0) return refuse(ctx, .{ .message = "--to requires a project, or root for the top level" });
+    if (slot == null and to_selector == null) return refuse(ctx, .{ .message = "project move requires --to, --slot, or both" });
     var conn = switch (try cli.connect(ctx, parsed)) {
         .ok => |c| c,
         .exit => |code| return code,
@@ -506,7 +495,7 @@ fn projectMove(ctx: Context, parsed: command.Parsed) Error!u8 {
     const old_parent: ?model.ProjectId = if (model.parentIn(data.projects, p)) |up| .of(try a.dupe(u8, up.text)) else null;
     var new_parent = old_parent;
     if (to_selector) |sel| {
-        if (std.ascii.eqlIgnoreCase(std.mem.trim(u8, sel, blank), "root")) {
+        if (std.mem.eql(u8, sel, "root")) {
             new_parent = null;
         } else {
             const d = switch (try panes.resolveProject(a, data, sel)) {
@@ -515,15 +504,17 @@ fn projectMove(ctx: Context, parsed: command.Parsed) Error!u8 {
             };
             if (d.sidebar != .tree) return refuse(ctx, .{ .message = try std.fmt.allocPrint(a, "{s} is not a project of the tree, so it cannot be the destination", .{d.name}) });
             for (try panes.withDescendants(a, data, p)) |x| if (x == d) return refuse(ctx, .{
-                .message = try std.fmt.allocPrint(a, "\"{s}\" is \"{s}\" or a project inside it", .{ d.name, p.name }),
+                .message = if (x == p)
+                    try std.fmt.allocPrint(a, "cannot move \"{s}\" into itself", .{p.name})
+                else
+                    try std.fmt.allocPrint(a, "cannot move \"{s}\" into \"{s}\": \"{s}\" is inside \"{s}\"", .{ p.name, d.name, d.name, p.name }),
                 .action = "select a destination outside the project",
             });
             new_parent = .of(try a.dupe(u8, d.id.text));
         }
     }
     const moves = if (new_parent == null or old_parent == null) !(new_parent == null and old_parent == null) else !new_parent.?.eql(old_parent.?);
-    if (!moves and slot == null) return refuse(ctx, .{ .message = try std.fmt.allocPrint(a, "\"{s}\" is already there", .{p.name}) });
-    const siblings = try childrenOf(a, data, new_parent);
+    const siblings = try model.childrenIn(a, data.projects, new_parent);
     const order = (try moveOrder(a, siblings, p, slot)) orelse {
         const count = if (moves) siblings.len + 1 else siblings.len;
         return refuse(ctx, .{
@@ -531,12 +522,9 @@ fn projectMove(ctx: Context, parsed: command.Parsed) Error!u8 {
             .action = "run `macterm project list` for the current order",
         });
     };
-    var left: std.ArrayList(model.ProjectId) = .empty;
-    if (moves) for (try childrenOf(a, data, old_parent)) |x| if (x != p) try left.append(a, .of(try a.dupe(u8, x.id.text)));
     const id = try a.dupe(u8, p.id.text);
     if (moves) if (try send(ctx, &conn, m.ProjectSet, .{ .id = .of(id), .parent = new_parent orelse .of("") })) |code| return code;
-    if (try send(ctx, &conn, m.ProjectReorder, .{ .parent = new_parent, .ids = order })) |code| return code;
-    if (left.items.len > 0) if (try send(ctx, &conn, m.ProjectReorder, .{ .parent = old_parent, .ids = left.items })) |code| return code;
+    if (slot != null) if (try send(ctx, &conn, m.ProjectReorder, .{ .parent = new_parent, .ids = order })) |code| return code;
     const after = switch (try readModel(ctx, &conn)) {
         .ok => |s| s,
         .exit => |code| return code,

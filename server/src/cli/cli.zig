@@ -1579,7 +1579,7 @@ fn collapse(arena: std.mem.Allocator, text: []const u8) ![]const u8 {
 }
 
 /// The commands that v1 did not have (design 011 §4, and `project move`,
-/// which Ethan put in the Zig CLI only), and `skills`, which v2 replaced
+/// which only this CLI has), and `skills`, which v2 replaced
 /// with a notice (design 014 step H). The contract has no line
 /// for them, or a line that no longer holds.
 const new_in_v2 = [_]*const Command{ &api_command, &mcp_command, &skills_command, &model_verbs.project_move_command };

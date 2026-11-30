@@ -1438,7 +1438,7 @@
           },
           "parent": {
             "type": "string",
-            "description": "The new parent project. An empty string moves the project to the top level."
+            "description": "The new parent project. An empty string moves the project to the top level. A project with a new parent goes to the end of it."
           }
         },
         "required": [
