@@ -153,6 +153,11 @@ struct MactermApp: App {
                 AppCommandMenuItem(command: .closePane, appState: appState, projectStore: projectStore, titleOverride: "Close Pane")
                 // Its title counts a set of tabs (`AppCommand.title(in:)`).
                 AppCommandMenuItem(command: .closeTab, appState: appState, projectStore: projectStore)
+                // A selection of projects is removed from where a selection
+                // of tabs is closed (Ethan, ui-review 0663). This item has
+                // the keybind: `HotkeyMenuSync` finds the first item of a
+                // title, and the File menu comes before the Project menu.
+                AppCommandMenuItem(command: .removeProject, appState: appState, projectStore: projectStore)
                 AppCommandMenuItem(command: .closeWindow, appState: appState, projectStore: projectStore, titleOverride: "Close Window")
             }
             CommandGroup(replacing: .sidebar) {
@@ -222,7 +227,7 @@ struct MactermApp: App {
                     projectStore: projectStore,
                     titleOverride: "Rename Project…"
                 )
-                AppCommandMenuItem(command: .removeProject, appState: appState, projectStore: projectStore)
+                AppCommandMenuItem(command: .removeProject, appState: appState, projectStore: projectStore, carriesKeybind: false)
                 AppCommandMenuItem(
                     command: .changeProjectDirectory,
                     appState: appState,

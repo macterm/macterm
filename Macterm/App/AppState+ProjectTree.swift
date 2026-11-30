@@ -50,15 +50,14 @@ extension AppState {
         return items.filter { itemExists($0, store: store) }
     }
 
-    /// The items of `window` now: its sidebar selection while the sidebar
-    /// has the focus, else the item that it shows. A click in a terminal
-    /// pane does not clear a selection of more rows
-    /// (`SidebarContent.syncSelection` follows a change of tab or project
-    /// only), so the selection counts only while the user is in the sidebar
-    /// (`WindowState.sidebarHasFocus`), and only while it shows.
+    /// The rows of `window` now: its sidebar selection when it has more
+    /// than one row and the sidebar shows, else the row that it shows. A
+    /// focus in a pane collapses a selection of more rows to the shown tab
+    /// (`focusPane`), so the rows that the sidebar highlights are the rows
+    /// that a command acts on.
     func liveCommandTarget(in window: WindowState) -> [SidebarItem] {
         let selection = window.sidebar.selection
-        if !selection.isEmpty, window.sidebarHasFocus, window.sidebarVisible {
+        if selection.count > 1, window.sidebarVisible {
             let order = window.sidebar.orderedItems
             return selection.sorted { (order.firstIndex(of: $0) ?? .max) < (order.firstIndex(of: $1) ?? .max) }
         }

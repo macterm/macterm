@@ -276,10 +276,7 @@ final class AppState {
     /// for a given one wins and later instances adopt it (`WindowRegistry`).
     func canonicalWindowState(for nsWindow: NSWindow, proposed: WindowState) -> WindowState {
         let (state, isNew) = windowRegistry.adopt(proposed, for: nsWindow)
-        if isNew {
-            registerWindow(state)
-            state.watchFocus(of: nsWindow)
-        }
+        if isNew { registerWindow(state) }
         return state
     }
 
@@ -2353,9 +2350,17 @@ final class AppState {
         }
         judgeClose(panes(inProjects: removed, tabs: []), target: "project:\(projectID)") { [weak self] busy in
             guard let self else { return }
-            let message = busy
-                ? String(localized: "This project contains \(tabs) tabs and \(nested) nested projects. A process is still running.")
-                : String(localized: "This project contains \(tabs) tabs and \(nested) nested projects.")
+            // No count of nested projects when there is none.
+            let message = switch (nested > 0, busy) {
+            case (true, true):
+                String(localized: "This project contains \(tabs) tabs and \(nested) nested projects. A process is still running.")
+            case (true, false):
+                String(localized: "This project contains \(tabs) tabs and \(nested) nested projects.")
+            case (false, true):
+                String(localized: "This project contains \(tabs) tabs. A process is still running.")
+            case (false, false):
+                String(localized: "This project contains \(tabs) tabs.")
+            }
             present(PendingDialog(
                 kind: .removeProject(projectID),
                 title: String(localized: "Remove the project “\(project.name)”?"),
@@ -2507,25 +2512,34 @@ final class AppState {
         }
 
         /// The counts when the projects of the set hold tabs or nested
-        /// projects, and the running process when one runs.
+        /// projects (no count of nested projects when there is none), and
+        /// the running process when one runs.
         func message(tabs: Int, nested: Int, holdsTabs: Bool, busy: Bool) -> String {
             switch self {
             case .tabs:
                 String(localized: "A process is still running in one of the tabs. Closing them ends every process in them.")
-            case .projects where holdsTabs && busy:
+            case .projects where holdsTabs && nested > 0 && busy:
                 String(localized: """
                 The selected projects contain \(tabs) tabs and \(nested) nested projects. \
                 A process is still running.
                 """)
-            case .projects where holdsTabs:
+            case .projects where holdsTabs && nested > 0:
                 String(localized: "The selected projects contain \(tabs) tabs and \(nested) nested projects.")
-            case .items where holdsTabs && busy:
+            case .projects where holdsTabs && busy:
+                String(localized: "The selected projects contain \(tabs) tabs. A process is still running.")
+            case .projects where holdsTabs:
+                String(localized: "The selected projects contain \(tabs) tabs.")
+            case .items where holdsTabs && nested > 0 && busy:
                 String(localized: """
                 The selected items contain \(tabs) tabs and \(nested) nested projects. \
                 A process is still running.
                 """)
-            case .items where holdsTabs:
+            case .items where holdsTabs && nested > 0:
                 String(localized: "The selected items contain \(tabs) tabs and \(nested) nested projects.")
+            case .items where holdsTabs && busy:
+                String(localized: "The selected items contain \(tabs) tabs. A process is still running.")
+            case .items where holdsTabs:
+                String(localized: "The selected items contain \(tabs) tabs.")
             case .projects,
                  .items:
                 String(localized: """
@@ -3478,9 +3492,16 @@ final class AppState {
         // several windows a click can land in a window whose tab is not the
         // key window's, and focusing a foreign id on the active tab would
         // leave it pointing at a pane it does not have.
-        guard let tab = model.locate(pane: paneID)?.tab else { return }
+        guard let located = model.locate(pane: paneID) else { return }
+        let tab = located.tab
         _ = projectID
         writer.paneFocus(paneID)
+        // The user is in a pane now: a selection of more sidebar rows is
+        // no longer the command target (`liveCommandTarget(in:)`), so it
+        // collapses to the tab that the window shows.
+        if let window = windowID.flatMap({ id in windows.first { $0.id == id } }), window.sidebar.selection.count > 1 {
+            window.sidebar.selection = [.tab(projectID: located.projectID, tabID: tab.id)]
+        }
         // Focusing a view is how the user says "drive the size from here",
         // so tell zmx as well as ourselves — its daemon only switches leader
         // on real keystrokes, and the user has not typed anything yet.
