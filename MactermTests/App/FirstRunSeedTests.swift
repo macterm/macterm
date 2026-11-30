@@ -14,7 +14,7 @@ struct FirstRunSeedTests {
             alreadySeeded: false,
             projectCount: 0,
             pinnedRecordCount: 0,
-            tabProjectCount: 0,
+            projectsWithTabs: 0,
             snapshotLoadFailed: false
         ) == .seed)
     }
@@ -27,7 +27,7 @@ struct FirstRunSeedTests {
             alreadySeeded: true,
             projectCount: 0,
             pinnedRecordCount: 0,
-            tabProjectCount: 0,
+            projectsWithTabs: 0,
             snapshotLoadFailed: false
         ) == .skip)
     }
@@ -39,7 +39,7 @@ struct FirstRunSeedTests {
                 alreadySeeded: false,
                 projectCount: projects,
                 pinnedRecordCount: pinned,
-                tabProjectCount: projectTabs,
+                projectsWithTabs: projectTabs,
                 snapshotLoadFailed: false
             ) == .skip)
         }
@@ -54,7 +54,7 @@ struct FirstRunSeedTests {
             alreadySeeded: false,
             projectCount: 0,
             pinnedRecordCount: 0,
-            tabProjectCount: 0,
+            projectsWithTabs: 0,
             snapshotLoadFailed: true
         ) == .postpone)
     }
@@ -69,7 +69,7 @@ struct FirstRunSeedTests {
             alreadySeeded: false,
             projectCount: 0,
             pinnedRecordCount: 0,
-            tabProjectCount: 0,
+            projectsWithTabs: 0,
             snapshotLoadFailed: false,
             isHarnessRun: true
         ) == .postpone)
@@ -78,7 +78,7 @@ struct FirstRunSeedTests {
             alreadySeeded: true,
             projectCount: 0,
             pinnedRecordCount: 0,
-            tabProjectCount: 0,
+            projectsWithTabs: 0,
             snapshotLoadFailed: false,
             isHarnessRun: true
         ) == .skip)

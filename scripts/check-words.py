@@ -4,8 +4,9 @@
 Macterm has one word for a row of the project tree and for a hidden project
 (the pinned tabs, the scratch tabs, the quick terminal, a desktop widget):
 "project" (design/010 section 11, WRITING.md). This check reads every tracked
-text file and fails on each line that has "workspace" in any case, except for
-the uses below. Each use has its reason.
+text file and fails on each line that has "workspace" in any case, and on each
+tracked path that has it, except for the uses below. Each use has its reason.
+A symlink is not read: its target is.
 
 To add an exception, add it here with its reason. Do not add an exception for
 a project, a tab or the tabs of a project: write "project" or "tabs".
@@ -13,6 +14,7 @@ a project, a tab or the tabs of a project: write "project" or "tabs".
 Exit status 1 means that a line was found.
 """
 
+import os
 import re
 import subprocess
 import sys
@@ -21,8 +23,8 @@ ROOT = subprocess.run(
     ["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=True
 ).stdout.strip()
 
-# Words inside a line that are not about a project. The rest of the line is
-# still checked.
+# Words inside a line, in any file, that are not about a project. The rest of
+# the line is still checked.
 ALLOWED_TOKENS = [
     # AppKit's class.
     "NSWorkspace",
@@ -30,22 +32,35 @@ ALLOWED_TOKENS = [
     "github.workspace",
     # The name of v1's file. The import reads it (design/010 section 8).
     "workspaces_v3.json",
-    # A key of v1's model.json, which the server still reads.
-    "`workspaces`",
     # The agent skill. Issue 0557 removes all skills.
     "macterm-workspace",
 ]
 
-# A line that names the window manager uses its word for a desktop space.
-ALLOWED_LINE = re.compile(r"AeroSpace")
+# Words that are allowed only in one file, with the reason.
+FILE_TOKENS = {
+    # The window manager AeroSpace calls a desktop space a workspace.
+    "Macterm/Views/WindowAppearance.swift": ["hidden workspace"],
+    "scripts/record-demos/record-demos.sh": [
+        "Macterm a workspace",
+        # The container path and the name of a demo project.
+        "/workspace",
+        "--project workspace",
+        "project remove workspace",
+    ],
+    "scripts/record-demos/remote/Containerfile": ["COPY workspace", "/workspace"],
+    # The key of version 1 of model.json, in prose.
+    "server/src/model/model.zig": ["`workspaces`"],
+}
 
-# Files in which the word is not about a project, with the reason.
+# Files in which the word is not about a project, with the reason. Each one
+# goes with the code that it names.
 ALLOWED_FILES = {
     # This check names the word.
     "scripts/check-words.py": "the check",
     # The glossary names the word not to use.
     "WRITING.md": "the glossary",
-    # The v1 import reads the keys of workspaces_v3.json. Issue 0228 removes it.
+    # The v1 import reads the keys of workspaces_v3.json. Issue 0228 removes
+    # the import and these files.
     "Macterm/Persistence/V1TabsFile.swift": "v1 import",
     "Macterm/Model/ModelConversion.swift": "v1 import",
     "Macterm/App/AppState+Import.swift": "v1 import",
@@ -63,10 +78,8 @@ ALLOWED_FILES = {
     "server/src/cli/skills/macterm-workspace/SKILL.md": "agent skill",
 }
 
-# Folders in which the word is not about a project: the demo scripts use
-# `/workspace` as a container path and `workspace` as the name of a demo
-# project.
-ALLOWED_PREFIXES = ["scripts/record-demos/"]
+# Folders whose path has the word: the files of the demo project `workspace`.
+ALLOWED_FOLDERS = ["scripts/record-demos/remote/workspace/"]
 
 WORD = re.compile(r"workspace", re.IGNORECASE)
 
@@ -78,14 +91,14 @@ def tracked_files():
     return [p for p in out.decode().split("\0") if p]
 
 
-def allowed_file(path):
-    return path in ALLOWED_FILES or any(path.startswith(p) for p in ALLOWED_PREFIXES)
+def allowed_path(path):
+    if path in ALLOWED_FILES or any(path.startswith(p) for p in ALLOWED_FOLDERS):
+        return True
+    return not check_line(path, path)
 
 
-def check_line(line):
-    if ALLOWED_LINE.search(line):
-        return False
-    for token in ALLOWED_TOKENS:
+def check_line(path, line):
+    for token in ALLOWED_TOKENS + FILE_TOKENS.get(path, []):
         line = line.replace(token, "")
     return WORD.search(line) is not None
 
@@ -93,18 +106,25 @@ def check_line(line):
 def main():
     found = []
     for path in tracked_files():
-        if allowed_file(path):
+        full = os.path.join(ROOT, path)
+        # A symlink (CLAUDE.md) is a second name of a file that is checked.
+        if os.path.islink(full):
+            continue
+        if not allowed_path(path):
+            found.append(f"{path}: the path has the word")
+        if path in ALLOWED_FILES:
             continue
         try:
-            with open(f"{ROOT}/{path}", "rb") as f:
+            with open(full, "rb") as f:
                 data = f.read()
-        except OSError:
+        except OSError as error:
+            found.append(f"{path}: does not read: {error}")
             continue
         if b"\0" in data[:8192]:
             continue
         text = data.decode("utf-8", errors="replace")
         for number, line in enumerate(text.splitlines(), 1):
-            if check_line(line):
+            if check_line(path, line):
                 found.append(f"{path}:{number}: {line.strip()[:160]}")
     for entry in found:
         print(entry)

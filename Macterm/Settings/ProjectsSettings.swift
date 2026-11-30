@@ -383,7 +383,7 @@ private struct ProjectRow: View {
                 // A layout file matches a project by its folder.
                 .disabled(!project.hasFolder)
 
-                // A project from a dev build's group row has no folder
+                // A row that a dev build made can have no folder
                 // (design 013 §1): its shells start in the home folder
                 // until the user chooses one here.
                 if !project.hasFolder {

@@ -116,8 +116,8 @@ extension Project {
     /// nil when untagged, or tagged with a value this build doesn't know.
     var color: ProjectColor? { colorName.flatMap(ProjectColor.init(rawValue:)) }
 
-    /// Whether the project has a folder. Only a row of a dev build that
-    /// had no folder has none (design 013): no command makes one. The places
+    /// Whether the project has a folder. Only a project that a dev build
+    /// made can have none (design 013): no command makes one. The places
     /// that read `path` skip a project with no folder.
     var hasFolder: Bool { !path.isEmpty }
 

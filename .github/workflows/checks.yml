@@ -66,7 +66,7 @@ jobs:
         run: mise run lint --verbose
 
   # Each symbol and path that an AGENTS.md names exists in the tree, and no file
-  # says "workspace" for a project. It runs on every commit, because a change to
+  # uses the old word for a project (scripts/check-words.py). It runs on every commit, because a change to
   # any file can remove a name.
   agents:
     name: Agents Map
@@ -76,4 +76,5 @@ jobs:
       - name: Check Agents Map
         run: python3 scripts/check-agents.py
       - name: Check Words
+        if: success() || failure()
         run: python3 scripts/check-words.py

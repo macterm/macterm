@@ -73,14 +73,14 @@ enum FirstRunSeed {
         alreadySeeded: Bool,
         projectCount: Int,
         pinnedRecordCount: Int,
-        tabProjectCount: Int,
+        projectsWithTabs: Int,
         snapshotLoadFailed: Bool,
         isHarnessRun: Bool = false
     ) -> Decision {
         if alreadySeeded { return .skip }
         if isHarnessRun { return .postpone }
         if snapshotLoadFailed { return .postpone }
-        guard projectCount == 0, pinnedRecordCount == 0, tabProjectCount == 0 else { return .skip }
+        guard projectCount == 0, pinnedRecordCount == 0, projectsWithTabs == 0 else { return .skip }
         return .seed
     }
 

@@ -31,9 +31,10 @@ Define a term only when it is Macterm-specific or when it is ambiguous. Do not d
 
 | Term | Meaning |
 |---|---|
-| **project** | Any row of the project tree: a folder, a folder on a remote host, or a project with no folder. It holds tabs, and it can hold other projects ("inside" a project: New Project Inside, Move to Project). The pinned tabs, the scratch tabs, the quick terminal and each desktop widget are hidden projects: the sidebar does not show them as project rows. Write "hidden project" only in code and in design text. |
+| **project** | A folder, a folder on a remote host, or a project with no folder, in the project tree of the sidebar. It holds tabs, and it can hold other projects ("inside" a project: New Project Inside, Move to Project). The pinned tabs, the scratch tabs, the quick terminal and each desktop widget are hidden projects: the sidebar does not show them as project rows. Write "hidden project" only in code and in design text. |
 | **tab** | One row under a project. It holds one or more panes. |
 | **pane** | One terminal. A tab can have several panes. |
+| **tab area** | The part of a window that draws the panes of a tab. A pane or a tab dropped there splits a pane or the whole tab. Use it in code and in design text. |
 | **split** | The division of a tab into panes. As a verb, "split a pane" makes a new pane. |
 | **session** | A shell that keeps running in the background, with its programs. Each pane has one session. Use "session" for this only. |
 | **pinned tab** | A tab above all projects in the sidebar. In code, it is a tab of the hidden pinned project. |
@@ -60,7 +61,7 @@ Each row has one word to use. The words in the second column have more than one 
 
 | Use | Do not use | Note |
 |---|---|---|
-| project | workspace, node, group | One word for a row of the project tree and for a hidden project. Write "node" only for a split tree of panes (`SplitNode`). `scripts/check-agents.py` refuses "workspace" outside its list of exceptions. |
+| project | workspace, node, group | One word for a row of the project tree and for a hidden project. Write "node" only for a split tree of panes (`SplitNode`). `scripts/check-words.py` refuses "workspace" outside its list of exceptions. |
 | keep running | persist, survive | "Persist" and "survive" have other meanings. |
 | disconnect, connect | detach, attach, reattach | These are `zmx` words. Write them only inside a command or a quotation. |
 | connect again | reconnect, reattach | Use for a network drop and for a relaunch. |

@@ -524,15 +524,15 @@ final class AppState {
     /// select the same tab: each draws the same panes with a surface of its
     /// own (`SurfaceRegistry.surface(for:in:)`).
     ///
-    /// The pinned project has no per-window selection: every window on it
-    /// shows its active tab. Nothing maintains a map entry for it — the
-    /// selection hook, `settleWindowSelections` and `alignKeyWindowTab` all skip
-    /// the sentinel, and `selectTab(_:projectID:in:)` routes it through the
-    /// project — so a record there could only ever be stale. One was: the
-    /// restore paths seeded it from the snapshot, and this then rendered that
-    /// tab no matter which pinned tab was active, so Cmd+T on a pinned tab
-    /// created a tab the sidebar selected while the window kept showing the
-    /// old one.
+    /// The pinned project has no per-window selection: every window on it shows
+    /// its active tab. Nothing maintains a map entry for it —
+    /// `projectActiveTabDidChange`, `settleWindowSelections` and
+    /// `alignKeyWindowTab` all skip the pinned project, and
+    /// `selectTab(_:projectID:in:)` routes it through the project — so a record
+    /// there could only ever be stale. One was: the restore paths seeded it
+    /// from the snapshot, and this then rendered that tab no matter which
+    /// pinned tab was active, so Cmd+T on a pinned tab created a tab the
+    /// sidebar selected while the window kept showing the old one.
     ///
     /// A window that shows the project screen of `projectID` selects no tab.
     func selectedTab(for projectID: UUID, in window: WindowState) -> TerminalTab? {
@@ -690,11 +690,11 @@ final class AppState {
 
     /// Select a tab in a specific window.
     ///
-    /// The key window's selection is the project's `activeTabID` (the
-    /// selection hook then records it in the window's own map); any other
-    /// window records its choice directly. Selecting a tab another window
-    /// shows is fine — this window draws the same panes with surfaces of its
-    /// own.
+    /// The key window's selection is the project's `activeTabID` (the mirror's
+    /// hook `projectActiveTabDidChange` then records it in the window's own
+    /// map); any other window records its choice directly. Selecting a tab
+    /// another window shows is fine — this window draws the same panes with
+    /// surfaces of its own.
     func selectTab(_ tabID: UUID, projectID: UUID, in window: WindowState) {
         if keyWindowID == window.id || !hasWindowTabSelection(projectID) {
             selectTab(tabID, projectID: projectID)
@@ -2253,9 +2253,9 @@ final class AppState {
     }
 
     /// Update the active project's path to wherever the focused pane currently
-    /// sits (via OSC 7 — `SurfaceRegistry.shared.view(of: pane).currentPwd`). Useful when a project
-    /// started in one directory but the user has settled into a subdirectory
-    /// and wants new tabs / persisted state to start there.
+    /// sits (via OSC 7 — `SurfaceRegistry.shared.view(of: pane).currentPwd`).
+    /// Useful when a project started in one directory but the user has settled
+    /// into a subdirectory and wants new tabs / persisted state to start there.
     ///
     /// No-op when there's no active project or no resolvable pwd. We don't
     /// touch open panes or projects. They keep their current cwd. Future tabs

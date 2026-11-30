@@ -297,7 +297,7 @@ struct SidebarContent: View {
             // these are, as the pin does above. They follow the last project
             // at the List's own row spacing: a Section around them added its
             // gap, about 13 pt, above the first row. Drawn only while there
-            // are scratch tabs, or while this window shows the project (the
+            // are scratch tabs, or while this window shows the scratch project (the
             // user closed the last scratch tab and is still there). The
             // `.dropDestination` drop slot works on this bare ForEach:
             // its rows are flat, not the DisclosureGroups that crash the
@@ -587,7 +587,7 @@ struct SidebarContent: View {
                         // project's tab list. A tab of this project goes to
                         // that slot, a tab of another project moves in at
                         // that slot, and a PANE (the grab handle drag from
-                        // the project) becomes a new tab at that slot.
+                        // the tab area) becomes a new tab at that slot.
                         .dropDestination(for: TabSlotDropItem.self) { items, offset in
                             receiveSlotDrop(items, into: project, at: offset)
                         }

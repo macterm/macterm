@@ -300,13 +300,13 @@ final class ControlHandler {
         )
     }
 
-    /// A desktop widget's pane named by `--session`. Widgets are hidden projects
-    /// that no `--project` names, so for the pane verbs that read or type into a pane (dump,
-    /// inspect, run, key) the session name — which the widget's shell also
-    /// sees as `MACTERM_SESSION` — is their address. Only a bare session
-    /// selector qualifies; with `--project` or `--pane` the caller means a
-    /// pane of a project. The lock is on the widget's own mouse and keyboard, so
-    /// a locked widget still answers here.
+    /// A desktop widget's pane named by `--session`. Widgets are hidden
+    /// projects that `project list` does not show, so for the pane verbs that
+    /// read or type into a pane (dump, inspect, run, key) the session name —
+    /// which the widget's shell also sees as `MACTERM_SESSION` — is their
+    /// address. Only a bare session selector qualifies; with `--project` or
+    /// `--pane` the caller means a pane of a project. The lock is on the
+    /// widget's own mouse and keyboard, so a locked widget still answers here.
     private func widgetTarget(_ args: ControlArgs) -> WidgetTarget? {
         guard args.project == nil, args.pane == nil, let session = args.session, !session.isEmpty else { return nil }
         for (index, widget) in zip(1..., appState.desktopWidgets) {
@@ -792,7 +792,7 @@ final class ControlHandler {
     /// destination that is the tab's own project is a plain reorder.
     ///
     /// `slot` is the tab's FINAL 1-based position in the project that holds
-    /// it at the end: `tab move tab:4 2` makes it second. `the server's `tab.move``
+    /// it at the end: `tab move tab:4 2` makes it second. The server's `tab.move`
     /// takes a drop offset in the pre-removal coordinate space instead, where
     /// a drop past the origin lands one slot earlier. So a downward move
     /// passes `slot`, and any other passes `slot - 1`.
@@ -1353,7 +1353,7 @@ final class ControlHandler {
     }
 
     /// DEBUG-ONLY (#227): drive `AppState.mergeTab(at:)` — the sidebar
-    /// tab-into-tab drop — headlessly. The source tab (`tab` selector)
+    /// drop of a tab on the tab area — headlessly. The source tab (`tab` selector)
     /// merges into the project's ACTIVE tab at the resolved target: beside
     /// `dest` (a pane in the active tab) or at the tab edge.
     private func tabMerge(_ args: ControlArgs) throws -> ControlData {
@@ -1491,13 +1491,13 @@ final class ControlHandler {
     // MARK: - Selector resolution
 
     /// Resolve the project selector (name, UUID, or 1-based list index) to a
-    /// project and its tabs (a project with no folder has none); defaults to the active project — except
-    /// for a session selector with no project. A session names one pane
-    /// wherever it lives, so it resolves in the project holding it: otherwise
-    /// `--session`, and the `MACTERM_SESSION` self-target the CLI sends the
-    /// same way, answered `not_found` for as long as the user was looking at
-    /// another project, which is exactly when a script or agent in a
-    /// background pane is still working.
+    /// project and its tabs (a project with no folder has none); defaults to
+    /// the active project — except for a session selector with no project. A
+    /// session names one pane wherever it lives, so it resolves in the project
+    /// holding it: otherwise `--session`, and the `MACTERM_SESSION` self-target
+    /// the CLI sends the same way, answered `not_found` for as long as the user
+    /// was looking at another project, which is exactly when a script or agent
+    /// in a background pane is still working.
     private func resolveProjectTabs(_ args: ControlArgs) throws -> (Project, ProjectTabs) {
         if args.project == nil, let session = args.session, !session.isEmpty {
             return try projectTabs(holding: session)

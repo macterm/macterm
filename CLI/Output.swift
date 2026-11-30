@@ -128,7 +128,7 @@ enum Output {
 
     /// To a pipe, each tab has the name of its project after its title, as
     /// a project has the name of its parent in `renderProjects`: the two
-    /// lists name a parent with the same columns (design 013). A terminal
+    /// lists name the place in the tree with the same columns (design 013). A terminal
     /// shows one project's tabs, so it leaves the column out. An older app
     /// sends no project, and the column is "-".
     private static func renderTabs(_ tabs: [ControlTabInfo]) {

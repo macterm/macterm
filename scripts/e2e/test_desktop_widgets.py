@@ -1,7 +1,7 @@
 """Desktop widgets: terminals on the desktop, each one pane whose zmx session
 persists the way a pinned tab's does.
 
-A widget's pane is in a hidden project that no `--project` names, so these
+A widget's pane is in a hidden project that `project list` does not show, so these
 address it the way the widget's own shell does — by session name — and the
 `widget` verbs manage the widget itself. A locked widget's terminal ignores the mouse and keyboard (a
 drag moves the widget instead), not the CLI.

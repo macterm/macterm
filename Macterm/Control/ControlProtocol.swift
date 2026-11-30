@@ -516,8 +516,8 @@ struct ControlTabInfo: Codable, Equatable {
     var active: Bool
     var paneCount: Int
     /// The name of the project that holds the tab, as `ControlProjectInfo`
-    /// names a parent: `project list` and `tab list` name a parent with the
-    /// same fields (design 013). Absent from an older app.
+    /// names a parent: `project list` and `tab list` name the place of a
+    /// project and of a tab with the same fields (design 013). Absent from an older app.
     var parent: String?
     /// The id of that project.
     var parentID: String?
