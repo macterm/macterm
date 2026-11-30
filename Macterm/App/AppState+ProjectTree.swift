@@ -196,8 +196,8 @@ extension AppState {
     func canMoveTarget(step: Int, store: ProjectStore) -> Bool {
         guard let order = siblingOrder(of: commandTarget(store: store), store: store) else { return false }
         let indices = order.moving.compactMap { order.ids.firstIndex(of: $0) }
-        guard indices.count == order.moving.count, !indices.isEmpty else { return false }
-        return step < 0 ? indices.min()! > 0 : indices.max()! < order.ids.count - 1
+        guard indices.count == order.moving.count, let first = indices.min(), let last = indices.max() else { return false }
+        return step < 0 ? first > 0 : last < order.ids.count - 1
     }
 
     /// Move Up (`step` -1) or Move Down (+1): each node of the target moves

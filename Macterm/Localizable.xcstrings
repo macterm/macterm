@@ -5734,38 +5734,6 @@
         }
       }
     },
-    "Move Tab Down" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "탭을 아래로 이동"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "下移标签页"
-          }
-        }
-      }
-    },
-    "Move Tab Up" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "탭을 위로 이동"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "上移标签页"
-          }
-        }
-      }
-    },
     "Move Up" : {
       "localizations" : {
         "ko" : {
@@ -8559,34 +8527,18 @@
         }
       }
     },
-    "Rename Current Project" : {
+    "Rename" : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "현재 프로젝트 이름 변경"
+            "value" : "이름 변경"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "重新命名当前项目"
-          }
-        }
-      }
-    },
-    "Rename Current Tab" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "현재 탭 이름 변경"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "重新命名当前标签页"
+            "value" : "重新命名"
           }
         }
       }
@@ -8603,22 +8555,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "重新命名项目"
-          }
-        }
-      }
-    },
-    "Rename Project…" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "프로젝트 이름 변경…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "重新命名项目…"
           }
         }
       }
@@ -8652,6 +8588,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "重新命名为“%@”"
+          }
+        }
+      }
+    },
+    "Rename…" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이름 변경…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新命名…"
           }
         }
       }

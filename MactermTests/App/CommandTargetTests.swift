@@ -446,7 +446,8 @@ struct CommandTargetTests {
         up()
         #expect(f.tabs(of: f.a) == [t2, t3, t1], "the two tabs keep their order")
         #expect(AppCommand.moveUp.action(in: f.ctx) == nil)
-        try #require(AppCommand.moveDown.action(in: f.ctx))()
+        let down = try #require(AppCommand.moveDown.action(in: f.ctx))
+        down()
         #expect(f.tabs(of: f.a) == [t1, t2, t3])
     }
 
@@ -456,7 +457,8 @@ struct CommandTargetTests {
         f.state.showProjectScreen(f.b, in: f.window)
         #expect(AppCommand.moveUp.paletteSubtitle(in: f.ctx) == "b")
         #expect(AppCommand.moveDown.action(in: f.ctx) == nil)
-        try #require(AppCommand.moveUp.action(in: f.ctx))()
+        let up = try #require(AppCommand.moveUp.action(in: f.ctx))
+        up()
         #expect(f.store.children(of: nil).map(\.id) == [f.b.id, f.a.id])
     }
 
