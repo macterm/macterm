@@ -138,16 +138,22 @@ extension MovableProject {
     private static let lastDraggedStore = OSAllocatedUnfairLock<UUID?>(initialState: nil)
 
     /// The payload of a project header's drag. SwiftUI calls it when the
-    /// drag begins, and it records the project. On the next turn of the main
-    /// run loop it posts `didBeginDrag`, after the outline view hid the
-    /// header for its gap (`OutlineGapDropGuard.showDraggedRows`).
+    /// drag begins, and it records the project. It posts `didBeginDrag` on
+    /// the next turn of the main run loop and again 0.1 s later, so that the
+    /// sidebar shows the header that the outline view hid for its gap
+    /// (`OutlineGapDropGuard.showDraggedRows`). The header that the drag is
+    /// on posts it too.
     static func beginDrag(_ id: UUID) -> MovableProject {
         lastDraggedStore.withLock { $0 = id }
         DispatchQueue.main.async { NotificationCenter.default.post(name: didBeginDrag, object: nil) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            NotificationCenter.default.post(name: didBeginDrag, object: nil)
+        }
         return MovableProject(projectID: id)
     }
 
-    /// Posted after a project header's drag begins.
+    /// Posted while a project header's drag runs: when it begins, and when
+    /// it comes on a header.
     static let didBeginDrag = Notification.Name("MovableProject.didBeginDrag")
 }
 
@@ -256,7 +262,7 @@ struct SidebarContent: View {
     @State
     private var pinDrag = PinDragPresence()
     /// The project whose header holds a drag that a drop puts into it. Its
-    /// row shows the system drop highlight (`SidebarRowDropHighlight`).
+    /// row shows the drop highlight (`SidebarRowDropHighlight`).
     @State
     private var dropTargetProject: UUID?
     private let isInteractive: Bool
@@ -812,6 +818,11 @@ struct SidebarContent: View {
             // drop highlight while a drop here goes into the project
             // (`SidebarDropTarget`: not for a project that it refuses).
             if targeted { windowState.expandedRows.insert(project.id) }
+            // The drag can begin before the outline view hides its header,
+            // and the header's own drop view keeps the drag from the rows.
+            if targeted, OutlineGapDropGuard.isProjectDrag(NSPasteboard(name: .drag)) {
+                NotificationCenter.default.post(name: MovableProject.didBeginDrag, object: nil)
+            }
             if targeted, SidebarDropTarget.highlights(NSPasteboard(name: .drag), onto: project, in: projectStore) {
                 dropTargetProject = project.id
             } else if dropTargetProject == project.id {
@@ -1281,6 +1292,15 @@ extension View {
     }
 }
 
+/// The new-tab action of a project header (`SidebarProjectHeader`).
+enum SidebarProjectAction {
+    /// Whether the action shows: the preference is on, the row is live, the
+    /// pointer is on it, and the row is not the target of a drop.
+    static func isRevealed(isInteractive: Bool, isEnabled: Bool, isHovered: Bool, isDropTarget: Bool) -> Bool {
+        isInteractive && isEnabled && isHovered && !isDropTarget
+    }
+}
+
 /// A project's `DisclosureGroup` label: the ordinary project row, plus an
 /// optional new-tab button revealed while the pointer rests on the row.
 ///
@@ -1343,7 +1363,12 @@ private struct SidebarProjectHeader: View {
     /// one is driven off this ONE Bool as a numeric value — a padding, an
     /// opacity, a hit-test flag — never as a branch in the view tree.
     private var isRevealed: Bool {
-        isInteractive && showProjectNewTabButton && isHovered && !isDropTarget
+        SidebarProjectAction.isRevealed(
+            isInteractive: isInteractive,
+            isEnabled: showProjectNewTabButton,
+            isHovered: isHovered,
+            isDropTarget: isDropTarget
+        )
     }
 
     var body: some View {

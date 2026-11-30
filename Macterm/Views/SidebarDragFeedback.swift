@@ -362,8 +362,8 @@ enum OutlineGapDropGuard {
     /// In the gap style, the outline view hides the dragged row while the
     /// drag runs. For a project, that row is the header only: its tab rows
     /// and the projects inside it stay, under an empty place. So the header
-    /// of a project drag stays in its place, and the drag image shows the
-    /// lift. A tab drag keeps the gap look: its row is all of the tab. The
+    /// of a project drag stays in its place, and the drag image moves with
+    /// the pointer. A tab drag keeps the gap look: its row is all of the tab. The
     /// outline view shows its hidden rows again after the drag, so a row
     /// that this shows first is not a problem.
     static func showDraggedRows(in outline: NSOutlineView) {

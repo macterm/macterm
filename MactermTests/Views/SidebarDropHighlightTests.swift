@@ -103,6 +103,18 @@ struct SidebarDropHighlightTests {
         #expect(await poll { (try? row(2))?.isSelected == false ? true : nil } == true)
         #expect(try Self.coverage(of: row(2)) == plain)
 
+        // Why not the drop target property of the row view: it also draws a
+        // bar across the full width, in the gap style of the sidebar too.
+        outline.draggingDestinationFeedbackStyle = .gap
+        let other = try row(1)
+        other.isTargetForDropOperation = true
+        let bar = Self.coverage(of: other)
+        other.isTargetForDropOperation = false
+        let width = Int(other.bounds.width * (window.backingScaleFactor))
+        let middle = Int(other.bounds.height * window.backingScaleFactor) / 2
+        #expect(bar.contains(middle * width) && bar.contains(middle * width + width - 1))
+        #expect(!pill.contains(middle * width) && !pill.contains(middle * width + width - 1))
+
         // The selected row: the highlight goes on it and off it, and the row
         // stays selected.
         let emphasis = selected.isEmphasized
@@ -112,6 +124,15 @@ struct SidebarDropHighlightTests {
         #expect(await poll { selected.isEmphasized == emphasis ? true : nil } == true)
         #expect(selected.isSelected)
         #expect(outline.selectedRowIndexes == IndexSet(integer: 0))
+    }
+
+    /// The new-tab action of a header stays hidden while the header is the
+    /// target of a drop, also with the pointer on it.
+    @Test
+    func the_new_tab_action_hides_on_a_drop_target() {
+        #expect(SidebarProjectAction.isRevealed(isInteractive: true, isEnabled: true, isHovered: true, isDropTarget: false))
+        #expect(!SidebarProjectAction.isRevealed(isInteractive: true, isEnabled: true, isHovered: true, isDropTarget: true))
+        #expect(!SidebarProjectAction.isRevealed(isInteractive: true, isEnabled: true, isHovered: false, isDropTarget: false))
     }
 
     /// The pixels of `view` that are not clear, rendered offscreen.

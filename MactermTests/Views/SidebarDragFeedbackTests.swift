@@ -667,6 +667,9 @@ struct SidebarDragFeedbackTests {
             }
         })
         let begin = NSSelectorFromString("_beginGapFeedbackDragIfNeededForRows:startRow:")
+        // AppKit's private step. Without it, the test cannot hide a row as
+        // a drag does: it fails here and calls nothing.
+        try #require(outline.responds(to: begin))
         let imp: IMP? = outline.method(for: begin)
         let hideForDrag = try unsafeBitCast(
             #require(imp),
@@ -700,6 +703,19 @@ struct SidebarDragFeedbackTests {
         _ = outline.draggingEntered(drag)
         #expect(await poll { outline.hiddenRowIndexes.isEmpty ? true : nil } == true)
         outline.draggingExited(drag)
+
+        // A tab drag keeps the gap look: its row stays hidden.
+        #expect(await hide(row: 2))
+        pasteboard.clearContents()
+        try pasteboard.setData(
+            JSONEncoder().encode(MovableTab(tabID: UUID(), sourceProjectID: UUID())),
+            forType: NSPasteboard.PasteboardType(UTType.mactermTab.identifier)
+        )
+        _ = outline.draggingEntered(drag)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(outline.hiddenRowIndexes.contains(2))
+        outline.draggingExited(drag)
+        outline.unhideRows(at: outline.hiddenRowIndexes, withAnimation: [])
     }
 
     private func sidebarList() -> some View {

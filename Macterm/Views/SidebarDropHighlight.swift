@@ -7,9 +7,10 @@ import UniformTypeIdentifiers
 /// the inset rounded pill in the accent color, of the same size and shape as
 /// a selected row, because the row view draws it.
 ///
-/// Not `NSTableRowView.isTargetForDropOperation`: in a SwiftUI sidebar the
-/// row view then draws a full-width bar under the pill, for each feedback
-/// style of the outline view and of the row. A unit test measures the two.
+/// Not `NSTableRowView.isTargetForDropOperation`: in a SwiftUI sidebar, the
+/// row view then also draws a bar across the full width of the row. The
+/// feedback style of the outline view does not change this. A unit test
+/// measures the two.
 ///
 /// The outline view cannot draw a drop on a header by itself here: a header
 /// has its own drop view, which takes the drag from the outline view. So
