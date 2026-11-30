@@ -486,6 +486,10 @@ struct MainWindow: View {
                 DispatchQueue.main.async { appState.restoreFocusToActivePane() }
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .paneUserInteraction)) { note in
+            guard let window = note.object as? NSWindow, window === attachedWindow else { return }
+            appState.collapseSidebarSelection(in: windowState)
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in
             if isOverlayPeeking { overlayMenuTrackingDepth += 1 }
         }

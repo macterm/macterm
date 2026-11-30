@@ -48,11 +48,11 @@ struct CommandTargetTests {
             try #require(state.createTab(projectID: project.id, projects: store.projects))
         }
 
-        /// A click in the pane that the window shows.
-        func focusShownPane() throws {
-            let tab = try #require(state.selectedTab(for: a.id, in: window))
-            let pane = try #require(tab.focusedPaneID ?? tab.splitRoot.allPanes().first?.id)
-            state.focusPane(pane, projectID: a.id, windowID: window.id)
+        /// Select `rows` in the sidebar, as a click does, with the rows that
+        /// the sidebar shows.
+        func select(_ rows: Set<SidebarItem>) {
+            publishRows()
+            window.sidebar.selection = rows
         }
 
         /// The rows of the sidebar, in order, as `SidebarContent` publishes them.
@@ -75,20 +75,20 @@ struct CommandTargetTests {
     }
 
     @Test
-    func a_selection_of_more_rows_is_the_target_until_a_pane_takes_the_focus() throws {
+    func a_selection_of_more_rows_is_the_target_until_the_user_works_in_a_pane() throws {
         let f = try Fixture()
         let bTab = try #require(f.tabs(of: f.b).first)
         let shown = try #require(f.state.selectedTab(for: f.a.id, in: f.window))
         f.publishRows()
-        f.window.sidebar.selection = [.tab(projectID: f.b.id, tabID: bTab), .project(f.a.id)]
+        f.select([.tab(projectID: f.b.id, tabID: bTab), .project(f.a.id)])
         #expect(
             f.state.commandTarget(store: f.store) == [.project(f.a.id), .tab(projectID: f.b.id, tabID: bTab)],
             "the selection, in the order of the rows"
         )
 
-        // A click in a pane collapses the selection to the shown tab, so
-        // the highlighted rows are the target.
-        try f.focusShownPane()
+        // A key or a click in a pane collapses the selection to the shown
+        // tab, so the highlighted rows are the target.
+        f.state.collapseSidebarSelection(in: f.window)
         #expect(f.window.sidebar.selection == [.tab(projectID: f.a.id, tabID: shown.id)])
         #expect(f.state.commandTarget(store: f.store) == [.tab(projectID: f.a.id, tabID: shown.id)])
     }
@@ -97,7 +97,7 @@ struct CommandTargetTests {
     func two_selected_projects_are_the_target_on_the_project_screen() throws {
         let f = try Fixture()
         f.state.showProjectScreen(f.a, in: f.window)
-        f.window.sidebar.selection = [.project(f.a.id), .project(f.b.id)]
+        f.select([.project(f.a.id), .project(f.b.id)])
         #expect(AppCommand.removeProject.title(in: f.ctx) == "Remove 2 Projects")
         #expect(AppCommand.closeTab.action(in: f.ctx) == nil)
         let rows = try #require(CommandSource().emptyItems(context: PaletteContext(appState: f.state, projectStore: f.store)))
@@ -108,10 +108,33 @@ struct CommandTargetTests {
     }
 
     @Test
+    func a_focus_that_code_gives_back_keeps_the_selection() throws {
+        let f = try Fixture()
+        let bTab = try #require(f.tabs(of: f.b).first)
+        let shown = try #require(f.state.selectedTab(for: f.a.id, in: f.window))
+        f.select([.tab(projectID: f.b.id, tabID: bTab), .project(f.a.id)])
+        // The palette closes and gives the focus back to the pane.
+        let pane = try #require(shown.focusedPaneID ?? shown.splitRoot.allPanes().first?.id)
+        f.state.focusPane(pane, projectID: f.a.id, windowID: f.window.id)
+        #expect(f.state.commandTarget(store: f.store).count == 2)
+    }
+
+    @Test
+    func a_row_that_the_sidebar_does_not_show_is_not_in_the_target() throws {
+        let f = try Fixture()
+        let second = try f.newTab(in: f.a)
+        let first = try #require(f.tabs(of: f.a).first)
+        f.select([.tab(projectID: f.a.id, tabID: first), .tab(projectID: f.a.id, tabID: second)])
+        // Project a closes: its tab rows leave the sidebar.
+        f.window.sidebar.orderedItems = [.project(f.a.id), .project(f.b.id)]
+        #expect(f.state.commandTarget(store: f.store).count == 1, "the shown tab")
+    }
+
+    @Test
     func a_hidden_sidebar_gives_no_target() throws {
         let f = try Fixture()
         let bTab = try #require(f.tabs(of: f.b).first)
-        f.window.sidebar.selection = [.tab(projectID: f.b.id, tabID: bTab), .project(f.a.id)]
+        f.select([.tab(projectID: f.b.id, tabID: bTab), .project(f.a.id)])
         f.window.sidebarVisible = false
         #expect(f.state.commandTarget(store: f.store).count == 1, "the shown tab")
     }
@@ -122,9 +145,9 @@ struct CommandTargetTests {
         let second = try f.newTab(in: f.a)
         let first = try #require(f.tabs(of: f.a).first)
         #expect(AppCommand.closeTab.title(in: f.ctx) == "Close Tab")
-        f.window.sidebar.selection = [.tab(projectID: f.a.id, tabID: first), .tab(projectID: f.a.id, tabID: second)]
+        f.select([.tab(projectID: f.a.id, tabID: first), .tab(projectID: f.a.id, tabID: second)])
         #expect(AppCommand.closeTab.title(in: f.ctx) == "Close 2 Tabs")
-        try f.focusShownPane()
+        f.state.collapseSidebarSelection(in: f.window)
         #expect(AppCommand.closeTab.title(in: f.ctx) == "Close Tab")
     }
 
@@ -134,7 +157,7 @@ struct CommandTargetTests {
         let bTab = try #require(f.tabs(of: f.b).first)
         f.publishRows()
         let selection: [SidebarItem] = [.project(f.a.id), .tab(projectID: f.b.id, tabID: bTab)]
-        f.window.sidebar.selection = Set(selection)
+        f.select(Set(selection))
 
         f.state.isCommandPaletteVisible = true
         // A change of the selection while the palette is up does not move
@@ -155,8 +178,8 @@ struct CommandTargetTests {
         let pinned = try f.newTab(in: f.b)
         f.state.pinTab(pinned, fromProject: f.b.id)
         let pinnedProject = try #require(f.state.pinnedProjectID)
-        f.publishRows()
-        f.window.sidebar.selection = [.project(pinnedProject), .project(f.a.id)]
+        f.select([.project(pinnedProject), .project(f.a.id)])
+        f.window.sidebar.orderedItems.insert(.project(pinnedProject), at: 0)
         #expect(f.state.commandTarget(store: f.store) == [.project(f.a.id)], "Pinned is not a project to remove")
         #expect(AppCommand.removeProject.title(in: f.ctx) == "Remove Project")
     }
@@ -177,7 +200,7 @@ struct CommandTargetTests {
         #expect(AppCommand.removeProject.paletteSubtitle(in: f.ctx) == "a", "the row names the project")
 
         f.publishRows()
-        f.window.sidebar.selection = [.project(f.a.id), .project(f.b.id)]
+        f.select([.project(f.a.id), .project(f.b.id)])
         #expect(AppCommand.removeProject.title(in: f.ctx) == "Remove 2 Projects")
         #expect(AppCommand.closeTab.title(in: f.ctx) == "Close Tab", "the count is of its own kind")
         #expect(AppCommand.closeTab.action(in: f.ctx) == nil)
@@ -187,7 +210,7 @@ struct CommandTargetTests {
     func a_mixed_set_keeps_both_titles_plain() throws {
         let f = try Fixture()
         let bTab = try #require(f.tabs(of: f.b).first)
-        f.window.sidebar.selection = [.project(f.a.id), .tab(projectID: f.b.id, tabID: bTab)]
+        f.select([.project(f.a.id), .tab(projectID: f.b.id, tabID: bTab)])
         #expect(AppCommand.closeTab.title(in: f.ctx) == "Close Tab")
         #expect(AppCommand.removeProject.title(in: f.ctx) == "Remove Project")
     }
@@ -350,7 +373,7 @@ struct CommandTargetTests {
         let first = try #require(f.tabs(of: f.a).first)
         #expect(AppCommand.renameTab.action(in: f.ctx) != nil)
         #expect(AppCommand.renameProject.action(in: f.ctx) != nil)
-        f.window.sidebar.selection = [.tab(projectID: f.a.id, tabID: first), .tab(projectID: f.a.id, tabID: second)]
+        f.select([.tab(projectID: f.a.id, tabID: first), .tab(projectID: f.a.id, tabID: second)])
         #expect(AppCommand.renameTab.action(in: f.ctx) == nil)
         #expect(AppCommand.renameProject.action(in: f.ctx) == nil)
         #expect(AppCommand.renameProject.inputScope(in: f.ctx) == nil, "no keybind opens it either")
@@ -362,7 +385,7 @@ struct CommandTargetTests {
         let second = try f.newTab(in: f.a)
         let first = try #require(f.tabs(of: f.a).first)
         f.publishRows()
-        f.window.sidebar.selection = [.tab(projectID: f.a.id, tabID: first), .tab(projectID: f.a.id, tabID: second)]
+        f.select([.tab(projectID: f.a.id, tabID: first), .tab(projectID: f.a.id, tabID: second)])
         f.state.isCommandPaletteVisible = true
         let titles = try #require(CommandSource().emptyItems(context: PaletteContext(appState: f.state, projectStore: f.store)))
             .map(\.title)

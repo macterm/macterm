@@ -50,18 +50,26 @@ extension AppState {
         return items.filter { itemExists($0, store: store) }
     }
 
-    /// The rows of `window` now: its sidebar selection when it has more
-    /// than one row and the sidebar shows, else the row that it shows. A
-    /// focus in a pane collapses a selection of more rows to the shown tab
-    /// (`focusPane`), so the rows that the sidebar highlights are the rows
-    /// that a command acts on.
+    /// The rows of `window` now: the rows of its sidebar selection that the
+    /// sidebar shows, when they are more than one and the sidebar shows,
+    /// else the row that the window shows. A key or a click in a pane
+    /// collapses a selection of more rows to the shown row
+    /// (`collapseSidebarSelection(in:)`), so the rows that the sidebar
+    /// highlights are the rows that a command acts on.
     func liveCommandTarget(in window: WindowState) -> [SidebarItem] {
-        let selection = window.sidebar.selection
-        if selection.count > 1, window.sidebarVisible {
-            let order = window.sidebar.orderedItems
-            return selection.sorted { (order.firstIndex(of: $0) ?? .max) < (order.firstIndex(of: $1) ?? .max) }
-        }
+        let order = window.sidebar.orderedItems
+        let rows = order.filter(window.sidebar.selection.contains)
+        if rows.count > 1, window.sidebarVisible { return rows }
         return shownItem(in: window).map { [$0] } ?? []
+    }
+
+    /// The user typed or clicked in a pane of `window`: a selection of more
+    /// sidebar rows is no longer the command target, so it collapses to the
+    /// row that the window shows. A focus that code gives back (after the
+    /// palette or a dialog closes) keeps the selection.
+    func collapseSidebarSelection(in window: WindowState) {
+        guard window.sidebar.selection.count > 1 else { return }
+        window.sidebar.selection = shownItem(in: window).map { [$0] } ?? []
     }
 
     /// The item that `window` shows: the tab that it selects

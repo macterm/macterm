@@ -3492,16 +3492,9 @@ final class AppState {
         // several windows a click can land in a window whose tab is not the
         // key window's, and focusing a foreign id on the active tab would
         // leave it pointing at a pane it does not have.
-        guard let located = model.locate(pane: paneID) else { return }
-        let tab = located.tab
+        guard let tab = model.locate(pane: paneID)?.tab else { return }
         _ = projectID
         writer.paneFocus(paneID)
-        // The user is in a pane now: a selection of more sidebar rows is
-        // no longer the command target (`liveCommandTarget(in:)`), so it
-        // collapses to the tab that the window shows.
-        if let window = windowID.flatMap({ id in windows.first { $0.id == id } }), window.sidebar.selection.count > 1 {
-            window.sidebar.selection = [.tab(projectID: located.projectID, tabID: tab.id)]
-        }
         // Focusing a view is how the user says "drive the size from here",
         // so tell zmx as well as ourselves — its daemon only switches leader
         // on real keystrokes, and the user has not typed anything yet.
