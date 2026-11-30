@@ -53,6 +53,7 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
     case toggleQuickTerminal = "toggle_quick_terminal"
     case renameTab = "rename_tab"
     case renameProject = "rename_project"
+    case removeProject = "remove_project"
     case changeProjectDirectory = "change_project_directory"
     case copySessionID = "copy_session_id"
     case capturePane = "capture_pane"
@@ -127,6 +128,9 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
         // a whole-tab close on a stray chord ends every session in it (busy
         // panes still confirm; a pinned tab only unloads).
         case .closeTab: "none"
+        // Unbound by default, as Close Tab: a stray chord would end every
+        // session of the project (a project with tabs still asks first).
+        case .removeProject: "none"
         case .splitRight: "cmd+d"
         case .splitDown: "cmd+shift+d"
         case .splitAuto: "none"

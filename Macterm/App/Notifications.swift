@@ -9,6 +9,11 @@ extension Notification.Name {
     /// poll: tab switch, OSC title, user interaction, execution-state
     /// transition. Observed by `AppState.notePollEvent()`.
     static let terminalPollEvent = Notification.Name("MactermTerminalPollEvent")
+    /// The user typed or clicked in a pane. The object is the pane's
+    /// `NSWindow`. `MainWindow` collapses the sidebar selection of that
+    /// window (`AppState.collapseSidebarSelection(in:)`). A focus that code
+    /// gives back (after the palette or a dialog) does not post it.
+    static let paneUserInteraction = Notification.Name("MactermPaneUserInteraction")
     /// A remote pane became lost (its link stopped, or a try failed): the
     /// reconnect sweep runs (`AppState.reconnectDroppedRemotePanes`).
     static let remoteLinkDidStop = Notification.Name("MactermRemoteLinkDidStop")

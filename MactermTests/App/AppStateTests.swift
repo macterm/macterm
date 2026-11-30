@@ -336,7 +336,7 @@ struct AppStateTests {
         state.dismissPendingDialog()
 
         var removed = false
-        state.requestRemoveSelection(projectIDs: [p.id], tabs: [], store: store) { removed = true }
+        state.requestRemoveSelection(projectIDs: [p.id], tabs: [], store: store, kind: .projects(1)) { removed = true }
         #expect(!removed)
         #expect(state.pendingDialog?.kind == .removeSelection)
 
@@ -1035,7 +1035,7 @@ struct AppStateTests {
         // No pane ever gets an NSView in tests, so nothing is "busy" — the
         // removal must run inline rather than staging a confirmation.
         var ran = false
-        state.requestRemoveSelection(projectIDs: [], tabs: [(tab.id, p1.id)], store: makeProjectStore(state)) { ran = true }
+        state.requestRemoveSelection(projectIDs: [], tabs: [(tab.id, p1.id)], store: makeProjectStore(state), kind: .tabs(1)) { ran = true }
 
         #expect(ran)
         #expect(state.pendingDialog == nil)
@@ -1054,10 +1054,11 @@ struct AppStateTests {
 
         #expect(Set(state.projectsRemoved(with: [a.id, b.id, child.id], store: store)).count == 4, "each project once")
         var ran = false
-        state.requestRemoveSelection(projectIDs: [a.id, b.id], tabs: [], store: store) { ran = true }
+        state.requestRemoveSelection(projectIDs: [a.id, b.id], tabs: [], store: store, kind: .projects(2)) { ran = true }
         #expect(!ran)
         #expect(state.pendingDialog?.kind == .removeSelection)
         #expect(state.pendingDialog?.message == "The selected projects contain 1 tab and 2 nested projects.")
+        #expect(state.pendingDialog?.title == "Remove 2 Projects?")
         state.confirmPendingDialog()
         #expect(ran)
     }
@@ -1068,7 +1069,7 @@ struct AppStateTests {
         let store = makeProjectStore(state)
         let a = try #require(store.create(name: "a", path: "/tmp/a"))
         var ran = false
-        state.requestRemoveSelection(projectIDs: [a.id], tabs: [], store: store) { ran = true }
+        state.requestRemoveSelection(projectIDs: [a.id], tabs: [], store: store, kind: .projects(1)) { ran = true }
         #expect(ran)
         #expect(state.pendingDialog == nil)
     }
@@ -1161,13 +1162,13 @@ struct AppStateTests {
 
         var ran = false
         let store = makeProjectStore(state)
-        state.requestRemoveSelection(projectIDs: [p.id], tabs: [], store: store) { ran = true }
+        state.requestRemoveSelection(projectIDs: [p.id], tabs: [], store: store, kind: .projects(1)) { ran = true }
         #expect(state.pendingDialog?.kind == .removeSelection)
         state.dismissPendingDialog()
         #expect(state.pendingDialog == nil)
         #expect(!ran)
 
-        state.requestRemoveSelection(projectIDs: [p.id], tabs: [], store: store) { ran = true }
+        state.requestRemoveSelection(projectIDs: [p.id], tabs: [], store: store, kind: .projects(1)) { ran = true }
         state.confirmPendingDialog()
         #expect(state.pendingDialog == nil)
         #expect(ran)

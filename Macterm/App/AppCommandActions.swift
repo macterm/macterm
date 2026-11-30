@@ -15,7 +15,6 @@ extension AppCommand {
     var actsOnShownTab: Bool {
         switch self {
         case .closePane,
-             .closeTab,
              .renameTab,
              .moveTabUp,
              .moveTabDown,
@@ -62,6 +61,10 @@ extension AppCommand {
     @MainActor
     func inputScope(in ctx: AppCommandContext) -> PaletteScopeID? {
         guard let projectID = ctx.appState.activeProjectID else { return nil }
+        // Rename is for one row: a sidebar selection of more rows has none.
+        if self == .renameTab || self == .renameProject, ctx.appState.commandTarget(store: ctx.projectStore).count > 1 {
+            return nil
+        }
         let input: PaletteInput? = switch self {
         case .renameTab:
             ctx.appState.model.activeTab(of: projectID).flatMap { tab in
@@ -106,13 +109,13 @@ extension AppCommand {
                 }
             }
         case .closeTab:
-            // Close the active tab — pinned or normal. `requestCloseTab` owns
-            // the busy confirmation and routes a pinned tab to the unload path
-            // (sessions end, the record stays), so one command serves both.
-            guard let projectID,
-                  let tab = ctx.appState.model.activeTab(of: projectID)
-            else { return nil }
-            return { ctx.appState.requestCloseTab(tab.id, projectID: projectID) }
+            // The tabs of the target (design 013 §2.1): the shown tab, or
+            // the tabs of a sidebar selection. A pinned tab only closes: its
+            // row stays. `requestRemove` is the one engine of Close Tab and
+            // Remove Project: one dialog shape, the busy check, the counts.
+            let items = ctx.appState.closeTabTarget(store: ctx.projectStore)
+            guard !items.isEmpty else { return nil }
+            return { ctx.appState.requestRemove(items, store: ctx.projectStore) }
         case .nextTab:
             return { ctx.appState.selectGlobalTab(.next, projects: ctx.projectStore.projects) }
         case .previousTab:
@@ -312,10 +315,12 @@ extension AppCommand {
         case .newRemoteProject:
             return { ctx.appState.openCommandPalette(scope: .remoteHosts) }
         case .removeProject:
-            guard let projectID, ctx.appState.model.project(projectID).map({ $0.removable && $0.isTreeProject }) == true else { return nil }
-            return {
-                ctx.appState.requestRemoveProject(projectID, store: ctx.projectStore)
-            }
+            // The projects of the target: the project on its project
+            // screen or of the shown tab, or the projects of a sidebar
+            // selection (`AppState.removeProjectTarget`).
+            let items = ctx.appState.removeProjectTarget(store: ctx.projectStore)
+            guard !items.isEmpty else { return nil }
+            return { ctx.appState.requestRemove(items, store: ctx.projectStore) }
         case .changeProjectDirectory:
             // Always there for a project, local or remote, also when the pane
             // is in the project's folder: only the screen's pane row hides
@@ -503,6 +508,12 @@ extension AppCommand {
     /// left out.
     @MainActor
     func paletteSubtitle(in ctx: AppCommandContext) -> String? {
+        if self == .closeTab || self == .removeProject {
+            // The item that goes, so that the row says which.
+            let items = targetToRemove(in: ctx)
+            guard items.count == 1, let item = items.first else { return nil }
+            return ctx.appState.displayName(of: item, store: ctx.projectStore)
+        }
         guard self == .applyLayout,
               let projectID = ctx.appState.activeProjectID,
               let current = ctx.projectStore.projects.first(where: { $0.id == projectID })
@@ -513,5 +524,29 @@ extension AppCommand {
         guard mine.count > 1 else { return nil }
         let ignored = mine.dropFirst().map(\.url.lastPathComponent).joined(separator: ", ")
         return String(localized: "Using \(mine[0].url.lastPathComponent) and ignoring the duplicate \(ignored)")
+    }
+
+    /// The title that the palette and the menu bar show now. Close Tab and
+    /// Remove Project count a set of more than one item, as the sidebar's
+    /// bulk menu does ("Close 2 Tabs"). `title` is the name in Keymaps and
+    /// Shortcuts.
+    @MainActor
+    func title(in ctx: AppCommandContext) -> String {
+        guard self == .closeTab || self == .removeProject else { return title }
+        let count = targetToRemove(in: ctx).count
+        guard count > 1 else { return title }
+        return self == .closeTab
+            ? String(localized: "Close \(count) Tabs")
+            : String(localized: "Remove \(count) Projects")
+    }
+
+    /// The items that Close Tab or Remove Project removes now.
+    @MainActor
+    private func targetToRemove(in ctx: AppCommandContext) -> [SidebarItem] {
+        switch self {
+        case .closeTab: ctx.appState.closeTabTarget(store: ctx.projectStore)
+        case .removeProject: ctx.appState.removeProjectTarget(store: ctx.projectStore)
+        default: []
+        }
     }
 }

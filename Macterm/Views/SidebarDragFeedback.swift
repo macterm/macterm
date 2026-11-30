@@ -214,6 +214,14 @@ struct SidebarDragFeedback: NSViewRepresentable {
 /// drop. The exit of point 3 is not a real exit, so the observer does not
 /// get it.
 ///
+/// The guard never shows a hidden row again during a drag. In the gap style,
+/// the outline view hides the dragged row when the drag begins (for a
+/// project, the header only, so its tabs stay under an empty place). The
+/// outline view keeps a record of the dragged rows, and it hides them again
+/// each time its style becomes the gap. A build that showed the header again
+/// opened a gap over the middle of other headers in place of their drop
+/// highlight (ui-review 0653).
+///
 /// `SidebarDragFeedbackTests` drives a fake drag on a hosted List. Without
 /// the guard, the exit crashes, a project that opens during a drag crashes,
 /// and a project drag drops at the wrong slots. A crash stops the whole test
@@ -481,7 +489,10 @@ enum OutlineGapDropGuard {
     /// The deepest view in `outline` (with `outline` itself) that is under
     /// `point` (window coordinates) and takes drags. A row with its own drop
     /// destination (a project header) takes the drag from the outline view.
-    private static func dropView(at point: NSPoint, in outline: NSOutlineView) -> NSView? {
+    /// The view that takes a drag at `point`: the deepest view that takes
+    /// drags. A project header's drop view takes the drag from the outline
+    /// view where it covers the row.
+    static func dropView(at point: NSPoint, in outline: NSOutlineView) -> NSView? {
         deepestDropView(in: outline) { $0.convert($0.bounds, to: nil).contains(point) }
     }
 
@@ -520,6 +531,9 @@ enum OutlineGapDropGuard {
     /// outline view's coordinates. `topLevel` is the range of `topLevelSlots`.
     /// Nil means no drop.
     ///
+    /// - Below the last row of the list: the end of the top level. When the
+    ///   last row is a tab row of the last project, also on its lower half.
+    ///   A drop into the last project, at its end, stays on its header.
     /// - In a top-level row outside `topLevel` (a pinned row): no drop.
     /// - On the upper half of the row of `item`: before `item`.
     /// - Among the expandable children of an open `item`: the proposal.
@@ -544,6 +558,9 @@ enum OutlineGapDropGuard {
         location: NSPoint,
         topLevel: ClosedRange<Int>
     ) -> Slot? {
+        if let bottom = bottomEdge(of: outline, topLevel: topLevel), location.y >= bottom {
+            return Slot(item: nil, index: topLevel.upperBound)
+        }
         guard index >= 0 else { return nil }
         guard let item else {
             guard index >= topLevel.lowerBound else { return nil }
@@ -587,6 +604,21 @@ enum OutlineGapDropGuard {
             if location.y >= shifted.minY, location.y < shifted.maxY { return next }
         }
         return before
+    }
+
+    /// The y below which a project drag goes to the end of the top level.
+    /// It is the middle of the last row when that row is a tab row of the
+    /// last project. Else it is the bottom of the last row: a header, or a
+    /// row after the projects. A header moves down when the gap opens above
+    /// it, and its middle would then be inside the gap. Nil when the list
+    /// has no rows.
+    private static func bottomEdge(of outline: NSOutlineView, topLevel: ClosedRange<Int>) -> CGFloat? {
+        let last = outline.numberOfRows - 1
+        guard last >= 0 else { return nil }
+        let rect = outline.rect(ofRow: last)
+        let isLastProjectTab = topLevel.upperBound == outline.numberOfChildren(ofItem: nil)
+            && !outline.isExpandable(outline.item(atRow: last))
+        return isLastProjectTab ? rect.midY : rect.maxY
     }
 
     /// The vertical band of the row `row` that a drop view of the row (a

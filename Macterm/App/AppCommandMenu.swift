@@ -13,16 +13,19 @@ struct AppCommandMenuItem: View {
     /// bar can name an item for its menu (e.g. "New Project…" with an
     /// ellipsis). A literal at the call site is localizable.
     var titleOverride: LocalizedStringResource?
+    /// Whether the item carries the command's keybind. A second item of the
+    /// same command does not, so that one chord has one menu item.
+    var carriesKeybind = true
 
     var body: some View {
         let ctx = AppCommandContext(appState: appState, projectStore: projectStore)
         let action = command.action(in: ctx)
-        let title = titleOverride.map { String(localized: $0) } ?? command.title
+        let title = titleOverride.map { String(localized: $0) } ?? command.title(in: ctx)
         Button(title) {
             action?()
         }
         .disabled(action == nil)
-        .modifier(KeyboardShortcutForCommand(command: command))
+        .modifier(KeyboardShortcutForCommand(command: carriesKeybind ? command : nil))
         // Record the rendered title so `HotkeyMenuSync` can find this item's
         // NSMenuItem later. Registering the same string that titles the Button
         // is what keeps the two from drifting — a `titleOverride` added at a
@@ -30,7 +33,7 @@ struct AppCommandMenuItem: View {
         // item whose title follows state (Hide Toolbar / Show Toolbar)
         // registers each title that it shows.
         .task(id: title) {
-            if let hotkeyAction = command.hotkeyAction {
+            if carriesKeybind, let hotkeyAction = command.hotkeyAction {
                 HotkeyMenuSync.register(title: title, action: hotkeyAction)
             }
         }
@@ -65,10 +68,10 @@ struct ProjectInsightsMenuItem: View {
 /// shortcut here still matters: it's what gives the item its correct initial
 /// key equivalent before any rebind happens.
 private struct KeyboardShortcutForCommand: ViewModifier {
-    let command: AppCommand
+    let command: AppCommand?
 
     func body(content: Content) -> some View {
-        if let shortcut = swiftUIShortcut(for: command) {
+        if let command, let shortcut = swiftUIShortcut(for: command) {
             content.keyboardShortcut(shortcut.key, modifiers: shortcut.modifiers)
         } else {
             content

@@ -33,6 +33,7 @@ Define a term only when it is Macterm-specific or when it is ambiguous. Do not d
 |---|---|
 | **project** | A folder, a folder on a remote host, or a project with no folder, in the project tree of the sidebar. It holds tabs, and it can hold other projects ("inside" a project: New Project Inside, Move to Project). The pinned tabs, the scratch tabs, the quick terminal and each desktop widget are hidden projects: the sidebar does not show them as project rows. Write "hidden project" only in code and in design text. |
 | **tab** | One row under a project. It holds one or more panes. |
+| **Close Tab**, **Remove Project** | Two commands on one engine. A tab closes: its processes end. A project is removed with its tabs and the projects inside it. A set of rows is "Close N Tabs", "Remove N Projects" or "Remove N Items". A pinned tab only closes: its row stays. |
 | **pane** | One terminal. A tab can have several panes. |
 | **tab area** | The part of a window that draws the panes of a tab. A pane or a tab dropped there splits a pane or the whole tab. Use it in code and in design text. |
 | **split** | The division of a tab into panes. As a verb, "split a pane" makes a new pane. |

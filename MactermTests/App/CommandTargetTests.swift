@@ -1,0 +1,423 @@
+import Foundation
+@testable import Macterm
+import Testing
+
+/// The target of commands and the one engine of Close Tab and Remove
+/// Project
+/// (design 013 §2.1, §2.4): `AppState.commandTarget(store:)`,
+/// `AppState.requestRemove`, and the two actions on it, `AppCommand.closeTab`
+/// and `AppCommand.removeProject`.
+@MainActor
+struct CommandTargetTests {
+    /// Two top-level projects, `a` and `b`, each with tabs, and a key window
+    /// on the last tab of `a`.
+    @MainActor
+    private final class Fixture {
+        let state: AppState
+        let store: ProjectStore
+        let a: Project
+        let b: Project
+        let window: WindowState
+        var ctx: AppCommandContext { AppCommandContext(appState: state, projectStore: store) }
+
+        init() throws {
+            let tmp = FileManager.default.temporaryDirectory
+            state = TestModel.appState(
+                projectFiles: ProjectFileStore(
+                    directoryURL: tmp.appendingPathComponent("macterm-tests-projects-\(UUID().uuidString)", isDirectory: true)
+                )
+            )
+            store = TestModel.projectStore(state)
+            store.onAdd = { [state] in state.projectAdded($0) }
+            a = try #require(store.create(name: "a", path: "/tmp/a"))
+            b = try #require(store.create(name: "b", path: "/tmp/b"))
+            state.incubatePane = { _ in }
+            window = WindowState(activeProjectID: nil)
+            state.registerWindow(window)
+            state.noteKeyWindow(window)
+            state.selectProject(b, in: window)
+            state.selectProject(a, in: window)
+        }
+
+        func tabs(of project: Project) -> [UUID] {
+            state.model.tabs(of: project.id).map(\.id)
+        }
+
+        @discardableResult
+        func newTab(in project: Project) throws -> UUID {
+            try #require(state.createTab(projectID: project.id, projects: store.projects))
+        }
+
+        /// Select `rows` in the sidebar, as a click does, with the rows that
+        /// the sidebar shows.
+        func select(_ rows: Set<SidebarItem>) {
+            publishRows()
+            window.sidebar.selection = rows
+        }
+
+        /// The rows of the sidebar, in order, as `SidebarContent` publishes them.
+        func publishRows() {
+            window.sidebar.orderedItems = [.project(a.id)] + tabs(of: a).map { .tab(projectID: a.id, tabID: $0) }
+                + [.project(b.id)] + tabs(of: b).map { .tab(projectID: b.id, tabID: $0) }
+        }
+    }
+
+    // MARK: - The target
+
+    @Test
+    func the_target_is_the_shown_tab_and_on_the_project_screen_the_project() throws {
+        let f = try Fixture()
+        let tab = try #require(f.state.selectedTab(for: f.a.id, in: f.window))
+        #expect(f.state.commandTarget(store: f.store) == [.tab(projectID: f.a.id, tabID: tab.id)])
+
+        f.state.showProjectScreen(f.a, in: f.window)
+        #expect(f.state.commandTarget(store: f.store) == [.project(f.a.id)])
+    }
+
+    @Test
+    func a_selection_of_more_rows_is_the_target_until_the_user_works_in_a_pane() throws {
+        let f = try Fixture()
+        let bTab = try #require(f.tabs(of: f.b).first)
+        let shown = try #require(f.state.selectedTab(for: f.a.id, in: f.window))
+        f.publishRows()
+        f.select([.tab(projectID: f.b.id, tabID: bTab), .project(f.a.id)])
+        #expect(
+            f.state.commandTarget(store: f.store) == [.project(f.a.id), .tab(projectID: f.b.id, tabID: bTab)],
+            "the selection, in the order of the rows"
+        )
+
+        // A key or a click in a pane collapses the selection to the shown
+        // tab, so the highlighted rows are the target.
+        f.state.collapseSidebarSelection(in: f.window)
+        #expect(f.window.sidebar.selection == [.tab(projectID: f.a.id, tabID: shown.id)])
+        #expect(f.state.commandTarget(store: f.store) == [.tab(projectID: f.a.id, tabID: shown.id)])
+    }
+
+    @Test
+    func two_selected_projects_are_the_target_on_the_project_screen() throws {
+        let f = try Fixture()
+        f.state.showProjectScreen(f.a, in: f.window)
+        f.select([.project(f.a.id), .project(f.b.id)])
+        #expect(AppCommand.removeProject.title(in: f.ctx) == "Remove 2 Projects")
+        #expect(AppCommand.closeTab.action(in: f.ctx) == nil)
+        let rows = try #require(CommandSource().emptyItems(context: PaletteContext(appState: f.state, projectStore: f.store)))
+        #expect(rows.contains { $0.title == "Remove 2 Projects" }, "the palette offers it")
+        f.state.isCommandPaletteVisible = true
+        #expect(AppCommand.removeProject.title(in: f.ctx) == "Remove 2 Projects", "also with the palette up")
+        f.state.isCommandPaletteVisible = false
+    }
+
+    @Test
+    func a_focus_that_code_gives_back_keeps_the_selection() throws {
+        let f = try Fixture()
+        let bTab = try #require(f.tabs(of: f.b).first)
+        let shown = try #require(f.state.selectedTab(for: f.a.id, in: f.window))
+        f.select([.tab(projectID: f.b.id, tabID: bTab), .project(f.a.id)])
+        // The palette closes and gives the focus back to the pane.
+        let pane = try #require(shown.focusedPaneID ?? shown.splitRoot.allPanes().first?.id)
+        f.state.focusPane(pane, projectID: f.a.id, windowID: f.window.id)
+        #expect(f.state.commandTarget(store: f.store).count == 2)
+    }
+
+    @Test
+    func a_row_that_the_sidebar_does_not_show_is_not_in_the_target() throws {
+        let f = try Fixture()
+        let second = try f.newTab(in: f.a)
+        let first = try #require(f.tabs(of: f.a).first)
+        f.select([.tab(projectID: f.a.id, tabID: first), .tab(projectID: f.a.id, tabID: second)])
+        // Project a closes: its tab rows leave the sidebar.
+        f.window.sidebar.orderedItems = [.project(f.a.id), .project(f.b.id)]
+        #expect(f.state.commandTarget(store: f.store).count == 1, "the shown tab")
+    }
+
+    @Test
+    func a_hidden_sidebar_gives_no_target() throws {
+        let f = try Fixture()
+        let bTab = try #require(f.tabs(of: f.b).first)
+        f.select([.tab(projectID: f.b.id, tabID: bTab), .project(f.a.id)])
+        f.window.sidebarVisible = false
+        #expect(f.state.commandTarget(store: f.store).count == 1, "the shown tab")
+    }
+
+    @Test
+    func the_title_follows_the_selection() throws {
+        let f = try Fixture()
+        let second = try f.newTab(in: f.a)
+        let first = try #require(f.tabs(of: f.a).first)
+        #expect(AppCommand.closeTab.title(in: f.ctx) == "Close Tab")
+        f.select([.tab(projectID: f.a.id, tabID: first), .tab(projectID: f.a.id, tabID: second)])
+        #expect(AppCommand.closeTab.title(in: f.ctx) == "Close 2 Tabs")
+        f.state.collapseSidebarSelection(in: f.window)
+        #expect(AppCommand.closeTab.title(in: f.ctx) == "Close Tab")
+    }
+
+    @Test
+    func the_palette_records_the_target_when_it_opens() throws {
+        let f = try Fixture()
+        let bTab = try #require(f.tabs(of: f.b).first)
+        f.publishRows()
+        let selection: [SidebarItem] = [.project(f.a.id), .tab(projectID: f.b.id, tabID: bTab)]
+        f.select(Set(selection))
+
+        f.state.isCommandPaletteVisible = true
+        // A change of the selection while the palette is up does not move
+        // the target.
+        f.window.sidebar.selection = []
+        #expect(f.state.commandTarget(store: f.store) == selection)
+        #expect(AppCommand.closeTab.action(in: f.ctx) == nil, "a mixed set is neither Close Tab nor Remove Project")
+        #expect(AppCommand.removeProject.action(in: f.ctx) == nil)
+
+        f.state.isCommandPaletteVisible = false
+        #expect(f.window.paletteTarget == nil)
+        #expect(f.state.commandTarget(store: f.store).count == 1, "the shown tab again")
+    }
+
+    @Test
+    func the_project_of_pinned_tabs_is_not_a_node() throws {
+        let f = try Fixture()
+        let pinned = try f.newTab(in: f.b)
+        f.state.pinTab(pinned, fromProject: f.b.id)
+        let pinnedProject = try #require(f.state.pinnedProjectID)
+        f.select([.project(pinnedProject), .project(f.a.id)])
+        f.window.sidebar.orderedItems.insert(.project(pinnedProject), at: 0)
+        #expect(f.state.commandTarget(store: f.store) == [.project(f.a.id)], "Pinned is not a project to remove")
+        #expect(AppCommand.removeProject.title(in: f.ctx) == "Remove Project")
+    }
+
+    // MARK: - Two actions, one engine
+
+    @Test
+    func close_tab_acts_on_tabs_and_remove_project_on_projects() throws {
+        let f = try Fixture()
+        #expect(AppCommand.closeTab.action(in: f.ctx) != nil)
+        #expect(AppCommand.removeProject.paletteSubtitle(in: f.ctx) == "a", "the project of the shown tab")
+        #expect(AppCommand.closeTab.paletteSubtitle(in: f.ctx) != nil, "the row names the tab")
+
+        f.state.showProjectScreen(f.a, in: f.window)
+        #expect(AppCommand.closeTab.action(in: f.ctx) == nil, "no hidden tab closes")
+        #expect(AppCommand.removeProject.action(in: f.ctx) != nil)
+        #expect(AppCommand.removeProject.title(in: f.ctx) == "Remove Project")
+        #expect(AppCommand.removeProject.paletteSubtitle(in: f.ctx) == "a", "the row names the project")
+
+        f.publishRows()
+        f.select([.project(f.a.id), .project(f.b.id)])
+        #expect(AppCommand.removeProject.title(in: f.ctx) == "Remove 2 Projects")
+        #expect(AppCommand.closeTab.title(in: f.ctx) == "Close Tab", "the count is of its own kind")
+        #expect(AppCommand.closeTab.action(in: f.ctx) == nil)
+    }
+
+    @Test
+    func a_mixed_set_keeps_both_titles_plain() throws {
+        let f = try Fixture()
+        let bTab = try #require(f.tabs(of: f.b).first)
+        f.select([.project(f.a.id), .tab(projectID: f.b.id, tabID: bTab)])
+        #expect(AppCommand.closeTab.title(in: f.ctx) == "Close Tab")
+        #expect(AppCommand.removeProject.title(in: f.ctx) == "Remove Project")
+    }
+
+    @Test
+    func remove_project_from_a_shown_tab_removes_its_project() throws {
+        let f = try Fixture()
+        let remove = try #require(AppCommand.removeProject.action(in: f.ctx))
+        remove()
+        #expect(f.state.pendingDialog?.kind == .removeProject(f.a.id))
+    }
+
+    // MARK: - Remove
+
+    @Test
+    func close_tab_closes_the_shown_tab() throws {
+        let f = try Fixture()
+        let tab = try f.newTab(in: f.a)
+        let close = try #require(AppCommand.closeTab.action(in: f.ctx))
+        close()
+        #expect(!f.tabs(of: f.a).contains(tab))
+        #expect(f.store.row(f.a.id) != nil)
+    }
+
+    @Test
+    func remove_on_the_project_screen_asks_with_the_counts_of_the_project() throws {
+        let f = try Fixture()
+        f.state.showProjectScreen(f.a, in: f.window)
+        let remove = try #require(AppCommand.removeProject.action(in: f.ctx))
+        remove()
+        #expect(f.state.pendingDialog?.kind == .removeProject(f.a.id))
+        #expect(f.state.pendingDialog?.message == "This project contains 1 tab.")
+        f.state.confirmPendingDialog()
+        #expect(f.store.row(f.a.id) == nil)
+    }
+
+    @Test
+    func a_mixed_set_asks_one_question_and_removes_every_node() throws {
+        let f = try Fixture()
+        let bTabs = try [#require(f.tabs(of: f.b).first), f.newTab(in: f.b)]
+        f.state.requestRemove([.project(f.a.id), .tab(projectID: f.b.id, tabID: bTabs[0])], store: f.store)
+
+        #expect(f.state.pendingDialog?.kind == .removeSelection)
+        #expect(f.state.pendingDialog?.title == "Remove 2 Items?")
+        #expect(f.state.pendingDialog?.confirmTitle == "Remove")
+        #expect(
+            f.state.pendingDialog?.message == "The selected items contain 2 tabs.",
+            "the tab of a and the selected tab of b"
+        )
+        #expect(f.store.row(f.a.id) != nil, "nothing goes before the answer")
+
+        f.state.confirmPendingDialog()
+        #expect(f.store.row(f.a.id) == nil)
+        #expect(f.tabs(of: f.b) == [bTabs[1]])
+    }
+
+    @Test
+    func a_tab_whose_project_goes_is_not_counted_or_closed_twice() throws {
+        let f = try Fixture()
+        let aTab = try #require(f.tabs(of: f.a).first)
+        f.state.requestRemove([.project(f.a.id), .tab(projectID: f.a.id, tabID: aTab)], store: f.store)
+
+        // Two selected rows: the question of a set, with the count of the
+        // rows as the menu says, and the tab counted once.
+        #expect(f.state.pendingDialog?.title == "Remove 2 Items?")
+        #expect(f.state.pendingDialog?.message == "The selected items contain 1 tab.")
+    }
+
+    @Test
+    func a_project_inside_a_selected_project_goes_with_it() throws {
+        let f = try Fixture()
+        let child = try #require(f.store.create(name: "child", path: "/tmp/child", parent: f.b.id))
+        f.state.requestRemove([.project(f.a.id), .project(f.b.id), .project(child.id)], store: f.store)
+        #expect(
+            f.state.pendingDialog?.message == "The selected projects contain 3 tabs and 1 nested project.",
+            "each project has its first tab"
+        )
+        #expect(f.state.pendingDialog?.title == "Remove 3 Projects?", "the count of the selected rows, as the menu says")
+        f.state.confirmPendingDialog()
+        #expect(f.store.projects.isEmpty)
+    }
+
+    @Test
+    func tabs_with_no_running_process_go_at_once() throws {
+        let f = try Fixture()
+        let first = try #require(f.tabs(of: f.a).first)
+        let second = try f.newTab(in: f.a)
+        f.state.requestRemove([.tab(projectID: f.a.id, tabID: first), .tab(projectID: f.a.id, tabID: second)], store: f.store)
+        #expect(f.state.pendingDialog == nil)
+        #expect(f.tabs(of: f.a).isEmpty)
+    }
+
+    @Test
+    func a_running_process_asks_first() throws {
+        let f = try Fixture()
+        f.state.paneNeedsConfirmClose = { _ in true }
+        let first = try #require(f.tabs(of: f.a).first)
+        let second = try f.newTab(in: f.a)
+
+        f.state.requestRemove([.tab(projectID: f.a.id, tabID: first)], store: f.store)
+        #expect(f.state.pendingDialog?.kind == .closeTab(tabID: first, projectID: f.a.id), "one tab: the dialog of Close Tab")
+        f.state.dismissPendingDialog()
+
+        f.state.requestRemove([.tab(projectID: f.a.id, tabID: first), .tab(projectID: f.a.id, tabID: second)], store: f.store)
+        #expect(f.state.pendingDialog?.kind == .removeSelection)
+        #expect(f.state.pendingDialog?.title == "Close 2 Tabs?", "tabs close, as the action says")
+        #expect(f.state.pendingDialog?.confirmTitle == "Close")
+        #expect(f.state.pendingDialog?.message == "A process is still running in one of the tabs. Closing them ends every process in them.")
+        #expect(f.tabs(of: f.a).count == 2, "nothing goes before the answer")
+        f.state.confirmPendingDialog()
+        #expect(f.tabs(of: f.a).isEmpty)
+    }
+
+    @Test
+    func a_busy_project_in_a_set_says_that_a_process_runs() throws {
+        let f = try Fixture()
+        f.state.paneNeedsConfirmClose = { _ in true }
+        f.state.requestRemove([.project(f.a.id), .project(f.b.id)], store: f.store)
+        #expect(f.state.pendingDialog?.kind == .removeSelection)
+        #expect(f.state.pendingDialog?.title == "Remove 2 Projects?")
+        #expect(f.state.pendingDialog?.confirmTitle == "Remove")
+        #expect(f.state.pendingDialog?.message.hasSuffix("A process is still running.") == true)
+    }
+
+    @Test
+    func a_pinned_tab_in_a_set_keeps_its_record_and_is_not_counted() throws {
+        let f = try Fixture()
+        let pinned = try f.newTab(in: f.b)
+        f.state.pinTab(pinned, fromProject: f.b.id)
+        let pinnedProject = try #require(f.state.pinnedProjectID)
+        f.state.requestRemove([.project(f.a.id), .tab(projectID: pinnedProject, tabID: pinned)], store: f.store)
+
+        #expect(
+            f.state.pendingDialog?.message == "The selected items contain 1 tab.",
+            "the tab of a; the pinned tab does not go"
+        )
+        f.state.confirmPendingDialog()
+        #expect(f.store.row(f.a.id) == nil)
+        #expect(f.state.pinnedRecords.map(\.id) == [pinned], "the row stays")
+        #expect(f.state.pinnedTabs.isEmpty, "its processes end")
+    }
+
+    @Test
+    func a_busy_set_of_tabs_with_a_pinned_tab_says_close() throws {
+        let f = try Fixture()
+        f.state.paneNeedsConfirmClose = { _ in true }
+        let pinned = try f.newTab(in: f.b)
+        f.state.pinTab(pinned, fromProject: f.b.id)
+        let pinnedProject = try #require(f.state.pinnedProjectID)
+        let aTab = try #require(f.tabs(of: f.a).first)
+        f.state.requestRemove([.tab(projectID: f.a.id, tabID: aTab), .tab(projectID: pinnedProject, tabID: pinned)], store: f.store)
+        #expect(f.state.pendingDialog?.title == "Close 2 Tabs?")
+        #expect(f.state.pendingDialog?.confirmTitle == "Close")
+    }
+
+    @Test
+    func rename_is_off_for_a_set_of_more_rows() throws {
+        let f = try Fixture()
+        let second = try f.newTab(in: f.a)
+        let first = try #require(f.tabs(of: f.a).first)
+        #expect(AppCommand.renameTab.action(in: f.ctx) != nil)
+        #expect(AppCommand.renameProject.action(in: f.ctx) != nil)
+        f.select([.tab(projectID: f.a.id, tabID: first), .tab(projectID: f.a.id, tabID: second)])
+        #expect(AppCommand.renameTab.action(in: f.ctx) == nil)
+        #expect(AppCommand.renameProject.action(in: f.ctx) == nil)
+        #expect(AppCommand.renameProject.inputScope(in: f.ctx) == nil, "no keybind opens it either")
+    }
+
+    @Test
+    func the_palette_rows_follow_the_set() throws {
+        let f = try Fixture()
+        let second = try f.newTab(in: f.a)
+        let first = try #require(f.tabs(of: f.a).first)
+        f.publishRows()
+        f.select([.tab(projectID: f.a.id, tabID: first), .tab(projectID: f.a.id, tabID: second)])
+        f.state.isCommandPaletteVisible = true
+        let titles = try #require(CommandSource().emptyItems(context: PaletteContext(appState: f.state, projectStore: f.store)))
+            .map(\.title)
+        #expect(titles.contains("Close 2 Tabs"))
+        #expect(!titles.contains(AppCommand.renameTab.title))
+        #expect(!titles.contains(AppCommand.renameProject.title))
+        #expect(!titles.contains("Remove Project"), "a set of tabs has no Remove Project")
+    }
+
+    @Test
+    func a_busy_mixed_set_says_remove() throws {
+        let f = try Fixture()
+        f.state.paneNeedsConfirmClose = { _ in true }
+        let empty = try #require(f.store.create(name: "empty", path: "/tmp/empty"))
+        for tab in f.tabs(of: empty) {
+            f.state.closeTab(tab, projectID: empty.id)
+        }
+        let bTab = try #require(f.tabs(of: f.b).first)
+        f.state.requestRemove([.project(empty.id), .tab(projectID: f.b.id, tabID: bTab)], store: f.store)
+        #expect(f.state.pendingDialog?.title == "Remove 2 Items?")
+        #expect(f.state.pendingDialog?.confirmTitle == "Remove")
+        #expect(f.state.pendingDialog?.message.hasPrefix("A process is still running in one of the selected items.") == true)
+    }
+
+    @Test
+    func removed_rows_leave_the_selection() throws {
+        let f = try Fixture()
+        let first = try #require(f.tabs(of: f.a).first)
+        let second = try f.newTab(in: f.a)
+        let items: [SidebarItem] = [.tab(projectID: f.a.id, tabID: first), .tab(projectID: f.a.id, tabID: second)]
+        f.window.sidebar.selection = Set(items)
+        f.state.requestRemove(items, store: f.store)
+        #expect(f.window.sidebar.selection.isDisjoint(with: items))
+    }
+}

@@ -214,6 +214,161 @@ struct SidebarDragFeedbackTests {
         #expect(await drop(row: 13, fraction: 0.9) == ["scratch 0"])
     }
 
+    /// A project dropped at the bottom of the list goes to the end of the
+    /// top level, also when the last project has a project inside it
+    /// (issue 0637). Before, a drop on the lower half of the last row and
+    /// just below it went into the last project, and a drop far below the
+    /// rows went to the top of the list.
+    @Test
+    func a_project_drag_at_the_bottom_of_the_list_goes_to_the_top_level() async throws {
+        let drops = DropLog()
+        let tree = [
+            ProbeNode(name: "A", tabs: ["A0"], children: []),
+            ProbeNode(name: "D", tabs: ["D0"], children: [ProbeNode(name: "D.e", tabs: ["De0"], children: [])]),
+        ]
+        let projectType = NSPasteboard.PasteboardType(UTType.mactermProject.identifier)
+        let content = List {
+            ForEach(tree) { ProbeProjectRow(node: $0, drops: drops) }
+                .dropDestination(for: MovableProject.self) { _, offset in
+                    drops.entries.append("top \(offset)")
+                }
+        }
+        .listStyle(.sidebar)
+        .background {
+            SidebarDragFeedback(
+                branches: .init(types: [projectType], topLevelCount: tree.count),
+                isGuarded: .constant(false)
+            )
+        }
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 240, height: 600),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = NSHostingView(rootView: content)
+        window.layoutIfNeeded()
+
+        // Rows: 0 A, 1 A0, 2 D, 3 D0, 4 D.e, 5 De0.
+        let outline = try #require(await poll {
+            window.contentView.flatMap { Self.outlines(in: $0).first }.flatMap {
+                $0.draggingDestinationFeedbackStyle == .gap && $0.numberOfRows == 6 ? $0 : nil
+            }
+        })
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("macterm-test-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        try pasteboard.setData(JSONEncoder().encode(MovableProject(projectID: UUID())), forType: projectType)
+
+        func drop(row: Int, fraction: CGFloat, x: CGFloat = 0.5) async -> [String] {
+            drops.entries = []
+            let rect = outline.rect(ofRow: row)
+            let location = outline.convert(
+                NSPoint(x: rect.minX + rect.width * x, y: rect.minY + rect.height * fraction),
+                to: nil
+            )
+            let drag = FakeDrag(location: location, pasteboard: pasteboard, window: window)
+            _ = outline.draggingEntered(drag)
+            _ = outline.draggingUpdated(drag)
+            guard outline.prepareForDragOperation(drag), outline.performDragOperation(drag) else {
+                outline.draggingExited(drag)
+                return []
+            }
+            outline.concludeDragOperation(drag)
+            return await poll { drops.entries.isEmpty ? nil : drops.entries } ?? []
+        }
+
+        // The upper half of the last row: inside D, as before.
+        #expect(await drop(row: 5, fraction: 0.2) == ["into D 1"])
+        // The lower half of the last row, just below it, and far below it,
+        // at the left and in the middle: the end of the top level.
+        for fraction: CGFloat in [0.7, 1.5, 4] {
+            for x: CGFloat in [0.05, 0.5] {
+                #expect(await drop(row: 5, fraction: fraction, x: x) == ["top 2"], "\(fraction) \(x)")
+            }
+        }
+        // The other slots do not change: on D's tab, inside D.
+        #expect(await drop(row: 3, fraction: 0.5) == ["into D 0"])
+    }
+
+    /// The last project is closed, so its header is the last row. The gap
+    /// before it moves the header down. A pointer in the lower half of that
+    /// gap stays at the slot before the project: only the space below the
+    /// header goes to the end of the top level.
+    @Test
+    func a_project_drag_in_the_gap_before_a_closed_last_project_keeps_its_slot() async throws {
+        let drops = DropLog()
+        let expansion = ProbeExpansion(open: ["A"])
+        let tree = [
+            ProbeNode(name: "A", tabs: ["A0"], children: []),
+            ProbeNode(name: "D", tabs: ["D0"], children: []),
+        ]
+        let projectType = NSPasteboard.PasteboardType(UTType.mactermProject.identifier)
+        let content = List {
+            ForEach(tree) { ProbeProjectRow(node: $0, drops: drops, expansion: expansion) }
+                .dropDestination(for: MovableProject.self) { _, offset in
+                    drops.entries.append("top \(offset)")
+                }
+        }
+        .listStyle(.sidebar)
+        .background {
+            SidebarDragFeedback(
+                branches: .init(types: [projectType], topLevelCount: tree.count),
+                isGuarded: .constant(false)
+            )
+        }
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 240, height: 400),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = NSHostingView(rootView: content)
+        window.layoutIfNeeded()
+
+        // Rows: 0 A, 1 A0, 2 D (closed).
+        let outline = try #require(await poll {
+            window.contentView.flatMap { Self.outlines(in: $0).first }.flatMap {
+                $0.draggingDestinationFeedbackStyle == .gap && $0.numberOfRows == 3 ? $0 : nil
+            }
+        })
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("macterm-test-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        try pasteboard.setData(JSONEncoder().encode(MovableProject(projectID: UUID())), forType: projectType)
+
+        func drop(at y: CGFloat) async -> [String] {
+            drops.entries = []
+            let first = outline.rect(ofRow: 1)
+            // Open the gap before D first, from the lower half of A0.
+            let drag = FakeDrag(
+                location: outline.convert(NSPoint(x: first.midX, y: first.minY + first.height * 0.8), to: nil),
+                pasteboard: pasteboard,
+                window: window
+            )
+            _ = outline.draggingEntered(drag)
+            drag.location = outline.convert(NSPoint(x: first.midX, y: y), to: nil)
+            _ = outline.draggingUpdated(drag)
+            guard outline.prepareForDragOperation(drag), outline.performDragOperation(drag) else {
+                outline.draggingExited(drag)
+                return []
+            }
+            outline.concludeDragOperation(drag)
+            return await poll { drops.entries.isEmpty ? nil : drops.entries } ?? []
+        }
+
+        let header = outline.rect(ofRow: 2)
+        // The lower half of the gap, which is the upper half of D's header
+        // row with no gap: the slot before D.
+        #expect(await drop(at: header.minY + header.height * 0.75) == ["top 1"])
+        // Below D's header: the end of the top level.
+        #expect(await drop(at: header.maxY + header.height * 1.5) == ["top 2"])
+    }
+
     /// A held drag opens a closed project while the gap is open (the
     /// spring-open of a project header), and closes it again. SwiftUI then
     /// adds and removes rows in the middle of the drag, and the drop changes
@@ -476,6 +631,84 @@ struct SidebarDragFeedbackTests {
         #expect(log?.first?.hasPrefix("tab A ") == true)
     }
 
+    /// The geometry of a header with a drop destination of the height of
+    /// its label, as in the sidebar: over the middle of the row, the
+    /// header's own drop view takes the drag. Near the top or bottom edge,
+    /// the outline view takes it. Then a project drag on the rows does not
+    /// show again a row that the drag hid.
+    @Test
+    func the_middle_of_a_header_takes_the_drop_and_its_edges_open_the_gap() async throws {
+        let drops = DropLog()
+        let tree = [
+            ProbeNode(name: "A", tabs: ["A0"], children: []),
+            ProbeNode(name: "B", tabs: ["B0"], children: []),
+        ]
+        let content = List {
+            ForEach(tree) { ProbeProjectRow(node: $0, drops: drops, headerTakesDrops: true) }
+        }
+        .listStyle(.sidebar)
+        .background { SidebarDragFeedback(isGuarded: .constant(false)) }
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 240, height: 320),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = NSHostingView(rootView: content)
+        window.layoutIfNeeded()
+
+        // Rows: 0 A, 1 A0, 2 B, 3 B0.
+        let outline = try #require(await poll {
+            window.contentView.flatMap { Self.outlines(in: $0).first }.flatMap {
+                $0.draggingDestinationFeedbackStyle == .gap && $0.numberOfRows == 4 ? $0 : nil
+            }
+        })
+        func taker(row: Int, fraction: CGFloat) -> NSView? {
+            let rect = outline.rect(ofRow: row)
+            let point = outline.convert(NSPoint(x: rect.midX, y: rect.minY + rect.height * fraction), to: nil)
+            return OutlineGapDropGuard.dropView(at: point, in: outline)
+        }
+        for row in [0, 2] {
+            let middle = try #require(taker(row: row, fraction: 0.5))
+            #expect(middle !== outline)
+            #expect(middle.isDescendant(of: outline))
+            #expect(taker(row: row, fraction: 0.03) === outline)
+            #expect(taker(row: row, fraction: 0.97) === outline)
+        }
+
+        // AppKit's private step hides the dragged row as a real drag does. A
+        // unit test cannot start a real drag session.
+        let begin = NSSelectorFromString("_beginGapFeedbackDragIfNeededForRows:startRow:")
+        try #require(outline.responds(to: begin))
+        let imp: IMP? = outline.method(for: begin)
+        let beginDrag = try unsafeBitCast(
+            #require(imp),
+            to: (@convention(c) (AnyObject, Selector, NSIndexSet, Int) -> Void).self
+        )
+        beginDrag(outline, begin, IndexSet(integer: 2) as NSIndexSet, 2)
+        #expect(outline.hiddenRowIndexes == IndexSet(integer: 2))
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("macterm-test-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        try pasteboard.setData(
+            JSONEncoder().encode(MovableProject(projectID: UUID())),
+            forType: NSPasteboard.PasteboardType(UTType.mactermProject.identifier)
+        )
+        let rect = outline.rect(ofRow: 1)
+        let drag = FakeDrag(
+            location: outline.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil),
+            pasteboard: pasteboard,
+            window: window
+        )
+        _ = outline.draggingEntered(drag)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(outline.hiddenRowIndexes == IndexSet(integer: 2))
+        outline.draggingExited(drag)
+        outline.unhideRows(at: outline.hiddenRowIndexes, withAnimation: [])
+    }
+
     private func sidebarList() -> some View {
         List {
             Section {
@@ -543,7 +776,10 @@ private struct ProbeProjectRow: View {
             }
         } label: {
             if headerTakesDrops {
-                Text(node.name).dropDestination(for: MovableTab.self) { _, _ in true }
+                // The full width of the row, as the sidebar's header.
+                Text(node.name)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .dropDestination(for: MovableTab.self) { _, _ in true }
             } else {
                 Text(node.name)
             }
