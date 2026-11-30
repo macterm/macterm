@@ -2383,7 +2383,7 @@ final class AppState {
 
     /// Remove (design 013 §2.4): the one engine behind the Remove command,
     /// the sidebar's bulk Remove and every single Close Tab and Remove
-    /// Project of a item. A pinned tab unloads (`closeTab`): its record
+    /// Project of an item. A pinned tab unloads (`closeTab`): its record
     /// stays. A selected project goes with everything inside it, so a
     /// project inside a selected project, and a tab of a project that goes,
     /// are not counted or removed twice. One tab or one project gets its own
@@ -2407,16 +2407,18 @@ final class AppState {
         let tops = selected.filter { selectedSet.isDisjoint(with: store.ancestors(of: $0)) }
         let removed = Set(projectsRemoved(with: tops, store: store))
         let tabsToClose = tabs.filter { !removed.contains($0.projectID) }
-        switch (tops.count, tabsToClose.count) {
-        case (0, 0):
-            return
-        case (0, 1):
-            requestCloseTab(tabsToClose[0].tabID, projectID: tabsToClose[0].projectID)
-        case (1, 0):
-            requestRemoveProject(tops[0], store: store)
-        default:
-            // The words count the rows that the user selected, as the
-            // title of the action does.
+        guard !tops.isEmpty || !tabsToClose.isEmpty else { return }
+        // One selected row gets its own question. More rows get the question
+        // of a set, whose words count the rows that the user selected, as
+        // the title of the action does, also when a row goes with another
+        // (a project and its own tab).
+        if selected.count + tabs.count == 1 {
+            if let tab = tabsToClose.first {
+                requestCloseTab(tab.tabID, projectID: tab.projectID)
+            } else {
+                requestRemoveProject(tops[0], store: store)
+            }
+        } else {
             let kind = SetRemoval(projects: selected.count, tabs: tabs.count)
             requestRemoveSelection(projectIDs: tops, tabs: tabsToClose, store: store, kind: kind) { [weak self] in
                 guard let self else { return }
@@ -2444,10 +2446,9 @@ final class AppState {
         projectIDs selected: [UUID],
         tabs: [(tabID: UUID, projectID: UUID)],
         store: ProjectStore,
-        kind: SetRemoval? = nil,
+        kind: SetRemoval,
         removal: @escaping @MainActor () -> Void
     ) {
-        let kind = kind ?? SetRemoval(projects: selected.count, tabs: tabs.count)
         let removed = projectsRemoved(with: selected, store: store)
         let tabsInProjects = removed.reduce(0) { $0 + model.tabs(of: $1).count }
         // Every tab that goes, once: a selected tab of a project that goes is

@@ -242,9 +242,10 @@ struct CommandTargetTests {
         let aTab = try #require(f.tabs(of: f.a).first)
         f.state.requestRemove([.project(f.a.id), .tab(projectID: f.a.id, tabID: aTab)], store: f.store)
 
-        // The set is the project alone: its own question and its own count.
-        #expect(f.state.pendingDialog?.kind == .removeProject(f.a.id))
-        #expect(f.state.pendingDialog?.message == "This project contains 1 tab and 0 nested projects.")
+        // Two selected rows: the question of a set, with the count of the
+        // rows as the menu says, and the tab counted once.
+        #expect(f.state.pendingDialog?.title == "Remove 2 Items?")
+        #expect(f.state.pendingDialog?.message == "The selected items contain 1 tab and 0 nested projects.")
     }
 
     @Test
@@ -298,6 +299,8 @@ struct CommandTargetTests {
         f.state.paneNeedsConfirmClose = { _ in true }
         f.state.requestRemove([.project(f.a.id), .project(f.b.id)], store: f.store)
         #expect(f.state.pendingDialog?.kind == .removeSelection)
+        #expect(f.state.pendingDialog?.title == "Remove 2 Projects?")
+        #expect(f.state.pendingDialog?.confirmTitle == "Remove")
         #expect(f.state.pendingDialog?.message.hasSuffix("A process is still running.") == true)
     }
 
@@ -362,6 +365,21 @@ struct CommandTargetTests {
         #expect(!titles.contains(AppCommand.renameTab.title))
         #expect(!titles.contains(AppCommand.renameProject.title))
         #expect(!titles.contains("Remove Project"), "a set of tabs has no Remove Project")
+    }
+
+    @Test
+    func a_busy_mixed_set_says_remove() throws {
+        let f = try Fixture()
+        f.state.paneNeedsConfirmClose = { _ in true }
+        let empty = try #require(f.store.create(name: "empty", path: "/tmp/empty"))
+        for tab in f.tabs(of: empty) {
+            f.state.closeTab(tab, projectID: empty.id)
+        }
+        let bTab = try #require(f.tabs(of: f.b).first)
+        f.state.requestRemove([.project(empty.id), .tab(projectID: f.b.id, tabID: bTab)], store: f.store)
+        #expect(f.state.pendingDialog?.title == "Remove 2 Items?")
+        #expect(f.state.pendingDialog?.confirmTitle == "Remove")
+        #expect(f.state.pendingDialog?.message.hasPrefix("A process is still running in one of the selected items.") == true)
     }
 
     @Test
