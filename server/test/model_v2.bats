@@ -520,3 +520,55 @@ PY
   run "$ZMX" pane dump --session macterm-cli-done
   [ "$status" -eq 0 ]
 }
+
+@test "model: the CLI lists, renames, moves, zooms, resizes, closes and removes" {
+  unset MACTERM_SESSION
+  "$ZMX" server
+  python3 - <<'PY'
+from v2client import ServerClient
+c = ServerClient(level=3)
+for s in ("a", "b", "c"):
+    c.call("session.create", id="macterm-mv-" + s, command=[b"/bin/sh"])
+c.call("project.create", id="p1", name="One", path="/tmp/one")
+c.call("project.create", id="p2", name="Two", path="/tmp/two", parent="p1")
+c.call("tab.create", project="p1", id="t1", root={"t": "pane", "a": {"id": "a", "session": "macterm-mv-a"}})
+c.call("tab.create", project="p1", id="t2", root={"t": "pane", "a": {"id": "b", "session": "macterm-mv-b"}})
+c.call("pane.split", tab="t2", target="b", new={"id": "c", "session": "macterm-mv-c"}, split_id="s1", dir="horizontal")
+c.call("select.set", project="p1", tab="t2")
+PY
+  run "$ZMX" project list
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "project:1  *  One  -    2 tabs  /tmp/one" ]
+  [ "${lines[1]}" = "project:2     Two  One  0 tabs  /tmp/two" ]
+  run "$ZMX" project rename 2 Three
+  [ "$status" -eq 0 ]
+  [[ "$output" == *Three* ]]
+  run "$ZMX" tab rename 1 first
+  [ "$output" = "tab:1     first  One  1 pane" ]
+  run "$ZMX" tab move first 2
+  [ "$output" = "tab:2     first  One  1 pane" ]
+  run "$ZMX" pane zoom --session macterm-mv-c
+  [ "$status" -eq 0 ]
+  run "$ZMX" pane resize-split --session macterm-mv-c --axis horizontal --ratio 0.3
+  [ "$status" -eq 0 ]
+  run "$ZMX" api call state.subscribe --args '{"status_read": false}'
+  [ "$status" -eq 0 ]
+  printf '%s' "$output" | python3 -c '
+import json, sys
+st = json.load(sys.stdin)
+tab = [t for p in st["model"]["projects"] for t in p["tabs"] if t["id"] == "t2"][0]
+assert abs(tab["root"]["a"]["ratio"] - 0.3) < 1e-9, tab
+assert {"tab": "t2", "pane": "c"} in st["zoomed"], st["zoomed"]
+' 
+  run "$ZMX" pane list --tab 1 --json
+  [ "$(printf '%s' "$output" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)["panes"]))')" = "2" ]
+  # An idle shell is not busy: no --force is needed.
+  run "$ZMX" pane close --session macterm-mv-c
+  [ "$status" -eq 0 ]
+  run "$ZMX" tab close first
+  [ "$status" -eq 0 ]
+  run "$ZMX" project remove One
+  [ "$status" -eq 0 ]
+  run "$ZMX" project list
+  [ "$output" = "" ]
+}

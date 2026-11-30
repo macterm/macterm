@@ -7,13 +7,16 @@
 //!   index in the tab, else `--tab` (else the active tab) and its focused
 //!   pane.
 //!
-//! A tab title is the name that the user gave the tab (`custom_title`). The
-//! server does not have the titles that a pane's program sets, so v1's match
-//! on such a title finds no tab here.
+//! A tab title is the title that the app shows in the sidebar (v1's
+//! `sidebarTitle`): the name that the user gave the tab, else the title that
+//! its program set. The server has only the first (`custom_title`), so the
+//! CLI asks the app for the titles (`project.view`). With no app, only the
+//! name that the user gave matches.
 
 const std = @import("std");
 const model = @import("../model/model.zig");
 const tree = @import("../model/tree.zig");
+const m = @import("../protocol/messages.zig");
 
 const Allocator = std.mem.Allocator;
 const ModelData = model.ModelData;
@@ -27,7 +30,48 @@ pub const Selectors = struct {
     tab: ?[]const u8 = null,
     pane: ?[]const u8 = null,
     session: ?[]const u8 = null,
+    /// The titles of the tabs of the project of the pane, as the app shows
+    /// them (`projectOf`). Empty: the app gave none.
+    tab_titles: []const m.TabView = &.{},
 };
+
+/// The project that `resolve` looks in, or null when it finds none (its
+/// error is then `resolve`'s).
+pub fn projectOf(a: Allocator, data: *const ModelData, s: Selectors) Allocator.Error!?*const Project {
+    return switch (try pickProject(a, data, s)) {
+        .session => |f| f.project,
+        .project => |p| p,
+        .failed => null,
+    };
+}
+
+/// `--tab` can name a tab by a title that only the app has: it is not a
+/// UUID.
+pub fn needsTabTitles(s: Selectors) bool {
+    const text = given(s.tab) orelse return false;
+    return !isUuid(text);
+}
+
+const ProjectChoice = union(enum) {
+    /// `--session` with no `--project`: the pane of that session.
+    session: Found,
+    project: *const Project,
+    failed: Failure,
+};
+
+/// v1 first finds the project that holds the session, then checks the
+/// pane selectors.
+fn pickProject(a: Allocator, data: *const ModelData, s: Selectors) Allocator.Error!ProjectChoice {
+    if (given(s.project) == null) if (given(s.session)) |name| {
+        const f = (try findSession(a, data, name)) orelse
+            return .{ .failed = .{ .message = try std.fmt.allocPrint(a, "no pane runs session \"{s}\"", .{name}), .action = "run `macterm session list` for live sessions" } };
+        return .{ .session = f };
+    };
+    return switch (try resolveProject(a, data, s.project)) {
+        .found => |p| .{ .project = p },
+        .failed => |f| .{ .failed = f },
+    };
+}
 
 /// A pane and where it is. The pointers are into the model.
 pub const Found = struct {
@@ -49,16 +93,12 @@ pub fn resolve(a: Allocator, data: *const ModelData, s: Selectors) Allocator.Err
     const session = given(s.session);
     const pane = given(s.pane);
     const conflict = "pass either --session or --pane, not both";
-    // v1 first finds the project that holds the session, then checks the
-    // pane selectors.
-    if (given(s.project) == null) if (session) |name| {
-        const f = (try findSession(a, data, name)) orelse
-            return fail(try std.fmt.allocPrint(a, "no pane runs session \"{s}\"", .{name}), "run `macterm session list` for live sessions");
-        if (pane != null) return fail(conflict, null);
-        return .{ .found = f };
-    };
-    const project = switch (try resolveProject(a, data, s.project)) {
-        .found => |p| p,
+    const project = switch (try pickProject(a, data, s)) {
+        .session => |f| {
+            if (pane != null) return fail(conflict, null);
+            return .{ .found = f };
+        },
+        .project => |p| p,
         .failed => |f| return .{ .failed = f },
     };
     if (session != null and pane != null) return fail(conflict, null);
@@ -76,7 +116,7 @@ pub fn resolve(a: Allocator, data: *const ModelData, s: Selectors) Allocator.Err
             }
             return fail(try std.fmt.allocPrint(a, "no pane with id {s}", .{selector}), null);
         }
-        const tab = switch (try resolveTab(a, project, s.tab)) {
+        const tab = switch (try resolveTab(a, project, s.tab, s.tab_titles)) {
             .found => |t| t,
             .failed => |f| return .{ .failed = f },
         };
@@ -86,7 +126,7 @@ pub fn resolve(a: Allocator, data: *const ModelData, s: Selectors) Allocator.Err
             return fail(try std.fmt.allocPrint(a, "no pane {s} in that tab", .{selector}), "run `macterm pane list` for indexes");
         return .{ .found = .{ .project = project, .tab = tab.tab, .tab_index = tab.index, .pane = panes[index - 1], .pane_index = index } };
     }
-    const tab = switch (try resolveTab(a, project, s.tab)) {
+    const tab = switch (try resolveTab(a, project, s.tab, s.tab_titles)) {
         .found => |t| t,
         .failed => |f| return .{ .failed = f },
     };
@@ -133,11 +173,11 @@ pub fn isFocused(f: Found) bool {
     return active.eql(f.tab.id) and focused.eql(f.pane.id);
 }
 
-const ProjectPick = union(enum) { found: *const Project, failed: Failure };
+pub const ProjectPick = union(enum) { found: *const Project, failed: Failure };
 
 /// An alias (or the name of the pinned or the scratch tabs), a UUID, an
 /// index in tree order (`project:N`), or a name of the tree.
-fn resolveProject(a: Allocator, data: *const ModelData, selector: ?[]const u8) Allocator.Error!ProjectPick {
+pub fn resolveProject(a: Allocator, data: *const ModelData, selector: ?[]const u8) Allocator.Error!ProjectPick {
     const text = given(selector) orelse {
         const id = data.selection.active_project orelse return .{ .failed = noActive() };
         return .{ .found = findProject(data, id) orelse return .{ .failed = noActive() } };
@@ -165,11 +205,12 @@ fn noActive() Failure {
     return .{ .message = "no active project", .action = "pass --project or select one in the app" };
 }
 
-const TabPick = union(enum) { found: struct { tab: *const Tab, index: usize }, failed: Failure };
+pub const TabPick = union(enum) { found: struct { tab: *const Tab, index: usize }, failed: Failure };
 
-/// A UUID, an index (`tab:N`), or the name that the user gave the tab.
-/// None is the active tab.
-fn resolveTab(a: Allocator, project: *const Project, selector: ?[]const u8) Allocator.Error!TabPick {
+/// A UUID, an index (`tab:N`), or the title of the tab: the app's title in
+/// `titles`, else the name that the user gave the tab. None is the active
+/// tab.
+pub fn resolveTab(a: Allocator, project: *const Project, selector: ?[]const u8, titles: []const m.TabView) Allocator.Error!TabPick {
     const text = given(selector) orelse {
         const id = project.active_tab orelse return .{ .failed = .{ .message = "the project has no active tab" } };
         for (project.tabs, 1..) |*t, i| if (t.id.eql(id)) return .{ .found = .{ .tab = t, .index = i } };
@@ -179,7 +220,7 @@ fn resolveTab(a: Allocator, project: *const Project, selector: ?[]const u8) Allo
     if (parseIndex(text, "tab")) |i| if (i <= project.tabs.len) return .{ .found = .{ .tab = &project.tabs[i - 1], .index = i } };
     var match: usize = 0;
     var count: usize = 0;
-    for (project.tabs, 1..) |t, i| if (t.custom_title) |title| if (std.mem.eql(u8, title, text)) {
+    for (project.tabs, 1..) |t, i| if (titleOf(t, titles)) |title| if (std.mem.eql(u8, title, text)) {
         match = i;
         count += 1;
     };
@@ -188,6 +229,55 @@ fn resolveTab(a: Allocator, project: *const Project, selector: ?[]const u8) Allo
         1 => .{ .found = .{ .tab = &project.tabs[match - 1], .index = match } },
         else => .{ .failed = .{ .message = try std.fmt.allocPrint(a, "{d} tabs are titled \"{s}\"", .{ count, text }), .action = "target by index or UUID from `macterm tab list --json`" } },
     };
+}
+
+/// The app's title of `tab`, else the name that the user gave it.
+fn titleOf(tab: Tab, titles: []const m.TabView) ?[]const u8 {
+    for (titles) |t| if (std.ascii.eqlIgnoreCase(t.id, tab.id.text)) return t.title;
+    return tab.custom_title;
+}
+
+/// The pane `id` wherever it is.
+pub fn findPane(a: Allocator, data: *const ModelData, id: []const u8) Allocator.Error!?Found {
+    for (data.projects) |*p| for (p.tabs, 1..) |*t, ti| {
+        const list = try panesOf(a, t);
+        for (list, 1..) |pane, pi| if (std.mem.eql(u8, pane.id.text, id))
+            return .{ .project = p, .tab = t, .tab_index = ti, .pane = pane, .pane_index = pi };
+    };
+    return null;
+}
+
+/// `project` and each project in it, in sidebar order: a parent before
+/// its children.
+pub fn withDescendants(a: Allocator, data: *const ModelData, project: *const Project) Allocator.Error![]const *const Project {
+    var out: std.ArrayList(*const Project) = .empty;
+    try out.append(a, project);
+    for (try model.treeOrder(a, data.projects)) |p| {
+        var at = model.parentIn(data.projects, p);
+        var steps: usize = 0;
+        while (at) |id| : (steps += 1) {
+            if (steps > data.projects.len) break;
+            if (id.eql(project.id)) {
+                try out.append(a, p);
+                break;
+            }
+            const up = findProject(data, id) orelse break;
+            at = model.parentIn(data.projects, up);
+        }
+    }
+    return out.items;
+}
+
+/// The nearest split around pane `id` whose direction is `dir` (v1's
+/// `SplitNode.nearestBranch`): a deeper split wins.
+pub fn nearestSplit(node: *const tree.SplitNode, id: model.PaneId, dir: tree.Dir) ?*tree.Split {
+    const s = switch (node.*) {
+        .pane => return null,
+        .split => |s| s,
+    };
+    if (!tree.contains(node, id)) return null;
+    if (nearestSplit(&s.first, id, dir) orelse nearestSplit(&s.second, id, dir)) |deeper| return deeper;
+    return if (s.dir == dir) s else null;
 }
 
 fn findProject(data: *const ModelData, id: model.ProjectId) ?*const Project {
@@ -280,6 +370,26 @@ test "no selector is the focused pane of the active tab of the active project" {
     try expectFailure(try resolve(a, &none, .{}), "no active project");
 }
 
+test "a tab title is the app's title of the tab, and with no app the name that the user gave it" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const data = try sample(a);
+    // The app shows the title that the program of T1 set, and the name that
+    // the user gave T2.
+    const titles = [_]m.TabView{ .{ .id = "T1", .title = "vim" }, .{ .id = "T2", .title = "build" } };
+    try expectPane(try resolve(a, &data, .{ .tab = "vim", .tab_titles = &titles }), "A1", 1, 1);
+    try expectPane(try resolve(a, &data, .{ .tab = "build", .tab_titles = &titles }), "B2", 2, 2);
+    try expectFailure(try resolve(a, &data, .{ .tab = "vim" }), "no tab matches \"vim\"");
+    const twice = [_]m.TabView{ .{ .id = "T1", .title = "build" }, .{ .id = "T2", .title = "build" } };
+    try expectFailure(try resolve(a, &data, .{ .tab = "build", .tab_titles = &twice }), "2 tabs are titled \"build\"");
+    try testing.expectEqualStrings("api", (try projectOf(a, &data, .{ .tab = "vim" })).?.name);
+    try testing.expectEqualStrings("Pinned", (try projectOf(a, &data, .{ .session = "s-d1" })).?.name);
+    try testing.expectEqual(null, try projectOf(a, &data, .{ .project = "nope" }));
+    try testing.expect(needsTabTitles(.{ .tab = "vim" }) and needsTabTitles(.{ .tab = "2" }));
+    try testing.expect(!needsTabTitles(.{}) and !needsTabTitles(.{ .tab = "6F9619FF-8B86-D011-B42D-00C04FC964FF" }));
+}
+
 test "a project is an alias, a UUID, a tree index or a name" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
@@ -308,6 +418,21 @@ test "a tab is an index or the name that the user gave it, and a pane an index o
     try expectFailure(try resolve(a, &data, .{ .tab = "2", .pane = "3" }), "no pane 3 in that tab");
     const uuid = "6F9619FF-8B86-D011-B42D-00C04FC964FF";
     try expectFailure(try resolve(a, &data, .{ .pane = uuid }), "no pane with id " ++ uuid);
+}
+
+test "a project with its descendants, a pane by id, and the nearest split" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const data = try sample(a);
+    const api = (try resolveProject(a, &data, "api")).found;
+    const all = try withDescendants(a, &data, api);
+    try testing.expectEqual(@as(usize, 2), all.len);
+    try testing.expectEqualStrings("web", all[1].name);
+    const b1 = (try findPane(a, &data, "B1")).?;
+    try testing.expectEqual(@as(usize, 2), b1.tab_index);
+    try testing.expectEqualStrings("S1", nearestSplit(&b1.tab.root, b1.pane.id, .horizontal).?.id.text);
+    try testing.expectEqual(@as(?*tree.Split, null), nearestSplit(&b1.tab.root, b1.pane.id, .vertical));
 }
 
 test "a session is found in every project, or in the project that is given" {

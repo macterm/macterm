@@ -9,7 +9,7 @@ extension AppState {
     /// Home project with one plain shell tab. See `FirstRunSeed` for the policy and
     /// `Tutorial` for the text.
     ///
-    /// Runs from `MainWindow`'s launch task, AFTER `restoreSelection` — which
+    /// Runs from `restoreAtLaunch`, AFTER `restoreSelection` — which
     /// is what makes "empty" answerable: the snapshot is loaded, the pinned
     /// records are reconciled against `pinned.yaml`, and `loadFailed` is
     /// known. `AppState` doesn't own the `ProjectStore` (the same reason
@@ -49,8 +49,9 @@ extension AppState {
 
         // The pinned half is added as a record with no live tab — exactly the
         // state a relaunch restores from a declaration-only `pinned.yaml`
-        // entry — so `materializeRestoredPinnedTabs` builds and warms it
-        // through the one path that already knows how.
+        // entry — so `materializeRestoredPinnedTabs`, which the launch runs
+        // after the seed, builds and warms it through the one path that
+        // already knows how.
         ensurePinnedProject()
         pinnedRecords.append(PinnedTabRecord(
             id: UUID(),
@@ -60,11 +61,11 @@ extension AppState {
         ))
 
         // Selects, warms and (via the pinned membership change) writes
-        // `pinned.yaml`. The project tab is the one on screen; the pinned row
-        // sits above it with its tutorial already printed.
+        // `pinned.yaml`. The project tab is the one on screen. The launch
+        // starts the pinned row after the seed (`restoreAtLaunch`), so it
+        // sits above the tab with its tutorial already printed.
         selectProject(project)
         persistState()
-        Task { await materializeRestoredPinnedTabs() }
         return true
     }
 }

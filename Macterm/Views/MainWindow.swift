@@ -343,11 +343,8 @@ struct MainWindow: View {
                 }
             }
             guard !appState.hasRestoredSelection else { return }
-            appState.restoreSelection(projects: projectStore.projects)
-            // After the restore, never before: "is this a fresh install?" is
-            // only answerable once the snapshot is loaded, `pinned.yaml` is
-            // reconciled and a load failure is known (see FirstRunSeed).
-            appState.seedFirstRunIfNeeded(projectStore: projectStore)
+            // The GUI state, the first-run seed, then the pinned tabs.
+            appState.restoreAtLaunch(projectStore: projectStore)
             // After the restore, so the saved windows' projects exist. This
             // window adopts the first saved entry and opens the rest (#345).
             appState.restoreWindows(adopting: windowState)

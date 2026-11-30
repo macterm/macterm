@@ -1020,7 +1020,7 @@ fn appendChildren(a: Allocator, projects: []const Project, parent: ?ProjectId, o
 
 /// `Model.parentOf` over a list of projects, so that `validate` reads the
 /// tree as the model does.
-fn parentIn(projects: []const Project, p: *const Project) ?ProjectId {
+pub fn parentIn(projects: []const Project, p: *const Project) ?ProjectId {
     const first = topLevelIfEmpty(p.parent) orelse return null;
     if (findIn(projects, first) == null) return null;
     var at = first;

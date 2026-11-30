@@ -48,6 +48,43 @@ struct AppActionsTests {
     }
 
     @Test
+    func project_view_answers_the_titles_and_the_run_state_of_each_tab_and_pane() async throws {
+        let appState = TestModel.appState()
+        let project = TestModel.project(appState)
+        let tab = try #require(appState.model.tabs(of: project.id).first)
+        let pane = try #require(tab.splitRoot.allPanes().first)
+        let view = try await makeActions(appState).respond(to: Proto.Request(
+            id: 8,
+            method: Proto.ProjectView.self,
+            args: .init(project: project.id.uuidString)
+        )).result(of: Proto.ProjectView.self)
+        #expect(view.tabs == [.init(id: tab.id.uuidString, title: tab.sidebarTitle)])
+        #expect(view.panes.map(\.id) == [pane.id.uuidString])
+        #expect(view.panes.first?.title == pane.displayTitle)
+        #expect(view.panes.first?.state == .idle)
+        #expect(view.panes.first?.mirror == false)
+        #expect(view.panes.first?.leader == appState.isLeader(pane))
+        #expect(view.panes.first?.process == pane.foregroundProcessName)
+    }
+
+    @Test
+    func project_view_names_each_run_state_as_the_tab_row_does() {
+        #expect(AppActions.runState(.idle) == .idle)
+        #expect(AppActions.runState(.running) == .running)
+        #expect(AppActions.runState(.done) == .done)
+    }
+
+    @Test
+    func project_view_of_a_project_that_the_app_does_not_have_is_not_found() async {
+        let response = await makeActions().respond(to: Proto.Request(
+            id: 9,
+            method: Proto.ProjectView.self,
+            args: .init(project: UUID().uuidString)
+        ))
+        #expect(response.err?.code == "not_found")
+    }
+
+    @Test
     func pane_surface_of_a_session_that_no_pane_shows_is_not_found() async {
         let response = await makeActions().respond(to: Proto.Request(
             id: 5,
