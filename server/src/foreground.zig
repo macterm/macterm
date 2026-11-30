@@ -144,7 +144,10 @@ pub const Process = struct {
 /// data holds the environment too, and a process whose data is longer than
 /// `scratch` is read into a buffer from `gpa`. null when the process is
 /// gone or cannot be read; a process whose command line alone cannot be
-/// read gets an empty `args`. `sep` goes between two arguments: a space for
+/// read gets an empty `args`. On Linux, a process in `exec` has its new
+/// `comm` before its new command line (the kernel sets up the argument
+/// pages after it sets the name), so one read can give the new name with
+/// empty `args`; the next read gives both. `sep` goes between two arguments: a space for
 /// a report, NUL to split them again.
 pub fn readProcess(gpa: std.mem.Allocator, pid: lib_posix.pid_t, comm_buf: []u8, args_buf: []u8, scratch: []u8, sep: u8) ?Process {
     switch (builtin.os.tag) {

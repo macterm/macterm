@@ -102,9 +102,15 @@ assert first["idle"] is True, first
 c.type("sleep 30\r")
 def last():
     return c.messages("foreground")[-1]["a"]
-# The group can change before the child `exec`s sleep: wait for its name.
-c.wait(lambda: b"sleep" in last()["comm"], what="the sleep foreground")
-assert last()["idle"] is False and last()["args"] == b"sleep 30", last()
+# The group can change before the child `exec`s sleep, and on Linux the
+# name changes before the args: `exec` sets `comm` before it sets up the
+# argument pages, so `/proc/<pid>/cmdline` reads empty for a moment. The
+# next read (`poll_interval_ms`) sends the args. Wait for the two together.
+c.wait(
+    lambda: b"sleep" in last()["comm"] and last()["args"] == b"sleep 30",
+    what="the sleep foreground with its args",
+)
+assert last()["idle"] is False, last()
 c.type(b"\x03")
 c.wait(lambda: last()["idle"] is True, what="the idle foreground")
 PY
