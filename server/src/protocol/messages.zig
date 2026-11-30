@@ -1942,12 +1942,72 @@ pub const PaneSurface = struct {
     };
 };
 
+/// What the app shows of one tab.
+pub const TabView = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .id = "The id of the tab.",
+        .title = "The title of the tab in the sidebar: the name that the user gave it, else the title that its program set.",
+    };
+
+    id: []const u8,
+    title: []const u8,
+};
+
+/// The run state of a pane, as the tab row shows it.
+pub const PaneRunState = enum { idle, running, done };
+
+/// What the app shows of one pane.
+pub const PaneView = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .id = "The id of the pane.",
+        .title = "The title of the pane: the title that its program set, else the name of its process.",
+        .process = "The name of the foreground process. Null when the app does not know it.",
+        .state = "idle, running, or done: a run ended and nobody looked at the pane since.",
+        .mirror = "True when another window of the app also shows the session of the pane.",
+        .leader = "True when this pane sets the size of the pty of its session.",
+    };
+
+    id: []const u8,
+    title: []const u8,
+    process: ?[]const u8 = null,
+    state: PaneRunState,
+    mirror: bool,
+    leader: bool,
+};
+
+/// What the app shows of the tabs and panes of a project, and the server's
+/// model does not have: titles that programs set, processes, run states,
+/// mirrors and leaders (`macterm pane run`, `pane key`, `--tab`).
+pub const ProjectView = struct {
+    pub const name = "project.view";
+    pub const doc = "Gives what the app shows of the tabs and panes of a project: their titles, the foreground process and run state of each pane, and if a pane is a mirror or the leader of its session.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{ .project = "The id of the project." };
+
+        project: []const u8,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{
+            .tabs = "Each tab of the project.",
+            .panes = "Each pane of the project.",
+        };
+
+        tabs: []const TabView,
+        panes: []const PaneView,
+    };
+};
+
 /// The methods that the server does not do itself: it sends each one to the
 /// app (`app.serve`) as a request, and sends the app's answer back.
 pub const app_actions = .{
     WindowList, WindowNew,    WidgetDone,  WindowFocus, WindowClose,  WidgetList,  WidgetNew,
     WidgetSet,  WidgetEdit,   WidgetRemove, PaletteList, TutorRender, LayoutApply, LayoutSave,
-    PaneSurface,
+    PaneSurface, ProjectView,
 };
 
 pub fn isAppAction(comptime M: type) bool {
@@ -1966,7 +2026,7 @@ pub const methods = .{
     SessionWait,    PaneSwap,       PaneReplace,   PaneSet,      TabLayout,     TabRebalance,   PaneGrid,
     AppServe,       WindowList,     WindowNew,     WindowFocus,  WindowClose,   WidgetList,     WidgetNew,
     WidgetSet,      WidgetEdit,     WidgetDone,    WidgetRemove, PaletteList,   TutorRender,    LayoutApply,
-    LayoutSave,     PaneSurface,
+    LayoutSave,     PaneSurface,    ProjectView,
 };
 
 /// The methods that change the model. The server answers one of them sent

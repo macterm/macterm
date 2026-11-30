@@ -208,8 +208,7 @@ pub const Connection = struct {
     };
 
     /// Sends one request and waits for its reply. Events are skipped. The
-    /// strings of the reply point into the connection's buffer: they are
-    /// valid until the next request. Copy what must stay.
+    /// strings of the reply stay valid as long as the arena.
     pub fn request(c: *Connection, comptime M: type, args: M.Args) RequestError!Reply(M) {
         const id = c.next_id;
         c.next_id += 1;
@@ -261,7 +260,9 @@ pub const Connection = struct {
             if (frame.parse(c.in.items) catch return error.Protocol) |p| {
                 c.consumed = p.len;
                 if (p.frame.channel != frame.control_channel) continue;
-                return p.frame.body;
+                // A copy: the buffer moves at the next read, and the strings
+                // of a decoded reply point into the body.
+                return try c.arena.dupe(u8, p.frame.body);
             }
             var fds = [_]lib_posix.pollfd{.{ .fd = c.fd, .events = lib_posix.POLL.IN, .revents = 0 }};
             const ready = lib_posix.poll(&fds, timeout_ms) catch return null;

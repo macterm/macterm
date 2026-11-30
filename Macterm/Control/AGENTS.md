@@ -10,6 +10,8 @@ A bundled CLI controls the app over `<App Support>/control.sock` (target `Macter
 
 **The app actions** (`AppActions`) answer the methods that the server relays to the app (`window.*`, `widget.*`, `palette.list`, `tutor.render`, `layout.*`; `server/src/app_relay.zig`). Each one runs the v1 verb of the same name through `ControlHandler.handle`, so the two ways in cannot disagree while `control.sock` is there. A v1 error keeps its message, and its `action` becomes the protocol's `hint`. `ModelConnection.serveAppActions` sends `app.serve` on each new connection. `pane.surface` has no v1 verb: the server asks it before it types into a session or inspects one, and `AppActions` answers from the preferred surface of the pane of the session (read-only, sizes, scale) and `GhosttyApp.optionAsAlt`.
 
+`project.view` has no v1 verb either. It gives the CLI what v1's pane row and `--tab` read from the app: the tab's `sidebarTitle`, and the pane's `displayTitle`, `foregroundProcessName`, run state, mirror and `isLeader`. It walks the clients one time for the whole project (`AppState.sessionAttachments`).
+
 The verbs:
 
 - `status`

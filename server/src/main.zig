@@ -95,6 +95,7 @@ fn cliCommand(init: std.process.Init, words: []const []const u8) !void {
         .out = &out.interface,
         .err = &err.interface,
         .in = &in.interface,
+        .tty = std.c.isatty(1) == 1,
     }, words) catch |e| switch (e) {
         error.OutOfMemory => return e,
         error.WriteFailed => 1,
