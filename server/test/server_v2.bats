@@ -376,10 +376,9 @@ while True:
     try:
         conn.sendall(frame(CONTROL, MSG, pack({"level": 0, "min_level": 0, "build": "0.9.0", "role": "session",
                                                 "epoch": 9, "caps": []})))
-        # A real session keeps its end open until the server closes it. A
-        # close here can come before the server's hello or its refusal is
-        # written: the write then fails, and the server takes the session
-        # for gone and does not list it.
+        # A real session keeps its end open until the server closes it. If
+        # the fake closes first, the server's hello write can fail. The
+        # server then takes the session for gone and does not list it.
         while conn.recv(4096):
             pass
     except OSError:
