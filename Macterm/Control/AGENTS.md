@@ -8,6 +8,8 @@ A bundled CLI controls the app over `<App Support>/control.sock` (target `Macter
 
 **`control.sock` is frozen** (design/011). Do not add a command to it. A new verb goes into the server protocol as an app action that the server relays to the app. `ControlCommandFreezeTests` pins the list of commands.
 
+**The app actions** (`AppActions`) answer the methods that the server relays to the app (`window.*`, `widget.*`, `palette.list`, `tutor.render`, `layout.*`; `server/src/app_relay.zig`). Each one runs the v1 verb of the same name through `ControlHandler.handle`, so the two ways in cannot disagree while `control.sock` is there. A v1 error keeps its message, and its `action` becomes the protocol's `hint`. `ModelConnection.serveAppActions` sends `app.serve` on each new connection.
+
 The verbs:
 
 - `status`

@@ -17,7 +17,7 @@ pub const Option = struct {
     /// command reads it itself.
     default: ?[]const u8 = null,
 
-    fn long(o: Option) []const u8 {
+    pub fn long(o: Option) []const u8 {
         return o.names[o.names.len - 1];
     }
 };
@@ -334,7 +334,7 @@ pub fn writeHelp(w: *std.Io.Writer, path: []const *const Command) std.Io.Writer.
             if (sub.hidden) continue;
             var label: [64]u8 = undefined;
             const name = if (c.default == sub) std.fmt.bufPrint(&label, "{s} (default)", .{sub.name}) catch sub.name else sub.name;
-            try writeRow(w, name, sub.abstract, short_width, short_width);
+            try writeRow(w, name, sub.abstract, short_width, width);
         }
         try w.writeAll("\n  See '");
         try w.writeAll(path[0].name);

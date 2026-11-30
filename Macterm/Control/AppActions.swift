@@ -21,93 +21,119 @@ final class AppActions {
 
     /// The response to one relayed request, with the request's id.
     func respond(to request: MactermProtocol.Request) async -> MactermProtocol.Response {
-        typealias P = MactermProtocol
-        switch request.m {
-        case P.WindowList.name:
-            return await run(P.WindowList.self, request, "window.list", { _ in ControlArgs() }) {
-                try .init(windows: Self.required($0.windows).map(Self.window))
-            }
-        case P.WindowNew.name:
-            return await run(P.WindowNew.self, request, "window.new", { _ in ControlArgs() }) { _ in .init() }
-        case P.WindowFocus.name:
-            return await run(P.WindowFocus.self, request, "window.focus", { Self.windowArgs($0.window) }) { _ in .init() }
-        case P.WindowClose.name:
-            return await run(P.WindowClose.self, request, "window.close", { Self.windowArgs($0.window) }) { _ in .init() }
-        case P.WidgetList.name:
-            return await run(P.WidgetList.self, request, "widget.list", { _ in ControlArgs() }) {
-                try .init(widgets: Self.required($0.widgets).map(Self.widget))
-            }
-        case P.WidgetNew.name:
-            return await run(P.WidgetNew.self, request, "widget.new", { args in
-                var control = ControlArgs(name: args.name, run: args.run)
-                control.size = args.size
-                return control
-            }) { try .init(widget: Self.oneWidget($0)) }
-        case P.WidgetSet.name:
-            return await run(P.WidgetSet.self, request, "widget.set", { args in
-                var control = ControlArgs()
-                control.widget = args.widget
-                control.size = args.size
-                return control
-            }) { try .init(widget: Self.oneWidget($0)) }
-        case P.WidgetEdit.name:
-            return await run(P.WidgetEdit.self, request, "widget.edit", { args in
-                var control = ControlArgs()
-                control.widget = args.widget
-                return control
-            }) { try .init(widget: Self.oneWidget($0)) }
-        case P.WidgetDone.name:
-            return await run(P.WidgetDone.self, request, "widget.done", { _ in ControlArgs() }) { _ in .init() }
-        case P.WidgetRemove.name:
-            return await run(P.WidgetRemove.self, request, "widget.remove", { args in
-                var control = ControlArgs(force: args.force)
-                control.widget = args.widget
-                return control
-            }) { _ in .init() }
-        case P.PaletteList.name:
-            return await run(P.PaletteList.self, request, "palette.list", { _ in ControlArgs() }) {
-                try .init(palettes: Self.required($0.palettes).map(Self.palette))
-            }
-        case P.TutorRender.name:
-            return await run(P.TutorRender.self, request, "tutor.render", { ControlArgs(topic: $0.topic, styled: $0.styled) }) {
-                let tutorial = try Self.required($0.tutorial)
-                return .init(topic: tutorial.topic, text: tutorial.text)
-            }
-        case P.LayoutApply.name:
-            return await run(P.LayoutApply.self, request, "layout.apply", { ControlArgs(project: $0.project, force: $0.force) }) { _ in .init() }
-        case P.LayoutSave.name:
-            return await run(P.LayoutSave.self, request, "layout.save", { ControlArgs(project: $0.project) }) { _ in .init() }
-        default:
-            return Self.failure(request.id, code: "unknown_method", message: "The app has no action \(request.m).")
+        do {
+            return try await answer(request)
+        } catch let failure as Failure {
+            return MactermProtocol.Response(
+                re: request.id,
+                err: MactermProtocol.ErrorInfo(code: failure.code, message: failure.message, hint: failure.hint)
+            )
+        } catch {
+            return MactermProtocol.Response(
+                re: request.id,
+                err: MactermProtocol.ErrorInfo(code: "unavailable", message: EnglishErrorText.describe(error))
+            )
         }
     }
 
-    /// Decodes the arguments, runs the v1 verb `command`, and encodes its
-    /// data as the method's result.
-    private func run<M: ProtocolMethod>(
-        _ method: M.Type,
-        _ request: MactermProtocol.Request,
-        _ command: String,
-        _ args: (M.Args) -> ControlArgs,
-        _ result: (ControlData) throws -> M.Result
-    ) async -> MactermProtocol.Response {
-        let decoded: M.Args
-        do {
-            decoded = try request.args(of: method)
-        } catch {
-            return Self.failure(request.id, code: "invalid_args", message: "The arguments do not decode.")
+    private func answer(_ request: MactermProtocol.Request) async throws -> MactermProtocol.Response {
+        typealias Proto = MactermProtocol
+        switch request.m {
+        case Proto.WindowList.name:
+            let data = try await perform("window.list", ControlArgs())
+            return try reply(request, Proto.WindowList.self, .init(windows: Self.required(data.windows).map(Self.window)))
+        case Proto.WindowNew.name:
+            _ = try await perform("window.new", ControlArgs())
+            return reply(request, Proto.WindowNew.self, .init())
+        case Proto.WindowFocus.name:
+            let args = try decode(request, Proto.WindowFocus.self)
+            _ = try await perform("window.focus", Self.windowArgs(args.window))
+            return reply(request, Proto.WindowFocus.self, .init())
+        case Proto.WindowClose.name:
+            let args = try decode(request, Proto.WindowClose.self)
+            _ = try await perform("window.close", Self.windowArgs(args.window))
+            return reply(request, Proto.WindowClose.self, .init())
+        case Proto.WidgetList.name:
+            let data = try await perform("widget.list", ControlArgs())
+            return try reply(request, Proto.WidgetList.self, .init(widgets: Self.required(data.widgets).map(Self.widget)))
+        case Proto.WidgetNew.name:
+            let args = try decode(request, Proto.WidgetNew.self)
+            var control = ControlArgs(name: args.name, run: args.run)
+            control.size = args.size
+            return try await reply(request, Proto.WidgetNew.self, .init(widget: oneWidget("widget.new", control)))
+        case Proto.WidgetSet.name:
+            let args = try decode(request, Proto.WidgetSet.self)
+            var control = ControlArgs()
+            control.widget = args.widget
+            control.size = args.size
+            return try await reply(request, Proto.WidgetSet.self, .init(widget: oneWidget("widget.set", control)))
+        case Proto.WidgetEdit.name:
+            let args = try decode(request, Proto.WidgetEdit.self)
+            var control = ControlArgs()
+            control.widget = args.widget
+            return try await reply(request, Proto.WidgetEdit.self, .init(widget: oneWidget("widget.edit", control)))
+        case Proto.WidgetDone.name:
+            _ = try await perform("widget.done", ControlArgs())
+            return reply(request, Proto.WidgetDone.self, .init())
+        case Proto.WidgetRemove.name:
+            let args = try decode(request, Proto.WidgetRemove.self)
+            var control = ControlArgs(force: args.force)
+            control.widget = args.widget
+            _ = try await perform("widget.remove", control)
+            return reply(request, Proto.WidgetRemove.self, .init())
+        case Proto.PaletteList.name:
+            let data = try await perform("palette.list", ControlArgs())
+            return try reply(request, Proto.PaletteList.self, .init(palettes: Self.required(data.palettes).map(Self.palette)))
+        case Proto.TutorRender.name:
+            let args = try decode(request, Proto.TutorRender.self)
+            let tutorial = try await Self.required(perform("tutor.render", ControlArgs(topic: args.topic, styled: args.styled)).tutorial)
+            return reply(request, Proto.TutorRender.self, .init(topic: tutorial.topic, text: tutorial.text))
+        case Proto.LayoutApply.name:
+            let args = try decode(request, Proto.LayoutApply.self)
+            _ = try await perform("layout.apply", ControlArgs(project: args.project, force: args.force))
+            return reply(request, Proto.LayoutApply.self, .init())
+        case Proto.LayoutSave.name:
+            let args = try decode(request, Proto.LayoutSave.self)
+            _ = try await perform("layout.save", ControlArgs(project: args.project))
+            return reply(request, Proto.LayoutSave.self, .init())
+        default:
+            throw Failure(code: "unknown_method", message: "The app has no action \(request.m).")
         }
-        let response = await handler.handle(ControlRequest(command: command, args: args(decoded)))
+    }
+
+    /// Why an action failed, as the protocol says it.
+    private struct Failure: Error {
+        var code: String
+        var message: String
+        var hint: String?
+    }
+
+    private func decode<M: ProtocolMethod>(_ request: MactermProtocol.Request, _ method: M.Type) throws -> M.Args {
+        do {
+            return try request.args(of: method)
+        } catch {
+            throw Failure(code: "invalid_args", message: "The arguments do not decode.")
+        }
+    }
+
+    /// Runs the v1 verb `command` and gives its data.
+    private func perform(_ command: String, _ args: ControlArgs) async throws -> ControlData {
+        let response = await handler.handle(ControlRequest(command: command, args: args))
         guard response.ok else {
             let error = response.error ?? ControlError(code: .internalError, message: "The action failed.")
-            return Self.failure(request.id, code: Self.code(error.code), message: error.message, hint: error.action)
+            throw Failure(code: Self.code(error.code), message: error.message, hint: error.action)
         }
-        do {
-            return MactermProtocol.Response(re: request.id, method: method, result: try result(response.data ?? ControlData()))
-        } catch {
-            logger.error("app action \(command, privacy: .public): the data has no result")
-            return Self.failure(request.id, code: "unavailable", message: "The app gave no result.")
-        }
+        return response.data ?? ControlData()
+    }
+
+    private func oneWidget(_ command: String, _ args: ControlArgs) async throws -> MactermProtocol.WidgetInfo {
+        try await Self.widget(Self.required(perform(command, args).widgets?.first))
+    }
+
+    private func reply<M: ProtocolMethod>(_ request: MactermProtocol.Request, _ method: M.Type, _ result: M.Result) -> MactermProtocol
+        .Response
+    {
+        MactermProtocol.Response(re: request.id, method: method, result: result)
     }
 
     private static func windowArgs(_ window: String?) -> ControlArgs {
@@ -116,19 +142,12 @@ final class AppActions {
         return control
     }
 
-    private struct MissingData: Error {}
-
     private static func required<T>(_ value: T?) throws -> T {
-        guard let value else { throw MissingData() }
+        guard let value else {
+            logger.error("app action: the v1 verb gave no data")
+            throw Failure(code: "unavailable", message: "The app gave no result.")
+        }
         return value
-    }
-
-    private static func oneWidget(_ data: ControlData) throws -> MactermProtocol.WidgetInfo {
-        try widget(required(data.widgets?.first))
-    }
-
-    private static func failure(_ re: UInt64, code: String, message: String, hint: String? = nil) -> MactermProtocol.Response {
-        MactermProtocol.Response(re: re, err: MactermProtocol.ErrorInfo(code: code, message: message, hint: hint))
     }
 
     /// The protocol's code for a v1 code. A code with no match is
@@ -138,11 +157,15 @@ final class AppActions {
         case .starting: "starting"
         case .notFound: "not_found"
         case .busy: "busy"
-        case .badRequest, .ambiguous: "invalid_args"
+        case .badRequest,
+             .ambiguous: "invalid_args"
         case .denied: "forbidden"
         case .internalError: "unavailable"
         case .unknownCommand: "unknown_method"
-        case .noSurface, .readOnly, .unsupportedVersion, .cancelled: "refused"
+        case .noSurface,
+             .readOnly,
+             .unsupportedVersion,
+             .cancelled: "refused"
         }
     }
 

@@ -13,9 +13,9 @@ const peers = @import("peers.zig");
 const Server = server.Server;
 const Peer = peers.Peer;
 
-/// How long the server waits for the app's answer. An action can wait for
-/// the main thread of the app, which can be slow, but not this slow.
-pub const answer_ms = 30_000;
+/// How long the server waits for the app's answer: less than the 10 s that
+/// the CLI waits for a reply, so the CLI shows why it got none.
+pub const answer_ms = 8_000;
 
 /// An action that went to the app and waits for its answer.
 const Pending = struct {
