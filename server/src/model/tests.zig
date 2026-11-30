@@ -674,7 +674,12 @@ test "the name of a tree project has no slash" {
     // A hidden project is on no path of names: a widget keeps its name.
     try m.addProject(.{ .id = .of("w"), .name = "CPU/RAM", .path = "", .sidebar = .none, .single_tab = true });
     try m.renameProject(.of("w"), "Disk/Net");
+    try addPinned(&m, "pin");
+    try m.renameProject(.of("pin"), "Pinned/Old");
+    // A name from before the rule still reads, and other changes still work.
+    m.findProject(.of("p")).?.name = "Work/api";
     try expectValid(&m);
+    try m.setParent(.of("p"), null);
 }
 
 test "a hidden project is at the top level and holds no project" {
