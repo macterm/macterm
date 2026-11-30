@@ -43,4 +43,37 @@ struct RowHoverTrackerTests {
         #expect(!tracker.contains(windowPoint: NSPoint(x: 50, y: 20)))
         withExtendedLifetime(window) {}
     }
+
+    /// A press on the row reports a press until the button goes up. A press
+    /// on the excluded trailing part (the row's action) does not, so that
+    /// the action stays for its own click. A press in another place does not.
+    @Test
+    func a_press_on_the_row_outside_its_action_is_reported_until_release() throws {
+        let (window, tracker) = trackerInWindow()
+        var reports: [Bool] = []
+        tracker.pressExcludesTrailing = 20
+        tracker.onPressChanged = { reports.append($0) }
+        func event(_ type: NSEvent.EventType, at point: NSPoint) throws -> NSEvent {
+            try #require(NSEvent.mouseEvent(
+                with: type,
+                location: point,
+                modifierFlags: [],
+                timestamp: 0,
+                windowNumber: window.windowNumber,
+                context: nil,
+                eventNumber: 0,
+                clickCount: 1,
+                pressure: 1
+            ))
+        }
+        // The tracker spans x 10...110 and y 10...30 of the window.
+        try tracker.handlePress(event(.leftMouseDown, at: NSPoint(x: 50, y: 20)))
+        try tracker.handlePress(event(.leftMouseUp, at: NSPoint(x: 50, y: 20)))
+        try tracker.handlePress(event(.leftMouseDown, at: NSPoint(x: 100, y: 20)))
+        try tracker.handlePress(event(.leftMouseUp, at: NSPoint(x: 100, y: 20)))
+        try tracker.handlePress(event(.leftMouseDown, at: NSPoint(x: 300, y: 250)))
+        #expect(reports == [true, false])
+        tracker.stopPressMonitor()
+        withExtendedLifetime(window) {}
+    }
 }

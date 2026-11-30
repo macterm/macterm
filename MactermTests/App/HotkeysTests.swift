@@ -4,6 +4,38 @@ import Testing
 
 @MainActor
 struct HotkeysTests {
+    // MARK: - Close Tab and Remove Project
+
+    /// Close Tab keeps its id, so a binding, a flag and a Shortcuts action
+    /// saved under it still work. Remove Project is bindable now, with no
+    /// default keybind (⌘W stays Close Pane).
+    @Test
+    func close_tab_keeps_its_id_and_remove_project_is_bindable() {
+        #expect(HotkeyAction(rawValue: "close_tab") == .closeTab)
+        #expect(HotkeyAction.closeTab.defaultsKey == "macterm.hotkey.close_tab")
+        #expect(MactermKeybind(rawValue: "close_tab")?.hotkeyAction == .closeTab)
+        #expect(AppCommand.removeProject.hotkeyAction == .removeProject)
+        #expect(HotkeyAction.removeProject.appCommand == .removeProject)
+        #expect(MactermKeybind(rawValue: "remove_project")?.hotkeyAction == .removeProject)
+        #expect(HotkeyAction.closeTab.defaultShortcut == "none")
+        #expect(HotkeyAction.removeProject.defaultShortcut == "none")
+        #expect(HotkeyAction.closePane.defaultShortcut == "cmd+w")
+        #expect(AppCommand.removeProject.searchAliases.contains("Remove Current Project"))
+    }
+
+    @Test
+    func a_close_tab_keybind_saved_before_still_matches() throws {
+        let action = HotkeyAction.closeTab
+        let prior = Preferences.defaults.string(forKey: "macterm.hotkey.close_tab")
+        defer { HotkeyRegistry.setShortcutString(prior ?? action.defaultShortcut, for: action) }
+        // A keybind saved by an earlier build, under the old key.
+        Preferences.defaults.set("cmd+shift+k", forKey: "macterm.hotkey.close_tab")
+        HotkeyRegistry.setShortcutString("cmd+shift+k", for: action)
+        #expect(HotkeyRegistry.selectedShortcutString(for: action) == "cmd+shift+k")
+        let chord = try keyEvent("K", [.command, .shift], keyCode: 40)
+        #expect(HotkeyRegistry.matches(chord, action: .closeTab))
+    }
+
     // MARK: - parseShortcut
 
     @Test

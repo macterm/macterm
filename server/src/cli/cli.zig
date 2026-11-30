@@ -2685,6 +2685,83 @@ test "tab move sends a reorder in its project and checks the slot" {
     try testing.expectEqual(64, word.exit);
 }
 
+test "with an app, tab list and pane list print the app's titles and fields, and --tab of the model verbs matches a program's title" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const view: m.ProjectView.Result = .{
+        .tabs = &.{ .{ .id = "T1", .title = "vim a.txt" }, .{ .id = "T2", .title = "cargo" } },
+        .panes = &.{
+            .{ .id = "A1", .title = "vim a.txt", .process = "vim", .state = .running, .mirror = false, .leader = true },
+            .{ .id = "B1", .title = "cargo", .process = "cargo", .state = .done, .mirror = true, .leader = false },
+        },
+    };
+    const encoded = try msgpack.encodeAlloc(a, view);
+    var stub = try withState(a, try okStub(a, m.TabClose, .{}), try testModel(a), &.{});
+    stub.view = encoded;
+
+    const tabs = try runStub(a, stub, &.{ "tab", "list" }, &.{});
+    try testing.expectEqual(0, tabs.exit);
+    try testing.expectEqualStrings("P1", tabs.view_project);
+    try testing.expectEqualStrings("tab:1  *  vim a.txt  api  1 pane\ntab:2     cargo      api  1 pane\n", tabs.out);
+
+    const all = try runStub(a, stub, &.{ "pane", "list" }, &.{});
+    try testing.expectEqualStrings("tab:1  pane:1  *  macterm-x  vim    /tmp/api  running\ntab:2  pane:1     macterm-y  cargo  /tmp/b    done\n", all.out);
+    const one = try runStub(a, stub, &.{ "pane", "list", "--tab", "cargo" }, &.{});
+    try testing.expectEqual(0, one.exit);
+    try testing.expectEqualStrings("tab:2  pane:1     macterm-y  cargo  /tmp/b  done\n", one.out);
+
+    // The tab verbs find a tab by the title that its program set.
+    const closed = try runStub(a, stub, &.{ "tab", "close", "--force", "cargo" }, &.{});
+    try testing.expectEqual(0, closed.exit);
+    try testing.expectEqualStrings("T2", (try decodedArgs(a, m.TabClose, closed)).id.text);
+
+    // With no app, a tab has only the name that the user gave it.
+    const plain = try withState(a, try okStub(a, m.TabClose, .{}), try testModel(a), &.{});
+    const bare = try runStub(a, plain, &.{ "tab", "list" }, &.{});
+    try testing.expectEqualStrings("tab:1  *  -  api  1 pane\ntab:2     -  api  1 pane\n", bare.out);
+    const untitled = try runStub(a, plain, &.{ "tab", "close", "--force", "cargo" }, &.{});
+    try testing.expectEqual(1, untitled.exit);
+    try testing.expectEqualStrings("", untitled.method);
+
+    // An app that fails stops the verb: it does not print a list with no titles.
+    var slow = stub;
+    slow.view = null;
+    slow.view_err = "timeout";
+    const late = try runStub(a, slow, &.{ "tab", "list" }, &.{});
+    try testing.expectEqual(1, late.exit);
+    try testing.expectEqualStrings("", late.out);
+    try testing.expectEqualStrings("macterm: the stand-in app refused\n", late.err);
+    const late_close = try runStub(a, slow, &.{ "tab", "close", "--force", "cargo" }, &.{});
+    try testing.expectEqual(1, late_close.exit);
+    try testing.expectEqualStrings("", late_close.method);
+
+    // The row after a change has the app's fields, and a pane verb finds
+    // the tab by a program's title.
+    var zoom = try withState(a, try okStub(a, m.PaneZoom, .{}), try testModel(a), &.{});
+    zoom.view = encoded;
+    const zoomed = try runStub(a, zoom, &.{ "pane", "zoom", "--tab", "cargo" }, &.{});
+    try testing.expectEqual(0, zoomed.exit);
+    try testing.expectEqualStrings("B1", (try decodedArgs(a, m.PaneZoom, zoomed)).pane.?.text);
+    try testing.expectEqualStrings("tab:2  pane:1     macterm-y  cargo  /tmp/b  done\n", zoomed.out);
+    var rename = try withState(a, try okStub(a, m.TabSet, .{}), try testModel(a), &.{});
+    rename.view = encoded;
+    const renamed = try runStub(a, rename, &.{ "tab", "rename", "1", "edit" }, &.{});
+    try testing.expectEqual(0, renamed.exit);
+    try testing.expectEqualStrings("tab:1  *  vim a.txt  api  1 pane\n", renamed.out);
+
+    // An app that fails after the change: the change is made, so the verb
+    // prints the row of the model and exits 0.
+    var late_zoom = zoom;
+    late_zoom.view = null;
+    late_zoom.view_err = "timeout";
+    const after = try runStub(a, late_zoom, &.{ "pane", "zoom", "--session", "macterm-y" }, &.{});
+    try testing.expectEqual(0, after.exit);
+    try testing.expectEqualStrings("B1", (try decodedArgs(a, m.PaneZoom, after)).pane.?.text);
+    try testing.expectEqualStrings("tab:2  pane:1     macterm-y  -  /tmp/b  -\n", after.out);
+    try testing.expectEqualStrings("macterm: the stand-in app refused\n", after.err);
+}
+
 test "pane zoom turns zoom on, and resize-split needs a split on its axis" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();

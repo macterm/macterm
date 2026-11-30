@@ -1,6 +1,8 @@
+import AppKit
 import Foundation
 @testable import Macterm
 import Testing
+import UniformTypeIdentifiers
 
 @MainActor
 struct SidebarTreeTests {
@@ -129,5 +131,85 @@ struct SidebarTreeTests {
         let f = makeFixture()
         #expect(SidebarTree.pathName(of: f.c, in: f.store) == "g/inner/c")
         #expect(SidebarTree.pathName(of: f.g, in: f.store) == "g")
+    }
+
+    @Test
+    func a_header_accepts_a_project_that_the_drop_moves() {
+        let f = makeFixture()
+        // Into another project, also one inside another project.
+        #expect(SidebarTree.accepts(f.a.id, onto: f.d, in: f.store))
+        #expect(SidebarTree.accepts(f.a.id, onto: f.c, in: f.store))
+        #expect(SidebarTree.accepts(f.b.id, onto: f.inner, in: f.store))
+        // Not onto itself, not into a project inside it, not into its parent.
+        #expect(!SidebarTree.accepts(f.a.id, onto: f.a, in: f.store))
+        #expect(!SidebarTree.accepts(f.g.id, onto: f.c, in: f.store))
+        #expect(!SidebarTree.accepts(f.b.id, onto: f.g, in: f.store))
+    }
+
+    @Test
+    func the_header_highlight_follows_what_the_drop_does() throws {
+        let f = makeFixture()
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("macterm-test-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        let projectType = NSPasteboard.PasteboardType(UTType.mactermProject.identifier)
+        // A project drag: the pasteboard has the type. The header reads the
+        // project whose drag began, not the data, which SwiftUI writes late.
+        pasteboard.clearContents()
+        pasteboard.setData(Data(), forType: projectType)
+        func highlights(_ dragged: Project?, onto target: Project) -> Bool {
+            SidebarDropTarget.highlights(pasteboard, onto: target, in: f.store, dragged: dragged?.id)
+        }
+        #expect(highlights(f.a, onto: f.d))
+        #expect(!highlights(f.a, onto: f.a))
+        #expect(!highlights(f.g, onto: f.inner))
+        #expect(!highlights(f.b, onto: f.g))
+        // No drag began here: no highlight.
+        #expect(!highlights(nil, onto: f.d))
+
+        // A tab or a pane always goes into the project.
+        pasteboard.clearContents()
+        try pasteboard.setData(
+            JSONEncoder().encode(MovableTab(tabID: UUID(), sourceProjectID: f.a.id)),
+            forType: NSPasteboard.PasteboardType(UTType.mactermTab.identifier)
+        )
+        #expect(highlights(nil, onto: f.a))
+        pasteboard.clearContents()
+        pasteboard.setData(MovablePane.payload(for: UUID()), forType: .mactermPaneID)
+        #expect(highlights(nil, onto: f.d))
+
+        // Text: no highlight.
+        pasteboard.clearContents()
+        pasteboard.setString("/tmp", forType: .string)
+        #expect(!highlights(f.a, onto: f.d))
+    }
+
+    /// A closed project opens under a drag unless the drop refuses it: a
+    /// project into itself or into a project inside it.
+    @Test
+    func a_header_opens_under_a_drag_that_it_does_not_refuse() {
+        let f = makeFixture()
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("macterm-test-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        pasteboard.setData(Data(), forType: NSPasteboard.PasteboardType(UTType.mactermProject.identifier))
+        func refuses(_ dragged: Project?, onto target: Project) -> Bool {
+            SidebarDropTarget.refuses(pasteboard, onto: target, in: f.store, dragged: dragged?.id)
+        }
+        #expect(!refuses(f.a, onto: f.d))
+        #expect(refuses(f.a, onto: f.a))
+        #expect(refuses(f.g, onto: f.inner))
+        #expect(!refuses(nil, onto: f.d))
+
+        // A tab opens every closed project, also before its data is written.
+        pasteboard.clearContents()
+        pasteboard.setData(Data(), forType: NSPasteboard.PasteboardType(UTType.mactermTab.identifier))
+        #expect(!refuses(f.a, onto: f.a))
+    }
+
+    @Test
+    func a_project_drag_records_the_project_when_it_begins() {
+        let id = UUID()
+        #expect(MovableProject.beginDrag(id).projectID == id)
+        #expect(MovableProject.lastDragged == id)
     }
 }

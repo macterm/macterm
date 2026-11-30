@@ -116,6 +116,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
     private var formerTitles: [String] {
         switch self {
         case .newProject: ["Open Project", "Add Project"]
+        case .removeProject: ["Remove Current Project"]
         default: []
         }
     }
@@ -174,7 +175,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .newProject: "New Project"
         case .newRemoteProject: "New Remote Project"
         case .renameProject: "Rename Current Project"
-        case .removeProject: "Remove Current Project"
+        case .removeProject: "Remove Project"
         case .changeProjectDirectory: "Change Project Directory"
         case .files: "Files"
         case .applyLayout: "Apply Layout"
@@ -343,9 +344,9 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .newProjectInside: .newProjectInside
         case .moveToProject: .moveToProject
         case .moveOutOfProject: .moveOutOfProject
+        case .removeProject: .removeProject
         case .newRemoteProject,
              .newDesktopWidget,
-             .removeProject,
              .checkForUpdate: nil
         }
     }

@@ -17,8 +17,11 @@ extension Pane {
     /// (`GhosttyTerminalNSView.sessionSendsFacts`): a surface with no session,
     /// and a plain ssh shell, which runs in one surface.
     func connectViewCallbacks(_ view: GhosttyTerminalNSView) {
-        view.onInteraction = { [weak self] in
+        view.onInteraction = { [weak self, weak view] in
             self?.recordUserInteraction()
+            if let window = view?.window {
+                NotificationCenter.default.post(name: .paneUserInteraction, object: window)
+            }
         }
         view.onSurfaceSized = { [weak view] in
             guard let surface = view?.owningSurface else { return }

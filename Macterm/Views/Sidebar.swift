@@ -1,5 +1,8 @@
+import os
 import SwiftUI
 import UniformTypeIdentifiers
+
+private let logger = Logger(subsystem: appBundleID, category: "Sidebar")
 
 /// A sidebar row's content region extends past the selection highlight's
 /// trailing edge. A short label never reaches out there, but content that
@@ -125,6 +128,25 @@ struct MovableProject: Codable, Transferable {
     }
 }
 
+extension MovableProject {
+    /// The project of the last project drag that began in this app. A
+    /// `.draggable` payload is lazy: the drag pasteboard can have the type
+    /// but not yet the data while the drag is on a header. The header reads
+    /// this instead (`SidebarDropTarget`).
+    static var lastDragged: UUID? {
+        lastDraggedStore.withLock { $0 }
+    }
+
+    private static let lastDraggedStore = OSAllocatedUnfairLock<UUID?>(initialState: nil)
+
+    /// The payload of a project header's drag. SwiftUI calls it when the
+    /// drag begins, and it records the project.
+    static func beginDrag(_ id: UUID) -> MovableProject {
+        lastDraggedStore.withLock { $0 = id }
+        return MovableProject(projectID: id)
+    }
+}
+
 extension UTType {
     static let mactermTab = UTType(exportedAs: "com.thdxg.macterm.tab-move")
     static let mactermProject = UTType(exportedAs: "com.thdxg.macterm.project-move")
@@ -229,6 +251,10 @@ struct SidebarContent: View {
     /// while no tab is pinned (`PinTabDropZone`).
     @State
     private var pinDrag = PinDragPresence()
+    /// The project whose header holds a drag that a drop puts into it. Its
+    /// row shows the drop highlight (`SidebarRowDropHighlight`).
+    @State
+    private var dropTargetProject: UUID?
     private let isInteractive: Bool
     private let paintsFallbackFooterBackground: Bool
     private let forcesScrollEdgeEffects: Bool
@@ -494,6 +520,7 @@ struct SidebarContent: View {
                         pinDrag.set(.rows, holds: false)
                     case .ended:
                         pinDrag.reset()
+                        dropTargetProject = nil
                     }
                 }
             )
@@ -739,10 +766,12 @@ struct SidebarContent: View {
             project: project,
             presentation: presentation,
             isInteractive: isInteractive,
+            isDropTarget: dropTargetProject == project.id,
             onRename: { appState.renameProject(project.id, to: $0, store: projectStore) },
             onNewTab: { createTab(in: project) }
         )
         .tag(SidebarItem.project(project.id))
+        .background { SidebarRowDropHighlight(isOn: dropTargetProject == project.id) }
         // ONE drop destination for every payload (see `SidebarDropItem` for
         // why stacking two is a landmine). A TAB dropped here appends to this
         // project — the only drop path for a collapsed or empty project,
@@ -754,6 +783,7 @@ struct SidebarContent: View {
         // appear there.
         .dropDestination(for: SidebarDropItem.self) { items, _ in
             pinDrag.reset()
+            dropTargetProject = nil
             // False when the store refused every project of the drop (a
             // project into itself or into a project inside it).
             var accepted = false
@@ -771,15 +801,24 @@ struct SidebarContent: View {
             }
             return accepted
         } isTargeted: { targeted in
-            // Spring-open a collapsed project while hovering a drag over it,
-            // so the user can see where a tab will land. This also fires for
-            // project drags (the union payload can't be inspected here); the
-            // hovered header itself doesn't move when it expands, so the
-            // drop stays on target.
-            if targeted { windowState.expandedRows.insert(project.id) }
+            // A closed project opens under the drag, and the row shows the
+            // drop highlight while a drop here goes into the project
+            // (`SidebarDropTarget`). The header does not move when it opens.
+            let drag = NSPasteboard(name: .drag)
+            let highlights = targeted && SidebarDropTarget.highlights(drag, onto: project, in: projectStore)
+            let id = project.id.uuidString
+            logger.debug("header drag \(id, privacy: .public): on \(targeted, privacy: .public), pill \(highlights, privacy: .public)")
+            if targeted, !SidebarDropTarget.refuses(drag, onto: project, in: projectStore) {
+                windowState.expandedRows.insert(project.id)
+            }
+            if highlights {
+                dropTargetProject = project.id
+            } else if dropTargetProject == project.id {
+                dropTargetProject = nil
+            }
             pinDrag.set(
                 .header(project.id),
-                holds: targeted && PinDragPresence.isPinnable(NSPasteboard(name: .drag))
+                holds: targeted && PinDragPresence.isPinnable(drag)
             )
         }
     }
@@ -1150,36 +1189,14 @@ struct SidebarContent: View {
         }
     }
 
-    /// Delete every item in a multi-selection, confirming once if any affected
-    /// pane is busy. Tabs whose project is also being removed are skipped —
-    /// `removeProject` already tears their surfaces down. A selected project
-    /// goes with every project inside it, as a single Remove does.
+    /// Remove every row of a multi-selection: the one engine of Remove
+    /// (`AppState.requestRemove`). It asks one question when a selected
+    /// project holds tabs or projects, or when a process runs, and clears
+    /// the removed rows from the selection.
     private func removeSelection(_ items: Set<SidebarItem>) {
-        var projectIDs: [UUID] = []
-        var tabRefs: [(tabID: UUID, projectID: UUID)] = []
-        for item in items {
-            switch item {
-            case let .project(id):
-                // A project that is not removable (Pinned, Scratch Tabs) has
-                // no row of the tree, so it is never in a selection.
-                projectIDs.append(id)
-            case let .tab(projectID, tabID):
-                // Pinned tabs are included: `closeTabs` routes them to the
-                // unload path (record kept), matching a single-row close.
-                tabRefs.append((tabID: tabID, projectID: projectID))
-            }
-        }
-
-        let removedProjects = Set(appState.projectsRemoved(with: projectIDs, store: projectStore))
-        let tabsToClose = tabRefs.filter { !removedProjects.contains($0.projectID) }
-
-        appState.requestRemoveSelection(projectIDs: projectIDs, tabs: tabsToClose, store: projectStore) {
-            appState.closeTabs(tabsToClose)
-            for id in projectIDs {
-                appState.removeProject(id, store: projectStore)
-            }
-            presentation.selection = []
-        }
+        let order = presentation.orderedItems
+        let rows = items.sorted { (order.firstIndex(of: $0) ?? .max) < (order.firstIndex(of: $1) ?? .max) }
+        appState.requestRemove(rows, store: projectStore)
     }
 
     /// The New Project screen in this window's palette.
@@ -1241,6 +1258,15 @@ extension View {
     }
 }
 
+/// The new-tab action of a project header (`SidebarProjectHeader`).
+enum SidebarProjectAction {
+    /// Whether the action shows: the preference is on, the row is live, the
+    /// pointer is on it, and the row is not the target of a drop.
+    static func isRevealed(isInteractive: Bool, isEnabled: Bool, isHovered: Bool, isDropTarget: Bool) -> Bool {
+        isInteractive && isEnabled && isHovered && !isDropTarget
+    }
+}
+
 /// A project's `DisclosureGroup` label: the ordinary project row, plus an
 /// optional new-tab button revealed while the pointer rests on the row.
 ///
@@ -1284,12 +1310,20 @@ private struct SidebarProjectHeader: View {
     @Bindable
     var presentation: SidebarPresentationState
     let isInteractive: Bool
+    /// True while the row shows the drop highlight. The action stays hidden
+    /// then: the pointer of a drag is on the row, but the action is not a
+    /// drop target.
+    let isDropTarget: Bool
     let onRename: (String) -> Void
     let onNewTab: () -> Void
     @AppStorage(Preferences.Keys.showProjectNewTabButton)
     private var showProjectNewTabButton: Bool
     @State
     private var isHovered = false
+    /// A press on the row outside the action: it can start a drag of the
+    /// row, and the drag image must not show the action.
+    @State
+    private var isPressed = false
 
     /// Whether the action occupies the row at all. A user who turns the
     /// preference off pays none of its width — which is why this branch is
@@ -1299,7 +1333,12 @@ private struct SidebarProjectHeader: View {
     /// one is driven off this ONE Bool as a numeric value — a padding, an
     /// opacity, a hit-test flag — never as a branch in the view tree.
     private var isRevealed: Bool {
-        isInteractive && showProjectNewTabButton && isHovered
+        SidebarProjectAction.isRevealed(
+            isInteractive: isInteractive,
+            isEnabled: showProjectNewTabButton,
+            isHovered: isHovered && !isPressed,
+            isDropTarget: isDropTarget
+        )
     }
 
     var body: some View {
@@ -1320,7 +1359,7 @@ private struct SidebarProjectHeader: View {
         // project drag, and dragging a project by its new-tab button is
         // nonsense. While idle the inset is zero, so the grab area is the
         // whole row exactly as it was.
-        .draggable(MovableProject(projectID: project.id))
+        .draggable(MovableProject.beginDrag(project.id))
         // The action's room opens ONLY while revealed; at rest the title keeps
         // the ordinary row inset and is laid out precisely as it was before
         // this feature. The title yields 14pt to the pointer and takes it
@@ -1335,8 +1374,15 @@ private struct SidebarProjectHeader: View {
         // a zero-opacity overlay takes no space and answers no clicks.
         .overlay(alignment: .trailing) { newTabButton }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RowHoverTracker(isHovered: $isHovered))
-        .animation(projectActionRevealAnimation, value: isRevealed)
+        .background(RowHoverTracker(
+            isHovered: $isHovered,
+            isPressed: $isPressed,
+            pressExcludesTrailing: projectActionRevealedInset
+        ))
+        // No animation when a press or a drop hides the action: the list
+        // takes the drag image of the row when the drag begins, and the
+        // drop highlight has no animation.
+        .animation(isDropTarget || isPressed ? nil : projectActionRevealAnimation, value: isRevealed)
     }
 
     private var newTabButton: some View {

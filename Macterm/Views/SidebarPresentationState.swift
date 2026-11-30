@@ -5,6 +5,10 @@ import Observation
 enum SidebarItem: Hashable {
     case project(UUID)
     case tab(projectID: UUID, tabID: UUID)
+
+    var isTab: Bool {
+        if case .tab = self { true } else { false }
+    }
 }
 
 enum SidebarRenameTarget: Equatable {
