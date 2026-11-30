@@ -29,13 +29,13 @@ final class PasswordAuthenticator {
             MainActor.assumeIsolated { PasswordAuthenticator.shared.lock() }
         }
         let distributed = DistributedNotificationCenter.default()
-        let workspace = NSWorkspace.shared.notificationCenter
+        let center = NSWorkspace.shared.notificationCenter
         observers = [
             (distributed, distributed.addObserver(forName: .init("com.apple.screenIsLocked"), object: nil, queue: .main, using: relock)),
-            (workspace, workspace.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main, using: relock)),
+            (center, center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main, using: relock)),
             (
-                workspace,
-                workspace.addObserver(forName: NSWorkspace.sessionDidResignActiveNotification, object: nil, queue: .main, using: relock)
+                center,
+                center.addObserver(forName: NSWorkspace.sessionDidResignActiveNotification, object: nil, queue: .main, using: relock)
             ),
         ]
     }

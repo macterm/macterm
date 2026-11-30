@@ -1,7 +1,7 @@
 import Foundation
 import os
 
-private let logger = Logger(subsystem: appBundleID, category: "WorkspacePersistence")
+private let logger = Logger(subsystem: appBundleID, category: "V1TabsFile")
 
 // MARK: - File envelope
 
@@ -12,9 +12,9 @@ private let currentSchemaVersion = 7
 /// Top-level on-disk representation. Wraps the workspace array so we can
 /// evolve the file format (add fields, do migrations) without renaming the
 /// file. Readers that encounter the old bare-array format still work.
-struct WorkspacesFile: Codable {
+struct V1TabsFile: Codable {
     var version: Int
-    var workspaces: [WorkspaceSnapshot]
+    var workspaces: [V1ProjectTabs]
     /// Pinned tabs (v5+): kept out of `workspaces` so the sentinel project ID
     /// never collides with the `validIDs` restore filter. Optional so v4
     /// files decode with nil.
@@ -129,7 +129,7 @@ struct WindowSnapshot: Codable {
 
 // MARK: - Snapshot types
 
-struct WorkspaceSnapshot: Codable {
+struct V1ProjectTabs: Codable {
     let projectID: UUID
     let activeTabID: UUID?
     let tabs: [TabSnapshot]
@@ -245,7 +245,7 @@ struct PinnedTabSnapshot: Codable {
 /// v1's `workspaces_v3.json`. The import reads it one time (design/010
 /// §8). Nothing writes it after the cut-over, so a return to v1 finds it as
 /// it was.
-final class WorkspaceStore {
+final class V1TabsStore {
     private let fileURL: URL
     /// Set when `load()` found a present-but-undecodable file, or a file of
     /// a newer build. The import then imports nothing (design/010 §8): a
@@ -259,7 +259,7 @@ final class WorkspaceStore {
     /// What `load()` recovered: the ordinary per-project snapshots plus the
     /// pinned section (empty for pre-v5 files).
     struct Loaded {
-        var workspaces: [WorkspaceSnapshot] = []
+        var workspaces: [V1ProjectTabs] = []
         var pinned: [PinnedTabSnapshot] = []
         var pinnedActiveTabID: UUID?
         /// Windows to reopen (v6+); empty for an older file, which means the
@@ -289,7 +289,7 @@ final class WorkspaceStore {
         let decoder = JSONDecoder()
         // Envelope format first (version + workspaces).
         do {
-            let file = try decoder.decode(WorkspacesFile.self, from: data)
+            let file = try decoder.decode(V1TabsFile.self, from: data)
             guard file.version <= currentSchemaVersion else {
                 // A newer build wrote this. Decoding dropped keys it does not
                 // know, so the import refuses it.
@@ -303,8 +303,8 @@ final class WorkspaceStore {
             return Loaded(file)
         } catch let envelopeError {
             // Fallback: pre-envelope format where the file was a bare array of
-            // WorkspaceSnapshot.
-            if let bare = try? decoder.decode([WorkspaceSnapshot].self, from: data) {
+            // V1ProjectTabs.
+            if let bare = try? decoder.decode([V1ProjectTabs].self, from: data) {
                 return Loaded(workspaces: bare)
             }
             // Present but decodable as neither shape → corrupt or a format we
@@ -317,8 +317,8 @@ final class WorkspaceStore {
     }
 }
 
-extension WorkspaceStore.Loaded {
-    init(_ file: WorkspacesFile) {
+extension V1TabsStore.Loaded {
+    init(_ file: V1TabsFile) {
         self.init(
             workspaces: file.workspaces,
             pinned: file.pinned ?? [],
@@ -333,7 +333,7 @@ extension WorkspaceStore.Loaded {
 // MARK: - Snapshot / Restore
 
 /// The checks of v1's snapshot that the import runs (design/010 §8).
-enum WorkspaceSerializer {
+enum V1TabsSerializer {
     /// The tree with each pane that names a session already seen left out.
     /// One pane is one session. Older builds had `pane mirror`, which put a
     /// second pane on a session. Only the first pane restores, and the
@@ -367,12 +367,12 @@ enum WorkspaceSerializer {
     ///   its fresh tab.
     /// - A widget with no pane left gets a fresh session, and
     ///   `materializeRestoredDesktopWidgets` starts it from its recipe.
-    static func withoutRepeatedSessions(_ loaded: WorkspaceStore.Loaded, validIDs: Set<UUID>) -> WorkspaceStore.Loaded {
+    static func withoutRepeatedSessions(_ loaded: V1TabsStore.Loaded, validIDs: Set<UUID>) -> V1TabsStore.Loaded {
         var seen: Set<String> = []
         var result = loaded
         result.workspaces = loaded.workspaces.map { snap in
             guard validIDs.contains(snap.projectID) else { return snap }
-            return WorkspaceSnapshot(
+            return V1ProjectTabs(
                 projectID: snap.projectID,
                 activeTabID: snap.activeTabID,
                 tabs: snap.tabs.compactMap { withoutRepeatedSessions($0, seen: &seen) }

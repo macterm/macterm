@@ -14,13 +14,13 @@ extension AppState {
         return true
     }
 
-    /// Move to Project: move `node`, a project or a tab, to `target`, and
+    /// Move to Project: move `item`, a project or a tab, to `target`, and
     /// open `target` and the projects above it in `window`. Returns false
     /// when the move cannot happen (a project into itself or into a project
     /// inside it, a tab into its own project).
     @discardableResult
-    func moveNode(_ node: SidebarItem, to target: Project, store: ProjectStore, in window: WindowState?) -> Bool {
-        switch node {
+    func moveItem(_ item: SidebarItem, to target: Project, store: ProjectStore, in window: WindowState?) -> Bool {
+        switch item {
         case let .project(id):
             return moveProject(id, into: target.id, store: store, in: window)
         case let .tab(projectID, tabID):
@@ -31,15 +31,15 @@ extension AppState {
         }
     }
 
-    /// The node that Move to Project moves from the palette and the menu
-    /// bar: the node that the key window shows. That is the tab that the
+    /// The row that Move to Project moves from the palette and the menu
+    /// bar: the row that the key window shows. That is the tab that the
     /// window selects (`selectedTab(for:in:)`), else the active project: on
     /// its project screen (a click on its sidebar row) or with no tab. A
-    /// single sidebar selection shows its node, so this is the selected row.
+    /// single sidebar selection shows its row, so this is the selected row.
     /// The palette takes the focus from the sidebar, so the focus cannot
-    /// choose. A multi-selection of the sidebar does not change the node;
-    /// design issue 0608 decides a move of more than one node.
-    func moveToProjectNode(store: ProjectStore) -> SidebarItem? {
+    /// choose. A multi-selection of the sidebar does not change the row;
+    /// design issue 0608 decides a move of more than one row.
+    func moveToProjectItem(store: ProjectStore) -> SidebarItem? {
         guard let projectID = activeProjectID else { return nil }
         let tab = keyWindow.map { selectedTab(for: projectID, in: $0) } ?? model.activeTab(of: projectID)
         if let tab { return .tab(projectID: projectID, tabID: tab.id) }

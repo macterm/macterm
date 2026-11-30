@@ -166,7 +166,7 @@ extension AppCommand {
             // Split just the focused pane out of the active tab into its own
             // tab, landing right after the source tab (mirroring where
             // "Separate All Panes" puts them). Same single-pane guard. Works
-            // in the pinned workspace too (the separated tab is pinned from
+            // in the pinned project too (the separated tab is pinned from
             // birth); its destPath is only a fallback — the pane keeps its cwd.
             guard let projectID,
                   let tab = ctx.appState.model.activeTab(of: projectID),
@@ -295,7 +295,7 @@ extension AppCommand {
         case .newProject:
             return { ctx.appState.toggleCommandPalette(scope: .input(.newProject)) }
         // The tree of projects and tabs (design 013). Move to Project acts
-        // on the node that the key window shows; the others act on the
+        // on the row that the key window shows; the others act on the
         // active project, as the items of its sidebar menu do.
         case .newProjectInside:
             guard let current else { return nil }

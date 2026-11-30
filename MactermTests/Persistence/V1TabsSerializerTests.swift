@@ -3,11 +3,11 @@ import Foundation
 import Testing
 
 /// v1's `workspaces_v3.json`, as the import reads it (design/010 §8): the
-/// read of the file (`WorkspaceStore.load`) and the check that keeps one
-/// pane on one session (`WorkspaceSerializer.withoutRepeatedSessions`).
+/// read of the file (`V1TabsStore.load`) and the check that keeps one
+/// pane on one session (`V1TabsSerializer.withoutRepeatedSessions`).
 /// `ModelConversionTests` tests what the import makes of it.
 @MainActor
-struct WorkspaceSerializerTests {
+struct V1TabsSerializerTests {
     private func tempFile(_ name: String = "ws") -> URL {
         FileManager.default.temporaryDirectory.appendingPathComponent("macterm-tests-\(name)-\(UUID().uuidString).json")
     }
@@ -60,7 +60,7 @@ struct WorkspaceSerializerTests {
         }]}]}
         """
         try old.write(to: tmp, atomically: true, encoding: .utf8)
-        let store = WorkspaceStore(fileURL: tmp)
+        let store = V1TabsStore(fileURL: tmp)
 
         let loaded = store.load()
 
@@ -76,10 +76,10 @@ struct WorkspaceSerializerTests {
         let tmp = tempFile()
         defer { try? FileManager.default.removeItem(at: tmp) }
         let quick = tab([paneSnapshot(session: "macterm-quick-a"), paneSnapshot(session: "macterm-quick-b")])
-        let file = WorkspacesFile(version: 6, workspaces: [], quickTerminal: quick)
+        let file = V1TabsFile(version: 6, workspaces: [], quickTerminal: quick)
         try JSONEncoder().encode(file).write(to: tmp)
 
-        let loaded = WorkspaceStore(fileURL: tmp).load()
+        let loaded = V1TabsStore(fileURL: tmp).load()
 
         let snapshot = try #require(loaded.quickTerminal)
         #expect(snapshot.id == quick.id)
@@ -93,7 +93,7 @@ struct WorkspaceSerializerTests {
         let tmp = tempFile()
         defer { try? FileManager.default.removeItem(at: tmp) }
         try #"{"version": 6, "workspaces": [], "pinned": [], "windows": []}"#.write(to: tmp, atomically: true, encoding: .utf8)
-        let store = WorkspaceStore(fileURL: tmp)
+        let store = V1TabsStore(fileURL: tmp)
         #expect(store.load().quickTerminal == nil)
         #expect(!store.loadFailed)
     }
@@ -102,16 +102,16 @@ struct WorkspaceSerializerTests {
     func the_bare_array_of_the_oldest_files_loads() throws {
         let tmp = tempFile()
         defer { try? FileManager.default.removeItem(at: tmp) }
-        let snapshot = WorkspaceSnapshot(projectID: UUID(), activeTabID: nil, tabs: [tab([paneSnapshot()])])
+        let snapshot = V1ProjectTabs(projectID: UUID(), activeTabID: nil, tabs: [tab([paneSnapshot()])])
         try JSONEncoder().encode([snapshot]).write(to: tmp)
-        let store = WorkspaceStore(fileURL: tmp)
+        let store = V1TabsStore(fileURL: tmp)
         #expect(store.load().workspaces.map(\.projectID) == [snapshot.projectID])
         #expect(!store.loadFailed)
     }
 
     @Test
     func load_from_missing_file_returns_empty() {
-        let store = WorkspaceStore(fileURL: tempFile("doesnotexist"))
+        let store = V1TabsStore(fileURL: tempFile("doesnotexist"))
         #expect(store.load().workspaces.isEmpty)
         #expect(!store.loadFailed)
     }
@@ -124,7 +124,7 @@ struct WorkspaceSerializerTests {
         defer { try? FileManager.default.removeItem(at: tmp) }
         let garbage = Data("not valid json {".utf8)
         try garbage.write(to: tmp)
-        let store = WorkspaceStore(fileURL: tmp)
+        let store = V1TabsStore(fileURL: tmp)
         #expect(store.load().workspaces.isEmpty)
         #expect(store.loadFailed)
         #expect(try Data(contentsOf: tmp) == garbage, "the read never writes the file")
@@ -135,7 +135,7 @@ struct WorkspaceSerializerTests {
         let tmp = tempFile("newer")
         defer { try? FileManager.default.removeItem(at: tmp) }
         try #"{"version": 99, "workspaces": []}"#.write(to: tmp, atomically: true, encoding: .utf8)
-        let store = WorkspaceStore(fileURL: tmp)
+        let store = V1TabsStore(fileURL: tmp)
         _ = store.load()
         #expect(store.loadFailed)
     }
@@ -157,14 +157,14 @@ struct WorkspaceSerializerTests {
             second: .split(SplitBranchSnapshot(direction: .vertical, ratio: 0.5, first: .pane(repeated), second: .pane(other)))
         ))
         let projectID = UUID()
-        var loaded = WorkspaceStore.Loaded()
-        loaded.workspaces = [WorkspaceSnapshot(
+        var loaded = V1TabsStore.Loaded()
+        loaded.workspaces = [V1ProjectTabs(
             projectID: projectID,
             activeTabID: nil,
             tabs: [TabSnapshot(id: UUID(), customTitle: nil, focusedPaneID: repeated.id, splitRoot: root)]
         )]
 
-        let kept = WorkspaceSerializer.withoutRepeatedSessions(loaded, validIDs: [projectID])
+        let kept = V1TabsSerializer.withoutRepeatedSessions(loaded, validIDs: [projectID])
 
         #expect(names(kept.workspaces.first?.tabs.first) == [first.sessionName, other.sessionName])
     }
@@ -175,7 +175,7 @@ struct WorkspaceSerializerTests {
         let keep = PaneSnapshot(id: UUID(), projectPath: "/tmp/a", sessionID: sessionID)
         let second = PaneSnapshot(id: UUID(), projectPath: "/tmp/b", sessionID: sessionID)
         var seen: Set<String> = []
-        let kept = WorkspaceSerializer.withoutRepeatedSessions(tab([keep, second]), seen: &seen)
+        let kept = V1TabsSerializer.withoutRepeatedSessions(tab([keep, second]), seen: &seen)
         guard case let .pane(only)? = kept?.splitRoot else {
             Issue.record("expected one leaf")
             return
@@ -191,10 +191,10 @@ struct WorkspaceSerializerTests {
         let firstTab = tab([first])
         let movedTab = tab([paneSnapshot(session: first.sessionName)])
         let projectID = UUID()
-        var loaded = WorkspaceStore.Loaded()
-        loaded.workspaces = [WorkspaceSnapshot(projectID: projectID, activeTabID: nil, tabs: [firstTab, movedTab])]
+        var loaded = V1TabsStore.Loaded()
+        loaded.workspaces = [V1ProjectTabs(projectID: projectID, activeTabID: nil, tabs: [firstTab, movedTab])]
 
-        let kept = WorkspaceSerializer.withoutRepeatedSessions(loaded, validIDs: [projectID])
+        let kept = V1TabsSerializer.withoutRepeatedSessions(loaded, validIDs: [projectID])
 
         #expect(kept.workspaces.first?.tabs.map(\.id) == [firstTab.id])
     }
@@ -218,13 +218,13 @@ struct WorkspaceSerializerTests {
         let widget = DesktopWidgetSnapshot(
             id: UUID(), tab: tab([paneSnapshot(session: session)]), columns: 2, rows: 2, topLeftX: 0, topLeftY: 0
         )
-        var loaded = WorkspaceStore.Loaded()
-        loaded.workspaces = [WorkspaceSnapshot(projectID: projectID, activeTabID: nil, tabs: [tab([projectPane])])]
+        var loaded = V1TabsStore.Loaded()
+        loaded.workspaces = [V1ProjectTabs(projectID: projectID, activeTabID: nil, tabs: [tab([projectPane])])]
         loaded.pinned = [pinnedAlone, pinnedSplit]
         loaded.quickTerminal = tab([paneSnapshot(session: session)])
         loaded.desktopWidgets = [widget]
 
-        let kept = WorkspaceSerializer.withoutRepeatedSessions(loaded, validIDs: [projectID])
+        let kept = V1TabsSerializer.withoutRepeatedSessions(loaded, validIDs: [projectID])
 
         #expect(kept.workspaces.flatMap { $0.tabs.flatMap { names($0) } } == [session])
         #expect(kept.pinned[0].live == nil)
@@ -246,8 +246,8 @@ struct WorkspaceSerializerTests {
     func a_session_of_a_project_that_is_not_imported_stays_on_a_pinned_pane() throws {
         let projectPane = paneSnapshot()
         let session = try #require(projectPane.sessionName)
-        var loaded = WorkspaceStore.Loaded()
-        loaded.workspaces = [WorkspaceSnapshot(projectID: UUID(), activeTabID: nil, tabs: [tab([projectPane])])]
+        var loaded = V1TabsStore.Loaded()
+        loaded.workspaces = [V1ProjectTabs(projectID: UUID(), activeTabID: nil, tabs: [tab([projectPane])])]
         loaded.pinned = [PinnedTabSnapshot(
             id: UUID(),
             declaration: LayoutTab(layout: .pane(LayoutPane())),
@@ -255,8 +255,24 @@ struct WorkspaceSerializerTests {
             live: tab([paneSnapshot(session: session)])
         )]
 
-        let kept = WorkspaceSerializer.withoutRepeatedSessions(loaded, validIDs: [])
+        let kept = V1TabsSerializer.withoutRepeatedSessions(loaded, validIDs: [])
 
         #expect(names(kept.pinned[0].live) == [session])
+    }
+
+    @Test
+    func v4_file_without_pinned_section_loads_with_empty_pinned() throws {
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("macterm-tests-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let json = """
+        { "version": 4, "workspaces": [] }
+        """
+        try Data(json.utf8).write(to: tmp)
+
+        let loaded = V1TabsStore(fileURL: tmp).load()
+
+        #expect(loaded.workspaces.isEmpty)
+        #expect(loaded.pinned.isEmpty)
     }
 }

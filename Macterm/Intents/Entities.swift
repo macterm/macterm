@@ -9,8 +9,8 @@ import Foundation
 ///
 /// Identity is `Project.id`, which the server's model persists — so a shortcut
 /// written against a project still names it after a relaunch, a rename, or a
-/// path change. The pinned workspace appears too, under its synthetic
-/// project, because tab and pane actions work there like anywhere else.
+/// path change. The pinned project appears too, as the hidden project
+/// that it is, because tab and pane actions work there like anywhere else.
 struct MactermProjectEntity: AppEntity {
     let id: UUID
 
@@ -88,7 +88,7 @@ struct MactermProjectQuery: EntityStringQuery, EnumerableEntityQuery {
 // MARK: - Tab
 
 /// A tab, as Shortcuts sees it. Identity is `TerminalTab.id`, which the
-/// workspace snapshot persists, so a saved shortcut survives a relaunch.
+/// model persists, so a saved shortcut survives a relaunch.
 struct MactermTabEntity: AppEntity {
     let id: UUID
 

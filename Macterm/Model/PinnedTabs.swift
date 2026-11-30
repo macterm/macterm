@@ -10,8 +10,8 @@ enum PinnedTabs {
 
     static let displayName = "Pinned"
 
-    /// Whether `name` is this workspace's, which no project may carry:
-    /// `ControlHandler.resolveProject` reads `pinned` as the pinned workspace
+    /// Whether `name` is this project's, which no project may carry:
+    /// `ControlHandler.resolveProject` reads `pinned` as the pinned project
     /// before it looks at any project, so a project given the name could be
     /// reached by UUID or `project:N` but never by name. Case-insensitive like
     /// that lookup, and blind to surrounding whitespace: a padded name reads
@@ -44,7 +44,7 @@ enum PinnedTabs {
     /// so `ProjectPath.matches` can never pair it with a project's path.
     static let pathMarker = "<pinned>"
 
-    /// Where a NEW pinned tab (Cmd+T while the pinned workspace is active, a
+    /// Where a NEW pinned tab (Cmd+T while the pinned project is active, a
     /// declared cwd-less leaf) starts: the user's home. Pinned tabs carry no
     /// project directory; each pane's own `projectPath` is its cwd.
     /// `$HOME`-env-first so the benchmark harness's throwaway home isolates it.
@@ -67,7 +67,7 @@ enum PinnedTabs {
 
 /// One pinned tab's durable identity: a declaration (splits + per-pane
 /// cwd/run/shell — the respawn recipe) that outlives the live tab. A record
-/// with a matching live `TerminalTab` in the pinned workspace is "loaded";
+/// with a matching live `TerminalTab` in the pinned project is "loaded";
 /// one without is "unloaded" (its sessions died) and is rebuilt from the
 /// declaration when selected.
 struct PinnedTabRecord: Identifiable, Equatable {
@@ -80,7 +80,7 @@ struct PinnedTabRecord: Identifiable, Equatable {
     /// self-contained (absolute / `~` / scp-spec) — there is no project root.
     var declaration: LayoutTab
     /// The project the tab was pinned from — where "Unpin" returns it.
-    /// nil for tabs born pinned (Cmd+T in the pinned workspace, a hand-added
+    /// nil for tabs born pinned (Cmd+T in the pinned project, a hand-added
     /// file entry); unpin then falls back to the first project.
     var originProjectID: UUID?
 

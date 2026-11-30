@@ -1,30 +1,30 @@
 import Foundation
 
 /// The palette's Move to Project screen (design 013 §2): one screen for
-/// both kinds of node of the tree, a project and a tab (Ethan, ui-review
-/// 0601). It lists the projects that the node can move to
+/// both kinds of row of the tree, a project and a tab (Ethan, ui-review
+/// 0601). It lists the projects that the row can move to
 /// (`SidebarTree.moveDestinations`), each by its path of names (`Work/api`)
 /// with its folder under it. Typed text filters the list by name, path of
-/// names or folder. Return on a row moves the node to that project.
+/// names or folder. Return on a row moves the row to that project.
 ///
 /// The rows are only existing projects (Ethan, ui-review 0592): no action
 /// row for the typed text and no notice. A query that matches no project
 /// gives the palette's no-matches text.
 @MainActor
 final class MoveToProjectPaletteScope: PaletteScope {
-    /// The node that moves.
-    let node: SidebarItem
+    /// The row that moves.
+    let item: SidebarItem
 
     let placeholder = String(localized: "Search projects by name or path...")
 
-    init(node: SidebarItem) {
-        self.node = node
+    init(item: SidebarItem) {
+        self.item = item
     }
 
     func sections(for query: PaletteQuery, context: PaletteContext) -> [PaletteSection] {
         let store = context.projectStore
         let search = SearchQuery(query.trimmed)
-        let items = SidebarTree.moveDestinations(for: node, in: store).compactMap { target -> PaletteItem? in
+        let items = SidebarTree.moveDestinations(for: item, in: store).compactMap { target -> PaletteItem? in
             let path = SidebarTree.pathName(of: target, in: store)
             // The name is the last part of the path of names, so that field
             // also finds a project by its name. The folder is the second
@@ -43,8 +43,8 @@ final class MoveToProjectPaletteScope: PaletteScope {
             title: path,
             subtitle: target.path,
             score: 0
-        ) { [node, appState = context.appState, store = context.projectStore] in
-            appState.moveNode(node, to: target, store: store, in: appState.keyWindow)
+        ) { [item, appState = context.appState, store = context.projectStore] in
+            appState.moveItem(item, to: target, store: store, in: appState.keyWindow)
         }
     }
 }

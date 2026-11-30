@@ -119,7 +119,7 @@ struct BackgroundCreationTests {
         state.registerWindow(onQ)
         state.noteKeyWindow(onQ)
 
-        // Closing the project's last tab leaves the workspace with no active
+        // Closing the project's last tab leaves the project with no active
         // tab — the invariant a no-focus creation must repair.
         state.closeTab(originalTab.id, projectID: p.id)
         #expect(wsP.tabs.isEmpty)
@@ -127,7 +127,7 @@ struct BackgroundCreationTests {
 
         let newTabID = try #require(state.createTab(projectID: p.id, projectPath: p.path, focus: false))
 
-        // The workspace adopts the new tab as active, so the window already on
+        // The project adopts the new tab as active, so the window already on
         // the project renders it (and it is not treated as an unrendered pane
         // to incubate).
         #expect(wsP.activeTabID == newTabID)
@@ -184,7 +184,7 @@ struct BackgroundCreationTests {
         let origin = seedProject(state, name: "origin", path: "/origin")
         let tab = try #require(state.liveTabs[origin.id]?.activeTab)
 
-        // Pin the tab, then warm it while it lives in the pinned workspace —
+        // Pin the tab, then warm it while it lives in the pinned project —
         // the exit closure is wired there.
         state.pinTab(tab.id, fromProject: origin.id)
         let pinnedTab = try #require(state.pinnedTabs.first { $0.id == tab.id })
@@ -205,7 +205,7 @@ struct BackgroundCreationTests {
 
         // Simulate the exit. The closure must read the pane's project NOW
         // (the destination), so the pane — and its single-pane tab — close in
-        // the destination project. If it had captured the pinned workspace,
+        // the destination project. If it had captured the pinned project,
         // the move would leave the tab stranded in the destination.
         view.onProcessExit?()
 

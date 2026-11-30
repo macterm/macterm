@@ -25,7 +25,7 @@ struct AgentSkill: Equatable {
 }
 
 /// The skills `macterm skills` prints, teaching coding agents to drive Macterm
-/// through the `macterm` CLI: running commands in panes, building a workspace
+/// through the `macterm` CLI: running commands in panes, building a project
 /// that persists, running sub-agents in their own panes, and writing custom
 /// palette files.
 ///

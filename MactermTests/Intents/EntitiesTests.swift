@@ -67,12 +67,12 @@ struct EntitiesTests {
     }
 
     @Test
-    func the_pinned_workspace_is_offered_once_it_exists_and_before_the_projects() async throws {
+    func the_pinned_project_is_offered_once_it_exists_and_before_the_projects() async throws {
         let (appState, projectStore) = makeHost()
         _ = seedProject(appState, projectStore, name: "api")
         #expect(try await MactermProjectQuery().allEntities().map(\.id) == projectStore.projects.map(\.id))
 
-        // Pinning is what brings the sentinel workspace into being; tab and
+        // Pinning is what brings the hidden project into being; tab and
         // pane actions work there like anywhere else, so it has to be
         // addressable.
         let tab = try #require(appState.liveTabs[projectStore.projects[0].id]?.tabs.first)

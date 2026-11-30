@@ -2154,7 +2154,7 @@
           "optional": false,
           "default": "false",
           "since": 3,
-          "doc": "If true, the model has the import of the v1 workspaces, and model.import is refused. The server sets it: it ignores the value that a client sends."
+          "doc": "If true, the model has the import of the v1 files, and model.import is refused. The server sets it: it ignores the value that a client sends."
         },
         {
           "name": "projects",

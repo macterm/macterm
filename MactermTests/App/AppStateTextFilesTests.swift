@@ -58,14 +58,14 @@ struct AppStateTextFilesTests {
         defer { try? FileManager.default.removeItem(atPath: root) }
         let state = makeAppState(placement: .tab)
         let project = seedProject(state, path: root)
-        let workspace = try #require(state.liveTabs[project.id])
-        let clicked = try #require(workspace.activeTab?.focusedPane)
+        let projectTabs = try #require(state.liveTabs[project.id])
+        let clicked = try #require(projectTabs.activeTab?.focusedPane)
         SurfaceRegistry.shared.ensureView(of: clicked).currentPwd = root
 
         #expect(state.openClickedLink(root + "/src/main.rs", in: clicked, projects: [project]))
 
-        #expect(workspace.tabs.count == 2)
-        let editor = try #require(workspace.activeTab?.focusedPane)
+        #expect(projectTabs.tabs.count == 2)
+        let editor = try #require(projectTabs.activeTab?.focusedPane)
         #expect(editor.id != clicked.id)
         #expect(editor.env?[TextFileEditor.fileVariable] == root + "/src/main.rs")
         #expect(editor.env?[TextFileEditor.lineVariable] == nil)
@@ -121,11 +121,11 @@ struct AppStateTextFilesTests {
     func a_file_from_finder_gets_its_own_tab_under_the_tab_placement() throws {
         let state = makeAppState(placement: .tab)
         let project = seedProject(state, path: "/proj")
-        let workspace = try #require(state.liveTabs[project.id])
+        let projectTabs = try #require(state.liveTabs[project.id])
 
         let newID = try #require(state.openTextFile("/proj/a.go", line: 9, inProject: project.id, projects: [project]))
 
-        #expect(workspace.tabs.count == 2)
-        #expect(workspace.activeTab?.focusedPaneID == newID)
+        #expect(projectTabs.tabs.count == 2)
+        #expect(projectTabs.activeTab?.focusedPaneID == newID)
     }
 }

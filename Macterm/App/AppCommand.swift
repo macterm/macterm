@@ -355,16 +355,16 @@ enum AppCommand: String, CaseIterable, Identifiable {
     }
 
     /// The palette screen this command opens now: `paletteScope`, or a
-    /// screen about the node that the key window shows (Move to Project),
+    /// screen about the row that the key window shows (Move to Project),
     /// which needs the context to name it. nil when the command opens no
     /// screen, or when it does not apply.
     @MainActor
     func paletteScope(in ctx: AppCommandContext) -> PaletteScopeID? {
         guard self == .moveToProject else { return paletteScope }
-        guard let node = ctx.appState.moveToProjectNode(store: ctx.projectStore),
-              !SidebarTree.moveDestinations(for: node, in: ctx.projectStore).isEmpty
+        guard let item = ctx.appState.moveToProjectItem(store: ctx.projectStore),
+              !SidebarTree.moveDestinations(for: item, in: ctx.projectStore).isEmpty
         else { return nil }
-        return .moveToProject(node)
+        return .moveToProject(item)
     }
 
     /// The raw value is an identifier, never shown: `title` is the label.

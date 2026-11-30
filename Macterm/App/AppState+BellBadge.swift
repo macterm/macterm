@@ -30,9 +30,9 @@ extension AppState {
         syncDockBadge()
     }
 
-    /// The quick terminal and the desktop widgets keep their tabs outside
-    /// `workspaces` until the model cut-over (design 010), so
-    /// `markSeenIfActive` does not find their panes. The focused pane of the
+    /// No window draws the quick terminal or a desktop widget (their
+    /// projects are hidden, `sidebar: none`), so `markSeenIfActive` does not
+    /// find their panes. The focused pane of the
     /// quick terminal, or the pane of a widget, is seen while its panel is
     /// key. The app does not have to be active. A change of the flags calls
     /// it: a `.done` state is the `unseen` flag, so the clear ends it too.

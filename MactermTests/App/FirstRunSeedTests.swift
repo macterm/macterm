@@ -14,7 +14,7 @@ struct FirstRunSeedTests {
             alreadySeeded: false,
             projectCount: 0,
             pinnedRecordCount: 0,
-            workspaceCount: 0,
+            projectsWithTabs: 0,
             snapshotLoadFailed: false
         ) == .seed)
     }
@@ -27,19 +27,19 @@ struct FirstRunSeedTests {
             alreadySeeded: true,
             projectCount: 0,
             pinnedRecordCount: 0,
-            workspaceCount: 0,
+            projectsWithTabs: 0,
             snapshotLoadFailed: false
         ) == .skip)
     }
 
     @Test
     func decide_skips_when_anything_already_exists() {
-        for (projects, pinned, workspaces) in [(1, 0, 0), (0, 1, 0), (0, 0, 1)] {
+        for (projects, pinned, projectTabs) in [(1, 0, 0), (0, 1, 0), (0, 0, 1)] {
             #expect(FirstRunSeed.decide(
                 alreadySeeded: false,
                 projectCount: projects,
                 pinnedRecordCount: pinned,
-                workspaceCount: workspaces,
+                projectsWithTabs: projectTabs,
                 snapshotLoadFailed: false
             ) == .skip)
         }
@@ -48,13 +48,13 @@ struct FirstRunSeedTests {
     @Test
     func decide_postpones_when_the_snapshot_failed_to_load() {
         // A failed load looks exactly like a fresh install while the user's
-        // real workspaces sit unread on disk — so don't seed, and (unlike
+        // real projects sit unread on disk — so don't seed, and (unlike
         // `.skip`) don't record the flag either: the next good launch decides.
         #expect(FirstRunSeed.decide(
             alreadySeeded: false,
             projectCount: 0,
             pinnedRecordCount: 0,
-            workspaceCount: 0,
+            projectsWithTabs: 0,
             snapshotLoadFailed: true
         ) == .postpone)
     }
@@ -64,12 +64,12 @@ struct FirstRunSeedTests {
         // The benchmark/e2e harness gets a throwaway $HOME and data dir, so
         // every launch looks fresh — but its UserDefaults domain is the REAL
         // one, so recording the flag there would spend the user's one first
-        // run, and seeding would add panes to a measured workspace.
+        // run, and seeding would add panes to a measured project.
         #expect(FirstRunSeed.decide(
             alreadySeeded: false,
             projectCount: 0,
             pinnedRecordCount: 0,
-            workspaceCount: 0,
+            projectsWithTabs: 0,
             snapshotLoadFailed: false,
             isHarnessRun: true
         ) == .postpone)
@@ -78,7 +78,7 @@ struct FirstRunSeedTests {
             alreadySeeded: true,
             projectCount: 0,
             pinnedRecordCount: 0,
-            workspaceCount: 0,
+            projectsWithTabs: 0,
             snapshotLoadFailed: false,
             isHarnessRun: true
         ) == .skip)

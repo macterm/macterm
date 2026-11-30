@@ -87,7 +87,7 @@ struct ModelConversionTests {
 
     @Test
     func the_quick_and_widget_kinds_are_single_tab_projects_that_no_window_draws() {
-        let input = ModelConversion.WorkspaceInput(id: UUID(), kind: .quick, tabs: [], activeTabID: nil)
+        let input = ModelConversion.ProjectTabsInput(id: UUID(), kind: .quick, tabs: [], activeTabID: nil)
         let quick = ModelConversion.hiddenProject(input)
         #expect(quick?.sidebar == MactermProtocol.ProjectSidebar.none)
         #expect(quick?.singleTab == true)
@@ -287,9 +287,9 @@ struct ModelConversionTests {
             quickTab = tab(NSHomeDirectory())
             widgetTab = tab(NSHomeDirectory())
             let declaration = LayoutTab(layout: .pane(LayoutPane()))
-            let file = WorkspacesFile(
+            let file = V1TabsFile(
                 version: 7,
-                workspaces: [WorkspaceSnapshot(projectID: project.id, activeTabID: projectTab.id, tabs: [projectTab])],
+                workspaces: [V1ProjectTabs(projectID: project.id, activeTabID: projectTab.id, tabs: [projectTab])],
                 pinned: [
                     PinnedTabSnapshot(id: pinnedTab.id, declaration: declaration, originProjectID: project.id, live: pinnedTab),
                     PinnedTabSnapshot(id: UUID(), declaration: declaration, originProjectID: nil, live: nil),
@@ -310,9 +310,9 @@ struct ModelConversionTests {
     /// rows itself and makes the inputs as the import does.
     private func importModel(_ files: V1Files) -> MactermProtocol.ModelData {
         let projects = ModelConversion.namesWithoutSlash([files.project, files.other])
-        let loaded = WorkspaceStore(fileURL: files.url).load()
-        let clean = WorkspaceSerializer.withoutRepeatedSessions(loaded, validIDs: Set(projects.map(\.id)))
-        var inputs: [ModelConversion.WorkspaceInput] = clean.workspaces.map {
+        let loaded = V1TabsStore(fileURL: files.url).load()
+        let clean = V1TabsSerializer.withoutRepeatedSessions(loaded, validIDs: Set(projects.map(\.id)))
+        var inputs: [ModelConversion.ProjectTabsInput] = clean.workspaces.map {
             .init(id: $0.projectID, kind: .project, tabs: $0.tabs, activeTabID: $0.activeTabID)
         }
         inputs.append(.init(

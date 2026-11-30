@@ -28,8 +28,8 @@ pub const PaneId = ids.PaneId;
 pub const SplitId = ids.SplitId;
 
 /// The version of the file that this build writes (design/010 §2). Version
-/// 1 had a list of workspaces apart from the projects; `file.zig` still
-/// reads it (design/010 §11).
+/// 1 kept the tabs in a list of its own (key `workspaces`), apart from
+/// the projects; `file.zig` still reads it (design/010 §11).
 pub const version: u32 = 2;
 
 /// Where the sidebar draws a project (design/010 §11, §2).
@@ -170,7 +170,7 @@ pub const ModelData = struct {
     pub const field_doc = .{
         .version = "The version of the format of the model.",
         .epoch_hint = "A number that the server keeps and sends back with no change. It has no other use.",
-        .imported_v1 = "If true, the model has the import of the v1 workspaces, and model.import is refused. The server sets it: it ignores the value that a client sends.",
+        .imported_v1 = "If true, the model has the import of the v1 files, and model.import is refused. The server sets it: it ignores the value that a client sends.",
         .projects = "Every project of the model.",
         .selection = "What is selected in the model.",
     };

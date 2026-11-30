@@ -10,11 +10,11 @@ struct AppStateTests {
     /// An AppState over a test server of its own, with every file in a temp
     /// folder, so tests do not touch the user's real data.
     private func makeAppState(
-        store: WorkspaceStore? = nil,
+        store: V1TabsStore? = nil,
         guiState: GUIStateStore? = nil,
         projectFiles: ProjectFileStore? = nil
     ) -> AppState {
-        TestModel.appState(workspaceStore: store, guiStateStore: guiState, projectFiles: projectFiles)
+        TestModel.appState(v1TabsStore: store, guiStateStore: guiState, projectFiles: projectFiles)
     }
 
     /// Fresh central project-file store rooted in a unique tempdir.
@@ -42,23 +42,23 @@ struct AppStateTests {
         let state = makeAppState()
         state.newTabInheritsWorkingDirectory = { true }
         let localProject = seedProject(state, path: "/project")
-        let localWorkspace = try #require(state.liveTabs[localProject.id])
-        let activePane = try #require(localWorkspace.activeTab?.focusedPane)
+        let localTabs = try #require(state.liveTabs[localProject.id])
+        let activePane = try #require(localTabs.activeTab?.focusedPane)
         SurfaceRegistry.shared.ensureView(of: activePane).currentPwd = "/project/src"
 
         state.createTab(projectID: localProject.id, projects: [localProject])
 
-        #expect(localWorkspace.activeTab?.focusedPane?.projectPath == "/project/src")
-        #expect(localWorkspace.activeTab?.focusedPane?.sessionSlug == "project")
+        #expect(localTabs.activeTab?.focusedPane?.projectPath == "/project/src")
+        #expect(localTabs.activeTab?.focusedPane?.sessionSlug == "project")
 
-        let inheritedPane = try #require(localWorkspace.activeTab?.focusedPane)
+        let inheritedPane = try #require(localTabs.activeTab?.focusedPane)
         SurfaceRegistry.shared.ensureView(of: inheritedPane).currentPwd = "/project/src/deep"
         state.newTabInheritsWorkingDirectory = { false }
 
         state.createTab(projectID: localProject.id, projects: [localProject])
 
-        #expect(localWorkspace.activeTab?.focusedPane?.projectPath == localProject.path)
-        #expect(localWorkspace.activeTab?.focusedPane?.sessionSlug == "project")
+        #expect(localTabs.activeTab?.focusedPane?.projectPath == localProject.path)
+        #expect(localTabs.activeTab?.focusedPane?.sessionSlug == "project")
     }
 
     @Test
@@ -68,7 +68,7 @@ struct AppStateTests {
         // under the project, like every other tab the project owns.
         let state = makeAppState()
         let project = seedProject(state, path: "/project")
-        let workspace = try #require(state.liveTabs[project.id])
+        let projectTabs = try #require(state.liveTabs[project.id])
 
         let tabID = try #require(state.createTab(
             projectID: project.id,
@@ -76,8 +76,8 @@ struct AppStateTests {
             workingDirectory: "/project-feature"
         ))
 
-        #expect(workspace.activeTabID == tabID)
-        let pane = try #require(workspace.activeTab?.focusedPane)
+        #expect(projectTabs.activeTabID == tabID)
+        let pane = try #require(projectTabs.activeTab?.focusedPane)
         #expect(pane.projectPath == "/project-feature")
         #expect(pane.sessionSlug == "project")
         #expect(pane.sessionName.hasPrefix("macterm-project-"))
@@ -88,11 +88,11 @@ struct AppStateTests {
         let state = makeAppState()
         state.newTabInheritsWorkingDirectory = { true }
         let remoteProject = seedProject(state, path: "devbox:~/repo")
-        let remoteWorkspace = try #require(state.liveTabs[remoteProject.id])
+        let remoteTabs = try #require(state.liveTabs[remoteProject.id])
 
         state.createTab(projectID: remoteProject.id, projects: [remoteProject])
 
-        #expect(remoteWorkspace.activeTab?.focusedPane?.projectPath == remoteProject.path)
+        #expect(remoteTabs.activeTab?.focusedPane?.projectPath == remoteProject.path)
     }
 
     /// Environment forwarding (text-file editors) and no-focus creation must
@@ -101,8 +101,8 @@ struct AppStateTests {
     func creation_preserves_environment_with_either_focus_policy(kind: String, focus: Bool) throws {
         let state = makeAppState()
         let project = seedProject(state)
-        let workspace = try #require(state.liveTabs[project.id])
-        let originalTab = try #require(workspace.activeTab)
+        let projectTabs = try #require(state.liveTabs[project.id])
+        let originalTab = try #require(projectTabs.activeTab)
         let source = try #require(originalTab.focusedPane)
         let environment = ["MACTERM_TEST_ENV": "literal $value with spaces"]
         var warmed: [Pane] = []
@@ -114,9 +114,9 @@ struct AppStateTests {
                 projectID: project.id, projects: [project], command: .typed("test-command"),
                 env: environment, focus: focus
             ))
-            let tab = try #require(workspace.tabs.first { $0.id == tabID })
+            let tab = try #require(projectTabs.tabs.first { $0.id == tabID })
             created = try #require(tab.focusedPane)
-            #expect(workspace.activeTabID == (focus ? tabID : originalTab.id))
+            #expect(projectTabs.activeTabID == (focus ? tabID : originalTab.id))
         } else {
             let paneID = try #require(state.splitPane(
                 source.id, direction: .horizontal, projectID: project.id,
@@ -345,7 +345,7 @@ struct AppStateTests {
     }
 
     @Test
-    func sidebar_rename_refuses_the_pinned_workspaces_name_with_a_notice() throws {
+    func sidebar_rename_refuses_the_pinned_projects_name_with_a_notice() throws {
         // The sidebar's half of `project rename`'s refusal: its field has
         // already closed, so the notice is what says why the name didn't take.
         let state = makeAppState()
@@ -585,7 +585,7 @@ struct AppStateTests {
     }
 
     @Test
-    func moveTab_leaves_source_workspace_empty_when_moving_its_only_tab() throws {
+    func moveTab_leaves_the_source_project_empty_when_moving_its_only_tab() throws {
         let state = makeAppState()
         let p1 = seedProject(state, name: "p1", path: "/tmp1")
         let p2 = seedProject(state, name: "p2", path: "/tmp2")
@@ -636,7 +636,7 @@ struct AppStateTests {
         #expect(state.liveTabs[p2.id]?.tabs.count == ws2Before)
     }
 
-    // MARK: - Merge a tab into the workspace's active tab (#227)
+    // MARK: - Merge a tab into the project's active tab (#227)
 
     @Test
     func mergeTab_at_pane_target_splits_in_zone_direction() throws {
@@ -940,7 +940,7 @@ struct AppStateTests {
     // MARK: - Project lifecycle
 
     @Test
-    func removeProject_drops_workspace_and_clears_active_when_matching() {
+    func removeProject_drops_its_tabs_and_clears_active_when_matching() {
         let state = makeAppState()
         let p = seedProject(state)
         #expect(state.activeProjectID == p.id)
@@ -960,9 +960,9 @@ struct AppStateTests {
     }
 
     @Test
-    func two_projects_for_the_same_directory_get_independent_workspaces_and_sessions() throws {
+    func two_projects_for_the_same_directory_get_independent_tabs_and_sessions() throws {
         // Removing the one-project-per-directory constraint: distinct projects
-        // may share a path yet keep wholly separate workspaces (keyed on
+        // may share a path yet keep wholly separate projects (keyed on
         // Project.id) and non-colliding zmx sessions (per-pane hex entropy).
         let state = makeAppState()
         let a = seedProject(state, name: "a", path: "/tmp/shared")
@@ -983,7 +983,7 @@ struct AppStateTests {
     // MARK: - Bulk removal (sidebar multi-select)
 
     @Test
-    func removeProjects_drops_every_listed_workspace() {
+    func removeProjects_drops_every_listed_project() {
         let state = makeAppState()
         let p1 = seedProject(state, name: "p1", path: "/tmp1")
         let p2 = seedProject(state, name: "p2", path: "/tmp2")
@@ -1012,7 +1012,7 @@ struct AppStateTests {
         let p2 = seedProject(state, name: "p2", path: "/tmp2")
         let ws1 = try #require(state.liveTabs[p1.id])
         let ws2 = try #require(state.liveTabs[p2.id])
-        // Two tabs in each so closing one doesn't empty the workspace.
+        // Two tabs in each so closing one doesn't empty the project.
         let close1 = state.addTab(ws1, projectPath: "/tmp1")
         let keep1 = try #require(ws1.tabs.first?.id)
         let close2 = state.addTab(ws2, projectPath: "/tmp2")
@@ -1226,7 +1226,7 @@ struct AppStateTests {
         #expect(pane.attention == MactermProtocol.Attention())
     }
 
-    /// The workspace's active tab can name a tab that the window does not
+    /// The project's active tab can name a tab that the window does not
     /// draw (a selection made while the window was not key). A pane that is
     /// in no key window keeps its flags.
     @Test
@@ -1613,7 +1613,7 @@ struct AppStateTests {
 
     // MARK: - applyLayout
 
-    /// Create a temp project directory and seed a workspace rooted there.
+    /// Create a temp project directory and seed a project rooted there.
     private func seedProjectWithDir(_ state: AppState) -> (project: Project, root: String) {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("macterm-layout-\(UUID().uuidString)")
@@ -1631,7 +1631,7 @@ struct AppStateTests {
     @Test
     func selecting_project_with_matching_project_file_does_not_apply_it() throws {
         // A declared layout only ever lands through an explicit Apply Layout.
-        // Selecting the project builds the default single-pane workspace and
+        // Selecting the project builds the default single-pane tab and
         // leaves the file alone — no apply, no prompt, no error.
         let files = makeProjectFileStore()
         let state = makeAppState(projectFiles: files)
@@ -1662,9 +1662,9 @@ struct AppStateTests {
     }
 
     @Test
-    func first_open_without_a_project_file_uses_the_default_workspace() throws {
+    func first_open_without_a_project_file_uses_the_default_tab() throws {
         // No central file declares this path, so first open is a plain
-        // single-pane workspace.
+        // single-pane project.
         let files = makeProjectFileStore()
         let state = makeAppState(projectFiles: files)
         let dir = FileManager.default.temporaryDirectory
@@ -1725,7 +1725,7 @@ struct AppStateTests {
 
         #expect(state.pendingDialog?.kind == .layoutError(verb: .apply))
         #expect(files.find(forProjectPath: dir.path) == nil)
-        // The live workspace is untouched by a failed apply.
+        // The live tabs of the project is untouched by a failed apply.
         #expect(state.liveTabs[project.id]?.tabs[0].splitRoot.allPanes().count == 1)
     }
 
@@ -2007,7 +2007,7 @@ struct AppStateTests {
     }
 
     @Test
-    func selecting_project_without_layout_file_uses_default_workspace() {
+    func selecting_project_without_layout_file_uses_the_default_tab() {
         let state = makeAppState()
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("macterm-nolayout-\(UUID().uuidString)")
@@ -2016,7 +2016,7 @@ struct AppStateTests {
 
         let project = seedProject(state, name: "plain", path: dir.path)
 
-        // No layout file → default single-pane workspace.
+        // No layout file → default single-pane tab.
         #expect(state.liveTabs[project.id]?.tabs.count == 1)
         #expect(state.liveTabs[project.id]?.tabs[0].splitRoot.allPanes().count == 1)
     }
@@ -2064,8 +2064,8 @@ struct AppStateTests {
     }
 
     @Test
-    func restore_without_snapshot_ignores_project_file_and_uses_default_workspace() throws {
-        // No snapshot at all → the default single-pane workspace, not the
+    func restore_without_snapshot_ignores_project_file_and_uses_the_default_tab() throws {
+        // No snapshot at all → the default single-pane tab, not the
         // declared file. A layout lands only through an explicit Apply Layout.
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("macterm-firstopen-\(UUID().uuidString)")
@@ -2152,7 +2152,7 @@ struct AppStateTests {
         let error = state.applyLayout(project: p)
 
         #expect(error != nil)
-        // Workspace is untouched — same tabs, nothing spawned or closed.
+        // Project is untouched — same tabs, nothing spawned or closed.
         #expect(state.liveTabs[p.id]?.tabs.map(\.id) == beforeTabIDs)
         #expect(state.pendingDialog == nil)
     }
@@ -2284,7 +2284,7 @@ struct AppStateTests {
     }
 
     @Test
-    func panesToWarm_single_tab_workspace_warms_nothing() {
+    func panesToWarm_single_tab_project_warms_nothing() {
         let pid = UUID()
         let only = Pane(projectPath: "/p", projectID: pid)
         let tab = TerminalTab(id: UUID(), splitRoot: .pane(only), focusedPaneID: only.id)
@@ -2345,7 +2345,7 @@ struct AppStateTests {
         let names = Set(tab.splitRoot.allPanes().map(\.sessionName))
         #expect(names.count == 2)
 
-        // Second tab so the close leaves a valid workspace.
+        // Second tab so the close leaves a valid project.
         _ = state.liveTabs[p.id].map { state.addTab($0, projectPath: "/tmp") }
         let paneIDs = tab.splitRoot.allPanes().map(\.id)
         state.closeTab(tab.id, projectID: p.id)
@@ -2419,7 +2419,7 @@ struct AppStateTests {
         let remoteKilled = KilledSessions()
         let state = makeAppState()
         let p = seedProject(state, name: "remote", path: "devbox:~/dev/api")
-        // A second tab so the close leaves a valid workspace shape.
+        // A second tab so the close leaves a valid project shape.
         _ = state.liveTabs[p.id].map { state.addTab($0, projectPath: "devbox:~/dev/api") }
         let tab = try #require(state.liveTabs[p.id]?.activeTab)
         let pane = try #require(tab.splitRoot.allPanes().first)
@@ -2485,7 +2485,7 @@ struct AppStateTests {
         state.moveTab(tab.id, from: p1.id, to: p2.id, destPath: p2.path)
 
         // Routing identity (projectID) is restamped to the destination so a
-        // notification click navigates to the right workspace.
+        // notification click navigates to the right project.
         #expect(tab.splitRoot.allPanes().allSatisfy { $0.projectID == p2.id })
         // Session identity is untouched — the shells keep running under their
         // original names and paths (a remote pane would still kill over ssh).
@@ -2659,11 +2659,11 @@ struct AppStateTests {
 
             let state = makeAppState()
             let project = seedProject(state)
-            let workspace = try #require(state.liveTabs[project.id])
+            let projectTabs = try #require(state.liveTabs[project.id])
             for _ in 0 ..< 5 {
                 state.createTab(projectID: project.id, projects: [project])
             }
-            let expectedOrder = Array(workspace.recencyOrder().prefix(testCase.expectedCount))
+            let expectedOrder = Array(projectTabs.recencyOrder().prefix(testCase.expectedCount))
 
             state.cycleRecentTab(projectID: project.id)
 
