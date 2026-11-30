@@ -2400,7 +2400,10 @@ final class AppState {
         case (1, 0):
             requestRemoveProject(tops[0], store: store)
         default:
-            requestRemoveSelection(projectIDs: tops, tabs: tabsToClose, store: store) { [weak self] in
+            // The words count the rows that the user selected, as the
+            // title of the action does.
+            let kind = SetRemoval(projects: selected.count, tabs: tabs.count)
+            requestRemoveSelection(projectIDs: tops, tabs: tabsToClose, store: store, kind: kind) { [weak self] in
                 guard let self else { return }
                 closeTabs(tabsToClose)
                 for id in tops {
@@ -2413,18 +2416,23 @@ final class AppState {
         }
     }
 
-    /// The question of a set of items (`requestRemove`): run `removal` (the
+    /// The question of a set of rows (`requestRemove`): run `removal` (the
     /// caller's close of `tabs` and removal of the `selected` projects) now,
     /// or after one question for the whole set. A selected project goes with
-    /// everything inside it, as a single Remove does, so the question has
-    /// the same counts when a selected project holds tabs or nested
-    /// projects. A selection of tabs alone asks only when a process runs.
+    /// everything inside it, as a single Remove does, so the question has the
+    /// counts when a selected project holds tabs or nested projects. A set
+    /// with no tab in its projects, no nested project and no running process
+    /// goes at once. The question uses the verb of the action
+    /// (`SetRemoval`): Close for tabs, Remove for projects and for a mixed
+    /// set.
     func requestRemoveSelection(
         projectIDs selected: [UUID],
         tabs: [(tabID: UUID, projectID: UUID)],
         store: ProjectStore,
+        kind: SetRemoval? = nil,
         removal: @escaping @MainActor () -> Void
     ) {
+        let kind = kind ?? SetRemoval(projects: selected.count, tabs: tabs.count)
         let removed = projectsRemoved(with: selected, store: store)
         let tabsInProjects = removed.reduce(0) { $0 + model.tabs(of: $1).count }
         // Every tab that goes, once: a selected tab of a project that goes is
@@ -2438,39 +2446,78 @@ final class AppState {
         let nested = removed.count(where: { !selectedSet.isDisjoint(with: store.ancestors(of: $0)) })
         judgeClose(panes(inProjects: removed, tabs: tabs), target: "selection") { [weak self] busy in
             guard let self else { return }
-            guard tabsInProjects > 0 || nested > 0 else {
-                if busy { confirmRemoveSelection(removal: removal) } else { removal() }
+            guard tabsInProjects > 0 || nested > 0 || busy else {
+                removal()
                 return
             }
-            let message = busy
-                ? String(localized: """
-                The selected items contain \(tabCount) tabs and \(nested) nested projects. \
-                A process is still running.
-                """)
-                : String(localized: "The selected items contain \(tabCount) tabs and \(nested) nested projects.")
             present(PendingDialog(
                 kind: .removeSelection,
-                title: String(localized: "Remove the selected items?"),
-                message: message,
-                confirmTitle: String(localized: "Remove"),
+                title: kind.title,
+                message: kind.message(tabs: tabCount, nested: nested, holdsTabs: tabsInProjects > 0 || nested > 0, busy: busy),
+                confirmTitle: kind.confirmTitle,
                 host: .mainWindow,
                 onConfirm: removal
             ))
         }
     }
 
-    private func confirmRemoveSelection(removal: @escaping @MainActor () -> Void) {
-        present(PendingDialog(
-            kind: .removeSelection,
-            title: String(localized: "Remove items with running processes?"),
-            message: String(localized: """
-            A process is still running in one of the selected items. \
-            Removing them ends every process in their tabs.
-            """),
-            confirmTitle: String(localized: "Remove"),
-            host: .mainWindow,
-            onConfirm: removal
-        ))
+    /// A set of rows that goes in one question, and the words of that
+    /// question. Tabs close and projects are removed, as the actions say
+    /// (Ethan, ui-review 0649). A mixed set says Remove.
+    enum SetRemoval: Equatable {
+        case tabs(Int)
+        case projects(Int)
+        case items(Int)
+
+        init(projects: Int, tabs: Int) {
+            self = switch (projects, tabs) {
+            case (0, _): .tabs(tabs)
+            case (_, 0): .projects(projects)
+            default: .items(projects + tabs)
+            }
+        }
+
+        var title: String {
+            switch self {
+            case let .tabs(count): String(localized: "Close \(count) Tabs?")
+            case let .projects(count): String(localized: "Remove \(count) Projects?")
+            case let .items(count): String(localized: "Remove \(count) Items?")
+            }
+        }
+
+        var confirmTitle: String {
+            if case .tabs = self { return String(localized: "Close") }
+            return String(localized: "Remove")
+        }
+
+        /// The counts when the projects of the set hold tabs or nested
+        /// projects, and the running process when one runs.
+        func message(tabs: Int, nested: Int, holdsTabs: Bool, busy: Bool) -> String {
+            switch self {
+            case .tabs:
+                String(localized: "A process is still running in one of the tabs. Closing them ends every process in them.")
+            case .projects where holdsTabs && busy:
+                String(localized: """
+                The selected projects contain \(tabs) tabs and \(nested) nested projects. \
+                A process is still running.
+                """)
+            case .projects where holdsTabs:
+                String(localized: "The selected projects contain \(tabs) tabs and \(nested) nested projects.")
+            case .items where holdsTabs && busy:
+                String(localized: """
+                The selected items contain \(tabs) tabs and \(nested) nested projects. \
+                A process is still running.
+                """)
+            case .items where holdsTabs:
+                String(localized: "The selected items contain \(tabs) tabs and \(nested) nested projects.")
+            case .projects,
+                 .items:
+                String(localized: """
+                A process is still running in one of the selected items. \
+                Removing them ends every process in their tabs.
+                """)
+            }
+        }
     }
 
     // MARK: - Tabs

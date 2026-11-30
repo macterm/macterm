@@ -61,6 +61,10 @@ extension AppCommand {
     @MainActor
     func inputScope(in ctx: AppCommandContext) -> PaletteScopeID? {
         guard let projectID = ctx.appState.activeProjectID else { return nil }
+        // Rename is for one row: a sidebar selection of more rows has none.
+        if self == .renameTab || self == .renameProject, ctx.appState.commandTarget(store: ctx.projectStore).count > 1 {
+            return nil
+        }
         let input: PaletteInput? = switch self {
         case .renameTab:
             ctx.appState.model.activeTab(of: projectID).flatMap { tab in

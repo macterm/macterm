@@ -779,6 +779,22 @@
         }
       }
     },
+    "A process is still running in one of the tabs. Closing them ends every process in them." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "탭 중 하나에서 프로세스가 아직 실행 중입니다. 탭을 닫으면 탭의 모든 프로세스가 종료됩니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其中一个标签页中仍有进程正在运行。关闭这些标签页会结束其中的所有进程。"
+          }
+        }
+      }
+    },
     "A process is still running in this pane. Close the pane anyway?" : {
       "localizations" : {
         "ko" : {
@@ -2501,6 +2517,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "关闭 %lld 个标签页"
+          }
+        }
+      }
+    },
+    "Close %lld Tabs?" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "탭 %lld개를 닫으시겠습니까?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要关闭 %lld 个标签页吗？"
           }
         }
       }
@@ -8335,6 +8367,22 @@
         }
       }
     },
+    "Remove %lld Items?" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "항목 %lld개를 제거하시겠습니까?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要移除 %lld 项吗？"
+          }
+        }
+      }
+    },
     "Remove %lld Projects" : {
       "localizations" : {
         "ko" : {
@@ -8347,6 +8395,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "移除 %lld 个项目"
+          }
+        }
+      }
+    },
+    "Remove %lld Projects?" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프로젝트 %lld개를 제거하시겠습니까?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要移除 %lld 个项目吗？"
           }
         }
       }
@@ -8399,22 +8463,6 @@
         }
       }
     },
-    "Remove items with running processes?" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "실행 중인 프로세스가 있는 항목을 제거하시겠습니까?"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "要移除有进程正在运行的所选项吗？"
-          }
-        }
-      }
-    },
     "Remove layout file?" : {
       "localizations" : {
         "ko" : {
@@ -8459,22 +8507,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "要移除项目“%@”吗？"
-          }
-        }
-      }
-    },
-    "Remove the selected items?" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "선택한 항목을 제거하시겠습니까?"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "要移除所选项吗？"
           }
         }
       }
@@ -11344,6 +11376,134 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "所选项包含 %1$lld 个标签页和 %2$lld 个嵌套项目。仍有进程正在运行。"
+          }
+        }
+      }
+    },
+    "The selected projects contain %lld tabs and %lld nested projects." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The selected projects contain %#@tabs@ and %#@projects@."
+          },
+          "substitutions" : {
+            "projects" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg nested project"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg nested projects"
+                    }
+                  }
+                }
+              }
+            },
+            "tabs" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg tab"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg tabs"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "선택한 프로젝트에는 탭 %1$lld개와 중첩 프로젝트 %2$lld개가 있습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "所选项目包含 %1$lld 个标签页和 %2$lld 个嵌套项目。"
+          }
+        }
+      }
+    },
+    "The selected projects contain %lld tabs and %lld nested projects. A process is still running." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The selected projects contain %#@tabs@ and %#@projects@. A process is still running."
+          },
+          "substitutions" : {
+            "projects" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg nested project"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg nested projects"
+                    }
+                  }
+                }
+              }
+            },
+            "tabs" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg tab"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "translated",
+                      "value" : "%arg tabs"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "선택한 프로젝트에는 탭 %1$lld개와 중첩 프로젝트 %2$lld개가 있습니다. 프로세스가 아직 실행 중입니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "所选项目包含 %1$lld 个标签页和 %2$lld 个嵌套项目。仍有进程正在运行。"
           }
         }
       }

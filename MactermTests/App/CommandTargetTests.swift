@@ -223,7 +223,8 @@ struct CommandTargetTests {
         f.state.requestRemove([.project(f.a.id), .tab(projectID: f.b.id, tabID: bTabs[0])], store: f.store)
 
         #expect(f.state.pendingDialog?.kind == .removeSelection)
-        #expect(f.state.pendingDialog?.title == "Remove the selected items?")
+        #expect(f.state.pendingDialog?.title == "Remove 2 Items?")
+        #expect(f.state.pendingDialog?.confirmTitle == "Remove")
         #expect(
             f.state.pendingDialog?.message == "The selected items contain 2 tabs and 0 nested projects.",
             "the tab of a and the selected tab of b"
@@ -252,9 +253,10 @@ struct CommandTargetTests {
         let child = try #require(f.store.create(name: "child", path: "/tmp/child", parent: f.b.id))
         f.state.requestRemove([.project(f.a.id), .project(f.b.id), .project(child.id)], store: f.store)
         #expect(
-            f.state.pendingDialog?.message == "The selected items contain 3 tabs and 1 nested project.",
+            f.state.pendingDialog?.message == "The selected projects contain 3 tabs and 1 nested project.",
             "each project has its first tab"
         )
+        #expect(f.state.pendingDialog?.title == "Remove 3 Projects?", "the count of the selected rows, as the menu says")
         f.state.confirmPendingDialog()
         #expect(f.store.projects.isEmpty)
     }
@@ -282,6 +284,9 @@ struct CommandTargetTests {
 
         f.state.requestRemove([.tab(projectID: f.a.id, tabID: first), .tab(projectID: f.a.id, tabID: second)], store: f.store)
         #expect(f.state.pendingDialog?.kind == .removeSelection)
+        #expect(f.state.pendingDialog?.title == "Close 2 Tabs?", "tabs close, as the action says")
+        #expect(f.state.pendingDialog?.confirmTitle == "Close")
+        #expect(f.state.pendingDialog?.message == "A process is still running in one of the tabs. Closing them ends every process in them.")
         #expect(f.tabs(of: f.a).count == 2, "nothing goes before the answer")
         f.state.confirmPendingDialog()
         #expect(f.tabs(of: f.a).isEmpty)
@@ -312,6 +317,51 @@ struct CommandTargetTests {
         #expect(f.store.row(f.a.id) == nil)
         #expect(f.state.pinnedRecords.map(\.id) == [pinned], "the row stays")
         #expect(f.state.pinnedTabs.isEmpty, "its processes end")
+    }
+
+    @Test
+    func a_busy_set_of_tabs_with_a_pinned_tab_says_close() throws {
+        let f = try Fixture()
+        f.state.paneNeedsConfirmClose = { _ in true }
+        let pinned = try f.newTab(in: f.b)
+        f.state.pinTab(pinned, fromProject: f.b.id)
+        let pinnedProject = try #require(f.state.pinnedProjectID)
+        let aTab = try #require(f.tabs(of: f.a).first)
+        f.state.requestRemove([.tab(projectID: f.a.id, tabID: aTab), .tab(projectID: pinnedProject, tabID: pinned)], store: f.store)
+        #expect(f.state.pendingDialog?.title == "Close 2 Tabs?")
+        #expect(f.state.pendingDialog?.confirmTitle == "Close")
+    }
+
+    @Test
+    func rename_is_off_for_a_set_of_more_rows() throws {
+        let f = try Fixture()
+        let second = try f.newTab(in: f.a)
+        let first = try #require(f.tabs(of: f.a).first)
+        #expect(AppCommand.renameTab.action(in: f.ctx) != nil)
+        #expect(AppCommand.renameProject.action(in: f.ctx) != nil)
+        f.window.sidebar.selection = [.tab(projectID: f.a.id, tabID: first), .tab(projectID: f.a.id, tabID: second)]
+        f.sidebarFocused = true
+        #expect(AppCommand.renameTab.action(in: f.ctx) == nil)
+        #expect(AppCommand.renameProject.action(in: f.ctx) == nil)
+        #expect(AppCommand.renameProject.inputScope(in: f.ctx) == nil, "no keybind opens it either")
+    }
+
+    @Test
+    func the_palette_rows_follow_the_set() throws {
+        let f = try Fixture()
+        let second = try f.newTab(in: f.a)
+        let first = try #require(f.tabs(of: f.a).first)
+        f.publishRows()
+        f.window.sidebar.selection = [.tab(projectID: f.a.id, tabID: first), .tab(projectID: f.a.id, tabID: second)]
+        f.sidebarFocused = true
+        f.state.isCommandPaletteVisible = true
+        f.sidebarFocused = false
+        let titles = try #require(CommandSource().emptyItems(context: PaletteContext(appState: f.state, projectStore: f.store)))
+            .map(\.title)
+        #expect(titles.contains("Close 2 Tabs"))
+        #expect(!titles.contains(AppCommand.renameTab.title))
+        #expect(!titles.contains(AppCommand.renameProject.title))
+        #expect(!titles.contains("Remove Project"), "a set of tabs has no Remove Project")
     }
 
     @Test
