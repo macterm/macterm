@@ -209,6 +209,20 @@ final class ModelMirror {
     /// A project's active tab changed. The key window's own tab record
     /// follows it (`AppState`).
     @ObservationIgnored var onActiveTabChanged: ((UUID) -> Void)?
+    /// Projects that left the model in a batch, by any client: the app's
+    /// own Remove and `project remove` of the CLI. The windows let go of
+    /// them (`AppState`).
+    @ObservationIgnored var onProjectsRemoved: (([UUID]) -> Void)?
+    /// Tabs that went to another project in a batch, by any client. The
+    /// `Bool` is true when another client's request made the batch.
+    @ObservationIgnored var onTabsMoved: (([TabMove], Bool) -> Void)?
+
+    /// A tab that went from one project to another in one batch.
+    struct TabMove: Equatable {
+        var tab: UUID
+        var from: UUID
+        var to: UUID
+    }
 
     // MARK: Ids
 
@@ -383,7 +397,7 @@ final class ModelMirror {
         for (batch, _) in waiting {
             applyValues(batch)
         }
-        project(animatedTabs: [], removed: [])
+        project(animatedTabs: [], removed: [], foreign: false)
     }
 
     /// Applies one batch. A batch from before the installed state is
@@ -400,7 +414,7 @@ final class ModelMirror {
         for case let .model(.paneRemoved(e)) in batch.events {
             removed.append(e)
         }
-        project(animatedTabs: animated ? changedTabs : [], removed: removed)
+        project(animatedTabs: animated ? changedTabs : [], removed: removed, foreign: batch.cause == nil)
     }
 
     /// Applies the values of a batch to `data`. Returns the ids of the tabs
@@ -497,10 +511,12 @@ final class ModelMirror {
     /// Builds the objects from `data`, and keeps every object whose id
     /// stays. Writes a property only when its value changes, so a view
     /// redraws only for what changed.
-    private func project(animatedTabs: Set<String>, removed: [MactermProtocol.PaneRemoved]) {
+    private func project(animatedTabs: Set<String>, removed: [MactermProtocol.PaneRemoved], foreign: Bool) {
         let model = data ?? .init()
         let newProjects = model.projects.map { Project(model: $0, id: uuid($0.id), parent: $0.parent.map(uuid)) }
         let projectsChanged = newProjects != projects
+        let newProjectIDs = Set(newProjects.map(\.id))
+        let goneProjects = projects.map(\.id).filter { !newProjectIDs.contains($0) }
         if projectsChanged { projects = newProjects }
 
         var seenPanes: Set<UUID> = []
@@ -522,6 +538,9 @@ final class ModelMirror {
             newTabsByProject[projectID] = tabs
             if let active = p.activeTab.map(uuid), newTabTable[active] != nil { newActive[projectID] = active }
         }
+        let moves = newTabProjects.compactMap { tab, to in
+            tabProjects[tab].flatMap { $0 == to ? nil : TabMove(tab: tab, from: $0, to: to) }
+        }
         tabTable = newTabTable
         tabProjects = newTabProjects
         if !Self.sameTabs(newTabsByProject, tabsByProject) { tabsByProject = newTabsByProject }
@@ -539,6 +558,7 @@ final class ModelMirror {
             registered[id] = nil
         }
         if !gone.isEmpty || !removed.isEmpty { onPanesRemoved?(gone, removed) }
+        if !goneProjects.isEmpty { onProjectsRemoved?(goneProjects) }
         if projectsChanged { onProjectsChanged?() }
 
         // Tab history and the active-tab funnel.
@@ -560,6 +580,9 @@ final class ModelMirror {
                 onActiveTabChanged?(projectID)
             }
         }
+        // After the active-tab funnel: the window that follows a move then
+        // finds the moved tab active in its new project.
+        if !moves.isEmpty { onTabsMoved?(moves, foreign) }
     }
 
     private static func sameTabs(_ a: [UUID: [TerminalTab]], _ b: [UUID: [TerminalTab]]) -> Bool {

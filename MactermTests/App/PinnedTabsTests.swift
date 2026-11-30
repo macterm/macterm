@@ -217,6 +217,26 @@ struct PinnedTabsTests {
         #expect(fx.state.liveTabs[p.id]?.tabs.map(\.id) == [tab.id])
     }
 
+    /// The same move by another client (the Zig CLI's `tab move`) unpins
+    /// too: the app reads it from the model's batch.
+    @Test
+    func a_move_out_of_pinned_by_another_client_removes_the_record() async throws {
+        let fx = makeFixture()
+        let p = seedProject(fx.state)
+        let tab = try #require(fx.state.liveTabs[p.id]?.activeTab)
+        fx.state.pinTab(tab.id, fromProject: p.id)
+        #expect(fx.state.pinnedRecords.map(\.id) == [tab.id])
+
+        let other = ModelWriter(connection: TestModel.reconnect(fx.state))
+        #expect(other.tabMove(tab.id, to: p.id))
+        for _ in 0 ..< 300 where !fx.state.pinnedRecords.isEmpty {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+
+        #expect(fx.state.pinnedRecords.isEmpty)
+        #expect(fx.state.liveTabs[p.id]?.tabs.map(\.id) == [tab.id])
+    }
+
     /// The records survive a relaunch in `gui-state.json`, and meet the live
     /// tab that the server kept, by tab id.
     @Test
