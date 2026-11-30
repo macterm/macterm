@@ -638,7 +638,7 @@ const Target = struct { session: []const u8, row: ?PaneRow = null };
 /// still a target when only `--session` names it: the session verbs act on
 /// any session.
 fn resolveTarget(ctx: Context, conn: *client.Connection, parsed: command.Parsed) error{ OutOfMemory, WriteFailed }!?Target {
-    const s = selectorsOf(ctx.env, parsed);
+    var s = selectorsOf(ctx.env, parsed);
     const state = switch (conn.request(m.StateSubscribe, .{ .status_read = false }) catch |err| {
         _ = try requestFailed(ctx, conn.*, err);
         return null;
@@ -650,17 +650,27 @@ fn resolveTarget(ctx: Context, conn: *client.Connection, parsed: command.Parsed)
         },
     };
     const only_session = nonEmpty(s.session) != null and nonEmpty(s.project) == null and nonEmpty(s.tab) == null and nonEmpty(s.pane) == null;
-    const data = state.model orelse {
+    const reply_model = state.model orelse {
         if (only_session) return .{ .session = try ctx.arena.dupe(u8, s.session.?) };
         try output.writeError(ctx.err, "this server has no model: name the pane with --session <name>", "run `macterm session list` to see live sessions");
         return null;
     };
+    // The reply's model points into the connection's buffer, and the next
+    // request reuses it: keep a copy in the arena.
+    const data = try ownModel(ctx.arena, reply_model);
+    const project = try panes.projectOf(ctx.arena, &data, s);
+    const view = if (project) |p| try appView(ctx, conn, p.id.text) else null;
+    if (view) |v| {
+        const titles = try ctx.arena.alloc(panes.TabTitle, v.tabs.len);
+        for (v.tabs, titles) |t, *out| out.* = .{ .id = t.id, .title = t.title };
+        s.tab_titles = titles;
+    }
     if (only_session) {
         const found = try panes.findSession(ctx.arena, &data, s.session.?);
-        return .{ .session = try ctx.arena.dupe(u8, s.session.?), .row = if (found) |f| try rowOf(ctx.arena, f) else null };
+        return .{ .session = try ctx.arena.dupe(u8, s.session.?), .row = if (found) |f| try rowOf(ctx.arena, f, view) else null };
     }
     switch (try panes.resolve(ctx.arena, &data, s)) {
-        .found => |f| return .{ .session = try ctx.arena.dupe(u8, f.pane.session), .row = try rowOf(ctx.arena, f) },
+        .found => |f| return .{ .session = try ctx.arena.dupe(u8, f.pane.session), .row = try rowOf(ctx.arena, f, view) },
         .failed => |f| {
             try output.writeError(ctx.err, f.message, f.action);
             return null;
@@ -668,22 +678,69 @@ fn resolveTarget(ctx: Context, conn: *client.Connection, parsed: command.Parsed)
     }
 }
 
-/// One pane, with the JSON keys of v1 (`ControlPaneInfo`). The server does
-/// not have the pane's title, process and run state: the GUI reads them.
+/// A copy of `data` in `a`: encoded, then decoded from those bytes, which
+/// stay.
+fn ownModel(a: std.mem.Allocator, data: anytype) error{OutOfMemory}!@TypeOf(data) {
+    const bytes = msgpack.encodeAlloc(a, data) catch return error.OutOfMemory;
+    return msgpack.decodeSlice(@TypeOf(data), a, bytes) catch return error.OutOfMemory;
+}
+
+/// What the app shows of the tabs and panes of `project` (`project.view`),
+/// or null when no app answers: the row then has no title, process, state,
+/// mirror or leader, and `--tab` matches only the name that the user gave.
+/// The strings are copies, as the reply is gone after the next request.
+fn appView(ctx: Context, conn: *client.Connection, project: []const u8) error{OutOfMemory}!?m.ProjectView.Result {
+    return switch (conn.request(m.ProjectView, .{ .project = project }) catch return null) {
+        .ok => |r| try copyView(ctx.arena, r),
+        .err => null,
+    };
+}
+
+fn copyView(a: std.mem.Allocator, v: m.ProjectView.Result) error{OutOfMemory}!m.ProjectView.Result {
+    const tabs = try a.alloc(m.TabView, v.tabs.len);
+    for (v.tabs, tabs) |t, *out| out.* = .{ .id = try a.dupe(u8, t.id), .title = try a.dupe(u8, t.title) };
+    const views = try a.alloc(m.PaneView, v.panes.len);
+    for (v.panes, views) |p, *out| out.* = .{
+        .id = try a.dupe(u8, p.id),
+        .title = try a.dupe(u8, p.title),
+        .process = if (p.process) |x| try a.dupe(u8, x) else null,
+        .state = p.state,
+        .mirror = p.mirror,
+        .leader = p.leader,
+    };
+    return .{ .tabs = tabs, .panes = views };
+}
+
+/// One pane, with the JSON keys of v1 (`ControlPaneInfo`). The title, the
+/// process, the run state, mirror and leader are the app's: null when no
+/// app answers.
 pub const PaneRow = struct {
     index: usize,
     id: []const u8,
     session: []const u8,
     tabIndex: usize,
     tabID: []const u8,
+    title: ?[]const u8 = null,
+    process: ?[]const u8 = null,
     cwd: ?[]const u8 = null,
     focused: bool,
+    state: ?[]const u8 = null,
+    mirror: ?bool = null,
+    leader: ?bool = null,
 };
 
-fn rowOf(a: std.mem.Allocator, f: panes.Found) error{OutOfMemory}!PaneRow {
+fn rowOf(a: std.mem.Allocator, f: panes.Found, view: ?m.ProjectView.Result) error{OutOfMemory}!PaneRow {
     // v1 gave the live folder, else the folder of the project.
     const cwd = f.pane.cwd orelse if (f.pane.origin_path.len > 0) f.pane.origin_path else null;
+    const shown: ?m.PaneView = if (view) |v| for (v.panes) |p| {
+        if (std.ascii.eqlIgnoreCase(p.id, f.pane.id.text)) break p;
+    } else null else null;
     return .{
+        .title = if (shown) |p| p.title else null,
+        .process = if (shown) |p| p.process else null,
+        .state = if (shown) |p| @tagName(p.state) else null,
+        .mirror = if (shown) |p| p.mirror else null,
+        .leader = if (shown) |p| p.leader else null,
         .index = f.pane_index,
         .id = try a.dupe(u8, f.pane.id.text),
         .session = try a.dupe(u8, f.pane.session),
@@ -713,9 +770,9 @@ fn writePanes(ctx: Context, rows: []const PaneRow, json: bool) error{ OutOfMemor
         try std.fmt.allocPrint(ctx.arena, "pane:{d}", .{row.index}),
         if (row.focused) "*" else " ",
         row.session,
-        "-",
+        row.process orelse "-",
         row.cwd orelse "-",
-        "-",
+        row.state orelse "-",
     });
     try output.writeColumns(ctx.arena, ctx.out, table);
 }
@@ -1895,6 +1952,10 @@ const Stub = struct {
     /// The encoded result of `state.subscribe`. Null: `state.subscribe` is
     /// answered as any request.
     state: ?[]const u8 = null,
+    /// The encoded result of `project.view`, and the project that the CLI
+    /// asked for. Null: `no_app`, as with no app.
+    view: ?[]const u8 = null,
+    view_project: []const u8 = "",
 
     fn serve(s: *Stub) void {
         const a = s.arena.allocator();
@@ -1918,6 +1979,15 @@ const Stub = struct {
                 sendMessage(a, fd, struct { re: u64, ok: msgpack.Raw }{ .re = req.id, .ok = .{ .bytes = state } });
                 continue;
             };
+            if (std.mem.eql(u8, req.m, m.ProjectView.name)) {
+                if (req.a) |args| if (msgpack.decodeSlice(m.ProjectView.Args, a, args.bytes)) |v| {
+                    s.view_project = v.project;
+                } else |_| {};
+                if (s.view) |view| {
+                    sendMessage(a, fd, struct { re: u64, ok: msgpack.Raw }{ .re = req.id, .ok = .{ .bytes = view } });
+                } else sendMessage(a, fd, struct { re: u64, err: m.ErrorInfo }{ .re = req.id, .err = .{ .code = "no_app", .message = "no app" } });
+                continue;
+            }
             s.method = req.m;
             if (req.a) |args| s.args = args.bytes;
             switch (s.reply) {
@@ -2161,6 +2231,38 @@ test "pane run sends session.send to --session, or to MACTERM_SESSION, and print
         \\}
         \\
     , j.out);
+}
+
+test "with an app, pane run prints the app's fields of the row, and --tab matches the title that a program set" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const view: m.ProjectView.Result = .{
+        .tabs = &.{ .{ .id = "T1", .title = "vim a.txt" }, .{ .id = "T2", .title = "cargo" } },
+        .panes = &.{
+            .{ .id = "A1", .title = "vim a.txt", .process = "vim", .state = .running, .mirror = false, .leader = true },
+            .{ .id = "B1", .title = "cargo", .process = "cargo", .state = .done, .mirror = true, .leader = false },
+        },
+    };
+    var stub = try withState(a, try okStub(a, m.SessionSend, .{}), try testModel(a), &.{});
+    stub.view = try msgpack.encodeAlloc(a, view);
+
+    const r = try runStub(a, stub, &.{ "pane", "run", "--session", "macterm-x", "ls" }, &.{});
+    try testing.expectEqual(0, r.exit);
+    try testing.expectEqualStrings("tab:1  pane:1  *  macterm-x  vim  /tmp/api  running\n", r.out);
+
+    // The title that the program of T2 set names the tab.
+    const titled = try runStub(a, stub, &.{ "pane", "run", "--tab", "cargo", "--json", "ls" }, &.{});
+    try testing.expectEqual(0, titled.exit);
+    try testing.expectEqualStrings("macterm-y", (try decodedArgs(a, m.SessionSend, titled)).id);
+    for ([_][]const u8{ "\"title\" : \"cargo\"", "\"process\" : \"cargo\"", "\"state\" : \"done\"", "\"mirror\" : true", "\"leader\" : false" }) |field|
+        try testing.expect(std.mem.indexOf(u8, titled.out, field) != null);
+
+    // With no app, the title that a program set names no tab.
+    const plain = try withState(a, try okStub(a, m.SessionSend, .{}), try testModel(a), &.{});
+    const untitled = try runStub(a, plain, &.{ "pane", "run", "--tab", "cargo", "ls" }, &.{});
+    try testing.expectEqual(1, untitled.exit);
+    try testing.expectEqualStrings("macterm: no tab matches \"cargo\"\n  hint: run `macterm tab list`\n", untitled.err);
 }
 
 test "pane run finds the pane by project, tab and pane, or the focused pane of the active tab" {
