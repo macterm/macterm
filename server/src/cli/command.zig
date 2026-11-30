@@ -16,6 +16,9 @@ pub const Option = struct {
     /// The value when the option is not given, for the help only: the
     /// command reads it itself.
     default: ?[]const u8 = null,
+    /// The command line must give it (ArgumentParser's non-optional
+    /// `@Option`). The usage shows it with no brackets.
+    required: bool = false,
 
     pub fn long(o: Option) []const u8 {
         return o.names[o.names.len - 1];
@@ -185,7 +188,10 @@ pub fn parse(arena: std.mem.Allocator, root: *const Command, words: []const []co
     if (!repeats and positionals.items.len > command.arguments.len)
         return usageError(arena, path.items, "Unexpected argument '{s}'", .{positionals.items[command.arguments.len]});
     for (command.arguments[@min(positionals.items.len, command.arguments.len)..]) |a| {
-        if (!a.optional) return usageError(arena, path.items, "Missing expected argument '<{s}>'", .{a.name});
+        if (!a.optional) return usageError(arena, path.items, "Missing expected argument '<{s}>'\nHelp:  <{s}>  {s}", .{ a.name, a.name, a.abstract });
+    }
+    for (command.options, values) |o, v| {
+        if (o.required and v == null) return usageError(arena, path.items, "Missing expected argument '{s} <{s}>'\nHelp:  {s} <{s}>  {s}", .{ o.long(), o.value.?, o.long(), o.value.?, o.abstract });
     }
     return .{ .run = .{ .path = path.items, .values = values, .positionals = positionals.items } };
 }
@@ -264,7 +270,9 @@ pub fn writeUsage(w: *std.Io.Writer, path: []const *const Command) std.Io.Writer
     const passthrough = c.arguments.len > 0 and c.arguments[c.arguments.len - 1].passthrough;
     if (!passthrough) try writeArguments(w, c);
     for (c.options) |o| {
-        if (o.value) |v| try w.print(" [{s} <{s}>]", .{ o.long(), v }) else try w.print(" [{s}]", .{o.long()});
+        if (o.required) {
+            try w.print(" {s} <{s}>", .{ o.long(), o.value.? });
+        } else if (o.value) |v| try w.print(" [{s} <{s}>]", .{ o.long(), v }) else try w.print(" [{s}]", .{o.long()});
     }
     if (passthrough) try writeArguments(w, c);
 }
@@ -446,7 +454,7 @@ test "usage errors name the word" {
     // A word that names an option is not a value.
     try testing.expectEqualStrings("Missing value for '--socket <socket>'", (try parse(a, &test_root, &.{ "leaf", "--socket", "--json" })).usage_error.message);
     try testing.expectEqualStrings("-", (try parse(a, &test_root, &.{ "leaf", "--socket", "-" })).run.value("--socket").?);
-    try testing.expectEqualStrings("Missing expected argument '<id>'", (try parse(a, &test_root, &.{"needs"})).usage_error.message);
+    try testing.expectEqualStrings("Missing expected argument '<id>'\nHelp:  <id>  Id.", (try parse(a, &test_root, &.{"needs"})).usage_error.message);
 }
 
 test "a passthrough argument takes every word from the first that is not an option" {

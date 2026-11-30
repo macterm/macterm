@@ -485,6 +485,28 @@ struct PinnedTabsTests {
     }
 
     @Test
+    func materialize_runs_one_time_so_a_second_call_keeps_the_new_panes() async throws {
+        let fx = makeFixture()
+        let recordID = UUID()
+        fx.state.pinnedRecords = [PinnedTabRecord(
+            id: recordID,
+            declaration: LayoutTab(name: "dev", layout: .pane(LayoutPane(cwd: "/tmp", run: nil))),
+            originProjectID: nil
+        )]
+        // The server does not list the new pane's session yet.
+        var server = SessionClient.noop
+        server.isBundled = { true }
+        server.listSessions = { [] }
+        fx.state.sessionClient = server
+
+        await fx.state.materializeRestoredPinnedTabs()
+        let first = try #require(fx.pinned?.tabs.first?.splitRoot.allPanes().first)
+        await fx.state.materializeRestoredPinnedTabs()
+
+        #expect(fx.pinned?.tabs.first?.splitRoot.allPanes().map(\.id) == [first.id])
+    }
+
+    @Test
     func materialize_reattaches_surviving_sessions() async throws {
         let fx = makeFixture()
         // The GUI state is written only after the launch restore.

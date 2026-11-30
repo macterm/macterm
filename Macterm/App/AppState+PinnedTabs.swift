@@ -320,7 +320,8 @@ extension AppState {
     /// respawning at the moment of death would be a crash loop for a `run:`
     /// that exits immediately.
     func materializeRestoredPinnedTabs() async {
-        guard !pinnedRecords.isEmpty else { return }
+        guard !hasStartedPinnedTabs, !pinnedRecords.isEmpty else { return }
+        hasStartedPinnedTabs = true
         var aliveNames: Set<String>?
         if pinnedTabs.isEmpty {
             aliveNames = []
