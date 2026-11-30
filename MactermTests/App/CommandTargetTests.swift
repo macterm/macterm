@@ -2,7 +2,7 @@ import Foundation
 @testable import Macterm
 import Testing
 
-/// The node target of commands and the one engine of Close Tab and Remove
+/// The item target of commands and the one engine of Close Tab and Remove
 /// Project
 /// (design 013 §2.1, §2.4): `AppState.commandTarget(store:)`,
 /// `AppState.requestRemove`, and the two actions on it, `AppCommand.closeTab`
@@ -319,9 +319,9 @@ struct CommandTargetTests {
         let f = try Fixture()
         let first = try #require(f.tabs(of: f.a).first)
         let second = try f.newTab(in: f.a)
-        let nodes: [SidebarItem] = [.tab(projectID: f.a.id, tabID: first), .tab(projectID: f.a.id, tabID: second)]
-        f.window.sidebar.selection = Set(nodes)
-        f.state.requestRemove(nodes, store: f.store)
-        #expect(f.window.sidebar.selection.isDisjoint(with: nodes))
+        let items: [SidebarItem] = [.tab(projectID: f.a.id, tabID: first), .tab(projectID: f.a.id, tabID: second)]
+        f.window.sidebar.selection = Set(items)
+        f.state.requestRemove(items, store: f.store)
+        #expect(f.window.sidebar.selection.isDisjoint(with: items))
     }
 }

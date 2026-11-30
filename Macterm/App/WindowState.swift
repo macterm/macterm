@@ -16,11 +16,11 @@ import Observation
 /// written — there are far more of those than there are genuine selection
 /// sites — while the views that render a specific window read this instead.
 ///
-/// Deliberately NOT a place for tab or pane selection yet. `Workspace`
-/// activeTabID and `TerminalTab.focusedPaneID` stay shared, so two windows
-/// showing the SAME project still share a selected tab. That is a real
-/// limitation, and not the case #345 asks for: its motivation is one project
-/// per Space, where the windows show different projects and never collide.
+/// Deliberately NOT a place for pane selection. `TerminalTab.focusedPaneID`
+/// stays shared, so two windows that show the SAME tab share its focused
+/// pane. That is a real limitation, and not the case #345 asks for: its
+/// motivation is one project per Space, where the windows show different
+/// projects and never collide.
 @MainActor
 @Observable
 final class WindowState: Identifiable {
@@ -43,8 +43,8 @@ final class WindowState: Identifiable {
     /// Saved as `WindowSnapshot.showsProjectScreen`.
     var showsProjectScreen = false
 
-    /// The rows whose sidebar sections are open in this window: projects and
-    /// groups (design 013). The saved key keeps its old name.
+    /// The rows whose sidebar sections are open in this window: projects of
+    /// the tree (design 013). The saved key keeps its old name.
     ///
     /// Per window, and persisted (`WindowSnapshot.expandedProjectIDs`), so a
     /// relaunch keeps each section open or closed as the user left it. It
@@ -86,7 +86,7 @@ final class WindowState: Identifiable {
         }
     }
 
-    /// The nodes that a command from the palette acts on, recorded when the
+    /// The items that a command from the palette acts on, recorded when the
     /// palette opens, before it takes the focus from the sidebar
     /// (`AppState.commandTarget(store:)`). nil while the palette is closed.
     @ObservationIgnored
@@ -96,11 +96,12 @@ final class WindowState: Identifiable {
     /// project id.
     ///
     /// Per window so that two windows can show different tabs of one project.
-    /// `Workspace.activeTabID` stays the KEY window's selection — a mirror of
-    /// this map, the same shape as `AppState.activeProjectID` — so every "the
-    /// tab the user is working in" call site keeps working unchanged. Two
-    /// windows that select one tab draw the same panes, each with a surface of
-    /// its own (`SurfaceRegistry.surface(for:in:)`).
+    /// The project's active tab (`ModelMirror.activeTabID(of:)`) stays the KEY
+    /// window's selection — a mirror of this map, the same shape as
+    /// `AppState.activeProjectID` — so every "the tab the user is working in"
+    /// call site keeps working unchanged. Two windows that select one tab draw
+    /// the same panes, each with a surface of its own
+    /// (`SurfaceRegistry.surface(for:in:)`).
     var activeTabIDs: [UUID: UUID] = [:]
 
     /// This window's sidebar width.

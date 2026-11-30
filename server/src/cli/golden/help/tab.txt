@@ -16,6 +16,6 @@ SUBCOMMANDS:
   close                   Close a tab. This kills the zmx sessions of its panes.
   remove                  Remove a tab. This is the same as `tab close`.
   merge                   [debug] Merge a tab into the active tab, next to a
-                          pane (--dest) or at the edge of the workspace.
+                          pane (--dest) or at the edge of the tab.
 
   See 'macterm help tab <subcommand>' for detailed help.

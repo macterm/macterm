@@ -14,13 +14,13 @@ extension AppState {
         return true
     }
 
-    /// Move to Project: move `node`, a project or a tab, to `target`, and
+    /// Move to Project: move `item`, a project or a tab, to `target`, and
     /// open `target` and the projects above it in `window`. Returns false
     /// when the move cannot happen (a project into itself or into a project
     /// inside it, a tab into its own project).
     @discardableResult
-    func moveNode(_ node: SidebarItem, to target: Project, store: ProjectStore, in window: WindowState?) -> Bool {
-        switch node {
+    func moveItem(_ item: SidebarItem, to target: Project, store: ProjectStore, in window: WindowState?) -> Bool {
+        switch item {
         case let .project(id):
             return moveProject(id, into: target.id, store: store, in: window)
         case let .tab(projectID, tabID):
@@ -31,27 +31,27 @@ extension AppState {
         }
     }
 
-    /// The nodes that a command acts on (design 013 §2.1): Remove, and Move
-    /// to Project for one node. While the palette is up, the nodes that it
+    /// The items that a command acts on (design 013 §2.1): Remove, and Move
+    /// to Project for one item. While the palette is up, the items that it
     /// recorded when it opened (`WindowState.paletteTarget`): the palette
     /// takes the focus from the sidebar, so the focus at that moment cannot
-    /// choose. Otherwise the nodes that the key window gives now
-    /// (`liveCommandTarget(in:)`). Only nodes that still exist, in the
+    /// choose. Otherwise the items that the key window gives now
+    /// (`liveCommandTarget(in:)`). Only items that still exist, in the
     /// order of the sidebar rows. The rows of Pinned and Scratch Tabs are
-    /// not nodes.
+    /// not items.
     func commandTarget(store: ProjectStore) -> [SidebarItem] {
-        let nodes = if let window = keyWindow {
+        let items = if let window = keyWindow {
             window.isCommandPaletteVisible
                 ? window.paletteTarget ?? liveCommandTarget(in: window)
                 : liveCommandTarget(in: window)
         } else {
-            shownNode(in: nil).map { [$0] } ?? []
+            shownItem(in: nil).map { [$0] } ?? []
         }
-        return nodes.filter { nodeExists($0, store: store) }
+        return items.filter { itemExists($0, store: store) }
     }
 
-    /// The nodes of `window` now: its sidebar selection while the sidebar
-    /// has the focus, else the node that it shows. A click in a terminal
+    /// The items of `window` now: its sidebar selection while the sidebar
+    /// has the focus, else the item that it shows. A click in a terminal
     /// pane does not clear a selection of more rows
     /// (`SidebarContent.syncSelection` follows a change of tab or project
     /// only), so the selection counts only while the user is in the sidebar
@@ -62,13 +62,13 @@ extension AppState {
             let order = window.sidebar.orderedItems
             return selection.sorted { (order.firstIndex(of: $0) ?? .max) < (order.firstIndex(of: $1) ?? .max) }
         }
-        return shownNode(in: window).map { [$0] } ?? []
+        return shownItem(in: window).map { [$0] } ?? []
     }
 
-    /// The node that `window` shows: the tab that it selects
+    /// The item that `window` shows: the tab that it selects
     /// (`selectedTab(for:in:)`), else the active project, on its project
     /// screen (a click on its sidebar row) or with no tab.
-    private func shownNode(in window: WindowState?) -> SidebarItem? {
+    private func shownItem(in window: WindowState?) -> SidebarItem? {
         guard let projectID = activeProjectID else { return nil }
         let tab = window.map { selectedTab(for: projectID, in: $0) } ?? model.activeTab(of: projectID)
         if let tab { return .tab(projectID: projectID, tabID: tab.id) }
@@ -78,8 +78,8 @@ extension AppState {
     /// A tab that is open in its project (an unloaded pinned row has
     /// nothing to close), or a project row of the tree (Pinned and Scratch
     /// Tabs are not removable).
-    private func nodeExists(_ node: SidebarItem, store: ProjectStore) -> Bool {
-        switch node {
+    private func itemExists(_ item: SidebarItem, store: ProjectStore) -> Bool {
+        switch item {
         case let .project(id): store.row(id) != nil && model.project(id).map { $0.removable && $0.isTreeProject } == true
         case let .tab(projectID, tabID): model.tabs(of: projectID).contains { $0.id == tabID }
         }
@@ -87,8 +87,8 @@ extension AppState {
 
     /// The tabs that Close Tab closes: the target when it holds tabs only.
     func closeTabTarget(store: ProjectStore) -> [SidebarItem] {
-        let nodes = commandTarget(store: store)
-        return nodes.allSatisfy(\.isTab) ? nodes : []
+        let items = commandTarget(store: store)
+        return items.allSatisfy(\.isTab) ? items : []
     }
 
     /// The projects that Remove Project removes: the target when it holds
@@ -96,18 +96,18 @@ extension AppState {
     /// did from a tab. A mixed set is neither command's: the sidebar's bulk
     /// menu removes it.
     func removeProjectTarget(store: ProjectStore) -> [SidebarItem] {
-        let nodes = commandTarget(store: store)
-        if !nodes.contains(where: \.isTab) { return nodes }
-        if nodes.count == 1, case let .tab(projectID, _) = nodes[0], nodeExists(.project(projectID), store: store) {
+        let items = commandTarget(store: store)
+        if !items.contains(where: \.isTab) { return items }
+        if items.count == 1, case let .tab(projectID, _) = items[0], itemExists(.project(projectID), store: store) {
             return [.project(projectID)]
         }
         return []
     }
 
-    /// The name of `node` as its sidebar row says it: the tab's title, or
+    /// The name of `item` as its sidebar row says it: the tab's title, or
     /// the project's path of names (`SidebarTree.pathName`).
-    func displayName(of node: SidebarItem, store: ProjectStore) -> String? {
-        switch node {
+    func displayName(of item: SidebarItem, store: ProjectStore) -> String? {
+        switch item {
         case let .project(id):
             store.row(id).map { SidebarTree.pathName(of: $0, in: store) }
         case let .tab(projectID, tabID):
@@ -115,12 +115,12 @@ extension AppState {
         }
     }
 
-    /// The node that Move to Project moves from the palette and the menu
-    /// bar: the target (`commandTarget(store:)`) when it is one node. A move
-    /// of more than one node is issue B of design 013.
-    func moveToProjectNode(store: ProjectStore) -> SidebarItem? {
-        let nodes = commandTarget(store: store)
-        return nodes.count == 1 ? nodes.first : nil
+    /// The item that Move to Project moves from the palette and the menu
+    /// bar: the target (`commandTarget(store:)`) when it is one item. A move
+    /// of more than one item is issue B of design 013.
+    func moveToProjectItem(store: ProjectStore) -> SidebarItem? {
+        let items = commandTarget(store: store)
+        return items.count == 1 ? items.first : nil
     }
 
     /// New Project Inside: the folder panel, starting in the folder of

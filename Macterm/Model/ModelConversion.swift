@@ -3,7 +3,8 @@ import Foundation
 /// The model of design/010 §1 and §11, made from v1's files: the rows of
 /// `projects.json` and the snapshots of `workspaces_v3.json`. The import of
 /// the cut-over (§8) sends it in `model.import`, one time. It is migration
-/// code: 0228 removes it with the rest of the v1 import.
+/// code, with the slash conversion (`namesWithoutSlash`): remove it with the
+/// v1 readers, one major release after v2 (design/010 §9, step 7).
 ///
 /// The model has one type, the project: v1's pinned and scratch
 /// workspaces, the quick terminal's tab and each widget's tab become hidden
@@ -34,7 +35,7 @@ enum ModelConversion {
     }
 
     /// One workspace of v1, with its tabs as snapshots.
-    struct WorkspaceInput {
+    struct ProjectTabsInput {
         var id: UUID
         var kind: Kind
         var tabs: [TabSnapshot]
@@ -45,7 +46,7 @@ enum ModelConversion {
     /// of kind `project` with no project is not in the model: the model has
     /// no place for its tabs. A selection that names no project of the model
     /// is not sent.
-    static func model(projects: [Project], workspaces: [WorkspaceInput], activeProjectID: UUID?) -> MactermProtocol.ModelData {
+    static func model(projects: [Project], workspaces: [ProjectTabsInput], activeProjectID: UUID?) -> MactermProtocol.ModelData {
         let spaces = Dictionary(workspaces.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var out = projects.map { project($0, workspace: spaces[$0.id]) }
         let known = Set(projects.map(\.id))
@@ -58,7 +59,7 @@ enum ModelConversion {
         return .init(projects: out, selection: .init(activeProject: selected))
     }
 
-    static func project(_ p: Project, workspace: WorkspaceInput? = nil) -> MactermProtocol.Project {
+    static func project(_ p: Project, workspace: ProjectTabsInput? = nil) -> MactermProtocol.Project {
         .init(
             id: id(p.id),
             name: p.name,
@@ -76,7 +77,7 @@ enum ModelConversion {
     /// capability fields of design/010 §11, §2. The server's reader of a
     /// version 1 `model.json` makes the same fields (`fromVersion1`). Nil
     /// for a workspace of kind `project`.
-    static func hiddenProject(_ w: WorkspaceInput) -> MactermProtocol.Project? {
+    static func hiddenProject(_ w: ProjectTabsInput) -> MactermProtocol.Project? {
         var p: MactermProtocol.Project
         switch w.kind {
         case .project: return nil

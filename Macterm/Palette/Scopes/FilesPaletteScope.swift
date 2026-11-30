@@ -138,6 +138,18 @@ final class FilesPaletteScope: PaletteScope {
         return (project, URL(fileURLWithPath: (project.path as NSString).expandingTildeInPath, isDirectory: true))
     }
 
+    /// The notice for a project whose folder is gone (deleted, moved, or a
+    /// file now), nil when the folder is there. A scan of a missing folder
+    /// finds nothing, so without it the screen is an empty list with no
+    /// reason. Not retryable, as every missing path: the user restores the
+    /// folder and opens the screen again. A project with no folder (design
+    /// 013) is not this case and gets no notice.
+    static func folderFailure(of project: Project) -> PaletteFailure? {
+        guard project.hasFolder, PathProblem.local(atPath: project.path) != nil else { return nil }
+        let path = ProjectPath.homeContracted((project.path as NSString).expandingTildeInPath)
+        return PaletteFailure(title: String(localized: "The folder of this project is gone: \(path)"), retryable: false)
+    }
+
     func activate(context: PaletteContext, onChange: @escaping @MainActor () -> Void) {
         self.context = context
         self.onChange = onChange
@@ -162,6 +174,11 @@ final class FilesPaletteScope: PaletteScope {
         guard let context else { return }
         guard let (project, root) = Self.projectRoot(context) else {
             failure = PaletteFailure(title: String(localized: "No local project to search"), detail: nil)
+            onChange?()
+            return
+        }
+        if let failure = Self.folderFailure(of: project) {
+            self.failure = failure
             onChange?()
             return
         }

@@ -40,6 +40,9 @@ final class ModelConnection {
     /// How long `send` waits for a reply.
     static let requestTimeout: DispatchTimeInterval = .seconds(2)
 
+    /// Answers the app actions that the server relays (`serveAppActions`).
+    private var appActions: (@MainActor (MactermProtocol.Request) async -> MactermProtocol.Response)?
+
     /// Called on the main actor after each `state.subscribe` is installed:
     /// the first one, and the one after each new connection.
     var onInstall: ((MactermProtocol.StateSubscribe.Result) -> Void)?
@@ -76,6 +79,7 @@ final class ModelConnection {
         do {
             let link = try await Task.detached { try await server.connect() }.value
             link.setBatchHandler(batchHandler())
+            link.setRequestHandler(requestHandler(link))
             let state = try await link.call(MactermProtocol.StateSubscribe.self, .init(), timeout: serverRequestTimeout)
             guard current == generation else {
                 link.close()
@@ -111,6 +115,7 @@ final class ModelConnection {
         generation += 1
         let link = try server.connectBlocking()
         link.setBatchHandler(batchHandler())
+        link.setRequestHandler(requestHandler(link))
         let state = try link.callBlocking(MactermProtocol.StateSubscribe.self, .init(), timeout: .seconds(10))
         install(link, state)
     }
@@ -128,10 +133,61 @@ final class ModelConnection {
         }
     }
 
+    /// Makes this connection the one that answers the app actions
+    /// (design/011, Decision): the server sends `window.list`,
+    /// `widget.new` and the others here, and `answer` gives each response.
+    /// Each new connection sends `app.serve` again.
+    func serveAppActions(_ answer: @escaping @MainActor (MactermProtocol.Request) async -> MactermProtocol.Response) {
+        appActions = answer
+        if let connection, connection.isOpen { sendAppServe(connection) }
+    }
+
+    /// Sends `app.serve`, and again each second until it works while `link`
+    /// is the open connection. The server refuses it while another
+    /// connection is the app: an earlier connection of this app that the
+    /// server did not see end yet, or another client.
+    private func sendAppServe(_ link: ServerConnection) {
+        guard appActions != nil, connection === link, link.isOpen else { return }
+        do {
+            try link.callBlocking(MactermProtocol.AppServe.self, .init(), timeout: Self.requestTimeout)
+        } catch {
+            logger.error("model: app.serve failed: \(String(describing: error), privacy: .public)")
+            Task { [weak self, weak link] in
+                try? await Task.sleep(for: .seconds(1))
+                guard let self, let link else { return }
+                sendAppServe(link)
+            }
+        }
+    }
+
+    /// Takes each request of the server on the reader thread, answers it on
+    /// the main actor, and sends the response on the connection that got it.
+    private func requestHandler(_ link: ServerConnection) -> @Sendable (MactermProtocol.Request) -> Void {
+        { [weak self, weak link] request in
+            nonisolated(unsafe) let request = request
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let answer = self?.appActions else {
+                        try? link?.respond(MactermProtocol.Response(
+                            re: request.id,
+                            err: MactermProtocol.ErrorInfo(code: "no_app", message: "The app does not answer app actions.")
+                        ))
+                        return
+                    }
+                    Task { @MainActor in
+                        let response = await answer(request)
+                        try? link?.respond(response)
+                    }
+                }
+            }
+        }
+    }
+
     private func install(_ link: ServerConnection, _ state: MactermProtocol.StateSubscribe.Result) {
         connection = link
         mirror.install(state)
         drain()
+        sendAppServe(link)
         if state.model == nil {
             logger.error("model: the server has no model")
         } else if state.readonly {

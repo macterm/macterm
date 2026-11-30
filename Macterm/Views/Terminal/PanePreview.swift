@@ -148,7 +148,7 @@ enum PanePreviewCapture {
     /// Taken as the union of the pane views' frames in window coordinates,
     /// which is the container the split tree fills — so a card given this
     /// aspect gives every leaf in the mosaic its pane's real proportions, and
-    /// the frames drop in without being cropped. Every tab in a workspace
+    /// the frames drop in without being cropped. Every tab
     /// fills the same container, so one measurement shapes the whole strip.
     @MainActor
     static func containerAspect(of tab: TerminalTab) -> CGFloat? {

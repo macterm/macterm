@@ -163,9 +163,9 @@ struct MainWindow: View {
                 // to paint another tinted layer here — doing so stacks two
                 // translucent fills and the detail reads as darker than the
                 // strip around the sidebar.
-                if let project = activeProjectWithWorkspace {
+                if let project = activeProjectWithTabs {
                     if showsTab(of: project) {
-                        WorkspaceView(project: project)
+                        TabContentView(project: project)
                             .id(project.id)
                     } else {
                         EmptyProjectView(project: project)
@@ -874,7 +874,7 @@ struct MainWindow: View {
         return appState.model.project(pid)
     }
 
-    private var activeProjectWithWorkspace: Project? {
+    private var activeProjectWithTabs: Project? {
         guard let project = activeProject else { return nil }
         return project
     }
@@ -1043,7 +1043,7 @@ struct EmptyProjectView: View {
     }
 }
 
-struct WorkspaceView: View {
+struct TabContentView: View {
     let project: Project
     @Environment(AppState.self)
     private var appState
@@ -1057,7 +1057,7 @@ struct WorkspaceView: View {
     @State
     private var draggedPaneID: UUID?
     /// The live drop resolution shared by the per-leaf pane targets and the
-    /// workspace-level tab target; the workspace overlay renders its preview.
+    /// tab-level target; the tab area's overlay renders its preview.
     @State
     private var dropResolution: TabDropResolution?
 
@@ -1074,7 +1074,7 @@ struct WorkspaceView: View {
                 // which claims the tab and brings the panes back.
                 MirroredTabNotice()
             } else {
-                workspace(tab)
+                tabContent(tab)
             }
         }
     }
@@ -1093,7 +1093,7 @@ struct WorkspaceView: View {
     }
 
     @ViewBuilder
-    private func workspace(_ tab: TerminalTab) -> some View {
+    private func tabContent(_ tab: TerminalTab) -> some View {
         let renderedNode = renderedNode(of: tab)
         SplitRootView(
             tabID: tab.id,
@@ -1131,7 +1131,7 @@ struct WorkspaceView: View {
         // one pane, so a drop should read as a local split of it, not of
         // the hidden layout.
         .overlay {
-            WorkspaceDropPreview(resolution: dropResolution)
+            TabDropPreview(resolution: dropResolution)
         }
         .onPreferenceChange(DraggingPaneKey.self) { value in
             MainActor.assumeIsolated {

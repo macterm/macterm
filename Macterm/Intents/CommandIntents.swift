@@ -63,6 +63,7 @@ enum MactermKeybind: String, AppEnum {
     case renameTab = "rename_tab"
     case renameProject = "rename_project"
     case removeProject = "remove_project"
+    case changeProjectDirectory = "change_project_directory"
     case copySessionID = "copy_session_id"
     case capturePane = "capture_pane"
     case copyMode = "copy_mode"
@@ -137,6 +138,7 @@ enum MactermKeybind: String, AppEnum {
         .renameTab: "Rename Current Tab",
         .removeProject: "Remove Project",
         .renameProject: "Rename Current Project",
+        .changeProjectDirectory: "Change Project Directory",
         .copySessionID: "Copy Session ID",
         .capturePane: "Capture Pane",
         .copyMode: "Copy Mode",

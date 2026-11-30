@@ -1,0 +1,238 @@
+import Foundation
+import os
+
+private let logger = Logger(subsystem: appBundleID, category: "AppActions")
+
+/// Answers the app actions that the server relays to the app (design/011,
+/// Decision): windows, desktop widgets, palettes, the tutorial and layout
+/// files. The CLI sends each one to the server, and the server sends it to
+/// the connection that sent `app.serve` (`ModelConnection`).
+///
+/// Each action runs the code of the v1 verb of the same name in
+/// `ControlHandler`, so the two ways in cannot disagree while `control.sock`
+/// is still there. `pane.surface` has no v1 verb: the server asks it before
+/// it types into a session or inspects one.
+@MainActor
+final class AppActions {
+    private let handler: ControlHandler
+    private let appState: AppState
+    /// The `macos-option-as-alt` that libghostty uses now.
+    private let optionAsAlt: () -> MactermProtocol.OptionAsAlt
+
+    init(
+        handler: ControlHandler,
+        appState: AppState,
+        optionAsAlt: @escaping () -> MactermProtocol.OptionAsAlt = { GhosttyApp.shared.optionAsAlt }
+    ) {
+        self.handler = handler
+        self.appState = appState
+        self.optionAsAlt = optionAsAlt
+    }
+
+    /// The response to one relayed request, with the request's id.
+    func respond(to request: MactermProtocol.Request) async -> MactermProtocol.Response {
+        do {
+            return try await answer(request)
+        } catch let failure as Failure {
+            return MactermProtocol.Response(
+                re: request.id,
+                err: MactermProtocol.ErrorInfo(code: failure.code, message: failure.message, hint: failure.hint)
+            )
+        } catch {
+            return MactermProtocol.Response(
+                re: request.id,
+                err: MactermProtocol.ErrorInfo(code: "unavailable", message: EnglishErrorText.describe(error))
+            )
+        }
+    }
+
+    private func answer(_ request: MactermProtocol.Request) async throws -> MactermProtocol.Response {
+        typealias Proto = MactermProtocol
+        switch request.m {
+        case Proto.WindowList.name:
+            let data = try await perform("window.list", ControlArgs())
+            return try reply(request, Proto.WindowList.self, .init(windows: Self.required(data.windows).map(Self.window)))
+        case Proto.WindowNew.name:
+            _ = try await perform("window.new", ControlArgs())
+            return reply(request, Proto.WindowNew.self, .init())
+        case Proto.WindowFocus.name:
+            let args = try decode(request, Proto.WindowFocus.self)
+            _ = try await perform("window.focus", Self.windowArgs(args.window))
+            return reply(request, Proto.WindowFocus.self, .init())
+        case Proto.WindowClose.name:
+            let args = try decode(request, Proto.WindowClose.self)
+            _ = try await perform("window.close", Self.windowArgs(args.window))
+            return reply(request, Proto.WindowClose.self, .init())
+        case Proto.WidgetList.name:
+            let data = try await perform("widget.list", ControlArgs())
+            return try reply(request, Proto.WidgetList.self, .init(widgets: Self.required(data.widgets).map(Self.widget)))
+        case Proto.WidgetNew.name:
+            let args = try decode(request, Proto.WidgetNew.self)
+            var control = ControlArgs(name: args.name, run: args.run)
+            control.size = args.size
+            return try await reply(request, Proto.WidgetNew.self, .init(widget: oneWidget("widget.new", control)))
+        case Proto.WidgetSet.name:
+            let args = try decode(request, Proto.WidgetSet.self)
+            var control = ControlArgs()
+            control.widget = args.widget
+            control.size = args.size
+            return try await reply(request, Proto.WidgetSet.self, .init(widget: oneWidget("widget.set", control)))
+        case Proto.WidgetEdit.name:
+            let args = try decode(request, Proto.WidgetEdit.self)
+            var control = ControlArgs()
+            control.widget = args.widget
+            return try await reply(request, Proto.WidgetEdit.self, .init(widget: oneWidget("widget.edit", control)))
+        case Proto.WidgetDone.name:
+            _ = try await perform("widget.done", ControlArgs())
+            return reply(request, Proto.WidgetDone.self, .init())
+        case Proto.WidgetRemove.name:
+            let args = try decode(request, Proto.WidgetRemove.self)
+            var control = ControlArgs(force: args.force)
+            control.widget = args.widget
+            _ = try await perform("widget.remove", control)
+            return reply(request, Proto.WidgetRemove.self, .init())
+        case Proto.PaletteList.name:
+            let data = try await perform("palette.list", ControlArgs())
+            return try reply(request, Proto.PaletteList.self, .init(palettes: Self.required(data.palettes).map(Self.palette)))
+        case Proto.TutorRender.name:
+            let args = try decode(request, Proto.TutorRender.self)
+            let tutorial = try await Self.required(perform("tutor.render", ControlArgs(topic: args.topic, styled: args.styled)).tutorial)
+            return reply(request, Proto.TutorRender.self, .init(topic: tutorial.topic, text: tutorial.text))
+        case Proto.LayoutApply.name:
+            let args = try decode(request, Proto.LayoutApply.self)
+            _ = try await perform("layout.apply", ControlArgs(project: args.project, force: args.force))
+            return reply(request, Proto.LayoutApply.self, .init())
+        case Proto.LayoutSave.name:
+            let args = try decode(request, Proto.LayoutSave.self)
+            _ = try await perform("layout.save", ControlArgs(project: args.project))
+            return reply(request, Proto.LayoutSave.self, .init())
+        case Proto.PaneSurface.name:
+            let args = try decode(request, Proto.PaneSurface.self)
+            guard let pane = appState.localPane(session: args.id) else {
+                throw Failure(code: "not_found", message: "No pane of the app shows this session.")
+            }
+            return reply(request, Proto.PaneSurface.self, .init(surface: surfaceState(of: pane)))
+        default:
+            throw Failure(code: "unknown_method", message: "The app has no action \(request.m).")
+        }
+    }
+
+    /// What v1's `pane inspect` read from the pane's preferred surface, and
+    /// what `pane run` and `pane key` refused on. A pane with no view has no
+    /// sizes, and a view in no window has no scale.
+    private func surfaceState(of pane: Pane) -> MactermProtocol.SurfaceState {
+        let view = SurfaceRegistry.shared.view(of: pane)
+        let size = view?.surfaceSize
+        return MactermProtocol.SurfaceState(
+            readOnly: SurfaceRegistry.shared.preferredSurface(of: pane).isReadOnly,
+            cellWidthPx: size.map { UInt32($0.cell_width_px) },
+            cellHeightPx: size.map { UInt32($0.cell_height_px) },
+            widthPx: size.map { UInt32($0.width_px) },
+            heightPx: size.map { UInt32($0.height_px) },
+            contentScale: view?.window.map { Double($0.backingScaleFactor) },
+            optionAsAlt: optionAsAlt()
+        )
+    }
+
+    /// Why an action failed, as the protocol says it.
+    private struct Failure: Error {
+        var code: String
+        var message: String
+        var hint: String?
+    }
+
+    private func decode<M: ProtocolMethod>(_ request: MactermProtocol.Request, _ method: M.Type) throws -> M.Args {
+        do {
+            return try request.args(of: method)
+        } catch {
+            throw Failure(code: "invalid_args", message: "The arguments do not decode.")
+        }
+    }
+
+    /// Runs the v1 verb `command` and gives its data.
+    private func perform(_ command: String, _ args: ControlArgs) async throws -> ControlData {
+        let response = await handler.handle(ControlRequest(command: command, args: args))
+        guard response.ok else {
+            let error = response.error ?? ControlError(code: .internalError, message: "The action failed.")
+            throw Failure(code: Self.code(error.code), message: error.message, hint: error.action)
+        }
+        return response.data ?? ControlData()
+    }
+
+    private func oneWidget(_ command: String, _ args: ControlArgs) async throws -> MactermProtocol.WidgetInfo {
+        try await Self.widget(Self.required(perform(command, args).widgets?.first))
+    }
+
+    private func reply<M: ProtocolMethod>(_ request: MactermProtocol.Request, _ method: M.Type, _ result: M.Result) -> MactermProtocol
+        .Response
+    {
+        MactermProtocol.Response(re: request.id, method: method, result: result)
+    }
+
+    private static func windowArgs(_ window: String?) -> ControlArgs {
+        var control = ControlArgs()
+        control.window = window
+        return control
+    }
+
+    private static func required<T>(_ value: T?) throws -> T {
+        guard let value else {
+            logger.error("app action: the v1 verb gave no data")
+            throw Failure(code: "unavailable", message: "The app gave no result.")
+        }
+        return value
+    }
+
+    /// The protocol's code for a v1 code. The protocol has no code for
+    /// `no_surface`, `read_only`, `unsupported_version` and `cancelled`, so
+    /// they become `refused`. The message and the hint stay.
+    static func code(_ code: ControlErrorCode) -> String {
+        switch code {
+        case .starting: "starting"
+        case .notFound: "not_found"
+        case .busy: "busy"
+        case .badRequest,
+             .ambiguous: "invalid_args"
+        case .denied: "forbidden"
+        case .internalError: "unavailable"
+        case .unknownCommand: "unknown_method"
+        case .noSurface,
+             .readOnly,
+             .unsupportedVersion,
+             .cancelled: "refused"
+        }
+    }
+
+    private static func window(_ w: ControlWindowInfo) -> MactermProtocol.WindowInfo {
+        .init(
+            index: UInt32(w.index),
+            id: w.id,
+            projectId: w.projectID,
+            project: w.project,
+            focused: w.focused,
+            sidebarWidth: w.sidebarWidth,
+            tabId: w.tabID,
+            mirrored: w.mirrored
+        )
+    }
+
+    private static func widget(_ w: ControlWidgetInfo) -> MactermProtocol.WidgetInfo {
+        .init(
+            index: UInt32(w.index),
+            id: w.id,
+            name: w.name,
+            session: w.session,
+            size: w.size,
+            columns: UInt32(w.columns),
+            rows: UInt32(w.rows),
+            editing: w.editing,
+            x: w.x,
+            y: w.y,
+            command: w.command
+        )
+    }
+
+    private static func palette(_ p: ControlPaletteInfo) -> MactermProtocol.PaletteInfo {
+        .init(id: p.id, file: p.file, name: p.name, description: p.description, keybind: p.keybind, error: p.error)
+    }
+}

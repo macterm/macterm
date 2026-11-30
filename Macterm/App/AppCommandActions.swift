@@ -46,8 +46,7 @@ extension AppCommand {
              .resetZoom,
              .restartSession,
              .explainOutput,
-             .autofillPassword,
-             .replaceProjectPathWithCurrentDir:
+             .autofillPassword:
             true
         default:
             false
@@ -69,6 +68,10 @@ extension AppCommand {
             }
         case .renameProject:
             PaletteInput.renameProject(projectID, appState: ctx.appState, store: ctx.projectStore)
+        case .changeProjectDirectory:
+            ctx.projectStore.projects.first { $0.id == projectID }.map { project in
+                ctx.appState.changeProjectDirectoryInput(for: project, projectStore: ctx.projectStore)
+            }
         default:
             nil
         }
@@ -77,9 +80,9 @@ extension AppCommand {
 
     /// Returns the closure that performs this command, or nil if the command
     /// doesn't apply in the current context (e.g. tab/pane commands when no
-    /// project is active, "Replace path" when the pane's pwd matches the
-    /// project's). Single source of truth for execution — used by both the
-    /// command palette and the menu bar so the two stay in sync.
+    /// project is active).
+    /// Single source of truth for execution — used by both the command
+    /// palette and the menu bar so the two stay in sync.
     @MainActor
     func action(in ctx: AppCommandContext) -> (@MainActor () -> Void)? {
         if actsOnShownTab, ctx.appState.keyWindowShowsProjectScreen { return nil }
@@ -106,9 +109,9 @@ extension AppCommand {
             // the tabs of a sidebar selection. A pinned tab only closes: its
             // row stays. `requestRemove` is the one engine of Close Tab and
             // Remove Project: one dialog shape, the busy check, the counts.
-            let nodes = ctx.appState.closeTabTarget(store: ctx.projectStore)
-            guard !nodes.isEmpty else { return nil }
-            return { ctx.appState.requestRemove(nodes, store: ctx.projectStore) }
+            let items = ctx.appState.closeTabTarget(store: ctx.projectStore)
+            guard !items.isEmpty else { return nil }
+            return { ctx.appState.requestRemove(items, store: ctx.projectStore) }
         case .nextTab:
             return { ctx.appState.selectGlobalTab(.next, projects: ctx.projectStore.projects) }
         case .previousTab:
@@ -165,7 +168,7 @@ extension AppCommand {
             // Split just the focused pane out of the active tab into its own
             // tab, landing right after the source tab (mirroring where
             // "Separate All Panes" puts them). Same single-pane guard. Works
-            // in the pinned workspace too (the separated tab is pinned from
+            // in the pinned project too (the separated tab is pinned from
             // birth); its destPath is only a fallback — the pane keeps its cwd.
             guard let projectID,
                   let tab = ctx.appState.model.activeTab(of: projectID),
@@ -294,7 +297,7 @@ extension AppCommand {
         case .newProject:
             return { ctx.appState.toggleCommandPalette(scope: .input(.newProject)) }
         // The tree of projects and tabs (design 013). Move to Project acts
-        // on the node that the key window shows; the others act on the
+        // on the row that the key window shows; the others act on the
         // active project, as the items of its sidebar menu do.
         case .newProjectInside:
             guard let current else { return nil }
@@ -311,19 +314,15 @@ extension AppCommand {
             // The projects of the target: the project on its project
             // screen or of the shown tab, or the projects of a sidebar
             // selection (`AppState.removeProjectTarget`).
-            let nodes = ctx.appState.removeProjectTarget(store: ctx.projectStore)
-            guard !nodes.isEmpty else { return nil }
-            return { ctx.appState.requestRemove(nodes, store: ctx.projectStore) }
-        case .replaceProjectPathWithCurrentDir:
-            // Remote projects (#104): OSC 7 reports a directory on the REMOTE
-            // host — writing it into `Project.path` would corrupt the
-            // project's identity into a local-looking path.
-            guard let current, !current.isRemote,
-                  let pane = ctx.appState.focusedPane(for: current.id),
-                  let pwd = SurfaceRegistry.shared.view(of: pane)?.currentPwd, !pwd.isEmpty,
-                  current.path != pwd
-            else { return nil }
-            return { ctx.appState.replaceProjectPathWithCurrentDir(projectStore: ctx.projectStore) }
+            let items = ctx.appState.removeProjectTarget(store: ctx.projectStore)
+            guard !items.isEmpty else { return nil }
+            return { ctx.appState.requestRemove(items, store: ctx.projectStore) }
+        case .changeProjectDirectory:
+            // Always there for a project, local or remote, also when the pane
+            // is in the project's folder: only the screen's pane row hides
+            // then.
+            guard let scope = paletteScreen(in: ctx) else { return nil }
+            return { ctx.appState.toggleCommandPalette(scope: scope) }
         case .applyLayout:
             // Requires an applicable central file. `.invalid` stays enabled on
             // purpose: invoking it surfaces the parse-error dialog instead of
@@ -466,11 +465,28 @@ extension AppCommand {
                 ? String(localized: "Turn on Apple Intelligence in System Settings to explain output")
                 : nil
         }
-        guard self == .files,
-              let projectID = ctx.appState.activeProjectID,
+        guard let projectID = ctx.appState.activeProjectID,
               let current = ctx.projectStore.projects.first(where: { $0.id == projectID })
         else { return nil }
-        return Self.filesUnavailableReason(for: current)
+        switch self {
+        case .files: return Self.filesUnavailableReason(for: current)
+        default: return nil
+        }
+    }
+
+    /// The glyph of the command's palette row, also when the row is muted:
+    /// the pill glyph of the built-in screen that it opens. An input screen
+    /// has none.
+    var paletteIcon: PaletteIcon? {
+        paletteScope?.pill.icon
+    }
+
+    /// The palette screen that this command opens now: a built-in screen
+    /// (`paletteScope(in:)`), or the input screen that it asks its value
+    /// on (`inputScope(in:)`). Nil when the command opens no screen.
+    @MainActor
+    func paletteScreen(in ctx: AppCommandContext) -> PaletteScopeID? {
+        paletteScope(in: ctx) ?? inputScope(in: ctx)
     }
 
     /// Why `project` has no Files screen, or nil when it has one: the index
@@ -489,10 +505,10 @@ extension AppCommand {
     @MainActor
     func paletteSubtitle(in ctx: AppCommandContext) -> String? {
         if self == .closeTab || self == .removeProject {
-            // The node that goes, so that the row says which.
-            let nodes = targetToRemove(in: ctx)
-            guard nodes.count == 1, let node = nodes.first else { return nil }
-            return ctx.appState.displayName(of: node, store: ctx.projectStore)
+            // The item that goes, so that the row says which.
+            let items = targetToRemove(in: ctx)
+            guard items.count == 1, let item = items.first else { return nil }
+            return ctx.appState.displayName(of: item, store: ctx.projectStore)
         }
         guard self == .applyLayout,
               let projectID = ctx.appState.activeProjectID,
@@ -507,7 +523,7 @@ extension AppCommand {
     }
 
     /// The title that the palette and the menu bar show now. Close Tab and
-    /// Remove Project count a set of more than one node, as the sidebar's
+    /// Remove Project count a set of more than one item, as the sidebar's
     /// bulk menu does ("Close 2 Tabs"). `title` is the name in Keymaps and
     /// Shortcuts.
     @MainActor
@@ -520,7 +536,7 @@ extension AppCommand {
             : String(localized: "Remove \(count) Projects")
     }
 
-    /// The nodes that Close Tab or Remove Project removes now.
+    /// The items that Close Tab or Remove Project removes now.
     @MainActor
     private func targetToRemove(in ctx: AppCommandContext) -> [SidebarItem] {
         switch self {

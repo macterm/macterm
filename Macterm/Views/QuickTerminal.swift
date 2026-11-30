@@ -586,7 +586,7 @@ private struct QuickTerminalView: View {
     @State
     private var draggedPaneID: UUID?
     /// The live drop resolution the per-leaf pane targets report into; the
-    /// workspace-level overlay renders its preview.
+    /// tab-level overlay renders its preview.
     @State
     private var dropResolution: TabDropResolution?
 
@@ -644,11 +644,11 @@ private struct QuickTerminalView: View {
         )
         .environment(\.paneHost, .quickTerminal)
         .environment(\.modelWriter, state.app?.writer)
-        // Grab-handle drags share the workspace drop grammar (whole-edge,
+        // Grab-handle drags share the tab area drop grammar (whole-edge,
         // divider, local). The context carries no tab handler: the quick
-        // terminal is one tab outside every workspace and adopts no others.
+        // terminal's project holds one tab (`single_tab`) and adopts no others.
         .overlay {
-            WorkspaceDropPreview(resolution: dropResolution)
+            TabDropPreview(resolution: dropResolution)
         }
     }
 }

@@ -1,9 +1,9 @@
 import Foundation
 
 /// A hand-authored declaration of a project's pane layout and the processes
-/// each pane should run. Distinct from `WorkspaceSnapshot` (the machine-written
+/// each pane should run. Distinct from `V1ProjectTabs` (the machine-written
 /// restore state): a layout is an *input* the user writes, applied on demand to
-/// produce a live workspace.
+/// produce the live tabs of a project.
 ///
 /// Never a file of its own — it is the `tabs:` of a central project file
 /// (`ProjectFile`, `~/.config/macterm/projects/*.yaml`), reached through

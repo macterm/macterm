@@ -54,6 +54,7 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
     case renameTab = "rename_tab"
     case renameProject = "rename_project"
     case removeProject = "remove_project"
+    case changeProjectDirectory = "change_project_directory"
     case copySessionID = "copy_session_id"
     case capturePane = "capture_pane"
     case copyMode = "copy_mode"
@@ -147,7 +148,7 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
         case .nextProject: "cmd+]"
         case .previousProject: "cmd+["
         // ctrl+]/ctrl+[ drive the project-scoped pair: cycling stops at the
-        // project's own tabs, which is what a workspace boundary implies. The
+        // project's own tabs, which is what a project boundary implies. The
         // cross-project pair keeps the chord's old job but ships unbound —
         // both pairs on one chord would register as a conflict in Settings,
         // and the responder's global branch runs first, so it would simply
@@ -190,6 +191,7 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
         case .toggleQuickTerminal: "ctrl+`"
         case .renameTab: "cmd+r"
         case .renameProject: "none"
+        case .changeProjectDirectory: "none"
         case .copySessionID: "none"
         case .capturePane: "none"
         // Space is the one key that no ghostty default binds with ⌘⇧, and

@@ -307,7 +307,7 @@ struct AppStateDesktopWidgetsTests {
 
     // MARK: - Seen
 
-    /// A widget's tab is not in `workspaces`. Its pane is seen when the flags
+    /// A widget's tab is not in `projects`. Its pane is seen when the flags
     /// arrive while the widget is key, and the app need not be active.
     @Test
     func the_pane_of_a_key_widget_is_seen_when_its_flags_arrive() throws {

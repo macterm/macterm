@@ -7,12 +7,13 @@ private let logger = Logger(subsystem: appBundleID, category: "Import")
 /// the first launch whose server has a model with no `imported_v1`. The app
 /// converts (`ModelConversion`), and the server validates and stores. The
 /// v1 files are never written: a return to an earlier build finds them as
-/// they were at the cut-over. Migration code: 0228 removes it.
+/// they were at the cut-over. Migration code: remove it with the v1
+/// readers, one major release after v2 (design/010 §9, step 7).
 extension AppState {
     func importV1Files() {
         let (rows, projectsFailed) = ProjectStore.readV1(fileURL: v1ProjectsURL)
-        let loaded = workspaceStore.load()
-        guard !projectsFailed, !workspaceStore.loadFailed else {
+        let loaded = v1TabsStore.load()
+        guard !projectsFailed, !v1TabsStore.loadFailed else {
             // Nothing is written over a file that did not read. The flag
             // stays false, so the next launch tries again.
             logger.error("import: a v1 file did not read; nothing imported")
@@ -25,10 +26,10 @@ extension AppState {
         let projects = ModelConversion.namesWithoutSlash(rows)
         // One pane is one session, across every section.
         let valid = Set(projects.map(\.id)).union([ModelConversion.V1.scratchID])
-        let clean = WorkspaceSerializer.withoutRepeatedSessions(loaded, validIDs: valid)
+        let clean = V1TabsSerializer.withoutRepeatedSessions(loaded, validIDs: valid)
 
-        var inputs: [ModelConversion.WorkspaceInput] = clean.workspaces.map { snapshot in
-            ModelConversion.WorkspaceInput(
+        var inputs: [ModelConversion.ProjectTabsInput] = clean.workspaces.map { snapshot in
+            ModelConversion.ProjectTabsInput(
                 id: snapshot.projectID,
                 kind: snapshot.projectID == ModelConversion.V1.scratchID ? .scratch : .project,
                 tabs: snapshot.tabs,

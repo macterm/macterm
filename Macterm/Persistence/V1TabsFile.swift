@@ -1,37 +1,20 @@
 import Foundation
 import os
 
-private let logger = Logger(subsystem: appBundleID, category: "WorkspacePersistence")
+private let logger = Logger(subsystem: appBundleID, category: "V1TabsFile")
 
 // MARK: - File envelope
 
-/// Current schema version. Bump when the snapshot types change shape.
-/// Adding an optional field does NOT require a bump — Codable decodes
-/// missing fields as nil / default. Removing or renaming fields does.
-/// v5 adds the `pinned` section; the bump is deliberate even though the key
-/// is optional, because an older build would restore without pinned tabs and
-/// then SAVE without them — the version gate turns that into refuse-to-save,
-/// so a downgrade preserves pinned state instead of silently dropping it.
-/// v6 adds `windows`. Same reasoning as v5's bump: the key is optional, but an
-/// older build would restore ignoring the window list and then SAVE without it,
-/// silently collapsing a multi-window setup back to one. The version gate turns
-/// that into refuse-to-save instead.
-/// v7 adds `desktopWidgets`, for v5's reason again: an older build would
-/// restore without the widgets and then save without them — and its orphan
-/// reaper would kill their sessions, since nothing it restored claims them.
-/// Unlike v5 and v6, it is written only while there ARE widgets to protect:
-/// a file with none is written as v6, so switching to an older build (the
-/// stable channel after a spell on tip) keeps saving for everyone who never
-/// made a widget, whom the gate would otherwise freeze for nothing.
+/// The highest schema version that v1 wrote. The import reads a file of
+/// this version or older; a newer file is refused (`loadFailed`).
 private let currentSchemaVersion = 7
-private let widgetFreeSchemaVersion = 6
 
 /// Top-level on-disk representation. Wraps the workspace array so we can
 /// evolve the file format (add fields, do migrations) without renaming the
 /// file. Readers that encounter the old bare-array format still work.
-struct WorkspacesFile: Codable {
+struct V1TabsFile: Codable {
     var version: Int
-    var workspaces: [WorkspaceSnapshot]
+    var workspaces: [V1ProjectTabs]
     /// Pinned tabs (v5+): kept out of `workspaces` so the sentinel project ID
     /// never collides with the `validIDs` restore filter. Optional so v4
     /// files decode with nil.
@@ -146,7 +129,7 @@ struct WindowSnapshot: Codable {
 
 // MARK: - Snapshot types
 
-struct WorkspaceSnapshot: Codable {
+struct V1ProjectTabs: Codable {
     let projectID: UUID
     let activeTabID: UUID?
     let tabs: [TabSnapshot]
@@ -262,7 +245,7 @@ struct PinnedTabSnapshot: Codable {
 /// v1's `workspaces_v3.json`. The import reads it one time (design/010
 /// §8). Nothing writes it after the cut-over, so a return to v1 finds it as
 /// it was.
-final class WorkspaceStore {
+final class V1TabsStore {
     private let fileURL: URL
     /// Set when `load()` found a present-but-undecodable file, or a file of
     /// a newer build. The import then imports nothing (design/010 §8): a
@@ -276,7 +259,7 @@ final class WorkspaceStore {
     /// What `load()` recovered: the ordinary per-project snapshots plus the
     /// pinned section (empty for pre-v5 files).
     struct Loaded {
-        var workspaces: [WorkspaceSnapshot] = []
+        var workspaces: [V1ProjectTabs] = []
         var pinned: [PinnedTabSnapshot] = []
         var pinnedActiveTabID: UUID?
         /// Windows to reopen (v6+); empty for an older file, which means the
@@ -295,8 +278,8 @@ final class WorkspaceStore {
         do {
             data = try Data(contentsOf: fileURL)
         } catch {
-            // Could not even read the bytes (transient I/O). Preserve the file:
-            // don't let the next save overwrite what we couldn't read.
+            // Could not even read the bytes (transient I/O). The import
+            // tries again at the next launch.
             logger.error("Failed to read workspaces file: \(error, privacy: .public)")
             loadFailed = true
             return Loaded()
@@ -306,14 +289,13 @@ final class WorkspaceStore {
         let decoder = JSONDecoder()
         // Envelope format first (version + workspaces).
         do {
-            let file = try decoder.decode(WorkspacesFile.self, from: data)
+            let file = try decoder.decode(V1TabsFile.self, from: data)
             guard file.version <= currentSchemaVersion else {
-                // A newer build wrote this. Decoding dropped keys it doesn't
-                // know, so re-saving would silently downgrade + lose data.
-                // Refuse to persist over it this session.
+                // A newer build wrote this. Decoding dropped keys it does not
+                // know, so the import refuses it.
                 logger.error("""
                 Workspaces file schema v\(file.version, privacy: .public) is newer than \
-                supported v\(currentSchemaVersion, privacy: .public); not overwriting
+                supported v\(currentSchemaVersion, privacy: .public); not importing
                 """)
                 loadFailed = true
                 return Loaded(file)
@@ -321,13 +303,13 @@ final class WorkspaceStore {
             return Loaded(file)
         } catch let envelopeError {
             // Fallback: pre-envelope format where the file was a bare array of
-            // WorkspaceSnapshot. Upgrade on next save.
-            if let bare = try? decoder.decode([WorkspaceSnapshot].self, from: data) {
+            // V1ProjectTabs.
+            if let bare = try? decoder.decode([V1ProjectTabs].self, from: data) {
                 return Loaded(workspaces: bare)
             }
             // Present but decodable as neither shape → corrupt or a format we
-            // don't understand. Log the PRIMARY (envelope) error and preserve
-            // the file rather than clobbering it with the next save.
+            // don't understand. Log the PRIMARY (envelope) error; the import
+            // refuses the file.
             logger.error("Failed to decode workspaces file: \(envelopeError, privacy: .public)")
             loadFailed = true
             return Loaded()
@@ -335,8 +317,8 @@ final class WorkspaceStore {
     }
 }
 
-extension WorkspaceStore.Loaded {
-    init(_ file: WorkspacesFile) {
+extension V1TabsStore.Loaded {
+    init(_ file: V1TabsFile) {
         self.init(
             workspaces: file.workspaces,
             pinned: file.pinned ?? [],
@@ -351,7 +333,7 @@ extension WorkspaceStore.Loaded {
 // MARK: - Snapshot / Restore
 
 /// The checks of v1's snapshot that the import runs (design/010 §8).
-enum WorkspaceSerializer {
+enum V1TabsSerializer {
     /// The tree with each pane that names a session already seen left out.
     /// One pane is one session. Older builds had `pane mirror`, which put a
     /// second pane on a session. Only the first pane restores, and the
@@ -385,12 +367,12 @@ enum WorkspaceSerializer {
     ///   its fresh tab.
     /// - A widget with no pane left gets a fresh session, and
     ///   `materializeRestoredDesktopWidgets` starts it from its recipe.
-    static func withoutRepeatedSessions(_ loaded: WorkspaceStore.Loaded, validIDs: Set<UUID>) -> WorkspaceStore.Loaded {
+    static func withoutRepeatedSessions(_ loaded: V1TabsStore.Loaded, validIDs: Set<UUID>) -> V1TabsStore.Loaded {
         var seen: Set<String> = []
         var result = loaded
         result.workspaces = loaded.workspaces.map { snap in
             guard validIDs.contains(snap.projectID) else { return snap }
-            return WorkspaceSnapshot(
+            return V1ProjectTabs(
                 projectID: snap.projectID,
                 activeTabID: snap.activeTabID,
                 tabs: snap.tabs.compactMap { withoutRepeatedSessions($0, seen: &seen) }

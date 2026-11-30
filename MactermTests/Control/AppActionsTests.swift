@@ -1,0 +1,108 @@
+import Foundation
+@testable import Macterm
+import Testing
+
+/// The app actions that the server relays (`AppActions`): each one runs the
+/// v1 verb of `ControlHandler` and answers with the protocol's types.
+@MainActor
+struct AppActionsTests {
+    private typealias Proto = MactermProtocol
+
+    private func makeActions(_ appState: AppState = TestModel.appState()) -> AppActions {
+        let projectStore = TestModel.projectStore(appState)
+        return AppActions(
+            handler: ControlHandler(appState: appState, projectStore: projectStore) { _, _ in .unreachable },
+            appState: appState,
+            optionAsAlt: { .left }
+        )
+    }
+
+    @Test
+    func pane_surface_answers_the_state_of_the_view_of_the_pane_of_the_session() async throws {
+        let appState = TestModel.appState()
+        TestModel.project(appState)
+        let pane = try #require(appState.model.allTabs.first?.tab.splitRoot.allPanes().first)
+        let actions = makeActions(appState)
+
+        let writable = try await actions.respond(to: Proto.Request(
+            id: 3,
+            method: Proto.PaneSurface.self,
+            args: .init(id: pane.sessionName)
+        ))
+        .result(of: Proto.PaneSurface.self).surface
+        #expect(writable.readOnly == false)
+        #expect(writable.optionAsAlt == .left)
+        // The test makes no view: no sizes and no scale.
+        #expect(writable.cellWidthPx == nil)
+        #expect(writable.contentScale == nil)
+
+        SurfaceRegistry.shared.preferredSurface(of: pane).isReadOnly = true
+        defer { SurfaceRegistry.shared.preferredSurface(of: pane).isReadOnly = false }
+        let readOnly = try await actions.respond(to: Proto.Request(
+            id: 4,
+            method: Proto.PaneSurface.self,
+            args: .init(id: pane.sessionName)
+        ))
+        .result(of: Proto.PaneSurface.self).surface
+        #expect(readOnly.readOnly)
+    }
+
+    @Test
+    func pane_surface_of_a_session_that_no_pane_shows_is_not_found() async {
+        let response = await makeActions().respond(to: Proto.Request(
+            id: 5,
+            method: Proto.PaneSurface.self,
+            args: .init(id: "no-such-session")
+        ))
+        #expect(response.err?.code == "not_found")
+    }
+
+    @Test
+    func tutor_render_answers_the_text_of_the_topic_with_the_request_id() async throws {
+        let response = await makeActions().respond(to: Proto.Request(
+            id: 7,
+            method: Proto.TutorRender.self,
+            args: .init(topic: "pinned", styled: false)
+        ))
+        #expect(response.re == 7)
+        let result = try response.result(of: Proto.TutorRender.self)
+        #expect(result.topic == "pinned")
+        #expect(!result.text.isEmpty)
+    }
+
+    @Test
+    func a_v1_error_keeps_its_message_and_its_action_as_the_hint() async {
+        let actions = makeActions()
+        let unknownTopic = await actions.respond(to: Proto.Request(
+            id: 1,
+            method: Proto.TutorRender.self,
+            args: .init(topic: "nope", styled: false)
+        ))
+        #expect(unknownTopic.err?.code == "invalid_args")
+        #expect(unknownTopic.err?.hint?.contains("known topics") == true)
+
+        let noWindow = await actions.respond(to: Proto.Request(id: 2, method: Proto.WindowFocus.self, args: .init(window: "9")))
+        #expect(noWindow.err?.code == "not_found")
+        #expect(noWindow.err?.message == "no window \"9\"")
+        #expect(noWindow.err?.hint == "run `macterm window list` for open windows")
+    }
+
+    @Test
+    func a_request_that_does_not_decode_or_that_no_action_has_fails() async {
+        let actions = makeActions()
+        // `window.focus` needs `window`.
+        let missing = await actions.respond(to: Proto.Request(id: 3, m: Proto.WindowFocus.name, a: nil))
+        #expect(missing.err?.code == "invalid_args")
+        let unknown = await actions.respond(to: Proto.Request(id: 4, m: "session.list", a: nil))
+        #expect(unknown.err?.code == "unknown_method")
+    }
+
+    @Test
+    func widget_list_and_palette_list_answer_lists() async throws {
+        let actions = makeActions()
+        let widgets = await actions.respond(to: Proto.Request(id: 5, method: Proto.WidgetList.self, args: .init()))
+        #expect(try widgets.result(of: Proto.WidgetList.self).widgets.isEmpty)
+        let palettes = await actions.respond(to: Proto.Request(id: 6, method: Proto.PaletteList.self, args: .init()))
+        #expect(throws: Never.self) { try palettes.result(of: Proto.PaletteList.self) }
+    }
+}

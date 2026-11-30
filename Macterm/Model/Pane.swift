@@ -10,7 +10,7 @@ final class Pane: Identifiable {
     /// The pane's id. It is also its session id, and a restore keeps it.
     let id: UUID
     let projectPath: String
-    /// The workspace this pane currently belongs to — the ROUTING identity used
+    /// The project this pane currently belongs to — the ROUTING identity used
     /// to locate the pane's tab (notification-click navigation bakes this into
     /// `userInfo`; the quit sweep groups panes by it). Restampable because a tab
     /// can be moved between projects (`AppState.moveTab`); `rebind(projectID:)`
@@ -284,10 +284,21 @@ final class Pane: Identifiable {
         return owner != surfaceID
     }
 
+    /// The pid of a remote session's shell on its host, from the channel's
+    /// `state` message: the host's server reads that process's folder for
+    /// Change Project Directory (`RemoteHosts.processFolder`). nil for a
+    /// local pane, which keeps `sessionShell`, and for a plain ssh shell.
+    @ObservationIgnored
+    private(set) var hostShellPID: Int32?
+
     /// The channel's `state` message. A remote session's pid is on the
-    /// host, so it is not kept.
+    /// host: it is kept apart (`hostShellPID`), never as a local process.
     func receiveSessionState(_ state: MactermProtocol.State) {
-        guard !isRemote, state.shellPid > 0, state.shellPid <= Int64(Int32.max) else { return }
+        guard state.shellPid > 0, state.shellPid <= Int64(Int32.max) else { return }
+        if isRemote {
+            hostShellPID = Int32(state.shellPid)
+            return
+        }
         let tty = String(decoding: state.pty.bytes, as: UTF8.self)
         sessionShell = SessionShell(pid: pid_t(state.shellPid), ttyPath: tty.isEmpty ? nil : tty)
     }
@@ -533,6 +544,7 @@ final class Pane: Identifiable {
         foregroundReportIsShell = false
         lastAppliedForeground = nil
         sessionShell = nil
+        hostShellPID = nil
         isSessionRunning = false
         isShellAtPrompt = false
         // A notification whose pane no longer exists routes nowhere on tap, so
@@ -623,7 +635,7 @@ final class Pane: Identifiable {
         self.env = env
     }
 
-    /// Re-point this pane at a new workspace after its tab is moved between
+    /// Re-point this pane at a new project after its tab is moved between
     /// projects (`AppState.moveTab`). Updates ONLY the routing identity — the
     /// `projectID` that notification navigation and the quit sweep key on — so a
     /// notification click after a move finds the tab in its new project.

@@ -364,7 +364,7 @@ final class AppState {
     }
 
     /// Seed a restored window's tab record from its snapshot entry. The pinned
-    /// workspace is skipped: its selection is the workspace's own (restored
+    /// project is skipped: its selection is the project's own (restored
     /// via `pinnedActiveTabID`), and a per-window entry for it is read by
     /// nothing and maintained by nothing — see `selectedTab(for:in:)`.
     private func recordRestoredTab(_ tabID: UUID?, in window: WindowState) {
@@ -502,7 +502,7 @@ final class AppState {
         } else if activeProjectID != window.activeProjectID {
             activeProjectID = window.activeProjectID
         }
-        // The tab mirror hands over the same way: the workspace's active tab
+        // The tab mirror hands over the same way: the project's active tab
         // becomes the one THIS window shows.
         alignKeyWindowTab()
     }
@@ -523,19 +523,19 @@ final class AppState {
     // MARK: - Per-window tab selection (#345)
 
     /// The tab `window` has selected in `projectID`: its own record when that
-    /// tab still exists, else the workspace's active tab. Two windows may
+    /// tab still exists, else the project's active tab. Two windows may
     /// select the same tab: each draws the same panes with a surface of its
     /// own (`SurfaceRegistry.surface(for:in:)`).
     ///
-    /// The pinned workspace has no per-window selection: every window on it
-    /// shows its active tab. Nothing maintains a map entry for it — the
-    /// workspace hook, `settleWindowSelections` and `alignKeyWindowTab` all skip
-    /// the sentinel, and `selectTab(_:projectID:in:)` routes it through the
-    /// workspace — so a record there could only ever be stale. One was: the
-    /// restore paths seeded it from the snapshot, and this then rendered that
-    /// tab no matter which pinned tab was active, so Cmd+T on a pinned tab
-    /// created a tab the sidebar selected while the window kept showing the
-    /// old one.
+    /// The pinned project has no per-window selection: every window on it shows
+    /// its active tab. Nothing maintains a map entry for it —
+    /// `projectActiveTabDidChange`, `settleWindowSelections` and
+    /// `alignKeyWindowTab` all skip the pinned project, and
+    /// `selectTab(_:projectID:in:)` routes it through the project — so a record
+    /// there could only ever be stale. One was: the restore paths seeded it
+    /// from the snapshot, and this then rendered that tab no matter which
+    /// pinned tab was active, so Cmd+T on a pinned tab created a tab the
+    /// sidebar selected while the window kept showing the old one.
     ///
     /// A window that shows the project screen of `projectID` selects no tab.
     func selectedTab(for projectID: UUID, in window: WindowState) -> TerminalTab? {
@@ -580,7 +580,7 @@ final class AppState {
     }
 
     /// Show `project` in the key window at the tab that the window last
-    /// showed there (`WindowState.activeTabIDs`), else the workspace's active
+    /// showed there (`WindowState.activeTabIDs`), else the project's active
     /// tab: what a palette project row does. A project with no tabs shows
     /// `EmptyProjectView`. This is a function of its own and not a Bool
     /// parameter of `showProjectScreen`, because the sidebar row and CLI
@@ -595,7 +595,7 @@ final class AppState {
 
     /// Whether the key window shows the project screen. A command that acts on
     /// the shown tab or pane (`AppCommand.actsOnShownTab`) then does nothing,
-    /// as in a project with no tabs: the workspace's active tab is not on
+    /// as in a project with no tabs: the project's active tab is not on
     /// screen.
     var keyWindowShowsProjectScreen: Bool {
         guard let key = keyWindow, let projectID = key.activeProjectID, let project = model.project(projectID) else { return false }
@@ -693,11 +693,11 @@ final class AppState {
 
     /// Select a tab in a specific window.
     ///
-    /// The key window's selection is the workspace's `activeTabID` (the
-    /// workspace hook then records it in the window's own map); any other
-    /// window records its choice directly. Selecting a tab another window
-    /// shows is fine — this window draws the same panes with surfaces of its
-    /// own.
+    /// The key window's selection is the project's `activeTabID` (the mirror's
+    /// hook `projectActiveTabDidChange` then records it in the window's own
+    /// map); any other window records its choice directly. Selecting a tab
+    /// another window shows is fine — this window draws the same panes with
+    /// surfaces of its own.
     func selectTab(_ tabID: UUID, projectID: UUID, in window: WindowState) {
         if keyWindowID == window.id || !hasWindowTabSelection(projectID) {
             selectTab(tabID, projectID: projectID)
@@ -710,19 +710,19 @@ final class AppState {
         persistWindows()
     }
 
-    /// Make the workspace's active tab the one the key window has selected.
+    /// Make the project's active tab the one the key window has selected.
     ///
     /// Called whenever the key window or its project changes. The window's
     /// own recorded choice wins when it still exists; a window with no record
-    /// adopts the workspace's current tab. Either way the two agree afterwards,
+    /// adopts the project's current tab. Either way the two agree afterwards,
     /// so keyboard actions land in the tab on screen in the key window.
     ///
     /// The settle and the claim run on EVERY key change, also for a key
-    /// window on the pinned workspace, which has no selection of its own to
+    /// window on the pinned project, which has no selection of its own to
     /// align.
     ///
     /// A key window on the project screen keeps its record too: the
-    /// workspace's active tab is then the tab that the screen replaced, which
+    /// project's active tab is then the tab that the screen replaced, which
     /// Recent Tab and the CLI act on. The window draws no tab
     /// (`selectedTab(for:in:)`).
     private func alignKeyWindowTab() {
@@ -826,7 +826,7 @@ final class AppState {
         }
     }
 
-    /// The palette is about to show in `window`: record the nodes that its
+    /// The palette is about to show in `window`: record the items that its
     /// commands act on before it takes the focus (`commandTarget(store:)`).
     private func recordPaletteTarget(in window: WindowState) {
         guard !window.isCommandPaletteVisible else { return }
@@ -880,7 +880,7 @@ final class AppState {
 
     /// Persist the window list after it changes.
     ///
-    /// Opening, closing or repointing a window is not otherwise a workspace
+    /// Opening, closing or repointing a window is not otherwise a project
     /// mutation, so nothing else would write it — the list only reached disk
     /// when some unrelated change happened to save. Gated on the launch
     /// restore having run, or the windows registering during startup would
@@ -931,7 +931,7 @@ final class AppState {
 
     /// Membership (record ids, in order) as of the last `pinned.yaml` write,
     /// so `persistState` only rewrites the file when the pinned SET changed
-    /// — not on every workspace save. nil = no baseline yet, which also stops
+    /// — not on every model save. nil = no baseline yet, which also stops
     /// a pre-restore save from clobbering the user's file with an empty list.
     @ObservationIgnored
     var pinnedMembershipStamp: [UUID]?
@@ -1044,7 +1044,7 @@ final class AppState {
 
     /// The v1 snapshot, `workspaces_v3.json`: read once by the import
     /// (design/010 §8), never written.
-    let workspaceStore: WorkspaceStore
+    let v1TabsStore: V1TabsStore
     /// v1's `projects.json`: read once by the import, never written.
     @ObservationIgnored
     let v1ProjectsURL: URL
@@ -1119,7 +1119,7 @@ final class AppState {
     /// tab of a window is in the view tree, so a background tab's pane is in
     /// no window. This is a fact of the views, not of the model: when the
     /// terminal window is not key, a tab selection changes only the window's
-    /// own choice, and the workspace's `activeTab` can name a tab that is not
+    /// own choice, and the project's `activeTab` can name a tab that is not
     /// on screen.
     @ObservationIgnored
     var paneIsInKeyWindow: (Pane) -> Bool = { SurfaceRegistry.shared.view(of: $0)?.window?.isKeyWindow == true }
@@ -1288,7 +1288,7 @@ final class AppState {
 
     init(
         modelConnection: ModelConnection,
-        workspaceStore: WorkspaceStore = WorkspaceStore(),
+        v1TabsStore: V1TabsStore = V1TabsStore(),
         guiStateStore: GUIStateStore = GUIStateStore(),
         v1ProjectsURL: URL = FileStorage.fileURL(filename: "projects.json"),
         projectFiles: ProjectFileStore = ProjectFileStore(),
@@ -1298,7 +1298,7 @@ final class AppState {
     ) {
         self.modelConnection = modelConnection
         writer = ModelWriter(connection: modelConnection)
-        self.workspaceStore = workspaceStore
+        self.v1TabsStore = v1TabsStore
         self.guiStateStore = guiStateStore
         self.v1ProjectsURL = v1ProjectsURL
         self.legacyPanelVisible = legacyPanelVisible
@@ -1327,7 +1327,7 @@ final class AppState {
         projectRecency = RecencyStack<UUID>(limit: 50, items: restored)
 
         let center = NotificationCenter.default
-        let workspaceCenter = NSWorkspace.shared.notificationCenter
+        let systemCenter = NSWorkspace.shared.notificationCenter
         let onEvent: @Sendable (Notification) -> Void = { [weak self] _ in
             MainActor.assumeIsolated { self?.notePollEvent() }
         }
@@ -1358,7 +1358,7 @@ final class AppState {
             // Wake is on NSWorkspace's own center, not the default one. A
             // timer whose fire date passed during sleep also fires once on
             // wake; `noteEvent` coalescing absorbs the double tick.
-            (workspaceCenter, workspaceCenter.addObserver(
+            (systemCenter, systemCenter.addObserver(
                 forName: NSWorkspace.didWakeNotification, object: nil, queue: .main, using: onEvent
             )),
             (center, center.addObserver(
@@ -1915,8 +1915,8 @@ final class AppState {
         Set(allLivePanes().filter { !$0.isRemote }.map(\.sessionName))
     }
 
-    /// Every pane attached to a session, across ALL workspaces (pinned
-    /// included). Workspace panes only: a window's extra surfaces are not
+    /// Every pane attached to a session, across ALL projects (pinned
+    /// included). Panes of the model only: a window's extra surfaces are not
     /// panes.
     private func allLivePanes() -> [Pane] {
         model.allTabs.flatMap { $0.tab.splitRoot.allPanes() }
@@ -1926,6 +1926,12 @@ final class AppState {
     /// surfaces are its clients.
     func remotePane(session: String) -> Pane? {
         allLivePanes().first { $0.isRemote && $0.sessionName == session }
+    }
+
+    /// The pane of the model that shows the local session `session`: a pane
+    /// of a project, the pinned tabs, the quick terminal or a widget.
+    func localPane(session: String) -> Pane? {
+        allLivePanes().first { !$0.isRemote && $0.sessionName == session }
     }
 
     /// Every client of a session that Macterm knows of: the surfaces of the
@@ -2267,27 +2273,6 @@ final class AppState {
         return nil
     }
 
-    /// Update the active project's path to wherever the focused pane currently
-    /// sits (via OSC 7 — `SurfaceRegistry.shared.view(of: pane).currentPwd`). Useful when a project
-    /// started in one directory but the user has settled into a subdirectory
-    /// and wants new tabs / persisted state to start there.
-    ///
-    /// No-op when there's no active project or no resolvable pwd. We don't
-    /// touch open panes or workspaces. They keep their current cwd. Future tabs
-    /// use the new directory when "New tab directory" is set to Project.
-    func replaceProjectPathWithCurrentDir(projectStore: ProjectStore) {
-        guard let projectID = activeProjectID,
-              let project = projectStore.projects.first(where: { $0.id == projectID }),
-              // Remote projects (#104): the reported pwd is a REMOTE
-              // directory — adopting it would corrupt the project's identity.
-              !project.isRemote,
-              let pane = focusedPane(for: projectID),
-              let pwd = SurfaceRegistry.shared.view(of: pane)?.currentPwd,
-              !pwd.isEmpty
-        else { return }
-        projectStore.setPath(id: projectID, to: pwd)
-    }
-
     /// Point every window showing `projectID` at nothing.
     ///
     /// Removal ends the project's shells. A window left showing it would
@@ -2383,17 +2368,17 @@ final class AppState {
 
     /// Remove (design 013 §2.4): the one engine behind the Remove command,
     /// the sidebar's bulk Remove and every single Close Tab and Remove
-    /// Project of a node. A pinned tab unloads (`closeTab`): its record
+    /// Project of a item. A pinned tab unloads (`closeTab`): its record
     /// stays. A selected project goes with everything inside it, so a
     /// project inside a selected project, and a tab of a project that goes,
     /// are not counted or removed twice. One tab or one project gets its own
     /// question (`requestCloseTab`, `requestRemoveProject`); a set gets one
     /// question for all (`requestRemoveSelection`).
-    func requestRemove(_ nodes: [SidebarItem], store: ProjectStore) {
+    func requestRemove(_ items: [SidebarItem], store: ProjectStore) {
         var selected: [UUID] = []
         var tabs: [(tabID: UUID, projectID: UUID)] = []
-        for node in nodes {
-            switch node {
+        for item in items {
+            switch item {
             case let .project(id):
                 // Pinned and Scratch Tabs are not projects of the tree.
                 if store.row(id) != nil, model.project(id).map({ $0.removable && $0.isTreeProject }) == true, !selected.contains(id) {
@@ -2422,13 +2407,13 @@ final class AppState {
                     removeProject(id, store: store)
                 }
                 for window in windows {
-                    window.sidebar.selection.subtract(nodes)
+                    window.sidebar.selection.subtract(items)
                 }
             }
         }
     }
 
-    /// The question of a set of nodes (`requestRemove`): run `removal` (the
+    /// The question of a set of items (`requestRemove`): run `removal` (the
     /// caller's close of `tabs` and removal of the `selected` projects) now,
     /// or after one question for the whole set. A selected project goes with
     /// everything inside it, as a single Remove does, so the question has
@@ -3236,7 +3221,7 @@ final class AppState {
     // MARK: - Layout files
 
     /// Apply the central project file matching `project.path` to its live
-    /// workspace, reconciling with minimal destruction (see
+    /// project, reconciling with minimal destruction (see
     /// `LayoutReconciler`). A non-destructive reconcile (only spawns +
     /// resizes) runs immediately; one that would terminate panes/tabs is
     /// staged as a `pendingDialog` for confirmation. Returns an error to
@@ -3299,7 +3284,7 @@ final class AppState {
         }
     }
 
-    /// Save the project's live workspace as its central project file — one of
+    /// Save the live tabs of the project as its central project file — one of
     /// the two ways a project file ever changes (the other is the user's own
     /// editor). Creates the file when none declares this path yet; realigns
     /// the filename to the current name slug when it drifted.
@@ -3426,7 +3411,7 @@ final class AppState {
     /// goes to that window's surface. Without one (the CLI) it goes to the
     /// pane's preferred surface.
     func focusPane(_ paneID: UUID, projectID: UUID, windowID: UUID? = nil) {
-        // The tab CONTAINING the pane, not the workspace's active tab: with
+        // The tab CONTAINING the pane, not the project's active tab: with
         // several windows a click can land in a window whose tab is not the
         // key window's, and focusing a foreign id on the active tab would
         // leave it pointing at a pane it does not have.
@@ -3457,7 +3442,7 @@ final class AppState {
 
     /// Begin the sidebar rename flow for the tab containing `paneID` — the
     /// ghostty `prompt_surface_title` keybind's Macterm mapping (titles live
-    /// on tabs here, not surfaces). No-op for panes outside any workspace
+    /// on tabs here, not surfaces). No-op for panes outside any project
     /// (the quick terminal has no tab UI to rename).
     func renameTab(containing paneID: UUID, projectID: UUID) {
         guard let tab = model.tabs(of: projectID).first(where: { $0.splitRoot.contains(paneID: paneID) })

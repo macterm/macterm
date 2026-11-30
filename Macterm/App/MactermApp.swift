@@ -224,10 +224,10 @@ struct MactermApp: App {
                 )
                 AppCommandMenuItem(command: .removeProject, appState: appState, projectStore: projectStore)
                 AppCommandMenuItem(
-                    command: .replaceProjectPathWithCurrentDir,
+                    command: .changeProjectDirectory,
                     appState: appState,
                     projectStore: projectStore,
-                    titleOverride: "Set Project Path to Current Directory"
+                    titleOverride: "Change Project Directory…"
                 )
                 Divider()
                 AppCommandMenuItem(
@@ -910,6 +910,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let handler = ControlHandler(appState: appState, projectStore: projectStore)
         controlHandler = handler
         controlServer.attach { raw, peer in await handler.handle(raw, peerPID: peer) }
+        let actions = AppActions(handler: handler, appState: appState)
+        appState.modelConnection.serveAppActions { await actions.respond(to: $0) }
         // The sheets of a login, and the question before a server install.
         SSHConnections.shared.loginUI = SSHLoginPrompts.shared
         // The unit-test host must not end a master of the developer's Debug app.
@@ -918,7 +920,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         finderServices.attach(appState: appState, projectStore: projectStore)
         // A global chord fired before this point can only toggle the quick
-        // terminal; every other action needs the workspace this hands over.
+        // terminal; every other action needs the project this hands over.
         GlobalHotkeys.shared.attach(appState: appState, projectStore: projectStore)
         // App Intents are instantiated by the system, so this is the only way
         // they reach the app's state — same as the Finder service, and for the
@@ -972,7 +974,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if ProjectMemory.isSupported { ProjectMemory.shared.store.flush() }
         // Quit is always a DETACH: every pane's session survives and reattaches
         // on relaunch — the quick terminal's included, since the snapshot saved
-        // by onTerminate carries its tab alongside the workspaces. Nothing is
+        // by onTerminate carries its tab alongside the projects. Nothing is
         // killed here; a pane's close is what ends its session.
     }
 
@@ -980,7 +982,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Silent quit when persistence is active: sessions detach and reattach
         // next launch, so there's nothing to confirm — the quick terminal's
         // panes are persisted too, so a command running in one is no more
-        // interrupted by quit than one in a workspace pane. The full prompt
+        // interrupted by quit than one in a pane of a project. The full prompt
         // returns only when zmx is unavailable (sessions genuinely die with
         // the app).
         let persistenceActive = (appState?.sessionClient ?? .live).isBundled()
