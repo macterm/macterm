@@ -572,3 +572,54 @@ assert {"tab": "t2", "pane": "c"} in st["zoomed"], st["zoomed"]
   run "$ZMX" project list
   [ "$output" = "" ]
 }
+
+@test "model: the verbs that make panes ask the app, and print the rows of the model" {
+  unset MACTERM_SESSION
+  "$ZMX" server
+  # With no app, a verb that makes a pane exits 2, as for no server.
+  run "$ZMX" tab new
+  [ "$status" -eq 2 ]
+  python3 - <<'PY'
+from v2client import ServerClient
+c = ServerClient(level=3)
+c.call("session.create", id="macterm-mk-a", command=[b"/bin/sh"])
+c.call("project.create", id="p1", name="One", path="/tmp/one")
+c.call("tab.create", project="p1", id="t1", root={"t": "pane", "a": {"id": "a", "session": "macterm-mk-a"}})
+c.call("select.set", project="p1", tab="t1")
+PY
+  # A stand-in app: it makes what the app makes, and answers the new ids.
+  python3 - "$RT/ready" 2>"$RT/app.log" <<'PY' &
+import sys
+from v2client import ServerClient, CONTROL
+app = ServerClient(level=3)
+app.call("app.serve")
+open(sys.argv[1], "w").close()
+done = set()
+pending = lambda: [v for v in app.control() if isinstance(v, dict) and "m" in v and v["id"] not in done]
+while len(done) < 2:
+    app.wait(pending, what="a relayed request", timeout=30)
+    for req in pending():
+        done.add(req["id"])
+        a = req.get("a") or {}
+        if req["m"] == "tab.new":
+            assert a.get("project") == "One" and a.get("run") == "ls" and a.get("focus") is False, a
+            app.call("session.create", id="macterm-mk-b", command=[b"/bin/sh"])
+            app.call("tab.create", project="p1", id="t2", root={"t": "pane", "a": {"id": "b", "session": "macterm-mk-b", "cwd": "/tmp/b"}}, focus=False)
+            app.send_msg(CONTROL, {"re": req["id"], "ok": {"id": "t2"}})
+        elif req["m"] == "pane.new":
+            assert a.get("session") == "macterm-mk-a" and a.get("direction") == "right", a
+            app.call("session.create", id="macterm-mk-c", command=[b"/bin/sh"])
+            app.call("pane.split", tab="t1", target="a", new={"id": "c", "session": "macterm-mk-c"}, split_id="s1", dir="horizontal")
+            app.send_msg(CONTROL, {"re": req["id"], "ok": {"id": "c"}})
+        else:
+            app.send_msg(CONTROL, {"re": req["id"], "err": {"code": "unknown_method", "message": "no"}})
+PY
+  for _ in $(seq 100); do [ -e "$RT/ready" ] && break; sleep 0.05; done
+  run "$ZMX" tab new --project One --run ls --no-focus
+  [ "$status" -eq 0 ]
+  [ "$output" = "tab:2     -  One  1 pane" ]
+  run "$ZMX" pane split --session macterm-mk-a --direction right
+  [ "$status" -eq 0 ]
+  [[ "$output" == "tab:1  pane:2  "*"macterm-mk-c"* ]]
+  wait
+}
