@@ -62,11 +62,11 @@ enum TestModel {
         _ state: AppState,
         guiStateStore: GUIStateStore,
         projectFiles: ProjectFileStore? = nil,
-        workspaceStore: WorkspaceStore? = nil
+        v1TabsStore: V1TabsStore? = nil
     ) -> AppState {
         AppState(
             modelConnection: reconnect(state),
-            workspaceStore: workspaceStore ?? WorkspaceStore(fileURL: folder("state").appending(path: "workspaces_v3.json")),
+            v1TabsStore: v1TabsStore ?? V1TabsStore(fileURL: folder("state").appending(path: "workspaces_v3.json")),
             guiStateStore: guiStateStore,
             projectFiles: projectFiles ?? state.projectFiles,
             quickTerminal: QuickTerminalSplitState(),
@@ -85,7 +85,7 @@ enum TestModel {
     /// An AppState over a new server, with every file of its own in a temp
     /// folder, so a test never touches the user's data.
     static func appState(
-        workspaceStore: WorkspaceStore? = nil,
+        v1TabsStore: V1TabsStore? = nil,
         guiStateStore: GUIStateStore? = nil,
         projectFiles: ProjectFileStore? = nil,
         quickTerminal: QuickTerminalSplitState? = nil
@@ -93,7 +93,7 @@ enum TestModel {
         let dir = folder("state")
         let state = AppState(
             modelConnection: connection(),
-            workspaceStore: workspaceStore ?? WorkspaceStore(fileURL: dir.appending(path: "workspaces_v3.json")),
+            v1TabsStore: v1TabsStore ?? V1TabsStore(fileURL: dir.appending(path: "workspaces_v3.json")),
             guiStateStore: guiStateStore ?? GUIStateStore(fileURL: dir.appending(path: "gui-state.json")),
             projectFiles: projectFiles ?? ProjectFileStore(directoryURL: dir.appending(path: "projects", directoryHint: .isDirectory)),
             quickTerminal: quickTerminal ?? QuickTerminalSplitState(),

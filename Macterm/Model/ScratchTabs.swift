@@ -27,9 +27,9 @@ enum ScratchTabs {
     /// project. A scribble reads as "scratch" at row size.
     static let iconSymbol = "scribble.variable"
 
-    /// Whether `name` is this workspace's, which no project may carry.
+    /// Whether `name` is this project's, which no project may carry.
     /// `ControlHandler.resolveProject` reads both spellings as the scratch
-    /// workspace before it looks at any project. Case-insensitive and blind
+    /// project before it looks at any project. Case-insensitive and blind
     /// to padding, as `PinnedTabs.reservesName`.
     static func reservesName(_ name: String) -> Bool {
         let folded = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()

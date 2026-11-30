@@ -24,7 +24,7 @@ enum ControlProtocol {
     /// option.
     static let focusFieldVersion = 2
 
-    /// The version that introduced the fields that place a node in the tree
+    /// The version that introduced the fields that place a project or a tab in the tree
     /// of projects (design 013): `parent` (`project.create`) and
     /// `toProject` (`tab.move`). An older app ignores them, and then makes
     /// a top-level project or reorders the tab in its own project.
@@ -42,7 +42,7 @@ enum ControlProtocol {
 
     /// Injected per-pane so `macterm` invoked inside a pane can target the
     /// pane it runs in. Session names are restart-stable (persisted verbatim
-    /// in the workspace snapshot), unlike pane UUIDs.
+    /// in the model), unlike pane UUIDs.
     static let sessionEnvVar = "MACTERM_SESSION"
 }
 
@@ -149,7 +149,7 @@ struct ControlArgs: Codable, Equatable {
     /// `write`, what the panel's button does.
     var summarize: String?
     /// Destination pane selector for `pane.move` (same tab); nil = the
-    /// workspace edge (a root-level move).
+    /// tab edge (a root-level move).
     var dest: String?
     /// Destination slot for `tab.move`: the tab's FINAL 1-based position in
     /// `tab list` order, not a drag-and-drop insertion offset.
@@ -490,7 +490,7 @@ struct ControlProjectInfo: Codable, Equatable {
     /// 1-based position in `project list` order, rendered as `project:N` —
     /// the number `--project` resolves an index against. Carried on every
     /// reply, so a single-project one (create, select, rename) names the same
-    /// position the list does. nil for the pinned workspace, which is not a
+    /// position the list does. nil for the pinned project, which is not a
     /// `project list` row (it is addressed as `pinned`), and from a server
     /// predating this field (optional per the additive-field convention).
     var index: Int?
@@ -516,8 +516,8 @@ struct ControlTabInfo: Codable, Equatable {
     var active: Bool
     var paneCount: Int
     /// The name of the project that holds the tab, as `ControlProjectInfo`
-    /// names a parent: `project list` and `tab list` name a node with the
-    /// same fields (design 013). Absent from an older app.
+    /// names a parent: `project list` and `tab list` name the place of a
+    /// project and of a tab with the same fields (design 013). Absent from an older app.
     var parent: String?
     /// The id of that project.
     var parentID: String?

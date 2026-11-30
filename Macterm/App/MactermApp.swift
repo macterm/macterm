@@ -917,7 +917,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         finderServices.attach(appState: appState, projectStore: projectStore)
         // A global chord fired before this point can only toggle the quick
-        // terminal; every other action needs the workspace this hands over.
+        // terminal; every other action needs the project this hands over.
         GlobalHotkeys.shared.attach(appState: appState, projectStore: projectStore)
         // App Intents are instantiated by the system, so this is the only way
         // they reach the app's state — same as the Finder service, and for the
@@ -971,7 +971,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if ProjectMemory.isSupported { ProjectMemory.shared.store.flush() }
         // Quit is always a DETACH: every pane's session survives and reattaches
         // on relaunch — the quick terminal's included, since the snapshot saved
-        // by onTerminate carries its tab alongside the workspaces. Nothing is
+        // by onTerminate carries its tab alongside the projects. Nothing is
         // killed here; a pane's close is what ends its session.
     }
 
@@ -979,7 +979,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Silent quit when persistence is active: sessions detach and reattach
         // next launch, so there's nothing to confirm — the quick terminal's
         // panes are persisted too, so a command running in one is no more
-        // interrupted by quit than one in a workspace pane. The full prompt
+        // interrupted by quit than one in a pane of a project. The full prompt
         // returns only when zmx is unavailable (sessions genuinely die with
         // the app).
         let persistenceActive = (appState?.sessionClient ?? .live).isBundled()

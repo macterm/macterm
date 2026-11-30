@@ -26,7 +26,7 @@ SUBCOMMANDS:
   resize                  [debug] Change the size of the surface of a pane to
                           COLS×ROWS, with no layout.
   move                    [debug] Move a pane, next to another pane (--dest) or
-                          to the edge of the workspace.
+                          to the edge of the tab.
   password                [debug] Read a pane's password-prompt state, or
                           answer its bubble.
   copy-mode               [debug] Read a pane's copy-mode state, or enter or

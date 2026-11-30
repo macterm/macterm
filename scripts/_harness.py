@@ -14,7 +14,7 @@ recipe — every piece of it earned against real CI runners:
   a TCC grant, so a stock headless CI runner can script the GUI app.
 - Isolate the instance: a throwaway $HOME (shell rc files, ~/.config/macterm),
   MACTERM_BENCHMARK_DATA_DIR (App Support resolves via the user record, NOT
-  $HOME — projects/workspaces/control.sock need the explicit override),
+  $HOME — the model, the GUI state and control.sock need the explicit override),
   MACTERM_RUNTIME_DIR (the folder of the session server and its sessions
   defaults to TMPDIR/macterm, a per-*user* path that a throwaway $HOME does
   NOT move, so without this override a hermetic instance would use the

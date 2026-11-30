@@ -63,10 +63,10 @@ enum SidebarTree {
         }
     }
 
-    /// The projects that `node` can move to with Move to Project: for a
+    /// The projects that `item` can move to with Move to Project: for a
     /// project, `moveTargets`; for a tab, every project but its own.
-    static func moveDestinations(for node: SidebarItem, in store: ProjectStore) -> [Project] {
-        switch node {
+    static func moveDestinations(for item: SidebarItem, in store: ProjectStore) -> [Project] {
+        switch item {
         case let .project(id): moveTargets(for: id, in: store)
         case let .tab(projectID, _): store.projects.filter { $0.id != projectID }
         }

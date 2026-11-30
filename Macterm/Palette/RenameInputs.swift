@@ -6,7 +6,7 @@ import Foundation
 /// inline rename of a sidebar row (a double-click, the context menu) stays
 /// as it is.
 extension PaletteInput {
-    /// Rename the tab `tabID` of the workspace `workspaceID`. The field
+    /// Rename the tab `tabID` of the project `projectID`. The field
     /// starts on the name that the sidebar shows.
     /// - A new name has the action row `Rename to "<name>"`.
     /// - The current name has no row. Thus a tab with an automatic name
@@ -15,8 +15,8 @@ extension PaletteInput {
     ///   `Use the automatic name "<name>"`, as an empty inline rename does.
     /// - A tab that closed has no row.
     @MainActor
-    static func renameTab(_ tabID: UUID, in workspaceID: UUID, appState: AppState) -> PaletteInput? {
-        let find = { appState.model.tabs(of: workspaceID).first(where: { $0.id == tabID }) }
+    static func renameTab(_ tabID: UUID, in projectID: UUID, appState: AppState) -> PaletteInput? {
+        let find = { appState.model.tabs(of: projectID).first(where: { $0.id == tabID }) }
         guard let tab = find() else { return nil }
         return PaletteInput(
             id: "rename-tab:\(tabID.uuidString)",

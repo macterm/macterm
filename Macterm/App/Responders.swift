@@ -224,7 +224,7 @@ final class MainAppResponder: KeyResponder {
         // user's next keypress reaches the picker instead of triggering actions.
         if HotkeyCaptureState.shared.isCapturing { return .passThrough }
 
-        // Everything below acts on the main terminal window's workspace.
+        // Everything below acts on the main terminal window's project.
         // When a different window is key — Settings, an alert sheet — none of
         // it may fire: Cmd+W would close a terminal tab behind the window the
         // user is actually looking at. Close shortcuts retarget to the key
@@ -340,7 +340,7 @@ final class MainAppResponder: KeyResponder {
         // so user bindings take precedence over digits.
         //
         // Digits accumulate into a multi-digit number while Command stays
-        // down (see TabIndexChord), so a workspace with more than nine tabs
+        // down (see TabIndexChord), so a project with more than nine tabs
         // is fully reachable. Every digit 1-9 is still swallowed even when it
         // addresses nothing, matching the old single-digit binding; a `0` that
         // isn't a valid continuation passes through, since on its own it is

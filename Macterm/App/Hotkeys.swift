@@ -144,7 +144,7 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
         case .nextProject: "cmd+]"
         case .previousProject: "cmd+["
         // ctrl+]/ctrl+[ drive the project-scoped pair: cycling stops at the
-        // project's own tabs, which is what a workspace boundary implies. The
+        // project's own tabs, which is what a project boundary implies. The
         // cross-project pair keeps the chord's old job but ships unbound —
         // both pairs on one chord would register as a conflict in Settings,
         // and the responder's global branch runs first, so it would simply

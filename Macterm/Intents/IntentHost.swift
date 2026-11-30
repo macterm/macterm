@@ -29,7 +29,7 @@ final class MactermIntentHost {
 
     /// How long an intent waits for the app to finish launching before giving
     /// up. Generous, because a cold launch does libghostty init, a config
-    /// load and a workspace restore before `restoreWindows` runs.
+    /// load and the model's install before `restoreWindows` runs.
     static let readinessTimeout: TimeInterval = 20
     private static let pollInterval = Duration.milliseconds(50)
 
@@ -100,7 +100,7 @@ final class MactermIntentHost {
 /// is whether it is still live.
 @MainActor
 enum IntentTargets {
-    /// Where a pane sits: the workspace that routes to it and the tab that
+    /// Where a pane sits: the project that routes to it and the tab that
     /// draws it, both of which the acting intents need (focus selects the tab,
     /// close asks the tab whether anything is running).
     struct PaneLocation {

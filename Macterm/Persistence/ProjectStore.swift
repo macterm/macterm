@@ -232,7 +232,7 @@ final class ProjectStore {
     }
 
     /// `name` changed so that `Project.nameRefusal` allows it. Each slash
-    /// becomes a hyphen. A name that a sentinel workspace reserves becomes the
+    /// becomes a hyphen. A name that a hidden project reserves becomes the
     /// name a second one would get: `Pinned 2`, the suffix its layout file
     /// already takes (`pinned_2.yaml`, see `ProjectFileStore.write`). The
     /// case is kept; it is still the folder's name. Only the bare name is

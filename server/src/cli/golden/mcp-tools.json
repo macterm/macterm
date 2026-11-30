@@ -589,7 +589,7 @@
               },
               "imported_v1": {
                 "type": "boolean",
-                "description": "If true, the model has the import of the v1 workspaces, and model.import and model.replace are refused. The server sets it: it ignores the value that a client sends.",
+                "description": "If true, the model has the import of the v1 files, and model.import and model.replace are refused. The server sets it: it ignores the value that a client sends.",
                 "default": false
               },
               "projects": {
