@@ -579,8 +579,14 @@ PY
   run "$ZMX" pane resize-split --session macterm-mv-c --axis horizontal --ratio 0.3
   [ "$status" -eq 0 ]
   run "$ZMX" api call state.subscribe --args '{"status_read": false}'
-  [[ "$output" == *'"ratio": 0.3'* ]]
-  [[ "$output" == *'"zoomed": ['*'"pane": "c"'* ]]
+  [ "$status" -eq 0 ]
+  printf '%s' "$output" | python3 -c '
+import json, sys
+st = json.load(sys.stdin)
+tab = [t for p in st["model"]["projects"] for t in p["tabs"] if t["id"] == "t2"][0]
+assert abs(tab["root"]["a"]["ratio"] - 0.3) < 1e-9, tab
+assert {"tab": "t2", "pane": "c"} in st["zoomed"], st["zoomed"]
+' 
   run "$ZMX" pane list --tab 1 --json
   [ "$(printf '%s' "$output" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)["panes"]))')" = "2" ]
   # An idle shell is not busy: no --force is needed.
