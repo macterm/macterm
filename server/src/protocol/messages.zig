@@ -174,14 +174,18 @@ pub const Response = struct {
 };
 
 pub const ErrorInfo = struct {
+    pub const field_since = .{ .hint = 3 };
+
     code: []const u8,
     message: []const u8,
     level: ?u32 = null,
+    hint: ?[]const u8 = null,
 
     pub const field_doc = .{
         .code = "The error code: one of error_codes. A receiver reads a code that it does not know as an error with no special handling.",
         .message = "The error, as text for people.",
         .level = "The protocol level that the request needs, when the peer speaks a lower one.",
+        .hint = "What to do next, as text for people. The CLI shows it under the message.",
     };
 };
 
@@ -205,6 +209,8 @@ pub const ErrorCode = enum {
     /// The server could not read `model.json`, or the file is of a newer
     /// build: it changes no model and writes no file (design/010 §2).
     model_readonly,
+    /// An app action came while no app answers them (`app.serve`).
+    no_app,
 };
 
 pub const Event = struct {
@@ -1565,6 +1571,349 @@ pub const ModelOptions = struct {
     pub const Result = struct {};
 };
 
+// ── App actions ─────────────────────────────────────────────────────────────
+
+/// Makes this connection the app: the server relays each app action to it
+/// (design/011, Decision). A later `app.serve` from another connection
+/// takes the place. When the app's connection ends, each action that waits
+/// fails with `no_app`.
+pub const AppServe = struct {
+    pub const name = "app.serve";
+    pub const doc = "Makes this connection the app that answers the app actions.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {};
+    pub const Result = struct {};
+};
+
+/// One open terminal window of the app.
+pub const WindowInfo = struct {
+    pub const field_doc = .{
+        .index = "The position of the window in the order in which it opened, from 1. The CLI shows it as window:N.",
+        .id = "The id of the window.",
+        .project_id = "The project that the window shows. Null when it shows none.",
+        .project = "The name of the project that the window shows, as its title bar shows it.",
+        .focused = "True for the key window.",
+        .sidebar_width = "The width of the sidebar of the window, in points.",
+        .tab_id = "The tab that the window shows in its project.",
+        .mirrored = "True when a window that opened before this one shows the same tab.",
+    };
+
+    index: u32,
+    id: []const u8,
+    project_id: ?[]const u8 = null,
+    project: ?[]const u8 = null,
+    focused: bool,
+    sidebar_width: ?f64 = null,
+    tab_id: ?[]const u8 = null,
+    mirrored: ?bool = null,
+};
+
+/// A window selector: an index from 1 (`2` or `window:2`), or an id.
+const window_selector_doc = "The window: its index from 1 (2 or window:2), or its id.";
+
+pub const WindowList = struct {
+    pub const name = "window.list";
+    pub const doc = "Lists the open windows of the app and the project that each one shows.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {};
+    pub const Result = struct {
+        pub const field_doc = .{ .windows = "The open windows, in the order in which they opened." };
+
+        windows: []const WindowInfo,
+    };
+};
+
+pub const WindowNew = struct {
+    pub const name = "window.new";
+    pub const doc = "Opens a new window of the app.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {};
+    pub const Result = struct {};
+};
+
+pub const WindowFocus = struct {
+    pub const name = "window.focus";
+    pub const doc = "Brings a window to the front. It becomes the key window.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{ .window = window_selector_doc };
+
+        window: []const u8,
+    };
+    pub const Result = struct {};
+};
+
+/// The last visible window hides and does not close.
+pub const WindowClose = struct {
+    pub const name = "window.close";
+    pub const doc = "Closes a window. The last visible window hides.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{ .window = "The window: its index from 1 (2 or window:2), or its id. Null is the key window." };
+
+        window: ?[]const u8 = null,
+    };
+    pub const Result = struct {};
+};
+
+/// One desktop widget: a terminal on the desktop.
+pub const WidgetInfo = struct {
+    pub const field_doc = .{
+        .index = "The position of the widget in the order in which it was made, from 1. The CLI shows it as widget:N.",
+        .id = "The id of the widget.",
+        .name = "The name of the widget.",
+        .session = "The id of the session of the pane of the widget.",
+        .size = "The size as a grid span, COLUMNSxROWS.",
+        .columns = "The count of grid columns that the widget covers.",
+        .rows = "The count of grid rows that the widget covers.",
+        .editing = "True for the widget that is unlocked for editing. At most one widget is.",
+        .x = "The left edge of the widget, in global screen points.",
+        .y = "The top edge of the widget, in global screen points, with y up (AppKit).",
+        .command = "The command that the widget types into each new shell.",
+    };
+
+    index: u32,
+    id: []const u8,
+    name: ?[]const u8 = null,
+    session: []const u8,
+    size: []const u8,
+    columns: u32,
+    rows: u32,
+    editing: bool,
+    x: f64,
+    y: f64,
+    command: ?[]const u8 = null,
+};
+
+const widget_selector_doc = "The widget: its index from 1 (2 or widget:2), or its id.";
+const widget_size_doc = "The size as a grid span, COLUMNSxROWS: 3x2, for example.";
+
+pub const WidgetList = struct {
+    pub const name = "widget.list";
+    pub const doc = "Lists the desktop widgets.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {};
+    pub const Result = struct {
+        pub const field_doc = .{ .widgets = "The widgets, in the order in which they were made." };
+
+        widgets: []const WidgetInfo,
+    };
+};
+
+/// The widget is locked, in the middle of the desktop, as one that the menu
+/// makes.
+pub const WidgetNew = struct {
+    pub const name = "widget.new";
+    pub const doc = "Adds a locked desktop widget that runs the login shell, in the middle of the desktop.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .size = "The size as a grid span, COLUMNSxROWS: 3x2, for example. Null is the size of Settings, Widgets.",
+            .name = "The name of the widget.",
+            .run = "The command to type into each new shell of the widget.",
+        };
+
+        size: ?[]const u8 = null,
+        name: ?[]const u8 = null,
+        run: ?[]const u8 = null,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .widget = "The new widget." };
+
+        widget: WidgetInfo,
+    };
+};
+
+pub const WidgetSet = struct {
+    pub const name = "widget.set";
+    pub const doc = "Changes the size of a desktop widget. It snaps to the grid of the desktop.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{ .widget = widget_selector_doc, .size = widget_size_doc ++ " Null keeps the size." };
+
+        widget: []const u8,
+        size: ?[]const u8 = null,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .widget = "The widget." };
+
+        widget: WidgetInfo,
+    };
+};
+
+/// Fails with `busy` while another widget is unlocked.
+pub const WidgetEdit = struct {
+    pub const name = "widget.edit";
+    pub const doc = "Unlocks a desktop widget, so that it takes input and can move and change size.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{ .widget = widget_selector_doc };
+
+        widget: []const u8,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .widget = "The widget." };
+
+        widget: WidgetInfo,
+    };
+};
+
+pub const WidgetDone = struct {
+    pub const name = "widget.done";
+    pub const doc = "Locks the desktop widget that is unlocked, if there is one.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {};
+    pub const Result = struct {};
+};
+
+/// Fails with `busy` while a program runs in the widget, unless `force`.
+pub const WidgetRemove = struct {
+    pub const name = "widget.remove";
+    pub const doc = "Removes a desktop widget and ends its session.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .widget = widget_selector_doc,
+            .force = "True: remove the widget also while a program runs in it.",
+        };
+
+        widget: []const u8,
+        force: bool = false,
+    };
+    pub const Result = struct {};
+};
+
+/// One palette file of an installed extension.
+pub const PaletteInfo = struct {
+    pub const field_doc = .{
+        .id = "The id of the palette: the extension and the file name with no extension, as git/branches.",
+        .file = "The path of the palette file.",
+        .name = "The name of the palette. Null when the file does not read.",
+        .description = "The description of the palette.",
+        .keybind = "The keybind of the palette, as the user wrote it.",
+        .@"error" = "Why the app cannot read the file. Null when it reads.",
+    };
+
+    id: []const u8,
+    file: []const u8,
+    name: ?[]const u8 = null,
+    description: ?[]const u8 = null,
+    keybind: ?[]const u8 = null,
+    @"error": ?[]const u8 = null,
+};
+
+/// The app reads the files again when one changed, so a client checks a
+/// palette that it wrote.
+pub const PaletteList = struct {
+    pub const name = "palette.list";
+    pub const doc = "Lists the palette files of the installed extensions, with the error of each file that does not read.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {};
+    pub const Result = struct {
+        pub const field_doc = .{ .palettes = "The palette files." };
+
+        palettes: []const PaletteInfo,
+    };
+};
+
+/// The app writes the text, because it shows the keybinds of the user.
+pub const TutorRender = struct {
+    pub const name = "tutor.render";
+    pub const doc = "Gives the text of a short tutorial, with the keybinds of the user.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .topic = "The topic: project or pinned. Null is project.",
+            .styled = "True: the text has terminal styles (bold, dim).",
+        };
+
+        topic: ?[]const u8 = null,
+        styled: bool = false,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{
+            .topic = "The topic of the text.",
+            .text = "The text of the tutorial.",
+        };
+
+        topic: []const u8,
+        text: []const u8,
+    };
+};
+
+const project_selector_doc = "The project: its name, its id or its index from 1. Null is the active project.";
+
+/// Fails with `busy` when the change would close panes, unless `force`.
+pub const LayoutApply = struct {
+    pub const name = "layout.apply";
+    pub const doc = "Changes the tabs and panes of a project to match its layout file.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .project = project_selector_doc,
+            .force = "True: apply the file also when it closes panes and ends their programs.",
+        };
+
+        project: ?[]const u8 = null,
+        force: bool = false,
+    };
+    pub const Result = struct {};
+};
+
+pub const LayoutSave = struct {
+    pub const name = "layout.save";
+    pub const doc = "Writes the tabs and panes of a project to its layout file.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{ .project = project_selector_doc };
+
+        project: ?[]const u8 = null,
+    };
+    pub const Result = struct {};
+};
+
+/// The methods that the server does not do itself: it sends each one to the
+/// app (`app.serve`) as a request, and sends the app's answer back.
+pub const app_actions = .{
+    WindowList, WindowNew,    WidgetDone,  WindowFocus, WindowClose,  WidgetList,  WidgetNew,
+    WidgetSet,  WidgetEdit,   WidgetRemove, PaletteList, TutorRender, LayoutApply, LayoutSave,
+};
+
+pub fn isAppAction(comptime M: type) bool {
+    inline for (app_actions) |A| if (A == M) return true;
+    return false;
+}
+
 /// Every request method. A new method goes here.
 pub const methods = .{
     ControlResume,  ChannelOpen,    ChannelClose,  ChannelPause, ChannelResume, Ping,           SessionCreate,
@@ -1574,6 +1923,9 @@ pub const methods = .{
     TabReorder,     TabMove,        TabMerge,      PaneSplit,    PaneClose,     PaneMove,       PaneSeparate,
     PaneFocus,      PaneZoom,       SplitRatio,    SelectSet,    ModelImport,   ModelReplace,   ModelOptions,
     SessionWait,    PaneSwap,       PaneReplace,   PaneSet,      TabLayout,     TabRebalance,   PaneGrid,
+    AppServe,       WindowList,     WindowNew,     WindowFocus,  WindowClose,   WidgetList,     WidgetNew,
+    WidgetSet,      WidgetEdit,     WidgetDone,    WidgetRemove, PaletteList,   TutorRender,    LayoutApply,
+    LayoutSave,
 };
 
 /// The methods that change the model. The server answers one of them sent
