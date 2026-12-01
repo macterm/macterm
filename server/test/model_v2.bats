@@ -685,7 +685,7 @@ PY2
   # Refusals change nothing.
   run "$ZMX" project move One --to Three
   [ "$status" -eq 1 ]
-  [[ "$output" == *'cannot move "One" into "Three": "Three" is inside "One"'* ]]
+  [[ "$output" == *'cannot move "One" into "One > Three": "One > Three" is inside "One"'* ]]
   run "$ZMX" project move One --to One
   [ "$status" -eq 1 ]
   [[ "$output" == *'cannot move "One" into itself'* ]]
