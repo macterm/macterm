@@ -2796,7 +2796,7 @@ final class AppState {
     /// that the app did not ask for (`tab move --to-project` of the CLI)
     /// then does what Move to Project does after its request: a move into
     /// the pinned project gets its record with its origin (`pinTab`), and
-    /// the key window shows the destination with its rows open (`moveItem`).
+    /// the key window shows the destination with its rows open (`moveNode`).
     /// The app's own moves do that in their command, which knows its record
     /// and its selection.
     private func tabsMovedInModel(_ moves: [ModelMirror.TabMove]) {

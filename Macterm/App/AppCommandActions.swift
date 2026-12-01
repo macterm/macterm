@@ -576,21 +576,25 @@ extension AppCommand {
         guard self == .closeTab || self == .removeProject || self == .moveToProject || self == .moveProjectToProject else {
             return title
         }
-        let items = nodes(in: ctx)
+        // The moves count the nodes that move: a node inside a moving
+        // project goes with it (`SidebarTree.movingNodes`).
+        let items = self == .moveToProject || self == .moveProjectToProject
+            ? SidebarTree.movingNodes(nodes(in: ctx), in: ctx.projectStore)
+            : nodes(in: ctx)
         let count = items.count
         guard count > 1 else { return title }
         return switch self {
         case .closeTab: String(localized: "Close \(count) Tabs")
         case .removeProject: String(localized: "Remove \(count) Projects")
-        case .moveProjectToProject: String(localized: "Move \(count) Projects into Project")
-        default: moveTitle(count: count, tabsOnly: items.allSatisfy(\.isTab))
+        default: moveTitle(count: count, nodes: items)
         }
     }
 
-    /// The title of Move Tab to Project for a set of `count` nodes: tabs
-    /// only, or tabs and projects.
-    private func moveTitle(count: Int, tabsOnly: Bool) -> String {
-        if tabsOnly { return String(localized: "Move \(count) Tabs to Project") }
+    /// The title of a move to a project for the `count` nodes that move:
+    /// tabs only, projects only, or tabs and projects.
+    private func moveTitle(count: Int, nodes: [SidebarItem]) -> String {
+        if nodes.allSatisfy(\.isTab) { return String(localized: "Move \(count) Tabs to Project") }
+        if !nodes.contains(where: \.isTab) { return String(localized: "Move \(count) Projects into Project") }
         return String(localized: "Move \(count) Items to Project")
     }
 

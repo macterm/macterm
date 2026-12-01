@@ -519,6 +519,12 @@ struct CommandTargetTests {
         let aTab = try #require(f.tabs(of: f.a).first)
         let items: [SidebarItem] = [.project(f.a.id), .tab(projectID: f.a.id, tabID: aTab), .project(inner.id), .project(f.b.id)]
         #expect(SidebarTree.movingNodes(items, in: f.store) == [.project(f.a.id), .project(f.b.id)])
+        _ = try #require(f.store.create(name: "c", path: "/tmp/c"))
+        f.select(Set(items))
+        #expect(
+            AppCommand.moveToProject.title(in: f.ctx) == "Move 2 Projects into Project",
+            "the title counts the nodes that move: the tab goes with its project"
+        )
     }
 
     @Test
