@@ -1989,6 +1989,135 @@ pub const PanePinch = struct {
     };
 };
 
+/// The scroll state of a pane's view (`pane.scroll`).
+pub const PaneScrollState = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .total = "All the rows, with the scrollback, as libghostty last reported them. Null before its first report.",
+        .offset = "The first row on screen, from the top of the scrollback. Null before the first report.",
+        .visible = "The rows on screen. Null before the first report.",
+        .sub_row = "The part of a row that the core keeps from the precise scrolls, in points. Positive moves the text down. The view draws it only with smooth-scroll on.",
+        .cell_height = "The height of a row, in points. 0 when the view has no surface.",
+    };
+
+    total: ?u64 = null,
+    offset: ?u64 = null,
+    visible: ?u64 = null,
+    sub_row: f64,
+    cell_height: f64,
+};
+
+/// A debug action: only a Debug build of the app does it. A Release build
+/// answers `unknown_method`. The event goes through the view's own wheel
+/// path, so a zoomed picture pans first, as with a trackpad.
+pub const PaneScroll = struct {
+    pub const name = "pane.scroll";
+    pub const doc = "Debug builds only. Sends one precise (pixel) scroll event to the view of the pane that shows a session, and gives its scroll state. With no pixels, it only gives the state.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .id = "The id of the session.",
+            .pixels = "The vertical delta of the event, in points, as a trackpad reports it. Positive scrolls back into the scrollback. Null sends no event.",
+        };
+
+        id: []const u8,
+        pixels: ?f64 = null,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .scroll = "The scroll state after the event. The rows can change a moment later, when libghostty reports them." };
+
+        scroll: PaneScrollState,
+    };
+};
+
+/// A rectangle in a pane's view, in points from the top left of the view.
+pub const ViewRect = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .x = "The left edge, in points from the left of the view.",
+        .y = "The top edge, in points from the top of the view.",
+        .width = "The width, in points.",
+        .height = "The height, in points.",
+    };
+
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+};
+
+/// What `pane.explain` does before it answers.
+pub const ExplainAction = enum { start, close };
+
+/// A debug action: only a Debug build of the app does it. A Release build
+/// answers `unknown_method`. The reply of the model streams in after the
+/// action answers: send it again with no action to read it.
+pub const PaneExplain = struct {
+    pub const name = "pane.explain";
+    pub const doc = "Debug builds only. Starts or closes Explain Output in the pane that shows a session, and gives the popover's state and where it points.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .id = "The id of the session.",
+            .action = "start explains the selection, or with none the last output, as the command does. close closes the popover. Null only reads.",
+        };
+
+        id: []const u8,
+        action: ?ExplainAction = null,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{
+            .shown = "True when the popover is on screen.",
+            .phase = "waiting, streaming, done or failed.",
+            .source = "selection or output: what the popover explains.",
+            .selection = "The pane's selection now. With no selection of the user's, the output that Explain selected.",
+            .text = "The reply of the model so far.",
+            .anchor = "The rectangle that the popover points at. Null while the popover is not on screen.",
+            .selection_row = "The first row of the selection, from its first cell to the right edge, where libghostty reports that it draws it. Null with no selection, or when that row is not on screen.",
+        };
+
+        shown: bool,
+        phase: []const u8,
+        source: []const u8,
+        selection: ?[]const u8 = null,
+        text: []const u8,
+        anchor: ?ViewRect = null,
+        selection_row: ?ViewRect = null,
+    };
+};
+
+/// A debug action: only a Debug build of the app does it. A Release build
+/// answers `unknown_method`. Quick Look looks up the word under the pointer,
+/// so the action puts the pointer on the first cell of the selection, and
+/// back after.
+pub const PaneQuickLook = struct {
+    pub const name = "pane.quicklook";
+    pub const doc = "Debug builds only. Opens Quick Look (Look Up) for the word at the start of the selection of the pane that shows a session, and gives where its popover points.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{ .id = "The id of the session." };
+
+        id: []const u8,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{
+            .word = "The word that Quick Look shows.",
+            .anchor = "The point that the popover points at: the left end of the word's baseline, as a rectangle with no size.",
+            .selection_row = "The first row of the selection, from its first cell to the right edge, where libghostty reports that it draws it.",
+        };
+
+        word: []const u8,
+        anchor: ViewRect,
+        selection_row: ViewRect,
+    };
+};
+
 /// What the app shows of one tab.
 pub const TabView = struct {
     pub const since = 3;
@@ -2241,10 +2370,10 @@ pub const Grid = struct {
 /// The methods that the server does not do itself: it sends each one to the
 /// app (`app.serve`) as a request, and sends the app's answer back.
 pub const app_actions = .{
-    WindowList,  WindowNew,   WidgetDone,   WindowFocus,  WindowClose, WidgetList,  WidgetNew,
-    WidgetSet,   WidgetEdit,  WidgetRemove, PaletteList,  TutorRender, LayoutApply, LayoutSave,
-    PaneSurface, ProjectView, PanePinch,    WindowSelect, PaneReveal,  ProjectNew,  TabNew,
-    PaneNew,     Grid,
+    WindowList,  WindowNew,   WidgetDone,   WindowFocus, WindowClose, WidgetList,    WidgetNew,
+    WidgetSet,   WidgetEdit,  WidgetRemove, PaletteList, TutorRender, LayoutApply,   LayoutSave,
+    PaneSurface, ProjectView, PanePinch,    PaneScroll,  PaneExplain, PaneQuickLook, WindowSelect,
+    PaneReveal,  ProjectNew,  TabNew,       PaneNew,     Grid,
 };
 
 pub fn isAppAction(comptime M: type) bool {
@@ -2263,8 +2392,8 @@ pub const methods = .{
     PaneSwap,       PaneReplace,    PaneSet,       TabLayout,    TabRebalance,  PaneGrid,       AppServe,
     WindowList,     WindowNew,      WindowFocus,   WindowClose,  WidgetList,    WidgetNew,      WidgetSet,
     WidgetEdit,     WidgetDone,     WidgetRemove,  PaletteList,  TutorRender,   LayoutApply,    LayoutSave,
-    PaneSurface,    ProjectView,    PanePinch,     WindowSelect, PaneReveal,    ProjectNew,     TabNew,
-    PaneNew,        Grid,
+    PaneSurface,    ProjectView,    PanePinch,     PaneScroll,   PaneExplain,   PaneQuickLook,  WindowSelect,
+    PaneReveal,     ProjectNew,     TabNew,        PaneNew,      Grid,
 };
 
 /// The methods that change the model. The server answers one of them sent
