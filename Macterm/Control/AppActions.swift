@@ -5,9 +5,9 @@ private let logger = Logger(subsystem: appBundleID, category: "AppActions")
 
 /// Answers the app actions that the server relays to the app (design/011,
 /// Decision): windows, desktop widgets, palettes, the tutorial and layout
-/// files. `pane.pinch` is a Debug action (design/012 §4). The CLI sends
-/// each one to the server, and the server sends it to the connection that
-/// sent `app.serve` (`ModelConnection`).
+/// files. `pane.pinch`, `pane.capture` and `pane.hit` are Debug actions
+/// (design/012 §4). The CLI sends each one to the server, and the server
+/// sends it to the connection that sent `app.serve` (`ModelConnection`).
 ///
 /// Each action runs the code of the v1 verb of the same name in
 /// `ControlHandler`, so the two ways in cannot disagree while `control.sock`
@@ -121,6 +121,38 @@ final class AppActions {
                 throw Failure(code: "not_found", message: "No project of the app has this id.")
             }
             return reply(request, Proto.ProjectView.self, projectView(id))
+        case Proto.ProjectNew.name:
+            let args = try decode(request, Proto.ProjectNew.self)
+            var control = ControlArgs(path: args.path, name: args.name, select: args.select, force: args.skipFolderCheck ? true : nil)
+            control.parent = args.parent
+            let project = try await Self.required(perform("project.create", control).projects?.first)
+            return reply(request, Proto.ProjectNew.self, .init(id: project.id))
+        case Proto.TabNew.name:
+            let args = try decode(request, Proto.TabNew.self)
+            let control = ControlArgs(project: args.project, run: args.run, focus: args.focus)
+            let tab = try await Self.required(perform("tab.new", control).tabs?.first)
+            return reply(request, Proto.TabNew.self, .init(id: tab.id))
+        case Proto.PaneNew.name:
+            let args = try decode(request, Proto.PaneNew.self)
+            let control = ControlArgs(
+                project: args.project, tab: args.tab, pane: args.pane, session: args.session,
+                run: args.run, focus: args.focus, direction: args.direction
+            )
+            let pane = try await Self.required(perform("pane.split", control).panes?.first)
+            return reply(request, Proto.PaneNew.self, .init(id: pane.id))
+        case Proto.Grid.name:
+            let args = try decode(request, Proto.Grid.self)
+            // v1 multiplies the two in `Int`: refuse a size that the grid cap
+            // refuses anyway, before that.
+            guard args.rows <= 16, args.columns <= 16 else {
+                throw Failure(code: "invalid_args", message: "grid caps at 16 cells")
+            }
+            let control = ControlArgs(
+                project: args.project, tab: args.tab, pane: args.pane, session: args.session,
+                run: args.run, rows: Int(args.rows), cols: Int(args.columns)
+            )
+            let panes = try await Self.required(perform("grid", control).panes)
+            return reply(request, Proto.Grid.self, .init(ids: panes.map(\.id)))
         case Proto.WindowSelect.name:
             let args = try decode(request, Proto.WindowSelect.self)
             var control = Self.windowArgs(args.window)
@@ -135,6 +167,18 @@ final class AppActions {
         case Proto.PanePinch.name:
             let args = try decode(request, Proto.PanePinch.self)
             return try await reply(request, Proto.PanePinch.self, .init(zoom: pinch(args)))
+        case Proto.PaneCapture.name:
+            let args = try decode(request, Proto.PaneCapture.self)
+            let frame = try await probe { try await PaneProbe.capture(debugView(args.id), to: args.path, fontSize: args.fontSize) }
+            return reply(
+                request,
+                Proto.PaneCapture.self,
+                .init(width: UInt32(frame.width), height: UInt32(frame.height), scale: frame.scale)
+            )
+        case Proto.PaneHit.name:
+            let args = try decode(request, Proto.PaneHit.self)
+            let hit = try await probe { try PaneProbe.hit(debugView(args.id), at: CGPoint(x: args.x, y: args.y)) }
+            return reply(request, Proto.PaneHit.self, .init(text: hit.text, x: hit.x, y: hit.y))
         #endif
         default:
             throw Failure(code: "unknown_method", message: "The app has no action \(request.m).")
@@ -144,16 +188,10 @@ final class AppActions {
     #if DEBUG
     /// `pane pinch` (design/012 §4): the zoom of a pinch with no trackpad.
     /// It settles at once, so libghostty has the zoom when it answers and a
-    /// read after it sees the zoom. The sharp frame can come later. A Release build has no case for it and
-    /// answers `unknown_method`.
+    /// read after it sees the zoom. The sharp frame can come later. A Release
+    /// build has no case for it and answers `unknown_method`.
     private func pinch(_ args: MactermProtocol.PanePinch.Args) throws -> MactermProtocol.PictureZoom {
-        guard let pane = appState.localPane(session: args.id) else {
-            throw Failure(code: "not_found", message: "No pane of the app shows this session.")
-        }
-        guard let view = SurfaceRegistry.shared.view(of: pane) else {
-            throw Failure(code: "refused", message: "The pane has no view.")
-        }
-        let controller = view.pictureZoom
+        let controller = try debugView(args.id).pictureZoom
         if args.reset {
             controller.reset()
         } else {
@@ -168,6 +206,27 @@ final class AppActions {
         }
         let zoom = controller.zoom
         return .init(scale: Double(zoom.scale), offsetX: Double(zoom.offset.x), offsetY: Double(zoom.offset.y))
+    }
+
+    /// The view of the pane that shows a session, for a debug action.
+    private func debugView(_ session: String) throws -> GhosttyTerminalNSView {
+        guard let pane = appState.localPane(session: session) else {
+            throw Failure(code: "not_found", message: "No pane of the app shows this session.")
+        }
+        guard let view = SurfaceRegistry.shared.view(of: pane) else {
+            throw Failure(code: "refused", message: "The pane has no view.")
+        }
+        return view
+    }
+
+    /// Run a probe of `pane capture` or `pane hit` (design/012 §4), with
+    /// its failure as the action's error.
+    private func probe<T>(_ body: () async throws -> T) async throws -> T {
+        do {
+            return try await body()
+        } catch let failure as PaneProbe.Failure {
+            throw Failure(code: failure.code, message: failure.message)
+        }
     }
     #endif
 

@@ -2534,7 +2534,7 @@ struct AppStateTests {
     }
 
     @Test
-    func moveActiveTab_steps_one_place_and_stops_at_the_ends() throws {
+    func move_steps_the_shown_tab_one_place_and_stops_at_the_ends() throws {
         let state = makeAppState()
         let p = seedProject(state)
         let ws = try #require(state.liveTabs[p.id])
@@ -2542,18 +2542,19 @@ struct AppStateTests {
         let t2 = state.addTab(ws, projectPath: p.path).id
         let t3 = state.addTab(ws, projectPath: p.path).id
         state.writer.tabPeek(t1, in: ws.id)
-        let ctx = AppCommandContext(appState: state, projectStore: makeProjectStore(state))
+        let store = makeProjectStore(state)
+        let ctx = AppCommandContext(appState: state, projectStore: store)
 
         #expect(AppCommand.moveTabUp.action(in: ctx) == nil)
-        state.moveActiveTab(step: 1, projectID: p.id)
+        state.move(state.tabTarget(store: store), step: 1, store: store)
         #expect(ws.tabs.map(\.id) == [t2, t1, t3])
         let moveDown = try #require(AppCommand.moveTabDown.action(in: ctx))
         moveDown()
         #expect(ws.tabs.map(\.id) == [t2, t3, t1])
         #expect(AppCommand.moveTabDown.action(in: ctx) == nil)
-        state.moveActiveTab(step: 1, projectID: p.id)
+        state.move(state.tabTarget(store: store), step: 1, store: store)
         #expect(ws.tabs.map(\.id) == [t2, t3, t1])
-        state.moveActiveTab(step: -1, projectID: p.id)
+        state.move(state.tabTarget(store: store), step: -1, store: store)
         #expect(ws.tabs.map(\.id) == [t2, t1, t3])
         #expect(ws.activeTabID == t1)
     }

@@ -1989,6 +1989,71 @@ pub const PanePinch = struct {
     };
 };
 
+/// A debug action (design/012 §4, the sharpness check): only a Debug build
+/// of the app does it. A Release build answers `unknown_method`. The frame
+/// is too large for a frame of the protocol, so the app writes it to a file.
+pub const PaneCapture = struct {
+    pub const name = "pane.capture";
+    pub const doc = "Debug builds only. Writes the next frame that the pane of a session draws to a file, as a binary PPM (P6) with the pixels of the frame. It can first set the font size of the pane, and then sets it back to the font size of the config.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .id = "The id of the session.",
+            .path = "The absolute path of the file to write. The app replaces a file that is there.",
+            .font_size = "The font size, in points, to draw the frame at. After the capture, the pane gets the font size of the config again. Null: the font size does not change.",
+        };
+
+        id: []const u8,
+        path: []const u8,
+        font_size: ?f64 = null,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{
+            .width = "The width of the frame, in pixels.",
+            .height = "The height of the frame, in pixels.",
+            .scale = "The pixels in one point.",
+        };
+
+        width: u32,
+        height: u32,
+        scale: f64,
+    };
+};
+
+/// A debug action (design/012 §4, the hit test): only a Debug build of the
+/// app does it. A Release build answers `unknown_method`.
+pub const PaneHit = struct {
+    pub const name = "pane.hit";
+    pub const doc = "Debug builds only. Moves the mouse of the pane of a session to a point, and gives the word that the terminal finds under that point, as for a mouse event. The zoom of the picture applies.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .id = "The id of the session.",
+            .x = "The point, in points from the left of the view.",
+            .y = "The point, in points from the top of the view.",
+        };
+
+        id: []const u8,
+        x: f64,
+        y: f64,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{
+            .text = "The word under the point.",
+            .x = "The left edge of the word as the picture draws it, in points from the left of the view.",
+            .y = "The bottom edge of the row of the word as the picture draws it, in points from the top of the view.",
+        };
+
+        text: []const u8,
+        x: f64,
+        y: f64,
+    };
+};
+
 /// What the app shows of one tab.
 pub const TabView = struct {
     pub const since = 3;
@@ -2100,12 +2165,151 @@ pub const PaneReveal = struct {
     };
 };
 
+/// The selectors of a pane, as the CLI gives them. The app finds the pane
+/// with v1's rules.
+const pane_selector_doc = .{
+    .project = "The project: its name, UUID or index from 1. Null is the active project.",
+    .tab = "The tab: its title, UUID or index from 1. Null is the active tab.",
+    .pane = "The pane: its UUID, or its index from 1 in the tab. Null is the focused pane.",
+    .session = "The session of the pane. It finds the pane in any project.",
+};
+
+/// The app adds a project, so that it checks the folder as New Project does.
+pub const ProjectNew = struct {
+    pub const name = "project.new";
+    pub const doc = "Adds a project for a local folder or a remote [user@]host:dir. The app checks the folder; for a remote folder it connects to the host, and it can ask for the login.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+    /// A remote folder can wait for the login: it has as long as v1 gave
+    /// it. A local folder has the usual time (`app_relay.answer_ms`).
+    pub fn answerMs(args: Args) ?i64 {
+        const local = std.mem.startsWith(u8, args.path, "/") or std.mem.startsWith(u8, args.path, "~");
+        return if (local) null else 600_000;
+    }
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .path = "The folder: an absolute or ~ path, or a remote [user@]host:dir.",
+            .name = "The name, with no slash. Null is the name of the folder.",
+            .parent = "The project to put it in: its name, UUID or index from 1. Null is the top level.",
+            .select = "If true, a window shows the new project.",
+            .skip_folder_check = "If true, a Debug app does not check a remote folder. A Release app ignores it.",
+        };
+
+        path: []const u8,
+        name: ?[]const u8 = null,
+        parent: ?[]const u8 = null,
+        select: bool = false,
+        skip_folder_check: bool = false,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .id = "The id of the new project." };
+
+        id: []const u8,
+    };
+};
+
+/// The app opens the tab, so that its pane starts with the app's session
+/// name, environment and command.
+pub const TabNew = struct {
+    pub const name = "tab.new";
+    pub const doc = "Opens a new tab with one pane. It becomes the active tab unless focus is false.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .project = "The project: its name, UUID or index from 1. Null is the active project.",
+            .run = "The command to run in the shell of the new pane.",
+            .focus = "If false, the tab starts in the background, and the selection does not change.",
+        };
+
+        project: ?[]const u8 = null,
+        run: ?[]const u8 = null,
+        focus: bool = true,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .id = "The id of the new tab." };
+
+        id: []const u8,
+    };
+};
+
+/// The app splits the pane, so that the new pane starts as the app starts
+/// a pane.
+pub const PaneNew = struct {
+    pub const name = "pane.new";
+    pub const doc = "Splits a pane. The new pane gets the focus unless focus is false.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .project = pane_selector_doc.project,
+            .tab = pane_selector_doc.tab,
+            .pane = pane_selector_doc.pane,
+            .session = pane_selector_doc.session,
+            .direction = "right, left, down, up, or auto (the longer axis on the screen). Null is auto.",
+            .run = "The command to run in the shell of the new pane.",
+            .focus = "If false, the new pane starts, and the focus and the zoom do not change.",
+        };
+
+        project: ?[]const u8 = null,
+        tab: ?[]const u8 = null,
+        pane: ?[]const u8 = null,
+        session: ?[]const u8 = null,
+        direction: ?[]const u8 = null,
+        run: ?[]const u8 = null,
+        focus: bool = true,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .id = "The id of the new pane." };
+
+        id: []const u8,
+    };
+};
+
+/// The app makes the grid, so that each new pane starts as the app starts
+/// a pane.
+pub const Grid = struct {
+    pub const name = "grid";
+    pub const doc = "Splits a pane into an equal grid of rows and columns, at most 16 cells.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .project = pane_selector_doc.project,
+            .tab = pane_selector_doc.tab,
+            .pane = pane_selector_doc.pane,
+            .session = pane_selector_doc.session,
+            .rows = "The rows of the grid.",
+            .columns = "The columns of the grid.",
+            .run = "The command to run in the shell of each new pane. The first pane keeps its shell.",
+        };
+
+        project: ?[]const u8 = null,
+        tab: ?[]const u8 = null,
+        pane: ?[]const u8 = null,
+        session: ?[]const u8 = null,
+        rows: u32,
+        columns: u32,
+        run: ?[]const u8 = null,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .ids = "The ids of the new panes." };
+
+        ids: []const []const u8,
+    };
+};
+
 /// The methods that the server does not do itself: it sends each one to the
 /// app (`app.serve`) as a request, and sends the app's answer back.
 pub const app_actions = .{
     WindowList,  WindowNew,   WidgetDone,   WindowFocus,  WindowClose, WidgetList,  WidgetNew,
     WidgetSet,   WidgetEdit,  WidgetRemove, PaletteList,  TutorRender, LayoutApply, LayoutSave,
-    PaneSurface, ProjectView, PanePinch,    WindowSelect, PaneReveal,
+    PaneSurface, ProjectView, PanePinch,    WindowSelect, PaneReveal,  ProjectNew,  TabNew,
+    PaneNew,     Grid,        PaneCapture, PaneHit,
 };
 
 pub fn isAppAction(comptime M: type) bool {
@@ -2124,7 +2328,8 @@ pub const methods = .{
     PaneSwap,       PaneReplace,    PaneSet,       TabLayout,    TabRebalance,  PaneGrid,       AppServe,
     WindowList,     WindowNew,      WindowFocus,   WindowClose,  WidgetList,    WidgetNew,      WidgetSet,
     WidgetEdit,     WidgetDone,     WidgetRemove,  PaletteList,  TutorRender,   LayoutApply,    LayoutSave,
-    PaneSurface,    ProjectView,    PanePinch,     WindowSelect, PaneReveal,
+    PaneSurface,    ProjectView,    PanePinch,     WindowSelect, PaneReveal,    ProjectNew,     TabNew,
+    PaneNew,        Grid,           PaneCapture,    PaneHit,
 };
 
 /// The methods that change the model. The server answers one of them sent
@@ -2955,8 +3160,10 @@ pub const Attention = struct {
     };
 };
 
-/// A client showed the pane to the user: clear the attention flags. The
-/// session answers with `attention`, also when nothing changed.
+/// A client showed the pane to the user: clear the attention flags and the
+/// `unseen` flag of each program status record. The session answers with
+/// `attention`, also when nothing changed, and with `program_status` when a
+/// record was unseen.
 pub const Seen = struct {
     pub const name = "seen";
     pub const since = 1;
@@ -2967,7 +3174,7 @@ pub const ProgramState = enum {
     /// At rest, waits for the user's next instruction.
     idle,
     working,
-    /// Finished work that the user did not look at yet.
+    /// Finished work. `ProgramRecord.unseen` says if the user saw it.
     done,
     /// Cannot continue until the user does something.
     blocked,
@@ -2995,6 +3202,9 @@ pub const ProgramRecord = struct {
     app: ?[]const u8 = null,
     title: ?[]const u8 = null,
     msg: ?[]const u8 = null,
+    unseen: bool = false,
+
+    pub const field_since = .{ .unseen = 3 };
 
     pub const field_doc = .{
         .id = "The id of the record: names joined by /, where a/b is a child of a. Empty for the root record, which is the program itself.",
@@ -3004,6 +3214,7 @@ pub const ProgramRecord = struct {
         .app = "A stable name for the program: cargo, for example. A record that gave none has the app of its nearest ancestor that gave one, the root record included.",
         .title = "A short label for the record, decoded: UTF-8 with no control characters. It is still the text of the program.",
         .msg = "One line that says what the record does or waits for, decoded as title.",
+        .unseen = "True for a done or error record that no client showed since its report. Seen and a new run clear it.",
     };
 };
 
@@ -3016,7 +3227,8 @@ pub const ProgramRecord = struct {
 /// `blocked` and `idle` records, and a full reset removes every record. It
 /// keeps at most `max_program_records`, and removes the record that changed
 /// least recently to make space. `done` and `error` stay until the program
-/// replaces or clears them.
+/// replaces or clears them. A `done` or `error` record is `unseen` until a
+/// client sends `seen` or a new run starts. Then the records go again.
 pub const ProgramStatus = struct {
     pub const name = "program_status";
     pub const since = 1;

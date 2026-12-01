@@ -133,7 +133,7 @@ struct SplitLeafView: View {
     /// Whether the dim applies: an unfocused split. A zoomed or single pane
     /// is not "a split", and a pane painting its own adaptive background is
     /// left color-accurate. A remote pane whose connection is lost does not
-    /// dim: its cursor and its badge say so (`Pane.isRemoteLinkLost`).
+    /// dim: its cursor and its badge say so (`Pane.looksRemoteLinkLost`).
     private var isSplitDimmed: Bool {
         !isFocused && isSplit && SurfaceRegistry.shared.surface(for: pane, in: host).adaptiveBackgroundColor == nil
     }

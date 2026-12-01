@@ -8,7 +8,7 @@ A bundled CLI controls the app over `<App Support>/control.sock` (target `Macter
 
 **`control.sock` is frozen** (design/011). Do not add a command to it. A new verb goes into the server protocol as an app action that the server relays to the app. `ControlCommandFreezeTests` pins the list of commands.
 
-**The app actions** (`AppActions`) answer the methods that the server relays to the app (`window.*`, `widget.*`, `palette.list`, `tutor.render`, `layout.*`; `server/src/app_relay.zig`). Each one runs the v1 verb of the same name through `ControlHandler.handle`, so the two ways in cannot disagree while `control.sock` is there. A v1 error keeps its message, and its `action` becomes the protocol's `hint`. `ModelConnection.serveAppActions` sends `app.serve` on each new connection. `pane.surface` has no v1 verb: the server asks it before it types into a session or inspects one, and `AppActions` answers from the preferred surface of the pane of the session (read-only, sizes, scale) and `GhosttyApp.optionAsAlt`. `pane.pinch` (debug, design/012 §4) exists only under `#if DEBUG`: it calls `PaneZoomController.pinch(by:at:)` and `settle()`, or `reset()`, on the pane's view, and answers the zoom.
+**The app actions** (`AppActions`) answer the methods that the server relays to the app (`window.*`, `widget.*`, `palette.list`, `tutor.render`, `layout.*`; `server/src/app_relay.zig`). Each one runs the v1 verb of the same name through `ControlHandler.handle`, so the two ways in cannot disagree while `control.sock` is there. A v1 error keeps its message, and its `action` becomes the protocol's `hint`. `ModelConnection.serveAppActions` sends `app.serve` on each new connection. `project.new`, `tab.new`, `pane.new` and `grid` run `project.create`, `tab.new`, `pane.split` and `grid`, and answer only the new ids: the CLI reads the rows from the model. `pane.surface` has no v1 verb: the server asks it before it types into a session or inspects one, and `AppActions` answers from the preferred surface of the pane of the session (read-only, sizes, scale) and `GhosttyApp.optionAsAlt`. `pane.pinch` (debug, design/012 §4) exists only under `#if DEBUG`: it calls `PaneZoomController.pinch(by:at:)` and `settle()`, or `reset()`, on the pane's view, and answers the zoom. `pane.capture` and `pane.hit` (debug too) run `PaneProbe` on the pane's view.
 
 `window.select` and `pane.reveal` change what a window shows (`project select`, `tab select`, `pane focus`): the model has no selection for each window, so the app does them. They run v1's `project.select`, `tab.select` and `pane.focus` with the ids that the CLI found in the model. Their names are not v1's, because the model's `tab.select` and `pane.focus` have those names. `pane.reveal` gives the wire id of the pane that got the focus.
 
@@ -18,7 +18,7 @@ The verbs:
 
 - `status`
 - `project list/create/select/rename/remove`. `project create --parent` is New Project Inside.
-- `tab list/new/select/move/rename/close/remove/merge`. `tab move --to-project` is Move to Project (`AppState.moveItem`). `tab remove` is `tab close`. A tab and a project have the same fields that name their place in the tree: `id`, `parent` and `parentID`.
+- `tab list/new/select/move/rename/close/remove/merge`. `tab move --to-project` is Move to Project (`AppState.moveNode`). `tab remove` is `tab close`. A tab and a project have the same fields that name their place in the tree: `id`, `parent` and `parentID`.
 - `pane list/inspect/dump/split/focus/close/run/key/zoom/resize-split`
 - `grid RxC`
 - `session list/info/kill`

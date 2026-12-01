@@ -16,6 +16,7 @@ const command = @import("command.zig");
 const client = @import("client.zig");
 const output = @import("output.zig");
 const panes = @import("panes.zig");
+const make_verbs = @import("make_verbs.zig");
 const m = @import("../protocol/messages.zig");
 const model = @import("../model/model.zig");
 const tree = @import("../model/tree.zig");
@@ -31,7 +32,7 @@ const State = m.StateSubscribe.Result;
 
 const scope_option: Option = .{ .names = &.{"--project"}, .value = "project", .abstract = "Project scope. The default is the active project." };
 const list_project_option: Option = .{ .names = &.{"--project"}, .value = "project", .abstract = "Project to list (name, UUID, or index). The default is the active project." };
-const project_argument: Argument = .{ .name = "project", .abstract = "Project name, UUID, or index." };
+const project_argument: Argument = .{ .name = "project", .abstract = "Project name, path of names (quote it: \"Work>api\"), UUID, or index." };
 const tab_argument: Argument = .{ .name = "tab", .abstract = "Tab title, UUID, or index (tab:3)." };
 const tab_force_option: Option = .{ .names = &.{"--force"}, .abstract = "Close even if a pane has a running program." };
 const window_option: Option = .{ .names = &.{"--window"}, .value = "window", .abstract = "Window to select it in (index or id). The default is the focused window." };
@@ -54,7 +55,7 @@ pub const project_rename_command: Command = .{
     .name = "rename",
     .abstract = "Rename a project.",
     .options = &cli.connection_options,
-    .arguments = &.{ project_argument, .{ .name = "name", .abstract = "New name for the project, with no slash." } },
+    .arguments = &.{ project_argument, .{ .name = "name", .abstract = "New name for the project, with no \">\"." } },
 };
 
 pub const project_move_command: Command = .{
@@ -78,7 +79,7 @@ pub const project_remove_command: Command = .{
 pub const project_command: Command = .{
     .name = "project",
     .abstract = "List, create, select, rename, move, and remove projects.",
-    .subcommands = &.{ &project_list_command, &project_select_command, &project_rename_command, &project_move_command, &project_remove_command },
+    .subcommands = &.{ &project_list_command, &make_verbs.project_create_command, &project_select_command, &project_rename_command, &project_move_command, &project_remove_command },
     .default = &project_list_command,
 };
 
@@ -127,7 +128,7 @@ pub const tab_remove_command: Command = .{
 pub const tab_command: Command = .{
     .name = "tab",
     .abstract = "List, create, select, move, and close tabs.",
-    .subcommands = &.{ &tab_list_command, &tab_select_command, &tab_move_command, &tab_rename_command, &tab_close_command, &tab_remove_command },
+    .subcommands = &.{ &tab_list_command, &make_verbs.tab_new_command, &tab_select_command, &tab_move_command, &tab_rename_command, &tab_close_command, &tab_remove_command },
     .default = &tab_list_command,
 };
 
@@ -188,7 +189,8 @@ pub fn run(ctx: Context, parsed: command.Parsed) Error!?u8 {
 // ── The rows ────────────────────────────────────────────────────────────────
 
 /// One project, with the JSON keys of v1 (`ControlProjectInfo`). `parent`
-/// is empty at the top level.
+/// is the path of names of the parent (`Work > api`, `panes.pathName`), empty
+/// at the top level.
 pub const ProjectRow = struct {
     index: ?usize = null,
     id: []const u8,
@@ -203,7 +205,7 @@ pub const ProjectRow = struct {
 /// One tab, with the JSON keys of v1 (`ControlTabInfo`). `title` is the
 /// title that the app shows in the sidebar. With no app, it is the name that
 /// the user gave the tab: the server does not have the title that a program
-/// sets.
+/// sets. `parent` is the path of names of the project (`panes.pathName`).
 pub const TabRow = struct {
     index: usize,
     id: []const u8,
@@ -227,7 +229,7 @@ fn projectRows(a: std.mem.Allocator, data: *const model.ModelData) error{OutOfMe
             .path = try a.dupe(u8, p.path),
             .active = if (data.selection.active_project) |s| s.eql(p.id) else false,
             .tabCount = p.tabs.len,
-            .parent = if (up) |u| try a.dupe(u8, u.name) else "",
+            .parent = if (up) |u| try panes.pathName(a, data.projects, u) else "",
             .parentID = if (up) |u| try a.dupe(u8, u.id.text) else "",
         };
     }
@@ -250,7 +252,7 @@ fn projectRowOf(a: std.mem.Allocator, data: *const model.ModelData, id: []const 
     return null;
 }
 
-fn tabRow(a: std.mem.Allocator, p: *const model.Project, t: *const model.Tab, index: usize, view: ?m.ProjectView.Result) error{OutOfMemory}!TabRow {
+fn tabRow(a: std.mem.Allocator, projects: []const model.Project, p: *const model.Project, t: *const model.Tab, index: usize, view: ?m.ProjectView.Result) error{OutOfMemory}!TabRow {
     const shown: ?[]const u8 = if (view) |v| for (v.tabs) |x| {
         if (std.ascii.eqlIgnoreCase(x.id, t.id.text)) break x.title;
     } else null else null;
@@ -260,13 +262,13 @@ fn tabRow(a: std.mem.Allocator, p: *const model.Project, t: *const model.Tab, in
         .title = if (shown orelse t.custom_title) |x| try a.dupe(u8, x) else null,
         .active = if (p.active_tab) |x| x.eql(t.id) else false,
         .paneCount = tree.paneCount(&t.root),
-        .parent = try a.dupe(u8, p.name),
+        .parent = try panes.pathName(a, projects, p),
         .parentID = try a.dupe(u8, p.id.text),
     };
 }
 
-/// v1's `renderProjects`: a tree on a terminal, and one line with the name
-/// of the parent for each project to a pipe.
+/// v1's `renderProjects`: a tree on a terminal, and one line with the path
+/// of names of the parent for each project to a pipe.
 pub fn writeProjects(ctx: Context, rows: []const ProjectRow, json: bool) Error!void {
     if (json) return cli.writeJsonList(ctx, "projects", rows);
     const a = ctx.arena;
@@ -297,8 +299,8 @@ fn indent(a: std.mem.Allocator, depth: usize) error{OutOfMemory}![]const u8 {
     return out;
 }
 
-/// v1's `renderTabs`: to a pipe, each tab has the name of its project after
-/// its title.
+/// v1's `renderTabs`: to a pipe, each tab has the path of names of its
+/// project after its title.
 pub fn writeTabs(ctx: Context, rows: []const TabRow, json: bool) Error!void {
     if (json) return cli.writeJsonList(ctx, "tabs", rows);
     const a = ctx.arena;
@@ -430,9 +432,10 @@ fn projectList(ctx: Context, parsed: command.Parsed) Error!u8 {
     return 0;
 }
 
-/// Why `name` cannot name a project (v1's `checkName`), or null.
+/// Why `name` cannot name a project (v1's `checkName`), or null. A `>`
+/// separates the names of a path (`Model.nameAllowed`); a slash is allowed.
 pub fn nameRefusal(name: []const u8) ?[]const u8 {
-    if (std.mem.indexOfScalar(u8, name, '/') != null) return "a project name cannot contain a slash";
+    if (std.mem.indexOfScalar(u8, name, model.Model.name_separator) != null) return "a project name cannot contain \">\"";
     var buf: [32]u8 = undefined;
     if (name.len <= buf.len) {
         const folded = std.ascii.lowerString(&buf, name);
@@ -610,6 +613,7 @@ fn projectMove(ctx: Context, parsed: command.Parsed) Error!u8 {
         .failed => |f| return refuse(ctx, f),
     };
     if (p.sidebar != .tree) return refuse(ctx, .{ .message = try std.fmt.allocPrint(a, "the {s} section cannot be moved", .{p.name}) });
+    const p_path = try panes.pathName(a, data.projects, p);
     const old_parent: ?model.ProjectId = if (model.parentIn(data.projects, p)) |up| .of(try a.dupe(u8, up.text)) else null;
     var new_parent = old_parent;
     if (to_selector) |sel| {
@@ -621,11 +625,12 @@ fn projectMove(ctx: Context, parsed: command.Parsed) Error!u8 {
                 .failed => |f| return refuse(ctx, f),
             };
             if (d.sidebar != .tree) return refuse(ctx, .{ .message = try std.fmt.allocPrint(a, "{s} is not a project of the tree, so it cannot be the destination", .{d.name}) });
+            const d_path = try panes.pathName(a, data.projects, d);
             for (try panes.withDescendants(a, data, p)) |x| if (x == d) return refuse(ctx, .{
                 .message = if (x == p)
-                    try std.fmt.allocPrint(a, "cannot move \"{s}\" into itself", .{p.name})
+                    try std.fmt.allocPrint(a, "cannot move \"{s}\" into itself", .{p_path})
                 else
-                    try std.fmt.allocPrint(a, "cannot move \"{s}\" into \"{s}\": \"{s}\" is inside \"{s}\"", .{ p.name, d.name, d.name, p.name }),
+                    try std.fmt.allocPrint(a, "cannot move \"{s}\" into \"{s}\": \"{s}\" is inside \"{s}\"", .{ p_path, d_path, d_path, p_path }),
                 .action = "select a destination outside the project",
             });
             new_parent = .of(try a.dupe(u8, d.id.text));
@@ -683,14 +688,14 @@ fn resolveTab(ctx: Context, conn: *client.Connection, data: *const model.ModelDa
 
 /// After a change: the row of tab `id` from the model as it is now, with
 /// the title that the app shows.
-fn writeTabAfter(ctx: Context, parsed: command.Parsed, conn: *client.Connection, id: []const u8) Error!u8 {
+pub fn writeTabAfter(ctx: Context, parsed: command.Parsed, conn: *client.Connection, id: []const u8) Error!u8 {
     const after = switch (try readModel(ctx, conn)) {
         .ok => |s| s,
         .exit => |code| return code,
     };
     for (after.model.?.projects) |*p| for (p.tabs, 1..) |*t, i| if (std.mem.eql(u8, t.id.text, id)) {
         const view = try viewAfterChange(ctx, conn, p.id.text);
-        try writeTabs(ctx, &.{try tabRow(ctx.arena, p, t, i, view)}, parsed.flag("--json"));
+        try writeTabs(ctx, &.{try tabRow(ctx.arena, after.model.?.projects, p, t, i, view)}, parsed.flag("--json"));
         return 0;
     };
     return writeNothing(ctx, parsed);
@@ -715,7 +720,7 @@ fn tabList(ctx: Context, parsed: command.Parsed) Error!u8 {
         .exit => |code| return code,
     };
     const rows = try ctx.arena.alloc(TabRow, p.tabs.len);
-    for (p.tabs, rows, 1..) |*t, *row, i| row.* = try tabRow(ctx.arena, p, t, i, view);
+    for (p.tabs, rows, 1..) |*t, *row, i| row.* = try tabRow(ctx.arena, state.model.?.projects, p, t, i, view);
     try writeTabs(ctx, rows, parsed.flag("--json"));
     return 0;
 }
@@ -754,7 +759,7 @@ fn tabSelect(ctx: Context, parsed: command.Parsed) Error!u8 {
     };
     const ap = findProject(&after.model.?, .of(project)) orelse return writeNothing(ctx, parsed);
     for (ap.tabs, 1..) |*x, i| if (std.mem.eql(u8, x.id.text, id)) {
-        try writeTabs(ctx, &.{try tabRow(a, ap, x, i, view)}, parsed.flag("--json"));
+        try writeTabs(ctx, &.{try tabRow(a, after.model.?.projects, ap, x, i, view)}, parsed.flag("--json"));
         return 0;
     };
     return writeNothing(ctx, parsed);
@@ -930,14 +935,40 @@ fn resolvePane(ctx: Context, conn: *client.Connection, state: *const State, pars
 /// After a change: the row of pane `id` from the model as it is now, with
 /// the app's fields.
 fn writePaneAfter(ctx: Context, parsed: command.Parsed, conn: *client.Connection, id: []const u8) Error!u8 {
+    return writePanesAfter(ctx, parsed, conn, &.{id});
+}
+
+/// After a change: the rows of panes `ids` from the model as it is now,
+/// with what the app shows of them (`project.view`).
+pub fn writePanesAfter(ctx: Context, parsed: command.Parsed, conn: *client.Connection, ids: []const []const u8) Error!u8 {
     const after = switch (try readModel(ctx, conn)) {
         .ok => |s| s,
         .exit => |code| return code,
     };
-    const f = (try panes.findPane(ctx.arena, &after.model.?, id)) orelse return writeNothing(ctx, parsed);
-    const view = try viewAfterChange(ctx, conn, f.project.id.text);
-    try cli.writePanes(ctx, &.{try cli.rowOf(ctx.arena, f, view)}, parsed.flag("--json"));
+    const a = ctx.arena;
+    var found: std.ArrayList(panes.Found) = .empty;
+    for (ids) |id| if (try panes.findPane(a, &after.model.?, id)) |f| try found.append(a, f);
+    if (found.items.len == 0) return writeNothing(ctx, parsed);
+    // The panes are in one project. Copy before the next request.
+    var rows: std.ArrayList(cli.PaneRow) = .empty;
+    for (found.items) |f| try rows.append(a, try cli.rowOf(a, f, null));
+    const project = try a.dupe(u8, found.items[0].project.id.text);
+    if (try viewAfterChange(ctx, conn, project)) |v| for (rows.items) |*row| cli.addView(row, v);
+    try cli.writePanes(ctx, rows.items, parsed.flag("--json"));
     return 0;
+}
+
+/// After a change: the row of project `id` from the model as it is now.
+pub fn writeProjectAfter(ctx: Context, parsed: command.Parsed, conn: *client.Connection, id: []const u8) Error!u8 {
+    const after = switch (try readModel(ctx, conn)) {
+        .ok => |s| s,
+        .exit => |code| return code,
+    };
+    for (try projectRows(ctx.arena, &after.model.?)) |row| if (std.mem.eql(u8, row.id, id)) {
+        try writeProjects(ctx, &.{row}, parsed.flag("--json"));
+        return 0;
+    };
+    return writeNothing(ctx, parsed);
 }
 
 /// The app focuses the pane (`pane.reveal`): it selects the tab, brings the
@@ -1088,8 +1119,9 @@ fn nonEmpty(value: ?[]const u8) ?[]const u8 {
 
 const testing = std.testing;
 
-test "a project name has no slash and is not a reserved name" {
-    try testing.expectEqualStrings("a project name cannot contain a slash", nameRefusal("Work/api").?);
+test "a project name has no > and is not a reserved name" {
+    try testing.expectEqualStrings("a project name cannot contain \">\"", nameRefusal("Work>api").?);
+    try testing.expectEqual(@as(?[]const u8, null), nameRefusal("client/server"));
     try testing.expectEqualStrings("\"Pinned\" is a reserved name for the pinned tabs", nameRefusal("pinned").?);
     try testing.expectEqualStrings("\"Scratch Tabs\" is a reserved name for the tabs without a project", nameRefusal("Scratch tabs").?);
     // The short name finds the scratch project first (`panes.resolveProject`).
@@ -1123,7 +1155,7 @@ test "a moved project takes its slot, or the end, among the children of its new 
     try testing.expectEqual(null, try moveOrder(a, &siblings, &x, 3));
 }
 
-test "project list shows a tree on a terminal and the parent's name to a pipe" {
+test "project list shows a tree on a terminal and the parent's path to a pipe" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -1139,4 +1171,22 @@ test "project list shows a tree on a terminal and the parent's name to a pipe" {
     var pipe_out: std.Io.Writer.Allocating = .init(a);
     try writeProjects(.{ .arena = a, .io = testing.io, .env = &env, .out = &pipe_out.writer, .err = &err.writer }, &rows, false);
     try testing.expectEqualStrings("project:1  *  Work  -     1 tab   /w\nproject:2     api   Work  0 tabs  /w/api\n", pipe_out.written());
+}
+
+test "the parent of a project row and of a tab row is its path of names" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const tabs = try a.dupe(model.Tab, &.{.{ .id = .of("T1"), .root = .{ .pane = .{ .id = .of("A1"), .session = "s" } }, .focused = .of("A1") }});
+    const data: model.ModelData = .{ .projects = try a.dupe(model.Project, &.{
+        .{ .id = .of("W"), .name = "Work", .path = "/w" },
+        .{ .id = .of("A"), .name = "client/api", .path = "/w/api", .parent = .of("W") },
+        .{ .id = .of("L"), .name = "lib", .path = "/w/api/lib", .parent = .of("A"), .tabs = tabs },
+    }) };
+    const rows = try projectRows(a, &data);
+    try testing.expectEqualStrings("", rows[0].parent.?);
+    try testing.expectEqualStrings("Work", rows[1].parent.?);
+    try testing.expectEqualStrings("Work > client/api", rows[2].parent.?);
+    const tab = try tabRow(a, data.projects, &data.projects[2], &data.projects[2].tabs[0], 1, null);
+    try testing.expectEqualStrings("Work > client/api > lib", tab.parent.?);
 }

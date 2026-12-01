@@ -1316,6 +1316,8 @@ final class AppState {
         model.onPanesRemoved = { [weak self] panes, records in self?.panesLeftModel(panes, records: records) }
         model.onProjectsRemoved = { [weak self] ids in self?.projectsLeftModel(ids) }
         model.onTabsMoved = { [weak self] moves in self?.tabsMovedInModel(moves) }
+        model.onForeignTabListChanged = { [weak self] projects in self?.tabListChangedByAnotherClient(projects) }
+        model.onProjectsMoved = { [weak self] moves in self?.projectsMovedInModel(moves) }
         modelConnection.onInstall = { [weak self] state in self?.modelDidInstall(state) }
         let autoTileToken = NotificationCenter.default.addObserver(
             forName: .autoTilingEnabledDidChange,
@@ -2276,7 +2278,7 @@ final class AppState {
     }
 
     /// The one check and write of a project rename in the GUI (the sidebar
-    /// row and the palette's Rename Current Project). Returns why `name` is
+    /// row and the palette's Rename Project). Returns why `name` is
     /// refused, and then changes nothing. Returns nil when the rename is
     /// done or when the name does not change. An unchanged name writes
     /// nothing.
@@ -2796,7 +2798,7 @@ final class AppState {
     /// that the app did not ask for (`tab move --to-project` of the CLI)
     /// then does what Move to Project does after its request: a move into
     /// the pinned project gets its record with its origin (`pinTab`), and
-    /// the key window shows the destination with its rows open (`moveItem`).
+    /// the key window shows the destination with its rows open (`moveNode`).
     /// The app's own moves do that in their command, which knows its record
     /// and its selection.
     private func tabsMovedInModel(_ moves: [ModelMirror.TabMove]) {
@@ -2813,16 +2815,48 @@ final class AppState {
                 pinnedRecords.insert(record, at: recordIndex(forLiveTab: move.tab, in: pinnedTabs))
             }
             landOnMovedTab(in: move.to)
-            guard model.project(move.to)?.isTreeProject == true else { continue }
-            var open = [move.to]
-            var next = model.project(move.to)?.parent
-            while let parent = next, !open.contains(parent) {
-                open.append(parent)
-                next = model.project(parent)?.parent
-            }
-            keyWindow?.expandedRows.formUnion(open)
+            openRows(toShowInside: move.to, in: keyWindow)
         }
         persistWindows()
+    }
+
+    /// The mirror's hook: another client changed the tabs of a project. The
+    /// pinned records follow the order of the pinned project's tabs
+    /// (`alignPinnedRecordsToLiveOrder`), so `tab move --slot` of the CLI
+    /// moves the sidebar row and the `pinned.yaml` entry too.
+    private func tabListChangedByAnotherClient(_ projectIDs: Set<UUID>) {
+        guard let pinned = pinnedProjectID, projectIDs.contains(pinned), alignPinnedRecordsToLiveOrder() else { return }
+        persistState()
+    }
+
+    /// Projects that went into another parent, by any client. A move that
+    /// the app did not ask for (`project move` of the CLI) opens the new
+    /// parent and the projects above it in the key window, as the sidebar's
+    /// drop and Move to Project do (`moveProject`). The app's own moves open
+    /// the rows in their command, which knows its window.
+    private func projectsMovedInModel(_ moves: [ModelMirror.ProjectMove]) {
+        var opened = false
+        for move in moves where move.foreign {
+            guard let parent = move.to else { continue }
+            if openRows(toShowInside: parent, in: keyWindow) { opened = true }
+        }
+        if opened { persistWindows() }
+    }
+
+    /// Opens `projectID` and the projects above it in `window`, so that the
+    /// rows inside `projectID` show. Returns false, and opens nothing, for
+    /// no window or a project that is not in the tree.
+    @discardableResult
+    private func openRows(toShowInside projectID: UUID, in window: WindowState?) -> Bool {
+        guard let window, model.project(projectID)?.isTreeProject == true else { return false }
+        var open = [projectID]
+        var next = model.project(projectID)?.parent
+        while let parent = next, !open.contains(parent) {
+            open.append(parent)
+            next = model.project(parent)?.parent
+        }
+        window.expandedRows.formUnion(open)
+        return true
     }
 
     /// Merge a tab into the destination project's ACTIVE tab at a resolved
@@ -2916,36 +2950,6 @@ final class AppState {
         let clamped = max(0, min(destination, count))
         let to = clamped > from ? clamped - 1 : clamped
         return max(0, min(to, count - 1))
-    }
-
-    /// Where Move Tab Up (`step` -1) or Move Tab Down (`step` 1) would put
-    /// the active tab, as a drop offset for `reorderTab`, or nil when it is
-    /// already at that end. A tab with a pinned record steps through the
-    /// RECORDS — the sidebar rows, unloaded ones included — so one keystroke
-    /// moves the tab past exactly one row.
-    func activeTabMoveOffset(step: Int, projectID: UUID) -> Int? {
-        guard let tabID = model.activeTabID(of: projectID) else { return nil }
-        let ids = pinnedRecord(tabID) != nil ? pinnedRecords.map(\.id) : model.tabs(of: projectID).map(\.id)
-        guard let from = ids.firstIndex(of: tabID) else { return nil }
-        let to = from + step
-        guard ids.indices.contains(to) else { return nil }
-        // A drop offset is in pre-removal space: one past the target slot
-        // when the tab moves toward the end.
-        return step > 0 ? to + 1 : to
-    }
-
-    /// Move the active tab one place up or down in its project's tab list
-    /// (Move Tab Up / Move Tab Down). Selection and the tab's sessions stay;
-    /// only its position changes. A no-op at either end.
-    func moveActiveTab(step: Int, projectID: UUID) {
-        guard let offset = activeTabMoveOffset(step: step, projectID: projectID),
-              let tabID = model.activeTabID(of: projectID)
-        else { return }
-        if pinnedRecord(tabID) != nil {
-            reorderPinnedTab(tabID, toIndex: offset)
-        } else {
-            reorderTab(tabID, inProject: projectID, toIndex: offset)
-        }
     }
 
     func selectNextTab(projectID: UUID) {
@@ -3595,7 +3599,7 @@ final class AppState {
     }
 
     /// The one write of a tab's custom title from the GUI (the sidebar row,
-    /// the palette's Rename Current Tab, the ghostty keybind). nil gives back
+    /// the palette's Rename Tab, the ghostty keybind). nil gives back
     /// the automatic title.
     func setTabTitle(_ tab: TerminalTab, title: String?) {
         writer.tabSet(tab.id, title: title)

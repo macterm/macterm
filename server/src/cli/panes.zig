@@ -176,7 +176,10 @@ pub fn isFocused(f: Found) bool {
 pub const ProjectPick = union(enum) { found: *const Project, failed: Failure };
 
 /// An alias (or the name of the pinned or the scratch tabs), a UUID, an
-/// index in tree order (`project:N`), or a name of the tree.
+/// index in tree order (`project:N`), a name of the tree, or a path of names
+/// from the top level (`Work>api` or `Work > api`, each name trimmed). A
+/// name has no `>` (`Model.nameAllowed`), so the split is never ambiguous; a
+/// name with a slash is one name.
 pub fn resolveProject(a: Allocator, data: *const ModelData, selector: ?[]const u8) Allocator.Error!ProjectPick {
     const text = given(selector) orelse {
         const id = data.selection.active_project orelse return .{ .failed = noActive() };
@@ -190,15 +193,61 @@ pub fn resolveProject(a: Allocator, data: *const ModelData, selector: ?[]const u
     if (parseIndex(text, "project")) |i| if (i <= order.len) return .{ .found = order[i - 1] };
     var match: ?*const Project = null;
     var count: usize = 0;
-    for (order) |p| if (std.mem.eql(u8, p.name, text)) {
+    const parts = try splitPath(a, text);
+    for (order) |p| {
+        // The last name first: it is cheap, and it rules out most projects.
+        const same = if (parts.len == 1)
+            std.mem.eql(u8, p.name, text)
+        else
+            std.mem.eql(u8, p.name, parts[parts.len - 1]) and try pathEquals(a, data.projects, p, parts);
+        if (!same) continue;
         match = p;
         count += 1;
-    };
+    }
     return switch (count) {
         0 => .{ .failed = .{ .message = try std.fmt.allocPrint(a, "no project matches \"{s}\"", .{text}), .action = "run `macterm project list`" } },
         1 => .{ .found = match.? },
         else => .{ .failed = .{ .message = try std.fmt.allocPrint(a, "{d} projects are named \"{s}\"", .{ count, text }), .action = "target by UUID from `macterm project list --json`" } },
     };
+}
+
+/// The path of names of `p` from the top level, joined by ` > `
+/// (`Work > api`). A project at the top level is its name.
+pub fn pathName(a: Allocator, projects: []const Project, p: *const Project) Allocator.Error![]const u8 {
+    const names = try namesOf(a, projects, p);
+    return std.mem.join(a, " " ++ [_]u8{model.Model.name_separator} ++ " ", names);
+}
+
+/// The names from the top level down to `p`.
+fn namesOf(a: Allocator, projects: []const Project, p: *const Project) Allocator.Error![]const []const u8 {
+    var names: std.ArrayList([]const u8) = .empty;
+    try names.append(a, p.name);
+    var at = p;
+    // `parentIn` breaks a loop, and the count bounds the walk.
+    while (names.items.len <= projects.len) {
+        const id = model.parentIn(projects, at) orelse break;
+        at = for (projects) |*x| {
+            if (x.id.eql(id)) break x;
+        } else break;
+        try names.append(a, at.name);
+    }
+    std.mem.reverse([]const u8, names.items);
+    return names.items;
+}
+
+/// `text` split at each `>`, each name trimmed.
+fn splitPath(a: Allocator, text: []const u8) Allocator.Error![]const []const u8 {
+    var parts: std.ArrayList([]const u8) = .empty;
+    var it = std.mem.splitScalar(u8, text, model.Model.name_separator);
+    while (it.next()) |part| try parts.append(a, std.mem.trim(u8, part, " \t\r\n"));
+    return parts.items;
+}
+
+fn pathEquals(a: Allocator, projects: []const Project, p: *const Project, parts: []const []const u8) Allocator.Error!bool {
+    const names = try namesOf(a, projects, p);
+    if (names.len != parts.len) return false;
+    for (names, parts) |x, y| if (!std.mem.eql(u8, x, y)) return false;
+    return true;
 }
 
 fn noActive() Failure {
@@ -402,6 +451,35 @@ test "a project is an alias, a UUID, a tree index or a name" {
     try expectPane(try resolve(a, &data, .{ .project = "web" }), "C1", 1, 1);
     try expectFailure(try resolve(a, &data, .{ .project = "3" }), "no project matches \"3\"");
     try expectFailure(try resolve(a, &data, .{ .project = "nope" }), "no project matches \"nope\"");
+}
+
+test "a project is a path of names joined by >, and a name can have a slash" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const data: ModelData = .{ .projects = try a.dupe(Project, &.{
+        .{ .id = .of("W"), .name = "Work", .path = "/w" },
+        .{ .id = .of("A"), .name = "api", .path = "/w/api", .parent = .of("W") },
+        .{ .id = .of("L"), .name = "lib", .path = "/w/api/lib", .parent = .of("A") },
+        .{ .id = .of("H"), .name = "Home", .path = "/h" },
+        .{ .id = .of("B"), .name = "api", .path = "/h/api", .parent = .of("H") },
+        .{ .id = .of("S"), .name = "client/server", .path = "/s", .parent = .of("H") },
+    }) };
+    for ([_][]const u8{ "Work>api>lib", "Work > api > lib", " Work >api> lib " }) |text| {
+        try testing.expectEqualStrings("L", (try resolveProject(a, &data, text)).found.id.text);
+    }
+    try testing.expectEqualStrings("B", (try resolveProject(a, &data, "Home > api")).found.id.text);
+    try testing.expectEqualStrings("S", (try resolveProject(a, &data, "Home>client/server")).found.id.text);
+    try testing.expectEqualStrings("S", (try resolveProject(a, &data, "client/server")).found.id.text);
+    // A name alone is still a name: two projects have the name "api".
+    try testing.expectEqualStrings("2 projects are named \"api\"", (try resolveProject(a, &data, "api")).failed.message);
+    // Each name of the path must match, from the top level.
+    try testing.expectEqualStrings("no project matches \"api>lib\"", (try resolveProject(a, &data, "api>lib")).failed.message);
+    try testing.expectEqualStrings("no project matches \"Work>API\"", (try resolveProject(a, &data, "Work>API")).failed.message);
+    // The path that the CLI prints.
+    const lib = (try resolveProject(a, &data, "Work>api>lib")).found;
+    try testing.expectEqualStrings("Work > api > lib", try pathName(a, data.projects, lib));
+    try testing.expectEqualStrings("Work", try pathName(a, data.projects, &data.projects[0]));
 }
 
 test "a tab is an index or the name that the user gave it, and a pane an index or an id" {

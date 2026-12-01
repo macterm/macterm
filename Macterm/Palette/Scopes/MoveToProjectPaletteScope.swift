@@ -1,30 +1,31 @@
 import Foundation
 
-/// The palette's Move to Project screen (design 013 §2): one screen for
-/// both kinds of row of the tree, a project and a tab (Ethan, ui-review
-/// 0601). It lists the projects that the row can move to
+/// The palette's Move to Project screen (design 013 §2.3): one screen for
+/// a set of nodes of the tree, projects and tabs (Ethan, ui-review 0601).
+/// It lists the projects that every node of the set can move to
 /// (`SidebarTree.moveDestinations`), each by its path of names (`Work/api`)
 /// with its folder under it. Typed text filters the list by name, path of
-/// names or folder. Return on a row moves the row to that project.
+/// names or folder. Return on a row moves the set to that project
+/// (`AppState.moveNodes`).
 ///
 /// The rows are only existing projects (Ethan, ui-review 0592): no action
 /// row for the typed text and no notice. A query that matches no project
 /// gives the palette's no-matches text.
 @MainActor
 final class MoveToProjectPaletteScope: PaletteScope {
-    /// The row that moves.
-    let item: SidebarItem
+    /// The nodes that move.
+    let items: [SidebarItem]
 
     let placeholder = String(localized: "Search projects by name or path...")
 
-    init(item: SidebarItem) {
-        self.item = item
+    init(items: [SidebarItem]) {
+        self.items = items
     }
 
     func sections(for query: PaletteQuery, context: PaletteContext) -> [PaletteSection] {
         let store = context.projectStore
         let search = SearchQuery(query.trimmed)
-        let items = SidebarTree.moveDestinations(for: item, in: store).compactMap { target -> PaletteItem? in
+        let rows = SidebarTree.moveDestinations(for: items, in: store).compactMap { target -> PaletteItem? in
             let path = SidebarTree.pathName(of: target, in: store)
             // The name is the last part of the path of names, so that field
             // also finds a project by its name. The folder is the second
@@ -33,8 +34,8 @@ final class MoveToProjectPaletteScope: PaletteScope {
             return item(for: target, path: path, context: context).with(match)
         }
         // An empty query keeps the order of the project list.
-        let rows = search.isEmpty ? items : items.rankedByScore()
-        return rows.isEmpty ? [] : [PaletteSection(header: nil, items: rows)]
+        let ranked = search.isEmpty ? rows : rows.rankedByScore()
+        return ranked.isEmpty ? [] : [PaletteSection(header: nil, items: ranked)]
     }
 
     private func item(for target: Project, path: String, context: PaletteContext) -> PaletteItem {
@@ -43,8 +44,8 @@ final class MoveToProjectPaletteScope: PaletteScope {
             title: path,
             subtitle: target.path,
             score: 0
-        ) { [item, appState = context.appState, store = context.projectStore] in
-            appState.moveItem(item, to: target, store: store, in: appState.keyWindow)
+        ) { [items, appState = context.appState, store = context.projectStore] in
+            appState.moveNodes(items, to: target.id, store: store, in: appState.keyWindow)
         }
     }
 }

@@ -23,6 +23,18 @@ struct HotkeysTests {
         #expect(AppCommand.removeProject.searchAliases.contains("Remove Current Project"))
     }
 
+    // MARK: - Open Ghostty Config
+
+    /// The rename keeps the old id, so a binding and a Shortcuts action
+    /// saved under it still work, and a search for the old title finds it.
+    @Test
+    func open_ghostty_config_keeps_the_stored_name_and_the_old_title() {
+        #expect(HotkeyAction(rawValue: "open_macterm_config") == .openGhosttyConfig)
+        #expect(MactermKeybind(rawValue: "open_macterm_config")?.hotkeyAction == .openGhosttyConfig)
+        #expect(AppCommand.openGhosttyConfig.englishTitle == "Open Ghostty Config")
+        #expect(AppCommand.openGhosttyConfig.searchAliases.contains("Open Macterm Config"))
+    }
+
     @Test
     func a_close_tab_keybind_saved_before_still_matches() throws {
         let action = HotkeyAction.closeTab
@@ -435,6 +447,21 @@ struct HotkeysTests {
         #expect(HotkeyRegistry.eventToken(charactersIgnoringModifiers: "}", keyCode: 30, commandCharacter: nil) == "]")
         #expect(AppCommand.moveTabUp.category == .tabs)
         #expect(HotkeyAction.moveTabUp.title == "Move Tab Up")
+    }
+
+    /// Each kind of node has its own actions (Ethan, ui-review 0673). The
+    /// keys stay with the tab actions, as before; the project actions are
+    /// new and unbound, and each keeps its own Keymaps row and id.
+    @Test
+    func the_project_actions_are_their_own_unbound_rows() {
+        #expect(HotkeyAction.renameTab.defaultShortcut == "cmd+r")
+        for action in [HotkeyAction.renameProject, .moveProjectUp, .moveProjectDown, .moveToProject, .moveProjectToProject] {
+            #expect(action.defaultShortcut == "none", "\(action.rawValue)")
+        }
+        #expect(HotkeyAction.moveProjectToProject.rawValue == "move_project_to_project")
+        #expect(HotkeyAction.moveToProject.title == "Move Tab to Project")
+        #expect(HotkeyAction.moveProjectToProject.title == "Move Project into Project")
+        #expect(AppCommand.moveProjectUp.category == .projects)
     }
 
     @Test
