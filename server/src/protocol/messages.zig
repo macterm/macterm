@@ -1989,6 +1989,388 @@ pub const PanePinch = struct {
     };
 };
 
+/// What the password monitor of the app knows about a pane: its phase, the
+/// prompt that it confirmed, and the bubble that is up. Never the password.
+pub const PasswordState = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .phase = "idle, sighted, prompting or verifying.",
+        .prompt = "The prompt line that the monitor confirmed, while prompting.",
+        .command = "The command that asks for the password, while prompting.",
+        .saved = "True: a password is saved for the confirmed prompt.",
+        .bubble = "autofill, rejected, save or update. Null: no bubble is up.",
+    };
+
+    phase: []const u8,
+    prompt: ?[]const u8 = null,
+    command: ?[]const u8 = null,
+    saved: bool,
+    bubble: ?[]const u8 = null,
+};
+
+/// A debug action: only a Debug build of the app does it. A Release build
+/// answers `unknown_method`.
+pub const PanePassword = struct {
+    pub const name = "pane.password";
+    pub const doc = "Debug builds only. Gives the state of the password monitor for the pane that shows a session, or answers its bubble.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .id = "The id of the session.",
+            .answer = "accept (Save or Update), dismiss or autofill: push this button of the bubble. Null: only read the state.",
+        };
+
+        id: []const u8,
+        answer: ?[]const u8 = null,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .password = "The state after the answer." };
+
+        password: PasswordState,
+    };
+};
+
+/// The copy mode of a pane.
+pub const CopyModeState = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .active = "True: the pane is in copy mode.",
+        .select_mode = "True: select mode is on.",
+        .selection = "The text of the selection. Null: no selection.",
+    };
+
+    active: bool,
+    select_mode: bool,
+    selection: ?[]const u8 = null,
+};
+
+/// A debug action: only a Debug build of the app does it. A Release build
+/// answers `unknown_method`.
+pub const PaneCopyMode = struct {
+    pub const name = "pane.copy_mode";
+    pub const doc = "Debug builds only. Gives the copy mode of the pane that shows a session, or starts or ends it.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .id = "The id of the session.",
+            .action = "enter or exit. Null: only read the state.",
+            .keymap = "The keymap for enter: helix or vim. Null: the setting.",
+        };
+
+        id: []const u8,
+        action: ?[]const u8 = null,
+        keymap: ?[]const u8 = null,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .copy_mode = "The copy mode after the action." };
+
+        copy_mode: CopyModeState,
+    };
+};
+
+/// A debug action: only a Debug build of the app does it. A Release build
+/// answers `unknown_method`. libghostty changes the mode later: read it
+/// with `session.inspect`.
+pub const PaneReadOnly = struct {
+    pub const name = "pane.read_only";
+    pub const doc = "Debug builds only. Toggles read-only on the pane that shows a session, as the Read-Only Mode command does.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{ .id = "The id of the session." };
+
+        id: []const u8,
+    };
+    pub const Result = struct {};
+};
+
+/// One command that Project Insights recorded.
+pub const MemoryEntry = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .command = "The command, with secrets removed.",
+        .directory = "The folder that the command ran in.",
+        .exit_code = "The exit code of the command.",
+        .failure_tail = "The last lines of the output of a command that failed.",
+    };
+
+    command: ?[]const u8 = null,
+    directory: ?[]const u8 = null,
+    exit_code: ?i64 = null,
+    failure_tail: ?[]const u8 = null,
+};
+
+/// A quick action of the Project Insights panel.
+pub const MemoryAction = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .kind = "The kind of the action.",
+        .title = "The title of the action.",
+        .command = "The command that the action runs.",
+    };
+
+    kind: []const u8,
+    title: []const u8,
+    command: []const u8,
+};
+
+/// The paragraph of the on-device model in the Project Insights panel.
+pub const MemorySummary = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .phase = "idle, waiting, streaming, done or failed.",
+        .text = "The text so far.",
+    };
+
+    phase: []const u8,
+    text: []const u8,
+};
+
+/// The Project Insights record of a project, as its panel shows it.
+pub const MemoryState = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .recording = "True: Project Insights records commands.",
+        .entries = "The recorded commands, the oldest first.",
+        .unresolved_failure = "The command of the failure that no later run fixed.",
+        .actions = "The quick actions of the panel.",
+        .summary = "The paragraph of the on-device model. Null where it cannot run.",
+    };
+
+    recording: bool,
+    entries: []const MemoryEntry,
+    unresolved_failure: ?[]const u8 = null,
+    actions: []const MemoryAction,
+    summary: ?MemorySummary = null,
+};
+
+/// A debug action: only a Debug build of the app does it. A Release build
+/// answers `unknown_method`.
+pub const ProjectMemory = struct {
+    pub const name = "project.memory";
+    pub const doc = "Debug builds only. Gives the Project Insights record of a project, or changes the setting, the record or the panel.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .project = "The id of the project.",
+            .set = "on or off (the setting), or forget (delete the records of the project).",
+            .panel = "show or hide the Project Insights panel of the key window.",
+            .summary = "write: write the summary now, as the button of the panel does.",
+        };
+
+        project: []const u8,
+        set: ?[]const u8 = null,
+        panel: ?[]const u8 = null,
+        summary: ?[]const u8 = null,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .memory = "The record after the change." };
+
+        memory: MemoryState,
+    };
+};
+
+/// A debug action (design/012 §4, the sharpness check): only a Debug build
+/// of the app does it. A Release build answers `unknown_method`. The frame
+/// is too large for a frame of the protocol, so the app writes it to a file.
+pub const PaneCapture = struct {
+    pub const name = "pane.capture";
+    pub const doc = "Debug builds only. Writes the next frame that the pane of a session draws to a file, as a binary PPM (P6) with the pixels of the frame. It can first set the font size of the pane, and then sets it back to the font size of the config.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .id = "The id of the session.",
+            .path = "The absolute path of the file to write. The app replaces a file that is there.",
+            .font_size = "The font size, in points, to draw the frame at. After the capture, the pane gets the font size of the config again. Null: the font size does not change.",
+        };
+
+        id: []const u8,
+        path: []const u8,
+        font_size: ?f64 = null,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{
+            .width = "The width of the frame, in pixels.",
+            .height = "The height of the frame, in pixels.",
+            .scale = "The pixels in one point.",
+        };
+
+        width: u32,
+        height: u32,
+        scale: f64,
+    };
+};
+
+/// A debug action (design/012 §4, the hit test): only a Debug build of the
+/// app does it. A Release build answers `unknown_method`.
+pub const PaneHit = struct {
+    pub const name = "pane.hit";
+    pub const doc = "Debug builds only. Moves the mouse of the pane of a session to a point, and gives the word that the terminal finds under that point, as for a mouse event. The zoom of the picture applies.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .id = "The id of the session.",
+            .x = "The point, in points from the left of the view.",
+            .y = "The point, in points from the top of the view.",
+        };
+
+        id: []const u8,
+        x: f64,
+        y: f64,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{
+            .text = "The word under the point.",
+            .x = "The left edge of the word as the picture draws it, in points from the left of the view.",
+            .y = "The bottom edge of the row of the word as the picture draws it, in points from the top of the view.",
+        };
+
+        text: []const u8,
+        x: f64,
+        y: f64,
+    };
+};
+
+/// The scroll state of a pane's view (`pane.scroll`).
+pub const PaneScrollState = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .total = "All the rows, with the scrollback, as libghostty last reported them. Null before its first report.",
+        .offset = "The first row on screen, from the top of the scrollback. Null before the first report.",
+        .visible = "The rows on screen. Null before the first report.",
+        .sub_row = "The part of a row that the core keeps from the precise scrolls, in points. Positive moves the text down. The view draws it only with smooth-scroll on.",
+        .cell_height = "The height of a row, in points. 0 when the view has no surface.",
+    };
+
+    total: ?u64 = null,
+    offset: ?u64 = null,
+    visible: ?u64 = null,
+    sub_row: f64,
+    cell_height: f64,
+};
+
+/// A debug action: only a Debug build of the app does it. A Release build
+/// answers `unknown_method`. The event goes through the view's own wheel
+/// path, so a zoomed picture pans first, as with a trackpad.
+pub const PaneScroll = struct {
+    pub const name = "pane.scroll";
+    pub const doc = "Debug builds only. Sends one precise (pixel) scroll event to the view of the pane that shows a session, and gives its scroll state. With no pixels, it only gives the state.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .id = "The id of the session.",
+            .pixels = "The vertical delta of the event, in points, as a trackpad reports it. The app rounds it to whole points, because a precise event carries whole points. The view doubles a precise delta, as Ghostty.app does. Positive scrolls back into the scrollback. Null sends no event.",
+        };
+
+        id: []const u8,
+        pixels: ?f64 = null,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .scroll = "The scroll state after the event. The rows can change a moment later, when libghostty reports them." };
+
+        scroll: PaneScrollState,
+    };
+};
+
+/// A rectangle in a pane's view, in points from the top left of the view.
+pub const ViewRect = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .x = "The left edge, in points from the left of the view.",
+        .y = "The top edge, in points from the top of the view.",
+        .width = "The width, in points.",
+        .height = "The height, in points.",
+    };
+
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+};
+
+/// What `pane.explain` does before it answers.
+pub const ExplainAction = enum { start, close };
+
+/// A debug action: only a Debug build of the app does it. A Release build
+/// answers `unknown_method`. The reply of the model streams in after the
+/// action answers: send it again with no action to read it.
+pub const PaneExplain = struct {
+    pub const name = "pane.explain";
+    pub const doc = "Debug builds only. Starts or closes Explain Output in the pane that shows a session, and gives the popover's state and where it points.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .id = "The id of the session.",
+            .action = "start explains the selection, or with none the last output, as the command does. close closes the popover. Null only reads.",
+        };
+
+        id: []const u8,
+        action: ?ExplainAction = null,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{
+            .shown = "True when the popover is on screen.",
+            .phase = "waiting, streaming, done or failed.",
+            .source = "selection or output: what the popover explains.",
+            .selection = "The pane's selection now. With no selection of the user's, the output that Explain selected.",
+            .text = "The reply of the model so far.",
+            .anchor = "The rectangle that the popover points at. Null while the popover is not on screen.",
+            .selection_row = "The first row of the selection, from its first cell to the right edge, where libghostty reports that it draws it. Null with no selection, or when that row is not on screen.",
+        };
+
+        shown: bool,
+        phase: []const u8,
+        source: []const u8,
+        selection: ?[]const u8 = null,
+        text: []const u8,
+        anchor: ?ViewRect = null,
+        selection_row: ?ViewRect = null,
+    };
+};
+
+/// A debug action: only a Debug build of the app does it. A Release build
+/// answers `unknown_method`. Quick Look looks up the word under the pointer,
+/// so the action puts the pointer on the first cell of the selection, and
+/// back after.
+pub const PaneQuickLook = struct {
+    pub const name = "pane.quicklook";
+    pub const doc = "Debug builds only. Opens Quick Look (Look Up) for the word at the start of the selection of the pane that shows a session, and gives where its popover points.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{ .id = "The id of the session." };
+
+        id: []const u8,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{
+            .word = "The word that Quick Look shows.",
+            .anchor = "The point that the popover points at: the left end of the word's baseline, as a rectangle with no size.",
+            .selection_row = "The first row of the selection, from its first cell to the right edge, where libghostty reports that it draws it.",
+        };
+
+        word: []const u8,
+        anchor: ViewRect,
+        selection_row: ViewRect,
+    };
+};
+
 /// A debug action: only a Debug build of the app does it. The size of the
 /// pane in the layout does not change.
 pub const PaneResize = struct {
@@ -2361,10 +2743,12 @@ pub const Grid = struct {
 /// The methods that the server does not do itself: it sends each one to the
 /// app (`app.serve`) as a request, and sends the app's answer back.
 pub const app_actions = .{
-    WindowList,  WindowNew,   WidgetDone,   WindowFocus,  WindowClose, WidgetList,  WidgetNew,
-    WidgetSet,   WidgetEdit,  WidgetRemove, PaletteList,  TutorRender, LayoutApply, LayoutSave,
-    PaneSurface, ProjectView, PanePinch,    WindowSelect, PaneReveal,  ProjectNew,  TabNew,
-    PaneNew,     Grid,        PaneResize,   HostConnect,  HostServer,  HostDisconnect,
+    WindowList,     WindowNew,    WidgetDone,   WindowFocus,   WindowClose, WidgetList,  WidgetNew,
+    WidgetSet,      WidgetEdit,   WidgetRemove, PaletteList,   TutorRender, LayoutApply, LayoutSave,
+    PaneSurface,    ProjectView,  PanePinch,    WindowSelect,  PaneReveal,  ProjectNew,  TabNew,
+    PaneNew,        Grid,         PaneCapture,  PaneHit,       PaneScroll,  PaneExplain, PaneQuickLook,
+    PanePassword,   PaneCopyMode, PaneReadOnly, ProjectMemory, PaneResize,  HostConnect, HostServer,
+    HostDisconnect,
 };
 
 pub fn isAppAction(comptime M: type) bool {
@@ -2374,17 +2758,19 @@ pub fn isAppAction(comptime M: type) bool {
 
 /// Every request method. A new method goes here.
 pub const methods = .{
-    ControlResume,  ChannelOpen,    ChannelClose,  ChannelPause, ChannelResume, Ping,           SessionCreate,
-    SessionList,    SessionInfo,    SessionKill,   PaneSeen,     SessionSend,   SessionKey,     SessionHistory,
-    SessionInspect, ServerExit,     CommandRun,    LinkOpen,     LinkClose,     StateSubscribe, ProjectCreate,
-    ProjectSet,     ProjectReorder, ProjectRemove, TabCreate,    TabClose,      TabSet,         TabSelect,
-    TabReorder,     TabMove,        TabMerge,      PaneSplit,    PaneClose,     PaneMove,       PaneSeparate,
-    PaneFocus,      PaneZoom,       SplitRatio,    SelectSet,    ModelImport,   ModelOptions,   SessionWait,
-    PaneSwap,       PaneReplace,    PaneSet,       TabLayout,    TabRebalance,  PaneGrid,       AppServe,
-    WindowList,     WindowNew,      WindowFocus,   WindowClose,  WidgetList,    WidgetNew,      WidgetSet,
-    WidgetEdit,     WidgetDone,     WidgetRemove,  PaletteList,  TutorRender,   LayoutApply,    LayoutSave,
-    PaneSurface,    ProjectView,    PanePinch,     WindowSelect, PaneReveal,    ProjectNew,     TabNew,
-    PaneNew,        Grid,           PaneResize,    HostConnect,  HostServer,    HostDisconnect,
+    ControlResume,  ChannelOpen,    ChannelClose,  ChannelPause,  ChannelResume, Ping,           SessionCreate,
+    SessionList,    SessionInfo,    SessionKill,   PaneSeen,      SessionSend,   SessionKey,     SessionHistory,
+    SessionInspect, ServerExit,     CommandRun,    LinkOpen,      LinkClose,     StateSubscribe, ProjectCreate,
+    ProjectSet,     ProjectReorder, ProjectRemove, TabCreate,     TabClose,      TabSet,         TabSelect,
+    TabReorder,     TabMove,        TabMerge,      PaneSplit,     PaneClose,     PaneMove,       PaneSeparate,
+    PaneFocus,      PaneZoom,       SplitRatio,    SelectSet,     ModelImport,   ModelOptions,   SessionWait,
+    PaneSwap,       PaneReplace,    PaneSet,       TabLayout,     TabRebalance,  PaneGrid,       AppServe,
+    WindowList,     WindowNew,      WindowFocus,   WindowClose,   WidgetList,    WidgetNew,      WidgetSet,
+    WidgetEdit,     WidgetDone,     WidgetRemove,  PaletteList,   TutorRender,   LayoutApply,    LayoutSave,
+    PaneSurface,    ProjectView,    PanePinch,     WindowSelect,  PaneReveal,    ProjectNew,     TabNew,
+    PaneNew,        Grid,           PaneCapture,   PaneHit,       PaneScroll,    PaneExplain,    PaneQuickLook,
+    PanePassword,   PaneCopyMode,   PaneReadOnly,  ProjectMemory, PaneResize,    HostConnect,    HostServer,
+    HostDisconnect,
 };
 
 /// The methods that change the model. The server answers one of them sent
@@ -3215,8 +3601,10 @@ pub const Attention = struct {
     };
 };
 
-/// A client showed the pane to the user: clear the attention flags. The
-/// session answers with `attention`, also when nothing changed.
+/// A client showed the pane to the user: clear the attention flags and the
+/// `unseen` flag of each program status record. The session answers with
+/// `attention`, also when nothing changed, and with `program_status` when a
+/// record was unseen.
 pub const Seen = struct {
     pub const name = "seen";
     pub const since = 1;
@@ -3227,7 +3615,7 @@ pub const ProgramState = enum {
     /// At rest, waits for the user's next instruction.
     idle,
     working,
-    /// Finished work that the user did not look at yet.
+    /// Finished work. `ProgramRecord.unseen` says if the user saw it.
     done,
     /// Cannot continue until the user does something.
     blocked,
@@ -3255,6 +3643,9 @@ pub const ProgramRecord = struct {
     app: ?[]const u8 = null,
     title: ?[]const u8 = null,
     msg: ?[]const u8 = null,
+    unseen: bool = false,
+
+    pub const field_since = .{ .unseen = 3 };
 
     pub const field_doc = .{
         .id = "The id of the record: names joined by /, where a/b is a child of a. Empty for the root record, which is the program itself.",
@@ -3264,6 +3655,7 @@ pub const ProgramRecord = struct {
         .app = "A stable name for the program: cargo, for example. A record that gave none has the app of its nearest ancestor that gave one, the root record included.",
         .title = "A short label for the record, decoded: UTF-8 with no control characters. It is still the text of the program.",
         .msg = "One line that says what the record does or waits for, decoded as title.",
+        .unseen = "True for a done or error record that no client showed since its report. Seen and a new run clear it.",
     };
 };
 
@@ -3276,7 +3668,8 @@ pub const ProgramRecord = struct {
 /// `blocked` and `idle` records, and a full reset removes every record. It
 /// keeps at most `max_program_records`, and removes the record that changed
 /// least recently to make space. `done` and `error` stay until the program
-/// replaces or clears them.
+/// replaces or clears them. A `done` or `error` record is `unseen` until a
+/// client sends `seen` or a new run starts. Then the records go again.
 pub const ProgramStatus = struct {
     pub const name = "program_status";
     pub const since = 1;

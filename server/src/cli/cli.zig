@@ -19,9 +19,11 @@ const chord = @import("../chord.zig");
 const api = @import("api.zig");
 const mcp = @import("mcp.zig");
 const ssh = @import("ssh.zig");
+const palette_exec = @import("palette_exec.zig");
 const askpass = @import("askpass.zig");
 const model_verbs = @import("model_verbs.zig");
 const make_verbs = @import("make_verbs.zig");
+const debug_verbs = @import("debug_verbs.zig");
 const panes = @import("panes.zig");
 const model = @import("../model/model.zig");
 
@@ -129,10 +131,56 @@ const pane_pinch_command: Command = .{
     .arguments = &.{.{ .name = "zoom", .abstract = "<factor>@<x>,<y>, for example 2@100,50, or reset." }},
 };
 
+/// A debug verb (design/012 §4, the sharpness check), as `pane pinch`.
+const pane_capture_command: Command = .{
+    .name = "capture",
+    .abstract = "[debug] Write the next frame of a pane to a file, as a binary PPM (P6).",
+    .hidden = true,
+    .options = &([_]Option{.{ .names = &.{"--font-size"}, .value = "points", .abstract = "Draw the frame at this font size, then set the font size of the config again." }} ++ target_and_connection),
+    .arguments = &.{.{ .name = "file", .abstract = "The file to write." }},
+};
+
+/// A debug verb (design/012 §4, the hit test), as `pane pinch`.
+const pane_hit_command: Command = .{
+    .name = "hit",
+    .abstract = "[debug] Show the word that the terminal finds under a point of a pane, as for a mouse event.",
+    .hidden = true,
+    .options = &target_and_connection,
+    .arguments = &.{.{ .name = "point", .abstract = "<x>,<y> in points from the top left, for example 100,50." }},
+};
+
+/// A debug verb (`pane.scroll`): only a Debug build of the app does it.
+/// A negative value must be one word with the option (`--pixels=-20`),
+/// because a word that starts with a dash is an option.
+const pane_scroll_command: Command = .{
+    .name = "scroll",
+    .abstract = "[debug] Send one precise (pixel) scroll event to a pane and show its scroll state. With no --pixels, only show the state.",
+    .hidden = true,
+    .options = &([_]Option{.{ .names = &.{"--pixels"}, .value = "dy", .abstract = "The vertical delta in whole points, as a trackpad reports it. The app rounds a fraction. Positive scrolls back. Write a negative value as --pixels=-20." }} ++ target_and_connection),
+};
+
+/// A debug verb (`pane.explain`): the v1 verb of the same name, with where
+/// the popover points.
+const pane_explain_command: Command = .{
+    .name = "explain",
+    .abstract = "[debug] Start or close Explain Output in a pane, and show the popover's state and where it points.",
+    .hidden = true,
+    .options = &target_and_connection,
+    .arguments = &.{.{ .name = "action", .abstract = "start or close. With none, only show the state.", .optional = true }},
+};
+
+/// A debug verb (`pane.quicklook`).
+const pane_quicklook_command: Command = .{
+    .name = "quicklook",
+    .abstract = "[debug] Open Quick Look for the word at the start of the selection of a pane, and show where its popover points.",
+    .hidden = true,
+    .options = &target_and_connection,
+};
+
 const pane_command: Command = .{
     .name = "pane",
     .abstract = "List, inspect, split, focus and close panes, and run commands in them.",
-    .subcommands = &.{ &model_verbs.pane_list_command, &pane_inspect_command, &pane_dump_command, &make_verbs.pane_split_command, &model_verbs.pane_focus_command, &model_verbs.pane_close_command, &pane_run_command, &pane_key_command, &model_verbs.pane_zoom_command, &model_verbs.pane_resize_split_command, &pane_pinch_command },
+    .subcommands = &.{ &model_verbs.pane_list_command, &pane_inspect_command, &pane_dump_command, &make_verbs.pane_split_command, &model_verbs.pane_focus_command, &model_verbs.pane_close_command, &pane_run_command, &pane_key_command, &model_verbs.pane_zoom_command, &model_verbs.pane_resize_split_command, &debug_verbs.pane_password_command, &debug_verbs.pane_copy_mode_command, &debug_verbs.pane_read_only_command, &pane_pinch_command, &pane_capture_command, &pane_hit_command, &pane_scroll_command, &pane_explain_command, &pane_quicklook_command },
     .default = &model_verbs.pane_list_command,
 };
 
@@ -260,12 +308,19 @@ const palette_list_command: Command = .{
     .options = &connection_options,
 };
 
-/// `palette exec`, the runner of a `run:` action, is not ported yet
-/// (design 011 issue 11).
+/// The runner of a palette `run:` action (`palette_exec.zig`). It needs no
+/// server.
+const palette_exec_command: Command = .{
+    .name = "exec",
+    .abstract = "Run the command of a palette action, then the shell of the pane. Macterm uses this command.",
+    .hidden = true,
+    .arguments = &.{.{ .name = "arguments", .abstract = "", .optional = true, .repeating = true, .passthrough = true, .raw = true }},
+};
+
 const palette_command: Command = .{
     .name = "palette",
     .abstract = "List the palettes of the installed extensions and show if Macterm can read each one.",
-    .subcommands = &.{&palette_list_command},
+    .subcommands = &.{ &palette_list_command, &palette_exec_command },
     .default = &palette_list_command,
 };
 
@@ -556,11 +611,17 @@ pub fn run(ctx: Context, words: []const []const u8) error{ OutOfMemory, WriteFai
             if (c == &status_command) return status(ctx, parsed);
             if (try model_verbs.run(ctx, parsed)) |code| return code;
             if (try make_verbs.run(ctx, parsed)) |code| return code;
+            if (try debug_verbs.run(ctx, parsed)) |code| return code;
             if (c == &pane_run_command) return paneRun(ctx, parsed);
             if (c == &pane_key_command) return paneKey(ctx, parsed);
             if (c == &pane_dump_command) return paneDump(ctx, parsed);
             if (c == &pane_inspect_command) return paneInspect(ctx, parsed);
             if (c == &pane_pinch_command) return panePinch(ctx, parsed);
+            if (c == &pane_capture_command) return paneCapture(ctx, parsed);
+            if (c == &pane_hit_command) return paneHit(ctx, parsed);
+            if (c == &pane_scroll_command) return paneScroll(ctx, parsed);
+            if (c == &pane_explain_command) return paneExplain(ctx, parsed);
+            if (c == &pane_quicklook_command) return paneQuickLook(ctx, parsed);
             if (c == &session_list_command) return sessionList(ctx, parsed);
             if (c == &session_info_command) return sessionInfo(ctx, parsed);
             if (c == &session_kill_command) return sessionKill(ctx, parsed);
@@ -570,6 +631,10 @@ pub fn run(ctx: Context, words: []const []const u8) error{ OutOfMemory, WriteFai
             if (c == &api_call_command) return apiCall(ctx, parsed);
             if (c == &mcp_command) return mcpRun(ctx, parsed);
             if (c == &ssh_command) return sshRun(ctx, parsed);
+            if (c == &palette_exec_command) {
+                try ctx.out.flush();
+                return palette_exec.run(ctx.arena, ctx.err, parsed.positionals);
+            }
             if (try appVerb(ctx, parsed)) |code| return code;
             if (c == &askpass_command) return askpass.run(ctx.arena, ctx.env, ctx.out, ctx.err, if (parsed.positionals.len > 0) parsed.positionals[0] else "");
             unreachable;
@@ -657,7 +722,7 @@ fn nonEmpty(value: ?[]const u8) ?[]const u8 {
 
 /// The pane that a pane verb acts on: its session, and its row when the
 /// model has the pane.
-const Target = struct { session: []const u8, row: ?PaneRow = null };
+pub const Target = struct { session: []const u8, row: ?PaneRow = null };
 
 /// The pane that the selectors name, from the model, or null after the
 /// error is printed (exit 1). A session that no pane of the model shows is
@@ -665,7 +730,7 @@ const Target = struct { session: []const u8, row: ?PaneRow = null };
 /// any session. `row`: the verb prints the pane's row, so the CLI asks the
 /// app for its fields. It also asks when `--tab` can be a title that only
 /// the app has.
-fn resolveTarget(ctx: Context, conn: *client.Connection, parsed: command.Parsed, row: bool) error{ OutOfMemory, WriteFailed }!?Target {
+pub fn resolveTarget(ctx: Context, conn: *client.Connection, parsed: command.Parsed, row: bool) error{ OutOfMemory, WriteFailed }!?Target {
     var s = selectorsOf(ctx.env, parsed);
     const state = switch (conn.request(m.StateSubscribe, .{ .status_read = false }) catch |err| {
         _ = try requestFailed(ctx, conn.*, err);
@@ -1031,32 +1096,175 @@ pub const PinchSpec = union(enum) {
     }
 };
 
+/// The answer of a debug pane verb, or the exit code.
+fn DebugReply(comptime M: type) type {
+    return union(enum) { ok: M.Result, exit: u8 };
+}
+
+/// Send a debug action for the pane that the options name: `args` with the
+/// pane's session as its `id`.
+fn debugPaneRequest(ctx: Context, parsed: command.Parsed, comptime M: type, args: M.Args) error{ OutOfMemory, WriteFailed }!DebugReply(M) {
+    var conn = switch (try connect(ctx, parsed)) {
+        .ok => |c| c,
+        .exit => |code| return .{ .exit = code },
+    };
+    defer conn.close();
+    const target = (try resolveTarget(ctx, &conn, parsed, false)) orelse return .{ .exit = 1 };
+    var sent = args;
+    sent.id = target.session;
+    return switch (conn.request(M, sent) catch |err| return .{ .exit = try requestFailed(ctx, conn, err) }) {
+        .ok => |r| .{ .ok = r },
+        .err => |e| .{ .exit = try appError(ctx, e) },
+    };
+}
+
+/// Print a debug verb's result as JSON under `key`.
+fn writeDebugJson(ctx: Context, key: []const u8, value: anytype) error{ OutOfMemory, WriteFailed }!u8 {
+    var data: std.json.ObjectMap = .empty;
+    try data.put(ctx.arena, key, try toJson(ctx.arena, value));
+    try output.writeJson(ctx.arena, ctx.out, .{ .object = data });
+    return 0;
+}
+
 fn panePinch(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFailed }!u8 {
     const spec = PinchSpec.parse(parsed.positionals[0]) orelse {
         try command.writeUsageError(ctx.err, parsed.path, "the zoom must be <factor>@<x>,<y> with a factor above 0, or reset");
         return command.usage_exit;
     };
-    var conn = switch (try connect(ctx, parsed)) {
-        .ok => |c| c,
+    const args: m.PanePinch.Args = switch (spec) {
+        .reset => .{ .id = "", .reset = true },
+        .pinch => |p| .{ .id = "", .factor = p.factor, .x = p.x, .y = p.y },
+    };
+    const zoom = switch (try debugPaneRequest(ctx, parsed, m.PanePinch, args)) {
+        .ok => |r| r.zoom,
         .exit => |code| return code,
     };
-    defer conn.close();
-    const target = (try resolveTarget(ctx, &conn, parsed, false)) orelse return 1;
-    const args: m.PanePinch.Args = switch (spec) {
-        .reset => .{ .id = target.session, .reset = true },
-        .pinch => |p| .{ .id = target.session, .factor = p.factor, .x = p.x, .y = p.y },
-    };
-    const zoom = switch (conn.request(m.PanePinch, args) catch |err| return requestFailed(ctx, conn, err)) {
-        .ok => |r| r.zoom,
-        .err => |e| return appError(ctx, e),
-    };
-    if (parsed.flag("--json")) {
-        var data: std.json.ObjectMap = .empty;
-        try data.put(ctx.arena, "zoom", try toJson(ctx.arena, zoom));
-        try output.writeJson(ctx.arena, ctx.out, .{ .object = data });
-        return 0;
-    }
+    if (parsed.flag("--json")) return writeDebugJson(ctx, "zoom", zoom);
     try ctx.out.print("scale {d}, offset {d},{d}\n", .{ zoom.scale, zoom.offset_x, zoom.offset_y });
+    return 0;
+}
+
+// ── pane capture and pane hit ───────────────────────────────────────────────
+
+fn paneCapture(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFailed }!u8 {
+    const font_size: ?f64 = if (parsed.value("--font-size")) |text| size: {
+        const size = std.fmt.parseFloat(f64, text) catch null;
+        if (size == null or !(size.? > 0) or !std.math.isFinite(size.?)) {
+            try command.writeUsageError(ctx.err, parsed.path, "the font size must be a number above 0");
+            return command.usage_exit;
+        }
+        break :size size.?;
+    } else null;
+    // The app writes the file, and its folder is not the CLI's.
+    const file = parsed.positionals[0];
+    const path = if (std.fs.path.isAbsolute(file)) file else path: {
+        const cwd = std.process.currentPathAlloc(ctx.io, ctx.arena) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => {
+                try ctx.err.print("macterm: cannot read the current folder: {s}\n", .{@errorName(err)});
+                return 1;
+            },
+        };
+        break :path try std.fs.path.resolveAlloc(ctx.arena, &.{ cwd, file });
+    };
+    const picture = switch (try debugPaneRequest(ctx, parsed, m.PaneCapture, .{ .id = "", .path = path, .font_size = font_size })) {
+        .ok => |r| r,
+        .exit => |code| return code,
+    };
+    if (parsed.flag("--json")) return writeDebugJson(ctx, "capture", picture);
+    try ctx.out.print("{d}x{d} pixels, scale {d}\n", .{ picture.width, picture.height, picture.scale });
+    return 0;
+}
+
+/// The argument of `pane hit`: `<x>,<y>`, finite.
+pub fn parsePoint(text: []const u8) ?struct { x: f64, y: f64 } {
+    const comma = std.mem.indexOfScalar(u8, text, ',') orelse return null;
+    const x = std.fmt.parseFloat(f64, text[0..comma]) catch return null;
+    const y = std.fmt.parseFloat(f64, text[comma + 1 ..]) catch return null;
+    if (!std.math.isFinite(x) or !std.math.isFinite(y)) return null;
+    return .{ .x = x, .y = y };
+}
+
+fn paneHit(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFailed }!u8 {
+    const point = parsePoint(parsed.positionals[0]) orelse {
+        try command.writeUsageError(ctx.err, parsed.path, "the point must be <x>,<y>");
+        return command.usage_exit;
+    };
+    const hit = switch (try debugPaneRequest(ctx, parsed, m.PaneHit, .{ .id = "", .x = point.x, .y = point.y })) {
+        .ok => |r| r,
+        .exit => |code| return code,
+    };
+    if (parsed.flag("--json")) return writeDebugJson(ctx, "hit", hit);
+    try ctx.out.print("{s} at {d},{d}\n", .{ hit.text, hit.x, hit.y });
+    return 0;
+}
+
+// ── pane scroll, pane explain, pane quicklook ───────────────────────────────
+
+/// The `--pixels` of `pane scroll`: null with no option, an error for text
+/// that is not a finite number.
+pub fn parsePixels(text: ?[]const u8) error{Invalid}!?f64 {
+    const t = text orelse return null;
+    const value = std.fmt.parseFloat(f64, t) catch return error.Invalid;
+    if (!std.math.isFinite(value)) return error.Invalid;
+    return value;
+}
+
+/// The action of `pane explain`: null with no argument, an error for a word
+/// that is not `start` or `close`.
+pub fn parseExplainAction(positionals: []const []const u8) error{Invalid}!?m.ExplainAction {
+    if (positionals.len == 0) return null;
+    return std.meta.stringToEnum(m.ExplainAction, positionals[0]) orelse error.Invalid;
+}
+
+fn writeRect(w: *std.Io.Writer, label: []const u8, rect: ?m.ViewRect) std.Io.Writer.Error!void {
+    const r = rect orelse return w.print("{s: <14}-\n", .{label});
+    try w.print("{s: <14}{d},{d} {d}x{d}\n", .{ label, r.x, r.y, r.width, r.height });
+}
+
+fn paneScroll(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFailed }!u8 {
+    const pixels = parsePixels(parsed.value("--pixels")) catch {
+        try command.writeUsageError(ctx.err, parsed.path, "--pixels must be a number of points, for example 20 or --pixels=-20");
+        return command.usage_exit;
+    };
+    const state = switch (try debugPaneRequest(ctx, parsed, m.PaneScroll, .{ .id = "", .pixels = pixels })) {
+        .ok => |r| r.scroll,
+        .exit => |code| return code,
+    };
+    if (parsed.flag("--json")) return writeDebugJson(ctx, "scroll", state);
+    if (state.offset) |offset| {
+        try ctx.out.print("row {d} of {d}, {d} on screen\n", .{ offset, state.total.?, state.visible.? });
+    } else try ctx.out.writeAll("rows -\n");
+    try ctx.out.print("sub-row {d} pt, row height {d} pt\n", .{ state.sub_row, state.cell_height });
+    return 0;
+}
+
+fn paneExplain(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFailed }!u8 {
+    const action = parseExplainAction(parsed.positionals) catch {
+        try command.writeUsageError(ctx.err, parsed.path, "the action must be start or close");
+        return command.usage_exit;
+    };
+    const r = switch (try debugPaneRequest(ctx, parsed, m.PaneExplain, .{ .id = "", .action = action })) {
+        .ok => |r| r,
+        .exit => |code| return code,
+    };
+    if (parsed.flag("--json")) return writeDebugJson(ctx, "explain", r);
+    try ctx.out.print("{s: <14}{}\n{s: <14}{s}\n{s: <14}{s}\n", .{ "shown", r.shown, "phase", r.phase, "source", r.source });
+    try writeRect(ctx.out, "anchor", r.anchor);
+    try writeRect(ctx.out, "selection-row", r.selection_row);
+    if (r.text.len > 0) try ctx.out.print("\n{s}\n", .{r.text});
+    return 0;
+}
+
+fn paneQuickLook(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFailed }!u8 {
+    const r = switch (try debugPaneRequest(ctx, parsed, m.PaneQuickLook, .{ .id = "" })) {
+        .ok => |r| r,
+        .exit => |code| return code,
+    };
+    if (parsed.flag("--json")) return writeDebugJson(ctx, "quicklook", r);
+    try ctx.out.print("{s: <14}{s}\n", .{ "word", r.word });
+    try writeRect(ctx.out, "anchor", r.anchor);
+    try writeRect(ctx.out, "selection-row", r.selection_row);
     return 0;
 }
 
@@ -1281,7 +1489,7 @@ fn sessionKill(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFa
 
 /// A struct as a JSON object: a null field is left out, as `JSONEncoder`
 /// leaves out a nil optional.
-fn toJson(arena: std.mem.Allocator, value: anytype) error{OutOfMemory}!std.json.Value {
+pub fn toJson(arena: std.mem.Allocator, value: anytype) error{OutOfMemory}!std.json.Value {
     const T = @TypeOf(value);
     switch (@typeInfo(T)) {
         .@"struct" => |info| {
@@ -1416,7 +1624,9 @@ fn writeTutorial(ctx: Context, t: Tutorial, json: bool) error{ OutOfMemory, Writ
     try ctx.out.writeByte('\n');
 }
 
-fn AppReply(comptime M: type) type {
+/// The result of an app action, or the exit code after the error is
+/// printed.
+pub fn AppReply(comptime M: type) type {
     return union(enum) { ok: M.Result, exit: u8 };
 }
 
@@ -1428,7 +1638,12 @@ fn appRequest(ctx: Context, parsed: command.Parsed, comptime M: type, args: M.Ar
         .exit => |code| return .{ .exit = code },
     };
     defer conn.close();
-    return switch (conn.request(M, args) catch |err| return .{ .exit = try requestFailed(ctx, conn, err) }) {
+    return appAsk(ctx, &conn, M, args);
+}
+
+/// Sends an app action on a connection that is open.
+pub fn appAsk(ctx: Context, conn: *client.Connection, comptime M: type, args: M.Args) error{ OutOfMemory, WriteFailed }!AppReply(M) {
+    return switch (conn.request(M, args) catch |err| return .{ .exit = try requestFailed(ctx, conn.*, err) }) {
         .ok => |r| .{ .ok = r },
         .err => |e| .{ .exit = try appError(ctx, e) },
     };
@@ -1649,6 +1864,10 @@ const golden_help = .{
     .{ [_]*const Command{ &layout_command, &layout_apply_command }, @embedFile("golden/help/layout-apply.txt") },
     .{ [_]*const Command{ &layout_command, &layout_save_command }, @embedFile("golden/help/layout-save.txt") },
     .{ [_]*const Command{&tutor_command}, @embedFile("golden/help/tutor.txt") },
+    .{ [_]*const Command{ &model_verbs.project_command, &debug_verbs.project_memory_command }, @embedFile("golden/help/project-memory.txt") },
+    .{ [_]*const Command{ &pane_command, &debug_verbs.pane_password_command }, @embedFile("golden/help/pane-password.txt") },
+    .{ [_]*const Command{ &pane_command, &debug_verbs.pane_copy_mode_command }, @embedFile("golden/help/pane-copy-mode.txt") },
+    .{ [_]*const Command{ &pane_command, &debug_verbs.pane_read_only_command }, @embedFile("golden/help/pane-read-only.txt") },
 };
 
 fn collapse(arena: std.mem.Allocator, text: []const u8) ![]const u8 {
@@ -1661,11 +1880,13 @@ fn collapse(arena: std.mem.Allocator, text: []const u8) ![]const u8 {
     return out.items;
 }
 
-/// The commands that v1 did not have (design 011 §4; `pane pinch`, design
-/// 012 §4; `project move`, which only this CLI has), and `skills`, which v2
-/// replaced with a notice (design 014 step H). The contract has no line for
-/// them, or a line that no longer holds.
-const new_in_v2 = [_]*const Command{ &api_command, &mcp_command, &skills_command, &pane_pinch_command, &model_verbs.project_move_command };
+/// The commands that v1 did not have (design 011 §4; the debug verbs `pane
+/// pinch`, `capture` and `hit`, design 012 §4; the debug verbs `pane scroll`
+/// and `pane quicklook`; `project move`, which only this CLI has), `pane
+/// explain`, a debug verb of v1 that the contract does not check, and
+/// `skills`, which v2 replaced with a notice (design 014 step H). The
+/// contract has no line for them, or a line that no longer holds.
+const new_in_v2 = [_]*const Command{ &api_command, &mcp_command, &skills_command, &pane_pinch_command, &pane_capture_command, &pane_hit_command, &pane_scroll_command, &pane_explain_command, &pane_quicklook_command, &model_verbs.project_move_command };
 
 fn expectCommandMatchesContract(arena: std.mem.Allocator, spec: contract.Contract, path: []const *const Command) !void {
     const c = path[path.len - 1];
@@ -1676,13 +1897,21 @@ fn expectCommandMatchesContract(arena: std.mem.Allocator, spec: contract.Contrac
         return error.NotInContract;
     };
     try testing.expectEqualStrings(golden.abstract, c.abstract);
-    try testing.expectEqual(golden.hidden, c.hidden);
-    try testing.expect(!golden.debug);
+    // A debug verb of v1 is only in a Debug build of the Swift CLI. This CLI
+    // has one build: it hides the verb, because a Release app refuses it.
+    if (golden.debug) {
+        try testing.expect(isDebugVerb(c) and c.hidden);
+    } else try testing.expectEqual(golden.hidden, c.hidden);
     if (c == &help_command) return;
 
-    var usage: std.Io.Writer.Allocating = .init(arena);
-    try command.writeUsage(&usage.writer, path);
-    try testing.expectEqualStrings(golden.usage.?, usage.written());
+    // The contract has no usage line for `palette exec`: it has no help.
+    if (c == &palette_exec_command) {
+        try testing.expect(golden.usage == null);
+    } else {
+        var usage: std.Io.Writer.Allocating = .init(arena);
+        try command.writeUsage(&usage.writer, path);
+        try testing.expectEqualStrings(golden.usage.?, usage.written());
+    }
     // A group's default, when the default is ported.
     if (c.default) |d| try testing.expectEqualStrings(golden.default.?, d.name);
     if (golden.default) |name| for (c.subcommands) |sub| {
@@ -1842,7 +2071,11 @@ test "status and usage errors print the golden output" {
             // A word that is not a command: the other verbs are not ported yet.
             // A usage error of a ported verb (its line has a method) too.
             .usage_error => if (spec.find(input.arguments[0..1]) == null or input.method != null) try run(ctx, input.arguments) else continue,
-            .run => |parsed| if (try cannedVerb(ctx, parsed, input, golden)) |code| code else if (parsed.command() == &status_command) exit: {
+            // `palette exec` with no launch: it fails before it runs anything.
+            .run => |parsed| if (parsed.command() == &palette_exec_command) exit: {
+                try testing.expect(palette_exec.parse(parsed.positionals) == null);
+                break :exit try run(ctx, input.arguments);
+            } else if (try cannedVerb(ctx, parsed, input, golden)) |code| code else if (parsed.command() == &status_command) exit: {
                 try testing.expectEqualStrings("state.subscribe", input.method.?);
                 const canned = try std.json.parseFromValueLeaky(CannedStatus, arena, input.responses.?.object.get("status").?, .{});
                 if (canned.ok) {
@@ -1863,9 +2096,10 @@ test "status and usage errors print the golden output" {
         checked += 1;
     }
     // Five status lines, the unknown verb, the 16 lines of the session verbs,
-    // the stray flag of `pane run`, the 20 lines of the app verbs, the 33
-    // lines of the model verbs and the 11 lines of the verbs that make panes.
-    try testing.expectEqual(87, checked);
+    // the stray flag of `pane run`, the 20 lines of the app verbs, the 34
+    // lines of the model verbs, the 11 lines of the verbs that make panes,
+    // the line of `palette exec` and the 6 lines of the debug verbs.
+    try testing.expectEqual(95, checked);
 }
 
 /// The session a golden line acts on when it names none.
@@ -1902,7 +2136,60 @@ fn methodOf(c: *const Command) ?struct { v2: []const u8, v1: []const u8 } {
     if (c == &session_kill_command) return .{ .v2 = "session.kill", .v1 = "session.kill" };
     inline for (app_verbs) |entry| if (c == entry[0]) return .{ .v2 = entry[1], .v1 = entry[1] };
     inline for (model_verb_methods) |entry| if (c == entry[0]) return .{ .v2 = entry[1], .v1 = entry[2] };
+    inline for (debug_verb_methods) |entry| if (c == entry[0]) return .{ .v2 = entry[1], .v1 = entry[2] };
     return null;
+}
+
+/// The debug verbs of v1, their app action and their v1 wire command.
+const debug_verb_methods = .{
+    .{ &debug_verbs.project_memory_command, "project.memory", "project.memory" },
+    .{ &debug_verbs.pane_password_command, "pane.password", "pane.password" },
+    .{ &debug_verbs.pane_copy_mode_command, "pane.copy_mode", "pane.copy-mode" },
+    .{ &debug_verbs.pane_read_only_command, "pane.read_only", "pane.read-only" },
+};
+
+fn isDebugVerb(c: *const Command) bool {
+    inline for (debug_verb_methods) |entry| if (c == entry[0]) return true;
+    return false;
+}
+
+/// A golden line of a debug verb: the v1 request carried what the v2
+/// request carries, and the canned v1 data prints with this CLI's writers.
+fn cannedDebug(ctx: Context, parsed: command.Parsed, v1: std.json.ObjectMap, canned: std.json.ObjectMap) !u8 {
+    const c = parsed.command();
+    const a = ctx.arena;
+    if (c == &debug_verbs.project_memory_command) {
+        try testing.expectEqualStrings(jsonString(v1.get("project")).?, parsed.positionals[0]);
+        try testing.expectEqualDeep(parsed.value("--set"), jsonString(v1.get("memory")));
+        try testing.expectEqualDeep(parsed.value("--panel"), jsonString(v1.get("panel")));
+        try testing.expectEqualDeep(parsed.value("--summary"), jsonString(v1.get("summarize")));
+    } else {
+        // The lines name the pane with --session alone: the CLI sends it as
+        // it is.
+        try testing.expectEqualStrings(jsonString(v1.get("session")).?, parsed.value("--session").?);
+        try testing.expectEqualDeep(parsed.value("--answer"), jsonString(v1.get("answer")));
+        try testing.expectEqualDeep(parsed.value("--keymap"), jsonString(v1.get("keymap")));
+        const action: ?[]const u8 = if (parsed.positionals.len > 0) parsed.positionals[0] else null;
+        try testing.expectEqualDeep(action, jsonString(v1.get("copyMode")));
+    }
+
+    const json = parsed.flag("--json");
+    if (!canned.get("ok").?.bool) {
+        const e = canned.get("error").?.object;
+        try output.writeError(ctx.err, e.get("message").?.string, jsonString(e.get("action")));
+        return 1;
+    }
+    const data = canned.get("data").?.object;
+    if (data.get("password")) |v| {
+        try debug_verbs.printPassword(ctx, try std.json.parseFromValueLeaky(debug_verbs.PasswordState, a, v, .{}), json);
+    } else if (data.get("copyMode")) |v| {
+        try debug_verbs.printCopyMode(ctx, try std.json.parseFromValueLeaky(debug_verbs.CopyModeState, a, v, .{}), json);
+    } else if (data.get("memory")) |v| {
+        try debug_verbs.printMemory(ctx, try std.json.parseFromValueLeaky(debug_verbs.MemoryState, a, v, .{}), json);
+    } else {
+        try writePanes(ctx, try std.json.parseFromValueLeaky([]const PaneRow, a, data.get("panes").?, .{}), json);
+    }
+    return 0;
 }
 
 /// The model verbs, the method that changes the model (or `state.subscribe`
@@ -2041,6 +2328,7 @@ fn cannedVerb(ctx: Context, parsed: command.Parsed, input: contract.Case, golden
     try testing.expectEqualStrings(names.v1, req.get("command").?.string);
     const v1 = if (req.get("args")) |a| a.object else std.json.ObjectMap.empty;
     if (isAppVerb(c)) return try cannedApp(ctx, parsed, v1, input.responses.?.object.get(names.v1).?.object);
+    if (isDebugVerb(c)) return try cannedDebug(ctx, parsed, v1, input.responses.?.object.get(names.v1).?.object);
     if (c == &session_info_command or c == &session_kill_command) {
         try testing.expectEqualStrings(jsonString(v1.get("session")).?, parsed.positionals[0]);
     } else if (c != &session_list_command) {
@@ -2651,10 +2939,14 @@ test "project list prints the tree projects, and rename sends project.set after 
     try testing.expectEqualStrings("P1", args.id.text);
     try testing.expectEqualStrings("backend", args.name.?);
 
-    const slash = try runStub(a, stub, &.{ "project", "rename", "api", "Work/api" }, &.{});
-    try testing.expectEqual(1, slash.exit);
-    try testing.expectEqualStrings("", slash.method);
-    try testing.expectEqualStrings("macterm: a project name cannot contain a slash\n  hint: select another name\n", slash.err);
+    const separator = try runStub(a, stub, &.{ "project", "rename", "api", "Work>api" }, &.{});
+    try testing.expectEqual(1, separator.exit);
+    try testing.expectEqualStrings("", separator.method);
+    try testing.expectEqualStrings("macterm: a project name cannot contain \">\"\n  hint: select another name\n", separator.err);
+    // A slash is part of a name.
+    const slash = try runStub(a, stub, &.{ "project", "rename", "api", "client/server" }, &.{});
+    try testing.expectEqual(0, slash.exit);
+    try testing.expectEqualStrings("client/server", (try decodedArgs(a, m.ProjectSet, slash)).name.?);
     const pinned = try runStub(a, stub, &.{ "project", "rename", "api", "Pinned" }, &.{});
     try testing.expectEqualStrings("macterm: \"Pinned\" is a reserved name for the pinned tabs\n  hint: select another name\n", pinned.err);
 }
@@ -3092,19 +3384,366 @@ test "pane pinch sends pane.pinch for the pane's session and prints the zoom" {
     try testing.expectEqualStrings("", bad.method);
 }
 
-test "pane pinch is hidden, and a Release app refuses it" {
+test "pane capture sends an absolute path and the font size, and prints the frame" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const stub = try withState(a, try okStub(a, m.PaneCapture, .{ .width = 800, .height = 600, .scale = 2 }), try testModel(a), &.{});
+
+    const r = try runStub(a, stub, &.{ "pane", "capture", "/tmp/frame.ppm", "--font-size", "26", "--tab", "2" }, &.{});
+    try testing.expectEqual(0, r.exit);
+    try testing.expectEqualStrings("800x600 pixels, scale 2\n", r.out);
+    const args = try decodedArgs(a, m.PaneCapture, r);
+    try testing.expectEqualStrings("macterm-y", args.id);
+    try testing.expectEqualStrings("/tmp/frame.ppm", args.path);
+    try testing.expectEqual(26, args.font_size.?);
+
+    // The app writes the file, so a relative path goes as an absolute one.
+    const relative = try runStub(a, stub, &.{ "pane", "capture", "frame.ppm", "--session", "macterm-x", "--json" }, &.{});
+    try testing.expectEqual(0, relative.exit);
+    const relative_args = try decodedArgs(a, m.PaneCapture, relative);
+    try testing.expect(std.fs.path.isAbsolute(relative_args.path));
+    try testing.expect(std.mem.endsWith(u8, relative_args.path, "/frame.ppm"));
+    try testing.expect(relative_args.font_size == null);
+    const picture = (try std.json.parseFromSliceLeaky(struct { capture: m.PaneCapture.Result }, a, relative.out, .{})).capture;
+    try testing.expectEqual(800, picture.width);
+
+    for ([_][]const u8{ "0", "-1", "nan", "inf", "x" }) |size| {
+        const bad = try runStub(a, stub, &.{ "pane", "capture", "/tmp/f.ppm", "--font-size", size, "--session", "macterm-x" }, &.{});
+        try testing.expectEqual(command.usage_exit, bad.exit);
+        try testing.expectEqualStrings("", bad.method);
+    }
+}
+
+test "pane hit reads <x>,<y> and prints the word" {
+    try testing.expectEqual(12.5, parsePoint("12.5,40").?.x);
+    try testing.expectEqual(40, parsePoint("12.5,40").?.y);
+    for ([_][]const u8{ "", "1", "1,", ",1", "x,1", "1,1,1", "nan,1", "1,inf" }) |text| {
+        try testing.expect(parsePoint(text) == null);
+    }
+
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const stub = try withState(a, try okStub(a, m.PaneHit, .{ .text = "Q", .x = 20, .y = 34 }), try testModel(a), &.{});
+
+    const r = try runStub(a, stub, &.{ "pane", "hit", "25,40", "--session", "macterm-x" }, &.{});
+    try testing.expectEqual(0, r.exit);
+    try testing.expectEqualStrings("Q at 20,34\n", r.out);
+    const args = try decodedArgs(a, m.PaneHit, r);
+    try testing.expectEqualStrings("macterm-x", args.id);
+    try testing.expectEqual(25, args.x);
+    try testing.expectEqual(40, args.y);
+
+    const json = try runStub(a, stub, &.{ "pane", "hit", "25,40", "--session", "macterm-x", "--json" }, &.{});
+    const hit = (try std.json.parseFromSliceLeaky(struct { hit: m.PaneHit.Result }, a, json.out, .{})).hit;
+    try testing.expectEqualStrings("Q", hit.text);
+
+    const bad = try runStub(a, stub, &.{ "pane", "hit", "25", "--session", "macterm-x" }, &.{});
+    try testing.expectEqual(command.usage_exit, bad.exit);
+    try testing.expectEqualStrings("", bad.method);
+}
+
+test "the debug pane verbs are hidden, and a Release app refuses them" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const a = arena_state.allocator();
     var help: std.Io.Writer.Allocating = .init(a);
     try command.writeHelp(&help.writer, &.{ &root, &pane_command });
-    try testing.expect(std.mem.indexOf(u8, help.written(), "pinch") == null);
+    for ([_][]const u8{ "pinch", "capture", "hit" }) |verb| {
+        try testing.expect(std.mem.indexOf(u8, help.written(), verb) == null);
+    }
 
     var release: Stub = try withState(a, .{ .listen_fd = -1, .build = build_options.version, .reply = .err, .err_code = "unknown_method" }, try testModel(a), &.{});
     release.result = &.{0x80};
-    const r = try runStub(a, release, &.{ "pane", "pinch", "reset", "--session", "macterm-x" }, &.{});
-    try testing.expectEqual(1, r.exit);
-    try testing.expectEqualStrings("pane.pinch", r.method);
+    const cases = [_]struct { words: []const []const u8, method: []const u8 }{
+        .{ .words = &.{ "pane", "pinch", "reset", "--session", "macterm-x" }, .method = "pane.pinch" },
+        .{ .words = &.{ "pane", "capture", "/tmp/f.ppm", "--session", "macterm-x" }, .method = "pane.capture" },
+        .{ .words = &.{ "pane", "hit", "1,1", "--session", "macterm-x" }, .method = "pane.hit" },
+    };
+    for (cases) |case| {
+        const r = try runStub(a, release, case.words, &.{});
+        try testing.expectEqual(1, r.exit);
+        try testing.expectEqualStrings(case.method, r.method);
+    }
+}
+
+test "pane password sends pane.password for the pane's session and prints v1's state" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const state: m.PasswordState = .{ .phase = "prompting", .prompt = "Password:", .command = "sudo", .saved = true, .bubble = "autofill" };
+    const stub = try withState(a, try okStub(a, m.PanePassword, .{ .password = state }), try testModel(a), &.{});
+
+    const r = try runStub(a, stub, &.{ "pane", "password", "--tab", "2", "--answer", "autofill" }, &.{});
+    try testing.expectEqual(0, r.exit);
+    try testing.expectEqualStrings("phase=prompting saved=true bubble=autofill prompt=Password: command=sudo\n", r.out);
+    const args = try decodedArgs(a, m.PanePassword, r);
+    try testing.expectEqualStrings("macterm-y", args.id);
+    try testing.expectEqualStrings("autofill", args.answer.?);
+
+    const j = try runStub(a, stub, &.{ "pane", "password", "--session", "macterm-x", "--json" }, &.{});
+    try testing.expectEqual(0, j.exit);
+    try testing.expect((try decodedArgs(a, m.PanePassword, j)).answer == null);
+    try testing.expectEqualStrings(
+        \\{
+        \\  "password" : {
+        \\    "bubble" : "autofill",
+        \\    "command" : "sudo",
+        \\    "phase" : "prompting",
+        \\    "prompt" : "Password:",
+        \\    "saved" : true
+        \\  }
+        \\}
+        \\
+    , j.out);
+}
+
+test "pane copy-mode sends the action and the keymap, and prints v1's state" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const stub = try withState(a, try okStub(a, m.PaneCopyMode, .{ .copy_mode = .{ .active = true, .select_mode = false, .selection = "ab" } }), try testModel(a), &.{});
+
+    const r = try runStub(a, stub, &.{ "pane", "copy-mode", "enter", "--keymap", "vim", "--session", "macterm-x" }, &.{});
+    try testing.expectEqual(0, r.exit);
+    try testing.expectEqualStrings("active=true select=false selection=ab\n", r.out);
+    const args = try decodedArgs(a, m.PaneCopyMode, r);
+    try testing.expectEqualStrings("macterm-x", args.id);
+    try testing.expectEqualStrings("enter", args.action.?);
+    try testing.expectEqualStrings("vim", args.keymap.?);
+
+    const j = try runStub(a, stub, &.{ "pane", "copy-mode", "--session", "macterm-x", "--json" }, &.{});
+    const jargs = try decodedArgs(a, m.PaneCopyMode, j);
+    try testing.expect(jargs.action == null and jargs.keymap == null);
+    try testing.expectEqualStrings(
+        \\{
+        \\  "copyMode" : {
+        \\    "active" : true,
+        \\    "selectMode" : false,
+        \\    "selection" : "ab"
+        \\  }
+        \\}
+        \\
+    , j.out);
+}
+
+test "pane read-only sends pane.read_only and prints the pane's row" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const stub = try withState(a, try okStub(a, m.PaneReadOnly, .{}), try testModel(a), &.{});
+
+    const r = try runStub(a, stub, &.{ "pane", "read-only", "--session", "macterm-x" }, &.{});
+    try testing.expectEqual(0, r.exit);
+    try testing.expectEqualStrings("tab:1  pane:1  *  macterm-x  -  /tmp/api  -\n", r.out);
+    try testing.expectEqualStrings("macterm-x", (try decodedArgs(a, m.PaneReadOnly, r)).id);
+}
+
+test "project memory sends the project's id and the changes, and prints v1's state" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const memory: m.MemoryState = .{
+        .recording = true,
+        .entries = &.{.{ .command = "make", .directory = "/tmp/api", .exit_code = 2, .failure_tail = "error" }},
+        .unresolved_failure = "make",
+        .actions = &.{},
+    };
+    const stub = try withState(a, try okStub(a, m.ProjectMemory, .{ .memory = memory }), try testModel(a), &.{});
+
+    const r = try runStub(a, stub, &.{ "project", "memory", "api", "--set", "on", "--panel", "show" }, &.{});
+    try testing.expectEqual(0, r.exit);
+    try testing.expectEqualStrings("recording=true entries=1\n2\tmake\nunresolved: make\n", r.out);
+    const args = try decodedArgs(a, m.ProjectMemory, r);
+    try testing.expectEqualStrings("P1", args.project);
+    try testing.expectEqualStrings("on", args.set.?);
+    try testing.expectEqualStrings("show", args.panel.?);
+    try testing.expect(args.summary == null);
+
+    const j = try runStub(a, stub, &.{ "project", "memory", "1", "--json" }, &.{});
+    try testing.expectEqualStrings(
+        \\{
+        \\  "memory" : {
+        \\    "actions" : [
+        \\
+        \\    ],
+        \\    "entries" : [
+        \\      {
+        \\        "command" : "make",
+        \\        "directory" : "\/tmp\/api",
+        \\        "exitCode" : 2,
+        \\        "failureTail" : "error"
+        \\      }
+        \\    ],
+        \\    "recording" : true,
+        \\    "unresolvedFailure" : "make"
+        \\  }
+        \\}
+        \\
+    , j.out);
+
+    // A project that the model does not have: nothing is sent.
+    const none = try runStub(a, stub, &.{ "project", "memory", "nope" }, &.{});
+    try testing.expectEqual(1, none.exit);
+    try testing.expectEqualStrings("", none.method);
+}
+
+test "the debug verbs of v1 are hidden, and a Release app refuses them" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    for ([_][]const *const Command{ &.{ &root, &pane_command }, &.{ &root, &model_verbs.project_command } }) |path| {
+        var help: std.Io.Writer.Allocating = .init(a);
+        try command.writeHelp(&help.writer, path);
+        for ([_][]const u8{ "password", "copy-mode", "read-only", "memory" }) |verb|
+            try testing.expect(std.mem.indexOf(u8, help.written(), verb) == null);
+    }
+
+    var release: Stub = try withState(a, .{ .listen_fd = -1, .build = build_options.version, .reply = .err, .err_code = "unknown_method" }, try testModel(a), &.{});
+    release.result = &.{0x80};
+    const lines = [_]struct { []const []const u8, []const u8 }{
+        .{ &.{ "pane", "password", "--session", "macterm-x" }, "pane.password" },
+        .{ &.{ "pane", "copy-mode", "--session", "macterm-x" }, "pane.copy_mode" },
+        .{ &.{ "pane", "read-only", "--session", "macterm-x" }, "pane.read_only" },
+        .{ &.{ "project", "memory", "api" }, "project.memory" },
+    };
+    for (lines) |line| {
+        const r = try runStub(a, release, line[0], &.{});
+        try testing.expectEqual(1, r.exit);
+        try testing.expectEqualStrings(line[1], r.method);
+    }
+}
+
+test "pane scroll reads --pixels, sends pane.scroll and prints the state" {
+    try testing.expectEqual(null, try parsePixels(null));
+    try testing.expectEqual(-20.5, (try parsePixels("-20.5")).?);
+    for ([_][]const u8{ "", "x", "nan", "inf", "2px" }) |text| try testing.expectError(error.Invalid, parsePixels(text));
+
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const stub = try withState(a, try okStub(a, m.PaneScroll, .{ .scroll = .{ .total = 300, .offset = 250, .visible = 40, .sub_row = 6.5, .cell_height = 17 } }), try testModel(a), &.{});
+
+    const r = try runStub(a, stub, &.{ "pane", "scroll", "--pixels=-12.5", "--tab", "2" }, &.{});
+    try testing.expectEqual(0, r.exit);
+    try testing.expectEqualStrings("row 250 of 300, 40 on screen\nsub-row 6.5 pt, row height 17 pt\n", r.out);
+    const args = try decodedArgs(a, m.PaneScroll, r);
+    try testing.expectEqualStrings("macterm-y", args.id);
+    try testing.expectEqual(-12.5, args.pixels.?);
+
+    // No --pixels only reads.
+    const read = try runStub(a, stub, &.{ "pane", "scroll", "--session", "macterm-x", "--json" }, &.{});
+    try testing.expectEqual(0, read.exit);
+    try testing.expect((try decodedArgs(a, m.PaneScroll, read)).pixels == null);
+    const state = (try std.json.parseFromSliceLeaky(struct { scroll: m.PaneScrollState }, a, read.out, .{})).scroll;
+    try testing.expectEqual(250, state.offset.?);
+    try testing.expectEqual(6.5, state.sub_row);
+
+    // A bad value is a usage error, and nothing is sent.
+    const bad = try runStub(a, stub, &.{ "pane", "scroll", "--pixels", "up", "--session", "macterm-x" }, &.{});
+    try testing.expectEqual(command.usage_exit, bad.exit);
+    try testing.expectEqualStrings("", bad.method);
+
+    // Before libghostty reports the rows.
+    const empty = try withState(a, try okStub(a, m.PaneScroll, .{ .scroll = .{ .sub_row = 0, .cell_height = 0 } }), try testModel(a), &.{});
+    const none = try runStub(a, empty, &.{ "pane", "scroll", "--session", "macterm-x" }, &.{});
+    try testing.expectEqualStrings("rows -\nsub-row 0 pt, row height 0 pt\n", none.out);
+}
+
+test "pane explain sends the action and prints the popover's anchor and the selection's row" {
+    try testing.expectEqual(null, try parseExplainAction(&.{}));
+    try testing.expectEqual(m.ExplainAction.start, (try parseExplainAction(&.{"start"})).?);
+    try testing.expectEqual(m.ExplainAction.close, (try parseExplainAction(&.{"close"})).?);
+    try testing.expectError(error.Invalid, parseExplainAction(&.{"open"}));
+
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const stub = try withState(a, try okStub(a, m.PaneExplain, .{
+        .shown = true,
+        .phase = "done",
+        .source = "selection",
+        .selection = "ok",
+        .text = "It says ok.",
+        .anchor = .{ .x = 8, .y = 34, .width = 1, .height = 17 },
+        .selection_row = .{ .x = 8, .y = 34, .width = 592, .height = 17 },
+    }), try testModel(a), &.{});
+
+    const r = try runStub(a, stub, &.{ "pane", "explain", "start", "--tab", "2" }, &.{});
+    try testing.expectEqual(0, r.exit);
+    try testing.expectEqualStrings(
+        \\shown         true
+        \\phase         done
+        \\source        selection
+        \\anchor        8,34 1x17
+        \\selection-row 8,34 592x17
+        \\
+        \\It says ok.
+        \\
+    , r.out);
+    const args = try decodedArgs(a, m.PaneExplain, r);
+    try testing.expectEqualStrings("macterm-y", args.id);
+    try testing.expectEqual(m.ExplainAction.start, args.action.?);
+
+    const read = try runStub(a, stub, &.{ "pane", "explain", "--session", "macterm-x", "--json" }, &.{});
+    try testing.expect((try decodedArgs(a, m.PaneExplain, read)).action == null);
+    const explain = (try std.json.parseFromSliceLeaky(struct { explain: m.PaneExplain.Result }, a, read.out, .{})).explain;
+    try testing.expectEqual(592, explain.selection_row.?.width);
+
+    const bad = try runStub(a, stub, &.{ "pane", "explain", "open", "--session", "macterm-x" }, &.{});
+    try testing.expectEqual(command.usage_exit, bad.exit);
+    try testing.expectEqualStrings("", bad.method);
+
+    // A popover that is not up has no anchor.
+    const closed = try withState(a, try okStub(a, m.PaneExplain, .{ .shown = false, .phase = "waiting", .source = "output", .text = "" }), try testModel(a), &.{});
+    const c = try runStub(a, closed, &.{ "pane", "explain", "close", "--session", "macterm-x" }, &.{});
+    try testing.expectEqualStrings(
+        \\shown         false
+        \\phase         waiting
+        \\source        output
+        \\anchor        -
+        \\selection-row -
+        \\
+    , c.out);
+}
+
+test "pane quicklook sends pane.quicklook and prints the word, the anchor and the row" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const stub = try withState(a, try okStub(a, m.PaneQuickLook, .{
+        .word = "hello",
+        .anchor = .{ .x = 8, .y = 51, .width = 0, .height = 0 },
+        .selection_row = .{ .x = 8, .y = 34, .width = 592, .height = 17 },
+    }), try testModel(a), &.{});
+    const r = try runStub(a, stub, &.{ "pane", "quicklook", "--tab", "2" }, &.{});
+    try testing.expectEqual(0, r.exit);
+    try testing.expectEqualStrings(
+        \\word          hello
+        \\anchor        8,51 0x0
+        \\selection-row 8,34 592x17
+        \\
+    , r.out);
+    try testing.expectEqualStrings("macterm-y", (try decodedArgs(a, m.PaneQuickLook, r)).id);
+}
+
+test "pane scroll, explain and quicklook are hidden, and a Release app refuses them" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    var help: std.Io.Writer.Allocating = .init(a);
+    try command.writeHelp(&help.writer, &.{ &root, &pane_command });
+    // A subcommand row starts with two spaces ("scroll" alone is in "scrollback").
+    for ([_][]const u8{ "\n  scroll ", "\n  explain ", "\n  quicklook " }) |row| try testing.expect(std.mem.indexOf(u8, help.written(), row) == null);
+
+    var release: Stub = try withState(a, .{ .listen_fd = -1, .build = build_options.version, .reply = .err, .err_code = "unknown_method" }, try testModel(a), &.{});
+    release.result = &.{0x80};
+    inline for (.{ .{ "scroll", "pane.scroll" }, .{ "explain", "pane.explain" }, .{ "quicklook", "pane.quicklook" } }) |verb| {
+        const r = try runStub(a, release, &.{ "pane", verb[0], "--session", "macterm-x" }, &.{});
+        try testing.expectEqual(1, r.exit);
+        try testing.expectEqualStrings(verb[1], r.method);
+    }
 }
 
 test "tutor sends the topic and prints the text with a newline" {

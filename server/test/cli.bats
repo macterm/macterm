@@ -246,3 +246,92 @@ json_py() {
   [ "$status" -eq 0 ]
   [ "$(printf '%s' "$output" | json_py 'sorted(r["args"]["properties"]), r["args"]["properties"]["timeout_ms"]["maximum"]')" = "['id', 'text', 'timeout_ms'] 600000" ]
 }
+
+# The runner of a palette `run:` action (src/cli/palette_exec.zig). It runs
+# MACTERM_PALETTE_COMMAND through the shell, then becomes the launch.
+@test "palette exec runs the command, then becomes the launch without the command in its environment" {
+  run env MACTERM_PALETTE_COMMAND='echo first' "$ZMX" palette exec /bin/sh -c -- \
+    /bin/sh -c 'echo "second ${MACTERM_PALETTE_COMMAND-unset}"; exit 7'
+  [ "$status" -eq 7 ]
+  [ "$output" = "first
+second unset" ]
+}
+
+@test "palette exec runs a #! command as a script, and a failed command still starts the launch" {
+  run env MACTERM_PALETTE_COMMAND='echo "failed"; exit 3' "$ZMX" palette exec /bin/sh -c -- /bin/echo launch
+  [ "$status" -eq 0 ]
+  [ "$output" = "failed
+launch" ]
+  # The trampoline is the app's, and its #! path uses the mktemp of macOS.
+  if [[ "$(uname)" == Darwin ]]; then
+    run env MACTERM_PALETTE_COMMAND='#!/bin/sh
+echo "from a script"; exit 3' "$ZMX" palette exec /bin/sh -c -- /bin/echo launch
+    [ "$status" -eq 0 ]
+    [ "$output" = "from a script
+launch" ]
+  fi
+}
+
+@test "palette exec with no command becomes the launch, and the launch gets the default SIGPIPE" {
+  command -v perl >/dev/null || skip "no perl"
+  run env -u MACTERM_PALETTE_COMMAND "$ZMX" palette exec /bin/sh -c -- \
+    perl -e 'print defined $SIG{PIPE} && $SIG{PIPE} eq "IGNORE" ? "ignored" : "default"'
+  [ "$status" -eq 0 ]
+  [ "$output" = "default" ]
+}
+
+@test "palette exec says what it cannot run" {
+  run "$ZMX" palette exec
+  [ "$status" -eq 2 ]
+  [ "$output" = "macterm: palette exec: expected <shell> <flags…> -- <command…>" ]
+  # Through sh, because bats warns on a bare exit of 127.
+  run sh -c '"$0" palette exec /bin/sh -c -- /nonexistent/launch 2>&1; echo "exit $?"' "$ZMX"
+  [[ "$output" == "macterm: palette exec: could not run /nonexistent/launch: "*"
+exit 127" ]]
+  run env MACTERM_PALETTE_COMMAND='echo x' "$ZMX" palette exec /nonexistent/shell -c -- /bin/echo launch
+  [ "$status" -eq 0 ]
+  [[ "$output" == "macterm: palette exec: could not start /nonexistent/shell: "*"
+launch" ]]
+}
+
+@test "palette exec turns ⌃Z off for the command, then gives the launch the terminal and its settings back" {
+  command -v python3 >/dev/null || skip "no python3"
+  command -v bash >/dev/null || skip "no bash"
+  run python3 - "$ZMX" <<'PY'
+import os, pty, signal, sys
+zmx = sys.argv[1]
+# A runner that hangs fails the test, not the job.
+signal.alarm(20)
+susp = "stty -a | tr ';' '\\n' | grep -o 'susp = [^ ]*'"
+# The launch says if its process group has the terminal. Without the
+# tcsetpgrp of the runner, bash -i keeps it and the launch is in the background.
+launch = susp + '; if [ "$(ps -o tpgid= -p $$ | tr -d " ")" = "$(ps -o pgid= -p $$ | tr -d " ")" ]; then echo FOREGROUND; else echo BACKGROUND; fi'
+os.environ["MACTERM_PALETTE_COMMAND"] = "echo COMMAND; " + susp
+os.environ["HOME"] = os.environ.get("BATS_TEST_TMPDIR", "/tmp")
+pid, fd = pty.fork()
+if pid == 0:
+    os.execv(zmx, [zmx, "palette", "exec", "/bin/bash", "--norc", "-i", "-c", "--", "/bin/sh", "-c", launch])
+out = b""
+while True:
+    try:
+        chunk = os.read(fd, 4096)
+    except OSError:
+        break
+    if not chunk:
+        break
+    out += chunk
+_, code = os.waitpid(pid, 0)
+print(out.decode(errors="replace").replace("\r", ""))
+print("runner wait status", code)
+PY
+  # bats shows this only when the test fails.
+  echo "status $status: $output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"COMMAND"*"susp = <undef>"*"susp = ^Z"*"FOREGROUND"* ]]
+}
+
+@test "palette exec takes no help flag" {
+  run "$ZMX" palette exec -h
+  [ "$status" -eq 2 ]
+  [ "$output" = "macterm: palette exec: expected <shell> <flags…> -- <command…>" ]
+}

@@ -33,9 +33,11 @@ comptime {
     _ = @import("cli/panes.zig");
     _ = @import("cli/model_verbs.zig");
     _ = @import("cli/make_verbs.zig");
+    _ = @import("cli/debug_verbs.zig");
     _ = @import("cli/skills.zig");
     _ = @import("cli/api.zig");
     _ = @import("cli/mcp.zig");
     _ = @import("cli/ssh.zig");
+    _ = @import("cli/palette_exec.zig");
     _ = @import("cli/askpass.zig");
 }

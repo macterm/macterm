@@ -13,10 +13,10 @@ private let logger = Logger(subsystem: appBundleID, category: "BellBadge")
 /// That is what lets a config reload that drops `attention` clear a badge
 /// that is already up, with no code path that knows about "clearing" at all.
 ///
-/// What counts as seen is Macterm's rule for the done dot, not ghostty's
+/// What counts as seen is Macterm's rule for the done badge, not ghostty's
 /// (ghostty clears at the next key or focus gain). A bell in the active tab
 /// of the active app is seen when it rings (`markSeenIfActive`). Other bells
-/// clear as the done dot does: tab selection, pane focus or input, or the
+/// clear as the done badge does: tab selection, pane focus or input, or the
 /// app that comes to the front.
 extension AppState {
     /// A pane's flags changed. Mark the pane seen if the user looks at its

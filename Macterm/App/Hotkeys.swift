@@ -75,6 +75,9 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
     case files
     case newProjectInside = "new_project_inside"
     case moveToProject = "move_to_project"
+    case moveProjectToProject = "move_project_to_project"
+    case moveProjectUp = "move_project_up"
+    case moveProjectDown = "move_project_down"
     case moveOutOfProject = "move_out_of_project"
     case capturePaletteScreenshot = "capture_palette_screenshot"
 
@@ -235,6 +238,9 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
         // chord near the project commands is free.
         case .newProjectInside: "none"
         case .moveToProject: "none"
+        case .moveProjectToProject: "none"
+        case .moveProjectUp: "none"
+        case .moveProjectDown: "none"
         case .moveOutOfProject: "none"
         // Unbound by default: only someone making an extension's screenshots
         // needs it, and it acts on the palette as it stands, so it's bound

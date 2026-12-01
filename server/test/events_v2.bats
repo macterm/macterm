@@ -256,6 +256,35 @@ assert q.wait_exit() == 0
 PY
 }
 
+@test "events: a done or error record is unseen until a client sends seen" {
+  "$ZMX" __create-session s1 -- /bin/sh
+  python3 - <<'PY'
+from v2client import Client
+a = Client("s1")
+a.attach()
+a.wait_msg("state")
+
+def last():
+    m = a.messages("program_status")
+    return m[-1]["a"]["records"] if m else []
+
+a.type("printf '\\033]7501;state=error:id=t\\007'; printf 'st-%s\\n' 1\r")
+a.wait_output("st-1")
+a.wait(lambda: len(last()) == 1, what="the record")
+assert last()[0]["state"] == "error" and last()[0]["unseen"] is True, last()
+
+# A client that connects later gets the flag.
+b = Client("s1")
+b.wait_msg("state")
+assert b.wait_msg("program_status")["records"][0]["unseen"] is True
+
+# seen clears it, and the records go again.
+a.pane("seen")
+a.wait(lambda: last() and last()[0]["unseen"] is False, what="the seen record")
+assert last()[0]["state"] == "error", last()
+PY
+}
+
 @test "events: program status reports become records, and the session answers the query" {
   query_py="$RT/query.py"
   printf '%s\n' \
@@ -283,7 +312,7 @@ a.wait_output("st-1")
 a.wait(lambda: any(len(m["a"]["records"]) == 2 for m in a.messages("program_status")), what="two records")
 records = a.messages("program_status")[-1]["a"]["records"]
 assert records[0]["state"] == "working" and records[0]["app"] == "make", records
-assert records[1] == {"id": "x", "state": "blocked", "kind": "question", "app": "make", "msg": "Allow edit?"}, records[1]
+assert records[1] == {"id": "x", "state": "blocked", "kind": "question", "app": "make", "msg": "Allow edit?", "unseen": False}, records[1]
 
 # A client that connects later gets the records.
 b = Client("s1")

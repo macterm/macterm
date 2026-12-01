@@ -155,7 +155,7 @@ final class Pane: Identifiable {
     /// and no client showed the pane since. `failed`: that run failed.
     /// `bell`: the bell rang. The session keeps them, also while the app is
     /// quit. It sends them on the pane's channel (`receiveAttention`). The
-    /// dots and the Dock badge read them. Each change posts
+    /// badges and the Dock badge read them. Each change posts
     /// `.paneAttentionDidChange`.
     private(set) var attention = MactermProtocol.Attention() {
         didSet {
@@ -171,12 +171,22 @@ final class Pane: Identifiable {
         attention = flags
     }
 
-    /// The user looked at the pane. The flags clear here at once, and the
-    /// session clears its own (`sendSeenToSession`). A `.done` run state
-    /// goes back to `.idle`, because it is the `unseen` flag.
+    /// The user looked at the pane. The flags and the `unseen` flag of each
+    /// record clear here at once, and the session clears its own
+    /// (`sendSeenToSession`). A `.done` run state goes back to `.idle`,
+    /// because it is the `unseen` flag.
     func markSeen() {
-        guard attention != MactermProtocol.Attention() else { return }
+        let unseenRecords = programRecords.contains(where: \.unseen)
+        guard attention != MactermProtocol.Attention() || unseenRecords else { return }
         logger.info("pane \(self.id, privacy: .public) seen")
+        // The records first: the change of the flags posts a notice.
+        if unseenRecords {
+            programRecords = programRecords.map { record in
+                var record = record
+                record.unseen = false
+                return record
+            }
+        }
         attention = MactermProtocol.Attention()
         sendSeenToSession()
     }
@@ -188,21 +198,40 @@ final class Pane: Identifiable {
     /// and at a teardown.
     private(set) var programRecords: [MactermProtocol.ProgramRecord] = []
 
-    /// The record that represents the pane (`PaneProgramStatus`).
+    /// The OSC 9;4 report of work that goes on in the pane's session
+    /// (`PaneSession.paneProgress`). It clears when the report ends, when
+    /// the channel ends, when the session ends, and at a teardown.
+    private(set) var progressReport: MactermProtocol.Progress?
+
+    /// The status that represents the pane (`PaneProgramStatus`): an OSC
+    /// 7501 record, or the OSC 9;4 report. The report counts only while the
+    /// session says a run goes on: a program that stops with no `remove`
+    /// leaves its report behind.
     var programStatus: PaneProgramStatus? {
-        PaneProgramStatus(records: programRecords)
+        PaneProgramStatus(records: programRecords, progress: isSessionRunning ? progressReport : nil)
     }
 
+    /// A list with an `unseen` record posts `.paneAttentionDidChange`, as a
+    /// change of the flags does. A pane that the user looks at is then seen
+    /// at once.
     func receiveProgramStatus(_ records: [MactermProtocol.ProgramRecord]) {
         guard records != programRecords else { return }
         let states = records.map(\.state.rawValue).joined(separator: ",")
         logger.info("pane \(self.id, privacy: .public) program records: [\(states, privacy: .public)]")
         programRecords = records
+        if records.contains(where: \.unseen) {
+            NotificationCenter.default.post(name: .paneAttentionDidChange, object: id)
+        }
     }
 
-    /// The status badge of the pane (`ProgramBadge`).
+    /// The status badge of the pane's tab (`ProgramBadge`).
     var programBadge: ProgramBadge? {
         ProgramBadge.badge(program: programStatus, running: isSessionRunning, attention: attention)
+    }
+
+    /// The badge of the pane's pill (`ProgramBadge.pillBadge`).
+    var pillBadge: ProgramBadge? {
+        ProgramBadge.pillBadge(program: programStatus, running: isSessionRunning, attention: attention)
     }
 
     /// The pane's run state, from its session only (design/004 §2): the
@@ -303,10 +332,12 @@ final class Pane: Identifiable {
         case let .status(status): receiveSessionStatus(status)
         case let .attention(flags): receiveAttention(flags)
         case let .programStatus(records): receiveProgramStatus(records)
+        case let .progress(report): progressReport = report
         case let .notification(title, body): postDesktopNotification(title: title, body: body)
         case .bell: ringBell()
         case .ended:
             programRecords = []
+            progressReport = nil
             sessionDidEnd()
         case let .plainShellRunsIn(host): plainShellSurfaceID = host?.surfaceID
         }
@@ -571,11 +602,12 @@ final class Pane: Identifiable {
     /// more than once.
     func surfacesWillTearDown(hadView: Bool) {
         // A pane with no surface shows nothing. The panes of an unloaded
-        // pinned tab stay in the tree, and must keep no dot and no badge.
+        // pinned tab stay in the tree, and must keep no status badge and no Dock badge.
         // Only the copy here clears. Before the guard, so that a pane with
         // no view also clears.
         attention = MactermProtocol.Attention()
         programRecords = []
+        progressReport = nil
         guard hadView else { return }
         lineMode = nil
         // The reports described the channels that go now. The next channel's

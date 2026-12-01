@@ -247,22 +247,54 @@ struct PaneTests {
     func program_status_clears_when_the_session_ends() {
         let p = Pane(projectPath: "/", projectID: UUID())
         p.receiveProgramStatus([MactermProtocol.ProgramRecord(id: "", state: .working)])
+        p.receiveLinkEvent(.progress(MactermProtocol.Progress(state: .set, percent: 5)))
         p.receiveLinkEvent(.ended)
         #expect(p.programStatus == nil)
+        #expect(p.progressReport == nil)
     }
 
     @Test
     func teardown_drops_the_program_status() {
         let p = Pane(projectPath: "/", projectID: UUID())
         p.receiveProgramStatus([MactermProtocol.ProgramRecord(id: "", state: .working)])
+        p.receiveLinkEvent(.progress(MactermProtocol.Progress(state: .set, percent: 5)))
         p.surfacesWillTearDown(hadView: false)
         #expect(p.programStatus == nil)
+        #expect(p.progressReport == nil)
     }
 
-    /// A `done` record gives no badge: the session does not record when the
-    /// user saw it. The run's own `unseen` flag still gives one.
+    /// An OSC 9;4 report is a `working` status with its percent, and the
+    /// pane pill shows it.
     @Test
-    func a_done_record_gives_no_badge_and_a_seen_run_ends_its_badge() {
+    func a_progress_report_is_a_working_status() {
+        let p = Pane(projectPath: "/", projectID: UUID())
+        p.receiveSessionStatus(MactermProtocol.Status(state: .running))
+        p.receiveLinkEvent(.progress(MactermProtocol.Progress(state: .set, percent: 40)))
+        #expect(p.programStatus == PaneProgramStatus(state: .working, progress: 40))
+        #expect(p.pillBadge == .working)
+        p.receiveLinkEvent(.progress(nil))
+        #expect(p.programStatus == nil)
+        #expect(p.pillBadge == nil)
+        #expect(p.programBadge == .working)
+    }
+
+    /// A program that stops with no `remove` leaves its report behind. The
+    /// end of the run ends the status, so no spinner stays.
+    @Test
+    func a_stale_progress_report_ends_with_the_run() {
+        let p = Pane(projectPath: "/", projectID: UUID())
+        p.receiveSessionStatus(MactermProtocol.Status(state: .running))
+        p.receiveLinkEvent(.progress(MactermProtocol.Progress(state: .set, percent: 40)))
+        p.receiveSessionStatus(MactermProtocol.Status(state: .idle))
+        #expect(p.programStatus == nil)
+        #expect(p.programBadge == nil)
+        #expect(p.pillBadge == nil)
+    }
+
+    /// A `done` record that the user saw gives no badge. The run's own
+    /// `unseen` flag still gives one.
+    @Test
+    func a_seen_done_record_gives_no_badge_and_a_seen_run_ends_its_badge() {
         let p = Pane(projectPath: "/", projectID: UUID())
         p.receiveProgramStatus([MactermProtocol.ProgramRecord(id: "", state: .done)])
         #expect(p.programBadge == nil)
@@ -271,6 +303,39 @@ struct PaneTests {
         p.markSeen()
         #expect(p.programBadge == nil)
         #expect(p.programStatus?.state == .done)
+    }
+
+    /// An unseen result shows its badge until the user looks, and a new
+    /// unseen record asks the app if the user looks at the pane now.
+    @Test
+    func an_unseen_record_shows_its_badge_until_markSeen() {
+        let p = Pane(projectPath: "/", projectID: UUID())
+        let count = LockedBox(0)
+        let id = p.id
+        // Filter by value, as `attention_postsOneNoticeForEachChange` does.
+        let token = NotificationCenter.default.addObserver(
+            forName: .paneAttentionDidChange,
+            object: nil,
+            queue: nil
+        ) { note in
+            guard note.object as? UUID == id else { return }
+            count.mutate { $0 += 1 }
+        }
+        defer { NotificationCenter.default.removeObserver(token) }
+
+        p.receiveProgramStatus([MactermProtocol.ProgramRecord(id: "", state: .error, unseen: true)])
+        #expect(p.programBadge == .failed)
+        #expect(count.value == 1)
+        p.markSeen()
+        #expect(p.programBadge == nil)
+        #expect(p.programRecords.allSatisfy { !$0.unseen })
+        #expect(p.programStatus?.state == .error)
+
+        // The session sends the seen records again: no change, no notice.
+        p.receiveProgramStatus([MactermProtocol.ProgramRecord(id: "", state: .error)])
+        #expect(count.value == 1)
+        p.receiveProgramStatus([MactermProtocol.ProgramRecord(id: "", state: .done)])
+        #expect(count.value == 1)
     }
 
     @Test

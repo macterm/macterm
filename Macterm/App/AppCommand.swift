@@ -26,6 +26,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
     case recentTab
     case moveTabUp
     case moveTabDown
+    case moveToProject
     case separateAllPanes
     case pinTab
     case unpinTab
@@ -68,7 +69,9 @@ enum AppCommand: String, CaseIterable, Identifiable {
     case nextProject
     case previousProject
     case newProjectInside
-    case moveToProject
+    case moveProjectUp
+    case moveProjectDown
+    case moveProjectToProject
     case moveOutOfProject
     // Window
     case toggleSidebar
@@ -117,6 +120,9 @@ enum AppCommand: String, CaseIterable, Identifiable {
         switch self {
         case .newProject: ["Open Project", "Add Project"]
         case .removeProject: ["Remove Current Project"]
+        case .renameTab: ["Rename Current Tab"]
+        case .renameProject: ["Rename Current Project"]
+        case .moveToProject: ["Move to Project"]
         case .openGhosttyConfig: ["Open Macterm Config"]
         default: []
         }
@@ -134,7 +140,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .newScratchTab: "New Scratch Tab"
         case .closePane: "Close Pane"
         case .closeTab: "Close Tab"
-        case .renameTab: "Rename Current Tab"
+        case .renameTab: "Rename Tab"
         case .nextTab: "Next Tab"
         case .previousTab: "Previous Tab"
         case .nextTabInProject: "Next Tab in Project"
@@ -175,7 +181,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .passwordManager: "Password Manager"
         case .newProject: "New Project"
         case .newRemoteProject: "New Remote Project"
-        case .renameProject: "Rename Current Project"
+        case .renameProject: "Rename Project"
         case .removeProject: "Remove Project"
         case .changeProjectDirectory: "Change Project Directory"
         case .files: "Files"
@@ -184,7 +190,10 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .nextProject: "Next Project"
         case .previousProject: "Previous Project"
         case .newProjectInside: "New Project Inside"
-        case .moveToProject: "Move to Project"
+        case .moveProjectUp: "Move Project Up"
+        case .moveProjectDown: "Move Project Down"
+        case .moveToProject: "Move Tab to Project"
+        case .moveProjectToProject: "Move Project into Project"
         case .moveOutOfProject: "Move Out of Project"
         case .toggleSidebar: "Toggle Sidebar"
         case .toggleProjectMemory: "Toggle Project Insights"
@@ -219,6 +228,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
              .recentTab,
              .moveTabUp,
              .moveTabDown,
+             .moveToProject,
              .separateAllPanes,
              .pinTab,
              .unpinTab: .tabs
@@ -259,7 +269,9 @@ enum AppCommand: String, CaseIterable, Identifiable {
              .nextProject,
              .previousProject,
              .newProjectInside,
-             .moveToProject,
+             .moveProjectUp,
+             .moveProjectDown,
+             .moveProjectToProject,
              .moveOutOfProject: .projects
         case .toggleSidebar,
              .toggleProjectMemory,
@@ -343,7 +355,10 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .applyLayout: .applyLayout
         case .saveLayout: .saveLayout
         case .newProjectInside: .newProjectInside
+        case .moveProjectUp: .moveProjectUp
+        case .moveProjectDown: .moveProjectDown
         case .moveToProject: .moveToProject
+        case .moveProjectToProject: .moveProjectToProject
         case .moveOutOfProject: .moveOutOfProject
         case .removeProject: .removeProject
         case .newRemoteProject,
@@ -366,16 +381,18 @@ enum AppCommand: String, CaseIterable, Identifiable {
     }
 
     /// The palette screen this command opens now: `paletteScope`, or a
-    /// screen about the row that the key window shows (Move to Project),
+    /// screen about the nodes of the command target (Move to Project),
     /// which needs the context to name it. nil when the command opens no
     /// screen, or when it does not apply.
     @MainActor
     func paletteScope(in ctx: AppCommandContext) -> PaletteScopeID? {
-        guard self == .moveToProject else { return paletteScope }
-        guard let item = ctx.appState.moveToProjectItem(store: ctx.projectStore),
-              !SidebarTree.moveDestinations(for: item, in: ctx.projectStore).isEmpty
-        else { return nil }
-        return .moveToProject(item)
+        let items: [SidebarItem]
+        switch self {
+        case .moveToProject: items = ctx.appState.moveToProjectTarget(store: ctx.projectStore)
+        case .moveProjectToProject: items = ctx.appState.moveProjectToProjectTarget(store: ctx.projectStore)
+        default: return paletteScope
+        }
+        return items.isEmpty ? nil : .moveToProject(items)
     }
 
     /// The raw value is an identifier, never shown: `title` is the label.

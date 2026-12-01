@@ -1221,10 +1221,22 @@ struct ModePill: View {
 /// corner as `ModePill`. It takes no clicks.
 struct StatusPill<Icon: View>: View {
     let title: String
+    /// See `PanePill`.
+    var peeksOnChange = false
+    var peekKey: String?
+    var peeksOnAppear = false
+    var accessibilityLabel: String?
     @ViewBuilder let icon: () -> Icon
 
     var body: some View {
-        PanePill(title: title, icon: icon)
+        PanePill(
+            title: title,
+            peeksOnChange: peeksOnChange,
+            peekKey: peekKey,
+            peeksOnAppear: peeksOnAppear,
+            accessibilityLabel: accessibilityLabel,
+            icon: icon
+        )
     }
 }
 
@@ -1259,6 +1271,15 @@ struct PanePill<Icon: View>: View {
     /// The remote-link pill does not peek: its title changes two times at
     /// each try while a host is down.
     var peeksOnChange = false
+    /// With `peeksOnChange`, a change of this key opens the pill in place of
+    /// a change of the title. The program status pill keys on its state and
+    /// message, so that a new progress does not open it.
+    var peekKey: String?
+    /// With `peeksOnChange`, the pill also opens when it appears (the
+    /// program status pill of a program that waits for the user).
+    var peeksOnAppear = false
+    /// What VoiceOver reads. nil: the title.
+    var accessibilityLabel: String?
     var action: (() -> Void)?
     @ViewBuilder let icon: () -> Icon
 
@@ -1302,7 +1323,13 @@ struct PanePill<Icon: View>: View {
         // `onChange` does not run for the first title of the pill.
         .onChange(of: title) { old, _ in
             if isRevealed, !heldTitles.contains(old) { heldTitles.append(old) }
+            if peeksOnChange, peekKey == nil { peek() }
+        }
+        .onChange(of: peekKey) {
             if peeksOnChange { peek() }
+        }
+        .onAppear {
+            if peeksOnChange, peeksOnAppear { peek() }
         }
         .onDisappear {
             peekTask?.cancel()
@@ -1315,8 +1342,14 @@ struct PanePill<Icon: View>: View {
     }
 
     private var label: some View {
-        PanePillLabel(title: title, heldTitles: heldTitles, reveal: isRevealed ? 1 : 0, icon: icon)
-            .frame(minHeight: Self.contentHeight)
+        PanePillLabel(
+            title: title,
+            heldTitles: heldTitles,
+            reveal: isRevealed ? 1 : 0,
+            accessibilityLabel: accessibilityLabel,
+            icon: icon
+        )
+        .frame(minHeight: Self.contentHeight)
     }
 
     private var isRevealed: Bool {
@@ -1379,6 +1412,8 @@ struct PanePillLabel<Icon: View>: View {
     /// Earlier titles of an open pill. See `PanePill.heldTitles`.
     var heldTitles: [String] = []
     let reveal: CGFloat
+    /// What VoiceOver reads. nil: the title.
+    var accessibilityLabel: String?
     @ViewBuilder let icon: () -> Icon
 
     var body: some View {
@@ -1396,7 +1431,7 @@ struct PanePillLabel<Icon: View>: View {
         }
         .clipped()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(title))
+        .accessibilityLabel(Text(accessibilityLabel ?? title))
     }
 }
 

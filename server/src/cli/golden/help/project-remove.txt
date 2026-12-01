@@ -4,7 +4,8 @@ sessions of their panes.
 USAGE: macterm project remove <project> [--force] [--socket <socket>] [--json]
 
 ARGUMENTS:
-  <project>               Project name, UUID, or index.
+  <project>               Project name, path of names (quote it: "Work>api"),
+                          UUID, or index.
 
 OPTIONS:
   --force                 Remove even if a pane of one of them has a running

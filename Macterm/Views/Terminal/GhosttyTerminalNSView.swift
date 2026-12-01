@@ -1554,11 +1554,19 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     /// Look Up (force click, ⌃⌘D, a three-finger tap): the dictionary popover
     /// for the word under the pointer, drawn in the terminal's font.
     override func quickLook(with event: NSEvent) {
-        guard let surface else { return super.quickLook(with: event) }
+        guard let target = quickLookTarget() else { return super.quickLook(with: event) }
+        showDefinition(for: target.text, at: target.origin)
+    }
+
+    /// The word under the pointer in the terminal's font, and the point that
+    /// the popover of Look Up points at: the left end of the word's
+    /// baseline, in view coordinates. nil when there is no word.
+    func quickLookTarget() -> (text: NSAttributedString, origin: NSPoint)? {
+        guard let surface else { return nil }
         var text = ghostty_text_s()
-        guard ghostty_surface_quicklook_word(surface, &text) else { return super.quickLook(with: event) }
+        guard ghostty_surface_quicklook_word(surface, &text) else { return nil }
         defer { ghostty_surface_free_text(surface, &text) }
-        guard text.text_len > 0 else { return super.quickLook(with: event) }
+        guard text.text_len > 0 else { return nil }
         var attributes: [NSAttributedString.Key: Any] = [:]
         if let fontRaw = ghostty_surface_quicklook_font(surface) {
             // A +1 copy: the dictionary keeps its own reference.
@@ -1568,7 +1576,7 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         }
         // libghostty's origin is top-left, AppKit's bottom-left.
         let origin = NSPoint(x: text.tl_px_x, y: bounds.height - text.tl_px_y)
-        showDefinition(for: NSAttributedString(string: String(cString: text.text), attributes: attributes), at: origin)
+        return (NSAttributedString(string: String(cString: text.text), attributes: attributes), origin)
     }
 
     /// NSEvent.buttonNumber → libghostty button, mirroring the Ghostty mac

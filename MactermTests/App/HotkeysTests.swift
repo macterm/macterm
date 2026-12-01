@@ -449,6 +449,21 @@ struct HotkeysTests {
         #expect(HotkeyAction.moveTabUp.title == "Move Tab Up")
     }
 
+    /// Each kind of node has its own actions (Ethan, ui-review 0673). The
+    /// keys stay with the tab actions, as before; the project actions are
+    /// new and unbound, and each keeps its own Keymaps row and id.
+    @Test
+    func the_project_actions_are_their_own_unbound_rows() {
+        #expect(HotkeyAction.renameTab.defaultShortcut == "cmd+r")
+        for action in [HotkeyAction.renameProject, .moveProjectUp, .moveProjectDown, .moveToProject, .moveProjectToProject] {
+            #expect(action.defaultShortcut == "none", "\(action.rawValue)")
+        }
+        #expect(HotkeyAction.moveProjectToProject.rawValue == "move_project_to_project")
+        #expect(HotkeyAction.moveToProject.title == "Move Tab to Project")
+        #expect(HotkeyAction.moveProjectToProject.title == "Move Project into Project")
+        #expect(AppCommand.moveProjectUp.category == .projects)
+    }
+
     @Test
     func move_pane_ships_on_the_arrow_keys() {
         #expect(HotkeyAction.movePaneLeft.defaultShortcut == "cmd+ctrl+left")

@@ -25,6 +25,8 @@ enum PaneChannelEvent: Equatable {
     /// Every OSC 7501 program status record of the pane. The session sends
     /// them at each change, and to a client that greets while it holds one.
     case programStatus([MactermProtocol.ProgramRecord])
+    /// An OSC 9;4 progress report.
+    case progress(MactermProtocol.Progress)
     /// An OSC 133 mark of the shell, which the session parsed. A client that
     /// greets while the shell is at its prompt gets a `prompt` mark too.
     case mark(MactermProtocol.Mark)
@@ -75,6 +77,7 @@ enum PaneChannelEvent: Equatable {
         case let .ttyMode(mode): .ttyMode(mode)
         case let .attention(flags): .attention(flags)
         case let .programStatus(status): .programStatus(status.records)
+        case let .progress(progress): .progress(progress)
         case let .mark(mark): .mark(mark)
         case let .status(status): .status(status)
         case let .desktopNotification(note): .notification(title: note.title.bytes, body: note.body.bytes)

@@ -5638,6 +5638,54 @@
         }
       }
     },
+    "Move %lld Items to Project" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "항목 %lld개를 프로젝트로 이동"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将 %lld 项移到项目"
+          }
+        }
+      }
+    },
+    "Move %lld Projects into Project" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프로젝트 %lld개를 프로젝트 안으로 이동"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将 %lld 个项目移入项目"
+          }
+        }
+      }
+    },
+    "Move %lld Tabs to Project" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "탭 %lld개를 프로젝트로 이동"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将 %lld 个标签页移到项目"
+          }
+        }
+      }
+    },
     "Move Down" : {
       "localizations" : {
         "ko" : {
@@ -5734,6 +5782,54 @@
         }
       }
     },
+    "Move Project Down" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프로젝트를 아래로 이동"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下移项目"
+          }
+        }
+      }
+    },
+    "Move Project Up" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프로젝트를 위로 이동"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上移项目"
+          }
+        }
+      }
+    },
+    "Move Project into Project" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프로젝트를 프로젝트 안으로 이동"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将项目移入项目"
+          }
+        }
+      }
+    },
     "Move Tab Down" : {
       "localizations" : {
         "ko" : {
@@ -5762,6 +5858,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "上移标签页"
+          }
+        }
+      }
+    },
+    "Move Tab to Project" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "탭을 프로젝트로 이동"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将标签页移到项目"
           }
         }
       }
@@ -5798,22 +5910,6 @@
         }
       }
     },
-    "Move to Project…" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "프로젝트로 이동…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "移到项目…"
-          }
-        }
-      }
-    },
     "Move to Scratch Tabs" : {
       "localizations" : {
         "ko" : {
@@ -5842,6 +5938,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "名称"
+          }
+        }
+      }
+    },
+    "Needs Answer" : {
+      "comment" : "The pill of a pane whose program waits for an answer from the user",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "응답 필요"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要回答"
+          }
+        }
+      }
+    },
+    "Needs Input" : {
+      "comment" : "The pill of a pane whose program waits for the user",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "입력 필요"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要输入"
+          }
+        }
+      }
+    },
+    "Needs Permission" : {
+      "comment" : "The pill of a pane whose program waits for the user to allow an action",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "권한 필요"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要权限"
+          }
+        }
+      }
+    },
+    "Needs Sign-In" : {
+      "comment" : "The pill of a pane whose program waits for the user to sign in",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "로그인 필요"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要登录"
           }
         }
       }
@@ -8559,38 +8723,6 @@
         }
       }
     },
-    "Rename Current Project" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "현재 프로젝트 이름 변경"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "重新命名当前项目"
-          }
-        }
-      }
-    },
-    "Rename Current Tab" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "현재 탭 이름 변경"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "重新命名当前标签页"
-          }
-        }
-      }
-    },
     "Rename Project" : {
       "localizations" : {
         "ko" : {
@@ -9867,22 +9999,6 @@
         }
       }
     },
-    "Show AI agent icons" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "AI 에이전트 아이콘 표시"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示 AI 智能体图标"
-          }
-        }
-      }
-    },
     "Show Project" : {
       "localizations" : {
         "ko" : {
@@ -10059,22 +10175,6 @@
         }
       }
     },
-    "Show spinner over agent icons" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "에이전트 아이콘 위에 스피너 표시"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在智能体图标上显示旋转指示器"
-          }
-        }
-      }
-    },
     "Show tab previews" : {
       "localizations" : {
         "ko" : {
@@ -10087,22 +10187,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "显示标签页预览"
-          }
-        }
-      }
-    },
-    "Show tab status indicator" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "탭 상태 표시기 표시"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示标签页状态指示器"
           }
         }
       }
@@ -10151,22 +10235,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在另一个窗口中显示"
-          }
-        }
-      }
-    },
-    "Shows a spinner while a command runs. Shows a dot when the command ends." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "명령이 실행되는 동안 스피너를 표시합니다. 명령이 끝나면 점을 표시합니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "命令运行时显示旋转指示器。命令结束时显示圆点。"
           }
         }
       }
@@ -13016,6 +13084,74 @@
         }
       }
     },
+    "Waits for an answer" : {
+      "comment" : "Tooltip of a tab whose program asks the user a question",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "답변 대기 중"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "等待回答"
+          }
+        }
+      }
+    },
+    "Waits for input" : {
+      "comment" : "Tooltip of a tab whose program waits for the user and gives no reason",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "입력 대기 중"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "等待输入"
+          }
+        }
+      }
+    },
+    "Waits for permission" : {
+      "comment" : "Tooltip of a tab whose program waits for the user to allow an action",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "권한 대기 중"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "等待授权"
+          }
+        }
+      }
+    },
+    "Waits for sign-in" : {
+      "comment" : "Tooltip of a tab whose program waits for the user to sign in",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "로그인 대기 중"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "等待登录"
+          }
+        }
+      }
+    },
     "When multiple tabs" : {
       "localizations" : {
         "ko" : {
@@ -13545,6 +13681,126 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "SSH 配置"
+          }
+        }
+      }
+    },
+    "pane.programStatus.accessibility" : {
+      "comment" : "The VoiceOver label of a pane's program status pill: the state, then the program's message",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, %2$@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@，%2$@"
+          }
+        }
+      }
+    },
+    "pane.programStatus.done" : {
+      "comment" : "The pill of a pane whose command or program finished. A state, not a button",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Done"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "완료됨"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已完成"
+          }
+        }
+      }
+    },
+    "pane.programStatus.failed" : {
+      "comment" : "The pill of a pane whose command or program failed. A state",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Failed"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "실패"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "失败"
+          }
+        }
+      }
+    },
+    "pane.programStatus.progress" : {
+      "comment" : "The title of a pane's program status pill: the program's message, then its progress as a percent",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ %2$@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ %2$@"
+          }
+        }
+      }
+    },
+    "pane.programStatus.running" : {
+      "comment" : "The pill of a pane while a command or a program runs. A state",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Running"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "실행 중"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在运行"
           }
         }
       }
