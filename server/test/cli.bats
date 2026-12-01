@@ -320,9 +320,12 @@ while True:
     if not chunk:
         break
     out += chunk
-os.waitpid(pid, 0)
+_, code = os.waitpid(pid, 0)
 print(out.decode(errors="replace").replace("\r", ""))
+print("runner wait status", code)
 PY
+  # bats shows this only when the test fails.
+  echo "status $status: $output"
   [ "$status" -eq 0 ]
   [[ "$output" == *"COMMAND"*"susp = <undef>"*"susp = ^Z"*"FOREGROUND"* ]]
 }
