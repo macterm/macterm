@@ -469,6 +469,20 @@ pub fn writeSwift(w: *std.Io.Writer, meta: Metadata) std.Io.Writer.Error!void {
         , .{ method.type, method.name, method.since, swiftSenders(method.senders) });
     }
 
+    try w.writeAll(
+        \\
+        \\extension MactermProtocol {
+        \\    /// The app actions that only a Debug build of the app does (`debug_only`
+        \\    /// on the method). The app refuses each one in a Release build, and a
+        \\    /// Debug build switches over every case (`AppActions`).
+        \\    enum DebugAction: String, CaseIterable {
+        \\
+    );
+    for (meta.methods) |method| {
+        if (method.debug_only) try w.print("        case {f} = \"{s}\"\n", .{ swiftCase(method.type), method.name });
+    }
+    try w.writeAll("    }\n}\n");
+
     for (meta.types) |t| try writeSwiftType(w, t);
 
     for (meta.messages) |msg| try writeSwiftMessage(w, msg);
