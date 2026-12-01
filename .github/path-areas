@@ -28,10 +28,12 @@ app,docs           assets/*
 server,bench       assets/palette.schema.json
 server,bench       assets/project.schema.json
 
-# The e2e suite and its harness. A pull request that changes them runs
+# The e2e suite, its harness, its runner and its job. A pull request that changes them runs
 # End-to-End (test.yml), so that a new or changed test runs before it merges.
 e2e                scripts/e2e/*
 e2e                scripts/_harness.py
+e2e                scripts/e2e.sh
+e2e                .github/workflows/test.yml
 
 # The extensions: the unit tests read each through the validator.
 extensions         extensions/*

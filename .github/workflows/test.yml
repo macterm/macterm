@@ -184,12 +184,9 @@ jobs:
   # unit signal and failures are attributable at a glance.
   #
   # On a push to main when the app changed. On a pull request only when it
-  # changes the suite or its harness (the e2e area of .github/path-areas),
-  # so that a new or changed test runs before it merges. Any other pull
-  # request skips it, and a skipped job passes its required check: a failure
-  # that an app change causes shows after the merge, and release-tip.yml does
-  # not ship that commit. The e2e area is in the app area too, so the server
-  # job runs for it.
+  # changes the e2e area of .github/path-areas, so that a new or changed test
+  # runs before it merges. Every file of the e2e area is also in the app
+  # area, so the server job runs for it.
   e2e:
     name: End-to-End
     needs: [changes, server]
