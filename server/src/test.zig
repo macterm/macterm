@@ -37,5 +37,6 @@ comptime {
     _ = @import("cli/api.zig");
     _ = @import("cli/mcp.zig");
     _ = @import("cli/ssh.zig");
+    _ = @import("cli/palette_exec.zig");
     _ = @import("cli/askpass.zig");
 }

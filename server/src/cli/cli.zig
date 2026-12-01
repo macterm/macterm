@@ -19,6 +19,7 @@ const chord = @import("../chord.zig");
 const api = @import("api.zig");
 const mcp = @import("mcp.zig");
 const ssh = @import("ssh.zig");
+const palette_exec = @import("palette_exec.zig");
 const askpass = @import("askpass.zig");
 const model_verbs = @import("model_verbs.zig");
 const make_verbs = @import("make_verbs.zig");
@@ -260,12 +261,19 @@ const palette_list_command: Command = .{
     .options = &connection_options,
 };
 
-/// `palette exec`, the runner of a `run:` action, is not ported yet
-/// (design 011 issue 11).
+/// The runner of a palette `run:` action (`palette_exec.zig`). It needs no
+/// server.
+const palette_exec_command: Command = .{
+    .name = "exec",
+    .abstract = "Run the command of a palette action, then the shell of the pane. Macterm uses this command.",
+    .hidden = true,
+    .arguments = &.{.{ .name = "arguments", .abstract = "", .optional = true, .repeating = true, .passthrough = true }},
+};
+
 const palette_command: Command = .{
     .name = "palette",
     .abstract = "List the palettes of the installed extensions and show if Macterm can read each one.",
-    .subcommands = &.{&palette_list_command},
+    .subcommands = &.{ &palette_list_command, &palette_exec_command },
     .default = &palette_list_command,
 };
 
@@ -570,6 +578,10 @@ pub fn run(ctx: Context, words: []const []const u8) error{ OutOfMemory, WriteFai
             if (c == &api_call_command) return apiCall(ctx, parsed);
             if (c == &mcp_command) return mcpRun(ctx, parsed);
             if (c == &ssh_command) return sshRun(ctx, parsed);
+            if (c == &palette_exec_command) {
+                try ctx.out.flush();
+                return palette_exec.run(ctx.arena, ctx.err, parsed.positionals);
+            }
             if (try appVerb(ctx, parsed)) |code| return code;
             if (c == &askpass_command) return askpass.run(ctx.arena, ctx.env, ctx.out, ctx.err, if (parsed.positionals.len > 0) parsed.positionals[0] else "");
             unreachable;
@@ -1680,9 +1692,13 @@ fn expectCommandMatchesContract(arena: std.mem.Allocator, spec: contract.Contrac
     try testing.expect(!golden.debug);
     if (c == &help_command) return;
 
-    var usage: std.Io.Writer.Allocating = .init(arena);
-    try command.writeUsage(&usage.writer, path);
-    try testing.expectEqualStrings(golden.usage.?, usage.written());
+    // The contract has no usage line for `palette exec`: ArgumentParser
+    // writes none for a hidden command that takes every word.
+    if (golden.usage) |want| {
+        var usage: std.Io.Writer.Allocating = .init(arena);
+        try command.writeUsage(&usage.writer, path);
+        try testing.expectEqualStrings(want, usage.written());
+    }
     // A group's default, when the default is ported.
     if (c.default) |d| try testing.expectEqualStrings(golden.default.?, d.name);
     if (golden.default) |name| for (c.subcommands) |sub| {
@@ -1842,7 +1858,8 @@ test "status and usage errors print the golden output" {
             // A word that is not a command: the other verbs are not ported yet.
             // A usage error of a ported verb (its line has a method) too.
             .usage_error => if (spec.find(input.arguments[0..1]) == null or input.method != null) try run(ctx, input.arguments) else continue,
-            .run => |parsed| if (try cannedVerb(ctx, parsed, input, golden)) |code| code else if (parsed.command() == &status_command) exit: {
+            // `palette exec` with no launch: it fails before it runs anything.
+            .run => |parsed| if (parsed.command() == &palette_exec_command) try run(ctx, input.arguments) else if (try cannedVerb(ctx, parsed, input, golden)) |code| code else if (parsed.command() == &status_command) exit: {
                 try testing.expectEqualStrings("state.subscribe", input.method.?);
                 const canned = try std.json.parseFromValueLeaky(CannedStatus, arena, input.responses.?.object.get("status").?, .{});
                 if (canned.ok) {
@@ -1864,8 +1881,9 @@ test "status and usage errors print the golden output" {
     }
     // Five status lines, the unknown verb, the 16 lines of the session verbs,
     // the stray flag of `pane run`, the 20 lines of the app verbs, the 33
-    // lines of the model verbs and the 11 lines of the verbs that make panes.
-    try testing.expectEqual(87, checked);
+    // lines of the model verbs, the 11 lines of the verbs that make panes and
+    // the line of `palette exec`.
+    try testing.expectEqual(88, checked);
 }
 
 /// The session a golden line acts on when it names none.

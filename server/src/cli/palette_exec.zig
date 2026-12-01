@@ -44,6 +44,9 @@ pub fn run(arena: std.mem.Allocator, err: *std.Io.Writer, arguments: []const []c
         try output.writeError(err, "palette exec: expected <shell> <flags…> -- <command…>", null);
         return 2;
     };
+    // Zig's start code ignores SIGPIPE, and an ignored signal stays ignored
+    // after exec: the command and the shell get the default, as from a shell.
+    _ = setSignal(.PIPE, lib_posix.SIG.DFL);
     if (std.c.getenv(command_variable) != null) {
         const argv = try arena.alloc([]const u8, launch.shell.len + 1);
         @memcpy(argv[0..launch.shell.len], launch.shell);
@@ -54,6 +57,7 @@ pub fn run(arena: std.mem.Allocator, err: *std.Io.Writer, arguments: []const []c
     // not see it.
     _ = unsetenv(command_variable);
 
+    try err.flush();
     const argv_z = try argvZ(arena, launch.exec);
     _ = execvp(argv_z[0].?, argv_z.ptr);
     const text = try std.fmt.allocPrint(arena, "palette exec: could not run {s}: {s}", .{ launch.exec[0], std.mem.span(strerror(std.c._errno().*)) });
@@ -69,8 +73,8 @@ pub fn run(arena: std.mem.Allocator, err: *std.Io.Writer, arguments: []const []c
 /// freeze. The shell that follows gets the terminal's settings back.
 fn runToCompletion(arena: std.mem.Allocator, err: *std.Io.Writer, argv: []const []const u8) error{ OutOfMemory, WriteFailed }!void {
     const argv_z = try argvZ(arena, argv);
-    setSignal(.INT, lib_posix.SIG.IGN);
-    setSignal(.QUIT, lib_posix.SIG.IGN);
+    _ = setSignal(.INT, lib_posix.SIG.IGN);
+    _ = setSignal(.QUIT, lib_posix.SIG.IGN);
 
     var saved: cross.termios = undefined;
     const has_terminal = cross.isatty(0) != 0 and cross.tcgetattr(0, &saved) == 0;
@@ -83,15 +87,19 @@ fn runToCompletion(arena: std.mem.Allocator, err: *std.Io.Writer, argv: []const 
 
     if (lib_posix.fork()) |pid| {
         if (pid == 0) {
-            setSignal(.INT, lib_posix.SIG.DFL);
-            setSignal(.QUIT, lib_posix.SIG.DFL);
+            _ = setSignal(.INT, lib_posix.SIG.DFL);
+            _ = setSignal(.QUIT, lib_posix.SIG.DFL);
             _ = execvp(argv_z[0].?, argv_z.ptr);
+            // The child has the parent's copy of `err`: write past it.
+            var buf: [512]u8 = undefined;
+            const text = std.fmt.bufPrint(&buf, "macterm: palette exec: could not start {s}: {s}\n", .{ argv[0], std.mem.span(strerror(std.c._errno().*)) }) catch buf[0..0];
+            _ = std.c.write(2, text.ptr, text.len);
             std.c._exit(127);
         }
         while (true) {
             var status: c_int = 0;
             if (std.c.waitpid(pid, &status, std.c.W.UNTRACED) == -1) {
-                if (std.c._errno().* == @intFromEnum(std.c.E.INTR)) continue;
+                if (std.c._errno().* == @backingInt(std.c.E.INTR)) continue;
                 break;
             }
             // Stopped all the same: a program that stops itself, as an
@@ -104,19 +112,17 @@ fn runToCompletion(arena: std.mem.Allocator, err: *std.Io.Writer, argv: []const 
     } else |e| {
         const text = try std.fmt.allocPrint(arena, "palette exec: could not start {s}: {s}", .{ argv[0], @errorName(e) });
         try output.writeError(err, text, null);
+        try err.flush();
     }
 
-    setSignal(.INT, lib_posix.SIG.DFL);
-    setSignal(.QUIT, lib_posix.SIG.DFL);
-    if (has_terminal) {
+    _ = setSignal(.INT, lib_posix.SIG.DFL);
+    _ = setSignal(.QUIT, lib_posix.SIG.DFL);
+    if (cross.isatty(0) != 0) {
+        // A request from the background raises SIGTTOU, so it is ignored
+        // meanwhile.
         const previous = setSignal(.TTOU, lib_posix.SIG.IGN);
-        _ = cross.tcsetattr(0, cross.TCSANOW, &saved);
-        // The runner's process group takes the terminal back. A request
-        // from the background raises SIGTTOU, so it is ignored meanwhile.
-        _ = cross.tcsetpgrp(0, cross.getpgrp());
-        lib_posix.sigaction(.TTOU, &previous, null);
-    } else if (cross.isatty(0) != 0) {
-        const previous = setSignal(.TTOU, lib_posix.SIG.IGN);
+        if (has_terminal) _ = cross.tcsetattr(0, cross.TCSANOW, &saved);
+        // The runner's process group takes the terminal back.
         _ = cross.tcsetpgrp(0, cross.getpgrp());
         lib_posix.sigaction(.TTOU, &previous, null);
     }

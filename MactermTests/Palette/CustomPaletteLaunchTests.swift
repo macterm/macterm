@@ -55,4 +55,16 @@ struct CustomPaletteLaunchTests {
         #expect(CustomPaletteLaunch.parse(["--", "/bin/zsh"]) == nil, "no shell")
         #expect(CustomPaletteLaunch.parse(["/bin/zsh", "--"]) == nil, "nothing to exec")
     }
+
+    /// The Zig runner (`server/src/cli/palette_exec.zig`) embeds the
+    /// trampoline from this file, so the two runners run the same line.
+    @Test
+    func the_zig_runner_has_the_same_trampoline() throws {
+        let fixture = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent() // Palette
+            .deletingLastPathComponent() // MactermTests
+            .deletingLastPathComponent() // repo root
+            .appendingPathComponent("server/src/cli/fixtures/palette-trampoline.txt")
+        #expect(try String(contentsOf: fixture, encoding: .utf8) == CustomPaletteScript.trampoline)
+    }
 }
