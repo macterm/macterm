@@ -178,7 +178,8 @@ extension GhosttyTerminalNSView {
         guard ghostty_surface_read_selection(surface, &text) else { return nil }
         defer { ghostty_surface_free_text(surface, &text) }
         let height = cursorCellRect()?.height ?? 16
-        let rect = NSRect(x: text.tl_px_x, y: bounds.height - text.tl_px_y, width: bounds.width - text.tl_px_x, height: height)
-        return bounds.contains(rect) ? rect : nil
+        let cell = NSRect(x: text.tl_px_x, y: bounds.height - text.tl_px_y, width: 1, height: height)
+        guard bounds.contains(cell) else { return nil }
+        return NSRect(x: cell.minX, y: cell.minY, width: max(1, bounds.maxX - cell.minX), height: height)
     }
 }

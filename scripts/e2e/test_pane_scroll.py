@@ -57,7 +57,7 @@ def test_a_precise_scroll_keeps_a_sub_row_remainder_and_moves_rows(app, live_pan
     back = _scroll(app, session, pixels=20 * cell)
     assert abs(back["sub_row"]) < cell
     moved = wait_for(
-        lambda: (s := _scroll(app, session))["offset"] < start["offset"] and s,
+        lambda: (s := _scroll(app, session))["offset"] is not None and s["offset"] < start["offset"] and s,
         timeout=10,
         message="the viewport moved up",
     )
