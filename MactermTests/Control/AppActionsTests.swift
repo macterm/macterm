@@ -112,6 +112,76 @@ struct AppActionsTests {
     }
 
     @Test
+    func pane_reveal_answers_the_pane_that_got_the_focus() async throws {
+        let appState = TestModel.appState()
+        let project = TestModel.project(appState)
+        let pane = try #require(appState.model.tabs(of: project.id).first?.splitRoot.allPanes().first)
+        let actions = makeActions(appState)
+        // The only pane has no neighbor: it keeps the focus.
+        let edge = try await actions.respond(to: Proto.Request(
+            id: 10,
+            method: Proto.PaneReveal.self,
+            args: .init(id: appState.model.wire(pane.id), direction: .right)
+        )).result(of: Proto.PaneReveal.self)
+        #expect(edge.id == appState.model.wire(pane.id))
+
+        // A split puts a pane to the right: it gets the focus.
+        appState.splitPane(direction: .horizontal, projectID: project.id, projects: [project])
+        let right = try #require(appState.model.tabs(of: project.id).first?.splitRoot.allPanes().first { $0.id != pane.id })
+        let moved = try await actions.respond(to: Proto.Request(
+            id: 15,
+            method: Proto.PaneReveal.self,
+            args: .init(id: appState.model.wire(pane.id), direction: .right)
+        )).result(of: Proto.PaneReveal.self)
+        #expect(moved.id == appState.model.wire(right.id))
+
+        let gone = await actions.respond(to: Proto.Request(id: 11, method: Proto.PaneReveal.self, args: .init(id: UUID().uuidString)))
+        #expect(gone.err?.code == "not_found")
+    }
+
+    @Test
+    func window_select_runs_project_select_and_tab_select() async throws {
+        let appState = TestModel.appState()
+        let project = TestModel.project(appState)
+        let tab = try #require(appState.model.tabs(of: project.id).first)
+        let actions = makeActions(appState)
+        let selected = await actions.respond(to: Proto.Request(
+            id: 12,
+            method: Proto.WindowSelect.self,
+            args: .init(project: appState.model.wire(project.id), tab: appState.model.wire(tab.id))
+        ))
+        #expect(throws: Never.self) { try selected.result(of: Proto.WindowSelect.self) }
+        #expect(appState.model.activeTabID(of: project.id) == tab.id)
+
+        // With no tab, the project becomes the active project.
+        let other = TestModel.project(appState, name: "other")
+        #expect(appState.activeProjectID == other.id)
+        let shown = await actions.respond(to: Proto.Request(
+            id: 16,
+            method: Proto.WindowSelect.self,
+            args: .init(project: appState.model.wire(project.id))
+        ))
+        #expect(throws: Never.self) { try shown.result(of: Proto.WindowSelect.self) }
+        #expect(appState.activeProjectID == project.id)
+
+        // A v1 error keeps its text: `--window` names no window.
+        let noWindow = await actions.respond(to: Proto.Request(
+            id: 13,
+            method: Proto.WindowSelect.self,
+            args: .init(window: "9", project: appState.model.wire(project.id))
+        ))
+        #expect(noWindow.err?.code == "not_found")
+        #expect(noWindow.err?.message == "no window \"9\"")
+
+        let unknown = await actions.respond(to: Proto.Request(
+            id: 14,
+            method: Proto.WindowSelect.self,
+            args: .init(project: UUID().uuidString)
+        ))
+        #expect(unknown.err?.code == "not_found")
+    }
+
+    @Test
     func pane_surface_of_a_session_that_no_pane_shows_is_not_found() async {
         let response = await makeActions().respond(to: Proto.Request(
             id: 5,

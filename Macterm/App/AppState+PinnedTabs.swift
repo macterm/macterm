@@ -631,7 +631,7 @@ extension AppState {
         return pinnedRecords.prefix(recordIndex).count { liveIDs.contains($0.id) }
     }
 
-    private func recordIndex(forLiveTab tabID: UUID, in tabs: [TerminalTab]) -> Int {
+    func recordIndex(forLiveTab tabID: UUID, in tabs: [TerminalTab]) -> Int {
         // Insert after the record of the nearest preceding live tab.
         guard let liveIndex = tabs.firstIndex(where: { $0.id == tabID }) else { return pinnedRecords.count }
         for earlier in tabs[..<liveIndex].reversed() {

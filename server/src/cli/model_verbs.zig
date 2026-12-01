@@ -34,12 +34,20 @@ const list_project_option: Option = .{ .names = &.{"--project"}, .value = "proje
 const project_argument: Argument = .{ .name = "project", .abstract = "Project name, UUID, or index." };
 const tab_argument: Argument = .{ .name = "tab", .abstract = "Tab title, UUID, or index (tab:3)." };
 const tab_force_option: Option = .{ .names = &.{"--force"}, .abstract = "Close even if a pane has a running program." };
+const window_option: Option = .{ .names = &.{"--window"}, .value = "window", .abstract = "Window to select it in (index or id). The default is the focused window." };
 
 pub const project_list_command: Command = .{
     .name = "list",
     .abstract = "List all projects.",
     .discussion = "The list is in sidebar order: a project, then the projects in it. On a terminal, the list shows as a tree. To a pipe, each project is one line, with the name of its parent (\"-\" at the top level).",
     .options = &cli.connection_options,
+};
+
+pub const project_select_command: Command = .{
+    .name = "select",
+    .abstract = "Make a project active.",
+    .options = &([_]Option{window_option} ++ cli.connection_options),
+    .arguments = &.{project_argument},
 };
 
 pub const project_rename_command: Command = .{
@@ -70,7 +78,7 @@ pub const project_remove_command: Command = .{
 pub const project_command: Command = .{
     .name = "project",
     .abstract = "List, create, select, rename, move, and remove projects.",
-    .subcommands = &.{ &project_list_command, &project_rename_command, &project_move_command, &project_remove_command },
+    .subcommands = &.{ &project_list_command, &project_select_command, &project_rename_command, &project_move_command, &project_remove_command },
     .default = &project_list_command,
 };
 
@@ -78,6 +86,13 @@ pub const tab_list_command: Command = .{
     .name = "list",
     .abstract = "List tabs. The default is the active project.",
     .options = &([_]Option{list_project_option} ++ cli.connection_options),
+};
+
+pub const tab_select_command: Command = .{
+    .name = "select",
+    .abstract = "Make a tab active.",
+    .options = &([_]Option{ scope_option, window_option } ++ cli.connection_options),
+    .arguments = &.{tab_argument},
 };
 
 pub const tab_move_command: Command = .{
@@ -112,7 +127,7 @@ pub const tab_remove_command: Command = .{
 pub const tab_command: Command = .{
     .name = "tab",
     .abstract = "List, create, select, move, and close tabs.",
-    .subcommands = &.{ &tab_list_command, &tab_move_command, &tab_rename_command, &tab_close_command, &tab_remove_command },
+    .subcommands = &.{ &tab_list_command, &tab_select_command, &tab_move_command, &tab_rename_command, &tab_close_command, &tab_remove_command },
     .default = &tab_list_command,
 };
 
@@ -120,6 +135,12 @@ pub const pane_list_command: Command = .{
     .name = "list",
     .abstract = "List panes. The default is the active project.",
     .options = &([_]Option{ list_project_option, .{ .names = &.{"--tab"}, .value = "tab", .abstract = "Limit the list to one tab (title, UUID, or index)." } } ++ cli.connection_options),
+};
+
+pub const pane_focus_command: Command = .{
+    .name = "focus",
+    .abstract = "Focus a pane, or its neighbor in a direction. This selects its tab and brings the window forward.",
+    .options = &([_]Option{.{ .names = &.{"--direction"}, .value = "direction", .abstract = "Focus the nearest pane from the target in this direction instead: left, down, up or right." }} ++ cli.target_and_connection),
 };
 
 pub const pane_close_command: Command = .{
@@ -147,14 +168,17 @@ pub const pane_resize_split_command: Command = .{
 pub fn run(ctx: Context, parsed: command.Parsed) Error!?u8 {
     const c = parsed.command();
     if (c == &project_list_command) return try projectList(ctx, parsed);
+    if (c == &project_select_command) return try projectSelect(ctx, parsed);
     if (c == &project_rename_command) return try projectRename(ctx, parsed);
     if (c == &project_move_command) return try projectMove(ctx, parsed);
     if (c == &project_remove_command) return try projectRemove(ctx, parsed);
     if (c == &tab_list_command) return try tabList(ctx, parsed);
+    if (c == &tab_select_command) return try tabSelect(ctx, parsed);
     if (c == &tab_move_command) return try tabMove(ctx, parsed);
     if (c == &tab_rename_command) return try tabRename(ctx, parsed);
     if (c == &tab_close_command or c == &tab_remove_command) return try tabClose(ctx, parsed);
     if (c == &pane_list_command) return try paneList(ctx, parsed);
+    if (c == &pane_focus_command) return try paneFocus(ctx, parsed);
     if (c == &pane_close_command) return try paneClose(ctx, parsed);
     if (c == &pane_zoom_command) return try paneZoom(ctx, parsed);
     if (c == &pane_resize_split_command) return try paneResizeSplit(ctx, parsed);
@@ -177,8 +201,9 @@ pub const ProjectRow = struct {
 };
 
 /// One tab, with the JSON keys of v1 (`ControlTabInfo`). `title` is the
-/// name that the user gave the tab: the server does not have the title that
-/// a program sets.
+/// title that the app shows in the sidebar. With no app, it is the name that
+/// the user gave the tab: the server does not have the title that a program
+/// sets.
 pub const TabRow = struct {
     index: usize,
     id: []const u8,
@@ -209,11 +234,30 @@ fn projectRows(a: std.mem.Allocator, data: *const model.ModelData) error{OutOfMe
     return rows;
 }
 
-fn tabRow(a: std.mem.Allocator, p: *const model.Project, t: *const model.Tab, index: usize) error{OutOfMemory}!TabRow {
+/// The row of project `id`, also of a project that the tree does not list
+/// (Pinned, Scratch Tabs): it has no index, as in v1.
+fn projectRowOf(a: std.mem.Allocator, data: *const model.ModelData, id: []const u8) error{OutOfMemory}!?ProjectRow {
+    for (try projectRows(a, data)) |row| if (std.mem.eql(u8, row.id, id)) return row;
+    for (data.projects) |*p| if (std.mem.eql(u8, p.id.text, id)) return .{
+        .id = try a.dupe(u8, p.id.text),
+        .name = try a.dupe(u8, p.name),
+        .path = try a.dupe(u8, p.path),
+        .active = if (data.selection.active_project) |s| s.eql(p.id) else false,
+        .tabCount = p.tabs.len,
+        .parent = "",
+        .parentID = "",
+    };
+    return null;
+}
+
+fn tabRow(a: std.mem.Allocator, p: *const model.Project, t: *const model.Tab, index: usize, view: ?m.ProjectView.Result) error{OutOfMemory}!TabRow {
+    const shown: ?[]const u8 = if (view) |v| for (v.tabs) |x| {
+        if (std.ascii.eqlIgnoreCase(x.id, t.id.text)) break x.title;
+    } else null else null;
     return .{
         .index = index,
         .id = try a.dupe(u8, t.id.text),
-        .title = if (t.custom_title) |x| try a.dupe(u8, x) else null,
+        .title = if (shown orelse t.custom_title) |x| try a.dupe(u8, x) else null,
         .active = if (p.active_tab) |x| x.eql(t.id) else false,
         .paneCount = tree.paneCount(&t.root),
         .parent = try a.dupe(u8, p.name),
@@ -280,7 +324,7 @@ fn writeNothing(ctx: Context, parsed: command.Parsed) Error!u8 {
 const Read = union(enum) { ok: State, exit: u8 };
 
 /// The model, read with no status read (the CLI shows no exit status). Its
-/// strings are valid until the next request.
+/// strings stay valid as long as the arena (`Connection.request`).
 fn readModel(ctx: Context, conn: *client.Connection) Error!Read {
     const state = switch (conn.request(m.StateSubscribe, .{ .status_read = false }) catch |err| return .{ .exit = try cli.requestFailed(ctx, conn.*, err) }) {
         .ok => |r| r,
@@ -309,6 +353,39 @@ fn fail(ctx: Context, e: m.ErrorInfo) Error!u8 {
 fn refuse(ctx: Context, f: panes.Failure) Error!u8 {
     try output.writeError(ctx.err, f.message, f.action);
     return 1;
+}
+
+/// What the app shows of `project`: its tab titles and the fields of its
+/// panes (`cli.appView`). `none` with no app: the rows then have only what
+/// the model has.
+const View = union(enum) { ok: ?m.ProjectView.Result, exit: u8 };
+
+fn appView(ctx: Context, conn: *client.Connection, project: []const u8) Error!View {
+    return switch (try cli.appView(ctx, conn, project)) {
+        .view => |v| .{ .ok = v },
+        .none => .{ .ok = null },
+        .failed => .{ .exit = 1 },
+    };
+}
+
+/// The view for the row after a change. The change is made: an app that
+/// fails gives a row with only what the model has, and the verb still
+/// exits 0, so that a script does not do the change again.
+fn viewAfterChange(ctx: Context, conn: *client.Connection, project: []const u8) Error!?m.ProjectView.Result {
+    return switch (try cli.appView(ctx, conn, project)) {
+        .view => |v| v,
+        .none, .failed => null,
+    };
+}
+
+/// The view of `project` when `tab` can be a title that only the app has.
+fn titlesFor(ctx: Context, conn: *client.Connection, project: *const model.Project, tab: []const u8) Error!View {
+    if (!panes.needsTabTitles(.{ .tab = tab })) return .{ .ok = null };
+    return appView(ctx, conn, project.id.text);
+}
+
+fn titlesOf(view: ?m.ProjectView.Result) []const m.TabView {
+    return if (view) |v| v.tabs else &.{};
 }
 
 /// One pane to check before a close: its session, and whether it is a
@@ -399,6 +476,47 @@ fn projectRename(ctx: Context, parsed: command.Parsed) Error!u8 {
         return 0;
     };
     return writeNothing(ctx, parsed);
+}
+
+/// The app shows the project (`window.select`): the model has no selection
+/// for each window. The row is read from the model after the app answers,
+/// and the app sets the key window's selection (`select.set`) before it
+/// answers.
+fn projectSelect(ctx: Context, parsed: command.Parsed) Error!u8 {
+    const selector = parsed.positionals[0];
+    if (std.mem.trim(u8, selector, blank).len == 0)
+        return refuse(ctx, .{ .message = "project.select requires a project selector" });
+    var conn = switch (try cli.connect(ctx, parsed)) {
+        .ok => |c| c,
+        .exit => |code| return code,
+    };
+    defer conn.close();
+    const state = switch (try readModel(ctx, &conn)) {
+        .ok => |s| s,
+        .exit => |code| return code,
+    };
+    const p = switch (try panes.resolveProject(ctx.arena, &state.model.?, selector)) {
+        .found => |p| p,
+        .failed => |f| return refuse(ctx, f),
+    };
+    const id = try ctx.arena.dupe(u8, p.id.text);
+    if (try sendApp(ctx, &conn, m.WindowSelect, .{ .window = parsed.value("--window"), .project = id })) |code| return code;
+    const after = switch (try readModel(ctx, &conn)) {
+        .ok => |s| s,
+        .exit => |code| return code,
+    };
+    const row = (try projectRowOf(ctx.arena, &after.model.?, id)) orelse return writeNothing(ctx, parsed);
+    try writeProjects(ctx, &.{row}, parsed.flag("--json"));
+    return 0;
+}
+
+/// Sends an app action. Null when it worked, else the exit code: 2 when no
+/// app answers, as for the other app verbs.
+fn sendApp(ctx: Context, conn: *client.Connection, comptime M: type, args: M.Args) Error!?u8 {
+    return switch (conn.request(M, args) catch |err| return try cli.requestFailed(ctx, conn.*, err)) {
+        .ok => null,
+        .err => |e| try cli.appError(ctx, e),
+    };
 }
 
 /// Removes the project and each project in it, the deepest first: the
@@ -540,7 +658,9 @@ fn projectMove(ctx: Context, parsed: command.Parsed) Error!u8 {
 
 const TabTarget = struct { project: *const model.Project, tab: *const model.Tab, index: usize };
 
-fn resolveTab(ctx: Context, data: *const model.ModelData, project: ?[]const u8, tab: []const u8) Error!?TabTarget {
+/// The tab that `tab` names in the project that `project` names. A title
+/// can be one that a program set: the CLI asks the app for the titles.
+fn resolveTab(ctx: Context, conn: *client.Connection, data: *const model.ModelData, project: ?[]const u8, tab: []const u8) Error!?TabTarget {
     const p = switch (try panes.resolveProject(ctx.arena, data, project)) {
         .found => |p| p,
         .failed => |f| {
@@ -548,7 +668,11 @@ fn resolveTab(ctx: Context, data: *const model.ModelData, project: ?[]const u8, 
             return null;
         },
     };
-    return switch (try panes.resolveTab(ctx.arena, p, tab, &.{})) {
+    const view = switch (try titlesFor(ctx, conn, p, tab)) {
+        .ok => |v| v,
+        .exit => return null,
+    };
+    return switch (try panes.resolveTab(ctx.arena, p, tab, titlesOf(view))) {
         .found => |t| .{ .project = p, .tab = t.tab, .index = t.index },
         .failed => |f| {
             _ = try refuse(ctx, f);
@@ -557,21 +681,19 @@ fn resolveTab(ctx: Context, data: *const model.ModelData, project: ?[]const u8, 
     };
 }
 
-/// The row of tab `id` wherever it is now.
-fn findTabRow(a: std.mem.Allocator, data: *const model.ModelData, id: []const u8) error{OutOfMemory}!?TabRow {
-    for (data.projects) |*p| for (p.tabs, 1..) |*t, i| if (std.mem.eql(u8, t.id.text, id)) return try tabRow(a, p, t, i);
-    return null;
-}
-
-/// After a change: the row of tab `id` from the model as it is now.
+/// After a change: the row of tab `id` from the model as it is now, with
+/// the title that the app shows.
 fn writeTabAfter(ctx: Context, parsed: command.Parsed, conn: *client.Connection, id: []const u8) Error!u8 {
     const after = switch (try readModel(ctx, conn)) {
         .ok => |s| s,
         .exit => |code| return code,
     };
-    const row = (try findTabRow(ctx.arena, &after.model.?, id)) orelse return writeNothing(ctx, parsed);
-    try writeTabs(ctx, &.{row}, parsed.flag("--json"));
-    return 0;
+    for (after.model.?.projects) |*p| for (p.tabs, 1..) |*t, i| if (std.mem.eql(u8, t.id.text, id)) {
+        const view = try viewAfterChange(ctx, conn, p.id.text);
+        try writeTabs(ctx, &.{try tabRow(ctx.arena, p, t, i, view)}, parsed.flag("--json"));
+        return 0;
+    };
+    return writeNothing(ctx, parsed);
 }
 
 fn tabList(ctx: Context, parsed: command.Parsed) Error!u8 {
@@ -588,10 +710,54 @@ fn tabList(ctx: Context, parsed: command.Parsed) Error!u8 {
         .found => |p| p,
         .failed => |f| return refuse(ctx, f),
     };
+    const view = switch (try appView(ctx, &conn, p.id.text)) {
+        .ok => |v| v,
+        .exit => |code| return code,
+    };
     const rows = try ctx.arena.alloc(TabRow, p.tabs.len);
-    for (p.tabs, rows, 1..) |*t, *row, i| row.* = try tabRow(ctx.arena, p, t, i);
+    for (p.tabs, rows, 1..) |*t, *row, i| row.* = try tabRow(ctx.arena, p, t, i, view);
     try writeTabs(ctx, rows, parsed.flag("--json"));
     return 0;
+}
+
+/// The app selects the tab in the window (`window.select`). The tab
+/// selector matches the app's title of a tab (`project.view`), as v1 did.
+fn tabSelect(ctx: Context, parsed: command.Parsed) Error!u8 {
+    var conn = switch (try cli.connect(ctx, parsed)) {
+        .ok => |c| c,
+        .exit => |code| return code,
+    };
+    defer conn.close();
+    const state = switch (try readModel(ctx, &conn)) {
+        .ok => |s| s,
+        .exit => |code| return code,
+    };
+    const a = ctx.arena;
+    const p = switch (try panes.resolveProject(a, &state.model.?, parsed.value("--project"))) {
+        .found => |p| p,
+        .failed => |f| return refuse(ctx, f),
+    };
+    const project = try a.dupe(u8, p.id.text);
+    const view = switch (try appView(ctx, &conn, project)) {
+        .ok => |v| v,
+        .exit => |code| return code,
+    };
+    const t = switch (try panes.resolveTab(a, p, parsed.positionals[0], titlesOf(view))) {
+        .found => |t| t,
+        .failed => |f| return refuse(ctx, f),
+    };
+    const id = try a.dupe(u8, t.tab.id.text);
+    if (try sendApp(ctx, &conn, m.WindowSelect, .{ .window = parsed.value("--window"), .project = project, .tab = id })) |code| return code;
+    const after = switch (try readModel(ctx, &conn)) {
+        .ok => |s| s,
+        .exit => |code| return code,
+    };
+    const ap = findProject(&after.model.?, .of(project)) orelse return writeNothing(ctx, parsed);
+    for (ap.tabs, 1..) |*x, i| if (std.mem.eql(u8, x.id.text, id)) {
+        try writeTabs(ctx, &.{try tabRow(a, ap, x, i, view)}, parsed.flag("--json"));
+        return 0;
+    };
+    return writeNothing(ctx, parsed);
 }
 
 fn tabRename(ctx: Context, parsed: command.Parsed) Error!u8 {
@@ -613,7 +779,7 @@ fn tabRename(ctx: Context, parsed: command.Parsed) Error!u8 {
         .ok => |s| s,
         .exit => |code| return code,
     };
-    const target = (try resolveTab(ctx, &state.model.?, parsed.value("--project"), parsed.positionals[0])) orelse return 1;
+    const target = (try resolveTab(ctx, &conn, &state.model.?, parsed.value("--project"), parsed.positionals[0])) orelse return 1;
     const id = try ctx.arena.dupe(u8, target.tab.id.text);
     if (try send(ctx, &conn, m.TabSet, .{ .id = .of(id), .title = title })) |code| return code;
     return writeTabAfter(ctx, parsed, &conn, id);
@@ -629,7 +795,7 @@ fn tabClose(ctx: Context, parsed: command.Parsed) Error!u8 {
         .ok => |s| s,
         .exit => |code| return code,
     };
-    const target = (try resolveTab(ctx, &state.model.?, parsed.value("--project"), parsed.positionals[0])) orelse return 1;
+    const target = (try resolveTab(ctx, &conn, &state.model.?, parsed.value("--project"), parsed.positionals[0])) orelse return 1;
     const id = try ctx.arena.dupe(u8, target.tab.id.text);
     var refs: std.ArrayList(PaneRef) = .empty;
     try paneRefs(ctx.arena, target.tab, &refs);
@@ -677,7 +843,7 @@ fn tabMove(ctx: Context, parsed: command.Parsed) Error!u8 {
     };
     const data = &state.model.?;
     const a = ctx.arena;
-    const target = (try resolveTab(ctx, data, parsed.value("--project"), parsed.positionals[0])) orelse return 1;
+    const target = (try resolveTab(ctx, &conn, data, parsed.value("--project"), parsed.positionals[0])) orelse return 1;
     const id = try a.dupe(u8, target.tab.id.text);
     var destination: ?*const model.Project = null;
     if (to_selector) |sel| {
@@ -722,9 +888,13 @@ fn paneList(ctx: Context, parsed: command.Parsed) Error!u8 {
         .found => |p| p,
         .failed => |f| return refuse(ctx, f),
     };
+    const view = switch (try appView(ctx, &conn, p.id.text)) {
+        .ok => |v| v,
+        .exit => |code| return code,
+    };
     var rows: std.ArrayList(cli.PaneRow) = .empty;
     var only: ?*const model.Tab = null;
-    if (parsed.value("--tab")) |sel| only = switch (try panes.resolveTab(a, p, sel, &.{})) {
+    if (parsed.value("--tab")) |sel| only = switch (try panes.resolveTab(a, p, sel, titlesOf(view))) {
         .found => |t| t.tab,
         .failed => |f| return refuse(ctx, f),
     };
@@ -732,15 +902,23 @@ fn paneList(ctx: Context, parsed: command.Parsed) Error!u8 {
         if (only) |o| if (o != t) continue;
         var list: std.ArrayList(*const model.Pane) = .empty;
         try tree.collectPanes(a, &t.root, &list);
-        for (list.items, 1..) |pane, pi| try rows.append(a, try cli.rowOf(a, .{ .project = p, .tab = t, .tab_index = ti, .pane = pane, .pane_index = pi }, null));
+        for (list.items, 1..) |pane, pi| try rows.append(a, try cli.rowOf(a, .{ .project = p, .tab = t, .tab_index = ti, .pane = pane, .pane_index = pi }, view));
     }
     try cli.writePanes(ctx, rows.items, parsed.flag("--json"));
     return 0;
 }
 
-/// The pane of the selectors in `state`, or null after the error.
-fn resolvePane(ctx: Context, state: *const State, parsed: command.Parsed) Error!?panes.Found {
-    return switch (try panes.resolve(ctx.arena, &state.model.?, cli.selectorsOf(ctx.env, parsed))) {
+/// The pane of the selectors in `state`, or null after the error. A `--tab`
+/// can be a title that only the app has.
+fn resolvePane(ctx: Context, conn: *client.Connection, state: *const State, parsed: command.Parsed) Error!?panes.Found {
+    var s = cli.selectorsOf(ctx.env, parsed);
+    if (panes.needsTabTitles(s)) if (try panes.projectOf(ctx.arena, &state.model.?, s)) |project| {
+        switch (try appView(ctx, conn, project.id.text)) {
+            .ok => |v| s.tab_titles = titlesOf(v),
+            .exit => return null,
+        }
+    };
+    return switch (try panes.resolve(ctx.arena, &state.model.?, s)) {
         .found => |f| f,
         .failed => |f| {
             _ = try refuse(ctx, f);
@@ -749,14 +927,62 @@ fn resolvePane(ctx: Context, state: *const State, parsed: command.Parsed) Error!
     };
 }
 
-/// After a change: the row of pane `id` from the model as it is now.
+/// After a change: the row of pane `id` from the model as it is now, with
+/// the app's fields.
 fn writePaneAfter(ctx: Context, parsed: command.Parsed, conn: *client.Connection, id: []const u8) Error!u8 {
     const after = switch (try readModel(ctx, conn)) {
         .ok => |s| s,
         .exit => |code| return code,
     };
     const f = (try panes.findPane(ctx.arena, &after.model.?, id)) orelse return writeNothing(ctx, parsed);
-    try cli.writePanes(ctx, &.{try cli.rowOf(ctx.arena, f, null)}, parsed.flag("--json"));
+    const view = try viewAfterChange(ctx, conn, f.project.id.text);
+    try cli.writePanes(ctx, &.{try cli.rowOf(ctx.arena, f, view)}, parsed.flag("--json"));
+    return 0;
+}
+
+/// The app focuses the pane (`pane.reveal`): it selects the tab, brings the
+/// window to the front and makes the pane the first responder. With
+/// `--direction`, the app finds the neighbor with the same rule as the focus
+/// keybinds, so the CLI and a keybind cannot pick different panes. No
+/// neighbor in that direction is not an error: the pane keeps the focus.
+fn paneFocus(ctx: Context, parsed: command.Parsed) Error!u8 {
+    var direction: ?m.PaneDirection = null;
+    if (parsed.value("--direction")) |word| direction = std.meta.stringToEnum(m.PaneDirection, word) orelse
+        return refuse(ctx, .{ .message = "direction must be left, down, up, or right" });
+    var conn = switch (try cli.connect(ctx, parsed)) {
+        .ok => |c| c,
+        .exit => |code| return code,
+    };
+    defer conn.close();
+    const state = switch (try readModel(ctx, &conn)) {
+        .ok => |x| x,
+        .exit => |code| return code,
+    };
+    const a = ctx.arena;
+    var s = cli.selectorsOf(ctx.env, parsed);
+    // The app's view gives the row its fields, and `--tab` the app's titles.
+    var view: ?m.ProjectView.Result = null;
+    if (try panes.projectOf(a, &state.model.?, s)) |project| switch (try cli.appView(ctx, &conn, try a.dupe(u8, project.id.text))) {
+        .view => |v| view = v,
+        .none => {},
+        .failed => return 1,
+    };
+    if (view) |v| s.tab_titles = v.tabs;
+    const f = switch (try panes.resolve(a, &state.model.?, s)) {
+        .found => |f| f,
+        .failed => |f| return refuse(ctx, f),
+    };
+    const reply = switch (conn.request(m.PaneReveal, .{ .id = try a.dupe(u8, f.pane.id.text), .direction = direction }) catch |err| return cli.requestFailed(ctx, conn, err)) {
+        .ok => |r| r,
+        .err => |e| return cli.appError(ctx, e),
+    };
+    const focused = try a.dupe(u8, reply.id);
+    const after = switch (try readModel(ctx, &conn)) {
+        .ok => |x| x,
+        .exit => |code| return code,
+    };
+    const shown = (try panes.findPane(a, &after.model.?, focused)) orelse return writeNothing(ctx, parsed);
+    try cli.writePanes(ctx, &.{try cli.rowOf(a, shown, view)}, parsed.flag("--json"));
     return 0;
 }
 
@@ -773,7 +999,7 @@ fn paneClose(ctx: Context, parsed: command.Parsed) Error!u8 {
         .ok => |x| x,
         .exit => |code| return code,
     };
-    const f = (try resolvePane(ctx, &state, parsed)) orelse return 1;
+    const f = (try resolvePane(ctx, &conn, &state, parsed)) orelse return 1;
     const id = try ctx.arena.dupe(u8, f.pane.id.text);
     const ref: PaneRef = .{ .session = try ctx.arena.dupe(u8, f.pane.session), .remote = f.pane.host != null };
     if (!parsed.flag("--force")) switch (try anyBusy(ctx, &conn, &.{ref})) {
@@ -798,7 +1024,7 @@ fn paneZoom(ctx: Context, parsed: command.Parsed) Error!u8 {
         .ok => |x| x,
         .exit => |code| return code,
     };
-    const f = (try resolvePane(ctx, &state, parsed)) orelse return 1;
+    const f = (try resolvePane(ctx, &conn, &state, parsed)) orelse return 1;
     const a = ctx.arena;
     const id = try a.dupe(u8, f.pane.id.text);
     const tab = try a.dupe(u8, f.tab.id.text);
@@ -836,7 +1062,7 @@ fn paneResizeSplit(ctx: Context, parsed: command.Parsed) Error!u8 {
         .ok => |x| x,
         .exit => |code| return code,
     };
-    const f = (try resolvePane(ctx, &state, parsed)) orelse return 1;
+    const f = (try resolvePane(ctx, &conn, &state, parsed)) orelse return 1;
     const a = ctx.arena;
     const split = panes.nearestSplit(&f.tab.root, f.pane.id, dir) orelse return refuse(ctx, .{
         .message = try std.fmt.allocPrint(a, "no {s} split around that pane to resize", .{@tagName(dir)}),

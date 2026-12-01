@@ -779,6 +779,26 @@ struct PaneSessionEndpointTests {
         session.stop()
     }
 
+    /// The session sends its program records at an attach only when it
+    /// holds one, so a channel that ends clears the host's copy.
+    @Test
+    func a_lost_link_clears_the_program_status() async throws {
+        let link = FakeServerLink()
+        let host = RecordingPaneHost()
+        let session = PaneSession(name: "s", launch: nil, wantsForeground: false, host: host, endpoint: FakeEndpoint([link]))
+        session.start()
+        try await host.waitFor { _ in link.sent(on: "s").contains(MactermProtocol.Attach.name) }
+        Self.attach(link, "s", screen: "up")
+        let records = [MactermProtocol.ProgramRecord(id: "", state: .working, progress: 40)]
+        link.deliver(MactermProtocol.ProgramStatus(records: records), to: "s")
+        try await host.waitFor { $0.programStatus.last == records }
+
+        link.close()
+        try await host.waitFor { $0.gone == 1 }
+        #expect(host.snapshot().programStatus.last?.isEmpty == true)
+        session.stop()
+    }
+
     @Test
     func an_endpoint_with_no_next_connection_ends_the_session_once() async throws {
         let link = FakeServerLink()

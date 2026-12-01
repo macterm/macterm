@@ -131,7 +131,7 @@ const pane_pinch_command: Command = .{
 const pane_command: Command = .{
     .name = "pane",
     .abstract = "List, inspect, split, focus and close panes, and run commands in them.",
-    .subcommands = &.{ &model_verbs.pane_list_command, &pane_inspect_command, &pane_dump_command, &model_verbs.pane_close_command, &pane_run_command, &pane_key_command, &model_verbs.pane_zoom_command, &model_verbs.pane_resize_split_command, &pane_pinch_command },
+    .subcommands = &.{ &model_verbs.pane_list_command, &pane_inspect_command, &pane_dump_command, &model_verbs.pane_focus_command, &model_verbs.pane_close_command, &pane_run_command, &pane_key_command, &model_verbs.pane_zoom_command, &model_verbs.pane_resize_split_command, &pane_pinch_command },
     .default = &model_verbs.pane_list_command,
 };
 
@@ -709,7 +709,7 @@ fn resolveTarget(ctx: Context, conn: *client.Connection, parsed: command.Parsed,
 }
 
 /// What the app shows of the tabs and panes of a project (`project.view`).
-const AppView = union(enum) {
+pub const AppView = union(enum) {
     view: m.ProjectView.Result,
     /// No app, an app of an older build, or an app that does not have the
     /// project yet: the row has no title, process, state, mirror or leader,
@@ -720,7 +720,7 @@ const AppView = union(enum) {
     failed,
 };
 
-fn appView(ctx: Context, conn: *client.Connection, project: []const u8) error{ OutOfMemory, WriteFailed }!AppView {
+pub fn appView(ctx: Context, conn: *client.Connection, project: []const u8) error{ OutOfMemory, WriteFailed }!AppView {
     const reply = conn.request(m.ProjectView, .{ .project = project }) catch |err| {
         _ = try requestFailed(ctx, conn.*, err);
         return .failed;
@@ -1421,7 +1421,7 @@ fn appRequest(ctx: Context, parsed: command.Parsed, comptime M: type, args: M.Ar
 
 /// No app, or an app that did not answer, exits 2: v1 exited 2 when the app
 /// did not answer.
-fn appError(ctx: Context, e: m.ErrorInfo) error{ OutOfMemory, WriteFailed }!u8 {
+pub fn appError(ctx: Context, e: m.ErrorInfo) error{ OutOfMemory, WriteFailed }!u8 {
     try output.writeError(ctx.err, e.message, e.hint);
     const unreachable_app = std.mem.eql(u8, e.code, @tagName(m.ErrorCode.no_app)) or std.mem.eql(u8, e.code, @tagName(m.ErrorCode.timeout));
     return if (unreachable_app) 2 else 1;
@@ -1593,15 +1593,18 @@ const golden_help = .{
     .{ [_]*const Command{ &pane_command, &pane_key_command }, @embedFile("golden/help/pane-key.txt") },
     .{ [_]*const Command{&session_command}, @embedFile("golden/help/session.txt") },
     .{ [_]*const Command{ &model_verbs.project_command, &model_verbs.project_list_command }, @embedFile("golden/help/project-list.txt") },
+    .{ [_]*const Command{ &model_verbs.project_command, &model_verbs.project_select_command }, @embedFile("golden/help/project-select.txt") },
     .{ [_]*const Command{ &model_verbs.project_command, &model_verbs.project_rename_command }, @embedFile("golden/help/project-rename.txt") },
     .{ [_]*const Command{ &model_verbs.project_command, &model_verbs.project_move_command }, @embedFile("golden/help/project-move.txt") },
     .{ [_]*const Command{ &model_verbs.project_command, &model_verbs.project_remove_command }, @embedFile("golden/help/project-remove.txt") },
     .{ [_]*const Command{ &model_verbs.tab_command, &model_verbs.tab_list_command }, @embedFile("golden/help/tab-list.txt") },
+    .{ [_]*const Command{ &model_verbs.tab_command, &model_verbs.tab_select_command }, @embedFile("golden/help/tab-select.txt") },
     .{ [_]*const Command{ &model_verbs.tab_command, &model_verbs.tab_move_command }, @embedFile("golden/help/tab-move.txt") },
     .{ [_]*const Command{ &model_verbs.tab_command, &model_verbs.tab_rename_command }, @embedFile("golden/help/tab-rename.txt") },
     .{ [_]*const Command{ &model_verbs.tab_command, &model_verbs.tab_close_command }, @embedFile("golden/help/tab-close.txt") },
     .{ [_]*const Command{ &model_verbs.tab_command, &model_verbs.tab_remove_command }, @embedFile("golden/help/tab-remove.txt") },
     .{ [_]*const Command{ &pane_command, &model_verbs.pane_list_command }, @embedFile("golden/help/pane-list.txt") },
+    .{ [_]*const Command{ &pane_command, &model_verbs.pane_focus_command }, @embedFile("golden/help/pane-focus.txt") },
     .{ [_]*const Command{ &pane_command, &model_verbs.pane_close_command }, @embedFile("golden/help/pane-close.txt") },
     .{ [_]*const Command{ &pane_command, &model_verbs.pane_zoom_command }, @embedFile("golden/help/pane-zoom.txt") },
     .{ [_]*const Command{ &pane_command, &model_verbs.pane_resize_split_command }, @embedFile("golden/help/pane-resize-split.txt") },
@@ -1840,9 +1843,9 @@ test "status and usage errors print the golden output" {
         checked += 1;
     }
     // Five status lines, the unknown verb, the 16 lines of the session verbs,
-    // the stray flag of `pane run`, the 20 lines of the app verbs and the 26
+    // the stray flag of `pane run`, the 20 lines of the app verbs and the 33
     // lines of the model verbs.
-    try testing.expectEqual(69, checked);
+    try testing.expectEqual(76, checked);
 }
 
 /// The session a golden line acts on when it names none.
@@ -1883,18 +1886,22 @@ fn methodOf(c: *const Command) ?struct { v2: []const u8, v1: []const u8 } {
 }
 
 /// The model verbs, the method that changes the model (or `state.subscribe`
-/// for a list), and the v1 wire command of their lines. `tab move` sends
+/// for a list, or the app action for a verb that changes what a window
+/// shows), and the v1 wire command of their lines. `tab move` sends
 /// `tab.reorder` for a slot in the same project.
 const model_verb_methods = .{
     .{ &model_verbs.project_list_command, "state.subscribe", "project.list" },
+    .{ &model_verbs.project_select_command, "window.select", "project.select" },
     .{ &model_verbs.project_rename_command, "project.set", "project.rename" },
     .{ &model_verbs.project_remove_command, "project.remove", "project.remove" },
     .{ &model_verbs.tab_list_command, "state.subscribe", "tab.list" },
+    .{ &model_verbs.tab_select_command, "window.select", "tab.select" },
     .{ &model_verbs.tab_rename_command, "tab.set", "tab.rename" },
     .{ &model_verbs.tab_close_command, "tab.close", "tab.close" },
     .{ &model_verbs.tab_remove_command, "tab.close", "tab.close" },
     .{ &model_verbs.tab_move_command, "tab.move", "tab.move" },
     .{ &model_verbs.pane_list_command, "state.subscribe", "pane.list" },
+    .{ &model_verbs.pane_focus_command, "pane.reveal", "pane.focus" },
     .{ &model_verbs.pane_close_command, "pane.close", "pane.close" },
     .{ &model_verbs.pane_zoom_command, "pane.zoom", "pane.zoom" },
     .{ &model_verbs.pane_resize_split_command, "split.ratio", "pane.resize-split" },
@@ -2678,6 +2685,83 @@ test "tab move sends a reorder in its project and checks the slot" {
     try testing.expectEqual(64, word.exit);
 }
 
+test "with an app, tab list and pane list print the app's titles and fields, and --tab of the model verbs matches a program's title" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const view: m.ProjectView.Result = .{
+        .tabs = &.{ .{ .id = "T1", .title = "vim a.txt" }, .{ .id = "T2", .title = "cargo" } },
+        .panes = &.{
+            .{ .id = "A1", .title = "vim a.txt", .process = "vim", .state = .running, .mirror = false, .leader = true },
+            .{ .id = "B1", .title = "cargo", .process = "cargo", .state = .done, .mirror = true, .leader = false },
+        },
+    };
+    const encoded = try msgpack.encodeAlloc(a, view);
+    var stub = try withState(a, try okStub(a, m.TabClose, .{}), try testModel(a), &.{});
+    stub.view = encoded;
+
+    const tabs = try runStub(a, stub, &.{ "tab", "list" }, &.{});
+    try testing.expectEqual(0, tabs.exit);
+    try testing.expectEqualStrings("P1", tabs.view_project);
+    try testing.expectEqualStrings("tab:1  *  vim a.txt  api  1 pane\ntab:2     cargo      api  1 pane\n", tabs.out);
+
+    const all = try runStub(a, stub, &.{ "pane", "list" }, &.{});
+    try testing.expectEqualStrings("tab:1  pane:1  *  macterm-x  vim    /tmp/api  running\ntab:2  pane:1     macterm-y  cargo  /tmp/b    done\n", all.out);
+    const one = try runStub(a, stub, &.{ "pane", "list", "--tab", "cargo" }, &.{});
+    try testing.expectEqual(0, one.exit);
+    try testing.expectEqualStrings("tab:2  pane:1     macterm-y  cargo  /tmp/b  done\n", one.out);
+
+    // The tab verbs find a tab by the title that its program set.
+    const closed = try runStub(a, stub, &.{ "tab", "close", "--force", "cargo" }, &.{});
+    try testing.expectEqual(0, closed.exit);
+    try testing.expectEqualStrings("T2", (try decodedArgs(a, m.TabClose, closed)).id.text);
+
+    // With no app, a tab has only the name that the user gave it.
+    const plain = try withState(a, try okStub(a, m.TabClose, .{}), try testModel(a), &.{});
+    const bare = try runStub(a, plain, &.{ "tab", "list" }, &.{});
+    try testing.expectEqualStrings("tab:1  *  -  api  1 pane\ntab:2     -  api  1 pane\n", bare.out);
+    const untitled = try runStub(a, plain, &.{ "tab", "close", "--force", "cargo" }, &.{});
+    try testing.expectEqual(1, untitled.exit);
+    try testing.expectEqualStrings("", untitled.method);
+
+    // An app that fails stops the verb: it does not print a list with no titles.
+    var slow = stub;
+    slow.view = null;
+    slow.view_err = "timeout";
+    const late = try runStub(a, slow, &.{ "tab", "list" }, &.{});
+    try testing.expectEqual(1, late.exit);
+    try testing.expectEqualStrings("", late.out);
+    try testing.expectEqualStrings("macterm: the stand-in app refused\n", late.err);
+    const late_close = try runStub(a, slow, &.{ "tab", "close", "--force", "cargo" }, &.{});
+    try testing.expectEqual(1, late_close.exit);
+    try testing.expectEqualStrings("", late_close.method);
+
+    // The row after a change has the app's fields, and a pane verb finds
+    // the tab by a program's title.
+    var zoom = try withState(a, try okStub(a, m.PaneZoom, .{}), try testModel(a), &.{});
+    zoom.view = encoded;
+    const zoomed = try runStub(a, zoom, &.{ "pane", "zoom", "--tab", "cargo" }, &.{});
+    try testing.expectEqual(0, zoomed.exit);
+    try testing.expectEqualStrings("B1", (try decodedArgs(a, m.PaneZoom, zoomed)).pane.?.text);
+    try testing.expectEqualStrings("tab:2  pane:1     macterm-y  cargo  /tmp/b  done\n", zoomed.out);
+    var rename = try withState(a, try okStub(a, m.TabSet, .{}), try testModel(a), &.{});
+    rename.view = encoded;
+    const renamed = try runStub(a, rename, &.{ "tab", "rename", "1", "edit" }, &.{});
+    try testing.expectEqual(0, renamed.exit);
+    try testing.expectEqualStrings("tab:1  *  vim a.txt  api  1 pane\n", renamed.out);
+
+    // An app that fails after the change: the change is made, so the verb
+    // prints the row of the model and exits 0.
+    var late_zoom = zoom;
+    late_zoom.view = null;
+    late_zoom.view_err = "timeout";
+    const after = try runStub(a, late_zoom, &.{ "pane", "zoom", "--session", "macterm-y" }, &.{});
+    try testing.expectEqual(0, after.exit);
+    try testing.expectEqualStrings("B1", (try decodedArgs(a, m.PaneZoom, after)).pane.?.text);
+    try testing.expectEqualStrings("tab:2  pane:1     macterm-y  -  /tmp/b  -\n", after.out);
+    try testing.expectEqualStrings("macterm: the stand-in app refused\n", after.err);
+}
+
 test "pane zoom turns zoom on, and resize-split needs a split on its axis" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
@@ -2697,6 +2781,95 @@ test "pane zoom turns zoom on, and resize-split needs a split on its axis" {
     const missing = try runOffline(a, &.{ "pane", "resize-split", "--ratio", "0.5" }, &.{});
     try testing.expectEqual(64, missing.exit);
     try testing.expect(std.mem.startsWith(u8, missing.err, "Error: Missing expected argument '--axis <axis>'\nHelp:  --axis <axis>  Split axis to resize: horizontal or vertical.\n"));
+}
+
+test "project select and tab select ask the app to show the target, and print its row from the model" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const project = try runStub(a, try withState(a, try okStub(a, m.WindowSelect, .{}), try testModel(a), &.{}), &.{ "project", "select", "api", "--window", "2" }, &.{});
+    try testing.expectEqual(0, project.exit);
+    const pargs = try decodedArgs(a, m.WindowSelect, project);
+    try testing.expectEqualStrings("P1", pargs.project);
+    try testing.expectEqualStrings("2", pargs.window.?);
+    try testing.expect(pargs.tab == null);
+    try testing.expectEqualStrings("project:1  *  api  -  2 tabs  /tmp/api\n", project.out);
+
+    // The tab selector matches the title that the app shows.
+    var stub = try withState(a, try okStub(a, m.WindowSelect, .{}), try testModel(a), &.{});
+    stub.view = try msgpack.encodeAlloc(a, m.ProjectView.Result{ .tabs = &.{ .{ .id = "T1", .title = "zsh" }, .{ .id = "T2", .title = "cargo" } }, .panes = &.{} });
+    const tab = try runStub(a, stub, &.{ "tab", "select", "cargo" }, &.{});
+    try testing.expectEqual(0, tab.exit);
+    const targs = try decodedArgs(a, m.WindowSelect, tab);
+    try testing.expectEqualStrings("P1", targs.project);
+    try testing.expectEqualStrings("T2", targs.tab.?);
+    try testing.expect(targs.window == null);
+    try testing.expectEqualStrings("tab:2     cargo  api  1 pane\n", tab.out);
+
+    // With no app, the title that a program set matches nothing, and the
+    // index still needs the app to show the tab.
+    const plain = try withState(a, try okStub(a, m.WindowSelect, .{}), try testModel(a), &.{});
+    const unknown = try runStub(a, plain, &.{ "tab", "select", "cargo" }, &.{});
+    try testing.expectEqual(1, unknown.exit);
+    try testing.expectEqualStrings("", unknown.method);
+    var no_app = plain;
+    no_app.reply = .err;
+    no_app.err_code = "no_app";
+    const refused = try runStub(a, no_app, &.{ "tab", "select", "2" }, &.{});
+    try testing.expectEqual(2, refused.exit);
+    try testing.expectEqualStrings("window.select", refused.method);
+    try testing.expectEqualStrings("", refused.out);
+    try testing.expectEqualStrings("macterm: the stand-in refused\n", refused.err);
+}
+
+test "project select of the pinned project prints its row with no index, as v1 did" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    var data = try testModel(a);
+    data.projects = try std.mem.concat(a, model.Project, &.{ data.projects, &.{.{ .id = .of("PIN"), .name = "Pinned", .path = "", .sidebar = .top, .removable = false, .alias = "pinned" }} });
+    const r = try runStub(a, try withState(a, try okStub(a, m.WindowSelect, .{}), data, &.{}), &.{ "project", "select", "pinned", "--json" }, &.{});
+    try testing.expectEqual(0, r.exit);
+    try testing.expectEqualStrings("PIN", (try decodedArgs(a, m.WindowSelect, r)).project);
+    try testing.expect(std.mem.indexOf(u8, r.out, "\"id\" : \"PIN\"") != null);
+    try testing.expect(std.mem.indexOf(u8, r.out, "\"index\"") == null);
+}
+
+test "pane focus asks the app to reveal the pane, and prints the row of the pane that got the focus" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    var stub = try withState(a, try okStub(a, m.PaneReveal, .{ .id = "B1" }), try testModel(a), &.{});
+    stub.view = try msgpack.encodeAlloc(a, m.ProjectView.Result{
+        .tabs = &.{ .{ .id = "T1", .title = "vim a.txt" }, .{ .id = "T2", .title = "cargo" } },
+        .panes = &.{.{ .id = "B1", .title = "cargo", .process = "cargo", .state = .done, .mirror = false, .leader = true }},
+    });
+    const r = try runStub(a, stub, &.{ "pane", "focus", "--session", "macterm-x", "--direction", "right" }, &.{});
+    try testing.expectEqual(0, r.exit);
+    const args = try decodedArgs(a, m.PaneReveal, r);
+    try testing.expectEqualStrings("A1", args.id);
+    try testing.expectEqual(m.PaneDirection.right, args.direction.?);
+    try testing.expectEqualStrings("P1", r.view_project);
+    // The app answered with B1: the row is B1's, from the model.
+    try testing.expectEqualStrings("tab:2  pane:1     macterm-y  cargo  /tmp/b  done\n", r.out);
+
+    // MACTERM_SESSION is the default target, and --tab matches the app's title.
+    const own = try runStub(a, stub, &.{ "pane", "focus", "--tab", "cargo" }, &.{.{ "MACTERM_SESSION", "macterm-x" }});
+    try testing.expectEqualStrings("B1", (try decodedArgs(a, m.PaneReveal, own)).id);
+    try testing.expect((try decodedArgs(a, m.PaneReveal, own)).direction == null);
+
+    // With no app, nothing is focused, and the verb exits 2.
+    var no_app = try withState(a, try okStub(a, m.PaneReveal, .{ .id = "A1" }), try testModel(a), &.{});
+    no_app.reply = .err;
+    no_app.err_code = "no_app";
+    const refused = try runStub(a, no_app, &.{ "pane", "focus", "--session", "macterm-x" }, &.{});
+    try testing.expectEqual(2, refused.exit);
+    try testing.expectEqualStrings("pane.reveal", refused.method);
+    try testing.expectEqualStrings("", refused.out);
+
+    const bad = try runOffline(a, &.{ "pane", "focus", "--direction", "sideways" }, &.{});
+    try testing.expectEqual(1, bad.exit);
+    try testing.expectEqualStrings("macterm: direction must be left, down, up, or right\n", bad.err);
 }
 
 test "session info and kill name a missing session as v1 did" {

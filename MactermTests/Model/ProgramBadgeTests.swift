@@ -1,0 +1,86 @@
+@testable import Macterm
+import Testing
+
+struct ProgramBadgeTests {
+    private func badge(
+        _ state: MactermProtocol.ProgramState? = nil,
+        kind: MactermProtocol.ProgramNeed? = nil,
+        running: Bool = false,
+        attention: MactermProtocol.Attention = .init()
+    ) -> ProgramBadge? {
+        ProgramBadge.badge(
+            program: state.map { PaneProgramStatus(state: $0, kind: kind) },
+            running: running,
+            attention: attention
+        )
+    }
+
+    @Test
+    func each_state_and_kind_has_its_badge() {
+        #expect(badge(.working) == .working)
+        #expect(badge(.blocked, kind: .permission) == .blocked(.permission))
+        #expect(badge(.blocked, kind: .question) == .blocked(.question))
+        #expect(badge(.blocked, kind: .auth) == .blocked(.auth))
+        #expect(badge(.blocked) == .blocked(nil))
+        #expect(badge(.idle) == nil)
+        #expect(badge(.unknown) == nil)
+    }
+
+    @Test
+    func each_badge_has_its_symbol() {
+        #expect(ProgramBadge.working.symbolName == nil)
+        #expect(ProgramBadge.done.symbolName == "checkmark.circle.fill")
+        #expect(ProgramBadge.failed.symbolName == "xmark.circle.fill")
+        #expect(ProgramBadge.blocked(.permission).symbolName == "hand.raised.circle.fill")
+        #expect(ProgramBadge.blocked(.question).symbolName == "questionmark.circle.fill")
+        #expect(ProgramBadge.blocked(.auth).symbolName == "lock.circle.fill")
+        #expect(ProgramBadge.blocked(nil).symbolName == "exclamationmark.circle.fill")
+        #expect(ProgramBadge.blocked(.unknown).symbolName == "exclamationmark.circle.fill")
+    }
+
+    @Test
+    @MainActor
+    func each_badge_has_its_theme_color() {
+        #expect(ProgramBadge.working.color == nil)
+        #expect(ProgramBadge.done.color == MactermTheme.doneDot)
+        #expect(ProgramBadge.failed.color == MactermTheme.failure)
+        #expect(ProgramBadge.blocked(.auth).color == MactermTheme.blocked)
+        #expect(ProgramBadge.blocked(nil).color == MactermTheme.blocked)
+    }
+
+    @Test
+    func a_pane_with_no_record_follows_its_runs() {
+        #expect(badge() == nil)
+        #expect(badge(running: true) == .working)
+        #expect(badge(attention: .init(unseen: true)) == .done)
+        #expect(badge(attention: .init(unseen: true, failed: true)) == .failed)
+        #expect(badge(attention: .init(bell: true)) == nil)
+    }
+
+    @Test
+    func blocked_wins_over_a_run_that_goes_on() {
+        #expect(badge(.blocked, kind: .question, running: true) == .blocked(.question))
+        #expect(badge(.blocked, attention: .init(unseen: true, failed: true)) == .blocked(nil))
+    }
+
+    @Test
+    func a_run_that_goes_on_wins_over_a_result() {
+        #expect(badge(.done, running: true, attention: .init(unseen: true)) == .working)
+        #expect(badge(.error, running: true) == .working)
+        #expect(badge(.working, attention: .init(unseen: true, failed: true)) == .working)
+    }
+
+    /// The session keeps `done` and `error` records until the program clears
+    /// them, and it does not record when the user saw them.
+    @Test
+    func a_done_or_error_record_gives_no_badge() {
+        #expect(badge(.done) == nil)
+        #expect(badge(.error) == nil)
+    }
+
+    /// A stale `error` record must not mark a later good command as failed.
+    @Test
+    func a_stale_error_record_does_not_fail_a_later_good_run() {
+        #expect(badge(.error, attention: .init(unseen: true)) == .done)
+    }
+}
