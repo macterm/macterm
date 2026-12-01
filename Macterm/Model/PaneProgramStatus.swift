@@ -1,12 +1,15 @@
 import Foundation
 
-/// The OSC 7501 record that represents a pane (`Pane.programStatus`).
+/// The program status that represents a pane (`Pane.programStatus`).
 ///
-/// A program can send many records: a build and its steps, an agent and
-/// its tools. The pane shows one. The rank is `blocked`, then `working`,
-/// then `error`, then `done`. Of two records with the same state, the
-/// record that is later in the session's list wins. An `idle` record and
-/// an unknown state give no status.
+/// A program can send many OSC 7501 records: a build and its steps, an
+/// agent and its tools. The pane shows one. The rank is `blocked`, then
+/// `working`, then `error`, then `done`. Of two records with the same
+/// state, the record that is later in the session's list wins. An `idle`
+/// record and an unknown state give no status.
+///
+/// An OSC 9;4 progress report is a `working` status with its percent. A
+/// `working` or `blocked` record wins over it: a record has a message.
 struct PaneProgramStatus: Equatable {
     var state: MactermProtocol.ProgramState
     /// With `blocked`: what the program needs. nil when the program gave no
@@ -17,14 +20,19 @@ struct PaneProgramStatus: Equatable {
     /// With `working` or `blocked`: from 0 to 100.
     var progress: UInt8?
 
-    /// The record that represents the pane. nil when no record has a rank.
-    init?(records: [MactermProtocol.ProgramRecord]) {
+    /// The status that represents the pane. nil when no record has a rank
+    /// and there is no progress report.
+    init?(records: [MactermProtocol.ProgramRecord], progress: MactermProtocol.Progress? = nil) {
         var best: MactermProtocol.ProgramRecord?
         var bestRank = 0
         for record in records {
             guard let rank = Self.rank(record.state), rank >= bestRank else { continue }
             best = record
             bestRank = rank
+        }
+        if bestRank < Self.workingRank, let progress, progress.state != .remove, progress.state != .unknown {
+            self.init(state: .working, progress: progress.state == .indeterminate ? nil : progress.percent)
+            return
         }
         guard let best else { return nil }
         self.init(
@@ -46,6 +54,8 @@ struct PaneProgramStatus: Equatable {
         self.message = message
         self.progress = progress
     }
+
+    private static let workingRank = 3
 
     /// A higher rank wins. nil: the state gives no status.
     private static func rank(_ state: MactermProtocol.ProgramState) -> Int? {

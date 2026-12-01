@@ -170,7 +170,7 @@ struct TerminalPane: View {
                     }
                     // The status of the program in the pane, with the symbol
                     // of the tab's badge.
-                    if let badge = pane.programBadge {
+                    if let badge = pane.pillBadge {
                         ProgramStatusPill(badge: badge, status: pane.programStatus)
                             .transition(.opacity)
                     }
@@ -183,7 +183,7 @@ struct TerminalPane: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 .animation(reduceMotion ? nil : PaletteMotion.animation, value: pane.remoteLinkBadge)
                 .animation(reduceMotion ? nil : PaletteMotion.animation, value: surface.copyModeLabel)
-                .animation(reduceMotion ? nil : PaletteMotion.animation, value: pane.programBadge)
+                .animation(reduceMotion ? nil : PaletteMotion.animation, value: pane.pillBadge)
             }
         }
         .background {
@@ -261,8 +261,10 @@ struct RemoteLinkPill: View {
     }
 }
 
-/// The status of the program in a pane (`Pane.programBadge`), as a pill with
-/// the symbol of the tab's badge. A pane with no badge has no pill.
+/// The status of the program in a pane (`Pane.pillBadge`), as a pill with
+/// the symbol of the tab's badge. A pane with no badge has no pill. A plain
+/// command that runs gives no pill: only an OSC 7501 record, an OSC 9;4
+/// report or an unseen result does.
 ///
 /// The title is the program's message, with its progress, from the record
 /// that gives the badge (`PaneProgramStatus`). With no message, the title is

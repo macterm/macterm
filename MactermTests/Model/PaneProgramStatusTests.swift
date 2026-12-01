@@ -41,6 +41,32 @@ struct PaneProgramStatusTests {
     }
 
     @Test
+    func a_progress_report_is_a_working_status() {
+        func status(_ state: MactermProtocol.ProgressState, _ percent: UInt8? = 30) -> PaneProgramStatus? {
+            PaneProgramStatus(records: [], progress: MactermProtocol.Progress(state: state, percent: percent))
+        }
+        #expect(status(.set) == PaneProgramStatus(state: .working, progress: 30))
+        #expect(status(.pause) == PaneProgramStatus(state: .working, progress: 30))
+        #expect(status(.error) == PaneProgramStatus(state: .working, progress: 30))
+        #expect(status(.indeterminate) == PaneProgramStatus(state: .working))
+        #expect(status(.remove) == nil)
+        #expect(status(.unknown) == nil)
+    }
+
+    /// A `working` or `blocked` record has a message, so it wins over a
+    /// report. A report wins over a `done` or `error` record.
+    @Test
+    func a_working_record_wins_over_a_progress_report() {
+        let report = MactermProtocol.Progress(state: .set, percent: 30)
+        let working = [Record(id: "", state: .working, msg: "Build")]
+        #expect(PaneProgramStatus(records: working, progress: report) == PaneProgramStatus(state: .working, message: "Build"))
+        let blocked = [Record(id: "", state: .blocked)]
+        #expect(PaneProgramStatus(records: blocked, progress: report)?.state == .blocked)
+        let error = [Record(id: "", state: .error)]
+        #expect(PaneProgramStatus(records: error, progress: report) == PaneProgramStatus(state: .working, progress: 30))
+    }
+
+    @Test
     func a_kind_that_this_build_does_not_know_is_no_kind() {
         let status = PaneProgramStatus(records: [Record(id: "", state: .blocked, kind: .unknown)])
         #expect(status?.kind == nil)

@@ -53,6 +53,9 @@ protocol PaneSessionHost: AnyObject, Sendable {
     /// the session holds one, and at each change. None when the channel
     /// ends.
     func paneProgramStatus(_ records: [MactermProtocol.ProgramRecord])
+    /// The OSC 9;4 progress report of the pane: at an attach, and at each
+    /// change. Nil when the report ends and when the channel ends.
+    func paneProgress(_ progress: MactermProtocol.Progress?)
     /// The session says whether this client leads: its size is the pty's.
     /// Nil when the channel ended: the next attach tells again.
     func paneLead(_ leader: Bool?)
@@ -100,6 +103,7 @@ extension PaneSessionHost {
     func paneBell() {}
     func paneAttention(_: MactermProtocol.Attention) {}
     func paneProgramStatus(_: [MactermProtocol.ProgramRecord]) {}
+    func paneProgress(_: MactermProtocol.Progress?) {}
     func paneLead(_: Bool?) {}
     func paneLinkLost() {}
     func paneInputUndelivered(_: Data) {}
@@ -678,6 +682,9 @@ actor PaneSession: PaneInputRoute {
                 deliver { $0.paneAttention(flags) }
             case let .programStatus(records):
                 deliver { $0.paneProgramStatus(records) }
+            case let .progress(progress):
+                let report = progress.state == .remove ? nil : progress
+                deliver { $0.paneProgress(report) }
             case let .exit(exit):
                 deliver { $0.paneExited(code: exit.code, signal: exit.signal) }
                 return true
@@ -749,8 +756,8 @@ actor PaneSession: PaneInputRoute {
         _ = try await connection.call(MactermProtocol.SessionCreate.self, args)
     }
 
-    /// The channel ended. The lead, the flags, the run status and the
-    /// program records were this channel's: the next attach tells them
+    /// The channel ended. The lead, the flags, the run status, the
+    /// program records and the progress report were this channel's: the next attach tells them
     /// again. The session sends its flags, its status and its records at an
     /// attach only when they are not clear, so a copy kept here could stay
     /// wrong.
@@ -758,6 +765,7 @@ actor PaneSession: PaneInputRoute {
         deliver { $0.paneLead(nil) }
         deliver { $0.paneAttention(MactermProtocol.Attention()) }
         deliver { $0.paneProgramStatus([]) }
+        deliver { $0.paneProgress(nil) }
         deliver { $0.paneStatus(MactermProtocol.Status(state: .idle)) }
     }
 

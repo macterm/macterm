@@ -57,6 +57,32 @@ struct ProgramBadgeTests {
         #expect(badge(attention: .init(bell: true)) == nil)
     }
 
+    /// Ethan's choice (ui-review 0683): a plain command that runs shows its
+    /// spinner on the tab only. The pill shows for a program report and for
+    /// an unseen result.
+    @Test
+    func the_pill_shows_no_spinner_for_a_plain_run() {
+        func pill(
+            _ state: MactermProtocol.ProgramState? = nil,
+            running: Bool = false,
+            attention: MactermProtocol.Attention = .init()
+        ) -> ProgramBadge? {
+            ProgramBadge.pillBadge(
+                program: state.map { PaneProgramStatus(state: $0) },
+                running: running,
+                attention: attention
+            )
+        }
+        #expect(pill(running: true) == nil)
+        #expect(pill(.done, running: true, attention: .init(unseen: true)) == nil)
+        #expect(pill(.working) == .working)
+        #expect(pill(.working, running: true) == .working)
+        #expect(pill(.blocked, running: true) == .blocked(nil))
+        #expect(pill(attention: .init(unseen: true)) == .done)
+        #expect(pill(attention: .init(unseen: true, failed: true)) == .failed)
+        #expect(pill() == nil)
+    }
+
     @Test
     func blocked_wins_over_a_run_that_goes_on() {
         #expect(badge(.blocked, kind: .question, running: true) == .blocked(.question))

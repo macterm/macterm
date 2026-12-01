@@ -247,16 +247,33 @@ struct PaneTests {
     func program_status_clears_when_the_session_ends() {
         let p = Pane(projectPath: "/", projectID: UUID())
         p.receiveProgramStatus([MactermProtocol.ProgramRecord(id: "", state: .working)])
+        p.receiveLinkEvent(.progress(MactermProtocol.Progress(state: .set, percent: 5)))
         p.receiveLinkEvent(.ended)
         #expect(p.programStatus == nil)
+        #expect(p.progressReport == nil)
     }
 
     @Test
     func teardown_drops_the_program_status() {
         let p = Pane(projectPath: "/", projectID: UUID())
         p.receiveProgramStatus([MactermProtocol.ProgramRecord(id: "", state: .working)])
+        p.receiveLinkEvent(.progress(MactermProtocol.Progress(state: .set, percent: 5)))
         p.surfacesWillTearDown(hadView: false)
         #expect(p.programStatus == nil)
+        #expect(p.progressReport == nil)
+    }
+
+    /// An OSC 9;4 report is a `working` status with its percent, and the
+    /// pane pill shows it.
+    @Test
+    func a_progress_report_is_a_working_status() {
+        let p = Pane(projectPath: "/", projectID: UUID())
+        p.receiveLinkEvent(.progress(MactermProtocol.Progress(state: .set, percent: 40)))
+        #expect(p.programStatus == PaneProgramStatus(state: .working, progress: 40))
+        #expect(p.pillBadge == .working)
+        p.receiveLinkEvent(.progress(nil))
+        #expect(p.programStatus == nil)
+        #expect(p.pillBadge == nil)
     }
 
     /// A `done` record gives no badge: the session does not record when the
