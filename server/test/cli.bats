@@ -258,6 +258,8 @@ second unset" ]
 }
 
 @test "palette exec runs a #! command as a script, and a failed command still starts the launch" {
+  # The trampoline is the app's, and it uses the mktemp of macOS.
+  [[ "$(uname)" == Darwin ]] || skip "macOS mktemp"
   run env MACTERM_PALETTE_COMMAND='#!/bin/sh
 echo "from a script"; exit 3' "$ZMX" palette exec /bin/sh -c -- /bin/echo launch
   [ "$status" -eq 0 ]
