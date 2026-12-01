@@ -1964,6 +1964,7 @@ pub const PictureZoom = struct {
 pub const PanePinch = struct {
     pub const name = "pane.pinch";
     pub const doc = "Debug builds only. Zooms the picture of the pane that shows a session, as a pinch does, then makes it sharp at once. Or sets it back to 1x.";
+    pub const debug_only = true;
     pub const since = 3;
     pub const senders: []const Trust = &.{.local};
 
@@ -2013,6 +2014,7 @@ pub const PasswordState = struct {
 pub const PanePassword = struct {
     pub const name = "pane.password";
     pub const doc = "Debug builds only. Gives the state of the password monitor for the pane that shows a session, or answers its bubble.";
+    pub const debug_only = true;
     pub const since = 3;
     pub const senders: []const Trust = &.{.local};
 
@@ -2051,6 +2053,7 @@ pub const CopyModeState = struct {
 pub const PaneCopyMode = struct {
     pub const name = "pane.copy_mode";
     pub const doc = "Debug builds only. Gives the copy mode of the pane that shows a session, or starts or ends it.";
+    pub const debug_only = true;
     pub const since = 3;
     pub const senders: []const Trust = &.{.local};
 
@@ -2078,6 +2081,7 @@ pub const PaneCopyMode = struct {
 pub const PaneReadOnly = struct {
     pub const name = "pane.read_only";
     pub const doc = "Debug builds only. Toggles read-only on the pane that shows a session, as the Read-Only Mode command does.";
+    pub const debug_only = true;
     pub const since = 3;
     pub const senders: []const Trust = &.{.local};
 
@@ -2154,6 +2158,7 @@ pub const MemoryState = struct {
 pub const ProjectMemory = struct {
     pub const name = "project.memory";
     pub const doc = "Debug builds only. Gives the Project Insights record of a project, or changes the setting, the record or the panel.";
+    pub const debug_only = true;
     pub const since = 3;
     pub const senders: []const Trust = &.{.local};
 
@@ -2183,6 +2188,7 @@ pub const ProjectMemory = struct {
 pub const PaneCapture = struct {
     pub const name = "pane.capture";
     pub const doc = "Debug builds only. Writes the next frame that the pane of a session draws to a file, as a binary PPM (P6) with the pixels of the frame. It can first set the font size of the pane, and then sets it back to the font size of the config.";
+    pub const debug_only = true;
     pub const since = 3;
     pub const senders: []const Trust = &.{.local};
 
@@ -2215,6 +2221,7 @@ pub const PaneCapture = struct {
 pub const PaneHit = struct {
     pub const name = "pane.hit";
     pub const doc = "Debug builds only. Moves the mouse of the pane of a session to a point, and gives the word that the terminal finds under that point, as for a mouse event. The zoom of the picture applies.";
+    pub const debug_only = true;
     pub const since = 3;
     pub const senders: []const Trust = &.{.local};
 
@@ -2266,6 +2273,7 @@ pub const PaneScrollState = struct {
 pub const PaneScroll = struct {
     pub const name = "pane.scroll";
     pub const doc = "Debug builds only. Sends one precise (pixel) scroll event to the view of the pane that shows a session, and gives its scroll state. With no pixels, it only gives the state.";
+    pub const debug_only = true;
     pub const since = 3;
     pub const senders: []const Trust = &.{.local};
 
@@ -2310,6 +2318,7 @@ pub const ExplainAction = enum { start, close };
 pub const PaneExplain = struct {
     pub const name = "pane.explain";
     pub const doc = "Debug builds only. Starts or closes Explain Output in the pane that shows a session, and gives the popover's state and where it points.";
+    pub const debug_only = true;
     pub const since = 3;
     pub const senders: []const Trust = &.{.local};
 
@@ -2350,6 +2359,7 @@ pub const PaneExplain = struct {
 pub const PaneQuickLook = struct {
     pub const name = "pane.quicklook";
     pub const doc = "Debug builds only. Opens Quick Look (Look Up) for the word at the start of the selection of the pane that shows a session, and gives where its popover points.";
+    pub const debug_only = true;
     pub const since = 3;
     pub const senders: []const Trust = &.{.local};
 
@@ -2376,6 +2386,7 @@ pub const PaneQuickLook = struct {
 pub const PaneResize = struct {
     pub const name = "pane.resize";
     pub const doc = "Debug builds only. Sets the terminal of the pane that shows a session to a number of columns and rows, with no layout. The layout sets it back at its next change.";
+    pub const debug_only = true;
     pub const since = 3;
     pub const senders: []const Trust = &.{.local};
 
@@ -2414,6 +2425,7 @@ pub const HostState = struct {
 pub const HostConnect = struct {
     pub const name = "host.connect";
     pub const doc = "Debug builds only. Opens the app's ssh connection to a host, as a remote project does, or uses the connection that is open.";
+    pub const debug_only = true;
     pub const since = 3;
     pub const senders: []const Trust = &.{.local};
     /// The login can wait for the user: as long as v1 gave it.
@@ -2456,6 +2468,7 @@ pub const HostServerState = struct {
 pub const HostServer = struct {
     pub const name = "host.server";
     pub const doc = "Debug builds only. Connects to the Macterm server of a host, after the install that it needs, reads its hello and closes the connection.";
+    pub const debug_only = true;
     pub const since = 3;
     pub const senders: []const Trust = &.{.local};
     /// The login and the consent can wait for the user: as long as v1 gave
@@ -2480,6 +2493,7 @@ pub const HostServer = struct {
 pub const HostDisconnect = struct {
     pub const name = "host.disconnect";
     pub const doc = "Debug builds only. Ends the app's ssh connection to a host.";
+    pub const debug_only = true;
     pub const since = 3;
     pub const senders: []const Trust = &.{.local};
 

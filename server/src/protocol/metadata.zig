@@ -75,6 +75,12 @@ pub const Method = struct {
     /// One sentence for people (`macterm api`). Every method that a local
     /// client may send has one.
     doc: ?[]const u8 = null,
+    /// Only a Debug build of the app does the method (`debug_only` on the
+    /// method). A Release build answers `unknown_method`. The Release smoke
+    /// test sends each such method and expects that answer
+    /// (`scripts/release-debug-actions.py`). Metadata from before the field
+    /// reads it as false.
+    debug_only: bool = false,
 };
 
 pub const Metadata = struct {
@@ -120,6 +126,11 @@ fn build() Metadata {
         for (messages.methods, 0..) |M, i| {
             if (messages.maySend(M, .local) and !@hasDecl(M, "doc"))
                 @compileError(M.name ++ ": a local client may send it, so it needs a doc");
+            const debug_only = @hasDecl(M, "debug_only") and M.debug_only;
+            if (debug_only and !messages.isAppAction(M))
+                @compileError(M.name ++ ": only the app can leave out a method in its Release build, so a debug_only method must be an app action");
+            if (@hasDecl(M, "doc") and debug_only != std.mem.startsWith(u8, M.doc, "Debug builds only."))
+                @compileError(M.name ++ ": the doc starts with \"Debug builds only.\" exactly when the method is debug_only");
             method_out[i] = .{
                 .name = M.name,
                 .type = shortName(M),
@@ -128,6 +139,7 @@ fn build() Metadata {
                 .args = shortName(M.Args),
                 .result = shortName(M.Result),
                 .doc = if (@hasDecl(M, "doc")) M.doc else null,
+                .debug_only = debug_only,
             };
         }
         var event_out: [messages.events.len]Message = undefined;

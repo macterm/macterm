@@ -44,7 +44,8 @@
       ],
       "args": "ControlResume.Args",
       "result": "ControlResume.Result",
-      "doc": "Asks for the event batches that this client missed after a lost link."
+      "doc": "Asks for the event batches that this client missed after a lost link.",
+      "debug_only": false
     },
     {
       "name": "channel.open",
@@ -55,7 +56,8 @@
       ],
       "args": "ChannelOpen.Args",
       "result": "ChannelOpen.Result",
-      "doc": "Opens a channel for the pane of a session."
+      "doc": "Opens a channel for the pane of a session.",
+      "debug_only": false
     },
     {
       "name": "channel.close",
@@ -66,7 +68,8 @@
       ],
       "args": "ChannelClose.Args",
       "result": "ChannelClose.Result",
-      "doc": "Closes a channel."
+      "doc": "Closes a channel.",
+      "debug_only": false
     },
     {
       "name": "channel.pause",
@@ -77,7 +80,8 @@
       ],
       "args": "ChannelPause.Args",
       "result": "ChannelPause.Result",
-      "doc": "Stops the pane output of a channel. The messages of the session still come."
+      "doc": "Stops the pane output of a channel. The messages of the session still come.",
+      "debug_only": false
     },
     {
       "name": "channel.resume",
@@ -88,7 +92,8 @@
       ],
       "args": "ChannelResume.Args",
       "result": "ChannelResume.Result",
-      "doc": "Starts the output of a paused channel again, after a snapshot of the screen."
+      "doc": "Starts the output of a paused channel again, after a snapshot of the screen.",
+      "debug_only": false
     },
     {
       "name": "ping",
@@ -101,7 +106,8 @@
       ],
       "args": "Ping.Args",
       "result": "Ping.Result",
-      "doc": "Answers when the server is up."
+      "doc": "Answers when the server is up.",
+      "debug_only": false
     },
     {
       "name": "session.create",
@@ -112,7 +118,8 @@
       ],
       "args": "SessionCreate.Args",
       "result": "SessionCreate.Result",
-      "doc": "Starts a session. The reply comes when the session accepts connections."
+      "doc": "Starts a session. The reply comes when the session accepts connections.",
+      "debug_only": false
     },
     {
       "name": "session.list",
@@ -123,7 +130,8 @@
       ],
       "args": "SessionList.Args",
       "result": "SessionList.Result",
-      "doc": "Lists the sessions of the server."
+      "doc": "Lists the sessions of the server.",
+      "debug_only": false
     },
     {
       "name": "session.info",
@@ -134,7 +142,8 @@
       ],
       "args": "SessionInfo.Args",
       "result": "SessionInfo.Result",
-      "doc": "Shows one session."
+      "doc": "Shows one session.",
+      "debug_only": false
     },
     {
       "name": "session.kill",
@@ -145,7 +154,8 @@
       ],
       "args": "SessionKill.Args",
       "result": "SessionKill.Result",
-      "doc": "Ends a session and its shell."
+      "doc": "Ends a session and its shell.",
+      "debug_only": false
     },
     {
       "name": "pane.seen",
@@ -156,7 +166,8 @@
       ],
       "args": "PaneSeen.Args",
       "result": "PaneSeen.Result",
-      "doc": "Clears the attention flags of a session."
+      "doc": "Clears the attention flags of a session.",
+      "debug_only": false
     },
     {
       "name": "session.send",
@@ -167,7 +178,8 @@
       ],
       "args": "SessionSend.Args",
       "result": "SessionSend.Result",
-      "doc": "Types text into a session as it is. With submit, a newline follows."
+      "doc": "Types text into a session as it is. With submit, a newline follows.",
+      "debug_only": false
     },
     {
       "name": "session.key",
@@ -178,7 +190,8 @@
       ],
       "args": "SessionKey.Args",
       "result": "SessionKey.Result",
-      "doc": "Sends one key press to a session, for example ctrl+c."
+      "doc": "Sends one key press to a session, for example ctrl+c.",
+      "debug_only": false
     },
     {
       "name": "session.history",
@@ -189,7 +202,8 @@
       ],
       "args": "SessionHistory.Args",
       "result": "SessionHistory.Result",
-      "doc": "Gives the text of the screen of a session, or of its scrollback and screen."
+      "doc": "Gives the text of the screen of a session, or of its scrollback and screen.",
+      "debug_only": false
     },
     {
       "name": "session.inspect",
@@ -200,7 +214,8 @@
       ],
       "args": "SessionInspect.Args",
       "result": "SessionInspect.Result",
-      "doc": "Gives the state of the terminal of a session."
+      "doc": "Gives the state of the terminal of a session.",
+      "debug_only": false
     },
     {
       "name": "server.exit",
@@ -211,7 +226,8 @@
       ],
       "args": "ServerExit.Args",
       "result": "ServerExit.Result",
-      "doc": "Stops the server. The sessions continue to run."
+      "doc": "Stops the server. The sessions continue to run.",
+      "debug_only": false
     },
     {
       "name": "command.run",
@@ -222,7 +238,8 @@
       ],
       "args": "CommandRun.Args",
       "result": "CommandRun.Result",
-      "doc": "Runs a command on the machine of the server to its end, and gives its stdout."
+      "doc": "Runs a command on the machine of the server to its end, and gives its stdout.",
+      "debug_only": false
     },
     {
       "name": "link.open",
@@ -233,7 +250,8 @@
       ],
       "args": "LinkOpen.Args",
       "result": "LinkOpen.Result",
-      "doc": "Opens a roaming link on a UDP port."
+      "doc": "Opens a roaming link on a UDP port.",
+      "debug_only": false
     },
     {
       "name": "link.close",
@@ -244,7 +262,8 @@
       ],
       "args": "LinkClose.Args",
       "result": "LinkClose.Result",
-      "doc": "Ends a roaming link that this connection opened."
+      "doc": "Ends a roaming link that this connection opened.",
+      "debug_only": false
     },
     {
       "name": "state.subscribe",
@@ -255,7 +274,8 @@
       ],
       "args": "StateSubscribe.Args",
       "result": "StateSubscribe.Result",
-      "doc": "Gives the full state: the model and the sessions."
+      "doc": "Gives the full state: the model and the sessions.",
+      "debug_only": false
     },
     {
       "name": "project.create",
@@ -266,7 +286,8 @@
       ],
       "args": "ProjectCreate.Args",
       "result": "ProjectCreate.Result",
-      "doc": "Makes a project with capability fields that never change."
+      "doc": "Makes a project with capability fields that never change.",
+      "debug_only": false
     },
     {
       "name": "project.set",
@@ -277,7 +298,8 @@
       ],
       "args": "ProjectSet.Args",
       "result": "ProjectSet.Result",
-      "doc": "Changes the fields of a project that are not null."
+      "doc": "Changes the fields of a project that are not null.",
+      "debug_only": false
     },
     {
       "name": "project.reorder",
@@ -288,7 +310,8 @@
       ],
       "args": "ProjectReorder.Args",
       "result": "ProjectReorder.Result",
-      "doc": "Sets the order of the child projects of a project, or of the top level."
+      "doc": "Sets the order of the child projects of a project, or of the top level.",
+      "debug_only": false
     },
     {
       "name": "project.remove",
@@ -299,7 +322,8 @@
       ],
       "args": "ProjectRemove.Args",
       "result": "ProjectRemove.Result",
-      "doc": "Removes a project that holds no projects, with its tabs."
+      "doc": "Removes a project that holds no projects, with its tabs.",
+      "debug_only": false
     },
     {
       "name": "tab.create",
@@ -310,7 +334,8 @@
       ],
       "args": "TabCreate.Args",
       "result": "TabCreate.Result",
-      "doc": "Makes a tab with one pane or a tree of panes."
+      "doc": "Makes a tab with one pane or a tree of panes.",
+      "debug_only": false
     },
     {
       "name": "tab.close",
@@ -321,7 +346,8 @@
       ],
       "args": "TabClose.Args",
       "result": "TabClose.Result",
-      "doc": "Closes a tab."
+      "doc": "Closes a tab.",
+      "debug_only": false
     },
     {
       "name": "tab.set",
@@ -332,7 +358,8 @@
       ],
       "args": "TabSet.Args",
       "result": "TabSet.Result",
-      "doc": "Sets the title of a tab. Null removes it."
+      "doc": "Sets the title of a tab. Null removes it.",
+      "debug_only": false
     },
     {
       "name": "tab.select",
@@ -343,7 +370,8 @@
       ],
       "args": "TabSelect.Args",
       "result": "TabSelect.Result",
-      "doc": "Sets the active tab of a project."
+      "doc": "Sets the active tab of a project.",
+      "debug_only": false
     },
     {
       "name": "tab.reorder",
@@ -354,7 +382,8 @@
       ],
       "args": "TabReorder.Args",
       "result": "TabReorder.Result",
-      "doc": "Moves a tab to a position in its project."
+      "doc": "Moves a tab to a position in its project.",
+      "debug_only": false
     },
     {
       "name": "tab.move",
@@ -365,7 +394,8 @@
       ],
       "args": "TabMove.Args",
       "result": "TabMove.Result",
-      "doc": "Moves a tab to another project and makes it the active tab there."
+      "doc": "Moves a tab to another project and makes it the active tab there.",
+      "debug_only": false
     },
     {
       "name": "tab.merge",
@@ -376,7 +406,8 @@
       ],
       "args": "TabMerge.Args",
       "result": "TabMerge.Result",
-      "doc": "Puts the panes of one tab into another tab, and closes the first tab."
+      "doc": "Puts the panes of one tab into another tab, and closes the first tab.",
+      "debug_only": false
     },
     {
       "name": "pane.split",
@@ -387,7 +418,8 @@
       ],
       "args": "PaneSplit.Args",
       "result": "PaneSplit.Result",
-      "doc": "Splits a pane and puts a new pane next to it."
+      "doc": "Splits a pane and puts a new pane next to it.",
+      "debug_only": false
     },
     {
       "name": "pane.close",
@@ -398,7 +430,8 @@
       ],
       "args": "PaneClose.Args",
       "result": "PaneClose.Result",
-      "doc": "Closes a pane. The last pane of a tab closes the tab."
+      "doc": "Closes a pane. The last pane of a tab closes the tab.",
+      "debug_only": false
     },
     {
       "name": "pane.move",
@@ -409,7 +442,8 @@
       ],
       "args": "PaneMove.Args",
       "result": "PaneMove.Result",
-      "doc": "Moves a pane next to another pane."
+      "doc": "Moves a pane next to another pane.",
+      "debug_only": false
     },
     {
       "name": "pane.separate",
@@ -420,7 +454,8 @@
       ],
       "args": "PaneSeparate.Args",
       "result": "PaneSeparate.Result",
-      "doc": "Moves a pane out of its tab into a new tab."
+      "doc": "Moves a pane out of its tab into a new tab.",
+      "debug_only": false
     },
     {
       "name": "pane.focus",
@@ -431,7 +466,8 @@
       ],
       "args": "PaneFocus.Args",
       "result": "PaneFocus.Result",
-      "doc": "Sets the focused pane of a tab."
+      "doc": "Sets the focused pane of a tab.",
+      "debug_only": false
     },
     {
       "name": "pane.zoom",
@@ -442,7 +478,8 @@
       ],
       "args": "PaneZoom.Args",
       "result": "PaneZoom.Result",
-      "doc": "Zooms a pane of a tab. A null pane ends the zoom."
+      "doc": "Zooms a pane of a tab. A null pane ends the zoom.",
+      "debug_only": false
     },
     {
       "name": "split.ratio",
@@ -453,7 +490,8 @@
       ],
       "args": "SplitRatio.Args",
       "result": "SplitRatio.Result",
-      "doc": "Sets the ratio of a split, from 0.15 to 0.85."
+      "doc": "Sets the ratio of a split, from 0.15 to 0.85.",
+      "debug_only": false
     },
     {
       "name": "select.set",
@@ -464,7 +502,8 @@
       ],
       "args": "SelectSet.Args",
       "result": "SelectSet.Result",
-      "doc": "Sets the selection of the key window."
+      "doc": "Sets the selection of the key window.",
+      "debug_only": false
     },
     {
       "name": "model.import",
@@ -475,7 +514,8 @@
       ],
       "args": "ModelImport.Args",
       "result": "ModelImport.Result",
-      "doc": "Puts the conversion of the v1 files in place of the model, one time."
+      "doc": "Puts the conversion of the v1 files in place of the model, one time.",
+      "debug_only": false
     },
     {
       "name": "model.options",
@@ -486,7 +526,8 @@
       ],
       "args": "ModelOptions.Args",
       "result": "ModelOptions.Result",
-      "doc": "Sets the defaults of this client for requests that do not give them."
+      "doc": "Sets the defaults of this client for requests that do not give them.",
+      "debug_only": false
     },
     {
       "name": "session.wait",
@@ -497,7 +538,8 @@
       ],
       "args": "SessionWait.Args",
       "result": "SessionWait.Result",
-      "doc": "Waits until a line of the terminal of a session starts with a marker, or until no command runs in it."
+      "doc": "Waits until a line of the terminal of a session starts with a marker, or until no command runs in it.",
+      "debug_only": false
     },
     {
       "name": "pane.swap",
@@ -508,7 +550,8 @@
       ],
       "args": "PaneSwap.Args",
       "result": "PaneSwap.Result",
-      "doc": "Swaps the places of two panes of one tab."
+      "doc": "Swaps the places of two panes of one tab.",
+      "debug_only": false
     },
     {
       "name": "pane.replace",
@@ -519,7 +562,8 @@
       ],
       "args": "PaneReplace.Args",
       "result": "PaneReplace.Result",
-      "doc": "Puts a new pane in the place of a pane."
+      "doc": "Puts a new pane in the place of a pane.",
+      "debug_only": false
     },
     {
       "name": "pane.set",
@@ -530,7 +574,8 @@
       ],
       "args": "PaneSet.Args",
       "result": "PaneSet.Result",
-      "doc": "Sets the working directory of a pane."
+      "doc": "Sets the working directory of a pane.",
+      "debug_only": false
     },
     {
       "name": "tab.layout",
@@ -541,7 +586,8 @@
       ],
       "args": "TabLayout.Args",
       "result": "TabLayout.Result",
-      "doc": "Puts a new tree of panes in a tab."
+      "doc": "Puts a new tree of panes in a tab.",
+      "debug_only": false
     },
     {
       "name": "tab.rebalance",
@@ -552,7 +598,8 @@
       ],
       "args": "TabRebalance.Args",
       "result": "TabRebalance.Result",
-      "doc": "Makes every ratio of the splits of a tab even."
+      "doc": "Makes every ratio of the splits of a tab even.",
+      "debug_only": false
     },
     {
       "name": "pane.grid",
@@ -563,7 +610,8 @@
       ],
       "args": "PaneGrid.Args",
       "result": "PaneGrid.Result",
-      "doc": "Splits a pane into a grid of equal cells."
+      "doc": "Splits a pane into a grid of equal cells.",
+      "debug_only": false
     },
     {
       "name": "app.serve",
@@ -574,7 +622,8 @@
       ],
       "args": "AppServe.Args",
       "result": "AppServe.Result",
-      "doc": "Makes this connection the app that answers the app actions."
+      "doc": "Makes this connection the app that answers the app actions.",
+      "debug_only": false
     },
     {
       "name": "window.list",
@@ -585,7 +634,8 @@
       ],
       "args": "WindowList.Args",
       "result": "WindowList.Result",
-      "doc": "Lists the open windows of the app and the project that each one shows."
+      "doc": "Lists the open windows of the app and the project that each one shows.",
+      "debug_only": false
     },
     {
       "name": "window.new",
@@ -596,7 +646,8 @@
       ],
       "args": "WindowNew.Args",
       "result": "WindowNew.Result",
-      "doc": "Opens a new window of the app."
+      "doc": "Opens a new window of the app.",
+      "debug_only": false
     },
     {
       "name": "window.focus",
@@ -607,7 +658,8 @@
       ],
       "args": "WindowFocus.Args",
       "result": "WindowFocus.Result",
-      "doc": "Brings a window to the front. It becomes the key window."
+      "doc": "Brings a window to the front. It becomes the key window.",
+      "debug_only": false
     },
     {
       "name": "window.close",
@@ -618,7 +670,8 @@
       ],
       "args": "WindowClose.Args",
       "result": "WindowClose.Result",
-      "doc": "Closes a window. The last visible window hides."
+      "doc": "Closes a window. The last visible window hides.",
+      "debug_only": false
     },
     {
       "name": "widget.list",
@@ -629,7 +682,8 @@
       ],
       "args": "WidgetList.Args",
       "result": "WidgetList.Result",
-      "doc": "Lists the desktop widgets."
+      "doc": "Lists the desktop widgets.",
+      "debug_only": false
     },
     {
       "name": "widget.new",
@@ -640,7 +694,8 @@
       ],
       "args": "WidgetNew.Args",
       "result": "WidgetNew.Result",
-      "doc": "Adds a locked desktop widget that runs the login shell, in the middle of the desktop."
+      "doc": "Adds a locked desktop widget that runs the login shell, in the middle of the desktop.",
+      "debug_only": false
     },
     {
       "name": "widget.set",
@@ -651,7 +706,8 @@
       ],
       "args": "WidgetSet.Args",
       "result": "WidgetSet.Result",
-      "doc": "Changes the size of a desktop widget. It snaps to the grid of the desktop."
+      "doc": "Changes the size of a desktop widget. It snaps to the grid of the desktop.",
+      "debug_only": false
     },
     {
       "name": "widget.edit",
@@ -662,7 +718,8 @@
       ],
       "args": "WidgetEdit.Args",
       "result": "WidgetEdit.Result",
-      "doc": "Unlocks a desktop widget, so that it takes input and can move and change size."
+      "doc": "Unlocks a desktop widget, so that it takes input and can move and change size.",
+      "debug_only": false
     },
     {
       "name": "widget.done",
@@ -673,7 +730,8 @@
       ],
       "args": "WidgetDone.Args",
       "result": "WidgetDone.Result",
-      "doc": "Locks the desktop widget that is unlocked, if there is one."
+      "doc": "Locks the desktop widget that is unlocked, if there is one.",
+      "debug_only": false
     },
     {
       "name": "widget.remove",
@@ -684,7 +742,8 @@
       ],
       "args": "WidgetRemove.Args",
       "result": "WidgetRemove.Result",
-      "doc": "Removes a desktop widget and ends its session."
+      "doc": "Removes a desktop widget and ends its session.",
+      "debug_only": false
     },
     {
       "name": "palette.list",
@@ -695,7 +754,8 @@
       ],
       "args": "PaletteList.Args",
       "result": "PaletteList.Result",
-      "doc": "Lists the palette files of the installed extensions, with the error of each file that does not read."
+      "doc": "Lists the palette files of the installed extensions, with the error of each file that does not read.",
+      "debug_only": false
     },
     {
       "name": "tutor.render",
@@ -706,7 +766,8 @@
       ],
       "args": "TutorRender.Args",
       "result": "TutorRender.Result",
-      "doc": "Gives the text of a short tutorial, with the keybinds of the user."
+      "doc": "Gives the text of a short tutorial, with the keybinds of the user.",
+      "debug_only": false
     },
     {
       "name": "layout.apply",
@@ -717,7 +778,8 @@
       ],
       "args": "LayoutApply.Args",
       "result": "LayoutApply.Result",
-      "doc": "Changes the tabs and panes of a project to match its layout file."
+      "doc": "Changes the tabs and panes of a project to match its layout file.",
+      "debug_only": false
     },
     {
       "name": "layout.save",
@@ -728,7 +790,8 @@
       ],
       "args": "LayoutSave.Args",
       "result": "LayoutSave.Result",
-      "doc": "Writes the tabs and panes of a project to its layout file."
+      "doc": "Writes the tabs and panes of a project to its layout file.",
+      "debug_only": false
     },
     {
       "name": "pane.surface",
@@ -739,7 +802,8 @@
       ],
       "args": "PaneSurface.Args",
       "result": "PaneSurface.Result",
-      "doc": "Gives the state of the view of the pane that shows a session in the app: read-only, the cell and view sizes, the content scale and Option as Alt."
+      "doc": "Gives the state of the view of the pane that shows a session in the app: read-only, the cell and view sizes, the content scale and Option as Alt.",
+      "debug_only": false
     },
     {
       "name": "project.view",
@@ -750,7 +814,8 @@
       ],
       "args": "ProjectView.Args",
       "result": "ProjectView.Result",
-      "doc": "Gives what the app shows of the tabs and panes of a project: their titles, the foreground process and run state of each pane, and if a pane is a mirror or the leader of its session."
+      "doc": "Gives what the app shows of the tabs and panes of a project: their titles, the foreground process and run state of each pane, and if a pane is a mirror or the leader of its session.",
+      "debug_only": false
     },
     {
       "name": "pane.pinch",
@@ -761,7 +826,8 @@
       ],
       "args": "PanePinch.Args",
       "result": "PanePinch.Result",
-      "doc": "Debug builds only. Zooms the picture of the pane that shows a session, as a pinch does, then makes it sharp at once. Or sets it back to 1x."
+      "doc": "Debug builds only. Zooms the picture of the pane that shows a session, as a pinch does, then makes it sharp at once. Or sets it back to 1x.",
+      "debug_only": true
     },
     {
       "name": "window.select",
@@ -772,7 +838,8 @@
       ],
       "args": "WindowSelect.Args",
       "result": "WindowSelect.Result",
-      "doc": "Makes a window show a project, or a tab of a project. The default is the key window."
+      "doc": "Makes a window show a project, or a tab of a project. The default is the key window.",
+      "debug_only": false
     },
     {
       "name": "pane.reveal",
@@ -783,7 +850,8 @@
       ],
       "args": "PaneReveal.Args",
       "result": "PaneReveal.Result",
-      "doc": "Selects the tab of a pane, brings its window to the front and gives the pane the keyboard focus. With a direction, the pane next to it in that direction gets the focus."
+      "doc": "Selects the tab of a pane, brings its window to the front and gives the pane the keyboard focus. With a direction, the pane next to it in that direction gets the focus.",
+      "debug_only": false
     },
     {
       "name": "project.new",
@@ -794,7 +862,8 @@
       ],
       "args": "ProjectNew.Args",
       "result": "ProjectNew.Result",
-      "doc": "Adds a project for a local folder or a remote [user@]host:dir. The app checks the folder; for a remote folder it connects to the host, and it can ask for the login."
+      "doc": "Adds a project for a local folder or a remote [user@]host:dir. The app checks the folder; for a remote folder it connects to the host, and it can ask for the login.",
+      "debug_only": false
     },
     {
       "name": "tab.new",
@@ -805,7 +874,8 @@
       ],
       "args": "TabNew.Args",
       "result": "TabNew.Result",
-      "doc": "Opens a new tab with one pane. It becomes the active tab unless focus is false."
+      "doc": "Opens a new tab with one pane. It becomes the active tab unless focus is false.",
+      "debug_only": false
     },
     {
       "name": "pane.new",
@@ -816,7 +886,8 @@
       ],
       "args": "PaneNew.Args",
       "result": "PaneNew.Result",
-      "doc": "Splits a pane. The new pane gets the focus unless focus is false."
+      "doc": "Splits a pane. The new pane gets the focus unless focus is false.",
+      "debug_only": false
     },
     {
       "name": "grid",
@@ -827,7 +898,8 @@
       ],
       "args": "Grid.Args",
       "result": "Grid.Result",
-      "doc": "Splits a pane into an equal grid of rows and columns, at most 16 cells."
+      "doc": "Splits a pane into an equal grid of rows and columns, at most 16 cells.",
+      "debug_only": false
     },
     {
       "name": "pane.capture",
@@ -838,7 +910,8 @@
       ],
       "args": "PaneCapture.Args",
       "result": "PaneCapture.Result",
-      "doc": "Debug builds only. Writes the next frame that the pane of a session draws to a file, as a binary PPM (P6) with the pixels of the frame. It can first set the font size of the pane, and then sets it back to the font size of the config."
+      "doc": "Debug builds only. Writes the next frame that the pane of a session draws to a file, as a binary PPM (P6) with the pixels of the frame. It can first set the font size of the pane, and then sets it back to the font size of the config.",
+      "debug_only": true
     },
     {
       "name": "pane.hit",
@@ -849,7 +922,8 @@
       ],
       "args": "PaneHit.Args",
       "result": "PaneHit.Result",
-      "doc": "Debug builds only. Moves the mouse of the pane of a session to a point, and gives the word that the terminal finds under that point, as for a mouse event. The zoom of the picture applies."
+      "doc": "Debug builds only. Moves the mouse of the pane of a session to a point, and gives the word that the terminal finds under that point, as for a mouse event. The zoom of the picture applies.",
+      "debug_only": true
     },
     {
       "name": "pane.scroll",
@@ -860,7 +934,8 @@
       ],
       "args": "PaneScroll.Args",
       "result": "PaneScroll.Result",
-      "doc": "Debug builds only. Sends one precise (pixel) scroll event to the view of the pane that shows a session, and gives its scroll state. With no pixels, it only gives the state."
+      "doc": "Debug builds only. Sends one precise (pixel) scroll event to the view of the pane that shows a session, and gives its scroll state. With no pixels, it only gives the state.",
+      "debug_only": true
     },
     {
       "name": "pane.explain",
@@ -871,7 +946,8 @@
       ],
       "args": "PaneExplain.Args",
       "result": "PaneExplain.Result",
-      "doc": "Debug builds only. Starts or closes Explain Output in the pane that shows a session, and gives the popover's state and where it points."
+      "doc": "Debug builds only. Starts or closes Explain Output in the pane that shows a session, and gives the popover's state and where it points.",
+      "debug_only": true
     },
     {
       "name": "pane.quicklook",
@@ -882,7 +958,8 @@
       ],
       "args": "PaneQuickLook.Args",
       "result": "PaneQuickLook.Result",
-      "doc": "Debug builds only. Opens Quick Look (Look Up) for the word at the start of the selection of the pane that shows a session, and gives where its popover points."
+      "doc": "Debug builds only. Opens Quick Look (Look Up) for the word at the start of the selection of the pane that shows a session, and gives where its popover points.",
+      "debug_only": true
     },
     {
       "name": "pane.password",
@@ -893,7 +970,8 @@
       ],
       "args": "PanePassword.Args",
       "result": "PanePassword.Result",
-      "doc": "Debug builds only. Gives the state of the password monitor for the pane that shows a session, or answers its bubble."
+      "doc": "Debug builds only. Gives the state of the password monitor for the pane that shows a session, or answers its bubble.",
+      "debug_only": true
     },
     {
       "name": "pane.copy_mode",
@@ -904,7 +982,8 @@
       ],
       "args": "PaneCopyMode.Args",
       "result": "PaneCopyMode.Result",
-      "doc": "Debug builds only. Gives the copy mode of the pane that shows a session, or starts or ends it."
+      "doc": "Debug builds only. Gives the copy mode of the pane that shows a session, or starts or ends it.",
+      "debug_only": true
     },
     {
       "name": "pane.read_only",
@@ -915,7 +994,8 @@
       ],
       "args": "PaneReadOnly.Args",
       "result": "PaneReadOnly.Result",
-      "doc": "Debug builds only. Toggles read-only on the pane that shows a session, as the Read-Only Mode command does."
+      "doc": "Debug builds only. Toggles read-only on the pane that shows a session, as the Read-Only Mode command does.",
+      "debug_only": true
     },
     {
       "name": "project.memory",
@@ -926,7 +1006,8 @@
       ],
       "args": "ProjectMemory.Args",
       "result": "ProjectMemory.Result",
-      "doc": "Debug builds only. Gives the Project Insights record of a project, or changes the setting, the record or the panel."
+      "doc": "Debug builds only. Gives the Project Insights record of a project, or changes the setting, the record or the panel.",
+      "debug_only": true
     },
     {
       "name": "pane.resize",
@@ -937,7 +1018,8 @@
       ],
       "args": "PaneResize.Args",
       "result": "PaneResize.Result",
-      "doc": "Debug builds only. Sets the terminal of the pane that shows a session to a number of columns and rows, with no layout. The layout sets it back at its next change."
+      "doc": "Debug builds only. Sets the terminal of the pane that shows a session to a number of columns and rows, with no layout. The layout sets it back at its next change.",
+      "debug_only": true
     },
     {
       "name": "host.connect",
@@ -948,7 +1030,8 @@
       ],
       "args": "HostConnect.Args",
       "result": "HostConnect.Result",
-      "doc": "Debug builds only. Opens the app's ssh connection to a host, as a remote project does, or uses the connection that is open."
+      "doc": "Debug builds only. Opens the app's ssh connection to a host, as a remote project does, or uses the connection that is open.",
+      "debug_only": true
     },
     {
       "name": "host.server",
@@ -959,7 +1042,8 @@
       ],
       "args": "HostServer.Args",
       "result": "HostServer.Result",
-      "doc": "Debug builds only. Connects to the Macterm server of a host, after the install that it needs, reads its hello and closes the connection."
+      "doc": "Debug builds only. Connects to the Macterm server of a host, after the install that it needs, reads its hello and closes the connection.",
+      "debug_only": true
     },
     {
       "name": "host.disconnect",
@@ -970,7 +1054,8 @@
       ],
       "args": "HostDisconnect.Args",
       "result": "HostDisconnect.Result",
-      "doc": "Debug builds only. Ends the app's ssh connection to a host."
+      "doc": "Debug builds only. Ends the app's ssh connection to a host.",
+      "debug_only": true
     }
   ],
   "events": [

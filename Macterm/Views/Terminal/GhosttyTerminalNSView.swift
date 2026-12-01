@@ -2251,6 +2251,30 @@ extension GhosttyTerminalNSView {
         ghostty_surface_set_size(surface, widthPx, heightPx)
         return true
     }
+
+    /// DEBUG-ONLY: give this view a manual surface (no pty, no shell, no
+    /// session), as the Settings previews have (`PreviewSurfaceView`), so a
+    /// unit test reads a live surface. The test feeds the text
+    /// (`ghostty_surface_feed`), and the writes of the surface go nowhere.
+    /// The userdata is nil, so `GhosttyCallbacks` ignores the surface.
+    /// `destroySurface` frees it. False with no app, no window or no size.
+    func makeManualSurfaceForTesting() -> Bool {
+        guard surface == nil, let window, let app = GhosttyApp.shared.app else { return false }
+        let backing = convertToBacking(bounds).size
+        guard backing.width > 0, backing.height > 0 else { return false }
+        var config = ghostty_surface_config_new()
+        config.platform_tag = GHOSTTY_PLATFORM_MACOS
+        config.platform = ghostty_platform_u(macos: ghostty_platform_macos_s(nsview: Unmanaged.passUnretained(self).toOpaque()))
+        config.userdata = nil
+        config.scale_factor = Double(window.backingScaleFactor)
+        config.context = GHOSTTY_SURFACE_CONTEXT_SPLIT
+        config.initial_width_px = UInt32(backing.width)
+        config.initial_height_px = UInt32(backing.height)
+        PreviewSurfaceView.enableManualIO(&config)
+        surface = ghostty_surface_new(app, &config)
+        updateMetalLayerSize()
+        return surface != nil
+    }
     #endif
 }
 
