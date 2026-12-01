@@ -195,7 +195,11 @@ pub fn resolveProject(a: Allocator, data: *const ModelData, selector: ?[]const u
     var count: usize = 0;
     const parts = try splitPath(a, text);
     for (order) |p| {
-        const same = if (parts.len == 1) std.mem.eql(u8, p.name, text) else try pathEquals(a, data.projects, p, parts);
+        // The last name first: it is cheap, and it rules out most projects.
+        const same = if (parts.len == 1)
+            std.mem.eql(u8, p.name, text)
+        else
+            std.mem.eql(u8, p.name, parts[parts.len - 1]) and try pathEquals(a, data.projects, p, parts);
         if (!same) continue;
         match = p;
         count += 1;

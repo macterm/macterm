@@ -428,8 +428,8 @@ pub const Model = struct {
         p.name = try m.alloc().dupe(u8, name);
     }
 
-    /// The separator of a path of names (`Work > api`, Ethan, feedback
-    /// 2026-11-30). A name can have a slash.
+    /// The separator of a path of names (`Work > api`). A name can have a
+    /// slash.
     pub const name_separator = '>';
 
     /// Whether a project of `sidebar` can have the name `name`. A nested

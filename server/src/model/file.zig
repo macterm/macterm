@@ -57,7 +57,8 @@ pub fn parse(gpa: Allocator, bytes: []const u8, fault: *model.Fault) LoadError!M
         fault.* = f;
         return error.Invalid;
     }
-    _ = try m.allowOldNames();
+    const renamed = try m.allowOldNames();
+    if (renamed > 0) std.log.info("model: {d} project names had \">\", now \"-\"", .{renamed});
     return m;
 }
 
