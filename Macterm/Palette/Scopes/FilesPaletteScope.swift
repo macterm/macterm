@@ -302,10 +302,14 @@ final class FilesPaletteScope: PaletteScope {
         self.scan = scan
     }
 
+    /// The active project and the folder that the screen indexes, or nil
+    /// when the project has no Files screen (`filesUnavailableReason`). An
+    /// empty path must never reach `URL(fileURLWithPath:)`: that URL is the
+    /// app's working directory (`/` for a launch from the Dock).
     private static func projectRoot(_ context: PaletteContext) -> (Project, URL)? {
         guard let projectID = context.appState.activeProjectID,
               let project = context.projectStore.projects.first(where: { $0.id == projectID }),
-              !project.isRemote
+              AppCommand.filesUnavailableReason(for: project) == nil
         else { return nil }
         return (project, URL(fileURLWithPath: (project.path as NSString).expandingTildeInPath, isDirectory: true))
     }

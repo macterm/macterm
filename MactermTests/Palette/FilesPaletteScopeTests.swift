@@ -438,4 +438,28 @@ struct FilesPaletteScopeTests {
         #expect(PaletteScopeID.files.pill.title == "Files")
         #expect(CommandSource().emptyItems(context: local)?.first { $0.title == "Files" }?.opensScope == .files)
     }
+
+    /// A project with no folder (design 013) has no Files screen: the
+    /// command is muted with the reason, and a screen opened anyway never
+    /// scans. An empty path as a file URL is the app's working directory.
+    @Test
+    func a_project_with_no_folder_has_no_files_screen_and_never_scans() {
+        let context = makeContext(path: "")
+        let ctx = AppCommandContext(appState: context.appState, projectStore: context.projectStore)
+        let reason = "The Files screen is not available for a project with no folder"
+        #expect(AppCommand.files.action(in: ctx) == nil)
+        #expect(AppCommand.files.unavailableNotice(in: ctx) == reason)
+        #expect(AppCommand.files.paletteDisabledHint(in: ctx) == reason)
+
+        let scans = Counter()
+        let scope = FilesPaletteScope(scan: { _ in
+            scans.increment()
+            return []
+        })
+        scope.activate(context: context) {}
+        #expect(scope.failure?.title == "No local project to search")
+        #expect(scope.loading == nil)
+        #expect(scope.sections(for: PaletteQuery(raw: ""), context: context).isEmpty)
+        #expect(scans.value == 0)
+    }
 }

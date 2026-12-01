@@ -573,6 +573,80 @@ assert {"tab": "t2", "pane": "c"} in st["zoomed"], st["zoomed"]
   [ "$output" = "" ]
 }
 
+@test "model: the verbs that make panes ask the app, and print the rows of the model" {
+  unset MACTERM_SESSION
+  "$ZMX" server
+  # With no app, a verb that makes a pane exits 2, as for no server.
+  run "$ZMX" tab new
+  [ "$status" -eq 2 ]
+  python3 - <<'PY'
+from v2client import ServerClient
+c = ServerClient(level=3)
+c.call("session.create", id="macterm-mk-a", command=[b"/bin/sh"])
+c.call("project.create", id="p1", name="One", path="/tmp/one")
+c.call("tab.create", project="p1", id="t1", root={"t": "pane", "a": {"id": "a", "session": "macterm-mk-a"}})
+c.call("select.set", project="p1", tab="t1")
+PY
+  # A stand-in app: it makes what the app makes, and answers the new ids.
+  python3 - "$RT/ready" 2>"$RT/app.log" <<'PY' &
+import sys
+from v2client import ServerClient, CONTROL
+app = ServerClient(level=3)
+app.call("app.serve")
+open(sys.argv[1], "w").close()
+done = set()
+made = 0
+pending = lambda: [v for v in app.control() if isinstance(v, dict) and "m" in v and v["id"] not in done]
+while made < 4:
+    app.wait(pending, what="a relayed request", timeout=30)
+    for req in pending():
+        done.add(req["id"])
+        a = req.get("a") or {}
+        if req["m"] == "project.view":
+            # No titles: the rows show what the model has.
+            app.send_msg(CONTROL, {"re": req["id"], "err": {"code": "unknown_method", "message": "no"}})
+            continue
+        made += 1
+        if req["m"] == "tab.new":
+            assert a.get("project") == "One" and a.get("run") == "ls" and a.get("focus") is False, a
+            app.call("session.create", id="macterm-mk-b", command=[b"/bin/sh"])
+            app.call("tab.create", project="p1", id="t2", root={"t": "pane", "a": {"id": "b", "session": "macterm-mk-b", "cwd": "/tmp/b"}}, focus=False)
+            app.send_msg(CONTROL, {"re": req["id"], "ok": {"id": "t2"}})
+        elif req["m"] == "pane.new":
+            assert a.get("session") == "macterm-mk-a" and a.get("direction") == "right", a
+            app.call("session.create", id="macterm-mk-c", command=[b"/bin/sh"])
+            app.call("pane.split", tab="t1", target="a", new={"id": "c", "session": "macterm-mk-c"}, split_id="s1", dir="horizontal")
+            app.send_msg(CONTROL, {"re": req["id"], "ok": {"id": "c"}})
+        elif req["m"] == "grid":
+            assert a.get("pane") == "1" and a.get("rows") == 2 and a.get("columns") == 1 and a.get("run") == "top", a
+            app.send_msg(CONTROL, {"re": req["id"], "ok": {"ids": ["c"]}})
+        elif req["m"] == "project.new":
+            assert (a["path"], a["name"], a["parent"], a["select"], a.get("skip_folder_check", False)) == ("/tmp/two", "Two", "One", True, False), a
+            app.call("project.create", id="p2", name="Two", path="/tmp/two", parent="p1")
+            app.send_msg(CONTROL, {"re": req["id"], "ok": {"id": "p2"}})
+        else:
+            app.send_msg(CONTROL, {"re": req["id"], "err": {"code": "unknown_method", "message": "no"}})
+PY
+  for _ in $(seq 100); do [ -e "$RT/ready" ] && break; sleep 0.05; done
+  run "$ZMX" tab new --project One --run ls --no-focus
+  [ "$status" -eq 0 ]
+  [ "$output" = "tab:2     -  One  1 pane" ]
+  run "$ZMX" pane split --session macterm-mk-a --direction right
+  [ "$status" -eq 0 ]
+  [[ "$output" == "tab:1  pane:2  "*"macterm-mk-c"* ]]
+  run "$ZMX" grid 2x1 --pane 1 --run top
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"macterm-mk-c"* ]]
+  run "$ZMX" project create /tmp/two --name Two --parent One --select
+  [ "$status" -eq 0 ]
+  [ "$output" = "project:2     Two  One  0 tabs  /tmp/two" ]
+  # The CLI refuses a grid over 16 cells before it asks the app.
+  run "$ZMX" grid 5x4
+  [ "$status" -eq 1 ]
+  [ "$output" = "macterm: grid caps at 16 cells" ]
+  wait
+}
+
 @test "model: project move changes the parent and the slot, as the sidebar does" {
   unset MACTERM_SESSION
   "$ZMX" server

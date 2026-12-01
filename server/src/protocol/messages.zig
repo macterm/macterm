@@ -2100,12 +2100,151 @@ pub const PaneReveal = struct {
     };
 };
 
+/// The selectors of a pane, as the CLI gives them. The app finds the pane
+/// with v1's rules.
+const pane_selector_doc = .{
+    .project = "The project: its name, UUID or index from 1. Null is the active project.",
+    .tab = "The tab: its title, UUID or index from 1. Null is the active tab.",
+    .pane = "The pane: its UUID, or its index from 1 in the tab. Null is the focused pane.",
+    .session = "The session of the pane. It finds the pane in any project.",
+};
+
+/// The app adds a project, so that it checks the folder as New Project does.
+pub const ProjectNew = struct {
+    pub const name = "project.new";
+    pub const doc = "Adds a project for a local folder or a remote [user@]host:dir. The app checks the folder; for a remote folder it connects to the host, and it can ask for the login.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+    /// A remote folder can wait for the login: it has as long as v1 gave
+    /// it. A local folder has the usual time (`app_relay.answer_ms`).
+    pub fn answerMs(args: Args) ?i64 {
+        const local = std.mem.startsWith(u8, args.path, "/") or std.mem.startsWith(u8, args.path, "~");
+        return if (local) null else 600_000;
+    }
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .path = "The folder: an absolute or ~ path, or a remote [user@]host:dir.",
+            .name = "The name, with no slash. Null is the name of the folder.",
+            .parent = "The project to put it in: its name, UUID or index from 1. Null is the top level.",
+            .select = "If true, a window shows the new project.",
+            .skip_folder_check = "If true, a Debug app does not check a remote folder. A Release app ignores it.",
+        };
+
+        path: []const u8,
+        name: ?[]const u8 = null,
+        parent: ?[]const u8 = null,
+        select: bool = false,
+        skip_folder_check: bool = false,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .id = "The id of the new project." };
+
+        id: []const u8,
+    };
+};
+
+/// The app opens the tab, so that its pane starts with the app's session
+/// name, environment and command.
+pub const TabNew = struct {
+    pub const name = "tab.new";
+    pub const doc = "Opens a new tab with one pane. It becomes the active tab unless focus is false.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .project = "The project: its name, UUID or index from 1. Null is the active project.",
+            .run = "The command to run in the shell of the new pane.",
+            .focus = "If false, the tab starts in the background, and the selection does not change.",
+        };
+
+        project: ?[]const u8 = null,
+        run: ?[]const u8 = null,
+        focus: bool = true,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .id = "The id of the new tab." };
+
+        id: []const u8,
+    };
+};
+
+/// The app splits the pane, so that the new pane starts as the app starts
+/// a pane.
+pub const PaneNew = struct {
+    pub const name = "pane.new";
+    pub const doc = "Splits a pane. The new pane gets the focus unless focus is false.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .project = pane_selector_doc.project,
+            .tab = pane_selector_doc.tab,
+            .pane = pane_selector_doc.pane,
+            .session = pane_selector_doc.session,
+            .direction = "right, left, down, up, or auto (the longer axis on the screen). Null is auto.",
+            .run = "The command to run in the shell of the new pane.",
+            .focus = "If false, the new pane starts, and the focus and the zoom do not change.",
+        };
+
+        project: ?[]const u8 = null,
+        tab: ?[]const u8 = null,
+        pane: ?[]const u8 = null,
+        session: ?[]const u8 = null,
+        direction: ?[]const u8 = null,
+        run: ?[]const u8 = null,
+        focus: bool = true,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .id = "The id of the new pane." };
+
+        id: []const u8,
+    };
+};
+
+/// The app makes the grid, so that each new pane starts as the app starts
+/// a pane.
+pub const Grid = struct {
+    pub const name = "grid";
+    pub const doc = "Splits a pane into an equal grid of rows and columns, at most 16 cells.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .project = pane_selector_doc.project,
+            .tab = pane_selector_doc.tab,
+            .pane = pane_selector_doc.pane,
+            .session = pane_selector_doc.session,
+            .rows = "The rows of the grid.",
+            .columns = "The columns of the grid.",
+            .run = "The command to run in the shell of each new pane. The first pane keeps its shell.",
+        };
+
+        project: ?[]const u8 = null,
+        tab: ?[]const u8 = null,
+        pane: ?[]const u8 = null,
+        session: ?[]const u8 = null,
+        rows: u32,
+        columns: u32,
+        run: ?[]const u8 = null,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .ids = "The ids of the new panes." };
+
+        ids: []const []const u8,
+    };
+};
+
 /// The methods that the server does not do itself: it sends each one to the
 /// app (`app.serve`) as a request, and sends the app's answer back.
 pub const app_actions = .{
     WindowList,  WindowNew,   WidgetDone,   WindowFocus,  WindowClose, WidgetList,  WidgetNew,
     WidgetSet,   WidgetEdit,  WidgetRemove, PaletteList,  TutorRender, LayoutApply, LayoutSave,
-    PaneSurface, ProjectView, PanePinch,    WindowSelect, PaneReveal,
+    PaneSurface, ProjectView, PanePinch,    WindowSelect, PaneReveal,  ProjectNew,  TabNew,
+    PaneNew,     Grid,
 };
 
 pub fn isAppAction(comptime M: type) bool {
@@ -2124,7 +2263,8 @@ pub const methods = .{
     PaneSwap,       PaneReplace,    PaneSet,       TabLayout,    TabRebalance,  PaneGrid,       AppServe,
     WindowList,     WindowNew,      WindowFocus,   WindowClose,  WidgetList,    WidgetNew,      WidgetSet,
     WidgetEdit,     WidgetDone,     WidgetRemove,  PaletteList,  TutorRender,   LayoutApply,    LayoutSave,
-    PaneSurface,    ProjectView,    PanePinch,     WindowSelect, PaneReveal,
+    PaneSurface,    ProjectView,    PanePinch,     WindowSelect, PaneReveal,    ProjectNew,     TabNew,
+    PaneNew,        Grid,
 };
 
 /// The methods that change the model. The server answers one of them sent
