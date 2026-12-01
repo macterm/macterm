@@ -245,7 +245,7 @@ struct GhosttyTerminalNSViewTests {
         pane.connectViewCallbacks(view)
         let posts = PostCounter()
         let token = NotificationCenter.default.addObserver(forName: .paneUserInteraction, object: window, queue: nil) { _ in
-            posts.count += 1
+            posts.posted += 1
         }
         defer { NotificationCenter.default.removeObserver(token) }
 
@@ -262,10 +262,10 @@ struct GhosttyTerminalNSViewTests {
             keyCode: 55
         ))
         view.flagsChanged(with: command)
-        #expect(posts.isEmpty, "the ⌘ of a chord is not input to the pane")
+        #expect(posts.posted == 0, "the ⌘ of a chord is not input to the pane")
 
         view.onInteraction?()
-        #expect(posts.count == 1, "a typed key or a click still collapses the set")
+        #expect(posts.posted == 1, "a typed key or a click still collapses the set")
     }
 
     // MARK: - IME composition state
@@ -397,5 +397,5 @@ struct GhosttyTerminalNSViewTests {
 
 /// Counts the posts of a notification in a test.
 private final class PostCounter: @unchecked Sendable {
-    var count = 0
+    var posted = 0
 }
