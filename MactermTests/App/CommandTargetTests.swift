@@ -556,13 +556,17 @@ struct CommandTargetTests {
         #expect(one.contains(AppCommand.closePane.title), "one row keeps Close Pane")
 
         f.select([.tab(projectID: f.a.id, tabID: t1), .tab(projectID: f.a.id, tabID: t2)])
-        let set = CommandSource().items(query: "close", context: palette).map(\.title)
+        // The palette is up: its rows read the target that it recorded.
+        f.state.isCommandPaletteVisible = true
+        let set = CommandSource().items(query: "close", context: palette).rankedByScore().map(\.title)
         #expect(!set.contains(AppCommand.closePane.title))
-        #expect(set.contains("Close 2 Tabs"))
-        let all = CommandSource().emptyItems(context: palette)?.map(\.title) ?? []
+        #expect(set.first == "Close 2 Tabs", "Return on close acts on the set")
+        let all = try #require(CommandSource().emptyItems(context: palette)).map(\.title)
         for command in AppCommand.allCases where command.actsOnShownTab {
             #expect(!all.contains(command.title), "\(command) acts on the shown pane, not on the set")
         }
+        #expect(all.contains(AppCommand.newTab.title), "an action that is not on the shown pane stays")
+        #expect(all.contains("Move 2 Tabs to Project"))
         #expect(AppCommand.closePane.action(in: f.ctx) != nil, "the key and the menu item still close the shown pane")
     }
 
