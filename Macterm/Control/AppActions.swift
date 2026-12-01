@@ -5,7 +5,8 @@ private let logger = Logger(subsystem: appBundleID, category: "AppActions")
 
 /// Answers the app actions that the server relays to the app (design/011,
 /// Decision): windows, desktop widgets, palettes, the tutorial and layout
-/// files. `pane.pinch` is a Debug action (design/012 §4). The CLI sends
+/// files. `pane.pinch` (design/012 §4), `pane.scroll`, `pane.explain` and
+/// `pane.quicklook` are Debug actions. The CLI sends
 /// each one to the server, and the server sends it to the connection that
 /// sent `app.serve` (`ModelConnection`).
 ///
@@ -167,6 +168,15 @@ final class AppActions {
         case Proto.PanePinch.name:
             let args = try decode(request, Proto.PanePinch.self)
             return try await reply(request, Proto.PanePinch.self, .init(zoom: pinch(args)))
+        case Proto.PaneScroll.name:
+            let args = try decode(request, Proto.PaneScroll.self)
+            return try reply(request, Proto.PaneScroll.self, .init(scroll: scroll(args)))
+        case Proto.PaneExplain.name:
+            let args = try decode(request, Proto.PaneExplain.self)
+            return try await reply(request, Proto.PaneExplain.self, explain(args))
+        case Proto.PaneQuickLook.name:
+            let args = try decode(request, Proto.PaneQuickLook.self)
+            return try reply(request, Proto.PaneQuickLook.self, quickLook(args))
         #endif
         default:
             throw Failure(code: "unknown_method", message: "The app has no action \(request.m).")
@@ -184,13 +194,7 @@ final class AppActions {
     /// read after it sees the zoom. A Release build has no case for it and
     /// answers `unknown_method`.
     private func pinch(_ args: MactermProtocol.PanePinch.Args) async throws -> MactermProtocol.PictureZoom {
-        guard let pane = appState.localPane(session: args.id) else {
-            throw Failure(code: "not_found", message: "No pane of the app shows this session.")
-        }
-        guard let view = SurfaceRegistry.shared.view(of: pane) else {
-            throw Failure(code: "refused", message: "The pane has no view.")
-        }
-        let controller = view.pictureZoom
+        let controller = try view(session: args.id).pictureZoom
         if args.reset {
             controller.reset()
         } else {
@@ -209,6 +213,72 @@ final class AppActions {
         }
         let zoom = controller.zoom
         return .init(scale: Double(zoom.scale), offsetX: Double(zoom.offset.x), offsetY: Double(zoom.offset.y))
+    }
+
+    /// The view of the local pane that shows the session, for a debug action.
+    private func view(session: String) throws -> GhosttyTerminalNSView {
+        guard let pane = appState.localPane(session: session) else {
+            throw Failure(code: "not_found", message: "No pane of the app shows this session.")
+        }
+        guard let view = SurfaceRegistry.shared.view(of: pane) else {
+            throw Failure(code: "refused", message: "The pane has no view.")
+        }
+        return view
+    }
+
+    /// `pane scroll`: one precise scroll event through the view's own wheel
+    /// path, with no trackpad. The rows are the last that libghostty
+    /// reported, so they can follow a moment after the event.
+    private func scroll(_ args: MactermProtocol.PaneScroll.Args) throws -> MactermProtocol.PaneScrollState {
+        let view = try view(session: args.id)
+        if let pixels = args.pixels {
+            guard pixels.isFinite else {
+                throw Failure(code: "invalid_args", message: "The pixels must be a finite number.")
+            }
+            guard view.surface != nil, view.scrollPrecisely(by: CGFloat(pixels)) else {
+                throw Failure(code: "refused", message: "The pane did not take the scroll.")
+            }
+        }
+        let rows = view.scrollbarSnapshot
+        return .init(
+            total: rows?.total,
+            offset: rows?.offset,
+            visible: rows?.len,
+            subRow: Double(view.subRowScrollPoints),
+            cellHeight: Double(view.cellHeightPoints)
+        )
+    }
+
+    /// `pane explain`: v1's verb, with the rectangle that the popover points
+    /// at and the selection's first row, so that a check compares numbers.
+    private func explain(_ args: MactermProtocol.PaneExplain.Args) async throws -> MactermProtocol.PaneExplain.Result {
+        let view = try view(session: args.id)
+        var controlArgs = ControlArgs()
+        controlArgs.session = args.id
+        controlArgs.explain = args.action?.rawValue
+        let state = try await Self.required(perform("pane.explain", controlArgs).explain)
+        return .init(
+            shown: state.shown,
+            phase: state.phase,
+            source: state.source,
+            selection: state.selection,
+            text: state.text,
+            anchor: view.explainPopover.anchor.map(view.topLeftRect),
+            selectionRow: view.selectionFirstRow().map(view.topLeftRect)
+        )
+    }
+
+    /// `pane quicklook`: Look Up for the word at the start of the selection.
+    private func quickLook(_ args: MactermProtocol.PaneQuickLook.Args) throws -> MactermProtocol.PaneQuickLook.Result {
+        let view = try view(session: args.id)
+        guard let look = view.quickLookSelection() else {
+            throw Failure(code: "refused", message: "The pane has no selection on screen with a word at its start.")
+        }
+        return .init(
+            word: look.word,
+            anchor: view.topLeftRect(NSRect(origin: look.anchor, size: .zero)),
+            selectionRow: view.topLeftRect(look.row)
+        )
     }
     #endif
 

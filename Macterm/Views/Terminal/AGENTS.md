@@ -69,7 +69,7 @@ Copy mode is a keyboard cursor over the scrollback, with the keys of Vim by defa
   - Explain Output goes below the prompt, so it does not cover the output. A selection's popover asks for the space above its first row.
   - It has no disclaimer line.
 - The command is `AppCommand.explainOutput` (Panes, default ⌘⇧E) with a `MactermKeybind` case. Not ⌘E: ghostty binds it to `search_selection` (Macterm's search bar for the selected text), and a Macterm chord whose command cannot run swallows the key, so ⌘E would do nothing on a Mac without Apple Intelligence. The right-click menu shows **Explain Output** or **Explain Selection**, only while the model is available.
-- **`pane explain [start|close]` is DEBUG only.** It returns the phase, the source, the pane's selection and the text so far. The reply streams after the verb returns, so poll it.
+- **`pane explain [start|close]` is DEBUG only.** It returns the phase, the source, the pane's selection and the text so far. The reply streams after the verb returns, so poll it. The Zig CLI's `pane explain` also gives where the popover points and the selection's first row, and its `pane quicklook` does the same for Look Up (`Macterm/Control/AGENTS.md`).
 
 ## Read-only panes
 

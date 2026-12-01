@@ -17,6 +17,7 @@ Conventions:
 - Target panes explicitly.
 - Prove that something ran with markers that you assemble at run time (`printf started-%s <nonce>`). No signal for idle or running is independent of the environment.
 - CI runs it as `Test / End-to-End`, only on a push to main. A failure uploads `e2e-diagnostics`.
+- **Debug actions of the Zig CLI drive what needs a trackpad** (`MactermHarness.server_cli`): `pane pinch` zooms the picture (`test_pane_pinch.py`), and `pane scroll --pixels=<dy>` sends one precise scroll event and reads the rows and the sub-row remainder (`test_pane_scroll.py`). `pane explain` and `pane quicklook` give where each popover points and the selection's first row, in points from the top left, so that a check compares numbers and not screenshots: the anchor must be in the row. No e2e test runs them, because Explain needs Apple Intelligence (issue 0521 runs the check on a Mac that has it).
 
 ## Release build and older macOS (`scripts/older-macos-smoke.sh`)
 
