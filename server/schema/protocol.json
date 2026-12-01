@@ -786,6 +786,50 @@
       "doc": "Selects the tab of a pane, brings its window to the front and gives the pane the keyboard focus. With a direction, the pane next to it in that direction gets the focus."
     },
     {
+      "name": "project.new",
+      "type": "ProjectNew",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "ProjectNew.Args",
+      "result": "ProjectNew.Result",
+      "doc": "Adds a project for a local folder or a remote [user@]host:dir. The app checks the folder; for a remote folder it connects to the host, and it can ask for the login."
+    },
+    {
+      "name": "tab.new",
+      "type": "TabNew",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "TabNew.Args",
+      "result": "TabNew.Result",
+      "doc": "Opens a new tab with one pane. It becomes the active tab unless focus is false."
+    },
+    {
+      "name": "pane.new",
+      "type": "PaneNew",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "PaneNew.Args",
+      "result": "PaneNew.Result",
+      "doc": "Splits a pane. The new pane gets the focus unless focus is false."
+    },
+    {
+      "name": "grid",
+      "type": "Grid",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "Grid.Args",
+      "result": "Grid.Result",
+      "doc": "Splits a pane into an equal grid of rows and columns, at most 16 cells."
+    },
+    {
       "name": "pane.capture",
       "type": "PaneCapture",
       "since": 3,
@@ -4960,6 +5004,256 @@
           "optional": false,
           "since": 3,
           "doc": "The id of the pane that got the focus."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "ProjectNew.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "path",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The folder: an absolute or ~ path, or a remote [user@]host:dir."
+        },
+        {
+          "name": "name",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The name, with no slash. Null is the name of the folder."
+        },
+        {
+          "name": "parent",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The project to put it in: its name, UUID or index from 1. Null is the top level."
+        },
+        {
+          "name": "select",
+          "type": "bool",
+          "optional": false,
+          "default": "false",
+          "since": 3,
+          "doc": "If true, a window shows the new project."
+        },
+        {
+          "name": "skip_folder_check",
+          "type": "bool",
+          "optional": false,
+          "default": "false",
+          "since": 3,
+          "doc": "If true, a Debug app does not check a remote folder. A Release app ignores it."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "ProjectNew.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the new project."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "TabNew.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "project",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The project: its name, UUID or index from 1. Null is the active project."
+        },
+        {
+          "name": "run",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The command to run in the shell of the new pane."
+        },
+        {
+          "name": "focus",
+          "type": "bool",
+          "optional": false,
+          "default": "true",
+          "since": 3,
+          "doc": "If false, the tab starts in the background, and the selection does not change."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "TabNew.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the new tab."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneNew.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "project",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The project: its name, UUID or index from 1. Null is the active project."
+        },
+        {
+          "name": "tab",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The tab: its title, UUID or index from 1. Null is the active tab."
+        },
+        {
+          "name": "pane",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The pane: its UUID, or its index from 1 in the tab. Null is the focused pane."
+        },
+        {
+          "name": "session",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The session of the pane. It finds the pane in any project."
+        },
+        {
+          "name": "direction",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "right, left, down, up, or auto (the longer axis on the screen). Null is auto."
+        },
+        {
+          "name": "run",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The command to run in the shell of the new pane."
+        },
+        {
+          "name": "focus",
+          "type": "bool",
+          "optional": false,
+          "default": "true",
+          "since": 3,
+          "doc": "If false, the new pane starts, and the focus and the zoom do not change."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneNew.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the new pane."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "Grid.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "project",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The project: its name, UUID or index from 1. Null is the active project."
+        },
+        {
+          "name": "tab",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The tab: its title, UUID or index from 1. Null is the active tab."
+        },
+        {
+          "name": "pane",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The pane: its UUID, or its index from 1 in the tab. Null is the focused pane."
+        },
+        {
+          "name": "session",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The session of the pane. It finds the pane in any project."
+        },
+        {
+          "name": "rows",
+          "type": "u32",
+          "optional": false,
+          "since": 3,
+          "doc": "The rows of the grid."
+        },
+        {
+          "name": "columns",
+          "type": "u32",
+          "optional": false,
+          "since": 3,
+          "doc": "The columns of the grid."
+        },
+        {
+          "name": "run",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The command to run in the shell of each new pane. The first pane keeps its shell."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "Grid.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "ids",
+          "type": "[str]",
+          "optional": false,
+          "since": 3,
+          "doc": "The ids of the new panes."
         }
       ],
       "cases": [],
