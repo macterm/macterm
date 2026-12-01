@@ -454,7 +454,7 @@ final class AppActions {
     }
 
     /// Why an action failed, as the protocol says it.
-    private struct Failure: Error {
+    struct Failure: Error {
         var code: String
         var message: String
         var hint: String?

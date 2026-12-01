@@ -62,7 +62,5 @@ def test_pinch_zooms_the_picture_and_keeps_the_grid(app, live_pane):
 
 
 def test_pinch_refuses_a_bad_zoom(app, live_pane):
-    result = app.server_cli(
-        "pane", "pinch", "0@1,1", "--session", live_pane["session"], check=False
-    )
+    result = app.server_cli("pane", "pinch", "0@1,1", "--session", live_pane["session"], check=False)
     assert result.returncode == 64

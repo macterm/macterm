@@ -215,7 +215,9 @@ struct AppActionsTests {
         let cell = try #require(try AppActions.cell(width: 20, height: 42))
         #expect(cell.width == 20 && cell.height == 42)
         for (width, height) in [(20, nil), (nil, 42), (0, 42), (20, 0)] as [(UInt32?, UInt32?)] {
-            #expect(throws: (any Error).self) { try AppActions.cell(width: width, height: height) }
+            #expect { try AppActions.cell(width: width, height: height) } throws: { error in
+                (error as? AppActions.Failure)?.code == "invalid_args"
+            }
         }
     }
     #endif

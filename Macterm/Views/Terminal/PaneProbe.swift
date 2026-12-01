@@ -41,10 +41,10 @@ enum PaneProbe {
     /// color bytes as the renderer wrote them, with no alpha. With
     /// `fontSize`, the pane first draws at that font size, and gets the font
     /// size of the config again after the capture. With `cell` (pixels,
-    /// only with `fontSize`), each cell has that size: the zoomed picture
-    /// draws the font at size × zoom in cells of zoom × the 1x cell, and
-    /// libghostty centers a glyph in its cell, so a reference for it needs
-    /// the same cell.
+    /// only with `fontSize`), each cell has that size. The zoomed picture
+    /// draws the font at size × zoom in cells of zoom × the 1x cell.
+    /// libghostty centers a glyph in its cell. A reference for the zoomed
+    /// picture therefore needs the same cell.
     static func capture(
         _ view: GhosttyTerminalNSView,
         to path: String,
@@ -65,14 +65,14 @@ enum PaneProbe {
             view.sendBindingAction("set_font_size:\(fontSize)")
         }
         defer { if fontSize != nil { view.sendBindingAction("reset_font_size") } }
-        if let cell {
-            // The surface gets the config back before the font size: a
-            // config change keeps a font size that a binding set.
-            defer {
-                if let config = GhosttyApp.shared.config(disabledCursor: view.isCursorDisabled) {
-                    ghostty_surface_update_config(surface, config)
-                }
+        // The surface gets its config back after the frame is read. This
+        // defer is in the function's scope, not in the `if` below.
+        defer {
+            if cell != nil, let config = GhosttyApp.shared.config(disabledCursor: view.isCursorDisabled) {
+                ghostty_surface_update_config(surface, config)
             }
+        }
+        if let cell {
             try await setCell(cell, of: view, surface: surface, layer: layer)
         }
         try await waitForFrames(of: view, layer: layer)

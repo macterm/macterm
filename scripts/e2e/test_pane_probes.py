@@ -194,9 +194,9 @@ def test_a_zoomed_picture_is_as_sharp_as_the_font_at_that_size(app, live_pane, z
 
     # The pane draws at the font size of the config. The zoomed picture
     # draws the font at that size times the zoom, in cells of zoom times the
-    # cell at 1x, and libghostty centers each glyph in its cell. The
-    # reference is the font at that size in cells of that size, so each
-    # glyph must have the same pixels at the same place.
+    # cell at 1x. libghostty centers each glyph in its cell. The reference
+    # therefore draws the font at the same size in cells of the same size.
+    # Each glyph must then have the same pixels at the same place.
     width, _, plain, _ = _capture(app, session)
     _, _, at_config_size, _ = _capture(app, session, font_size=FONT_SIZE)
     assert plain == at_config_size, f"the font size of the pane is not {FONT_SIZE}"

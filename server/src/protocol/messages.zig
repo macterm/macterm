@@ -2197,7 +2197,7 @@ pub const PaneCapture = struct {
             .id = "The id of the session.",
             .path = "The absolute path of the file to write. The app replaces a file that is there.",
             .font_size = "The font size, in points, to draw the frame at. After the capture, the pane gets the font size of the config again. Null: the font size does not change.",
-            .cell_width = "The width of a cell, in pixels, to draw the frame with: the app sets adjust-cell-width for the difference from the cell of the font. After the capture, the pane gets its config again. Null: the cell of the font. Only with font_size.",
+            .cell_width = "The width of a cell, in pixels. The app sets adjust-cell-width to the difference from the cell of the font. After the capture, the pane gets its config again. Null: the cell of the font. Only with font_size.",
             .cell_height = "The height of a cell, in pixels, as cell_width does for the width (adjust-cell-height). Only with font_size.",
         };
 

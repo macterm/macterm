@@ -5495,7 +5495,7 @@
           "type": "u32",
           "optional": true,
           "since": 3,
-          "doc": "The width of a cell, in pixels, to draw the frame with: the app sets adjust-cell-width for the difference from the cell of the font. After the capture, the pane gets its config again. Null: the cell of the font. Only with font_size."
+          "doc": "The width of a cell, in pixels. The app sets adjust-cell-width to the difference from the cell of the font. After the capture, the pane gets its config again. Null: the cell of the font. Only with font_size."
         },
         {
           "name": "cell_height",
