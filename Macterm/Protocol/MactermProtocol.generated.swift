@@ -593,6 +593,38 @@ extension MactermProtocol {
 }
 
 extension MactermProtocol {
+    enum PaneResize: ProtocolMethod {
+        static let name = "pane.resize"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum HostConnect: ProtocolMethod {
+        static let name = "host.connect"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum HostServer: ProtocolMethod {
+        static let name = "host.server"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum HostDisconnect: ProtocolMethod {
+        static let name = "host.disconnect"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
     struct Hello: Equatable {
         var level: UInt32
         var minLevel: UInt32
@@ -6502,6 +6534,296 @@ extension MactermProtocol.Grid.Result: ProtocolValue {
         writer.writeMapHeader(1)
         writer.writeString("ids")
         ids.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.PaneResize {
+    struct Args: Equatable {
+        var id: String
+        var cols: UInt32
+        var rows: UInt32
+    }
+}
+
+extension MactermProtocol.PaneResize.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var id: String?
+        var cols: UInt32?
+        var rows: UInt32?
+        try reader.readMap { key, reader in
+            switch key {
+            case "id": id = try String(from: &reader)
+            case "cols": cols = try UInt32(from: &reader)
+            case "rows": rows = try UInt32(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.id = try MessagePackReader.required(id, "id")
+        self.cols = try MessagePackReader.required(cols, "cols")
+        self.rows = try MessagePackReader.required(rows, "rows")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(3)
+        writer.writeString("id")
+        id.encode(to: &writer)
+        writer.writeString("cols")
+        cols.encode(to: &writer)
+        writer.writeString("rows")
+        rows.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.PaneResize {
+    struct Result: Equatable {}
+}
+
+extension MactermProtocol.PaneResize.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        try reader.readMap { _, _ in false }
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(0)
+    }
+}
+
+extension MactermProtocol.HostConnect {
+    struct Args: Equatable {
+        var host: String
+    }
+}
+
+extension MactermProtocol.HostConnect.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var host: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "host": host = try String(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.host = try MessagePackReader.required(host, "host")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("host")
+        host.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.HostConnect {
+    struct Result: Equatable {
+        var host: MactermProtocol.HostState
+    }
+}
+
+extension MactermProtocol.HostConnect.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var host: MactermProtocol.HostState?
+        try reader.readMap { key, reader in
+            switch key {
+            case "host": host = try MactermProtocol.HostState(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.host = try MessagePackReader.required(host, "host")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("host")
+        host.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol {
+    struct HostState: Equatable {
+        var host: String
+        var controlPath: String
+        var usersOwn: Bool
+        var logins: UInt32
+    }
+}
+
+extension MactermProtocol.HostState: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var host: String?
+        var controlPath: String?
+        var usersOwn: Bool?
+        var logins: UInt32?
+        try reader.readMap { key, reader in
+            switch key {
+            case "host": host = try String(from: &reader)
+            case "control_path": controlPath = try String(from: &reader)
+            case "users_own": usersOwn = try Bool(from: &reader)
+            case "logins": logins = try UInt32(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.host = try MessagePackReader.required(host, "host")
+        self.controlPath = try MessagePackReader.required(controlPath, "control_path")
+        self.usersOwn = try MessagePackReader.required(usersOwn, "users_own")
+        self.logins = try MessagePackReader.required(logins, "logins")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(4)
+        writer.writeString("host")
+        host.encode(to: &writer)
+        writer.writeString("control_path")
+        controlPath.encode(to: &writer)
+        writer.writeString("users_own")
+        usersOwn.encode(to: &writer)
+        writer.writeString("logins")
+        logins.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.HostServer {
+    struct Args: Equatable {
+        var host: String
+    }
+}
+
+extension MactermProtocol.HostServer.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var host: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "host": host = try String(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.host = try MessagePackReader.required(host, "host")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("host")
+        host.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.HostServer {
+    struct Result: Equatable {
+        var server: MactermProtocol.HostServerState
+    }
+}
+
+extension MactermProtocol.HostServer.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var server: MactermProtocol.HostServerState?
+        try reader.readMap { key, reader in
+            switch key {
+            case "server": server = try MactermProtocol.HostServerState(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.server = try MessagePackReader.required(server, "server")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("server")
+        server.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol {
+    struct HostServerState: Equatable {
+        var host: String
+        var build: String
+        var level: UInt32
+        var installed: Bool
+        var commands: UInt32
+    }
+}
+
+extension MactermProtocol.HostServerState: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var host: String?
+        var build: String?
+        var level: UInt32?
+        var installed: Bool?
+        var commands: UInt32?
+        try reader.readMap { key, reader in
+            switch key {
+            case "host": host = try String(from: &reader)
+            case "build": build = try String(from: &reader)
+            case "level": level = try UInt32(from: &reader)
+            case "installed": installed = try Bool(from: &reader)
+            case "commands": commands = try UInt32(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.host = try MessagePackReader.required(host, "host")
+        self.build = try MessagePackReader.required(build, "build")
+        self.level = try MessagePackReader.required(level, "level")
+        self.installed = try MessagePackReader.required(installed, "installed")
+        self.commands = try MessagePackReader.required(commands, "commands")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(5)
+        writer.writeString("host")
+        host.encode(to: &writer)
+        writer.writeString("build")
+        build.encode(to: &writer)
+        writer.writeString("level")
+        level.encode(to: &writer)
+        writer.writeString("installed")
+        installed.encode(to: &writer)
+        writer.writeString("commands")
+        commands.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.HostDisconnect {
+    struct Args: Equatable {
+        var host: String
+    }
+}
+
+extension MactermProtocol.HostDisconnect.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var host: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "host": host = try String(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.host = try MessagePackReader.required(host, "host")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("host")
+        host.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.HostDisconnect {
+    struct Result: Equatable {}
+}
+
+extension MactermProtocol.HostDisconnect.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        try reader.readMap { _, _ in false }
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(0)
     }
 }
 

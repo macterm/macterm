@@ -828,6 +828,50 @@
       "args": "Grid.Args",
       "result": "Grid.Result",
       "doc": "Splits a pane into an equal grid of rows and columns, at most 16 cells."
+    },
+    {
+      "name": "pane.resize",
+      "type": "PaneResize",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "PaneResize.Args",
+      "result": "PaneResize.Result",
+      "doc": "Debug builds only. Sets the terminal of the pane that shows a session to a number of columns and rows, with no layout. The layout sets it back at its next change."
+    },
+    {
+      "name": "host.connect",
+      "type": "HostConnect",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "HostConnect.Args",
+      "result": "HostConnect.Result",
+      "doc": "Debug builds only. Opens the app's ssh connection to a host, as a remote project does, or uses the connection that is open."
+    },
+    {
+      "name": "host.server",
+      "type": "HostServer",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "HostServer.Args",
+      "result": "HostServer.Result",
+      "doc": "Debug builds only. Connects to the Macterm server of a host, after the install that it needs, reads its hello and closes the connection."
+    },
+    {
+      "name": "host.disconnect",
+      "type": "HostDisconnect",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "HostDisconnect.Args",
+      "result": "HostDisconnect.Result",
+      "doc": "Debug builds only. Ends the app's ssh connection to a host."
     }
   ],
   "events": [
@@ -5234,6 +5278,203 @@
           "doc": "The ids of the new panes."
         }
       ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneResize.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the session."
+        },
+        {
+          "name": "cols",
+          "type": "u32",
+          "optional": false,
+          "since": 3,
+          "doc": "The columns. 1 or more."
+        },
+        {
+          "name": "rows",
+          "type": "u32",
+          "optional": false,
+          "since": 3,
+          "doc": "The rows. 1 or more."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneResize.Result",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "HostConnect.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "host",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The ssh destination: [user@]host."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "HostConnect.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "host",
+          "type": "HostState",
+          "optional": false,
+          "since": 3,
+          "doc": "The connection."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "HostState",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "host",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The ssh destination: [user@]host."
+        },
+        {
+          "name": "control_path",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The path of the connection's control socket."
+        },
+        {
+          "name": "users_own",
+          "type": "bool",
+          "optional": false,
+          "since": 3,
+          "doc": "True when the connection is the user's own ControlMaster, not one of Macterm."
+        },
+        {
+          "name": "logins",
+          "type": "u32",
+          "optional": false,
+          "since": 3,
+          "doc": "The logins to this host in this run of the app."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "HostServer.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "host",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The ssh destination: [user@]host."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "HostServer.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "server",
+          "type": "HostServerState",
+          "optional": false,
+          "since": 3,
+          "doc": "The host's server."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "HostServerState",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "host",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The ssh destination: [user@]host."
+        },
+        {
+          "name": "build",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The build of the host's server, from its hello."
+        },
+        {
+          "name": "level",
+          "type": "u32",
+          "optional": false,
+          "since": 3,
+          "doc": "The protocol level of the host's server, from its hello."
+        },
+        {
+          "name": "installed",
+          "type": "bool",
+          "optional": false,
+          "since": 3,
+          "doc": "True when this connect installed the server."
+        },
+        {
+          "name": "commands",
+          "type": "u32",
+          "optional": false,
+          "since": 3,
+          "doc": "The ssh commands that this connect ran over the host's connection."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "HostDisconnect.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "host",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The ssh destination: [user@]host."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "HostDisconnect.Result",
+      "kind": "struct",
+      "fields": [],
       "cases": [],
       "variants": []
     },

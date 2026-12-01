@@ -72,6 +72,39 @@ struct AppActionsTests {
         #expect(noView.err?.code == "refused")
         #expect(noView.err?.message == "The pane has no view.")
     }
+
+    /// `pane resize` runs v1's verb on the local pane of the session, and
+    /// keeps v1's refusal of a pane with no live terminal and its hint.
+    @Test
+    func pane_resize_finds_the_pane_of_the_session_and_keeps_v1s_refusal() async throws {
+        let appState = TestModel.appState()
+        TestModel.project(appState)
+        let pane = try #require(appState.model.allTabs.first?.tab.splitRoot.allPanes().first)
+        let actions = makeActions(appState)
+
+        let noPane = await actions.respond(to: Proto.Request(
+            id: 7,
+            method: Proto.PaneResize.self,
+            args: .init(id: "macterm-none", cols: 80, rows: 24)
+        ))
+        #expect(noPane.err?.code == "not_found")
+
+        let noView = await actions.respond(to: Proto.Request(
+            id: 8,
+            method: Proto.PaneResize.self,
+            args: .init(id: pane.sessionName, cols: 80, rows: 24)
+        ))
+        #expect(noView.err?.code == "refused")
+        #expect(noView.err?.message == "the pane's terminal is not live yet (or its cell size is unknown)")
+        #expect(noView.err?.hint == "select its tab one time to start its terminal, then try again")
+
+        let zero = await actions.respond(to: Proto.Request(
+            id: 9,
+            method: Proto.PaneResize.self,
+            args: .init(id: pane.sessionName, cols: 0, rows: 24)
+        ))
+        #expect(zero.err?.code == "invalid_args")
+    }
     #endif
 
     @Test

@@ -1989,6 +1989,126 @@ pub const PanePinch = struct {
     };
 };
 
+/// A debug action: only a Debug build of the app does it. The size of the
+/// pane in the layout does not change.
+pub const PaneResize = struct {
+    pub const name = "pane.resize";
+    pub const doc = "Debug builds only. Sets the terminal of the pane that shows a session to a number of columns and rows, with no layout. The layout sets it back at its next change.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .id = "The id of the session.",
+            .cols = "The columns. 1 or more.",
+            .rows = "The rows. 1 or more.",
+        };
+
+        id: []const u8,
+        cols: u32,
+        rows: u32,
+    };
+    pub const Result = struct {};
+};
+
+/// The app's ssh connection to a host (`host.connect`).
+pub const HostState = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .host = "The ssh destination: [user@]host.",
+        .control_path = "The path of the connection's control socket.",
+        .users_own = "True when the connection is the user's own ControlMaster, not one of Macterm.",
+        .logins = "The logins to this host in this run of the app.",
+    };
+
+    host: []const u8,
+    control_path: []const u8,
+    users_own: bool,
+    logins: u32,
+};
+
+/// A debug action: only a Debug build of the app does it. It can wait for
+/// the login sheet.
+pub const HostConnect = struct {
+    pub const name = "host.connect";
+    pub const doc = "Debug builds only. Opens the app's ssh connection to a host, as a remote project does, or uses the connection that is open.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+    /// The login can wait for the user: as long as v1 gave it.
+    pub fn answerMs(_: Args) ?i64 {
+        return 600_000;
+    }
+
+    pub const Args = struct {
+        pub const field_doc = .{ .host = "The ssh destination: [user@]host." };
+
+        host: []const u8,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .host = "The connection." };
+
+        host: HostState,
+    };
+};
+
+/// The Macterm server on a host (`host.server`).
+pub const HostServerState = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .host = "The ssh destination: [user@]host.",
+        .build = "The build of the host's server, from its hello.",
+        .level = "The protocol level of the host's server, from its hello.",
+        .installed = "True when this connect installed the server.",
+        .commands = "The ssh commands that this connect ran over the host's connection.",
+    };
+
+    host: []const u8,
+    build: []const u8,
+    level: u32,
+    installed: bool,
+    commands: u32,
+};
+
+/// A debug action: only a Debug build of the app does it. It can wait for
+/// the login sheet and for the install's consent.
+pub const HostServer = struct {
+    pub const name = "host.server";
+    pub const doc = "Debug builds only. Connects to the Macterm server of a host, after the install that it needs, reads its hello and closes the connection.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+    /// The login and the consent can wait for the user: as long as v1 gave
+    /// them.
+    pub fn answerMs(_: Args) ?i64 {
+        return 600_000;
+    }
+
+    pub const Args = struct {
+        pub const field_doc = .{ .host = "The ssh destination: [user@]host." };
+
+        host: []const u8,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .server = "The host's server." };
+
+        server: HostServerState,
+    };
+};
+
+/// A debug action: only a Debug build of the app does it.
+pub const HostDisconnect = struct {
+    pub const name = "host.disconnect";
+    pub const doc = "Debug builds only. Ends the app's ssh connection to a host.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{ .host = "The ssh destination: [user@]host." };
+
+        host: []const u8,
+    };
+    pub const Result = struct {};
+};
+
 /// What the app shows of one tab.
 pub const TabView = struct {
     pub const since = 3;
@@ -2244,7 +2364,7 @@ pub const app_actions = .{
     WindowList,  WindowNew,   WidgetDone,   WindowFocus,  WindowClose, WidgetList,  WidgetNew,
     WidgetSet,   WidgetEdit,  WidgetRemove, PaletteList,  TutorRender, LayoutApply, LayoutSave,
     PaneSurface, ProjectView, PanePinch,    WindowSelect, PaneReveal,  ProjectNew,  TabNew,
-    PaneNew,     Grid,
+    PaneNew,     Grid,        PaneResize,   HostConnect,  HostServer,  HostDisconnect,
 };
 
 pub fn isAppAction(comptime M: type) bool {
@@ -2264,7 +2384,7 @@ pub const methods = .{
     WindowList,     WindowNew,      WindowFocus,   WindowClose,  WidgetList,    WidgetNew,      WidgetSet,
     WidgetEdit,     WidgetDone,     WidgetRemove,  PaletteList,  TutorRender,   LayoutApply,    LayoutSave,
     PaneSurface,    ProjectView,    PanePinch,     WindowSelect, PaneReveal,    ProjectNew,     TabNew,
-    PaneNew,        Grid,
+    PaneNew,        Grid,           PaneResize,    HostConnect,  HostServer,    HostDisconnect,
 };
 
 /// The methods that change the model. The server answers one of them sent

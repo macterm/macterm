@@ -5,7 +5,8 @@ private let logger = Logger(subsystem: appBundleID, category: "AppActions")
 
 /// Answers the app actions that the server relays to the app (design/011,
 /// Decision): windows, desktop widgets, palettes, the tutorial and layout
-/// files. `pane.pinch` is a Debug action (design/012 §4). The CLI sends
+/// files. `pane.pinch` is a Debug action (design/012 §4), and so are
+/// `pane.resize`, `host.connect`, `host.server` and `host.disconnect`. The CLI sends
 /// each one to the server, and the server sends it to the connection that
 /// sent `app.serve` (`ModelConnection`).
 ///
@@ -167,6 +168,33 @@ final class AppActions {
         case Proto.PanePinch.name:
             let args = try decode(request, Proto.PanePinch.self)
             return try await reply(request, Proto.PanePinch.self, .init(zoom: pinch(args)))
+        case Proto.PaneResize.name:
+            let args = try decode(request, Proto.PaneResize.self)
+            guard let pane = appState.localPane(session: args.id) else {
+                throw Failure(code: "not_found", message: "No pane of the app shows this session.")
+            }
+            var control = ControlArgs(project: pane.projectID.uuidString, session: args.id)
+            control.cols = Int(args.cols)
+            control.rows = Int(args.rows)
+            _ = try await perform("pane.resize", control)
+            return reply(request, Proto.PaneResize.self, .init())
+        case Proto.HostConnect.name:
+            let args = try decode(request, Proto.HostConnect.self)
+            let state = try await Self.required(perform("host.connect", Self.hostArgs(args.host)).host)
+            return reply(request, Proto.HostConnect.self, .init(host: .init(
+                host: state.host, controlPath: state.controlPath, usersOwn: state.usersOwn, logins: UInt32(clamping: state.logins)
+            )))
+        case Proto.HostServer.name:
+            let args = try decode(request, Proto.HostServer.self)
+            let state = try await Self.required(perform("host.server", Self.hostArgs(args.host)).hostServer)
+            return reply(request, Proto.HostServer.self, .init(server: .init(
+                host: state.host, build: state.build, level: state.level, installed: state.installed,
+                commands: UInt32(clamping: state.commands)
+            )))
+        case Proto.HostDisconnect.name:
+            let args = try decode(request, Proto.HostDisconnect.self)
+            _ = try await perform("host.disconnect", Self.hostArgs(args.host))
+            return reply(request, Proto.HostDisconnect.self, .init())
         #endif
         default:
             throw Failure(code: "unknown_method", message: "The app has no action \(request.m).")
@@ -174,6 +202,12 @@ final class AppActions {
     }
 
     #if DEBUG
+    private static func hostArgs(_ host: String) -> ControlArgs {
+        var control = ControlArgs()
+        control.host = host
+        return control
+    }
+
     /// The longest time that `pane pinch` waits for libghostty to get the
     /// zoom: a send that waits for the frame of the send before it waits at
     /// most `PaneZoomController.frameTimeout`.
