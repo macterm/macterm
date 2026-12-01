@@ -228,6 +228,34 @@ struct GhosttyTerminalNSViewTests {
         #expect(middle.canScrollDown)
     }
 
+    // MARK: - Interaction
+
+    /// A modifier key alone is not input to the pane: the ⌘ of the chord
+    /// that opens the palette must not collapse the sidebar's set of rows
+    /// (`onInteraction` posts `.paneUserInteraction`).
+    @Test
+    func a_modifier_key_alone_is_not_an_interaction() throws {
+        let view = makeView()
+        var interactions = 0, modifiers = 0
+        view.onInteraction = { interactions += 1 }
+        view.onModifierKeys = { modifiers += 1 }
+        let event = try #require(NSEvent.keyEvent(
+            with: .flagsChanged,
+            location: .zero,
+            modifierFlags: .command,
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            characters: "",
+            charactersIgnoringModifiers: "",
+            isARepeat: false,
+            keyCode: 55
+        ))
+        view.flagsChanged(with: event)
+        #expect(interactions == 0)
+        #expect(modifiers == 1)
+    }
+
     // MARK: - IME composition state
 
     private func makeView() -> GhosttyTerminalNSView {

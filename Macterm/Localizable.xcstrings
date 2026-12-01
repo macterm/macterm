@@ -5654,6 +5654,38 @@
         }
       }
     },
+    "Move %lld Projects Down" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프로젝트 %lld개를 아래로 이동"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下移 %lld 个项目"
+          }
+        }
+      }
+    },
+    "Move %lld Projects Up" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프로젝트 %lld개를 위로 이동"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上移 %lld 个项目"
+          }
+        }
+      }
+    },
     "Move %lld Projects into Project" : {
       "localizations" : {
         "ko" : {
@@ -5666,6 +5698,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "将 %lld 个项目移入项目"
+          }
+        }
+      }
+    },
+    "Move %lld Tabs Down" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "탭 %lld개를 아래로 이동"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下移 %lld 个标签页"
+          }
+        }
+      }
+    },
+    "Move %lld Tabs Up" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "탭 %lld개를 위로 이동"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上移 %lld 个标签页"
           }
         }
       }

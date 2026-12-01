@@ -576,13 +576,22 @@ extension AppCommand {
     }
 
     /// The title that the palette and the menu bar show now. Close Tab,
-    /// Remove Project and the moves to a project count a set of more than
-    /// one node, as the sidebar's bulk menu does ("Close 2 Tabs"). `title`
+    /// Remove Project, the moves up and down and the moves to a project
+    /// count a set of more than one node, as the sidebar's bulk menu does
+    /// ("Close 2 Tabs", "Move 2 Projects Down"). `title`
     /// is the name in Keymaps and Shortcuts.
     @MainActor
     func title(in ctx: AppCommandContext) -> String {
-        guard self == .closeTab || self == .removeProject || self == .moveToProject || self == .moveProjectToProject else {
-            return title
+        switch self {
+        case .closeTab,
+             .removeProject,
+             .moveToProject,
+             .moveProjectToProject,
+             .moveTabUp,
+             .moveTabDown,
+             .moveProjectUp,
+             .moveProjectDown: break
+        default: return title
         }
         // The moves count the nodes that move: a node inside a moving
         // project goes with it (`SidebarTree.movingNodes`).
@@ -594,15 +603,27 @@ extension AppCommand {
         return switch self {
         case .closeTab: String(localized: "Close \(count) Tabs")
         case .removeProject: String(localized: "Remove \(count) Projects")
-        default: moveTitle(count: count, nodes: items)
+        case .moveTabUp: String(localized: "Move \(count) Tabs Up")
+        case .moveTabDown: String(localized: "Move \(count) Tabs Down")
+        case .moveProjectUp: String(localized: "Move \(count) Projects Up")
+        case .moveProjectDown: String(localized: "Move \(count) Projects Down")
+        default: Self.moveToProjectTitle(for: items)
         }
     }
 
-    /// The title of a move to a project for the `count` nodes that move:
-    /// tabs only, projects only, or tabs and projects.
-    private func moveTitle(count: Int, nodes: [SidebarItem]) -> String {
-        if nodes.allSatisfy(\.isTab) { return String(localized: "Move \(count) Tabs to Project") }
-        if !nodes.contains(where: \.isTab) { return String(localized: "Move \(count) Projects into Project") }
+    /// The title of a move to a project for `nodes`, the nodes that move
+    /// (`SidebarTree.movingNodes`): the command's own title for one node of
+    /// its kind, else the count of tabs only, projects only, or tabs and
+    /// projects. The pill of the Move to Project screen uses it too
+    /// (`PaletteScopeID.pill`), so the pill names the row that opened it.
+    static func moveToProjectTitle(for nodes: [SidebarItem]) -> String {
+        let count = nodes.count
+        if nodes.allSatisfy(\.isTab) {
+            return count > 1 ? String(localized: "Move \(count) Tabs to Project") : moveToProject.title
+        }
+        if !nodes.contains(where: \.isTab) {
+            return count > 1 ? String(localized: "Move \(count) Projects into Project") : moveProjectToProject.title
+        }
         return String(localized: "Move \(count) Items to Project")
     }
 
