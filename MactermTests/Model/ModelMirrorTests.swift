@@ -414,8 +414,8 @@ struct ModelMirrorRequestTests {
         other.splitRoot.allPanes().first?.receiveAttention(unseen)
         state.writer.tabSelect(first, in: projectID)
         #expect(state.model.activeTabID(of: projectID) == first)
-        #expect(selected.executionState == .idle)
-        #expect(other.executionState == .done)
+        #expect(selected.programBadge == nil)
+        #expect(other.programBadge == .done)
     }
 
     @Test

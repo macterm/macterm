@@ -140,7 +140,7 @@ enum HostCommands {
     /// surface, which libghostty sets for a local pane, and an `env` request
     /// carrying them (ghostty's own `ssh-env`, `SSHWrapper`'s `SendEnv`) is
     /// one the server may drop. Programs gate features on them: Claude Code
-    /// emits OSC 9;4 progress — the sidebar's busy/done dot for an agent —
+    /// emits OSC 9;4 progress — the sidebar's badge for an agent —
     /// only for `TERM_PROGRAM=ghostty` at version 1.2.0 or later, so a remote
     /// agent showed its logo and never its status.
     ///

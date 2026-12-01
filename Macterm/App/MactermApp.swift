@@ -189,10 +189,10 @@ struct MactermApp: App {
                     titleOverride: "Reload Ghostty Config"
                 )
                 AppCommandMenuItem(
-                    command: .openMactermConfig,
+                    command: .openGhosttyConfig,
                     appState: appState,
                     projectStore: projectStore,
-                    titleOverride: "Open Macterm Config"
+                    titleOverride: "Open Ghostty Config"
                 )
                 AppCommandMenuItem(
                     command: .capturePaletteScreenshot,
@@ -241,12 +241,9 @@ struct MactermApp: App {
                     projectStore: projectStore,
                     titleOverride: "New Project Inside…"
                 )
-                AppCommandMenuItem(
-                    command: .moveToProject,
-                    appState: appState,
-                    projectStore: projectStore,
-                    titleOverride: "Move to Project…"
-                )
+                // Their titles count a set (`AppCommand.title(in:)`).
+                AppCommandMenuItem(command: .moveToProject, appState: appState, projectStore: projectStore)
+                AppCommandMenuItem(command: .moveProjectToProject, appState: appState, projectStore: projectStore)
                 AppCommandMenuItem(
                     command: .moveOutOfProject,
                     appState: appState,

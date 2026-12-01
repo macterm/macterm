@@ -96,7 +96,7 @@ A pinch scales the picture of the pane under the pointer, up to 3x (`PaneZoom`, 
 - **A two-finger scroll pans first.** Only the part that the pan cannot take at its edge goes to the terminal (`forwardScrollWheel(_:deltaX:deltaY:)`). A wheel that is not precise always scrolls.
 - The zoom is not in the model and is not persisted, as read-only is not. `destroySurface` sets it back to 1x. libghostty keeps the zoom in pixels, so it gets the zoom again after a change of the content scale.
 - **Reset Zoom** is an `AppCommand` (`HotkeyAction.resetZoom`, no default chord: ghostty binds ⌘0 to `reset_font_size`). Its action is nil at 1x. The right-click menu of a zoomed pane has it too. A pinch focuses its pane, so the command acts on the pane that the user zoomed.
-- No CLI verb drives the zoom yet: `control.sock` is frozen, so `pane pinch` waits for the relayed app actions (issue 0235).
+- **The debug verbs** (relayed app actions, `server/AGENTS.md`): `pane pinch` drives the zoom, `pane capture` writes the next frame of the pane (`PaneProbe.capture`), and `pane hit` gives the word under a point through the mouse path (`PaneProbe.hit`). A capture sets `rendersForPreview` while it waits, because a covered window draws no frame.
 
 ## Animations (Settings → Animations)
 

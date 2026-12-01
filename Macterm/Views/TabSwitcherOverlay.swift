@@ -339,14 +339,13 @@ private struct TabSwitcherCard: View {
                 )
 
             HStack(spacing: 6) {
-                // The sidebar's own glyph, preferences and all — the chosen
-                // tab icon, the agent logo in its brand color, the running
-                // spinner and the done dot. An earlier cut drew a hardcoded
-                // terminal symbol and its own spinner here, so three of the
-                // four preferences behind it did nothing on these cards.
-                // Deliberately unframed: when the preferences leave nothing
-                // to draw it contributes no view and no spacing, and the
-                // title stays flush with the preview's edge.
+                // The sidebar's own glyph: the chosen tab icon, the agent
+                // logo in its brand color, and the status badge. An earlier
+                // cut drew a hardcoded terminal symbol and its own spinner
+                // here, so the icon preference did nothing on these cards.
+                // Deliberately unframed: when "None" leaves nothing to draw
+                // it contributes no view and no spacing, and the title stays
+                // flush with the preview's edge.
                 // Tinted with the title, so the whole row brightens on the
                 // selected card rather than a white title beside a dim icon.
                 TabGlyph(

@@ -174,10 +174,10 @@ def test_busy_tab_close_refused_then_forced(app, fresh_tab, live_pane):
 
 
 def test_pane_list_reports_running_then_done(app, fresh_tab, live_pane):
-    """`pane list` reports a command as running, then done, whatever the
-    status indicator setting is (#705). Agents wait on these states. The
-    pane's tab was shown, then another tab took its place: looking at the
-    active tab acknowledges `done` at once and sets the pane back to idle."""
+    """`pane list` reports a command as running, then done (#705). Agents
+    wait on these states. The pane's tab was shown, then another tab took
+    its place: looking at the active tab acknowledges `done` at once and
+    sets the pane back to idle."""
     app.cli_json("tab", "new")
 
     def state():

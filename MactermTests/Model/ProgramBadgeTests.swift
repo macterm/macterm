@@ -5,11 +5,12 @@ struct ProgramBadgeTests {
     private func badge(
         _ state: MactermProtocol.ProgramState? = nil,
         kind: MactermProtocol.ProgramNeed? = nil,
+        unseen: MactermProtocol.ProgramState? = nil,
         running: Bool = false,
         attention: MactermProtocol.Attention = .init()
     ) -> ProgramBadge? {
         ProgramBadge.badge(
-            program: state.map { PaneProgramStatus(state: $0, kind: kind) },
+            program: state.map { PaneProgramStatus(state: $0, kind: kind, unseenResult: unseen) },
             running: running,
             attention: attention
         )
@@ -24,6 +25,15 @@ struct ProgramBadgeTests {
         #expect(badge(.blocked) == .blocked(nil))
         #expect(badge(.idle) == nil)
         #expect(badge(.unknown) == nil)
+    }
+
+    /// The order of a tab's badge: blocked, working, failed, done.
+    @Test
+    func the_urgency_orders_blocked_then_working_then_failed_then_done() {
+        let order: [ProgramBadge] = [.blocked(nil), .working, .failed, .done]
+        #expect(order.map(\.urgency) == order.map(\.urgency).sorted())
+        #expect(Set(order.map(\.urgency)).count == order.count)
+        #expect(ProgramBadge.blocked(.auth).urgency == ProgramBadge.blocked(nil).urgency)
     }
 
     @Test
@@ -97,11 +107,28 @@ struct ProgramBadgeTests {
     }
 
     /// The session keeps `done` and `error` records until the program clears
-    /// them, and it does not record when the user saw them.
+    /// them. A record that the user saw gives no badge.
     @Test
-    func a_done_or_error_record_gives_no_badge() {
+    func a_seen_done_or_error_record_gives_no_badge() {
         #expect(badge(.done) == nil)
         #expect(badge(.error) == nil)
+    }
+
+    /// A result shows until the user sees it, also with no run that ended.
+    @Test
+    func an_unseen_done_or_error_record_gives_its_badge() {
+        #expect(badge(.done, unseen: .done) == .done)
+        #expect(badge(.error, unseen: .error) == .failed)
+        // A second record that works or waits still wins.
+        #expect(badge(.working, unseen: .error) == .working)
+        #expect(badge(.blocked, unseen: .done) == .blocked(nil))
+    }
+
+    /// An unseen failure wins over a good result.
+    @Test
+    func an_unseen_failure_wins() {
+        #expect(badge(.error, unseen: .error, attention: .init(unseen: true)) == .failed)
+        #expect(badge(.done, unseen: .done, attention: .init(unseen: true, failed: true)) == .failed)
     }
 
     /// A stale `error` record must not mark a later good command as failed.

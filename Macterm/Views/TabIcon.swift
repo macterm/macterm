@@ -3,24 +3,19 @@ import SwiftUI
 // MARK: - Tab glyph
 
 /// The single decision about what glyph a tab shows, shared by the sidebar row
-/// and the tab switcher's cards (#344) so the two can never disagree about the
-/// user's preferences.
+/// and the tab switcher's cards (#344) so the two can never disagree.
 ///
-/// Four preferences feed it — the chosen tab icon (`tabIconSymbol`, which the
-/// sidebar may override per row), whether a live AI agent's logo replaces it
-/// (`showAgentIcons`), whether a running/done status badge is drawn at all
-/// (`showTabStatusIndicator`), and whether the running spinner also replaces an
-/// agent logo (`showSpinnerOverAgentIcons`, #225). Reading them in one view is
-/// what keeps a second surface from quietly re-deriving three of the four and
-/// drifting: the switcher's first cut hardcoded a terminal symbol and a
-/// spinner, honouring none of them.
+/// The glyph is the chosen tab icon (`tabIconSymbol`, which the sidebar may
+/// override per row), or the logo of a live AI agent in its place. The tab's
+/// status is a badge in its bottom-trailing corner (`TabStatusBadge`). Agent
+/// logos and badges are always on: they are not settings (issue 0670).
 ///
 /// `Preferences.noIcon` means the user asked for no icon, so nothing is drawn
-/// unless there is a live signal to show (a status badge or an agent logo).
-/// In that case it resolves to no view at all rather than an invisible one,
-/// which both callers depend on for layout: the sidebar must not let an empty
-/// image hold the Label's icon column, and the switcher's title has to start
-/// flush with its preview instead of behind a reserved gap.
+/// unless there is a live signal to show (a badge or an agent logo). In that
+/// case it resolves to no view at all rather than an invisible one, which
+/// both callers depend on for layout: the sidebar must not let an empty image
+/// hold the Label's icon column, and the switcher's title has to start flush
+/// with its preview instead of behind a reserved gap.
 struct TabGlyph: View {
     let tab: TerminalTab
     /// 1-based row number, for the numbered icon variants.
@@ -31,89 +26,51 @@ struct TabGlyph: View {
     /// its brand color. nil keeps the hierarchical `.secondary` these glyphs
     /// have always used — which is NOT the same as passing `Color.secondary`,
     /// since the hierarchical style resolves against a selected sidebar row's
-    /// own foreground (see `TabStatusGlyph.iconStyle`). The sidebar passes the
-    /// project's tag color; the switcher passes its selected/unselected color.
+    /// own foreground. The sidebar passes the project's tag color; the
+    /// switcher passes its selected/unselected color.
     var tint: Color?
 
     @AppStorage(Preferences.Keys.tabIconSymbol)
     private var tabIconSymbol: String
-    @AppStorage(Preferences.Keys.showAgentIcons)
-    private var showAgentIcons: Bool
-    @AppStorage(Preferences.Keys.showTabStatusIndicator)
-    private var showTabStatusIndicator: Bool
-    @AppStorage(Preferences.Keys.showSpinnerOverAgentIcons)
-    private var showSpinnerOverAgentIcons: Bool
 
     private var symbol: String { symbolOverride ?? tabIconSymbol }
-    private var agent: AgentIcon? { showAgentIcons ? tab.agentIcon : nil }
-
-    private var iconStyle: AnyShapeStyle {
-        tint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.secondary)
-    }
 
     var body: some View {
-        if showTabStatusIndicator, !(symbol == Preferences.noIcon && tab.executionState == .idle && agent == nil) {
-            TabStatusGlyph(
-                state: tab.executionState,
-                failed: tab.completionFailed,
-                symbol: symbol,
-                index: index,
-                agent: agent,
-                tint: tint,
-                spinnerOverAgent: showSpinnerOverAgentIcons
-            )
-        } else if symbol != Preferences.noIcon || agent != nil {
-            // "None" suppresses the user's icon, not the agent logo — that is
-            // a live status signal, so it survives the preference.
-            TabRowIcon(symbol: symbol, index: index, agent: agent, agentTint: tint)
-                .foregroundStyle(iconStyle)
-        }
+        TabStatusGlyph(
+            badge: tab.programBadge,
+            symbol: symbol,
+            index: index,
+            agent: tab.agentIcon,
+            tint: tint
+        )
     }
 }
 
-/// The tab icon with a coexisting status indicator (the maintainer's
-/// suggestion): the user's chosen icon stays put, and status is additive.
+/// The tab icon with its status badge. The icon (or the agent logo) always
+/// shows, and the status is additive: a badge in the bottom-trailing corner,
+/// with a clear ring cut out of the icon under it, as `app.badge.checkmark`
+/// draws (Ethan, design of 2026-11-30). SF Symbols has badge variants for
+/// only a few symbols, and an agent logo is an image, so the ring is a mask
+/// at run time and the badge is an overlay.
 ///
-/// - `running`: a small spinner replaces the icon (temporary prominence,
-///   Xcode-build-navigator style) — unless the icon is an AI agent's logo and
-///   the user turned "Show spinner over agent icons" off (#225): agent CLIs
-///   draw their own busy indicator in the tab title, so the logo can stay put.
-/// - `done` (needs attention): the icon with a small solid status dot in the
-///   bottom-trailing corner — like the Messages/FaceTime "available" dot. A
-///   dot reads as "done/positive" without competing with the icon's identity,
-///   and it avoids the heavy, off-platform look of a checkmark glyph badge.
-///   It overlays the agent logo the same way, regardless of the spinner
-///   preference — "unread agent messages" is the signal #225 asked to keep.
-///   The dot is red instead of green when the session says that the run
-///   failed (`Pane.attention.failed`); nothing else about it changes, and no
-///   progress percentage is ever drawn.
-/// - `idle`: the icon as-is.
+/// The badge is `ProgramBadge`: the spinner while a run goes on (on an agent
+/// logo too: no setting hides it), a check when a run ended unseen, a cross
+/// when it failed, and a symbol for each way a program waits for the user.
+/// A narrow glyph (`chevron.right`) loses most of its shape to the ring; the
+/// approved mock accepts that. No progress percentage is ever drawn.
+///
+/// With no icon (`Preferences.noIcon`) and no agent, the badge alone stands
+/// in the icon's place, at the icon's size.
 struct TabStatusGlyph: View {
-    let state: TerminalExecutionState
-    /// Whether a `.done` state is a failure (`TerminalTab.completionFailed`).
-    /// Ignored in every other state.
-    var failed = false
+    let badge: ProgramBadge?
     let symbol: String
     let index: Int
     var agent: AgentIcon?
     /// The project tag's color, nil when untagged — see
     /// `SidebarTabRow.tagColor`, or the switcher's selection color.
     var tint: Color?
-    var spinnerOverAgent = true
     @AppStorage(Preferences.Keys.sidebarIconSize)
     private var iconSize: SidebarIconSize
-
-    private var size: SidebarIconSize {
-        iconSize
-    }
-
-    /// The spinner is a control, so it steps between AppKit's control sizes
-    /// rather than scaling continuously with the icons. `.mini` (12pt) matches
-    /// a small symbol closely; `.regular` is 32pt, far past even a large one,
-    /// so large stays on `.small` and only its frame grows.
-    private var spinnerControlSize: ControlSize {
-        size == .small ? .mini : .small
-    }
 
     /// The tag when tagged, else the hierarchical `.secondary` these glyphs
     /// have always used — see `SidebarTabRow.iconStyle` for why a `??` here
@@ -122,51 +79,95 @@ struct TabStatusGlyph: View {
         tint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.secondary)
     }
 
+    private var hasIcon: Bool { symbol != Preferences.noIcon || agent != nil }
+
     var body: some View {
-        switch state {
-        case .running:
-            if let agent, !spinnerOverAgent {
-                TabRowIcon(symbol: symbol, index: index, agent: agent, agentTint: tint)
-                    .foregroundStyle(iconStyle)
-                    .help("Running")
-            } else {
-                let side = 16 * size.glyphScale
-                ProgressView()
-                    .controlSize(spinnerControlSize)
-                    .tint(tint ?? .secondary)
-                    .help("Running")
-                    .frame(width: side, height: side)
+        if hasIcon {
+            TabRowIcon(symbol: symbol, index: index, agent: agent, agentTint: tint)
+                .foregroundStyle(iconStyle)
+                .tabStatusBadge(badge, scale: iconSize.glyphScale, tint: tint)
+                .help(badge?.help ?? String(localized: "Idle"))
+        } else if let badge {
+            TabStatusBadge(badge: badge, side: 16 * iconSize.glyphScale, tint: tint)
+                .help(badge.help)
+        }
+    }
+}
+
+extension View {
+    /// Cut a clear ring out of the bottom-trailing corner and draw `badge`
+    /// in it. No badge leaves the view as it is. The badge goes on the
+    /// corner of the view's own bounds, not of a fixed slot, so the row
+    /// keeps its layout when a badge comes or goes.
+    @ViewBuilder
+    func tabStatusBadge(_ badge: ProgramBadge?, scale: CGFloat, tint: Color?) -> some View {
+        if let badge {
+            let metrics = TabStatusBadge.Metrics(scale: scale, badge: badge)
+            mask {
+                // A mask reads only alpha: the fills are opaque so that no
+                // inherited foreground style makes the icon translucent.
+                Rectangle()
+                    .fill(.black)
+                    .overlay(alignment: .bottomTrailing) {
+                        Circle()
+                            .fill(.black)
+                            .frame(width: metrics.hole, height: metrics.hole)
+                            .offset(x: metrics.overhang.width + metrics.ring, y: metrics.overhang.height + metrics.ring)
+                            .blendMode(.destinationOut)
+                    }
+                    .compositingGroup()
             }
-        case .done:
-            TabRowIcon(symbol: symbol, index: index, agent: agent, agentTint: tint)
-                .foregroundStyle(iconStyle)
-                .overlay(alignment: .bottomTrailing) {
-                    // Opaque (not translucent) so it reads clearly over the
-                    // icon and the sidebar background. Nested in a background
-                    // ring so it stays legible over any icon color. Sized off
-                    // the icon so the dot keeps hugging its corner at every
-                    // icon size instead of floating away from a smaller glyph.
-                    Circle()
-                        .fill(.background)
-                        .frame(width: 7 * size.glyphScale, height: 7 * size.glyphScale)
-                        .overlay(
-                            Circle()
-                                .fill(failed ? MactermTheme.failure : MactermTheme.doneDot)
-                                .frame(width: 5 * size.glyphScale, height: 5 * size.glyphScale)
-                        )
-                        .offset(x: 2.5 * size.glyphScale, y: 2.5 * size.glyphScale)
-                }
-                .help(failed
-                    ? String(localized: "Failed", comment: "Tooltip of a tab whose command failed")
-                    : String(
-                        localized: "tab.status.done",
-                        defaultValue: "Done",
-                        comment: "Tooltip of a tab whose command finished. A state, not a button"
-                    ))
-        case .idle:
-            TabRowIcon(symbol: symbol, index: index, agent: agent, agentTint: tint)
-                .foregroundStyle(iconStyle)
-                .help("Idle")
+            .overlay(alignment: .bottomTrailing) {
+                TabStatusBadge(badge: badge, side: metrics.side, tint: tint)
+                    .offset(metrics.overhang)
+            }
+        } else {
+            self
+        }
+    }
+}
+
+/// One status badge: the badge's SF Symbol in its color with a white glyph,
+/// or the native mini spinner for `working`. The spinner steps between
+/// control sizes and does not scale, so it stays `.mini` at every icon size.
+struct TabStatusBadge: View {
+    let badge: ProgramBadge
+    let side: CGFloat
+    var tint: Color?
+
+    /// The sizes of the approved mock, in points at the medium icon size:
+    /// an 8.5 pt badge in a 1.25 pt clear ring. The mock draws a 13 pt
+    /// glyph in a 16 pt slot, and the badge sticks out of the slot by 1 pt
+    /// to the trailing side and stays 0.5 pt above its bottom: from the
+    /// glyph's own bounds, that is 2.5 pt to the trailing side and 1 pt
+    /// down. The spinner is 10 pt at every size, so its badge is never
+    /// smaller than that.
+    struct Metrics {
+        let scale: CGFloat
+        let badge: ProgramBadge
+        static let spinnerSide: CGFloat = 10
+        var side: CGFloat {
+            badge == .working ? max(8.5 * scale, Self.spinnerSide) : 8.5 * scale
+        }
+
+        var ring: CGFloat { 1.25 * scale }
+        var hole: CGFloat { side + 2 * ring }
+        var overhang: CGSize { CGSize(width: 2.5 * scale, height: 1 * scale) }
+    }
+
+    var body: some View {
+        if let symbol = badge.symbolName, let color = badge.color {
+            Image(systemName: symbol)
+                .resizable()
+                .scaledToFit()
+                .symbolRenderingMode(.palette)
+                .foregroundStyle(MactermTheme.badgeGlyph, color)
+                .frame(width: side, height: side)
+        } else {
+            ProgressView()
+                .controlSize(.mini)
+                .tint(tint ?? .secondary)
+                .frame(width: side, height: side)
         }
     }
 }

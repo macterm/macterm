@@ -787,7 +787,7 @@ final class ControlHandler {
 
     /// Move a tab to another project (`toProject`), to a slot (#224), or
     /// both. The move to a project is Move to Project of the sidebar
-    /// (`AppState.moveItem`): the tab goes to the end of the tabs of that
+    /// (`AppState.moveNode`): the tab goes to the end of the tabs of that
     /// project, and that project becomes active, as in the app. A
     /// destination that is the tab's own project is a plain reorder.
     ///
@@ -811,9 +811,9 @@ final class ControlHandler {
             // Check the slot before the move, so that a bad slot moves nothing.
             let target = tabs(of: destination)
             if let slot = args.slot { try Self.checkSlot(slot, count: target.tabs.count + 1) }
-            appState.moveItem(
+            appState.moveNode(
                 .tab(projectID: project.id, tabID: tab.id),
-                to: destination,
+                to: destination.id,
                 store: projectStore,
                 in: appState.keyWindow
             )

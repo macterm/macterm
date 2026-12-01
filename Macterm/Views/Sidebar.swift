@@ -1017,7 +1017,7 @@ struct SidebarContent: View {
             Menu("Move to Project") {
                 ForEach(targets) { target in
                     Button(SidebarTree.pathName(of: target, in: projectStore)) {
-                        appState.moveItem(item, to: target, store: projectStore, in: windowState)
+                        appState.moveNode(item, to: target.id, store: projectStore, in: windowState)
                     }
                 }
             }
@@ -1164,11 +1164,11 @@ struct SidebarContent: View {
             // Out of the project, shells intact (#665). The tab keeps its own
             // working directory; only its row moves below the projects.
             Button("Move to Scratch Tabs") {
-                appState.moveTabToScratchTabs(tab.id, from: project.id)
+                appState.moveToScratchTabs(tab.id, from: project.id, store: projectStore, in: windowState)
             }
         }
         Button("Pin Tab") {
-            appState.pinTab(tab.id, fromProject: project.id)
+            appState.pin(tab.id, fromProject: project.id, store: projectStore, in: windowState)
         }
         Divider()
         Button("Close Tab", role: .destructive) {
@@ -1576,12 +1576,6 @@ private struct SidebarTabRow: View {
     private var appState
     @AppStorage(Preferences.Keys.tabIconSymbol)
     private var tabIconSymbol: String
-    @AppStorage(Preferences.Keys.showAgentIcons)
-    private var showAgentIcons: Bool
-    @AppStorage(Preferences.Keys.showTabStatusIndicator)
-    private var showTabStatusIndicator: Bool
-    @AppStorage(Preferences.Keys.showSpinnerOverAgentIcons)
-    private var showSpinnerOverAgentIcons: Bool
     @FocusState
     private var focused: Bool
 
@@ -1600,11 +1594,6 @@ private struct SidebarTabRow: View {
             TabRowTitle(tab: tab)
                 .inlineRenameClickTarget(onSelect: select, onBeginRename: beginRename)
         }
-    }
-
-    /// The tab's live agent logo, unless disabled in Settings.
-    private var agentIcon: AgentIcon? {
-        showAgentIcons ? tab.agentIcon : nil
     }
 
     /// The effective icon symbol: the override wins over the preference.

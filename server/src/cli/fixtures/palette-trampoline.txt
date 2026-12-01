@@ -1,0 +1,1 @@
+/bin/sh -c 'c=$MACTERM_PALETTE_COMMAND; unset MACTERM_PALETTE_COMMAND; case $c in "#!"*) f=$(mktemp -t macterm-palette) || exit 1; gone() { rm -f -- "$f"; }; trap "gone; exit 143" TERM HUP; printf %s "$c" >"$f"; echo >>"$f"; chmod 700 "$f"; trap : INT; "$f"; s=$?; gone; exit $s;; *) exec /bin/sh -o errexit -c -- "$c";; esac'

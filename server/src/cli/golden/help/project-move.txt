@@ -9,7 +9,8 @@ the name "root", use its UUID or index.
 USAGE: macterm project move <project> [--to <project>] [--slot <slot>] [--socket <socket>] [--json]
 
 ARGUMENTS:
-  <project>               Project name, UUID, or index.
+  <project>               Project name, path of names (quote it: "Work>api"),
+                          UUID, or index.
 
 OPTIONS:
   --to <project>          Destination: a project (name, UUID, or index), or

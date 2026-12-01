@@ -22,7 +22,7 @@ private let logger = Logger(subsystem: appBundleID, category: "MactermConfigFile
 /// default was added, loses nothing.
 ///
 /// Macterm never writes it again: an absent file means "no input", and a
-/// present one belongs to the user. Open Macterm Config seeds it again
+/// present one belongs to the user. Open Ghostty Config seeds it again
 /// before it opens the editor, so a deleted file comes back as the template
 /// on request only — and it never puts the row back, because a removed row
 /// was the user's choice.

@@ -28,6 +28,7 @@ import Foundation
 enum CustomPaletteScript {
     static let commandVariable = "MACTERM_PALETTE_COMMAND"
 
+    /// The Zig runner embeds the same line (`server/src/cli/fixtures/palette-trampoline.txt`).
     static let trampoline = #"/bin/sh -c 'c=$MACTERM_PALETTE_COMMAND; unset MACTERM_PALETTE_COMMAND; "#
         + ##"case $c in "#!"*) f=$(mktemp -t macterm-palette) || exit 1; gone() { rm -f -- "$f"; }; "##
         + #"trap "gone; exit 143" TERM HUP; printf %s "$c" >"$f"; echo >>"$f"; chmod 700 "$f"; "#

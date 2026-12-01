@@ -828,6 +828,28 @@
       "args": "Grid.Args",
       "result": "Grid.Result",
       "doc": "Splits a pane into an equal grid of rows and columns, at most 16 cells."
+    },
+    {
+      "name": "pane.capture",
+      "type": "PaneCapture",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "PaneCapture.Args",
+      "result": "PaneCapture.Result",
+      "doc": "Debug builds only. Writes the next frame that the pane of a session draws to a file, as a binary PPM (P6) with the pixels of the frame. It can first set the font size of the pane, and then sets it back to the font size of the config."
+    },
+    {
+      "name": "pane.hit",
+      "type": "PaneHit",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "PaneHit.Args",
+      "result": "PaneHit.Result",
+      "doc": "Debug builds only. Moves the mouse of the pane of a session to a point, and gives the word that the terminal finds under that point, as for a mouse event. The zoom of the picture applies."
     }
   ],
   "events": [
@@ -5238,6 +5260,122 @@
       "variants": []
     },
     {
+      "name": "PaneCapture.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the session."
+        },
+        {
+          "name": "path",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The absolute path of the file to write. The app replaces a file that is there."
+        },
+        {
+          "name": "font_size",
+          "type": "f64",
+          "optional": true,
+          "since": 3,
+          "doc": "The font size, in points, to draw the frame at. After the capture, the pane gets the font size of the config again. Null: the font size does not change."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneCapture.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "width",
+          "type": "u32",
+          "optional": false,
+          "since": 3,
+          "doc": "The width of the frame, in pixels."
+        },
+        {
+          "name": "height",
+          "type": "u32",
+          "optional": false,
+          "since": 3,
+          "doc": "The height of the frame, in pixels."
+        },
+        {
+          "name": "scale",
+          "type": "f64",
+          "optional": false,
+          "since": 3,
+          "doc": "The pixels in one point."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneHit.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the session."
+        },
+        {
+          "name": "x",
+          "type": "f64",
+          "optional": false,
+          "since": 3,
+          "doc": "The point, in points from the left of the view."
+        },
+        {
+          "name": "y",
+          "type": "f64",
+          "optional": false,
+          "since": 3,
+          "doc": "The point, in points from the top of the view."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneHit.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "text",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The word under the point."
+        },
+        {
+          "name": "x",
+          "type": "f64",
+          "optional": false,
+          "since": 3,
+          "doc": "The left edge of the word as the picture draws it, in points from the left of the view."
+        },
+        {
+          "name": "y",
+          "type": "f64",
+          "optional": false,
+          "since": 3,
+          "doc": "The bottom edge of the row of the word as the picture draws it, in points from the top of the view."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
       "name": "SessionExit",
       "kind": "struct",
       "fields": [
@@ -6086,6 +6224,14 @@
           "optional": true,
           "since": 1,
           "doc": "One line that says what the record does or waits for, decoded as title."
+        },
+        {
+          "name": "unseen",
+          "type": "bool",
+          "optional": false,
+          "default": "false",
+          "since": 3,
+          "doc": "True for a done or error record that no client showed since its report. Seen and a new run clear it."
         }
       ],
       "cases": [],

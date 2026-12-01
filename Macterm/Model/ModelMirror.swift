@@ -105,20 +105,14 @@ final class TerminalTab: Identifiable {
         return nil
     }
 
-    /// The tab's status dot. Running comes from the panes' run state. Done
-    /// comes from the session's flag `Pane.attention.unseen`.
-    var executionState: TerminalExecutionState {
+    /// The badge of the tab icon: the most urgent badge of its panes
+    /// (`Pane.programBadge`). Blocked wins over working, working over
+    /// failed, and failed over done. When the focused pane has the badge of
+    /// that order, its badge wins (the kind of a blocked badge).
+    var programBadge: ProgramBadge? {
         let panes = splitRoot.allPanes()
-        if panes.contains(where: { $0.executionState == .running }) { return .running }
-        if panes.contains(where: \.attention.unseen) { return .done }
-        return .idle
-    }
-
-    /// The tab's done dot is red: the ended run of a pane failed
-    /// (`Pane.attention.failed`). Running wins over failed, and failed wins
-    /// over the success of another pane.
-    var completionFailed: Bool {
-        executionState == .done && splitRoot.allPanes().contains { $0.attention.unseen && $0.attention.failed }
+        let badges = ([focusedPane].compactMap(\.self) + panes).compactMap(\.programBadge)
+        return badges.min { $0.urgency < $1.urgency }
     }
 
     var focusedPane: Pane? {
@@ -217,6 +211,24 @@ final class ModelMirror {
     /// Tabs that went to another project in a batch, by any client, in the
     /// order of the batch. Never from `install`.
     @ObservationIgnored var onTabsMoved: (([TabMove]) -> Void)?
+    /// The projects whose list of tabs another client changed in a batch: a
+    /// reorder, a tab that came or went. Never from `install`, and never
+    /// for the app's own requests, which keep their own records in order.
+    @ObservationIgnored var onForeignTabListChanged: ((Set<UUID>) -> Void)?
+
+    /// Projects that went into another parent in a batch, by any client,
+    /// in the order of the project list. Never from `install`.
+    @ObservationIgnored var onProjectsMoved: (([ProjectMove]) -> Void)?
+
+    /// A project that went into another parent (nil: the top level) in one
+    /// batch.
+    struct ProjectMove: Equatable {
+        var project: UUID
+        var to: UUID?
+        /// Another client's request made the batch (`ServerEventBatch.cause`
+        /// is nil): the app did not ask for the move.
+        var foreign: Bool
+    }
 
     /// A tab that went from one project to another in one batch.
     struct TabMove: Equatable {
@@ -537,6 +549,14 @@ final class ModelMirror {
         let projectsChanged = newProjects != projects
         let newProjectIDs = Set(newProjects.map(\.id))
         let goneProjects = projects.map(\.id).filter { !newProjectIDs.contains($0) }
+        var projectMoves: [ProjectMove] = []
+        if case let .batch(foreign, _) = source {
+            let oldParents = Dictionary(projects.map { ($0.id, $0.parent) }, uniquingKeysWith: { first, _ in first })
+            for project in newProjects {
+                guard let old = oldParents[project.id], old != project.parent else { continue }
+                projectMoves.append(ProjectMove(project: project.id, to: project.parent, foreign: foreign))
+            }
+        }
         if projectsChanged { projects = newProjects }
 
         var seenPanes: Set<UUID> = []
@@ -570,6 +590,12 @@ final class ModelMirror {
         }
         tabTable = newTabTable
         tabProjects = newTabProjects
+        var reordered: Set<UUID> = []
+        if case .batch(foreign: true, _) = source {
+            for (projectID, tabs) in newTabsByProject where tabs.map(\.id) != tabsByProject[projectID]?.map(\.id) ?? [] {
+                reordered.insert(projectID)
+            }
+        }
         if !Self.sameTabs(newTabsByProject, tabsByProject) { tabsByProject = newTabsByProject }
         let oldActive = activeTabIDs
         if newActive != activeTabIDs { activeTabIDs = newActive }
@@ -610,6 +636,8 @@ final class ModelMirror {
         // After the active-tab funnel: the window that follows a move then
         // finds the moved tab active in its new project.
         if !moves.isEmpty { onTabsMoved?(moves) }
+        if !reordered.isEmpty { onForeignTabListChanged?(reordered) }
+        if !projectMoves.isEmpty { onProjectsMoved?(projectMoves) }
     }
 
     private static func sameTabs(_ a: [UUID: [TerminalTab]], _ b: [UUID: [TerminalTab]]) -> Bool {

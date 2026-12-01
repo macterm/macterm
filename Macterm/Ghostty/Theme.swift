@@ -66,15 +66,19 @@ enum MactermTheme {
         GhosttyApp.shared.paletteColor(at: 2).map { Color(nsColor: $0) } ?? .green
     }
 
-    /// The tab's done dot. Always green (Ethan, ui-review 0433): palette
-    /// index 2 is not green in every theme, and the done dot must read as
+    /// The tab's done badge. Always green (Ethan, ui-review 0433): palette
+    /// index 2 is not green in every theme, and the done badge must read as
     /// green.
     static var doneDot: Color { .green }
 
     /// The badge of a program that waits for the user (`ProgramBadge.blocked`).
-    /// Always orange, as the done dot is always green: no palette index is
+    /// Always orange, as the done badge is always green: no palette index is
     /// orange in every theme.
     static var blocked: Color { .orange }
+
+    /// The glyph inside a status badge (the check of `checkmark.circle.fill`).
+    /// Always white on the badge's color, as `app.badge.checkmark` draws it.
+    static var badgeGlyph: Color { .white }
 
     @MainActor
     static var failure: Color {
