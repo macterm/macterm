@@ -174,7 +174,7 @@ enum SidebarIconSize: String, CaseIterable, Identifiable {
 
     /// Multiplier for the sidebar glyphs sized by hand rather than by SwiftUI's
     /// `imageScale` — the agent logo's frame, the plain-digit number glyph, the
-    /// running spinner, the completion dot. Taken from AppKit rather than
+    /// running spinner, the status badge. Taken from AppKit rather than
     /// guessed so those glyphs track the SF Symbols beside them instead of
     /// drifting: `NSImage.SymbolConfiguration` renders a 13pt symbol 12/14/18pt
     /// tall at small/medium/large.
@@ -376,20 +376,6 @@ final class Preferences {
         didSet { Keys.sidebarIconSize.write(sidebarIconSize, to: defaults) }
     }
 
-    /// Replace a tab's icon with the running AI agent's logo (Claude Code,
-    /// Codex, …) while one holds the pane's foreground. On by default.
-    var showAgentIcons: Bool {
-        didSet { Keys.showAgentIcons.write(showAgentIcons, to: defaults) }
-    }
-
-    /// Show a status badge over each tab icon: a spinner while a command is
-    /// running (replacing the icon) and a small status dot when a command has
-    /// finished and awaits attention. Off = pure icons. The tracking runs
-    /// either way: `pane list` reports the state (#705).
-    var showTabStatusIndicator: Bool {
-        didSet { Keys.showTabStatusIndicator.write(showTabStatusIndicator, to: defaults) }
-    }
-
     /// Show a transient tab switcher while the Recent Tab shortcut is held
     /// (#344): a glass strip of the recency-ordered tabs with a preview of
     /// each pane, so a several-tab project shows where the next Ctrl+Tab will
@@ -413,16 +399,6 @@ final class Preferences {
     /// the cards the switcher draws; the two are always the same list.
     var recentTabCandidates: Int {
         didSet { Keys.recentTabCandidates.write(recentTabCandidates, to: defaults) }
-    }
-
-    /// Whether the running spinner also replaces an AI agent's logo (#225).
-    /// Off keeps the agent logo while the agent works — agent CLIs draw their
-    /// own busy indicator in the tab title, so the spinner is redundant there —
-    /// while the done dot still appears (it overlays the logo rather than
-    /// replacing it). Meaningful only while `showTabStatusIndicator` and
-    /// `showAgentIcons` are both on.
-    var showSpinnerOverAgentIcons: Bool {
-        didSet { Keys.showSpinnerOverAgentIcons.write(showSpinnerOverAgentIcons, to: defaults) }
     }
 
     /// Give each new project a color tag. Off by default, and consulted at
@@ -1046,11 +1022,8 @@ final class Preferences {
         activeProjectID = Keys.activeProjectID.readStored(defaults).flatMap(UUID.init)
         tabIconSymbol = Keys.tabIconSymbol.read(defaults)
         sidebarIconSize = Keys.sidebarIconSize.read(defaults)
-        showAgentIcons = Keys.showAgentIcons.read(defaults)
-        showTabStatusIndicator = Keys.showTabStatusIndicator.read(defaults)
         showTabSwitcherOverlay = Keys.showTabSwitcherOverlay.read(defaults)
         recentTabCandidates = Keys.recentTabCandidates.read(defaults)
-        showSpinnerOverAgentIcons = Keys.showSpinnerOverAgentIcons.read(defaults)
         autoAssignProjectColors = Keys.autoAssignProjectColors.read(defaults)
         projectMemory = Keys.projectMemory.read(defaults)
         showNewProjectButton = Keys.showNewProjectButton.read(defaults)
@@ -1237,13 +1210,10 @@ final class Preferences {
         static let activeProjectID = PreferenceStorageKey("macterm.activeProjectID", default: "")
         static let tabIconSymbol = PreferenceStorageKey("macterm.sidebar.tabIcon", default: "terminal")
         static let sidebarIconSize = PreferenceStorageKey("macterm.sidebar.iconSize", default: SidebarIconSize.medium)
-        static let showAgentIcons = PreferenceStorageKey("macterm.sidebar.showAgentIcons", default: true)
-        static let showTabStatusIndicator = PreferenceStorageKey("macterm.sidebar.showTabStatusIndicator", default: false)
         static let showTabSwitcherOverlay = PreferenceStorageKey("macterm.tabSwitcher.overlay", default: true)
         static let recentTabCandidates = PreferenceStorageKey(
             "macterm.tabs.recentTabCandidates", default: unlimitedRecentTabCandidates, normalize: clampRecentTabCandidates
         )
-        static let showSpinnerOverAgentIcons = PreferenceStorageKey("macterm.sidebar.showSpinnerOverAgentIcons", default: true)
         static let autoAssignProjectColors = PreferenceStorageKey("macterm.projects.autoAssignColors", default: false)
         static let projectMemory = PreferenceStorageKey("macterm.memory.enabled", default: false)
         static let legacyProjectMemoryPanelVisible = PreferenceStorageKey("macterm.memory.panelVisible", default: false)

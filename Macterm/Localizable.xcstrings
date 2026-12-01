@@ -9931,22 +9931,6 @@
         }
       }
     },
-    "Show AI agent icons" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "AI 에이전트 아이콘 표시"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示 AI 智能体图标"
-          }
-        }
-      }
-    },
     "Show Project" : {
       "localizations" : {
         "ko" : {
@@ -10123,22 +10107,6 @@
         }
       }
     },
-    "Show spinner over agent icons" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "에이전트 아이콘 위에 스피너 표시"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在智能体图标上显示旋转指示器"
-          }
-        }
-      }
-    },
     "Show tab previews" : {
       "localizations" : {
         "ko" : {
@@ -10151,22 +10119,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "显示标签页预览"
-          }
-        }
-      }
-    },
-    "Show tab status indicator" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "탭 상태 표시기 표시"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示标签页状态指示器"
           }
         }
       }
@@ -10215,22 +10167,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在另一个窗口中显示"
-          }
-        }
-      }
-    },
-    "Shows a spinner while a command runs. Shows a dot when the command ends." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "명령이 실행되는 동안 스피너를 표시합니다. 명령이 끝나면 점을 표시합니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "命令运行时显示旋转指示器。命令结束时显示圆点。"
           }
         }
       }
@@ -13076,6 +13012,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "可视行"
+          }
+        }
+      }
+    },
+    "Waits for an answer" : {
+      "comment" : "Tooltip of a tab whose program asks the user a question",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "답변 대기 중"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "等待回答"
+          }
+        }
+      }
+    },
+    "Waits for input" : {
+      "comment" : "Tooltip of a tab whose program waits for the user and gives no reason",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "입력 대기 중"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "等待输入"
+          }
+        }
+      }
+    },
+    "Waits for permission" : {
+      "comment" : "Tooltip of a tab whose program waits for the user to allow an action",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "권한 대기 중"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "等待授权"
+          }
+        }
+      }
+    },
+    "Waits for sign-in" : {
+      "comment" : "Tooltip of a tab whose program waits for the user to sign in",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "로그인 대기 중"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "等待登录"
           }
         }
       }

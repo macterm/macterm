@@ -27,6 +27,15 @@ struct ProgramBadgeTests {
         #expect(badge(.unknown) == nil)
     }
 
+    /// The order of a tab's badge: blocked, working, failed, done.
+    @Test
+    func the_urgency_orders_blocked_then_working_then_failed_then_done() {
+        let order: [ProgramBadge] = [.blocked(nil), .working, .failed, .done]
+        #expect(order.map(\.urgency) == order.map(\.urgency).sorted())
+        #expect(Set(order.map(\.urgency)).count == order.count)
+        #expect(ProgramBadge.blocked(.auth).urgency == ProgramBadge.blocked(nil).urgency)
+    }
+
     @Test
     func each_badge_has_its_symbol() {
         #expect(ProgramBadge.working.symbolName == nil)

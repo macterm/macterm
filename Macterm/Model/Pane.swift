@@ -155,7 +155,7 @@ final class Pane: Identifiable {
     /// and no client showed the pane since. `failed`: that run failed.
     /// `bell`: the bell rang. The session keeps them, also while the app is
     /// quit. It sends them on the pane's channel (`receiveAttention`). The
-    /// dots and the Dock badge read them. Each change posts
+    /// badges and the Dock badge read them. Each change posts
     /// `.paneAttentionDidChange`.
     private(set) var attention = MactermProtocol.Attention() {
         didSet {
@@ -587,7 +587,7 @@ final class Pane: Identifiable {
     /// more than once.
     func surfacesWillTearDown(hadView: Bool) {
         // A pane with no surface shows nothing. The panes of an unloaded
-        // pinned tab stay in the tree, and must keep no dot and no badge.
+        // pinned tab stay in the tree, and must keep no status badge and no Dock badge.
         // Only the copy here clears. Before the guard, so that a pane with
         // no view also clears.
         attention = MactermProtocol.Attention()
