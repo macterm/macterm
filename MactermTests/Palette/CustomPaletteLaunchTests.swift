@@ -57,7 +57,8 @@ struct CustomPaletteLaunchTests {
     }
 
     /// The Zig runner (`server/src/cli/palette_exec.zig`) embeds the
-    /// trampoline from this file, so the two runners run the same line.
+    /// trampoline from `fixtures/palette-trampoline.txt`, so the two runners
+    /// run the same line.
     @Test
     func the_zig_runner_has_the_same_trampoline() throws {
         let fixture = URL(fileURLWithPath: #filePath)

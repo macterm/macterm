@@ -16,6 +16,7 @@ const builtin = @import("builtin");
 const cross = @import("cross");
 const lib_posix = @import("../posix.zig");
 const output = @import("output.zig");
+const ssh = @import("ssh.zig");
 
 /// The variable that holds the command (`CustomPaletteScript.commandVariable`).
 pub const command_variable = "MACTERM_PALETTE_COMMAND";
@@ -44,8 +45,9 @@ pub fn run(arena: std.mem.Allocator, err: *std.Io.Writer, arguments: []const []c
         try output.writeError(err, "palette exec: expected <shell> <flags…> -- <command…>", null);
         return 2;
     };
-    // Zig's start code ignores SIGPIPE, and an ignored signal stays ignored
-    // after exec: the command and the shell get the default, as from a shell.
+    // The server ignores SIGPIPE (`main.zig`), and an ignored signal stays
+    // ignored after exec: the command gets the default. `ssh.exec` does the
+    // same for the launch.
     _ = setSignal(.PIPE, lib_posix.SIG.DFL);
     if (std.c.getenv(command_variable) != null) {
         const argv = try arena.alloc([]const u8, launch.shell.len + 1);
@@ -58,9 +60,8 @@ pub fn run(arena: std.mem.Allocator, err: *std.Io.Writer, arguments: []const []c
     _ = unsetenv(command_variable);
 
     try err.flush();
-    const argv_z = try argvZ(arena, launch.exec);
-    _ = execvp(argv_z[0].?, argv_z.ptr);
-    const text = try std.fmt.allocPrint(arena, "palette exec: could not run {s}: {s}", .{ launch.exec[0], std.mem.span(strerror(std.c._errno().*)) });
+    const reason = try ssh.exec(arena, launch.exec);
+    const text = try std.fmt.allocPrint(arena, "palette exec: could not run {s}: {s}", .{ launch.exec[0], reason });
     try output.writeError(err, text, null);
     return 127;
 }
@@ -72,7 +73,7 @@ pub fn run(arena: std.mem.Allocator, err: *std.Io.Writer, arguments: []const []c
 /// front of it, nothing could resume a stopped command, and the pane would
 /// freeze. The shell that follows gets the terminal's settings back.
 fn runToCompletion(arena: std.mem.Allocator, err: *std.Io.Writer, argv: []const []const u8) error{ OutOfMemory, WriteFailed }!void {
-    const argv_z = try argvZ(arena, argv);
+    const argv_z = try ssh.argvZ(arena, argv);
     _ = setSignal(.INT, lib_posix.SIG.IGN);
     _ = setSignal(.QUIT, lib_posix.SIG.IGN);
 
@@ -89,7 +90,8 @@ fn runToCompletion(arena: std.mem.Allocator, err: *std.Io.Writer, argv: []const 
         if (pid == 0) {
             _ = setSignal(.INT, lib_posix.SIG.DFL);
             _ = setSignal(.QUIT, lib_posix.SIG.DFL);
-            _ = execvp(argv_z[0].?, argv_z.ptr);
+            // The path as it is, with no search of PATH, as the app gives it.
+            _ = execv(argv_z[0].?, argv_z.ptr);
             // The child has the parent's copy of `err`: write past it.
             var buf: [512]u8 = undefined;
             const text = std.fmt.bufPrint(&buf, "macterm: palette exec: could not start {s}: {s}\n", .{ argv[0], std.mem.span(strerror(std.c._errno().*)) }) catch buf[0..0];
@@ -137,13 +139,7 @@ fn setSignal(sig: lib_posix.SIG, handler: @TypeOf(lib_posix.SIG.DFL)) lib_posix.
     return old;
 }
 
-fn argvZ(arena: std.mem.Allocator, argv: []const []const u8) error{OutOfMemory}![:null]?[*:0]const u8 {
-    const list = try arena.allocSentinel(?[*:0]const u8, argv.len, null);
-    for (argv, list) |word, *z| z.* = try arena.dupeSentinel(u8, word, 0);
-    return list;
-}
-
-extern "c" fn execvp(file: [*:0]const u8, argv: [*:null]const ?[*:0]const u8) c_int;
+extern "c" fn execv(path: [*:0]const u8, argv: [*:null]const ?[*:0]const u8) c_int;
 extern "c" fn unsetenv(name: [*:0]const u8) c_int;
 extern "c" fn strerror(errnum: c_int) [*:0]const u8;
 
@@ -161,7 +157,8 @@ test "the runner's arguments are the shell and its flags, then the launch" {
     try testing.expect(parse(&.{"/bin/sh"}) == null);
 }
 
-test "the trampoline runs the command and exits with its status" {
+test "the trampoline is one line that reads the command from its variable" {
     try testing.expect(std.mem.startsWith(u8, trampoline, "/bin/sh -c '"));
-    try testing.expect(!std.mem.endsWith(u8, trampoline, "\n"));
+    try testing.expect(std.mem.indexOfScalar(u8, trampoline, '\n') == null);
+    try testing.expect(std.mem.indexOf(u8, trampoline, "c=$" ++ command_variable ++ ";") != null);
 }

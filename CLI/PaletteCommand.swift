@@ -28,7 +28,8 @@ struct PaletteCommand: ParsableCommand {
     /// put in front of a new pane's command when a palette's `run:` action
     /// opens it (`CustomPaletteLaunch`). Runs the command in the pane's
     /// environment through the user's shell, takes the terminal back, then
-    /// execs `<argv…>`, the pane's real launch, untouched.
+    /// execs `<argv…>`, the pane's real launch, untouched. The Zig CLI has
+    /// the same runner (`server/src/cli/palette_exec.zig`): change both.
     struct Exec: ParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "Run the command of a palette action, then the shell of the pane. Macterm uses this command.",

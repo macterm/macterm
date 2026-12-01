@@ -289,19 +289,21 @@ exit 127" ]]
 launch" ]]
 }
 
-@test "palette exec takes the terminal back from an interactive shell before the launch" {
+@test "palette exec turns ⌃Z off for the command, then gives the launch the terminal and its settings back" {
+  command -v python3 >/dev/null || skip "no python3"
   command -v bash >/dev/null || skip "no bash"
-  run python3 - "$ZMX" <<'PY'
+  run timeout 20 python3 - "$ZMX" <<'PY'
 import os, pty, sys
 zmx = sys.argv[1]
+susp = "stty -a | tr ';' '\\n' | grep -o 'susp = [^ ]*'"
 # The launch says if its process group has the terminal. Without the
 # tcsetpgrp of the runner, bash -i keeps it and the launch is in the background.
-launch = 'if [ "$(ps -o tpgid= -p $$ | tr -d " ")" = "$(ps -o pgid= -p $$ | tr -d " ")" ]; then echo FOREGROUND; else echo BACKGROUND; fi'
-os.environ["MACTERM_PALETTE_COMMAND"] = "echo COMMAND"
+launch = susp + '; if [ "$(ps -o tpgid= -p $$ | tr -d " ")" = "$(ps -o pgid= -p $$ | tr -d " ")" ]; then echo FOREGROUND; else echo BACKGROUND; fi'
+os.environ["MACTERM_PALETTE_COMMAND"] = "echo COMMAND; " + susp
 os.environ["HOME"] = os.environ.get("BATS_TEST_TMPDIR", "/tmp")
 pid, fd = pty.fork()
 if pid == 0:
-    os.execv(zmx, [zmx, "palette", "exec", "/bin/bash" if os.path.exists("/bin/bash") else "bash", "--norc", "-i", "-c", "--", "/bin/sh", "-c", launch])
+    os.execv(zmx, [zmx, "palette", "exec", "/bin/bash", "--norc", "-i", "-c", "--", "/bin/sh", "-c", launch])
 out = b""
 while True:
     try:
@@ -312,8 +314,14 @@ while True:
         break
     out += chunk
 os.waitpid(pid, 0)
-text = out.decode(errors="replace")
-print("COMMAND" in text and "FOREGROUND" in text, text.replace("\r", ""))
+print(out.decode(errors="replace").replace("\r", ""))
 PY
-  [[ "$output" == True* ]]
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"COMMAND"*"susp = <undef>"*"susp = ^Z"*"FOREGROUND"* ]]
+}
+
+@test "palette exec takes no help flag" {
+  run "$ZMX" palette exec -h
+  [ "$status" -eq 2 ]
+  [ "$output" = "macterm: palette exec: expected <shell> <flags…> -- <command…>" ]
 }

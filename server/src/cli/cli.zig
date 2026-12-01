@@ -267,7 +267,7 @@ const palette_exec_command: Command = .{
     .name = "exec",
     .abstract = "Run the command of a palette action, then the shell of the pane. Macterm uses this command.",
     .hidden = true,
-    .arguments = &.{.{ .name = "arguments", .abstract = "", .optional = true, .repeating = true, .passthrough = true }},
+    .arguments = &.{.{ .name = "arguments", .abstract = "", .optional = true, .repeating = true, .passthrough = true, .raw = true }},
 };
 
 const palette_command: Command = .{
@@ -1692,12 +1692,13 @@ fn expectCommandMatchesContract(arena: std.mem.Allocator, spec: contract.Contrac
     try testing.expect(!golden.debug);
     if (c == &help_command) return;
 
-    // The contract has no usage line for `palette exec`: ArgumentParser
-    // writes none for a hidden command that takes every word.
-    if (golden.usage) |want| {
+    // The contract has no usage line for `palette exec`: it has no help.
+    if (c == &palette_exec_command) {
+        try testing.expect(golden.usage == null);
+    } else {
         var usage: std.Io.Writer.Allocating = .init(arena);
         try command.writeUsage(&usage.writer, path);
-        try testing.expectEqualStrings(want, usage.written());
+        try testing.expectEqualStrings(golden.usage.?, usage.written());
     }
     // A group's default, when the default is ported.
     if (c.default) |d| try testing.expectEqualStrings(golden.default.?, d.name);
@@ -1859,7 +1860,10 @@ test "status and usage errors print the golden output" {
             // A usage error of a ported verb (its line has a method) too.
             .usage_error => if (spec.find(input.arguments[0..1]) == null or input.method != null) try run(ctx, input.arguments) else continue,
             // `palette exec` with no launch: it fails before it runs anything.
-            .run => |parsed| if (parsed.command() == &palette_exec_command) try run(ctx, input.arguments) else if (try cannedVerb(ctx, parsed, input, golden)) |code| code else if (parsed.command() == &status_command) exit: {
+            .run => |parsed| if (parsed.command() == &palette_exec_command) exit: {
+                try testing.expect(palette_exec.parse(parsed.positionals) == null);
+                break :exit try run(ctx, input.arguments);
+            } else if (try cannedVerb(ctx, parsed, input, golden)) |code| code else if (parsed.command() == &status_command) exit: {
                 try testing.expectEqualStrings("state.subscribe", input.method.?);
                 const canned = try std.json.parseFromValueLeaky(CannedStatus, arena, input.responses.?.object.get("status").?, .{});
                 if (canned.ok) {

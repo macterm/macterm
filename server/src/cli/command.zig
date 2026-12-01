@@ -41,6 +41,9 @@ pub const Argument = struct {
     /// word after it, `--` and options too (ArgumentParser's
     /// `.captureForPassthrough`): `ssh` hands them on as they are.
     passthrough: bool = false,
+    /// With `passthrough`: a help flag is a word too, so the command never
+    /// prints help (`palette exec`, which reads its words itself).
+    raw: bool = false,
 };
 
 pub const Command = struct {
@@ -132,6 +135,7 @@ pub fn parse(arena: std.mem.Allocator, root: *const Command, words: []const []co
     const command = path.items[path.items.len - 1];
     const unrecognized = command.arguments.len > 0 and command.arguments[command.arguments.len - 1].unrecognized;
     const passthrough = command.arguments.len > 0 and command.arguments[command.arguments.len - 1].passthrough;
+    const raw = passthrough and command.arguments[command.arguments.len - 1].raw;
 
     const values = try arena.alloc(?[]const u8, command.options.len);
     @memset(values, null);
@@ -139,6 +143,10 @@ pub fn parse(arena: std.mem.Allocator, root: *const Command, words: []const []co
     var only_positionals = false;
     while (i < words.len) : (i += 1) {
         const word = words[i];
+        if (raw) {
+            try positionals.appendSlice(arena, words[i..]);
+            break;
+        }
         if (passthrough and positionals.items.len == 0 and !isHelpOption(word) and
             (!isOption(word) or std.mem.eql(u8, word, "--") or optionIndex(command, optionName(word)) == null))
         {
