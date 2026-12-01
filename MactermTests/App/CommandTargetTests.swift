@@ -571,7 +571,9 @@ struct CommandTargetTests {
 
         #expect(f.state.moveNodes(items, to: group.id, store: f.store, in: f.window))
         #expect(f.window.activeProjectID == group.id)
-        #expect(f.tabs(of: group) == [bTab], "the move and the window that shows the project add no tab")
+        #expect(f.tabs(of: group) == [bTab], "the move adds no tab")
+        f.state.selectProject(group, in: f.window)
+        #expect(f.tabs(of: group) == [bTab], "a window that selects the project adds no tab")
     }
 
     @Test
