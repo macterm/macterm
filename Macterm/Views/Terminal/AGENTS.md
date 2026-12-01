@@ -69,7 +69,7 @@ Copy mode is a keyboard cursor over the scrollback, with the keys of Vim by defa
   - Explain Output goes below the prompt, so it does not cover the output. A selection's popover asks for the space above its first row.
   - It has no disclaimer line.
 - The command is `AppCommand.explainOutput` (Panes, default ⌘⇧E) with a `MactermKeybind` case. Not ⌘E: ghostty binds it to `search_selection` (Macterm's search bar for the selected text), and a Macterm chord whose command cannot run swallows the key, so ⌘E would do nothing on a Mac without Apple Intelligence. The right-click menu shows **Explain Output** or **Explain Selection**, only while the model is available.
-- **`pane explain [start|close]` is DEBUG only.** It returns the phase, the source, the pane's selection and the text so far. The reply streams after the verb returns, so poll it.
+- **`pane explain [start|close]` is DEBUG only.** It returns the phase, the source, the pane's selection and the text so far. The reply streams after the verb returns, so poll it. The Zig CLI's `pane explain` also gives where the popover points and the selection's first row, and its `pane quicklook` does the same for Look Up (`Macterm/Control/AGENTS.md`).
 
 ## Read-only panes
 
@@ -83,13 +83,12 @@ Read-only is a mode of libghostty. The control is the **Read-Only Mode** `AppCom
 
 ## Picture zoom (design/012)
 
-A pinch scales the picture of the pane under the pointer, up to 3x (`PaneZoom`, `PaneZoomController`). The font size, the grid and the pty size do not change: libghostty draws the zoom (`ghostty_surface_set_zoom`, fork patches 0025 and 0026) and applies its inverse where a pointer becomes a cell, so Macterm maps no mouse point.
+A pinch scales the picture of the pane under the pointer, up to 3x (`PaneZoom`, `PaneZoomController`). The font size, the grid and the pty size do not change: libghostty draws the zoom (`ghostty_surface_set_zoom`, fork patches 0025, 0026 and 0031) and applies its inverse where a pointer becomes a cell, so Macterm maps no mouse point.
 
 - **A pinch never changes the tile zoom.** One gesture has one action (Ethan, 2026-11-16, option A). Zoom Pane is a keybind, a palette row and a menu item only. The pinch that toggled the tile (#767) is gone.
 - **While the pinch moves, the layer scales the last frame.** The picture is soft. `settleDelay` after the last magnify event, libghostty gets the zoom and draws it sharp.
 - **The layer transform maps the zoom of the frame on the layer to the zoom that the user asked for.** A key-value observer on the layer's `contents` sets it again at each new frame. libghostty sets the contents on the main thread, so the frame and its transform change in one Core Animation transaction, with no jump.
-- **Only one send waits for its frame at a time.** The C API does not say which zoom a frame has, so the first frame after a send counts as that zoom.
-- **The layer takes the whole-pixel steps that libghostty draws** (`PaneZoom.drawn`: `round(scale x cell)` on each axis). Without them, the picture jumps when the sharp frame comes (design/012, E4).
+- **libghostty gives both zooms** (`PaneZoom.View`, fork patch 0031): `ghostty_surface_zoom_shown` is the zoom of the frame on the layer, and `ghostty_surface_zoom_view` is the zoom that a request draws with, with the whole-pixel cells and the snap of the first cell. Macterm keeps no copy of the drawn zoom. Without the same steps, the picture jumps when the sharp frame comes (design/012, E4).
 - **`convertToLayer` gives the layer's axes.** Do not read the y direction from a flipped flag.
 - While a transform is on, the pane's scroll view clips (`clipsToBounds`). A scaled layer is larger than the pane.
 - **A two-finger scroll pans first.** Only the part that the pan cannot take at its edge goes to the terminal (`forwardScrollWheel(_:deltaX:deltaY:)`). A wheel that is not precise always scrolls.

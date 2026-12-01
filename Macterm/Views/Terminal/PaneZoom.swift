@@ -3,7 +3,7 @@ import CoreGraphics
 /// The zoom of a pane's picture (design/012): a view transform that scales
 /// the picture inside the pane, as a browser does. The font size, the grid
 /// and the pty size do not change. libghostty draws it
-/// (`ghostty_surface_set_zoom`, fork patches 0025 and 0026) and applies the
+/// (`ghostty_surface_set_zoom`, fork patches 0025, 0026 and 0031) and applies the
 /// inverse where a pointer becomes a cell, so Macterm maps no mouse point.
 ///
 /// A point `p` of the unzoomed picture draws at `scale * p + offset`. All
@@ -77,56 +77,36 @@ struct PaneZoom: Equatable {
 
     // MARK: - As drawn
 
-    /// The zoom as libghostty draws it (`renderer.Zoom.view`). A zoomed cell
-    /// is `round(scale x cell)` pixels on each axis. The scale of an axis is
-    /// that cell over the base cell. The layer takes the same steps, so the
-    /// picture does not move when the sharp frame comes (design/012, E4).
-    ///
-    /// libghostty also moves the grid by less than one pixel, so that its
-    /// first cell is on a whole pixel. The C API does not give the padding.
-    /// The sharp frame can therefore land up to one pixel from the layer's
-    /// picture.
-    struct Drawn: Equatable {
+    /// A zoom as libghostty draws it (`renderer.Zoom.View`): a point `p` of
+    /// the unzoomed picture draws at `scale * p + offset` on each axis, in
+    /// points from the top-left of the view. libghostty gives it
+    /// (`ghostty_surface_zoom_view`, `ghostty_surface_zoom_shown`, fork patch
+    /// 0031). Each cell is a whole number of pixels, so the scale of an axis
+    /// can be a little different from the request. The offset also has the
+    /// move of less than one pixel that puts the first cell on a whole pixel.
+    /// The layer takes the same values, so the picture does not move when the
+    /// sharp frame comes (design/012, E4).
+    struct View: Equatable {
         var scaleX: CGFloat = 1
         var scaleY: CGFloat = 1
         var offsetX: CGFloat = 0
         var offsetY: CGFloat = 0
 
-        static let identity = Drawn()
-    }
+        static let identity = View()
 
-    /// `cellPixels` is the base cell in pixels
-    /// (`ghostty_surface_size`); a zero cell draws as the request.
-    func drawn(cellPixels: CGSize, in size: CGSize) -> Drawn {
-        let zoom = clamped(to: size)
-        guard zoom.scale > 1 else { return .identity }
-        let scaleX = Self.wholePixelScale(zoom.scale, cell: cellPixels.width)
-        let scaleY = Self.wholePixelScale(zoom.scale, cell: cellPixels.height)
-        return Drawn(
-            scaleX: scaleX,
-            scaleY: scaleY,
-            offsetX: Self.clamp(zoom.offset.x, len: size.width, scale: scaleX),
-            offsetY: Self.clamp(zoom.offset.y, len: size.height, scale: scaleY)
-        )
-    }
-
-    private static func wholePixelScale(_ scale: CGFloat, cell: CGFloat) -> CGFloat {
-        guard cell > 0 else { return scale }
-        return (scale * cell).rounded() / cell
-    }
-
-    /// The map that takes the picture drawn at `from` to where it draws at
-    /// `to`: a point `q` on screen moves to `scale * q + offset` on each
-    /// axis. A layer with this transform shows the zoom `to` from a frame
-    /// that libghostty drew at `from`.
-    static func map(from: Drawn, to: Drawn) -> Drawn {
-        let scaleX = to.scaleX / from.scaleX
-        let scaleY = to.scaleY / from.scaleY
-        return Drawn(
-            scaleX: scaleX,
-            scaleY: scaleY,
-            offsetX: to.offsetX - scaleX * from.offsetX,
-            offsetY: to.offsetY - scaleY * from.offsetY
-        )
+        /// The map that takes the picture drawn at `from` to where it draws
+        /// at `to`: a point `q` on screen moves to `scale * q + offset` on
+        /// each axis. A layer with this transform shows the zoom `to` from a
+        /// frame that libghostty drew at `from`.
+        static func map(from: View, to: View) -> View {
+            let scaleX = to.scaleX / from.scaleX
+            let scaleY = to.scaleY / from.scaleY
+            return View(
+                scaleX: scaleX,
+                scaleY: scaleY,
+                offsetX: to.offsetX - scaleX * from.offsetX,
+                offsetY: to.offsetY - scaleY * from.offsetY
+            )
+        }
     }
 }

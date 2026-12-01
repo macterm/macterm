@@ -141,6 +141,39 @@ struct AppActionsTests {
         #expect(noView.err?.code == "refused")
         #expect(noView.err?.message == "The pane has no view.")
     }
+
+    /// `pane scroll`, `pane explain` and `pane quicklook` need the view of
+    /// the pane too. What they read from a view is
+    /// `GhosttyTerminalNSViewDebugProbesTests`' and the e2e suite's.
+    @Test
+    func pane_scroll_explain_and_quicklook_refuse_a_session_with_no_pane_or_no_view() async throws {
+        let appState = TestModel.appState()
+        TestModel.project(appState)
+        let pane = try #require(appState.model.allTabs.first?.tab.splitRoot.allPanes().first)
+        let actions = makeActions(appState)
+
+        for (n, session) in ["macterm-none", pane.sessionName].enumerated() {
+            let code = n == 0 ? "not_found" : "refused"
+            let scroll = await actions.respond(to: Proto.Request(
+                id: UInt64(10 + n),
+                method: Proto.PaneScroll.self,
+                args: .init(id: session, pixels: 20)
+            ))
+            #expect(scroll.err?.code == code)
+            let explain = await actions.respond(to: Proto.Request(
+                id: UInt64(20 + n),
+                method: Proto.PaneExplain.self,
+                args: .init(id: session, action: .close)
+            ))
+            #expect(explain.err?.code == code)
+            let quickLook = await actions.respond(to: Proto.Request(
+                id: UInt64(30 + n),
+                method: Proto.PaneQuickLook.self,
+                args: .init(id: session)
+            ))
+            #expect(quickLook.err?.code == code)
+        }
+    }
     #endif
 
     @Test

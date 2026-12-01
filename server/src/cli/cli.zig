@@ -149,10 +149,38 @@ const pane_hit_command: Command = .{
     .arguments = &.{.{ .name = "point", .abstract = "<x>,<y> in points from the top left, for example 100,50." }},
 };
 
+/// A debug verb (`pane.scroll`): only a Debug build of the app does it.
+/// A negative value must be one word with the option (`--pixels=-20`),
+/// because a word that starts with a dash is an option.
+const pane_scroll_command: Command = .{
+    .name = "scroll",
+    .abstract = "[debug] Send one precise (pixel) scroll event to a pane and show its scroll state. With no --pixels, only show the state.",
+    .hidden = true,
+    .options = &([_]Option{.{ .names = &.{"--pixels"}, .value = "dy", .abstract = "The vertical delta in whole points, as a trackpad reports it. The app rounds a fraction. Positive scrolls back. Write a negative value as --pixels=-20." }} ++ target_and_connection),
+};
+
+/// A debug verb (`pane.explain`): the v1 verb of the same name, with where
+/// the popover points.
+const pane_explain_command: Command = .{
+    .name = "explain",
+    .abstract = "[debug] Start or close Explain Output in a pane, and show the popover's state and where it points.",
+    .hidden = true,
+    .options = &target_and_connection,
+    .arguments = &.{.{ .name = "action", .abstract = "start or close. With none, only show the state.", .optional = true }},
+};
+
+/// A debug verb (`pane.quicklook`).
+const pane_quicklook_command: Command = .{
+    .name = "quicklook",
+    .abstract = "[debug] Open Quick Look for the word at the start of the selection of a pane, and show where its popover points.",
+    .hidden = true,
+    .options = &target_and_connection,
+};
+
 const pane_command: Command = .{
     .name = "pane",
     .abstract = "List, inspect, split, focus and close panes, and run commands in them.",
-    .subcommands = &.{ &model_verbs.pane_list_command, &pane_inspect_command, &pane_dump_command, &make_verbs.pane_split_command, &model_verbs.pane_focus_command, &model_verbs.pane_close_command, &pane_run_command, &pane_key_command, &model_verbs.pane_zoom_command, &model_verbs.pane_resize_split_command, &debug_verbs.pane_password_command, &debug_verbs.pane_copy_mode_command, &debug_verbs.pane_read_only_command, &pane_pinch_command, &pane_capture_command, &pane_hit_command },
+    .subcommands = &.{ &model_verbs.pane_list_command, &pane_inspect_command, &pane_dump_command, &make_verbs.pane_split_command, &model_verbs.pane_focus_command, &model_verbs.pane_close_command, &pane_run_command, &pane_key_command, &model_verbs.pane_zoom_command, &model_verbs.pane_resize_split_command, &debug_verbs.pane_password_command, &debug_verbs.pane_copy_mode_command, &debug_verbs.pane_read_only_command, &pane_pinch_command, &pane_capture_command, &pane_hit_command, &pane_scroll_command, &pane_explain_command, &pane_quicklook_command },
     .default = &model_verbs.pane_list_command,
 };
 
@@ -591,6 +619,9 @@ pub fn run(ctx: Context, words: []const []const u8) error{ OutOfMemory, WriteFai
             if (c == &pane_pinch_command) return panePinch(ctx, parsed);
             if (c == &pane_capture_command) return paneCapture(ctx, parsed);
             if (c == &pane_hit_command) return paneHit(ctx, parsed);
+            if (c == &pane_scroll_command) return paneScroll(ctx, parsed);
+            if (c == &pane_explain_command) return paneExplain(ctx, parsed);
+            if (c == &pane_quicklook_command) return paneQuickLook(ctx, parsed);
             if (c == &session_list_command) return sessionList(ctx, parsed);
             if (c == &session_info_command) return sessionInfo(ctx, parsed);
             if (c == &session_kill_command) return sessionKill(ctx, parsed);
@@ -1165,6 +1196,75 @@ fn paneHit(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFailed
     };
     if (parsed.flag("--json")) return writeDebugJson(ctx, "hit", hit);
     try ctx.out.print("{s} at {d},{d}\n", .{ hit.text, hit.x, hit.y });
+    return 0;
+}
+
+// ── pane scroll, pane explain, pane quicklook ───────────────────────────────
+
+/// The `--pixels` of `pane scroll`: null with no option, an error for text
+/// that is not a finite number.
+pub fn parsePixels(text: ?[]const u8) error{Invalid}!?f64 {
+    const t = text orelse return null;
+    const value = std.fmt.parseFloat(f64, t) catch return error.Invalid;
+    if (!std.math.isFinite(value)) return error.Invalid;
+    return value;
+}
+
+/// The action of `pane explain`: null with no argument, an error for a word
+/// that is not `start` or `close`.
+pub fn parseExplainAction(positionals: []const []const u8) error{Invalid}!?m.ExplainAction {
+    if (positionals.len == 0) return null;
+    return std.meta.stringToEnum(m.ExplainAction, positionals[0]) orelse error.Invalid;
+}
+
+fn writeRect(w: *std.Io.Writer, label: []const u8, rect: ?m.ViewRect) std.Io.Writer.Error!void {
+    const r = rect orelse return w.print("{s: <14}-\n", .{label});
+    try w.print("{s: <14}{d},{d} {d}x{d}\n", .{ label, r.x, r.y, r.width, r.height });
+}
+
+fn paneScroll(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFailed }!u8 {
+    const pixels = parsePixels(parsed.value("--pixels")) catch {
+        try command.writeUsageError(ctx.err, parsed.path, "--pixels must be a number of points, for example 20 or --pixels=-20");
+        return command.usage_exit;
+    };
+    const state = switch (try debugPaneRequest(ctx, parsed, m.PaneScroll, .{ .id = "", .pixels = pixels })) {
+        .ok => |r| r.scroll,
+        .exit => |code| return code,
+    };
+    if (parsed.flag("--json")) return writeDebugJson(ctx, "scroll", state);
+    if (state.offset) |offset| {
+        try ctx.out.print("row {d} of {d}, {d} on screen\n", .{ offset, state.total.?, state.visible.? });
+    } else try ctx.out.writeAll("rows -\n");
+    try ctx.out.print("sub-row {d} pt, row height {d} pt\n", .{ state.sub_row, state.cell_height });
+    return 0;
+}
+
+fn paneExplain(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFailed }!u8 {
+    const action = parseExplainAction(parsed.positionals) catch {
+        try command.writeUsageError(ctx.err, parsed.path, "the action must be start or close");
+        return command.usage_exit;
+    };
+    const r = switch (try debugPaneRequest(ctx, parsed, m.PaneExplain, .{ .id = "", .action = action })) {
+        .ok => |r| r,
+        .exit => |code| return code,
+    };
+    if (parsed.flag("--json")) return writeDebugJson(ctx, "explain", r);
+    try ctx.out.print("{s: <14}{}\n{s: <14}{s}\n{s: <14}{s}\n", .{ "shown", r.shown, "phase", r.phase, "source", r.source });
+    try writeRect(ctx.out, "anchor", r.anchor);
+    try writeRect(ctx.out, "selection-row", r.selection_row);
+    if (r.text.len > 0) try ctx.out.print("\n{s}\n", .{r.text});
+    return 0;
+}
+
+fn paneQuickLook(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFailed }!u8 {
+    const r = switch (try debugPaneRequest(ctx, parsed, m.PaneQuickLook, .{ .id = "" })) {
+        .ok => |r| r,
+        .exit => |code| return code,
+    };
+    if (parsed.flag("--json")) return writeDebugJson(ctx, "quicklook", r);
+    try ctx.out.print("{s: <14}{s}\n", .{ "word", r.word });
+    try writeRect(ctx.out, "anchor", r.anchor);
+    try writeRect(ctx.out, "selection-row", r.selection_row);
     return 0;
 }
 
@@ -1781,11 +1881,12 @@ fn collapse(arena: std.mem.Allocator, text: []const u8) ![]const u8 {
 }
 
 /// The commands that v1 did not have (design 011 §4; the debug verbs `pane
-/// pinch`, `capture` and `hit`, design 012 §4; `project move`, which only
-/// this CLI has), and `skills`, which v2 replaced with a notice (design 014
-/// step H). The contract has no line for them, or a line that no longer
-/// holds.
-const new_in_v2 = [_]*const Command{ &api_command, &mcp_command, &skills_command, &pane_pinch_command, &pane_capture_command, &pane_hit_command, &model_verbs.project_move_command };
+/// pinch`, `capture` and `hit`, design 012 §4; the debug verbs `pane scroll`
+/// and `pane quicklook`; `project move`, which only this CLI has), `pane
+/// explain`, a debug verb of v1 that the contract does not check, and
+/// `skills`, which v2 replaced with a notice (design 014 step H). The
+/// contract has no line for them, or a line that no longer holds.
+const new_in_v2 = [_]*const Command{ &api_command, &mcp_command, &skills_command, &pane_pinch_command, &pane_capture_command, &pane_hit_command, &pane_scroll_command, &pane_explain_command, &pane_quicklook_command, &model_verbs.project_move_command };
 
 fn expectCommandMatchesContract(arena: std.mem.Allocator, spec: contract.Contract, path: []const *const Command) !void {
     const c = path[path.len - 1];
@@ -3511,6 +3612,137 @@ test "the debug verbs of v1 are hidden, and a Release app refuses them" {
         const r = try runStub(a, release, line[0], &.{});
         try testing.expectEqual(1, r.exit);
         try testing.expectEqualStrings(line[1], r.method);
+    }
+}
+
+test "pane scroll reads --pixels, sends pane.scroll and prints the state" {
+    try testing.expectEqual(null, try parsePixels(null));
+    try testing.expectEqual(-20.5, (try parsePixels("-20.5")).?);
+    for ([_][]const u8{ "", "x", "nan", "inf", "2px" }) |text| try testing.expectError(error.Invalid, parsePixels(text));
+
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const stub = try withState(a, try okStub(a, m.PaneScroll, .{ .scroll = .{ .total = 300, .offset = 250, .visible = 40, .sub_row = 6.5, .cell_height = 17 } }), try testModel(a), &.{});
+
+    const r = try runStub(a, stub, &.{ "pane", "scroll", "--pixels=-12.5", "--tab", "2" }, &.{});
+    try testing.expectEqual(0, r.exit);
+    try testing.expectEqualStrings("row 250 of 300, 40 on screen\nsub-row 6.5 pt, row height 17 pt\n", r.out);
+    const args = try decodedArgs(a, m.PaneScroll, r);
+    try testing.expectEqualStrings("macterm-y", args.id);
+    try testing.expectEqual(-12.5, args.pixels.?);
+
+    // No --pixels only reads.
+    const read = try runStub(a, stub, &.{ "pane", "scroll", "--session", "macterm-x", "--json" }, &.{});
+    try testing.expectEqual(0, read.exit);
+    try testing.expect((try decodedArgs(a, m.PaneScroll, read)).pixels == null);
+    const state = (try std.json.parseFromSliceLeaky(struct { scroll: m.PaneScrollState }, a, read.out, .{})).scroll;
+    try testing.expectEqual(250, state.offset.?);
+    try testing.expectEqual(6.5, state.sub_row);
+
+    // A bad value is a usage error, and nothing is sent.
+    const bad = try runStub(a, stub, &.{ "pane", "scroll", "--pixels", "up", "--session", "macterm-x" }, &.{});
+    try testing.expectEqual(command.usage_exit, bad.exit);
+    try testing.expectEqualStrings("", bad.method);
+
+    // Before libghostty reports the rows.
+    const empty = try withState(a, try okStub(a, m.PaneScroll, .{ .scroll = .{ .sub_row = 0, .cell_height = 0 } }), try testModel(a), &.{});
+    const none = try runStub(a, empty, &.{ "pane", "scroll", "--session", "macterm-x" }, &.{});
+    try testing.expectEqualStrings("rows -\nsub-row 0 pt, row height 0 pt\n", none.out);
+}
+
+test "pane explain sends the action and prints the popover's anchor and the selection's row" {
+    try testing.expectEqual(null, try parseExplainAction(&.{}));
+    try testing.expectEqual(m.ExplainAction.start, (try parseExplainAction(&.{"start"})).?);
+    try testing.expectEqual(m.ExplainAction.close, (try parseExplainAction(&.{"close"})).?);
+    try testing.expectError(error.Invalid, parseExplainAction(&.{"open"}));
+
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const stub = try withState(a, try okStub(a, m.PaneExplain, .{
+        .shown = true,
+        .phase = "done",
+        .source = "selection",
+        .selection = "ok",
+        .text = "It says ok.",
+        .anchor = .{ .x = 8, .y = 34, .width = 1, .height = 17 },
+        .selection_row = .{ .x = 8, .y = 34, .width = 592, .height = 17 },
+    }), try testModel(a), &.{});
+
+    const r = try runStub(a, stub, &.{ "pane", "explain", "start", "--tab", "2" }, &.{});
+    try testing.expectEqual(0, r.exit);
+    try testing.expectEqualStrings(
+        \\shown         true
+        \\phase         done
+        \\source        selection
+        \\anchor        8,34 1x17
+        \\selection-row 8,34 592x17
+        \\
+        \\It says ok.
+        \\
+    , r.out);
+    const args = try decodedArgs(a, m.PaneExplain, r);
+    try testing.expectEqualStrings("macterm-y", args.id);
+    try testing.expectEqual(m.ExplainAction.start, args.action.?);
+
+    const read = try runStub(a, stub, &.{ "pane", "explain", "--session", "macterm-x", "--json" }, &.{});
+    try testing.expect((try decodedArgs(a, m.PaneExplain, read)).action == null);
+    const explain = (try std.json.parseFromSliceLeaky(struct { explain: m.PaneExplain.Result }, a, read.out, .{})).explain;
+    try testing.expectEqual(592, explain.selection_row.?.width);
+
+    const bad = try runStub(a, stub, &.{ "pane", "explain", "open", "--session", "macterm-x" }, &.{});
+    try testing.expectEqual(command.usage_exit, bad.exit);
+    try testing.expectEqualStrings("", bad.method);
+
+    // A popover that is not up has no anchor.
+    const closed = try withState(a, try okStub(a, m.PaneExplain, .{ .shown = false, .phase = "waiting", .source = "output", .text = "" }), try testModel(a), &.{});
+    const c = try runStub(a, closed, &.{ "pane", "explain", "close", "--session", "macterm-x" }, &.{});
+    try testing.expectEqualStrings(
+        \\shown         false
+        \\phase         waiting
+        \\source        output
+        \\anchor        -
+        \\selection-row -
+        \\
+    , c.out);
+}
+
+test "pane quicklook sends pane.quicklook and prints the word, the anchor and the row" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const stub = try withState(a, try okStub(a, m.PaneQuickLook, .{
+        .word = "hello",
+        .anchor = .{ .x = 8, .y = 51, .width = 0, .height = 0 },
+        .selection_row = .{ .x = 8, .y = 34, .width = 592, .height = 17 },
+    }), try testModel(a), &.{});
+    const r = try runStub(a, stub, &.{ "pane", "quicklook", "--tab", "2" }, &.{});
+    try testing.expectEqual(0, r.exit);
+    try testing.expectEqualStrings(
+        \\word          hello
+        \\anchor        8,51 0x0
+        \\selection-row 8,34 592x17
+        \\
+    , r.out);
+    try testing.expectEqualStrings("macterm-y", (try decodedArgs(a, m.PaneQuickLook, r)).id);
+}
+
+test "pane scroll, explain and quicklook are hidden, and a Release app refuses them" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    var help: std.Io.Writer.Allocating = .init(a);
+    try command.writeHelp(&help.writer, &.{ &root, &pane_command });
+    // A subcommand row starts with two spaces ("scroll" alone is in "scrollback").
+    for ([_][]const u8{ "\n  scroll ", "\n  explain ", "\n  quicklook " }) |row| try testing.expect(std.mem.indexOf(u8, help.written(), row) == null);
+
+    var release: Stub = try withState(a, .{ .listen_fd = -1, .build = build_options.version, .reply = .err, .err_code = "unknown_method" }, try testModel(a), &.{});
+    release.result = &.{0x80};
+    inline for (.{ .{ "scroll", "pane.scroll" }, .{ "explain", "pane.explain" }, .{ "quicklook", "pane.quicklook" } }) |verb| {
+        const r = try runStub(a, release, &.{ "pane", verb[0], "--session", "macterm-x" }, &.{});
+        try testing.expectEqual(1, r.exit);
+        try testing.expectEqualStrings(verb[1], r.method);
     }
 }
 
