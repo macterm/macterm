@@ -4,7 +4,8 @@ import Testing
 
 /// The zoom of a pane's picture: the pinch about the pointer, the 1x to 3x
 /// clamp, the pan that keeps the pane covered and hands its rest to the
-/// scroll, and the whole-pixel scale that libghostty draws.
+/// scroll, and the map from the zoom of a frame to the zoom that the user
+/// asked for.
 struct PaneZoomTests {
     private let size = CGSize(width: 800, height: 600)
 
@@ -115,42 +116,17 @@ struct PaneZoomTests {
     }
 
     @Test
-    func the_drawn_scale_is_a_whole_pixel_cell_on_each_axis() {
-        var zoom = PaneZoom()
-        zoom.pinch(by: 0.1, at: .zero, in: size)
-        // A 16x34 pixel cell at 1.1x draws as 18x37 (design/012, E4).
-        let drawn = zoom.drawn(cellPixels: CGSize(width: 16, height: 34), in: size)
-        #expect(drawn.scaleX == CGFloat(18) / 16)
-        #expect(drawn.scaleY == CGFloat(37) / 34)
-        #expect(drawn.offsetX <= 0)
-        #expect(drawn.scaleX * size.width + drawn.offsetX >= size.width)
-        #expect(drawn.scaleY * size.height + drawn.offsetY >= size.height)
-    }
-
-    @Test
-    func the_identity_draws_as_the_identity() {
-        let drawn = PaneZoom().drawn(cellPixels: CGSize(width: 16, height: 34), in: size)
-        #expect(drawn == .identity)
-    }
-
-    @Test
     func the_map_from_a_frame_to_its_own_zoom_is_the_identity() {
-        var zoom = PaneZoom()
-        zoom.pinch(by: 0.7, at: CGPoint(x: 120, y: 450), in: size)
-        let drawn = zoom.drawn(cellPixels: CGSize(width: 16, height: 34), in: size)
-        #expect(PaneZoom.map(from: drawn, to: drawn) == .identity)
+        let view = PaneZoom.View(scaleX: 1.125, scaleY: CGFloat(37) / 34, offsetX: -40.5, offsetY: -12)
+        #expect(PaneZoom.View.map(from: view, to: view) == .identity)
     }
 
     @Test
     func the_map_takes_each_drawn_point_to_its_new_place() {
-        let cell = CGSize(width: 16, height: 34)
-        var old = PaneZoom()
-        old.pinch(by: 0.5, at: CGPoint(x: 200, y: 100), in: size)
-        var new = old
-        new.pinch(by: 0.4, at: CGPoint(x: 600, y: 500), in: size)
-        let from = old.drawn(cellPixels: cell, in: size)
-        let to = new.drawn(cellPixels: cell, in: size)
-        let map = PaneZoom.map(from: from, to: to)
+        // Whole-pixel scales of a 16x34 cell, with the first cell snapped.
+        let from = PaneZoom.View(scaleX: CGFloat(24) / 16, scaleY: CGFloat(51) / 34, offsetX: -100, offsetY: -50.5)
+        let to = PaneZoom.View(scaleX: CGFloat(34) / 16, scaleY: CGFloat(71) / 34, offsetX: -737.5, offsetY: -544)
+        let map = PaneZoom.View.map(from: from, to: to)
         // A base point p drew at from(p); the map moves it to to(p).
         let p = CGPoint(x: 333, y: 222)
         let x = map.scaleX * (from.scaleX * p.x + from.offsetX) + map.offsetX

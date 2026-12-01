@@ -143,8 +143,7 @@ final class AppActions {
 
     #if DEBUG
     /// The longest time that `pane pinch` waits for libghostty to get the
-    /// zoom: a send that waits for the frame of the send before it waits at
-    /// most `PaneZoomController.frameTimeout`.
+    /// zoom. A pane with no surface does not get it.
     static let pinchSendTimeout: Duration = .seconds(2)
 
     /// `pane pinch` (design/012 §4): the zoom of a pinch with no trackpad.
