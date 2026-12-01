@@ -49,7 +49,7 @@ enum SidebarMenu {
     /// The rows for `items`, in the order of the sidebar rows. No rows for
     /// no items: the view draws the menu of the empty space.
     static func rows(for items: [SidebarItem], appState: AppState, store: ProjectStore) -> [SidebarMenuRow] {
-        if items.count > 1 { return setRows(items, store: store) }
+        if items.count > 1 { return setRows(items, appState: appState, store: store) }
         switch items.first {
         case let .tab(projectID, tabID): return tabRows(tabID, in: projectID, appState: appState, store: store)
         case let .project(id): return projectRows(id, appState: appState, store: store)
@@ -59,8 +59,16 @@ enum SidebarMenu {
 
     /// A set of rows: the move to a project, a divider, Remove. A set that
     /// holds a tab is Move Tab to Project, a set of projects Move Project
-    /// into Project; both count the nodes that move.
-    private static func setRows(_ items: [SidebarItem], store: ProjectStore) -> [SidebarMenuRow] {
+    /// into Project; both count the nodes that move. A set with a row that
+    /// has no tab (an unloaded pinned record) has no move: only Remove.
+    private static func setRows(_ items: [SidebarItem], appState: AppState, store: ProjectStore) -> [SidebarMenuRow] {
+        let live = items.allSatisfy { item in
+            switch item {
+            case let .tab(projectID, tabID): appState.model.tabs(of: projectID).contains { $0.id == tabID }
+            case let .project(id): store.row(id) != nil
+            }
+        }
+        guard live else { return [removeRow(items)] }
         let command: AppCommand = items.contains(where: \.isTab) ? .moveToProject : .moveProjectToProject
         return [
             moveRow(command, items: items, store: store),
@@ -96,6 +104,9 @@ enum SidebarMenu {
             rows.append(command(.renameProject, project))
             rows += moveRows(up: .moveProjectUp, down: .moveProjectDown, items: project, appState: appState, store: store)
             rows.append(moveRow(.moveProjectToProject, items: project, store: store))
+            if case let .project(id)? = project.first, store.row(id)?.parent != nil {
+                rows.append(command(.moveOutOfProject, project))
+            }
         }
         if tab != nil {
             rows.append(.divider)
@@ -111,7 +122,6 @@ enum SidebarMenu {
         rows += moveRows(up: .moveProjectUp, down: .moveProjectDown, items: item, appState: appState, store: store)
         rows.append(moveRow(.moveProjectToProject, items: item, store: store))
         if project.parent != nil { rows.append(command(.moveOutOfProject, item)) }
-        rows.append(.divider)
         rows.append(command(.newTab, item))
         rows.append(command(.newProjectInside, item))
         rows.append(SidebarMenuRow(kind: .worktrees, title: "", items: item))

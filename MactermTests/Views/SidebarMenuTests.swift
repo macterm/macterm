@@ -114,7 +114,6 @@ struct SidebarMenuTests {
             "Move Project Up",
             "Move Project Down (off)",
             "Move Project into Project",
-            "-",
             "New Tab",
             "New Project Inside",
             "<worktrees>",
@@ -192,6 +191,30 @@ struct SidebarMenuTests {
             "-",
             "Close Tab",
         ])
+    }
+
+    @Test
+    func a_tab_of_a_nested_project_offers_move_out_of_its_project() throws {
+        let f = try Fixture()
+        let child = try #require(f.store.create(name: "child", path: "/tmp/child", parent: f.b.id))
+        let tab = try f.newTab(in: child)
+        let rows = f.rows([.tab(projectID: child.id, tabID: tab)])
+        let moveOut = try #require(rows.first { $0.kind == .command(.moveOutOfProject) })
+        #expect(moveOut.items == [.project(child.id)])
+    }
+
+    @Test
+    func an_unloaded_pinned_row_moves_and_unpins_only() throws {
+        let f = try Fixture()
+        let tabID = try f.newTab(in: f.a)
+        f.state.pin(tabID, fromProject: f.a.id, store: f.store, in: f.window)
+        let pinned = try #require(f.state.pinnedProjectID)
+        let row = SidebarItem.tab(projectID: pinned, tabID: tabID)
+        f.state.requestRemove([row], store: f.store)
+        try #require(!f.state.isPinnedTabLoaded(tabID))
+        #expect(f.labels([row]) == ["Move Tab Up (off)", "Move Tab Down (off)", "Unpin Tab"])
+        let aTab = try f.tab(of: f.a.id)
+        #expect(f.labels([row, aTab]) == ["Close 2 Tabs"], "a set with a dead row has no move")
     }
 
     @Test
