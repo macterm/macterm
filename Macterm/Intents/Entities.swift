@@ -52,8 +52,8 @@ struct MactermProjectEntity: AppEntity {
 extension MactermProjectEntity: IndexedEntity {
     var attributeSet: CSSearchableItemAttributeSet {
         let set = defaultAttributeSet
-        set.title = name
-        set.displayName = name
+        set.title = pathName
+        set.displayName = pathName
         set.contentDescription = path
         // The folder's own name finds a project that the user renamed.
         set.keywords = [name, (path as NSString).lastPathComponent]

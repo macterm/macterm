@@ -244,8 +244,8 @@ struct ModelConversionTests {
     /// A v1 `workspaces_v3.json` with a project tab, a pinned live tab, a
     /// pinned record with no live tab, the quick terminal's tab and a widget.
     private struct V1Files {
-        let project = Project(id: UUID(), name: "work/api", path: "/tmp/api")
-        let other = Project(id: UUID(), name: "work-api", path: "/tmp/other")
+        let project = Project(id: UUID(), name: "work>api", path: "/tmp/api")
+        let other = Project(id: UUID(), name: "work/api", path: "/tmp/other")
         let projectTab: TabSnapshot
         let pinnedTab: TabSnapshot
         let quickTab: TabSnapshot
@@ -324,10 +324,11 @@ struct ModelConversionTests {
         #expect(state.writer.modelImport(importModel(files), source: "test"))
         let model = state.model
 
-        // The projects of the tree, with v1's names made allowed.
+        // The projects of the tree. The server changes a ">" of a v1 name
+        // to "-" (`Model.allowOldNames`), and a slash stays.
         #expect(model.treeProjects.map(\.id) == [files.project.id, files.other.id])
-        #expect(model.project(files.project.id)?.name == "work-api 2")
-        #expect(model.project(files.other.id)?.name == "work-api")
+        #expect(model.project(files.project.id)?.name == "work-api")
+        #expect(model.project(files.other.id)?.name == "work/api")
         #expect(model.tabs(of: files.project.id).map(\.id) == [files.projectTab.id])
         #expect(model.activeTabID(of: files.project.id) == files.projectTab.id)
         #expect(model.data?.selection.activeProject == files.project.id.uuidString)

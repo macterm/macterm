@@ -243,12 +243,17 @@ struct MactermIntentsTests {
     }
 
     @Test
-    func a_project_is_indexed_under_its_name_and_its_folder() {
+    func a_project_is_indexed_under_its_path_and_its_folder() throws {
         guard #available(macOS 15.0, *) else { return }
-        let project = Project(name: "Website", path: "/Users/me/dev/acme-site", sortOrder: 0)
+        let (_, projectStore) = makeHost()
+        defer { teardown() }
+        let work = try #require(projectStore.create(name: "Work", path: "/Users/me/dev/work"))
+        let project = try #require(projectStore.create(name: "Website", path: "/Users/me/dev/acme-site", parent: work.id))
         let set = MactermProjectEntity(project, store: projectStore).attributeSet
 
-        #expect(set.title == "Website")
+        // The title is the project path, so two projects of one name read
+        // apart. The name and the folder's name are keywords.
+        #expect(set.title == "Work > Website")
         #expect(set.contentDescription == "/Users/me/dev/acme-site")
         #expect(set.keywords == ["Website", "acme-site"])
     }
