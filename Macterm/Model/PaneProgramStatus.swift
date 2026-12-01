@@ -41,7 +41,11 @@ struct PaneProgramStatus: Equatable {
             bestRank = rank
         }
         if bestRank < Self.workingRank, let progress, progress.state != .remove, progress.state != .unknown {
-            self.init(state: .working, progress: progress.state == .indeterminate ? nil : progress.percent)
+            self.init(
+                state: .working,
+                progress: progress.state == .indeterminate ? nil : progress.percent,
+                unseenResult: unseenResult
+            )
             return
         }
         guard let best else { return nil }

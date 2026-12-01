@@ -80,6 +80,8 @@ struct PaneProgramStatusTests {
         #expect(PaneProgramStatus(records: blocked, progress: report)?.state == .blocked)
         let error = [Record(id: "", state: .error)]
         #expect(PaneProgramStatus(records: error, progress: report) == PaneProgramStatus(state: .working, progress: 30))
+        let unseen = [Record(id: "", state: .error, unseen: true)]
+        #expect(PaneProgramStatus(records: unseen, progress: report)?.unseenResult == .error)
     }
 
     @Test
