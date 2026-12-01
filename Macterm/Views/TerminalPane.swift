@@ -98,9 +98,9 @@ struct TerminalPane: View {
                 // The pane's badges, one row in the trailing corner, in this
                 // order from the left: Read-Only, Copy Mode, Outdated, Zoomed,
                 // Reconnecting or Connection Lost, the lock, then the program
-                // status. The Zoomed pill is here too, not
-                // on the tab: a zoomed pane is the only pane on screen, and one
-                // row cannot overlap itself.
+                // status. The Zoomed pill is here too, not on the tab: a
+                // zoomed pane is the only pane on screen, and one row cannot
+                // overlap itself.
                 HStack(spacing: 6) {
                     // Read-Only pill: libghostty sends no input to the pty.
                     // A click turns read-only off.
@@ -265,26 +265,38 @@ struct RemoteLinkPill: View {
 ///
 /// The title is the program's message, with its progress, from the record
 /// that gives the badge (`PaneProgramStatus`). With no message, the title is
-/// the name of the state. A new title opens the pill for a short time
-/// (`PanePill.peeksOnChange`).
+/// the name of the state. A new state or message opens the pill for a short
+/// time. A new progress does not. A program that waits for the user also
+/// opens the pill when it appears.
 struct ProgramStatusPill: View {
     let badge: ProgramBadge
     let status: PaneProgramStatus?
-    /// A new title opens the pill: a program that asks for the user shows
-    /// its question.
-    let peeksOnChange = true
 
     var body: some View {
-        StatusPill(title: Self.title(badge: badge, status: status), peeksOnChange: peeksOnChange) {
+        StatusPill(
+            title: Self.title(badge: badge, status: status),
+            peeksOnChange: true,
+            peekKey: Self.peekKey(badge: badge, status: status),
+            peeksOnAppear: Self.peeksOnAppear(badge),
+            accessibilityLabel: Self.accessibilityLabel(badge: badge, status: status)
+        ) {
             if let symbol = badge.symbolName {
-                Image(systemName: symbol)
-                    .symbolRenderingMode(.palette)
-                    .foregroundStyle(.white, badge.color ?? MactermTheme.fg)
+                Image(systemName: symbol).foregroundStyle(badge.color ?? MactermTheme.fg)
             } else {
                 ProgressView().controlSize(.mini)
             }
         }
-        .accessibilityLabel(Text(Self.accessibilityLabel(badge: badge, status: status)))
+    }
+
+    /// The state and the message, not the progress.
+    static func peekKey(badge: ProgramBadge, status: PaneProgramStatus?) -> String {
+        let message = record(badge: badge, status: status)?.message ?? ""
+        return "\(stateTitle(badge))\n\(message)"
+    }
+
+    static func peeksOnAppear(_ badge: ProgramBadge) -> Bool {
+        if case .blocked = badge { return true }
+        return false
     }
 
     /// The record that gives the badge. A `done` or `failed` badge comes
@@ -304,8 +316,9 @@ struct ProgramStatusPill: View {
         guard let progress = record?.progress else { return message }
         let percent = (Double(min(progress, 100)) / 100).formatted(.percent)
         return String(
-            localized: "\(message) \(percent)",
-            comment: "The title of a pane's program status pill: the program's message and its progress"
+            localized: "pane.programStatus.progress",
+            defaultValue: "\(message) \(percent)",
+            comment: "The title of a pane's program status pill: the program's message, then its progress as a percent"
         )
     }
 
@@ -314,7 +327,8 @@ struct ProgramStatusPill: View {
         let title = title(badge: badge, status: status)
         guard title != state else { return state }
         return String(
-            localized: "\(state), \(title)",
+            localized: "pane.programStatus.accessibility",
+            defaultValue: "\(state), \(title)",
             comment: "The VoiceOver label of a pane's program status pill: the state, then the program's message"
         )
     }
@@ -322,15 +336,23 @@ struct ProgramStatusPill: View {
     static func stateTitle(_ badge: ProgramBadge) -> String {
         switch badge {
         case .working:
-            String(localized: "Running")
+            String(
+                localized: "pane.programStatus.running",
+                defaultValue: "Running",
+                comment: "The pill of a pane while a command or a program runs. A state"
+            )
         case .done:
             String(
-                localized: "tab.status.done",
+                localized: "pane.programStatus.done",
                 defaultValue: "Done",
-                comment: "Tooltip of a tab whose command finished. A state, not a button"
+                comment: "The pill of a pane whose command or program finished. A state, not a button"
             )
         case .failed:
-            String(localized: "Failed", comment: "Tooltip of a tab whose command failed")
+            String(
+                localized: "pane.programStatus.failed",
+                defaultValue: "Failed",
+                comment: "The pill of a pane whose command or program failed. A state"
+            )
         case .blocked(.permission):
             String(localized: "Needs Permission", comment: "The pill of a pane whose program waits for the user to allow an action")
         case .blocked(.question):
