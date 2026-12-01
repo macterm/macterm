@@ -56,10 +56,6 @@ pub const pane_read_only_command: Command = .{
     .options = &cli.target_and_connection,
 };
 
-/// The verbs of this file, for the list of verbs that a Release app does
-/// not have.
-pub const commands = [_]*const Command{ &project_memory_command, &pane_password_command, &pane_copy_mode_command, &pane_read_only_command };
-
 /// Runs `parsed` when it is a verb of this file.
 pub fn run(ctx: Context, parsed: command.Parsed) Error!?u8 {
     const c = parsed.command();
@@ -68,19 +64,6 @@ pub fn run(ctx: Context, parsed: command.Parsed) Error!?u8 {
     if (c == &pane_copy_mode_command) return try paneCopyMode(ctx, parsed);
     if (c == &pane_read_only_command) return try paneReadOnly(ctx, parsed);
     return null;
-}
-
-/// The result of an app action, or the exit code after the error is
-/// printed: 2 when no app answers.
-fn Reply(comptime M: type) type {
-    return union(enum) { ok: M.Result, exit: u8 };
-}
-
-fn ask(ctx: Context, conn: *client.Connection, comptime M: type, args: M.Args) Error!Reply(M) {
-    return switch (conn.request(M, args) catch |err| return .{ .exit = try cli.requestFailed(ctx, conn.*, err) }) {
-        .ok => |r| .{ .ok = r },
-        .err => |e| .{ .exit = try cli.appError(ctx, e) },
-    };
 }
 
 /// `{"<key>": value}` as v1's `--json` printed it.
@@ -108,7 +91,7 @@ fn panePassword(ctx: Context, parsed: command.Parsed) Error!u8 {
     };
     defer conn.close();
     const target = (try cli.resolveTarget(ctx, &conn, parsed, false)) orelse return 1;
-    const p = switch (try ask(ctx, &conn, m.PanePassword, .{ .id = target.session, .answer = parsed.value("--answer") })) {
+    const p = switch (try cli.appAsk(ctx, &conn, m.PanePassword, .{ .id = target.session, .answer = parsed.value("--answer") })) {
         .ok => |r| r.password,
         .exit => |code| return code,
     };
@@ -148,7 +131,7 @@ fn paneCopyMode(ctx: Context, parsed: command.Parsed) Error!u8 {
     const target = (try cli.resolveTarget(ctx, &conn, parsed, false)) orelse return 1;
     const action: ?[]const u8 = if (parsed.positionals.len > 0) parsed.positionals[0] else null;
     const args: m.PaneCopyMode.Args = .{ .id = target.session, .action = action, .keymap = parsed.value("--keymap") };
-    const c = switch (try ask(ctx, &conn, m.PaneCopyMode, args)) {
+    const c = switch (try cli.appAsk(ctx, &conn, m.PaneCopyMode, args)) {
         .ok => |r| r.copy_mode,
         .exit => |code| return code,
     };
@@ -176,7 +159,7 @@ fn paneReadOnly(ctx: Context, parsed: command.Parsed) Error!u8 {
     };
     defer conn.close();
     const target = (try cli.resolveTarget(ctx, &conn, parsed, true)) orelse return 1;
-    switch (try ask(ctx, &conn, m.PaneReadOnly, .{ .id = target.session })) {
+    switch (try cli.appAsk(ctx, &conn, m.PaneReadOnly, .{ .id = target.session })) {
         .ok => {},
         .exit => |code| return code,
     }
@@ -246,7 +229,7 @@ fn projectMemory(ctx: Context, parsed: command.Parsed) Error!u8 {
         .panel = parsed.value("--panel"),
         .summary = parsed.value("--summary"),
     };
-    const memory = try memoryState(ctx.arena, switch (try ask(ctx, &conn, m.ProjectMemory, args)) {
+    const memory = try memoryState(ctx.arena, switch (try cli.appAsk(ctx, &conn, m.ProjectMemory, args)) {
         .ok => |r| r.memory,
         .exit => |code| return code,
     });

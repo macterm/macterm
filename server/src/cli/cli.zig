@@ -1418,7 +1418,9 @@ fn writeTutorial(ctx: Context, t: Tutorial, json: bool) error{ OutOfMemory, Writ
     try ctx.out.writeByte('\n');
 }
 
-fn AppReply(comptime M: type) type {
+/// The result of an app action, or the exit code after the error is
+/// printed.
+pub fn AppReply(comptime M: type) type {
     return union(enum) { ok: M.Result, exit: u8 };
 }
 
@@ -1430,7 +1432,12 @@ fn appRequest(ctx: Context, parsed: command.Parsed, comptime M: type, args: M.Ar
         .exit => |code| return .{ .exit = code },
     };
     defer conn.close();
-    return switch (conn.request(M, args) catch |err| return .{ .exit = try requestFailed(ctx, conn, err) }) {
+    return appAsk(ctx, &conn, M, args);
+}
+
+/// Sends an app action on a connection that is open.
+pub fn appAsk(ctx: Context, conn: *client.Connection, comptime M: type, args: M.Args) error{ OutOfMemory, WriteFailed }!AppReply(M) {
+    return switch (conn.request(M, args) catch |err| return .{ .exit = try requestFailed(ctx, conn.*, err) }) {
         .ok => |r| .{ .ok = r },
         .err => |e| .{ .exit = try appError(ctx, e) },
     };
@@ -1685,7 +1692,7 @@ fn expectCommandMatchesContract(arena: std.mem.Allocator, spec: contract.Contrac
     // A debug verb of v1 is only in a Debug build of the Swift CLI. This CLI
     // has one build: it hides the verb, because a Release app refuses it.
     if (golden.debug) {
-        try testing.expect(c.hidden);
+        try testing.expect(isDebugVerb(c) and c.hidden);
     } else try testing.expectEqual(golden.hidden, c.hidden);
     if (c == &help_command) return;
 

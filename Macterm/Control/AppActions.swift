@@ -5,11 +5,10 @@ private let logger = Logger(subsystem: appBundleID, category: "AppActions")
 
 /// Answers the app actions that the server relays to the app (design/011,
 /// Decision): windows, desktop widgets, palettes, the tutorial and layout
-/// files. `pane.pinch`, `pane.password`, `pane.copy_mode`,
-/// `pane.read_only` and `project.memory` are Debug actions (design/012 §4
-/// for the first). The CLI sends
-/// each one to the server, and the server sends it to the connection that
-/// sent `app.serve` (`ModelConnection`).
+/// files. `pane.pinch` is a Debug action (design/012 §4). `pane.password`,
+/// `pane.copy_mode`, `pane.read_only` and `project.memory` are Debug actions
+/// too. The CLI sends each one to the server, and the server sends it to
+/// the connection that sent `app.serve` (`ModelConnection`).
 ///
 /// Each action runs the code of the v1 verb of the same name in
 /// `ControlHandler`, so the two ways in cannot disagree while `control.sock`
