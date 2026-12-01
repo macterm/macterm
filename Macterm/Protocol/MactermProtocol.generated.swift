@@ -697,6 +697,14 @@ extension MactermProtocol {
 }
 
 extension MactermProtocol {
+    enum AppInfo: ProtocolMethod {
+        static let name = "app.info"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
     struct Hello: Equatable {
         var level: UInt32
         var minLevel: UInt32
@@ -4833,16 +4841,32 @@ extension MactermProtocol.PaneGrid.Result: ProtocolValue {
 }
 
 extension MactermProtocol.AppServe {
-    struct Args: Equatable {}
+    struct Args: Equatable {
+        var version: String?
+    }
 }
 
 extension MactermProtocol.AppServe.Args: ProtocolValue {
     init(from reader: inout MessagePackReader) throws {
-        try reader.readMap { _, _ in false }
+        var version: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "version": version = try reader.readOptional(String.self)
+            default: return false
+            }
+            return true
+        }
+        self.version = version
     }
 
     func encode(to writer: inout MessagePackWriter) {
-        writer.writeMapHeader(0)
+        var keyCount = 0
+        if version != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        if let version {
+            writer.writeString("version")
+            version.encode(to: &writer)
+        }
     }
 }
 
@@ -7948,6 +7972,59 @@ extension MactermProtocol.HostDisconnect.Result: ProtocolValue {
 
     func encode(to writer: inout MessagePackWriter) {
         writer.writeMapHeader(0)
+    }
+}
+
+extension MactermProtocol.AppInfo {
+    struct Args: Equatable {}
+}
+
+extension MactermProtocol.AppInfo.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        try reader.readMap { _, _ in false }
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(0)
+    }
+}
+
+extension MactermProtocol.AppInfo {
+    struct Result: Equatable {
+        var version: String?
+        var pid: Int64?
+    }
+}
+
+extension MactermProtocol.AppInfo.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var version: String?
+        var pid: Int64?
+        try reader.readMap { key, reader in
+            switch key {
+            case "version": version = try reader.readOptional(String.self)
+            case "pid": pid = try reader.readOptional(Int64.self)
+            default: return false
+            }
+            return true
+        }
+        self.version = version
+        self.pid = pid
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 0
+        if version != nil { keyCount += 1 }
+        if pid != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        if let version {
+            writer.writeString("version")
+            version.encode(to: &writer)
+        }
+        if let pid {
+            writer.writeString("pid")
+            pid.encode(to: &writer)
+        }
     }
 }
 

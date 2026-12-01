@@ -149,7 +149,9 @@ final class ModelConnection {
     private func sendAppServe(_ link: ServerConnection) {
         guard appActions != nil, connection === link, link.isOpen else { return }
         do {
-            try link.callBlocking(MactermProtocol.AppServe.self, .init(), timeout: Self.requestTimeout)
+            // `macterm status` prints this version on its first line, as v1 did.
+            let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+            try link.callBlocking(MactermProtocol.AppServe.self, .init(version: version), timeout: Self.requestTimeout)
         } catch {
             logger.error("model: app.serve failed: \(String(describing: error), privacy: .public)")
             Task { [weak self, weak link] in

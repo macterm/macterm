@@ -44,7 +44,7 @@
       "usage" : "macterm <subcommand>"
     },
     {
-      "abstract" : "Show whether Macterm is running and which project is active.",
+      "abstract" : "Show whether the Macterm app and its server are running.",
       "arguments" : [
 
       ],

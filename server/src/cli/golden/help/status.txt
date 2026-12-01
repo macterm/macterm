@@ -1,4 +1,4 @@
-OVERVIEW: Show whether Macterm is running and which project is active.
+OVERVIEW: Show whether the Macterm app and its server are running.
 
 USAGE: macterm status [--socket <socket>] [--json]
 

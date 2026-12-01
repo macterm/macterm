@@ -50,7 +50,7 @@ pub const json_option: Option = .{ .names = &.{"--json"}, .abstract = "Print the
 
 const status_command: Command = .{
     .name = "status",
-    .abstract = "Show whether Macterm is running and which project is active.",
+    .abstract = "Show whether the Macterm app and its server are running.",
     .options = &.{ socket_option, json_option },
 };
 
@@ -644,59 +644,86 @@ pub fn run(ctx: Context, words: []const []const u8) error{ OutOfMemory, WriteFai
 
 // ── status ──────────────────────────────────────────────────────────────────
 
-/// What `status` prints, with the JSON keys of v1. `activeProject` and
-/// `activeProjectID` come with the model (design 010); until then they are
-/// absent, as v1 printed them with no active project.
+/// What `status` prints. `version` and `pid` are the app's, with the JSON
+/// keys of v1; they are null with no app. `server` is the server that
+/// answers. There is no active project: `window list` gives the project of
+/// each window.
 pub const Status = struct {
-    version: []const u8,
+    version: ?[]const u8 = null,
     pid: ?i64 = null,
-    activeProject: ?[]const u8 = null,
-    activeProjectID: ?[]const u8 = null,
+    server: ?Server = null,
+
+    pub const Server = struct { version: []const u8, pid: ?i64 = null };
 };
 
-/// `status`: the server's build and pid. It sends `ping`, so that a server
-/// that answers the handshake but no request is not reported as up.
+/// `status`: the app's version and pid, then the server's build and pid.
+/// With no app, the server line only, and exit 2 (as v1 with no app), so
+/// that `until macterm status; do sleep 0.2; done` waits for the app.
 fn status(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFailed }!u8 {
     var conn = switch (try connect(ctx, parsed)) {
         .ok => |c| c,
         .exit => |code| return code,
     };
     defer conn.close();
-    const state = switch (conn.request(m.StateSubscribe, .{ .status_read = false }) catch |err| return requestFailed(ctx, conn, err)) {
-        .ok => |r| r,
-        .err => |e| {
-            try output.writeError(ctx.err, e.message, null);
-            return 1;
-        },
+    const server: Status.Server = .{ .version = conn.hello.build, .pid = if (conn.pid) |p| p else null };
+    const app: AppAnswer = switch (conn.request(m.AppInfo, .{}) catch |err| return requestFailed(ctx, conn, err)) {
+        .ok => |info| .{ .ok = info },
+        .err => |e| .{ .err = .{ .code = e.code, .message = e.message, .hint = e.hint } },
     };
-    var s: Status = .{ .version = conn.hello.build, .pid = if (conn.pid) |p| p else null };
-    // The project that the key window shows (the app sends `select.set`), as
-    // v1 named it: only a project of the tree.
-    if (state.model) |data| if (data.selection.active_project) |id| for (data.projects) |p| {
-        if (p.sidebar == .tree and p.id.eql(id)) {
-            s.activeProject = p.name;
-            s.activeProjectID = p.id.text;
-        }
-    };
-    try writeStatus(ctx, s, parsed.flag("--json"));
-    return 0;
+    return reportStatus(ctx, server, app, parsed.flag("--json"));
 }
 
-fn writeStatus(ctx: Context, s: Status, json: bool) error{ OutOfMemory, WriteFailed }!void {
+/// The server's answer to `app.info`.
+const AppAnswer = union(enum) {
+    ok: m.AppInfo.Result,
+    err: struct { code: []const u8, message: []const u8, hint: ?[]const u8 = null },
+};
+
+/// Prints the status of `server` and `app`, and returns the exit code.
+fn reportStatus(ctx: Context, server: Status.Server, app: AppAnswer, json: bool) error{ OutOfMemory, WriteFailed }!u8 {
+    switch (app) {
+        .ok => |info| {
+            try writeStatus(ctx, .{ .version = info.version, .pid = info.pid, .server = server }, true, json);
+            return 0;
+        },
+        .err => |e| {
+            if (!std.mem.eql(u8, e.code, @tagName(m.ErrorCode.no_app))) {
+                try output.writeError(ctx.err, e.message, e.hint);
+                return 1;
+            }
+            try writeStatus(ctx, .{ .server = server }, false, json);
+            return 2;
+        },
+    }
+}
+
+/// `app` is false with no app: then only the server line prints.
+fn writeStatus(ctx: Context, s: Status, app: bool, json: bool) error{ OutOfMemory, WriteFailed }!void {
     if (json) {
         var fields: std.json.ObjectMap = .empty;
-        try fields.put(ctx.arena, "version", .{ .string = s.version });
+        if (s.version) |v| try fields.put(ctx.arena, "version", .{ .string = v });
         if (s.pid) |pid| try fields.put(ctx.arena, "pid", .{ .integer = pid });
-        if (s.activeProject) |p| try fields.put(ctx.arena, "activeProject", .{ .string = p });
-        if (s.activeProjectID) |p| try fields.put(ctx.arena, "activeProjectID", .{ .string = p });
+        if (s.server) |server| {
+            var info: std.json.ObjectMap = .empty;
+            try info.put(ctx.arena, "version", .{ .string = server.version });
+            if (server.pid) |pid| try info.put(ctx.arena, "pid", .{ .integer = pid });
+            try fields.put(ctx.arena, "server", .{ .object = info });
+        }
         var data: std.json.ObjectMap = .empty;
         try data.put(ctx.arena, "status", .{ .object = fields });
         return output.writeJson(ctx.arena, ctx.out, .{ .object = data });
     }
-    try ctx.out.print("Macterm {s}", .{s.version});
-    if (s.pid) |pid| try ctx.out.print(" (pid {d})", .{pid});
-    if (s.activeProject) |p| try ctx.out.print(" \u{2014} active project: {s}", .{p});
-    try ctx.out.writeByte('\n');
+    if (app) {
+        try ctx.out.writeAll("Macterm");
+        if (s.version) |v| try ctx.out.print(" {s}", .{v});
+        if (s.pid) |pid| try ctx.out.print(" (pid {d})", .{pid});
+        try ctx.out.writeByte('\n');
+    }
+    if (s.server) |server| {
+        try ctx.out.print("Server {s}", .{server.version});
+        if (server.pid) |pid| try ctx.out.print(" (pid {d})", .{pid});
+        try ctx.out.writeByte('\n');
+    }
 }
 
 // ── Pane targets ────────────────────────────────────────────────────────────
@@ -2013,8 +2040,8 @@ test "the root help lists the ported commands as the golden text does, and api a
         \\  -h, --help              Show help information.
         \\
         \\SUBCOMMANDS:
-        \\  status                  Show whether Macterm is running and which project is
-        \\                          active.
+        \\  status                  Show whether the Macterm app and its server are
+        \\                          running.
         \\  project                 List, create, select, rename, move, and remove
         \\                          projects.
         \\  tab                     List, create, select, move, and close tabs.
@@ -2051,10 +2078,12 @@ const GoldenCase = struct {
     requests: []const std.json.Value,
 };
 
-/// The v1 response of a canned case, as `ControlResponse` holds it.
+/// The canned answer of `app.info` (`data`, or `error` in v1's form), and
+/// the server that answers.
 const CannedStatus = struct {
+    server: Status.Server,
     ok: bool,
-    data: ?struct { status: Status } = null,
+    data: ?m.AppInfo.Result = null,
     @"error": ?struct { code: []const u8, message: []const u8, action: ?[]const u8 = null } = null,
 };
 
@@ -2083,14 +2112,13 @@ test "status and usage errors print the golden output" {
                 try testing.expect(palette_exec.parse(parsed.positionals) == null);
                 break :exit try run(ctx, input.arguments);
             } else if (try cannedVerb(ctx, parsed, input, golden)) |code| code else if (parsed.command() == &status_command) exit: {
-                try testing.expectEqualStrings("state.subscribe", input.method.?);
+                try testing.expectEqualStrings("app.info", input.method.?);
                 const canned = try std.json.parseFromValueLeaky(CannedStatus, arena, input.responses.?.object.get("status").?, .{});
-                if (canned.ok) {
-                    try writeStatus(ctx, canned.data.?.status, parsed.flag("--json"));
-                    break :exit 0;
-                }
-                try output.writeError(ctx.err, canned.@"error".?.message, canned.@"error".?.action);
-                break :exit 1;
+                const app: AppAnswer = if (canned.ok)
+                    .{ .ok = .{ .version = canned.data.?.version, .pid = canned.data.?.pid } }
+                else
+                    .{ .err = .{ .code = canned.@"error".?.code, .message = canned.@"error".?.message, .hint = canned.@"error".?.action } };
+                break :exit try reportStatus(ctx, canned.server, app, parsed.flag("--json"));
             } else continue,
             .help => continue,
         };
@@ -2540,8 +2568,8 @@ const StubRun = struct { exit: u8, out: []const u8, err: []const u8, method: []c
 
 fn runAgainstStub(arena: std.mem.Allocator, build: []const u8, reply: @FieldType(Stub, "reply"), json: bool) !StubRun {
     const words: []const []const u8 = if (json) &.{ "status", "--json" } else &.{"status"};
-    const empty = try msgpack.encodeAlloc(arena, m.StateSubscribe.Result{ .epoch = 1, .seq = 0, .sessions = &.{}, .client = 1 });
-    return runStub(arena, .{ .listen_fd = -1, .build = build, .reply = reply, .result = empty }, words, &.{});
+    const app = try msgpack.encodeAlloc(arena, m.AppInfo.Result{ .version = "1.34.0", .pid = 4242 });
+    return runStub(arena, .{ .listen_fd = -1, .build = build, .reply = reply, .result = app }, words, &.{});
 }
 
 /// Runs `words` with `--socket <stand-in>` against a stand-in that answers as
@@ -2585,25 +2613,35 @@ fn runStubWith(arena: std.mem.Allocator, init: Stub, words: []const []const u8, 
     return .{ .exit = exit, .out = out.written(), .err = err.written(), .method = try arena.dupe(u8, stub.method), .args = try arena.dupe(u8, stub.args), .path = path, .view_project = try arena.dupe(u8, stub.view_project) };
 }
 
-test "status reads the state and prints the server's build, the pid of its socket and the active project" {
+test "status prints the app's version and pid, then the server's build and the pid of its socket" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     // The stand-in runs in this process, so its pid is ours.
     const r = try runAgainstStub(arena, build_options.version, .ok, false);
     try testing.expectEqual(0, r.exit);
-    try testing.expectEqualStrings("state.subscribe", r.method);
-    try testing.expectEqualStrings(try std.fmt.allocPrint(arena, "Macterm {s} (pid {d})\n", .{ build_options.version, std.c.getpid() }), r.out);
-    try testing.expect(!(try decodedArgs(arena, m.StateSubscribe, r)).status_read);
-
-    const stub = try withState(arena, try okStub(arena, m.Ping, .{}), try testModel(arena), &.{});
-    const active = try runStub(arena, stub, &.{"status"}, &.{});
-    try testing.expectEqualStrings(try std.fmt.allocPrint(arena, "Macterm {s} (pid {d}) \u{2014} active project: api\n", .{ build_options.version, std.c.getpid() }), active.out);
+    try testing.expectEqualStrings("app.info", r.method);
+    try testing.expectEqualStrings(try std.fmt.allocPrint(arena, "Macterm 1.34.0 (pid 4242)\nServer {s} (pid {d})\n", .{ build_options.version, std.c.getpid() }), r.out);
     try testing.expectEqualStrings("", r.err);
 
     const j = try runAgainstStub(arena, build_options.version, .ok, true);
     try testing.expectEqual(0, j.exit);
-    try testing.expectEqualStrings(try std.fmt.allocPrint(arena, "{{\n  \"status\" : {{\n    \"pid\" : {d},\n    \"version\" : \"{s}\"\n  }}\n}}\n", .{ std.c.getpid(), build_options.version }), j.out);
+    try testing.expectEqualStrings(try std.fmt.allocPrint(arena, "{{\n  \"status\" : {{\n    \"pid\" : 4242,\n    \"server\" : {{\n      \"pid\" : {d},\n      \"version\" : \"{s}\"\n    }},\n    \"version\" : \"1.34.0\"\n  }}\n}}\n", .{ std.c.getpid(), build_options.version }), j.out);
+}
+
+test "status with no app prints the server line only and exits 2" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const stub: Stub = .{ .listen_fd = -1, .build = build_options.version, .reply = .err, .err_code = "no_app" };
+    const r = try runStub(arena, stub, &.{"status"}, &.{});
+    try testing.expectEqual(2, r.exit);
+    try testing.expectEqualStrings(try std.fmt.allocPrint(arena, "Server {s} (pid {d})\n", .{ build_options.version, std.c.getpid() }), r.out);
+    try testing.expectEqualStrings("", r.err);
+
+    const j = try runStub(arena, stub, &.{ "status", "--json" }, &.{});
+    try testing.expectEqual(2, j.exit);
+    try testing.expectEqualStrings(try std.fmt.allocPrint(arena, "{{\n  \"status\" : {{\n    \"server\" : {{\n      \"pid\" : {d},\n      \"version\" : \"{s}\"\n    }}\n  }}\n}}\n", .{ std.c.getpid(), build_options.version }), j.out);
 }
 
 test "status prints the server's error and exits 1" {

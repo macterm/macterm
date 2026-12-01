@@ -48,18 +48,42 @@ load test_helper
   [ ! -S "$MACTERM_RUNTIME_DIR/.server" ]
 }
 
-@test "status names the server's build and pid" {
+@test "status names the server's build and pid, and exits 2 with no app" {
   "$ZMX" server
   pid=$(python3 "$BATS_TEST_DIRNAME/v2client.py" server-pid)
   build=$("$ZMX" version | head -1 | cut -f3)
   run "$ZMX" status
-  [ "$status" -eq 0 ]
-  [ "$output" = "Macterm $build (pid $pid)" ]
+  [ "$status" -eq 2 ]
+  [ "$output" = "Server $build (pid $pid)" ]
   run "$ZMX" status --json
-  [ "$status" -eq 0 ]
-  [ "$(printf '%s' "$output" | python3 -c 'import json,sys; print(json.load(sys.stdin)["status"]["pid"])')" = "$pid" ]
+  [ "$status" -eq 2 ]
+  [ "$(printf '%s' "$output" | python3 -c 'import json,sys; s=json.load(sys.stdin)["status"]; print(s["server"]["pid"], "version" in s)')" = "$pid False" ]
   run "$ZMX" status --socket "$MACTERM_RUNTIME_DIR/.server"
+  [ "$status" -eq 2 ]
+}
+
+@test "status names the app's version and pid, then the server" {
+  "$ZMX" server
+  pid=$(python3 "$BATS_TEST_DIRNAME/v2client.py" server-pid)
+  build=$("$ZMX" version | head -1 | cut -f3)
+  # A stand-in app: it serves with a version until the test ends.
+  PYTHONPATH="$BATS_TEST_DIRNAME" python3 -c '
+import os, sys, time
+from v2client import ServerClient
+app = ServerClient(level=3)
+app.call("app.serve", version="1.34.0")
+open(sys.argv[1], "w").write(str(os.getpid()))
+time.sleep(30)
+' "$RT/app.pid" &
+  app_job=$!
+  for _ in $(seq 100); do [ -s "$RT/app.pid" ] && break; sleep 0.1; done
+  app_pid=$(<"$RT/app.pid")
+  run "$ZMX" status
+  kill "$app_job"
+  echo "status $status: $output"
   [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "Macterm 1.34.0 (pid $app_pid)" ]
+  [ "${lines[1]}" = "Server $build (pid $pid)" ]
 }
 
 @test "version names the build" {

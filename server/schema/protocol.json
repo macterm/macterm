@@ -1056,6 +1056,18 @@
       "result": "HostDisconnect.Result",
       "doc": "Debug builds only. Ends the app's ssh connection to a host.",
       "debug_only": true
+    },
+    {
+      "name": "app.info",
+      "type": "AppInfo",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "AppInfo.Args",
+      "result": "AppInfo.Result",
+      "doc": "Gives the version and the process of the Macterm app that serves.",
+      "debug_only": false
     }
   ],
   "events": [
@@ -4304,7 +4316,15 @@
     {
       "name": "AppServe.Args",
       "kind": "struct",
-      "fields": [],
+      "fields": [
+        {
+          "name": "version",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The version of the app, as its About window shows it."
+        }
+      ],
       "cases": [],
       "variants": []
     },
@@ -6380,6 +6400,35 @@
       "name": "HostDisconnect.Result",
       "kind": "struct",
       "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "AppInfo.Args",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "AppInfo.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "version",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The version that the app gave in app.serve. Null when it gave none."
+        },
+        {
+          "name": "pid",
+          "type": "i64",
+          "optional": true,
+          "since": 3,
+          "doc": "The process of the app. Null when the server cannot read it."
+        }
+      ],
       "cases": [],
       "variants": []
     },
