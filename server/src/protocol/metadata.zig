@@ -75,11 +75,11 @@ pub const Method = struct {
     /// One sentence for people (`macterm api`). Every method that a local
     /// client may send has one.
     doc: ?[]const u8 = null,
-    /// Only a Debug build of the app does it (`debug_only` on the method): a
-    /// Release build answers `unknown_method`. The Release smoke test sends
-    /// each such method to a Release app and expects that answer
-    /// (`scripts/release-debug-actions.py`). False in metadata from before it
-    /// was added.
+    /// Only a Debug build of the app does the method (`debug_only` on the
+    /// method). A Release build answers `unknown_method`. The Release smoke
+    /// test sends each such method and expects that answer
+    /// (`scripts/release-debug-actions.py`). Metadata from before the field
+    /// reads it as false.
     debug_only: bool = false,
 };
 

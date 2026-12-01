@@ -2270,18 +2270,10 @@ extension GhosttyTerminalNSView {
         config.context = GHOSTTY_SURFACE_CONTEXT_SPLIT
         config.initial_width_px = UInt32(backing.width)
         config.initial_height_px = UInt32(backing.height)
-        Self.enableDiscardingManualIO(&config)
+        PreviewSurfaceView.enableManualIO(&config)
         surface = ghostty_surface_new(app, &config)
         updateMetalLayerSize()
         return surface != nil
-    }
-
-    /// `nonisolated`, because libghostty calls the callbacks on its IO
-    /// thread: a closure made in a main-actor method traps there.
-    nonisolated private static func enableDiscardingManualIO(_ config: inout ghostty_surface_config_s) {
-        config.manual_io = true
-        config.manual_write = { _, _, _ in }
-        config.manual_resize = { _, _, _, _, _ in }
     }
     #endif
 }

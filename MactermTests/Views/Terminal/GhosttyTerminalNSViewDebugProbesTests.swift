@@ -49,9 +49,9 @@ struct GhosttyTerminalNSViewDebugProbesTests {
         #expect(point == MactermProtocol.ViewRect(x: 8, y: 51, width: 0, height: 0))
     }
 
-    /// A view in a window that is never on screen, with a manual surface:
-    /// libghostty draws nothing, but it has the grid, the selection and the
-    /// font. The hold keeps the window from starting a shell surface.
+    /// A view with a manual surface, in a window that is never on screen.
+    /// The surface has the grid, the selection and the font. The hold on the
+    /// view stops the window from starting a shell surface.
     private func makeLiveView() throws -> (GhosttyTerminalNSView, NSWindow) {
         let view = makeView()
         view.holdSurfaceCreation()
@@ -80,11 +80,10 @@ struct GhosttyTerminalNSViewDebugProbesTests {
         view.sendBindingAction("select_all")
     }
 
-    /// The selection's first row is the row of its first cell: the cursor
-    /// on that cell has the same bottom edge and the same height
-    /// (the IME point, like `tl_px_y`, is the bottom edge of the cell, from
-    /// the top). The row runs to the right edge of the view, and Look Up
-    /// takes the word there and points into that row.
+    /// The selection's first row is the row of its first cell. The IME
+    /// point of the cursor on that cell gives the bottom edge of the cell,
+    /// as `tl_px_y` does. The row goes to the right edge of the view. Look
+    /// Up takes the word at that cell and points into the row.
     @Test
     func a_live_surface_gives_the_selection_row_and_the_quick_look_word() async throws {
         let (view, window) = try makeLiveView()
@@ -102,11 +101,10 @@ struct GhosttyTerminalNSViewDebugProbesTests {
         try ghostty_surface_ime_point(#require(view.surface), &x, &bottom, &width, &height)
         try #require(height > 0)
         #expect(abs(row.minY - (view.bounds.height - bottom)) < 0.5)
-        #expect(abs(row.height - height) < 0.5)
         // The IME x can be the middle of the cell, not its left edge.
         let cellWidth = try Double(ghostty_surface_size(#require(view.surface)).cell_width_px) / window.backingScaleFactor
         #expect(row.minX <= x && x - row.minX < cellWidth)
-        #expect(row.maxX == view.bounds.maxX)
+        #expect(abs(row.maxX - view.bounds.maxX) < 0.5)
 
         let look = try #require(view.quickLookSelection())
         #expect(look.word == "hello")

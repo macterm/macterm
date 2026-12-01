@@ -21,7 +21,17 @@ import sys
 
 
 def run(*args):
-    return subprocess.run(args, capture_output=True, text=True, timeout=30)
+    try:
+        return subprocess.run(args, capture_output=True, text=True, timeout=30)
+    except subprocess.TimeoutExpired:
+        sys.exit(f"error: no answer in 30 s: {' '.join(args)}")
+
+
+def describe(zmx, name):
+    result = run(zmx, "api", "describe", name)
+    if result.returncode != 0:
+        sys.exit(f"error: api describe {name} failed: {result.stderr.strip()}")
+    return json.loads(result.stdout)
 
 
 def sample(schema, defs, session, key=None):
@@ -62,7 +72,7 @@ def main():
 
     failed = []
     for name in names:
-        described = json.loads(run(zmx, "api", "describe", name).stdout)
+        described = describe(zmx, name)
         args = sample(described["args"], described.get("$defs", {}), session)
         result = run(zmx, "api", "call", name, "--args", json.dumps(args), "--socket", socket)
         if result.returncode == 1 and "(unknown_method)" in result.stderr:
