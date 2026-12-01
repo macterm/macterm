@@ -1017,6 +1017,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 String(localized: "Quick Terminal")
             } else if appState.desktopWidget(id: project.id) != nil {
                 String(localized: "Desktop Widget")
+            } else if let projectStore {
+                SidebarTree.pathName(of: project, in: projectStore)
             } else {
                 project.name
             }

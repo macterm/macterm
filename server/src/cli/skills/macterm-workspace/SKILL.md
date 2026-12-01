@@ -54,7 +54,7 @@ macterm project list --json
 ```
 
 Each project has an `id`, a `name`, a `path` and a `parent`. A project can hold other projects. The `parent`
-is the name of the project that holds it, or empty at the top level. If a project already has your
+is the project path of the project that holds it (`Work > api`), or empty at the top level. If a project already has your
 directory, select it. If not, create it one time:
 
 ```sh
@@ -64,8 +64,9 @@ macterm project create ~/dev/api --name api --select
 
 `--select` makes the new project the active project. The active project is the project that the user
 looks at. `--parent Work` puts the new project in the project `Work`, as its last project. In later
-commands, name projects by `name` or `id` (`--project api`). If two projects have
-the same name, the answer is `ambiguous`, so pass the `id`. `macterm project remove <id>` removes a
+commands, name projects by `name`, project path or `id` (`--project api`, `--project "Work>api"`: quote a
+path, because a shell reads `>`). If two projects have the same name, the answer is `ambiguous`, so pass
+the `id`. `macterm project remove <id>` removes a
 duplicate. It does not touch any file, but it kills the sessions of that project and of every project
 inside it.
 

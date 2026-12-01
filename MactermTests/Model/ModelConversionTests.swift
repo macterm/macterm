@@ -204,19 +204,6 @@ struct ModelConversionTests {
     // MARK: - v1's projects.json
 
     @Test
-    func names_with_a_slash_get_a_hyphen_and_a_taken_name_gets_2() {
-        let rows = [
-            Project(name: "work-api", path: "/a"),
-            Project(name: "work/api", path: "/b"),
-            Project(name: "a/b", path: "/c"),
-            Project(name: "plain", path: "/d"),
-        ]
-        let named = ModelConversion.namesWithoutSlash(rows)
-        #expect(named.map(\.name) == ["work-api", "work-api 2", "a-b", "plain"])
-        #expect(named.map(\.id) == rows.map(\.id))
-    }
-
-    @Test
     func readV1_normalizes_paths_and_reads_a_bad_parent_as_the_top_level() throws {
         let url = TestModel.folder("v1").appending(path: "projects.json")
         let a = UUID()
@@ -309,7 +296,7 @@ struct ModelConversionTests {
     /// v1's `projects.json` from the user's folder, so the test gives the
     /// rows itself and makes the inputs as the import does.
     private func importModel(_ files: V1Files) -> MactermProtocol.ModelData {
-        let projects = ModelConversion.namesWithoutSlash([files.project, files.other])
+        let projects = [files.project, files.other]
         let loaded = V1TabsStore(fileURL: files.url).load()
         let clean = V1TabsSerializer.withoutRepeatedSessions(loaded, validIDs: Set(projects.map(\.id)))
         var inputs: [ModelConversion.ProjectTabsInput] = clean.workspaces.map {

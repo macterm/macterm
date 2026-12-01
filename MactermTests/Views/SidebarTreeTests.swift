@@ -129,8 +129,31 @@ struct SidebarTreeTests {
     @Test
     func path_name_joins_the_projects_above() {
         let f = makeFixture()
-        #expect(SidebarTree.pathName(of: f.c, in: f.store) == "g/inner/c")
+        #expect(SidebarTree.pathName(of: f.c, in: f.store) == "g > inner > c")
         #expect(SidebarTree.pathName(of: f.g, in: f.store) == "g")
+    }
+
+    @Test
+    func a_typed_path_finds_the_project_with_or_without_spaces() {
+        let f = makeFixture()
+        for text in ["g>inner>c", "g > inner > c", " g >inner> c "] {
+            #expect(SidebarTree.projects(atPath: text, in: f.store).map(\.id) == [f.c.id], "\(text)")
+        }
+        // One name finds the project at any depth, as it is typed.
+        #expect(SidebarTree.projects(atPath: "c", in: f.store).map(\.id) == [f.c.id])
+        #expect(SidebarTree.projects(atPath: " c", in: f.store).isEmpty)
+        // Each name of a path matches exactly, from the top level.
+        #expect(SidebarTree.projects(atPath: "inner>c", in: f.store).isEmpty)
+        #expect(SidebarTree.projects(atPath: "g>c", in: f.store).isEmpty)
+    }
+
+    @Test
+    func a_name_with_a_slash_is_one_name_of_a_path() throws {
+        let f = makeFixture()
+        let slashed = try #require(f.store.create(name: "client/server", path: "/tmp/cs", parent: f.g.id))
+        #expect(SidebarTree.pathName(of: slashed, in: f.store) == "g > client/server")
+        #expect(SidebarTree.projects(atPath: "g>client/server", in: f.store).map(\.id) == [slashed.id])
+        #expect(SidebarTree.projects(atPath: "client/server", in: f.store).map(\.id) == [slashed.id])
     }
 
     @Test

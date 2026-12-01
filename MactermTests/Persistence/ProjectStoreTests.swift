@@ -168,27 +168,30 @@ struct ProjectStoreTests {
     }
 
     @Test
-    func rename_refuses_a_slash() throws {
+    func rename_refuses_a_separator_and_allows_a_slash() throws {
         let store = makeStore()
         let project = try #require(store.create(name: "alpha", path: "/tmp"))
-        store.rename(id: project.id, to: "Work/api")
+        store.rename(id: project.id, to: "Work>api")
         #expect(store.projects.first?.name == "alpha")
+        store.rename(id: project.id, to: "client/server")
+        #expect(store.projects.first?.name == "client/server")
     }
 
     @Test
-    func create_changes_each_slash_to_a_hyphen() {
+    func create_changes_each_separator_to_a_hyphen_and_keeps_a_slash() {
         // A name nobody typed (the `name:` of a layout file) is changed, not
         // refused, as a reserved name is.
         let store = makeStore()
-        #expect(store.create(name: "Work/api/lib", path: "/tmp/a")?.name == "Work-api-lib")
-        #expect(store.create(name: "Pinned/", path: "/tmp/b")?.name == "Pinned-")
-        #expect(store.create(name: "api", path: "/tmp/c")?.name == "api")
+        #expect(store.create(name: "Work>api>lib", path: "/tmp/a")?.name == "Work-api-lib")
+        #expect(store.create(name: "Pinned>", path: "/tmp/b")?.name == "Pinned-")
+        #expect(store.create(name: "client/server", path: "/tmp/c")?.name == "client/server")
+        #expect(store.create(name: "api", path: "/tmp/d")?.name == "api")
     }
 
     @Test
-    func a_v1_name_with_a_slash_still_reads() throws {
-        // Names from before the rule stay as they are in the file. The
-        // import changes them (`ModelConversion.namesWithoutSlash`).
+    func a_v1_name_with_a_slash_reads_as_it_is() throws {
+        // A slash is allowed in a name. The server changes a ">" of a v1
+        // name when it reads the import (`Model.allowOldNames`).
         let id = UUID()
         let v1 = try readV1(Data("""
         [{"createdAt": 0, "id": "\(id)", "name": "Work/api", "path": "/tmp", "sortOrder": 0}]

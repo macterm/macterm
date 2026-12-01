@@ -231,8 +231,8 @@ final class ProjectStore {
         writer.projectSet(id, name: newName)
     }
 
-    /// `name` changed so that `Project.nameRefusal` allows it. Each slash
-    /// becomes a hyphen. A name that a hidden project reserves becomes the
+    /// `name` changed so that `Project.nameRefusal` allows it. Each `>`
+    /// becomes a hyphen, and a slash stays. A name that a hidden project reserves becomes the
     /// name a second one would get: `Pinned 2`, the suffix its layout file
     /// already takes (`pinned_2.yaml`, see `ProjectFileStore.write`). The
     /// case is kept; it is still the folder's name. Only the bare name is
@@ -241,9 +241,9 @@ final class ProjectStore {
     /// second `api`.
     static func allowedName(_ name: String) -> String {
         var name = name
-        if Project.hasSlash(name) {
-            let hyphenated = name.replacingOccurrences(of: "/", with: "-")
-            logger.info("Project name \(name, privacy: .public) has a slash; creating \(hyphenated, privacy: .public)")
+        if Project.hasSeparator(name) {
+            let hyphenated = name.replacingOccurrences(of: String(Project.pathSeparator), with: "-")
+            logger.info("Project name \(name, privacy: .public) has \">\"; creating \(hyphenated, privacy: .public)")
             name = hyphenated
         }
         guard Project.reservesName(name) else { return name }

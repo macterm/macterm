@@ -6,7 +6,7 @@ import Testing
 /// and for a tab, and the three commands of the tree.
 @MainActor
 struct MoveToProjectPaletteScopeTests {
-    /// A tree: Work, Work/api, Home; the active project is `moving`, at the
+    /// A tree: Work, Work > api, Home; the active project is `moving`, at the
     /// top level.
     @MainActor
     private struct Fixture {
@@ -55,7 +55,7 @@ struct MoveToProjectPaletteScopeTests {
     func an_empty_query_lists_every_target_by_its_path_and_nothing_else() throws {
         let f = try makeFixture()
         let rows = f.rows("")
-        #expect(rows.map(\.title) == ["Work", "Work/api"])
+        #expect(rows.map(\.title) == ["Work", "Work > api"])
         #expect(rows.map(\.subtitle) == ["/tmp/work", "/tmp/api"])
     }
 
@@ -64,21 +64,24 @@ struct MoveToProjectPaletteScopeTests {
         let f = try makeFixture()
         _ = f.store.create(name: "lib", path: "/tmp/lib", parent: f.api.id)
         _ = f.store.create(name: "Z", path: "/tmp/z")
-        #expect(f.rows("").map(\.title) == ["Work", "Work/api", "Work/api/lib", "Z"])
+        #expect(f.rows("").map(\.title) == ["Work", "Work > api", "Work > api > lib", "Z"])
     }
 
     @Test
     func a_query_matches_the_folder_and_any_letter_case() throws {
         let f = try makeFixture()
-        #expect(f.rows("/tmp/api").map(\.title) == ["Work/api"])
-        #expect(f.rows("work/API").map(\.title) == ["Work/api"])
+        #expect(f.rows("/tmp/api").map(\.title) == ["Work > api"])
+        #expect(f.rows("work>API").map(\.title) == ["Work > api"])
     }
 
     @Test
     func a_query_filters_by_name_or_path() throws {
         let f = try makeFixture()
-        #expect(f.rows("ap").map(\.title) == ["Work/api"])
-        #expect(f.rows("Work/api").map(\.title) == ["Work/api"])
+        #expect(f.rows("ap").map(\.title) == ["Work > api"])
+        // With or without the spaces and the ">" (Ethan, 2026-11-30).
+        for query in ["Work > api", "Work>api", "workapi", "work api"] {
+            #expect(f.rows(query).map(\.title) == ["Work > api"], "\(query)")
+        }
     }
 
     @Test
@@ -91,7 +94,7 @@ struct MoveToProjectPaletteScopeTests {
     func a_query_shows_only_projects_never_a_row_for_the_text() throws {
         let f = try makeFixture()
         // Ethan, ui-review 0592: "Work" shows once, as the project.
-        #expect(f.rows("Work").map(\.title) == ["Work", "Work/api"])
+        #expect(f.rows("Work").map(\.title) == ["Work", "Work > api"])
     }
 
     @Test
@@ -113,7 +116,7 @@ struct MoveToProjectPaletteScopeTests {
     func two_projects_with_one_path_are_two_rows() throws {
         let f = try makeFixture()
         _ = f.store.create(name: "api", path: "/tmp/other", parent: f.work.id)
-        #expect(f.rows("Work/api").map(\.subtitle) == ["/tmp/api", "/tmp/other"])
+        #expect(f.rows("Work>api").map(\.subtitle) == ["/tmp/api", "/tmp/other"])
     }
 
     // MARK: - The commands

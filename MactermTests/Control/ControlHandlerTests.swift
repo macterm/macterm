@@ -222,7 +222,8 @@ struct ControlHandlerTests {
         // api, last. A parent takes an index too.
         #expect(projects?.map(\.name) == ["first", "Work", "api", "handlers", "last"])
         #expect(projects?.map(\.index) == [1, 2, 3, 4, 5])
-        #expect(projects?.map(\.parent) == ["", "", "Work", "api", ""])
+        // The parent is its path of names (`SidebarTree.pathName`).
+        #expect(projects?.map(\.parent) == ["", "", "Work", "Work > api", ""])
         #expect(projects?.map(\.parentID) == ["", "", work.id.uuidString, api.id.uuidString, ""])
 
         let selected = await handler.handle(request("project.select", args: ControlArgs(project: "project:3")))
@@ -243,6 +244,14 @@ struct ControlHandlerTests {
         #expect(projectStore.move(two.id, into: home.id))
         let response = await handler.handle(request("tab.list", args: ControlArgs(project: "api")))
         #expect(response.error?.code == .ambiguous)
+        // A path of names finds each one, with or without the spaces, and a
+        // tab names its project by the path.
+        for (selector, id) in [("Work>api", one.id), ("Home > api", two.id)] {
+            let tabs = await handler.handle(request("tab.list", args: ControlArgs(project: selector)))
+            #expect(tabs.data?.tabs?.first?.parentID == id.uuidString, "\(selector)")
+        }
+        let tabs = await handler.handle(request("tab.list", args: ControlArgs(project: "Work>api")))
+        #expect(tabs.data?.tabs?.first?.parent == "Work > api")
     }
 
     // MARK: - tab.list
@@ -589,19 +598,19 @@ struct ControlHandlerTests {
     }
 
     @Test
-    func project_create_refuses_a_name_with_a_slash() async throws {
+    func project_create_refuses_a_name_with_a_separator() async throws {
         let (handler, _, projectStore) = makeHandler()
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("macterm-create-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
 
-        for name in ["Work/api", "/", "api/"] {
+        for name in ["Work>api", ">", "api >"] {
             let response = await handler.handle(request(
                 "project.create", args: ControlArgs(path: dir.path, name: name)
             ))
             #expect(response.error?.code == .badRequest)
-            #expect(response.error?.message == "a project name cannot contain a slash")
+            #expect(response.error?.message == "a project name cannot contain \">\"")
         }
         #expect(projectStore.projects.isEmpty)
     }
@@ -799,9 +808,9 @@ struct ControlHandlerTests {
         #expect(reserved.error?.message == "\"Pinned\" is a reserved name for the pinned tabs")
         let reservedCase = await handler.handle(request("project.rename", args: ControlArgs(project: "alpha", name: " pInNeD ")))
         #expect(reservedCase.error?.code == .badRequest)
-        let slash = await handler.handle(request("project.rename", args: ControlArgs(project: "alpha", name: "Work/api")))
-        #expect(slash.error?.code == .badRequest)
-        #expect(slash.error?.message == "a project name cannot contain a slash")
+        let separator = await handler.handle(request("project.rename", args: ControlArgs(project: "alpha", name: "Work>api")))
+        #expect(separator.error?.code == .badRequest)
+        #expect(separator.error?.message == "a project name cannot contain \">\"")
         #expect(projectStore.projects.first?.name == "alpha")
 
         // Unknown project

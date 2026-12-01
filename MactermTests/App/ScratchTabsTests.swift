@@ -56,7 +56,8 @@ struct ScratchTabsTests {
         #expect(Project.nameRefusal(for: "Pinned") == PinnedTabs.reservedNameMessage)
         #expect(Project.nameRefusal(for: "scratch") == ScratchTabs.reservedNameMessage)
         #expect(Project.nameRefusal(for: "api") == nil)
-        #expect(Project.nameRefusal(for: "Work/api") == Project.slashMessage)
+        #expect(Project.nameRefusal(for: "Work>api") == Project.separatorMessage)
+        #expect(Project.nameRefusal(for: "client/server") == nil)
     }
 
     // MARK: - Creation

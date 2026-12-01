@@ -1113,7 +1113,7 @@ struct SidebarContent: View {
         if isLoaded, !unpinTargets.isEmpty {
             Menu("Unpin to Project") {
                 ForEach(unpinTargets) { destination in
-                    Button(destination.name) {
+                    Button(SidebarTree.pathName(of: destination, in: projectStore)) {
                         appState.moveTab(record.id, from: pinnedID, to: destination.id)
                         windowState.expandedRows.insert(destination.id)
                     }

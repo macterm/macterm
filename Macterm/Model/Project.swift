@@ -144,12 +144,12 @@ extension Project {
     var isSelectable: Bool { sidebar != .none }
 
     /// Why a typed project name is refused, or nil when it is allowed. The
-    /// one test every naming path applies. A name cannot contain a slash
-    /// (`hasSlash`). A hidden project reserves its name, because
-    /// `ControlHandler` resolves it before any project
-    /// (`PinnedTabs.reservesName`, `ScratchTabs.reservesName`).
+    /// one test every naming path applies. A name cannot contain `>`
+    /// (`hasSeparator`), and it can contain a slash. A hidden project
+    /// reserves its name, because `ControlHandler` resolves it before any
+    /// project (`PinnedTabs.reservesName`, `ScratchTabs.reservesName`).
     static func nameRefusal(for name: String) -> String? {
-        if hasSlash(name) { return slashMessage }
+        if hasSeparator(name) { return separatorMessage }
         if PinnedTabs.reservesName(name) { return PinnedTabs.reservedNameMessage }
         if ScratchTabs.reservesName(name) { return ScratchTabs.reservedNameMessage }
         return nil
@@ -160,15 +160,33 @@ extension Project {
         PinnedTabs.reservesName(name) || ScratchTabs.reservesName(name)
     }
 
-    /// Whether `name` contains a slash. A nested project is named by the
-    /// path of names from the top level ("Work/api/lib": the palette and
-    /// Move to Project), so a slash in one name makes that path ambiguous.
-    /// Names that got a slash before this rule still load.
-    static func hasSlash(_ name: String) -> Bool {
-        name.contains("/")
+    /// The character between the names of a project path (`Work > api`).
+    /// The server refuses it in a name too (`Model.nameAllowed`), so the
+    /// split of a path is never ambiguous.
+    static let pathSeparator: Character = ">"
+
+    /// Whether `name` contains `pathSeparator`.
+    static func hasSeparator(_ name: String) -> Bool {
+        name.contains(pathSeparator)
     }
 
-    /// Why a typed name with a slash was refused, as the app says it. The
-    /// CLI says the same in English (`ControlHandler.checkName`).
-    static let slashMessage = String(localized: "A project name cannot contain a slash.")
+    /// Why a typed name with `>` was refused, as the app says it. The CLI
+    /// says the same in English (`ControlHandler.checkName`).
+    static let separatorMessage = String(localized: "A project name cannot contain \">\".")
+
+    /// The text of a project path: `names` from the top level, with a space
+    /// on each side of `>` (Ethan, 2026-11-30). `SidebarTree.pathName` gives
+    /// the names of a project.
+    static func pathText(_ names: [String]) -> String {
+        names.joined(separator: " \(pathSeparator) ")
+    }
+
+    /// The names of a typed project path, top first: `Work>api` and
+    /// `Work > api` are the same path, and each name is trimmed. Text with
+    /// no `>` is one name, as it is typed (a name can contain a slash).
+    static func pathNames(in text: String) -> [String] {
+        guard hasSeparator(text) else { return [text] }
+        return text.split(separator: pathSeparator, omittingEmptySubsequences: false)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+    }
 }

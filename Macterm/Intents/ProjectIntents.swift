@@ -62,7 +62,7 @@ struct NewMactermProjectIntent: AppIntent {
         // window — and this one's whole point is to show the user their new
         // project. Same call the Finder service makes, for the same reason.
         ctx.appState.appDelegate?.showWindow()
-        return .result(value: MactermProjectEntity(project))
+        return .result(value: MactermProjectEntity(project, store: ctx.projectStore))
     }
 }
 
