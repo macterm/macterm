@@ -16,6 +16,7 @@ const command = @import("command.zig");
 const client = @import("client.zig");
 const output = @import("output.zig");
 const panes = @import("panes.zig");
+const make_verbs = @import("make_verbs.zig");
 const m = @import("../protocol/messages.zig");
 const model = @import("../model/model.zig");
 const tree = @import("../model/tree.zig");
@@ -78,7 +79,7 @@ pub const project_remove_command: Command = .{
 pub const project_command: Command = .{
     .name = "project",
     .abstract = "List, create, select, rename, move, and remove projects.",
-    .subcommands = &.{ &project_list_command, &project_select_command, &project_rename_command, &project_move_command, &project_remove_command },
+    .subcommands = &.{ &project_list_command, &make_verbs.project_create_command, &project_select_command, &project_rename_command, &project_move_command, &project_remove_command },
     .default = &project_list_command,
 };
 
@@ -127,7 +128,7 @@ pub const tab_remove_command: Command = .{
 pub const tab_command: Command = .{
     .name = "tab",
     .abstract = "List, create, select, move, and close tabs.",
-    .subcommands = &.{ &tab_list_command, &tab_select_command, &tab_move_command, &tab_rename_command, &tab_close_command, &tab_remove_command },
+    .subcommands = &.{ &tab_list_command, &make_verbs.tab_new_command, &tab_select_command, &tab_move_command, &tab_rename_command, &tab_close_command, &tab_remove_command },
     .default = &tab_list_command,
 };
 
@@ -687,7 +688,7 @@ fn resolveTab(ctx: Context, conn: *client.Connection, data: *const model.ModelDa
 
 /// After a change: the row of tab `id` from the model as it is now, with
 /// the title that the app shows.
-fn writeTabAfter(ctx: Context, parsed: command.Parsed, conn: *client.Connection, id: []const u8) Error!u8 {
+pub fn writeTabAfter(ctx: Context, parsed: command.Parsed, conn: *client.Connection, id: []const u8) Error!u8 {
     const after = switch (try readModel(ctx, conn)) {
         .ok => |s| s,
         .exit => |code| return code,
@@ -934,14 +935,40 @@ fn resolvePane(ctx: Context, conn: *client.Connection, state: *const State, pars
 /// After a change: the row of pane `id` from the model as it is now, with
 /// the app's fields.
 fn writePaneAfter(ctx: Context, parsed: command.Parsed, conn: *client.Connection, id: []const u8) Error!u8 {
+    return writePanesAfter(ctx, parsed, conn, &.{id});
+}
+
+/// After a change: the rows of panes `ids` from the model as it is now,
+/// with what the app shows of them (`project.view`).
+pub fn writePanesAfter(ctx: Context, parsed: command.Parsed, conn: *client.Connection, ids: []const []const u8) Error!u8 {
     const after = switch (try readModel(ctx, conn)) {
         .ok => |s| s,
         .exit => |code| return code,
     };
-    const f = (try panes.findPane(ctx.arena, &after.model.?, id)) orelse return writeNothing(ctx, parsed);
-    const view = try viewAfterChange(ctx, conn, f.project.id.text);
-    try cli.writePanes(ctx, &.{try cli.rowOf(ctx.arena, f, view)}, parsed.flag("--json"));
+    const a = ctx.arena;
+    var found: std.ArrayList(panes.Found) = .empty;
+    for (ids) |id| if (try panes.findPane(a, &after.model.?, id)) |f| try found.append(a, f);
+    if (found.items.len == 0) return writeNothing(ctx, parsed);
+    // The panes are in one project. Copy before the next request.
+    var rows: std.ArrayList(cli.PaneRow) = .empty;
+    for (found.items) |f| try rows.append(a, try cli.rowOf(a, f, null));
+    const project = try a.dupe(u8, found.items[0].project.id.text);
+    if (try viewAfterChange(ctx, conn, project)) |v| for (rows.items) |*row| cli.addView(row, v);
+    try cli.writePanes(ctx, rows.items, parsed.flag("--json"));
     return 0;
+}
+
+/// After a change: the row of project `id` from the model as it is now.
+pub fn writeProjectAfter(ctx: Context, parsed: command.Parsed, conn: *client.Connection, id: []const u8) Error!u8 {
+    const after = switch (try readModel(ctx, conn)) {
+        .ok => |s| s,
+        .exit => |code| return code,
+    };
+    for (try projectRows(ctx.arena, &after.model.?)) |row| if (std.mem.eql(u8, row.id, id)) {
+        try writeProjects(ctx, &.{row}, parsed.flag("--json"));
+        return 0;
+    };
+    return writeNothing(ctx, parsed);
 }
 
 /// The app focuses the pane (`pane.reveal`): it selects the tab, brings the

@@ -129,7 +129,7 @@
       "api",
       "--select"
     ],
-    "method": null,
+    "method": "project.new",
     "responses": {
       "project.create": {
         "data": {
@@ -162,7 +162,7 @@
       "create",
       "/tmp/api"
     ],
-    "method": null,
+    "method": "project.new",
     "responses": {
       "project.create": {
         "data": {
@@ -197,7 +197,7 @@
       "--name",
       "Work>api"
     ],
-    "method": null,
+    "method": "project.new",
     "responses": {
       "project.create": {
         "error": {
@@ -217,7 +217,7 @@
       "--parent",
       "Work"
     ],
-    "method": null,
+    "method": "project.new",
     "responses": {
       "project.create": {
         "data": {
@@ -522,7 +522,7 @@
       "--run",
       "npm test"
     ],
-    "method": null,
+    "method": "tab.new",
     "responses": {
       "tab.new": {
         "data": {
@@ -553,7 +553,7 @@
       "new",
       "--no-focus"
     ],
-    "method": null,
+    "method": "tab.new",
     "responses": {
       "tab.new": {
         "data": {
@@ -1047,7 +1047,7 @@
       "--run",
       "htop"
     ],
-    "method": null,
+    "method": "pane.new",
     "responses": {
       "pane.split": {
         "data": {
@@ -1085,7 +1085,7 @@
       "split",
       "--no-focus"
     ],
-    "method": null,
+    "method": "pane.new",
     "responses": {
       "pane.split": {
         "data": {
@@ -1343,7 +1343,7 @@
       "grid",
       "2x3"
     ],
-    "method": null,
+    "method": "grid",
     "responses": {
       "grid": {
         "data": {
@@ -2118,7 +2118,7 @@
       "--direction",
       "auto"
     ],
-    "method": null,
+    "method": "pane.new",
     "responses": {
       "pane.split": {
         "data": {
@@ -2243,7 +2243,7 @@
       "--project",
       "api"
     ],
-    "method": null,
+    "method": "grid",
     "responses": {
       "grid": {
         "data": {
