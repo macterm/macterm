@@ -1680,6 +1680,54 @@ struct WindowStateTests {
         #expect(state.selectedTab(for: dest.id, in: window)?.id == tab.id)
         #expect(window.expandedRows.isSuperset(of: [dest.id, parent.id]))
     }
+
+    @Test
+    func a_project_that_another_client_moves_shows_in_the_key_window_as_the_sidebar_drop_does() async {
+        let state = makeAppState()
+        let source = TestModel.project(state, name: "source", path: "/tmp")
+        let top = TestModel.project(state, name: "top", path: "/tmp/a", select: false)
+        let dest = TestModel.project(state, name: "dest", path: "/tmp/b", parent: top.id, select: false)
+        let moved = TestModel.project(state, name: "moved", path: "/tmp/c", select: false)
+        let window = WindowState(activeProjectID: source.id)
+        let other = WindowState(activeProjectID: source.id)
+        state.registerWindow(window)
+        state.registerWindow(other)
+        state.noteKeyWindow(window)
+        window.expandedRows = [source.id]
+        other.expandedRows = [source.id]
+
+        #expect(otherClient(state).projectSet(moved.id, parent: .some(dest.id)))
+        await waitUntil { window.expandedRows.contains(dest.id) }
+
+        #expect(state.model.project(moved.id)?.parent == dest.id)
+        #expect(window.expandedRows == [source.id, dest.id, top.id])
+        #expect(window.activeProjectID == source.id, "the key window keeps its project")
+        #expect(other.expandedRows == [source.id], "only the key window opens rows")
+
+        // A move to the top level opens nothing.
+        #expect(otherClient(state).projectSet(moved.id, parent: .some(nil)))
+        await waitUntil { state.model.project(moved.id)?.parent == nil }
+        #expect(window.expandedRows == [source.id, dest.id, top.id])
+    }
+
+    @Test
+    func the_apps_own_project_move_opens_rows_only_in_the_window_of_its_command() {
+        let state = makeAppState()
+        let source = TestModel.project(state, name: "source", path: "/tmp")
+        let dest = TestModel.project(state, name: "dest", path: "/tmp/b", select: false)
+        let moved = TestModel.project(state, name: "moved", path: "/tmp/c", select: false)
+        let key = WindowState(activeProjectID: source.id)
+        let commandWindow = WindowState(activeProjectID: source.id)
+        state.registerWindow(key)
+        state.registerWindow(commandWindow)
+        state.noteKeyWindow(key)
+
+        #expect(state.moveProject(moved.id, into: dest.id, store: TestModel.projectStore(state), in: commandWindow))
+
+        #expect(state.model.project(moved.id)?.parent == dest.id)
+        #expect(commandWindow.expandedRows.contains(dest.id))
+        #expect(!key.expandedRows.contains(dest.id), "the app's own move is not foreign")
+    }
 }
 
 /// The palette's screens (`PaletteScope`) on the window the user is in.

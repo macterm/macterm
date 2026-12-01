@@ -79,6 +79,36 @@ enum SidebarTree {
         }
     }
 
+    /// The nodes of `items` that Move to Project moves (design 013 §2.3):
+    /// a project with a selected project above it, and a tab of a selected
+    /// project or of a project inside one, move with that project, so they
+    /// do not move alone. The order of `items` stays.
+    static func movingNodes(_ items: [SidebarItem], in store: ProjectStore) -> [SidebarItem] {
+        let projects = Set(items.compactMap { if case let .project(id) = $0 { id } else { nil } })
+        return items.filter { item in
+            switch item {
+            case let .project(id):
+                store.ancestors(of: id).allSatisfy { !projects.contains($0) }
+            case let .tab(projectID, _):
+                !projects.contains(projectID) && store.ancestors(of: projectID).allSatisfy { !projects.contains($0) }
+            }
+        }
+    }
+
+    /// The projects that every node of `items` that moves can move to, in
+    /// the order of the project list: no moving project, no project inside
+    /// one, no parent of a moving project, no project of a moving tab. Empty
+    /// for an empty set.
+    static func moveDestinations(for items: [SidebarItem], in store: ProjectStore) -> [Project] {
+        let moving = movingNodes(items, in: store)
+        guard let first = moving.first else { return [] }
+        var allowed = Set(moveDestinations(for: first, in: store).map(\.id))
+        for item in moving.dropFirst() {
+            allowed.formIntersection(moveDestinations(for: item, in: store).map(\.id))
+        }
+        return store.projects.filter { allowed.contains($0.id) }
+    }
+
     /// The path of names of a project (`Work/api`): the names of the
     /// projects above it and its own, joined with "/" (Ethan, 2026-11-23).
     /// A project name has no slash (`Project.nameRefusal`), so the path

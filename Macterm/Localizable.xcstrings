@@ -5638,6 +5638,54 @@
         }
       }
     },
+    "Move %lld Items to Project" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "항목 %lld개를 프로젝트로 이동"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将 %lld 项移到项目"
+          }
+        }
+      }
+    },
+    "Move %lld Projects into Project" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프로젝트 %lld개를 프로젝트 안으로 이동"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将 %lld 个项目移入项目"
+          }
+        }
+      }
+    },
+    "Move %lld Tabs to Project" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "탭 %lld개를 프로젝트로 이동"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将 %lld 个标签页移到项目"
+          }
+        }
+      }
+    },
     "Move Down" : {
       "localizations" : {
         "ko" : {
@@ -5734,6 +5782,54 @@
         }
       }
     },
+    "Move Project Down" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프로젝트를 아래로 이동"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下移项目"
+          }
+        }
+      }
+    },
+    "Move Project Up" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프로젝트를 위로 이동"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上移项目"
+          }
+        }
+      }
+    },
+    "Move Project into Project" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프로젝트를 프로젝트 안으로 이동"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将项目移入项目"
+          }
+        }
+      }
+    },
     "Move Tab Down" : {
       "localizations" : {
         "ko" : {
@@ -5766,6 +5862,22 @@
         }
       }
     },
+    "Move Tab to Project" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "탭을 프로젝트로 이동"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将标签页移到项目"
+          }
+        }
+      }
+    },
     "Move Up" : {
       "localizations" : {
         "ko" : {
@@ -5794,22 +5906,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "移到项目"
-          }
-        }
-      }
-    },
-    "Move to Project…" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "프로젝트로 이동…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "移到项目…"
           }
         }
       }
@@ -6971,6 +7067,22 @@
         }
       }
     },
+    "Open Ghostty Config" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ghostty 설정 열기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开 Ghostty 配置"
+          }
+        }
+      }
+    },
     "Open Link" : {
       "localizations" : {
         "ko" : {
@@ -6999,22 +7111,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "要打开终端输出中的链接吗？"
-          }
-        }
-      }
-    },
-    "Open Macterm Config" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Macterm 설정 파일 열기"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "打开 Macterm 配置"
           }
         }
       }
@@ -8555,38 +8651,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "移除布局会删除其文件。项目会保留。"
-          }
-        }
-      }
-    },
-    "Rename Current Project" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "현재 프로젝트 이름 변경"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "重新命名当前项目"
-          }
-        }
-      }
-    },
-    "Rename Current Tab" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "현재 탭 이름 변경"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "重新命名当前标签页"
           }
         }
       }

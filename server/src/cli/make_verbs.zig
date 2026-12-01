@@ -28,7 +28,7 @@ pub const project_create_command: Command = .{
     .abstract = "Add a project for a local directory or a remote spec. Each run adds a new project.",
     .discussion = "The folder must exist. For a remote spec, Macterm connects to the host to check the folder, as a new pane does. It can ask for the login.",
     .options = &([_]Option{
-        .{ .names = &.{"--name"}, .value = "name", .abstract = "Display name, with no slash. The default is the name of the directory." },
+        .{ .names = &.{"--name"}, .value = "name", .abstract = "Display name, with no \">\". The default is the name of the directory." },
         .{ .names = &.{"--parent"}, .value = "parent", .abstract = "Project to put the new project in (name, UUID, or index). The default is the top level." },
         .{ .names = &.{"--select"}, .abstract = "Select the project too." },
         .{ .names = &.{"--skip-folder-check"}, .abstract = "[debug] Do not check the remote directory." },

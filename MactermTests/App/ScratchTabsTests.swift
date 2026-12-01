@@ -133,14 +133,14 @@ struct ScratchTabsTests {
     // MARK: - Moves
 
     @Test
-    func moveTabToScratchTabs_rebinds_the_panes_and_leaves_the_project() throws {
+    func moveToScratchTabs_rebinds_the_panes_and_leaves_the_project() throws {
         let state = makeState()
         let p = seedProject(state)
         let tab = try #require(state.liveTabs[p.id]?.activeTab)
         let pane = try #require(tab.splitRoot.allPanes().first)
         let cwd = pane.projectPath
 
-        state.moveTabToScratchTabs(tab.id, from: p.id)
+        state.moveToScratchTabs(tab.id, from: p.id, store: TestModel.projectStore(state), in: nil)
         let scratchID = try #require(state.scratchProjectID)
 
         #expect(state.liveTabs[p.id]?.tabs.isEmpty == true)

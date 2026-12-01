@@ -1989,6 +1989,71 @@ pub const PanePinch = struct {
     };
 };
 
+/// A debug action (design/012 §4, the sharpness check): only a Debug build
+/// of the app does it. A Release build answers `unknown_method`. The frame
+/// is too large for a frame of the protocol, so the app writes it to a file.
+pub const PaneCapture = struct {
+    pub const name = "pane.capture";
+    pub const doc = "Debug builds only. Writes the next frame that the pane of a session draws to a file, as a binary PPM (P6) with the pixels of the frame. It can first set the font size of the pane, and then sets it back to the font size of the config.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .id = "The id of the session.",
+            .path = "The absolute path of the file to write. The app replaces a file that is there.",
+            .font_size = "The font size, in points, to draw the frame at. After the capture, the pane gets the font size of the config again. Null: the font size does not change.",
+        };
+
+        id: []const u8,
+        path: []const u8,
+        font_size: ?f64 = null,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{
+            .width = "The width of the frame, in pixels.",
+            .height = "The height of the frame, in pixels.",
+            .scale = "The pixels in one point.",
+        };
+
+        width: u32,
+        height: u32,
+        scale: f64,
+    };
+};
+
+/// A debug action (design/012 §4, the hit test): only a Debug build of the
+/// app does it. A Release build answers `unknown_method`.
+pub const PaneHit = struct {
+    pub const name = "pane.hit";
+    pub const doc = "Debug builds only. Moves the mouse of the pane of a session to a point, and gives the word that the terminal finds under that point, as for a mouse event. The zoom of the picture applies.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .id = "The id of the session.",
+            .x = "The point, in points from the left of the view.",
+            .y = "The point, in points from the top of the view.",
+        };
+
+        id: []const u8,
+        x: f64,
+        y: f64,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{
+            .text = "The word under the point.",
+            .x = "The left edge of the word as the picture draws it, in points from the left of the view.",
+            .y = "The bottom edge of the row of the word as the picture draws it, in points from the top of the view.",
+        };
+
+        text: []const u8,
+        x: f64,
+        y: f64,
+    };
+};
+
 /// What the app shows of one tab.
 pub const TabView = struct {
     pub const since = 3;
@@ -2244,7 +2309,7 @@ pub const app_actions = .{
     WindowList,  WindowNew,   WidgetDone,   WindowFocus,  WindowClose, WidgetList,  WidgetNew,
     WidgetSet,   WidgetEdit,  WidgetRemove, PaletteList,  TutorRender, LayoutApply, LayoutSave,
     PaneSurface, ProjectView, PanePinch,    WindowSelect, PaneReveal,  ProjectNew,  TabNew,
-    PaneNew,     Grid,
+    PaneNew,     Grid,        PaneCapture, PaneHit,
 };
 
 pub fn isAppAction(comptime M: type) bool {
@@ -2264,7 +2329,7 @@ pub const methods = .{
     WindowList,     WindowNew,      WindowFocus,   WindowClose,  WidgetList,    WidgetNew,      WidgetSet,
     WidgetEdit,     WidgetDone,     WidgetRemove,  PaletteList,  TutorRender,   LayoutApply,    LayoutSave,
     PaneSurface,    ProjectView,    PanePinch,     WindowSelect, PaneReveal,    ProjectNew,     TabNew,
-    PaneNew,        Grid,
+    PaneNew,        Grid,           PaneCapture,    PaneHit,
 };
 
 /// The methods that change the model. The server answers one of them sent

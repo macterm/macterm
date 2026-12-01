@@ -77,11 +77,12 @@ extension AppState {
         return id
     }
 
-    /// Move a project tab out of its project. Shells intact; the tab keeps
-    /// its own working directory. `toIndex` is the slot among the scratch
-    /// rows; nil appends.
-    func moveTabToScratchTabs(_ tabID: UUID, from sourceProjectID: UUID, toIndex: Int? = nil) {
+    /// Move to Scratch Tabs: move a project tab out of its project, through
+    /// the one move of a node (`moveNode`), with the hidden Scratch Tabs
+    /// project as the destination. Shells intact; the tab keeps its own
+    /// working directory. It goes after the scratch tabs.
+    func moveToScratchTabs(_ tabID: UUID, from sourceProjectID: UUID, store: ProjectStore, in window: WindowState?) {
         guard let scratch = ensureScratchProject(), sourceProjectID != scratch else { return }
-        moveTab(tabID, from: sourceProjectID, to: scratch, toIndex: toIndex)
+        moveNode(.tab(projectID: sourceProjectID, tabID: tabID), to: scratch, store: store, in: window)
     }
 }
