@@ -307,8 +307,9 @@ struct AppStateDesktopWidgetsTests {
 
     // MARK: - Seen
 
-    /// A widget's tab is not in `projects`. Its pane is seen when the flags
-    /// arrive while the widget is key, and the app need not be active.
+    /// A widget's tab is not in `projects`. The pane of the widget that the
+    /// user edits is seen when the flags arrive while the widget is key, and
+    /// the app need not be active.
     @Test
     func the_pane_of_a_key_widget_is_seen_when_its_flags_arrive() throws {
         let (state, _, dir) = try makeFixture()
@@ -316,7 +317,9 @@ struct AppStateDesktopWidgetsTests {
         state.isAppActive = { false }
         var keyPaneIDs: Set<UUID> = []
         state.paneIsInKeyWindow = { keyPaneIDs.contains($0.id) }
-        let pane = try #require(state.createDesktopWidget().pane)
+        let widget = state.createDesktopWidget()
+        let pane = try #require(widget.pane)
+        #expect(state.beginEditingDesktopWidget(id: widget.id))
         let flags = MactermProtocol.Attention(unseen: true, failed: true)
 
         pane.receiveAttention(flags)
@@ -325,6 +328,43 @@ struct AppStateDesktopWidgetsTests {
 
         keyPaneIDs = [pane.id]
         state.paneAttentionDidChange(paneID: pane.id)
+        #expect(pane.attention == MactermProtocol.Attention())
+    }
+
+    /// A locked widget shows no done or failed mark: its pane is seen when
+    /// the flags arrive, also when no panel is key and the app is not active.
+    @Test
+    func the_pane_of_a_locked_widget_is_seen_when_its_flags_arrive() throws {
+        let (state, _, dir) = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        state.isAppActive = { false }
+        state.paneIsInKeyWindow = { _ in false }
+        let pane = try #require(state.createDesktopWidget().pane)
+
+        pane.receiveAttention(MactermProtocol.Attention(unseen: true, failed: true))
+        state.paneAttentionDidChange(paneID: pane.id)
+
+        #expect(pane.attention == MactermProtocol.Attention())
+    }
+
+    /// A mark that came while the user edited the widget, with its panel not
+    /// key, clears when the widget locks.
+    @Test
+    func locking_a_widget_clears_the_mark_of_its_pane() throws {
+        let (state, _, dir) = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        state.isAppActive = { false }
+        state.paneIsInKeyWindow = { _ in false }
+        let widget = state.createDesktopWidget()
+        let pane = try #require(widget.pane)
+        #expect(state.beginEditingDesktopWidget(id: widget.id))
+        let flags = MactermProtocol.Attention(unseen: true, failed: true)
+        pane.receiveAttention(flags)
+        state.paneAttentionDidChange(paneID: pane.id)
+        #expect(pane.attention == flags)
+
+        state.endEditingDesktopWidget()
+
         #expect(pane.attention == MactermProtocol.Attention())
     }
 

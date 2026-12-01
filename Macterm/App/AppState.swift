@@ -1317,6 +1317,7 @@ final class AppState {
         model.onProjectsRemoved = { [weak self] ids in self?.projectsLeftModel(ids) }
         model.onTabsMoved = { [weak self] moves in self?.tabsMovedInModel(moves) }
         model.onForeignTabListChanged = { [weak self] projects in self?.tabListChangedByAnotherClient(projects) }
+        model.onProjectsMoved = { [weak self] moves in self?.projectsMovedInModel(moves) }
         modelConnection.onInstall = { [weak self] state in self?.modelDidInstall(state) }
         let autoTileToken = NotificationCenter.default.addObserver(
             forName: .autoTilingEnabledDidChange,
@@ -2814,14 +2815,7 @@ final class AppState {
                 pinnedRecords.insert(record, at: recordIndex(forLiveTab: move.tab, in: pinnedTabs))
             }
             landOnMovedTab(in: move.to)
-            guard model.project(move.to)?.isTreeProject == true else { continue }
-            var open = [move.to]
-            var next = model.project(move.to)?.parent
-            while let parent = next, !open.contains(parent) {
-                open.append(parent)
-                next = model.project(parent)?.parent
-            }
-            keyWindow?.expandedRows.formUnion(open)
+            openRows(toShowInside: move.to, in: keyWindow)
         }
         persistWindows()
     }
@@ -2833,6 +2827,36 @@ final class AppState {
     private func tabListChangedByAnotherClient(_ projectIDs: Set<UUID>) {
         guard let pinned = pinnedProjectID, projectIDs.contains(pinned), alignPinnedRecordsToLiveOrder() else { return }
         persistState()
+    }
+
+    /// Projects that went into another parent, by any client. A move that
+    /// the app did not ask for (`project move` of the CLI) opens the new
+    /// parent and the projects above it in the key window, as the sidebar's
+    /// drop and Move to Project do (`moveProject`). The app's own moves open
+    /// the rows in their command, which knows its window.
+    private func projectsMovedInModel(_ moves: [ModelMirror.ProjectMove]) {
+        var opened = false
+        for move in moves where move.foreign {
+            guard let parent = move.to else { continue }
+            if openRows(toShowInside: parent, in: keyWindow) { opened = true }
+        }
+        if opened { persistWindows() }
+    }
+
+    /// Opens `projectID` and the projects above it in `window`, so that the
+    /// rows inside `projectID` show. Returns false, and opens nothing, for
+    /// no window or a project that is not in the tree.
+    @discardableResult
+    private func openRows(toShowInside projectID: UUID, in window: WindowState?) -> Bool {
+        guard let window, model.project(projectID)?.isTreeProject == true else { return false }
+        var open = [projectID]
+        var next = model.project(projectID)?.parent
+        while let parent = next, !open.contains(parent) {
+            open.append(parent)
+            next = model.project(parent)?.parent
+        }
+        window.expandedRows.formUnion(open)
+        return true
     }
 
     /// Merge a tab into the destination project's ACTIVE tab at a resolved

@@ -222,6 +222,20 @@ final class ModelMirror {
     /// for the app's own requests, which keep their own records in order.
     @ObservationIgnored var onForeignTabListChanged: ((Set<UUID>) -> Void)?
 
+    /// Projects that went into another parent in a batch, by any client,
+    /// in the order of the project list. Never from `install`.
+    @ObservationIgnored var onProjectsMoved: (([ProjectMove]) -> Void)?
+
+    /// A project that went into another parent (nil: the top level) in one
+    /// batch.
+    struct ProjectMove: Equatable {
+        var project: UUID
+        var to: UUID?
+        /// Another client's request made the batch (`ServerEventBatch.cause`
+        /// is nil): the app did not ask for the move.
+        var foreign: Bool
+    }
+
     /// A tab that went from one project to another in one batch.
     struct TabMove: Equatable {
         var tab: UUID
@@ -541,6 +555,14 @@ final class ModelMirror {
         let projectsChanged = newProjects != projects
         let newProjectIDs = Set(newProjects.map(\.id))
         let goneProjects = projects.map(\.id).filter { !newProjectIDs.contains($0) }
+        var projectMoves: [ProjectMove] = []
+        if case let .batch(foreign, _) = source {
+            let oldParents = Dictionary(projects.map { ($0.id, $0.parent) }, uniquingKeysWith: { first, _ in first })
+            for project in newProjects {
+                guard let old = oldParents[project.id], old != project.parent else { continue }
+                projectMoves.append(ProjectMove(project: project.id, to: project.parent, foreign: foreign))
+            }
+        }
         if projectsChanged { projects = newProjects }
 
         var seenPanes: Set<UUID> = []
@@ -621,6 +643,7 @@ final class ModelMirror {
         // finds the moved tab active in its new project.
         if !moves.isEmpty { onTabsMoved?(moves) }
         if !reordered.isEmpty { onForeignTabListChanged?(reordered) }
+        if !projectMoves.isEmpty { onProjectsMoved?(projectMoves) }
     }
 
     private static func sameTabs(_ a: [UUID: [TerminalTab]], _ b: [UUID: [TerminalTab]]) -> Bool {
