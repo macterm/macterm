@@ -49,7 +49,7 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
     case settings
     case toggleCommandPalette = "toggle_command_palette"
     case reloadGhosttyConfig = "reload_ghostty_config"
-    /// The raw value is the old name. Stored keybinds and Shortcuts use it.
+    /// The raw value is the name from before the rename. Stored keybinds and Shortcuts use it.
     case openGhosttyConfig = "open_macterm_config"
     case toggleQuickTerminal = "toggle_quick_terminal"
     case renameTab = "rename_tab"
