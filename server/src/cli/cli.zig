@@ -23,6 +23,7 @@ const palette_exec = @import("palette_exec.zig");
 const askpass = @import("askpass.zig");
 const model_verbs = @import("model_verbs.zig");
 const make_verbs = @import("make_verbs.zig");
+const debug_verbs = @import("debug_verbs.zig");
 const panes = @import("panes.zig");
 const model = @import("../model/model.zig");
 
@@ -179,7 +180,7 @@ const pane_quicklook_command: Command = .{
 const pane_command: Command = .{
     .name = "pane",
     .abstract = "List, inspect, split, focus and close panes, and run commands in them.",
-    .subcommands = &.{ &model_verbs.pane_list_command, &pane_inspect_command, &pane_dump_command, &make_verbs.pane_split_command, &model_verbs.pane_focus_command, &model_verbs.pane_close_command, &pane_run_command, &pane_key_command, &model_verbs.pane_zoom_command, &model_verbs.pane_resize_split_command, &pane_pinch_command, &pane_capture_command, &pane_hit_command, &pane_scroll_command, &pane_explain_command, &pane_quicklook_command },
+    .subcommands = &.{ &model_verbs.pane_list_command, &pane_inspect_command, &pane_dump_command, &make_verbs.pane_split_command, &model_verbs.pane_focus_command, &model_verbs.pane_close_command, &pane_run_command, &pane_key_command, &model_verbs.pane_zoom_command, &model_verbs.pane_resize_split_command, &debug_verbs.pane_password_command, &debug_verbs.pane_copy_mode_command, &debug_verbs.pane_read_only_command, &pane_pinch_command, &pane_capture_command, &pane_hit_command, &pane_scroll_command, &pane_explain_command, &pane_quicklook_command },
     .default = &model_verbs.pane_list_command,
 };
 
@@ -610,6 +611,7 @@ pub fn run(ctx: Context, words: []const []const u8) error{ OutOfMemory, WriteFai
             if (c == &status_command) return status(ctx, parsed);
             if (try model_verbs.run(ctx, parsed)) |code| return code;
             if (try make_verbs.run(ctx, parsed)) |code| return code;
+            if (try debug_verbs.run(ctx, parsed)) |code| return code;
             if (c == &pane_run_command) return paneRun(ctx, parsed);
             if (c == &pane_key_command) return paneKey(ctx, parsed);
             if (c == &pane_dump_command) return paneDump(ctx, parsed);
@@ -720,7 +722,7 @@ fn nonEmpty(value: ?[]const u8) ?[]const u8 {
 
 /// The pane that a pane verb acts on: its session, and its row when the
 /// model has the pane.
-const Target = struct { session: []const u8, row: ?PaneRow = null };
+pub const Target = struct { session: []const u8, row: ?PaneRow = null };
 
 /// The pane that the selectors name, from the model, or null after the
 /// error is printed (exit 1). A session that no pane of the model shows is
@@ -728,7 +730,7 @@ const Target = struct { session: []const u8, row: ?PaneRow = null };
 /// any session. `row`: the verb prints the pane's row, so the CLI asks the
 /// app for its fields. It also asks when `--tab` can be a title that only
 /// the app has.
-fn resolveTarget(ctx: Context, conn: *client.Connection, parsed: command.Parsed, row: bool) error{ OutOfMemory, WriteFailed }!?Target {
+pub fn resolveTarget(ctx: Context, conn: *client.Connection, parsed: command.Parsed, row: bool) error{ OutOfMemory, WriteFailed }!?Target {
     var s = selectorsOf(ctx.env, parsed);
     const state = switch (conn.request(m.StateSubscribe, .{ .status_read = false }) catch |err| {
         _ = try requestFailed(ctx, conn.*, err);
@@ -1487,7 +1489,7 @@ fn sessionKill(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFa
 
 /// A struct as a JSON object: a null field is left out, as `JSONEncoder`
 /// leaves out a nil optional.
-fn toJson(arena: std.mem.Allocator, value: anytype) error{OutOfMemory}!std.json.Value {
+pub fn toJson(arena: std.mem.Allocator, value: anytype) error{OutOfMemory}!std.json.Value {
     const T = @TypeOf(value);
     switch (@typeInfo(T)) {
         .@"struct" => |info| {
@@ -1622,7 +1624,9 @@ fn writeTutorial(ctx: Context, t: Tutorial, json: bool) error{ OutOfMemory, Writ
     try ctx.out.writeByte('\n');
 }
 
-fn AppReply(comptime M: type) type {
+/// The result of an app action, or the exit code after the error is
+/// printed.
+pub fn AppReply(comptime M: type) type {
     return union(enum) { ok: M.Result, exit: u8 };
 }
 
@@ -1634,7 +1638,12 @@ fn appRequest(ctx: Context, parsed: command.Parsed, comptime M: type, args: M.Ar
         .exit => |code| return .{ .exit = code },
     };
     defer conn.close();
-    return switch (conn.request(M, args) catch |err| return .{ .exit = try requestFailed(ctx, conn, err) }) {
+    return appAsk(ctx, &conn, M, args);
+}
+
+/// Sends an app action on a connection that is open.
+pub fn appAsk(ctx: Context, conn: *client.Connection, comptime M: type, args: M.Args) error{ OutOfMemory, WriteFailed }!AppReply(M) {
+    return switch (conn.request(M, args) catch |err| return .{ .exit = try requestFailed(ctx, conn.*, err) }) {
         .ok => |r| .{ .ok = r },
         .err => |e| .{ .exit = try appError(ctx, e) },
     };
@@ -1855,6 +1864,10 @@ const golden_help = .{
     .{ [_]*const Command{ &layout_command, &layout_apply_command }, @embedFile("golden/help/layout-apply.txt") },
     .{ [_]*const Command{ &layout_command, &layout_save_command }, @embedFile("golden/help/layout-save.txt") },
     .{ [_]*const Command{&tutor_command}, @embedFile("golden/help/tutor.txt") },
+    .{ [_]*const Command{ &model_verbs.project_command, &debug_verbs.project_memory_command }, @embedFile("golden/help/project-memory.txt") },
+    .{ [_]*const Command{ &pane_command, &debug_verbs.pane_password_command }, @embedFile("golden/help/pane-password.txt") },
+    .{ [_]*const Command{ &pane_command, &debug_verbs.pane_copy_mode_command }, @embedFile("golden/help/pane-copy-mode.txt") },
+    .{ [_]*const Command{ &pane_command, &debug_verbs.pane_read_only_command }, @embedFile("golden/help/pane-read-only.txt") },
 };
 
 fn collapse(arena: std.mem.Allocator, text: []const u8) ![]const u8 {
@@ -1884,8 +1897,11 @@ fn expectCommandMatchesContract(arena: std.mem.Allocator, spec: contract.Contrac
         return error.NotInContract;
     };
     try testing.expectEqualStrings(golden.abstract, c.abstract);
-    try testing.expectEqual(golden.hidden, c.hidden);
-    try testing.expect(!golden.debug);
+    // A debug verb of v1 is only in a Debug build of the Swift CLI. This CLI
+    // has one build: it hides the verb, because a Release app refuses it.
+    if (golden.debug) {
+        try testing.expect(isDebugVerb(c) and c.hidden);
+    } else try testing.expectEqual(golden.hidden, c.hidden);
     if (c == &help_command) return;
 
     // The contract has no usage line for `palette exec`: it has no help.
@@ -2081,9 +2097,9 @@ test "status and usage errors print the golden output" {
     }
     // Five status lines, the unknown verb, the 16 lines of the session verbs,
     // the stray flag of `pane run`, the 20 lines of the app verbs, the 34
-    // lines of the model verbs, the 11 lines of the verbs that make panes and
-    // the line of `palette exec`.
-    try testing.expectEqual(89, checked);
+    // lines of the model verbs, the 11 lines of the verbs that make panes,
+    // the line of `palette exec` and the 6 lines of the debug verbs.
+    try testing.expectEqual(95, checked);
 }
 
 /// The session a golden line acts on when it names none.
@@ -2120,7 +2136,60 @@ fn methodOf(c: *const Command) ?struct { v2: []const u8, v1: []const u8 } {
     if (c == &session_kill_command) return .{ .v2 = "session.kill", .v1 = "session.kill" };
     inline for (app_verbs) |entry| if (c == entry[0]) return .{ .v2 = entry[1], .v1 = entry[1] };
     inline for (model_verb_methods) |entry| if (c == entry[0]) return .{ .v2 = entry[1], .v1 = entry[2] };
+    inline for (debug_verb_methods) |entry| if (c == entry[0]) return .{ .v2 = entry[1], .v1 = entry[2] };
     return null;
+}
+
+/// The debug verbs of v1, their app action and their v1 wire command.
+const debug_verb_methods = .{
+    .{ &debug_verbs.project_memory_command, "project.memory", "project.memory" },
+    .{ &debug_verbs.pane_password_command, "pane.password", "pane.password" },
+    .{ &debug_verbs.pane_copy_mode_command, "pane.copy_mode", "pane.copy-mode" },
+    .{ &debug_verbs.pane_read_only_command, "pane.read_only", "pane.read-only" },
+};
+
+fn isDebugVerb(c: *const Command) bool {
+    inline for (debug_verb_methods) |entry| if (c == entry[0]) return true;
+    return false;
+}
+
+/// A golden line of a debug verb: the v1 request carried what the v2
+/// request carries, and the canned v1 data prints with this CLI's writers.
+fn cannedDebug(ctx: Context, parsed: command.Parsed, v1: std.json.ObjectMap, canned: std.json.ObjectMap) !u8 {
+    const c = parsed.command();
+    const a = ctx.arena;
+    if (c == &debug_verbs.project_memory_command) {
+        try testing.expectEqualStrings(jsonString(v1.get("project")).?, parsed.positionals[0]);
+        try testing.expectEqualDeep(parsed.value("--set"), jsonString(v1.get("memory")));
+        try testing.expectEqualDeep(parsed.value("--panel"), jsonString(v1.get("panel")));
+        try testing.expectEqualDeep(parsed.value("--summary"), jsonString(v1.get("summarize")));
+    } else {
+        // The lines name the pane with --session alone: the CLI sends it as
+        // it is.
+        try testing.expectEqualStrings(jsonString(v1.get("session")).?, parsed.value("--session").?);
+        try testing.expectEqualDeep(parsed.value("--answer"), jsonString(v1.get("answer")));
+        try testing.expectEqualDeep(parsed.value("--keymap"), jsonString(v1.get("keymap")));
+        const action: ?[]const u8 = if (parsed.positionals.len > 0) parsed.positionals[0] else null;
+        try testing.expectEqualDeep(action, jsonString(v1.get("copyMode")));
+    }
+
+    const json = parsed.flag("--json");
+    if (!canned.get("ok").?.bool) {
+        const e = canned.get("error").?.object;
+        try output.writeError(ctx.err, e.get("message").?.string, jsonString(e.get("action")));
+        return 1;
+    }
+    const data = canned.get("data").?.object;
+    if (data.get("password")) |v| {
+        try debug_verbs.printPassword(ctx, try std.json.parseFromValueLeaky(debug_verbs.PasswordState, a, v, .{}), json);
+    } else if (data.get("copyMode")) |v| {
+        try debug_verbs.printCopyMode(ctx, try std.json.parseFromValueLeaky(debug_verbs.CopyModeState, a, v, .{}), json);
+    } else if (data.get("memory")) |v| {
+        try debug_verbs.printMemory(ctx, try std.json.parseFromValueLeaky(debug_verbs.MemoryState, a, v, .{}), json);
+    } else {
+        try writePanes(ctx, try std.json.parseFromValueLeaky([]const PaneRow, a, data.get("panes").?, .{}), json);
+    }
+    return 0;
 }
 
 /// The model verbs, the method that changes the model (or `state.subscribe`
@@ -2259,6 +2328,7 @@ fn cannedVerb(ctx: Context, parsed: command.Parsed, input: contract.Case, golden
     try testing.expectEqualStrings(names.v1, req.get("command").?.string);
     const v1 = if (req.get("args")) |a| a.object else std.json.ObjectMap.empty;
     if (isAppVerb(c)) return try cannedApp(ctx, parsed, v1, input.responses.?.object.get(names.v1).?.object);
+    if (isDebugVerb(c)) return try cannedDebug(ctx, parsed, v1, input.responses.?.object.get(names.v1).?.object);
     if (c == &session_info_command or c == &session_kill_command) {
         try testing.expectEqualStrings(jsonString(v1.get("session")).?, parsed.positionals[0]);
     } else if (c != &session_list_command) {
@@ -3395,6 +3465,153 @@ test "the debug pane verbs are hidden, and a Release app refuses them" {
         const r = try runStub(a, release, case.words, &.{});
         try testing.expectEqual(1, r.exit);
         try testing.expectEqualStrings(case.method, r.method);
+    }
+}
+
+test "pane password sends pane.password for the pane's session and prints v1's state" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const state: m.PasswordState = .{ .phase = "prompting", .prompt = "Password:", .command = "sudo", .saved = true, .bubble = "autofill" };
+    const stub = try withState(a, try okStub(a, m.PanePassword, .{ .password = state }), try testModel(a), &.{});
+
+    const r = try runStub(a, stub, &.{ "pane", "password", "--tab", "2", "--answer", "autofill" }, &.{});
+    try testing.expectEqual(0, r.exit);
+    try testing.expectEqualStrings("phase=prompting saved=true bubble=autofill prompt=Password: command=sudo\n", r.out);
+    const args = try decodedArgs(a, m.PanePassword, r);
+    try testing.expectEqualStrings("macterm-y", args.id);
+    try testing.expectEqualStrings("autofill", args.answer.?);
+
+    const j = try runStub(a, stub, &.{ "pane", "password", "--session", "macterm-x", "--json" }, &.{});
+    try testing.expectEqual(0, j.exit);
+    try testing.expect((try decodedArgs(a, m.PanePassword, j)).answer == null);
+    try testing.expectEqualStrings(
+        \\{
+        \\  "password" : {
+        \\    "bubble" : "autofill",
+        \\    "command" : "sudo",
+        \\    "phase" : "prompting",
+        \\    "prompt" : "Password:",
+        \\    "saved" : true
+        \\  }
+        \\}
+        \\
+    , j.out);
+}
+
+test "pane copy-mode sends the action and the keymap, and prints v1's state" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const stub = try withState(a, try okStub(a, m.PaneCopyMode, .{ .copy_mode = .{ .active = true, .select_mode = false, .selection = "ab" } }), try testModel(a), &.{});
+
+    const r = try runStub(a, stub, &.{ "pane", "copy-mode", "enter", "--keymap", "vim", "--session", "macterm-x" }, &.{});
+    try testing.expectEqual(0, r.exit);
+    try testing.expectEqualStrings("active=true select=false selection=ab\n", r.out);
+    const args = try decodedArgs(a, m.PaneCopyMode, r);
+    try testing.expectEqualStrings("macterm-x", args.id);
+    try testing.expectEqualStrings("enter", args.action.?);
+    try testing.expectEqualStrings("vim", args.keymap.?);
+
+    const j = try runStub(a, stub, &.{ "pane", "copy-mode", "--session", "macterm-x", "--json" }, &.{});
+    const jargs = try decodedArgs(a, m.PaneCopyMode, j);
+    try testing.expect(jargs.action == null and jargs.keymap == null);
+    try testing.expectEqualStrings(
+        \\{
+        \\  "copyMode" : {
+        \\    "active" : true,
+        \\    "selectMode" : false,
+        \\    "selection" : "ab"
+        \\  }
+        \\}
+        \\
+    , j.out);
+}
+
+test "pane read-only sends pane.read_only and prints the pane's row" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const stub = try withState(a, try okStub(a, m.PaneReadOnly, .{}), try testModel(a), &.{});
+
+    const r = try runStub(a, stub, &.{ "pane", "read-only", "--session", "macterm-x" }, &.{});
+    try testing.expectEqual(0, r.exit);
+    try testing.expectEqualStrings("tab:1  pane:1  *  macterm-x  -  /tmp/api  -\n", r.out);
+    try testing.expectEqualStrings("macterm-x", (try decodedArgs(a, m.PaneReadOnly, r)).id);
+}
+
+test "project memory sends the project's id and the changes, and prints v1's state" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const memory: m.MemoryState = .{
+        .recording = true,
+        .entries = &.{.{ .command = "make", .directory = "/tmp/api", .exit_code = 2, .failure_tail = "error" }},
+        .unresolved_failure = "make",
+        .actions = &.{},
+    };
+    const stub = try withState(a, try okStub(a, m.ProjectMemory, .{ .memory = memory }), try testModel(a), &.{});
+
+    const r = try runStub(a, stub, &.{ "project", "memory", "api", "--set", "on", "--panel", "show" }, &.{});
+    try testing.expectEqual(0, r.exit);
+    try testing.expectEqualStrings("recording=true entries=1\n2\tmake\nunresolved: make\n", r.out);
+    const args = try decodedArgs(a, m.ProjectMemory, r);
+    try testing.expectEqualStrings("P1", args.project);
+    try testing.expectEqualStrings("on", args.set.?);
+    try testing.expectEqualStrings("show", args.panel.?);
+    try testing.expect(args.summary == null);
+
+    const j = try runStub(a, stub, &.{ "project", "memory", "1", "--json" }, &.{});
+    try testing.expectEqualStrings(
+        \\{
+        \\  "memory" : {
+        \\    "actions" : [
+        \\
+        \\    ],
+        \\    "entries" : [
+        \\      {
+        \\        "command" : "make",
+        \\        "directory" : "\/tmp\/api",
+        \\        "exitCode" : 2,
+        \\        "failureTail" : "error"
+        \\      }
+        \\    ],
+        \\    "recording" : true,
+        \\    "unresolvedFailure" : "make"
+        \\  }
+        \\}
+        \\
+    , j.out);
+
+    // A project that the model does not have: nothing is sent.
+    const none = try runStub(a, stub, &.{ "project", "memory", "nope" }, &.{});
+    try testing.expectEqual(1, none.exit);
+    try testing.expectEqualStrings("", none.method);
+}
+
+test "the debug verbs of v1 are hidden, and a Release app refuses them" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    for ([_][]const *const Command{ &.{ &root, &pane_command }, &.{ &root, &model_verbs.project_command } }) |path| {
+        var help: std.Io.Writer.Allocating = .init(a);
+        try command.writeHelp(&help.writer, path);
+        for ([_][]const u8{ "password", "copy-mode", "read-only", "memory" }) |verb|
+            try testing.expect(std.mem.indexOf(u8, help.written(), verb) == null);
+    }
+
+    var release: Stub = try withState(a, .{ .listen_fd = -1, .build = build_options.version, .reply = .err, .err_code = "unknown_method" }, try testModel(a), &.{});
+    release.result = &.{0x80};
+    const lines = [_]struct { []const []const u8, []const u8 }{
+        .{ &.{ "pane", "password", "--session", "macterm-x" }, "pane.password" },
+        .{ &.{ "pane", "copy-mode", "--session", "macterm-x" }, "pane.copy_mode" },
+        .{ &.{ "pane", "read-only", "--session", "macterm-x" }, "pane.read_only" },
+        .{ &.{ "project", "memory", "api" }, "project.memory" },
+    };
+    for (lines) |line| {
+        const r = try runStub(a, release, line[0], &.{});
+        try testing.expectEqual(1, r.exit);
+        try testing.expectEqualStrings(line[1], r.method);
     }
 }
 

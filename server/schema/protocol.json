@@ -960,6 +960,54 @@
       "result": "PaneQuickLook.Result",
       "doc": "Debug builds only. Opens Quick Look (Look Up) for the word at the start of the selection of the pane that shows a session, and gives where its popover points.",
       "debug_only": true
+    },
+    {
+      "name": "pane.password",
+      "type": "PanePassword",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "PanePassword.Args",
+      "result": "PanePassword.Result",
+      "doc": "Debug builds only. Gives the state of the password monitor for the pane that shows a session, or answers its bubble.",
+      "debug_only": true
+    },
+    {
+      "name": "pane.copy_mode",
+      "type": "PaneCopyMode",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "PaneCopyMode.Args",
+      "result": "PaneCopyMode.Result",
+      "doc": "Debug builds only. Gives the copy mode of the pane that shows a session, or starts or ends it.",
+      "debug_only": true
+    },
+    {
+      "name": "pane.read_only",
+      "type": "PaneReadOnly",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "PaneReadOnly.Args",
+      "result": "PaneReadOnly.Result",
+      "doc": "Debug builds only. Toggles read-only on the pane that shows a session, as the Read-Only Mode command does.",
+      "debug_only": true
+    },
+    {
+      "name": "project.memory",
+      "type": "ProjectMemory",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "ProjectMemory.Args",
+      "result": "ProjectMemory.Result",
+      "doc": "Debug builds only. Gives the Project Insights record of a project, or changes the setting, the record or the panel.",
+      "debug_only": true
     }
   ],
   "events": [
@@ -5729,6 +5777,362 @@
           "optional": false,
           "since": 3,
           "doc": "The first row of the selection, from its first cell to the right edge, where libghostty reports that it draws it."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PanePassword.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the session."
+        },
+        {
+          "name": "answer",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "accept (Save or Update), dismiss or autofill: push this button of the bubble. Null: only read the state."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PanePassword.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "password",
+          "type": "PasswordState",
+          "optional": false,
+          "since": 3,
+          "doc": "The state after the answer."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PasswordState",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "phase",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "idle, sighted, prompting or verifying."
+        },
+        {
+          "name": "prompt",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The prompt line that the monitor confirmed, while prompting."
+        },
+        {
+          "name": "command",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The command that asks for the password, while prompting."
+        },
+        {
+          "name": "saved",
+          "type": "bool",
+          "optional": false,
+          "since": 3,
+          "doc": "True: a password is saved for the confirmed prompt."
+        },
+        {
+          "name": "bubble",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "autofill, rejected, save or update. Null: no bubble is up."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneCopyMode.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the session."
+        },
+        {
+          "name": "action",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "enter or exit. Null: only read the state."
+        },
+        {
+          "name": "keymap",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The keymap for enter: helix or vim. Null: the setting."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneCopyMode.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "copy_mode",
+          "type": "CopyModeState",
+          "optional": false,
+          "since": 3,
+          "doc": "The copy mode after the action."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "CopyModeState",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "active",
+          "type": "bool",
+          "optional": false,
+          "since": 3,
+          "doc": "True: the pane is in copy mode."
+        },
+        {
+          "name": "select_mode",
+          "type": "bool",
+          "optional": false,
+          "since": 3,
+          "doc": "True: select mode is on."
+        },
+        {
+          "name": "selection",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The text of the selection. Null: no selection."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneReadOnly.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the session."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneReadOnly.Result",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "ProjectMemory.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "project",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the project."
+        },
+        {
+          "name": "set",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "on or off (the setting), or forget (delete the records of the project)."
+        },
+        {
+          "name": "panel",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "show or hide the Project Insights panel of the key window."
+        },
+        {
+          "name": "summary",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "write: write the summary now, as the button of the panel does."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "ProjectMemory.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "memory",
+          "type": "MemoryState",
+          "optional": false,
+          "since": 3,
+          "doc": "The record after the change."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "MemoryState",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "recording",
+          "type": "bool",
+          "optional": false,
+          "since": 3,
+          "doc": "True: Project Insights records commands."
+        },
+        {
+          "name": "entries",
+          "type": "[MemoryEntry]",
+          "optional": false,
+          "since": 3,
+          "doc": "The recorded commands, the oldest first."
+        },
+        {
+          "name": "unresolved_failure",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The command of the failure that no later run fixed."
+        },
+        {
+          "name": "actions",
+          "type": "[MemoryAction]",
+          "optional": false,
+          "since": 3,
+          "doc": "The quick actions of the panel."
+        },
+        {
+          "name": "summary",
+          "type": "MemorySummary",
+          "optional": true,
+          "since": 3,
+          "doc": "The paragraph of the on-device model. Null where it cannot run."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "MemoryEntry",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "command",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The command, with secrets removed."
+        },
+        {
+          "name": "directory",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The folder that the command ran in."
+        },
+        {
+          "name": "exit_code",
+          "type": "i64",
+          "optional": true,
+          "since": 3,
+          "doc": "The exit code of the command."
+        },
+        {
+          "name": "failure_tail",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The last lines of the output of a command that failed."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "MemoryAction",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "kind",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The kind of the action."
+        },
+        {
+          "name": "title",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The title of the action."
+        },
+        {
+          "name": "command",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The command that the action runs."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "MemorySummary",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "phase",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "idle, waiting, streaming, done or failed."
+        },
+        {
+          "name": "text",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The text so far."
         }
       ],
       "cases": [],

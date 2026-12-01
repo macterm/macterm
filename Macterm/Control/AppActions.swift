@@ -6,9 +6,10 @@ private let logger = Logger(subsystem: appBundleID, category: "AppActions")
 /// Answers the app actions that the server relays to the app (design/011,
 /// Decision): windows, desktop widgets, palettes, the tutorial and layout
 /// files. `pane.pinch`, `pane.capture` and `pane.hit` (design/012 §4),
-/// `pane.scroll`, `pane.explain` and `pane.quicklook` are Debug actions. The
-/// CLI sends each one to the server, and the server sends it to the
-/// connection that sent `app.serve` (`ModelConnection`).
+/// `pane.scroll`, `pane.explain`, `pane.quicklook`, `pane.password`,
+/// `pane.copy_mode`, `pane.read_only` and `project.memory` are Debug
+/// actions. The CLI sends each one to the server, and the server sends it
+/// to the connection that sent `app.serve` (`ModelConnection`).
 ///
 /// Each action runs the code of the v1 verb of the same name in
 /// `ControlHandler`, so the two ways in cannot disagree while `control.sock`
@@ -168,6 +169,35 @@ final class AppActions {
         case Proto.PanePinch.name:
             let args = try decode(request, Proto.PanePinch.self)
             return try await reply(request, Proto.PanePinch.self, .init(zoom: pinch(args)))
+        case Proto.PanePassword.name:
+            let args = try decode(request, Proto.PanePassword.self)
+            var control = try paneArgs(session: args.id)
+            control.answer = args.answer
+            let state = try await Self.required(perform("pane.password", control).password)
+            return reply(request, Proto.PanePassword.self, .init(password: .init(
+                phase: state.phase, prompt: state.prompt, command: state.command, saved: state.saved, bubble: state.bubble
+            )))
+        case Proto.PaneCopyMode.name:
+            let args = try decode(request, Proto.PaneCopyMode.self)
+            var control = try paneArgs(session: args.id)
+            control.copyMode = args.action
+            control.keymap = args.keymap
+            let state = try await Self.required(perform("pane.copy-mode", control).copyMode)
+            return reply(request, Proto.PaneCopyMode.self, .init(copyMode: .init(
+                active: state.active, selectMode: state.selectMode, selection: state.selection
+            )))
+        case Proto.PaneReadOnly.name:
+            let args = try decode(request, Proto.PaneReadOnly.self)
+            _ = try await perform("pane.read-only", paneArgs(session: args.id))
+            return reply(request, Proto.PaneReadOnly.self, .init())
+        case Proto.ProjectMemory.name:
+            let args = try decode(request, Proto.ProjectMemory.self)
+            var control = ControlArgs(project: appState.model.uuid(args.project).uuidString)
+            control.memory = args.set
+            control.panel = args.panel
+            control.summarize = args.summary
+            let state = try await Self.required(perform("project.memory", control).memory)
+            return reply(request, Proto.ProjectMemory.self, .init(memory: Self.memory(state)))
         case Proto.PaneCapture.name:
             let args = try decode(request, Proto.PaneCapture.self)
             let frame = try await probe { try await PaneProbe.capture(debugView(args.id), to: args.path, fontSize: args.fontSize) }
@@ -196,6 +226,27 @@ final class AppActions {
     }
 
     #if DEBUG
+    /// The v1 arguments that name the local pane of `session` in its own
+    /// project, for the debug verbs that act on a pane.
+    private func paneArgs(session: String) throws -> ControlArgs {
+        guard let pane = appState.localPane(session: session) else {
+            throw Failure(code: "not_found", message: "No pane of the app shows this session.")
+        }
+        return ControlArgs(project: pane.projectID.uuidString, session: session)
+    }
+
+    private static func memory(_ state: ControlMemoryState) -> MactermProtocol.MemoryState {
+        MactermProtocol.MemoryState(
+            recording: state.recording,
+            entries: state.entries.map {
+                .init(command: $0.command, directory: $0.directory, exitCode: $0.exitCode.map(Int64.init), failureTail: $0.failureTail)
+            },
+            unresolvedFailure: state.unresolvedFailure,
+            actions: state.actions.map { .init(kind: $0.kind, title: $0.title, command: $0.command) },
+            summary: state.summary.map { .init(phase: $0.phase, text: $0.text) }
+        )
+    }
+
     /// `pane pinch` (design/012 §4): the zoom of a pinch with no trackpad.
     /// It settles at once, so libghostty has the zoom when it answers and a
     /// read after it sees the zoom. The sharp frame can come later. A Release

@@ -65,25 +65,29 @@ struct GhosttyTerminalNSViewDebugProbesTests {
         return (view, window)
     }
 
-    /// Feed the text, wait until the grid has it, then select it all.
-    private func feedAndSelectAll(_ view: GhosttyTerminalNSView, _ text: String) async throws {
+    private func feed(_ view: GhosttyTerminalNSView, _ text: String) throws {
         let surface = try #require(view.surface)
         let bytes = Array(text.utf8)
         bytes.withUnsafeBufferPointer { buffer in
             guard let base = buffer.baseAddress else { return }
             ghostty_surface_feed(surface, base, UInt(buffer.count))
         }
-        for _ in 0 ..< 200 where view.readText(area: GHOSTTY_POINT_ACTIVE)?.contains("world") != true {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        try #require(view.readText(area: GHOSTTY_POINT_ACTIVE)?.contains("world") == true)
-        view.sendBindingAction("select_all")
     }
 
-    /// The selection's first row is the row of its first cell. The IME
-    /// point of the cursor on that cell gives the bottom edge of the cell,
-    /// as `tl_px_y` does. The row goes to the right edge of the view. Look
-    /// Up takes the word at that cell and points into the row.
+    /// Poll `read` until it gives a value that `done` accepts, for at most 2 s.
+    private func poll<T>(_ read: () -> T?, until done: (T) -> Bool) async throws -> T? {
+        for _ in 0 ..< 200 {
+            if let value = read(), done(value) { return value }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        return nil
+    }
+
+    /// The selection's first row starts at the selection's first cell and
+    /// goes to the right edge of the view. A selection that starts one row
+    /// lower and three columns to the right gives a row one cell height
+    /// lower and three cell widths to the right. Look Up takes the word at
+    /// the first cell and points into its row.
     @Test
     func a_live_surface_gives_the_selection_row_and_the_quick_look_word() async throws {
         let (view, window) = try makeLiveView()
@@ -94,23 +98,38 @@ struct GhosttyTerminalNSViewDebugProbesTests {
         #expect(view.selectionFirstRow() == nil)
         #expect(view.quickLookSelection() == nil)
 
-        // The cursor goes back to the first cell, where the selection starts.
-        try await feedAndSelectAll(view, "hello world\r\nsecond line\r\n\u{1B}[1;1H")
-        let row = try #require(view.selectionFirstRow())
-        var x: Double = 0, bottom: Double = 0, width: Double = 0, height: Double = 0
-        try ghostty_surface_ime_point(#require(view.surface), &x, &bottom, &width, &height)
-        try #require(height > 0)
-        #expect(abs(row.minY - (view.bounds.height - bottom)) < 0.5)
-        // The IME x can be the middle of the cell, not its left edge.
-        let cellWidth = try Double(ghostty_surface_size(#require(view.surface)).cell_width_px) / window.backingScaleFactor
-        #expect(row.minX <= x && x - row.minX < cellWidth)
-        #expect(abs(row.maxX - view.bounds.maxX) < 0.5)
+        try feed(view, "hello world\r\nsecond line\r\n")
+        _ = try #require(await poll {
+            view.readText(area: GHOSTTY_POINT_ACTIVE)
+        } until: {
+            $0.contains("world")
+        })
+        view.sendBindingAction("select_all")
+        let first = try #require(view.selectionFirstRow())
+        #expect(abs(first.maxX - view.bounds.maxX) < 0.5)
 
         let look = try #require(view.quickLookSelection())
         #expect(look.word == "hello")
-        #expect(look.row == row)
-        #expect(look.anchor.y >= row.minY - 1 && look.anchor.y <= row.maxY + 1)
-        #expect(abs(look.anchor.x - row.minX) < 1)
+        #expect(look.row == first)
+        #expect(look.anchor.y >= first.minY - 1 && look.anchor.y <= first.maxY + 1)
+        #expect(abs(look.anchor.x - first.minX) < 1)
+
+        // A one-cell selection at the cursor, on row 2, column 4.
+        let size = try ghostty_surface_size(#require(view.surface))
+        let scale = window.backingScaleFactor
+        let cellWidth = CGFloat(size.cell_width_px) / scale
+        let cellHeight = CGFloat(size.cell_height_px) / scale
+        try feed(view, "\u{1B}[2;4H")
+        let second = try #require(await poll { () -> NSRect? in
+            view.sendBindingAction("clear_selection")
+            view.sendBindingAction("start_selection")
+            return view.selectionFirstRow()
+        } until: {
+            $0.minY < first.minY - 1
+        })
+        #expect(abs(first.minY - second.minY - cellHeight) < 0.5)
+        #expect(abs(second.minX - first.minX - 3 * cellWidth) < 0.5)
+        #expect(abs(second.maxX - view.bounds.maxX) < 0.5)
     }
 
     @Test
