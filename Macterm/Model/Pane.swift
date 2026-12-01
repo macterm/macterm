@@ -198,9 +198,17 @@ final class Pane: Identifiable {
     /// and at a teardown.
     private(set) var programRecords: [MactermProtocol.ProgramRecord] = []
 
-    /// The record that represents the pane (`PaneProgramStatus`).
+    /// The OSC 9;4 report of work that goes on in the pane's session
+    /// (`PaneSession.paneProgress`). It clears when the report ends, when
+    /// the channel ends, when the session ends, and at a teardown.
+    private(set) var progressReport: MactermProtocol.Progress?
+
+    /// The status that represents the pane (`PaneProgramStatus`): an OSC
+    /// 7501 record, or the OSC 9;4 report. The report counts only while the
+    /// session says a run goes on: a program that stops with no `remove`
+    /// leaves its report behind.
     var programStatus: PaneProgramStatus? {
-        PaneProgramStatus(records: programRecords)
+        PaneProgramStatus(records: programRecords, progress: isSessionRunning ? progressReport : nil)
     }
 
     /// A list with an `unseen` record posts `.paneAttentionDidChange`, as a
@@ -216,9 +224,14 @@ final class Pane: Identifiable {
         }
     }
 
-    /// The status badge of the pane (`ProgramBadge`).
+    /// The status badge of the pane's tab (`ProgramBadge`).
     var programBadge: ProgramBadge? {
         ProgramBadge.badge(program: programStatus, running: isSessionRunning, attention: attention)
+    }
+
+    /// The badge of the pane's pill (`ProgramBadge.pillBadge`).
+    var pillBadge: ProgramBadge? {
+        ProgramBadge.pillBadge(program: programStatus, running: isSessionRunning, attention: attention)
     }
 
     /// The pane's run state, from its session only (design/004 §2): the
@@ -319,10 +332,12 @@ final class Pane: Identifiable {
         case let .status(status): receiveSessionStatus(status)
         case let .attention(flags): receiveAttention(flags)
         case let .programStatus(records): receiveProgramStatus(records)
+        case let .progress(report): progressReport = report
         case let .notification(title, body): postDesktopNotification(title: title, body: body)
         case .bell: ringBell()
         case .ended:
             programRecords = []
+            progressReport = nil
             sessionDidEnd()
         case let .plainShellRunsIn(host): plainShellSurfaceID = host?.surfaceID
         }
@@ -592,6 +607,7 @@ final class Pane: Identifiable {
         // no view also clears.
         attention = MactermProtocol.Attention()
         programRecords = []
+        progressReport = nil
         guard hadView else { return }
         lineMode = nil
         // The reports described the channels that go now. The next channel's

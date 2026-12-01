@@ -56,6 +56,7 @@ pub fn listJson(arena: std.mem.Allocator) error{OutOfMemory}!Value {
         try o.put(arena, "name", .{ .string = method.name });
         try o.put(arena, "since", .{ .integer = method.since });
         if (method.doc) |d| try o.put(arena, "doc", .{ .string = d });
+        if (method.debug_only) try o.put(arena, "debug_only", .{ .bool = true });
         try list.append(.{ .object = o });
     }
     var data: ObjectMap = .empty;
@@ -73,6 +74,7 @@ pub fn describe(arena: std.mem.Allocator, method: metadata.Method) error{OutOfMe
     try o.put(arena, "name", .{ .string = method.name });
     try o.put(arena, "since", .{ .integer = method.since });
     if (method.doc) |d| try o.put(arena, "doc", .{ .string = d });
+    if (method.debug_only) try o.put(arena, "debug_only", .{ .bool = true });
     var senders: std.json.Array = .init(arena);
     for (method.senders) |s| try senders.append(.{ .string = s });
     try o.put(arena, "senders", .{ .array = senders });
@@ -458,6 +460,23 @@ test "api lists only the methods that a local client may send, each with a doc" 
     inline for (m.methods) |M| {
         try testing.expectEqual(m.maySend(M, .local), find(M.name) != null);
     }
+}
+
+test "api list and describe mark the debug actions, and only them" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    var marked: usize = 0;
+    for ((try listJson(a)).object.get("methods").?.array.items) |item| {
+        const o = item.object;
+        const method = find(o.get("name").?.string).?;
+        const debug = if (o.get("debug_only")) |v| v.bool else false;
+        try testing.expectEqual(method.debug_only, debug);
+        if (debug) marked += 1;
+    }
+    try testing.expect(marked >= 6);
+    try testing.expect((try describe(a, find("pane.scroll").?)).object.get("debug_only").?.bool);
+    try testing.expectEqual(null, (try describe(a, find("session.send").?)).object.get("debug_only"));
 }
 
 test "describe gives a JSON Schema with the required keys and the defaults" {

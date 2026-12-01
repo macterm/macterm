@@ -458,9 +458,11 @@ struct CommandTargetTests {
         f.select([.tab(projectID: f.a.id, tabID: t2), .tab(projectID: f.a.id, tabID: t3)])
         #expect(AppCommand.moveTabDown.action(in: f.ctx) == nil, "the last tab is at the end")
         #expect(AppCommand.moveProjectUp.action(in: f.ctx) == nil, "a set of tabs offers no project action")
+        #expect(AppCommand.moveTabUp.title(in: f.ctx) == "Move 2 Tabs Up", "the title says the set")
         let up = try #require(AppCommand.moveTabUp.action(in: f.ctx))
         up()
         #expect(f.tabs(of: f.a) == [t2, t3, t1], "the two tabs keep their order")
+        #expect(AppCommand.moveTabDown.title(in: f.ctx) == "Move 2 Tabs Down")
         #expect(AppCommand.moveTabUp.action(in: f.ctx) == nil)
         let down = try #require(AppCommand.moveTabDown.action(in: f.ctx))
         down()
@@ -476,6 +478,20 @@ struct CommandTargetTests {
         let up = try #require(AppCommand.moveProjectUp.action(in: f.ctx))
         up()
         #expect(f.store.children(of: nil).map(\.id) == [f.b.id, f.a.id])
+    }
+
+    @Test
+    func the_moves_of_a_set_of_projects_say_the_set() throws {
+        let f = try Fixture()
+        let c = try #require(f.store.create(name: "c", path: "/tmp/c"))
+        f.select([.project(f.a.id), .project(f.b.id)])
+        f.window.sidebar.orderedItems.append(.project(c.id))
+        #expect(AppCommand.moveProjectUp.action(in: f.ctx) == nil, "a is first")
+        #expect(AppCommand.moveProjectDown.title(in: f.ctx) == "Move 2 Projects Down")
+        #expect(AppCommand.moveProjectUp.title(in: f.ctx) == "Move 2 Projects Up")
+        f.select([.project(f.b.id)])
+        f.state.showProjectScreen(f.b, in: f.window)
+        #expect(AppCommand.moveProjectDown.title(in: f.ctx) == "Move Project Down", "one project keeps the title")
     }
 
     @Test
@@ -506,7 +522,25 @@ struct CommandTargetTests {
         #expect(AppCommand.moveToProject.title(in: f.ctx) == "Move 2 Items to Project")
         let scope = try #require(AppCommand.moveToProject.paletteScope(in: f.ctx))
         #expect(scope == .moveToProject([.tab(projectID: f.a.id, tabID: aTab), .project(f.b.id)]))
+        #expect(scope.pill.title == "Move 2 Items to Project", "the pill is the title of the row that opened the screen")
         #expect(SidebarTree.moveDestinations(for: f.state.commandTarget(store: f.store), in: f.store).map(\.id) == [c.id])
+    }
+
+    /// The palette records its target when it opens, and its close leaves
+    /// the sidebar's set as it was. The key that comes to the pane after
+    /// the close is `GhosttyTerminalNSViewTests`'s case.
+    @Test
+    func the_palette_keeps_the_sidebar_selection() throws {
+        let f = try Fixture()
+        let bTab = try #require(f.tabs(of: f.b).first)
+        let aTab = try #require(f.tabs(of: f.a).first)
+        let set: Set<SidebarItem> = [.tab(projectID: f.a.id, tabID: aTab), .tab(projectID: f.b.id, tabID: bTab)]
+        f.select(set)
+        f.state.isCommandPaletteVisible = true
+        #expect(f.window.paletteTarget?.count == 2)
+        f.state.isCommandPaletteVisible = false
+        #expect(f.window.sidebar.selection == set)
+        #expect(f.state.commandTarget(store: f.store).count == 2, "the next palette acts on the set again")
     }
 
     // MARK: - Move to Project for a set
@@ -525,6 +559,9 @@ struct CommandTargetTests {
             AppCommand.moveToProject.title(in: f.ctx) == "Move 2 Projects into Project",
             "the title counts the nodes that move: the tab goes with its project"
         )
+        let scope = try #require(AppCommand.moveToProject.paletteScope(in: f.ctx))
+        #expect(scope == .moveToProject([.project(f.a.id), .project(f.b.id)]), "the screen keeps the nodes that move")
+        #expect(scope.pill.title == "Move 2 Projects into Project")
     }
 
     @Test
@@ -556,6 +593,24 @@ struct CommandTargetTests {
         #expect(f.store.children(of: c.id).map(\.id) == [child.id, f.a.id], "a project goes after the projects of c")
         #expect(f.tabs(of: c) == [cTab, bTab], "a tab goes after the tabs of c")
         #expect(f.window.expandedRows.contains(c.id))
+    }
+
+    /// A project with no folder holds no first tab (`AppState.projectAdded`),
+    /// so a tab that moves into it is its only tab.
+    @Test
+    func a_tab_that_moves_into_a_project_with_no_folder_is_its_only_tab() throws {
+        let f = try Fixture()
+        let group = try #require(f.store.create(name: "group", path: ""))
+        #expect(f.tabs(of: group).isEmpty)
+        let bTab = try #require(f.tabs(of: f.b).first)
+        let items: [SidebarItem] = [.tab(projectID: f.b.id, tabID: bTab)]
+        #expect(SidebarTree.moveDestinations(for: items, in: f.store).contains { $0.id == group.id })
+
+        #expect(f.state.moveNodes(items, to: group.id, store: f.store, in: f.window))
+        #expect(f.window.activeProjectID == group.id)
+        #expect(f.tabs(of: group) == [bTab], "the move adds no tab")
+        f.state.selectProject(group, in: f.window)
+        #expect(f.tabs(of: group) == [bTab], "a window that selects the project adds no tab")
     }
 
     @Test

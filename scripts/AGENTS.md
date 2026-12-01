@@ -17,6 +17,7 @@ Conventions:
 - Target panes explicitly.
 - Prove that something ran with markers that you assemble at run time (`printf started-%s <nonce>`). No signal for idle or running is independent of the environment.
 - CI runs it as `Test / End-to-End`, only on a push to main. A failure uploads `e2e-diagnostics`.
+- **Debug actions of the Zig CLI drive what needs a trackpad** (`MactermHarness.server_cli`): `pane pinch` zooms the picture (`test_pane_pinch.py`), and `pane scroll --pixels=<dy>` sends one precise scroll event and reads the rows and the sub-row remainder (`test_pane_scroll.py`). `pane explain` and `pane quicklook` give where each popover points and the selection's first row, in points from the top left, so that a check compares numbers and not screenshots. Compare the vertical edges only: the anchor must be in the row, within a pixel. Explain points at the row only with `source` `selection`; with no selection it points at the prompt. Look Up points at the start of the word, which can be left of the selection's first cell. No e2e test runs them, because Explain needs Apple Intelligence (issue 0521 runs the check on a Mac that has it).
 
 ## Release build and older macOS (`scripts/older-macos-smoke.sh`)
 
@@ -26,6 +27,7 @@ Conventions:
 
 - The control socket answers `status`. A newer SDK or Swift runtime can break the launch on an older system without a compile error.
 - The app is a terminal. A new tab and a split each get a shell through the bundled zmx, and a command that the script types there shows its output in `pane dump`.
+- The app refuses each Debug action with `unknown_method` (`scripts/release-debug-actions.py`). The script reads the list from the bundled server (`api list --json`, the methods with `debug_only`) and sends each one with the required arguments of its schema. A new Debug action needs no change there when its method has `debug_only`. The build requires the mark on each method whose doc starts with "Debug builds only.", but nothing ties the mark to the `#if DEBUG` cases of `AppActions`. A list with no method fails, because it proves nothing.
 - On macOS 26, the app paints its adaptive icon by itself, so the private renderer still works there, and the icon's body spans 824 of 1024 px on its middle row, so the body is on the icon grid. This is the only test of either on macOS 26. If the icon is not there, the script runs the helper by hand so that the helper's own error is in the log.
 - Before macOS 26, the app does not try.
 - No crash report from the app, zmx or the icon helper appears during the run.

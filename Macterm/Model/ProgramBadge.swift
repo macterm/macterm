@@ -80,6 +80,19 @@ enum ProgramBadge: Equatable {
         }
     }
 
+    /// The badge of the pane pill. It is the tab's badge, with one
+    /// difference: a run with no program report (a plain command, from the
+    /// session's status only) gives no pill. The tab keeps the spinner.
+    static func pillBadge(
+        program: PaneProgramStatus?,
+        running: Bool,
+        attention: MactermProtocol.Attention
+    ) -> ProgramBadge? {
+        let badge = badge(program: program, running: running, attention: attention)
+        if badge == .working, program?.state != .working { return nil }
+        return badge
+    }
+
     /// The SF Symbol. nil for `working`, which is the spinner.
     var symbolName: String? {
         switch self {

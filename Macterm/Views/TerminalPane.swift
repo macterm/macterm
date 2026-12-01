@@ -97,9 +97,10 @@ struct TerminalPane: View {
             .overlay(alignment: .topTrailing) {
                 // The pane's badges, one row in the trailing corner, in this
                 // order from the left: Read-Only, Copy Mode, Outdated, Zoomed,
-                // Reconnecting or Connection Lost, then the lock. The Zoomed pill is here too, not
-                // on the tab: a zoomed pane is the only pane on screen, and one
-                // row cannot overlap itself.
+                // Reconnecting or Connection Lost, the lock, then the program
+                // status. The Zoomed pill is here too, not on the tab: a
+                // zoomed pane is the only pane on screen, and one row cannot
+                // overlap itself.
                 HStack(spacing: 6) {
                     // Read-Only pill: libghostty sends no input to the pty.
                     // A click turns read-only off.
@@ -167,6 +168,12 @@ struct TerminalPane: View {
                     if focused, SecureInput.shared.enabled, GhosttyApp.shared.secureInputIndication {
                         SecureInputBadge()
                     }
+                    // The status of the program in the pane, with the symbol
+                    // of the tab's badge.
+                    if let badge = pane.pillBadge {
+                        ProgramStatusPill(badge: badge, status: pane.programStatus)
+                            .transition(.opacity)
+                    }
                 }
                 .modifier(PanePillRow())
                 .padding(8)
@@ -176,6 +183,7 @@ struct TerminalPane: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 .animation(reduceMotion ? nil : PaletteMotion.animation, value: pane.remoteLinkBadge)
                 .animation(reduceMotion ? nil : PaletteMotion.animation, value: surface.copyModeLabel)
+                .animation(reduceMotion ? nil : PaletteMotion.animation, value: pane.pillBadge)
             }
         }
         .background {
@@ -249,6 +257,114 @@ struct RemoteLinkPill: View {
                 localized: "Connection Lost",
                 comment: "The badge of a remote pane whose connection stopped or failed"
             )
+        }
+    }
+}
+
+/// The status of the program in a pane (`Pane.pillBadge`), as a pill with
+/// the symbol of the tab's badge. A pane with no badge has no pill. A plain
+/// command that runs gives no pill: only a `working` or `blocked` OSC 7501
+/// record, an OSC 9;4 report or an unseen result does.
+///
+/// The title is the program's message, with its progress, from the record
+/// that gives the badge (`PaneProgramStatus`). With no message, the title is
+/// the name of the state. A new state or message opens the pill for a short
+/// time. A new progress does not. A program that waits for the user also
+/// opens the pill when it appears.
+struct ProgramStatusPill: View {
+    let badge: ProgramBadge
+    let status: PaneProgramStatus?
+
+    var body: some View {
+        StatusPill(
+            title: Self.title(badge: badge, status: status),
+            peeksOnChange: true,
+            peekKey: Self.peekKey(badge: badge, status: status),
+            peeksOnAppear: Self.peeksOnAppear(badge),
+            accessibilityLabel: Self.accessibilityLabel(badge: badge, status: status)
+        ) {
+            if let symbol = badge.symbolName {
+                Image(systemName: symbol).foregroundStyle(badge.color ?? MactermTheme.fg)
+            } else {
+                ProgressView().controlSize(.mini)
+            }
+        }
+    }
+
+    /// The state and the message, not the progress.
+    static func peekKey(badge: ProgramBadge, status: PaneProgramStatus?) -> String {
+        let message = record(badge: badge, status: status)?.message ?? ""
+        return "\(stateTitle(badge))\n\(message)"
+    }
+
+    static func peeksOnAppear(_ badge: ProgramBadge) -> Bool {
+        if case .blocked = badge { return true }
+        return false
+    }
+
+    /// The record that gives the badge. A `done` or `failed` badge comes
+    /// from the run, not from a record.
+    static func record(badge: ProgramBadge, status: PaneProgramStatus?) -> PaneProgramStatus? {
+        switch badge {
+        case .blocked: status?.state == .blocked ? status : nil
+        case .working: status?.state == .working ? status : nil
+        case .done,
+             .failed: nil
+        }
+    }
+
+    static func title(badge: ProgramBadge, status: PaneProgramStatus?) -> String {
+        let record = record(badge: badge, status: status)
+        let message = record?.message.flatMap { $0.isEmpty ? nil : $0 } ?? stateTitle(badge)
+        guard let progress = record?.progress else { return message }
+        let percent = (Double(min(progress, 100)) / 100).formatted(.percent)
+        return String(
+            localized: "pane.programStatus.progress",
+            defaultValue: "\(message) \(percent)",
+            comment: "The title of a pane's program status pill: the program's message, then its progress as a percent"
+        )
+    }
+
+    static func accessibilityLabel(badge: ProgramBadge, status: PaneProgramStatus?) -> String {
+        let state = stateTitle(badge)
+        let title = title(badge: badge, status: status)
+        guard title != state else { return state }
+        return String(
+            localized: "pane.programStatus.accessibility",
+            defaultValue: "\(state), \(title)",
+            comment: "The VoiceOver label of a pane's program status pill: the state, then the program's message"
+        )
+    }
+
+    static func stateTitle(_ badge: ProgramBadge) -> String {
+        switch badge {
+        case .working:
+            String(
+                localized: "pane.programStatus.running",
+                defaultValue: "Running",
+                comment: "The pill of a pane while a command or a program runs. A state"
+            )
+        case .done:
+            String(
+                localized: "pane.programStatus.done",
+                defaultValue: "Done",
+                comment: "The pill of a pane whose command or program finished. A state, not a button"
+            )
+        case .failed:
+            String(
+                localized: "pane.programStatus.failed",
+                defaultValue: "Failed",
+                comment: "The pill of a pane whose command or program failed. A state"
+            )
+        case .blocked(.permission):
+            String(localized: "Needs Permission", comment: "The pill of a pane whose program waits for the user to allow an action")
+        case .blocked(.question):
+            String(localized: "Needs Answer", comment: "The pill of a pane whose program waits for an answer from the user")
+        case .blocked(.auth):
+            String(localized: "Needs Sign-In", comment: "The pill of a pane whose program waits for the user to sign in")
+        case .blocked(.unknown),
+             .blocked(nil):
+            String(localized: "Needs Input", comment: "The pill of a pane whose program waits for the user")
         }
     }
 }

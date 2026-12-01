@@ -21,6 +21,7 @@ final class RecordingPaneHost: PaneSessionHost, @unchecked Sendable {
         var attention: [MactermProtocol.Attention] = []
         /// Each set of program status records, in order.
         var programStatus: [[MactermProtocol.ProgramRecord]] = []
+        var progress: [MactermProtocol.Progress?] = []
         /// The bytes of each snapshot that was drawn, in order.
         var snapshots: [String] = []
     }
@@ -102,6 +103,12 @@ final class RecordingPaneHost: PaneSessionHost, @unchecked Sendable {
     func paneProgramStatus(_ records: [MactermProtocol.ProgramRecord]) {
         lock.lock()
         state.programStatus.append(records)
+        lock.unlock()
+    }
+
+    func paneProgress(_ progress: MactermProtocol.Progress?) {
+        lock.lock()
+        state.progress.append(progress)
         lock.unlock()
     }
 

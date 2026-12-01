@@ -57,11 +57,11 @@ def _normalized(state):
 
 
 def _state(app, pane_id):
-    return _normalized(app.cli_json("pane", "password", "--pane", pane_id)["password"])
+    return _normalized(app.server_cli_json("pane", "password", "--pane", pane_id)["password"])
 
 
 def _answer(app, pane_id, reply):
-    return _normalized(app.cli_json("pane", "password", "--pane", pane_id, "--answer", reply)["password"])
+    return _normalized(app.server_cli_json("pane", "password", "--pane", pane_id, "--answer", reply)["password"])
 
 
 def _wait_for_prompt(app, pane_id):

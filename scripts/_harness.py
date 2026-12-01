@@ -385,6 +385,9 @@ class MactermHarness:
             raise HarnessError(f"zmx {' '.join(args)} failed: {result.stderr.strip()}")
         return result
 
+    def server_cli_json(self, *args):
+        return json.loads(self.server_cli(*args, "--json").stdout)
+
     def pane_run(self, command, pane=None, session=None, submit=True):
         """Type `command` into a live pane's shell, with a trailing newline
         unless `submit=False` (which leaves it on the prompt). The command goes

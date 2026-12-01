@@ -1964,6 +1964,7 @@ pub const PictureZoom = struct {
 pub const PanePinch = struct {
     pub const name = "pane.pinch";
     pub const doc = "Debug builds only. Zooms the picture of the pane that shows a session, as a pinch does, then makes it sharp at once. Or sets it back to 1x.";
+    pub const debug_only = true;
     pub const since = 3;
     pub const senders: []const Trust = &.{.local};
 
@@ -1989,12 +1990,205 @@ pub const PanePinch = struct {
     };
 };
 
+/// What the password monitor of the app knows about a pane: its phase, the
+/// prompt that it confirmed, and the bubble that is up. Never the password.
+pub const PasswordState = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .phase = "idle, sighted, prompting or verifying.",
+        .prompt = "The prompt line that the monitor confirmed, while prompting.",
+        .command = "The command that asks for the password, while prompting.",
+        .saved = "True: a password is saved for the confirmed prompt.",
+        .bubble = "autofill, rejected, save or update. Null: no bubble is up.",
+    };
+
+    phase: []const u8,
+    prompt: ?[]const u8 = null,
+    command: ?[]const u8 = null,
+    saved: bool,
+    bubble: ?[]const u8 = null,
+};
+
+/// A debug action: only a Debug build of the app does it. A Release build
+/// answers `unknown_method`.
+pub const PanePassword = struct {
+    pub const name = "pane.password";
+    pub const doc = "Debug builds only. Gives the state of the password monitor for the pane that shows a session, or answers its bubble.";
+    pub const debug_only = true;
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .id = "The id of the session.",
+            .answer = "accept (Save or Update), dismiss or autofill: push this button of the bubble. Null: only read the state.",
+        };
+
+        id: []const u8,
+        answer: ?[]const u8 = null,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .password = "The state after the answer." };
+
+        password: PasswordState,
+    };
+};
+
+/// The copy mode of a pane.
+pub const CopyModeState = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .active = "True: the pane is in copy mode.",
+        .select_mode = "True: select mode is on.",
+        .selection = "The text of the selection. Null: no selection.",
+    };
+
+    active: bool,
+    select_mode: bool,
+    selection: ?[]const u8 = null,
+};
+
+/// A debug action: only a Debug build of the app does it. A Release build
+/// answers `unknown_method`.
+pub const PaneCopyMode = struct {
+    pub const name = "pane.copy_mode";
+    pub const doc = "Debug builds only. Gives the copy mode of the pane that shows a session, or starts or ends it.";
+    pub const debug_only = true;
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .id = "The id of the session.",
+            .action = "enter or exit. Null: only read the state.",
+            .keymap = "The keymap for enter: helix or vim. Null: the setting.",
+        };
+
+        id: []const u8,
+        action: ?[]const u8 = null,
+        keymap: ?[]const u8 = null,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .copy_mode = "The copy mode after the action." };
+
+        copy_mode: CopyModeState,
+    };
+};
+
+/// A debug action: only a Debug build of the app does it. A Release build
+/// answers `unknown_method`. libghostty changes the mode later: read it
+/// with `session.inspect`.
+pub const PaneReadOnly = struct {
+    pub const name = "pane.read_only";
+    pub const doc = "Debug builds only. Toggles read-only on the pane that shows a session, as the Read-Only Mode command does.";
+    pub const debug_only = true;
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{ .id = "The id of the session." };
+
+        id: []const u8,
+    };
+    pub const Result = struct {};
+};
+
+/// One command that Project Insights recorded.
+pub const MemoryEntry = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .command = "The command, with secrets removed.",
+        .directory = "The folder that the command ran in.",
+        .exit_code = "The exit code of the command.",
+        .failure_tail = "The last lines of the output of a command that failed.",
+    };
+
+    command: ?[]const u8 = null,
+    directory: ?[]const u8 = null,
+    exit_code: ?i64 = null,
+    failure_tail: ?[]const u8 = null,
+};
+
+/// A quick action of the Project Insights panel.
+pub const MemoryAction = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .kind = "The kind of the action.",
+        .title = "The title of the action.",
+        .command = "The command that the action runs.",
+    };
+
+    kind: []const u8,
+    title: []const u8,
+    command: []const u8,
+};
+
+/// The paragraph of the on-device model in the Project Insights panel.
+pub const MemorySummary = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .phase = "idle, waiting, streaming, done or failed.",
+        .text = "The text so far.",
+    };
+
+    phase: []const u8,
+    text: []const u8,
+};
+
+/// The Project Insights record of a project, as its panel shows it.
+pub const MemoryState = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .recording = "True: Project Insights records commands.",
+        .entries = "The recorded commands, the oldest first.",
+        .unresolved_failure = "The command of the failure that no later run fixed.",
+        .actions = "The quick actions of the panel.",
+        .summary = "The paragraph of the on-device model. Null where it cannot run.",
+    };
+
+    recording: bool,
+    entries: []const MemoryEntry,
+    unresolved_failure: ?[]const u8 = null,
+    actions: []const MemoryAction,
+    summary: ?MemorySummary = null,
+};
+
+/// A debug action: only a Debug build of the app does it. A Release build
+/// answers `unknown_method`.
+pub const ProjectMemory = struct {
+    pub const name = "project.memory";
+    pub const doc = "Debug builds only. Gives the Project Insights record of a project, or changes the setting, the record or the panel.";
+    pub const debug_only = true;
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .project = "The id of the project.",
+            .set = "on or off (the setting), or forget (delete the records of the project).",
+            .panel = "show or hide the Project Insights panel of the key window.",
+            .summary = "write: write the summary now, as the button of the panel does.",
+        };
+
+        project: []const u8,
+        set: ?[]const u8 = null,
+        panel: ?[]const u8 = null,
+        summary: ?[]const u8 = null,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .memory = "The record after the change." };
+
+        memory: MemoryState,
+    };
+};
+
 /// A debug action (design/012 §4, the sharpness check): only a Debug build
 /// of the app does it. A Release build answers `unknown_method`. The frame
 /// is too large for a frame of the protocol, so the app writes it to a file.
 pub const PaneCapture = struct {
     pub const name = "pane.capture";
     pub const doc = "Debug builds only. Writes the next frame that the pane of a session draws to a file, as a binary PPM (P6) with the pixels of the frame. It can first set the font size of the pane, and then sets it back to the font size of the config.";
+    pub const debug_only = true;
     pub const since = 3;
     pub const senders: []const Trust = &.{.local};
 
@@ -2027,6 +2221,7 @@ pub const PaneCapture = struct {
 pub const PaneHit = struct {
     pub const name = "pane.hit";
     pub const doc = "Debug builds only. Moves the mouse of the pane of a session to a point, and gives the word that the terminal finds under that point, as for a mouse event. The zoom of the picture applies.";
+    pub const debug_only = true;
     pub const since = 3;
     pub const senders: []const Trust = &.{.local};
 
@@ -2052,6 +2247,262 @@ pub const PaneHit = struct {
         x: f64,
         y: f64,
     };
+};
+
+/// The scroll state of a pane's view (`pane.scroll`).
+pub const PaneScrollState = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .total = "All the rows, with the scrollback, as libghostty last reported them. Null before its first report.",
+        .offset = "The first row on screen, from the top of the scrollback. Null before the first report.",
+        .visible = "The rows on screen. Null before the first report.",
+        .sub_row = "The part of a row that the core keeps from the precise scrolls, in points. Positive moves the text down. The view draws it only with smooth-scroll on.",
+        .cell_height = "The height of a row, in points. 0 when the view has no surface.",
+    };
+
+    total: ?u64 = null,
+    offset: ?u64 = null,
+    visible: ?u64 = null,
+    sub_row: f64,
+    cell_height: f64,
+};
+
+/// A debug action: only a Debug build of the app does it. A Release build
+/// answers `unknown_method`. The event goes through the view's own wheel
+/// path, so a zoomed picture pans first, as with a trackpad.
+pub const PaneScroll = struct {
+    pub const name = "pane.scroll";
+    pub const doc = "Debug builds only. Sends one precise (pixel) scroll event to the view of the pane that shows a session, and gives its scroll state. With no pixels, it only gives the state.";
+    pub const debug_only = true;
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .id = "The id of the session.",
+            .pixels = "The vertical delta of the event, in points, as a trackpad reports it. The app rounds it to whole points, because a precise event carries whole points. The view doubles a precise delta, as Ghostty.app does. Positive scrolls back into the scrollback. Null sends no event.",
+        };
+
+        id: []const u8,
+        pixels: ?f64 = null,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .scroll = "The scroll state after the event. The rows can change a moment later, when libghostty reports them." };
+
+        scroll: PaneScrollState,
+    };
+};
+
+/// A rectangle in a pane's view, in points from the top left of the view.
+pub const ViewRect = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .x = "The left edge, in points from the left of the view.",
+        .y = "The top edge, in points from the top of the view.",
+        .width = "The width, in points.",
+        .height = "The height, in points.",
+    };
+
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+};
+
+/// What `pane.explain` does before it answers.
+pub const ExplainAction = enum { start, close };
+
+/// A debug action: only a Debug build of the app does it. A Release build
+/// answers `unknown_method`. The reply of the model streams in after the
+/// action answers: send it again with no action to read it.
+pub const PaneExplain = struct {
+    pub const name = "pane.explain";
+    pub const doc = "Debug builds only. Starts or closes Explain Output in the pane that shows a session, and gives the popover's state and where it points.";
+    pub const debug_only = true;
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .id = "The id of the session.",
+            .action = "start explains the selection, or with none the last output, as the command does. close closes the popover. Null only reads.",
+        };
+
+        id: []const u8,
+        action: ?ExplainAction = null,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{
+            .shown = "True when the popover is on screen.",
+            .phase = "waiting, streaming, done or failed.",
+            .source = "selection or output: what the popover explains.",
+            .selection = "The pane's selection now. With no selection of the user's, the output that Explain selected.",
+            .text = "The reply of the model so far.",
+            .anchor = "The rectangle that the popover points at. Null while the popover is not on screen.",
+            .selection_row = "The first row of the selection, from its first cell to the right edge, where libghostty reports that it draws it. Null with no selection, or when that row is not on screen.",
+        };
+
+        shown: bool,
+        phase: []const u8,
+        source: []const u8,
+        selection: ?[]const u8 = null,
+        text: []const u8,
+        anchor: ?ViewRect = null,
+        selection_row: ?ViewRect = null,
+    };
+};
+
+/// A debug action: only a Debug build of the app does it. A Release build
+/// answers `unknown_method`. Quick Look looks up the word under the pointer,
+/// so the action puts the pointer on the first cell of the selection, and
+/// back after.
+pub const PaneQuickLook = struct {
+    pub const name = "pane.quicklook";
+    pub const doc = "Debug builds only. Opens Quick Look (Look Up) for the word at the start of the selection of the pane that shows a session, and gives where its popover points.";
+    pub const debug_only = true;
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{ .id = "The id of the session." };
+
+        id: []const u8,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{
+            .word = "The word that Quick Look shows.",
+            .anchor = "The point that the popover points at: the left end of the word's baseline, as a rectangle with no size.",
+            .selection_row = "The first row of the selection, from its first cell to the right edge, where libghostty reports that it draws it.",
+        };
+
+        word: []const u8,
+        anchor: ViewRect,
+        selection_row: ViewRect,
+    };
+};
+
+/// A debug action: only a Debug build of the app does it. The size of the
+/// pane in the layout does not change.
+pub const PaneResize = struct {
+    pub const name = "pane.resize";
+    pub const doc = "Debug builds only. Sets the terminal of the pane that shows a session to a number of columns and rows, with no layout. The layout sets it back at its next change.";
+    pub const debug_only = true;
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .id = "The id of the session.",
+            .cols = "The columns. 1 or more.",
+            .rows = "The rows. 1 or more.",
+        };
+
+        id: []const u8,
+        cols: u32,
+        rows: u32,
+    };
+    pub const Result = struct {};
+};
+
+/// The app's ssh connection to a host (`host.connect`).
+pub const HostState = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .host = "The ssh destination: [user@]host.",
+        .control_path = "The path of the connection's control socket.",
+        .users_own = "True when the connection is the user's own ControlMaster, not one of Macterm.",
+        .logins = "The logins to this host in this run of the app.",
+    };
+
+    host: []const u8,
+    control_path: []const u8,
+    users_own: bool,
+    logins: u32,
+};
+
+/// A debug action: only a Debug build of the app does it. It can wait for
+/// the login sheet.
+pub const HostConnect = struct {
+    pub const name = "host.connect";
+    pub const doc = "Debug builds only. Opens the app's ssh connection to a host, as a remote project does, or uses the connection that is open.";
+    pub const debug_only = true;
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+    /// The login can wait for the user: as long as v1 gave it.
+    pub fn answerMs(_: Args) ?i64 {
+        return 600_000;
+    }
+
+    pub const Args = struct {
+        pub const field_doc = .{ .host = "The ssh destination: [user@]host." };
+
+        host: []const u8,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .host = "The connection." };
+
+        host: HostState,
+    };
+};
+
+/// The Macterm server on a host (`host.server`).
+pub const HostServerState = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .host = "The ssh destination: [user@]host.",
+        .build = "The build of the host's server, from its hello.",
+        .level = "The protocol level of the host's server, from its hello.",
+        .installed = "True when this connect installed the server.",
+        .commands = "The ssh commands that this connect ran over the host's connection.",
+    };
+
+    host: []const u8,
+    build: []const u8,
+    level: u32,
+    installed: bool,
+    commands: u32,
+};
+
+/// A debug action: only a Debug build of the app does it. It can wait for
+/// the login sheet and for the install's consent.
+pub const HostServer = struct {
+    pub const name = "host.server";
+    pub const doc = "Debug builds only. Connects to the Macterm server of a host, after the install that it needs, reads its hello and closes the connection.";
+    pub const debug_only = true;
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+    /// The login and the consent can wait for the user: as long as v1 gave
+    /// them.
+    pub fn answerMs(_: Args) ?i64 {
+        return 600_000;
+    }
+
+    pub const Args = struct {
+        pub const field_doc = .{ .host = "The ssh destination: [user@]host." };
+
+        host: []const u8,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .server = "The host's server." };
+
+        server: HostServerState,
+    };
+};
+
+/// A debug action: only a Debug build of the app does it.
+pub const HostDisconnect = struct {
+    pub const name = "host.disconnect";
+    pub const doc = "Debug builds only. Ends the app's ssh connection to a host.";
+    pub const debug_only = true;
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{ .host = "The ssh destination: [user@]host." };
+
+        host: []const u8,
+    };
+    pub const Result = struct {};
 };
 
 /// What the app shows of one tab.
@@ -2306,10 +2757,12 @@ pub const Grid = struct {
 /// The methods that the server does not do itself: it sends each one to the
 /// app (`app.serve`) as a request, and sends the app's answer back.
 pub const app_actions = .{
-    WindowList,  WindowNew,   WidgetDone,   WindowFocus,  WindowClose, WidgetList,  WidgetNew,
-    WidgetSet,   WidgetEdit,  WidgetRemove, PaletteList,  TutorRender, LayoutApply, LayoutSave,
-    PaneSurface, ProjectView, PanePinch,    WindowSelect, PaneReveal,  ProjectNew,  TabNew,
-    PaneNew,     Grid,        PaneCapture, PaneHit,
+    WindowList,     WindowNew,    WidgetDone,   WindowFocus,   WindowClose, WidgetList,  WidgetNew,
+    WidgetSet,      WidgetEdit,   WidgetRemove, PaletteList,   TutorRender, LayoutApply, LayoutSave,
+    PaneSurface,    ProjectView,  PanePinch,    WindowSelect,  PaneReveal,  ProjectNew,  TabNew,
+    PaneNew,        Grid,         PaneCapture,  PaneHit,       PaneScroll,  PaneExplain, PaneQuickLook,
+    PanePassword,   PaneCopyMode, PaneReadOnly, ProjectMemory, PaneResize,  HostConnect, HostServer,
+    HostDisconnect,
 };
 
 pub fn isAppAction(comptime M: type) bool {
@@ -2319,17 +2772,19 @@ pub fn isAppAction(comptime M: type) bool {
 
 /// Every request method. A new method goes here.
 pub const methods = .{
-    ControlResume,  ChannelOpen,    ChannelClose,  ChannelPause, ChannelResume, Ping,           SessionCreate,
-    SessionList,    SessionInfo,    SessionKill,   PaneSeen,     SessionSend,   SessionKey,     SessionHistory,
-    SessionInspect, ServerExit,     CommandRun,    LinkOpen,     LinkClose,     StateSubscribe, ProjectCreate,
-    ProjectSet,     ProjectReorder, ProjectRemove, TabCreate,    TabClose,      TabSet,         TabSelect,
-    TabReorder,     TabMove,        TabMerge,      PaneSplit,    PaneClose,     PaneMove,       PaneSeparate,
-    PaneFocus,      PaneZoom,       SplitRatio,    SelectSet,    ModelImport,   ModelOptions,   SessionWait,
-    PaneSwap,       PaneReplace,    PaneSet,       TabLayout,    TabRebalance,  PaneGrid,       AppServe,
-    WindowList,     WindowNew,      WindowFocus,   WindowClose,  WidgetList,    WidgetNew,      WidgetSet,
-    WidgetEdit,     WidgetDone,     WidgetRemove,  PaletteList,  TutorRender,   LayoutApply,    LayoutSave,
-    PaneSurface,    ProjectView,    PanePinch,     WindowSelect, PaneReveal,    ProjectNew,     TabNew,
-    PaneNew,        Grid,           PaneCapture,    PaneHit,
+    ControlResume,  ChannelOpen,    ChannelClose,  ChannelPause,  ChannelResume, Ping,           SessionCreate,
+    SessionList,    SessionInfo,    SessionKill,   PaneSeen,      SessionSend,   SessionKey,     SessionHistory,
+    SessionInspect, ServerExit,     CommandRun,    LinkOpen,      LinkClose,     StateSubscribe, ProjectCreate,
+    ProjectSet,     ProjectReorder, ProjectRemove, TabCreate,     TabClose,      TabSet,         TabSelect,
+    TabReorder,     TabMove,        TabMerge,      PaneSplit,     PaneClose,     PaneMove,       PaneSeparate,
+    PaneFocus,      PaneZoom,       SplitRatio,    SelectSet,     ModelImport,   ModelOptions,   SessionWait,
+    PaneSwap,       PaneReplace,    PaneSet,       TabLayout,     TabRebalance,  PaneGrid,       AppServe,
+    WindowList,     WindowNew,      WindowFocus,   WindowClose,   WidgetList,    WidgetNew,      WidgetSet,
+    WidgetEdit,     WidgetDone,     WidgetRemove,  PaletteList,   TutorRender,   LayoutApply,    LayoutSave,
+    PaneSurface,    ProjectView,    PanePinch,     WindowSelect,  PaneReveal,    ProjectNew,     TabNew,
+    PaneNew,        Grid,           PaneCapture,   PaneHit,       PaneScroll,    PaneExplain,    PaneQuickLook,
+    PanePassword,   PaneCopyMode,   PaneReadOnly,  ProjectMemory, PaneResize,    HostConnect,    HostServer,
+    HostDisconnect,
 };
 
 /// The methods that change the model. The server answers one of them sent

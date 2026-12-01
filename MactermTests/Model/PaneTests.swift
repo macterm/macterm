@@ -247,16 +247,48 @@ struct PaneTests {
     func program_status_clears_when_the_session_ends() {
         let p = Pane(projectPath: "/", projectID: UUID())
         p.receiveProgramStatus([MactermProtocol.ProgramRecord(id: "", state: .working)])
+        p.receiveLinkEvent(.progress(MactermProtocol.Progress(state: .set, percent: 5)))
         p.receiveLinkEvent(.ended)
         #expect(p.programStatus == nil)
+        #expect(p.progressReport == nil)
     }
 
     @Test
     func teardown_drops_the_program_status() {
         let p = Pane(projectPath: "/", projectID: UUID())
         p.receiveProgramStatus([MactermProtocol.ProgramRecord(id: "", state: .working)])
+        p.receiveLinkEvent(.progress(MactermProtocol.Progress(state: .set, percent: 5)))
         p.surfacesWillTearDown(hadView: false)
         #expect(p.programStatus == nil)
+        #expect(p.progressReport == nil)
+    }
+
+    /// An OSC 9;4 report is a `working` status with its percent, and the
+    /// pane pill shows it.
+    @Test
+    func a_progress_report_is_a_working_status() {
+        let p = Pane(projectPath: "/", projectID: UUID())
+        p.receiveSessionStatus(MactermProtocol.Status(state: .running))
+        p.receiveLinkEvent(.progress(MactermProtocol.Progress(state: .set, percent: 40)))
+        #expect(p.programStatus == PaneProgramStatus(state: .working, progress: 40))
+        #expect(p.pillBadge == .working)
+        p.receiveLinkEvent(.progress(nil))
+        #expect(p.programStatus == nil)
+        #expect(p.pillBadge == nil)
+        #expect(p.programBadge == .working)
+    }
+
+    /// A program that stops with no `remove` leaves its report behind. The
+    /// end of the run ends the status, so no spinner stays.
+    @Test
+    func a_stale_progress_report_ends_with_the_run() {
+        let p = Pane(projectPath: "/", projectID: UUID())
+        p.receiveSessionStatus(MactermProtocol.Status(state: .running))
+        p.receiveLinkEvent(.progress(MactermProtocol.Progress(state: .set, percent: 40)))
+        p.receiveSessionStatus(MactermProtocol.Status(state: .idle))
+        #expect(p.programStatus == nil)
+        #expect(p.programBadge == nil)
+        #expect(p.pillBadge == nil)
     }
 
     /// A `done` record that the user saw gives no badge. The run's own

@@ -9,6 +9,8 @@
 #   - the app is a terminal: a new tab gets a shell through the bundled zmx,
 #     a command typed into it runs, and its output reads back through
 #     libghostty. A split does the same in a second pane;
+#   - the app refuses every Debug action of the server's list with
+#     `unknown_method` (scripts/release-debug-actions.py);
 #   - on macOS 26 and later, the app paints an adaptive icon by itself, so the
 #     private renderer (macterm-icon-renderer) still works on this macOS;
 #   - before macOS 26, the app does not try;
@@ -176,6 +178,16 @@ roundtrip "$pane" "first"
 split="$(cli pane split --pane "$pane" --direction right --json | field panes.0.id)" \
   || fail "pane split failed"
 roundtrip "$split" "split"
+
+# ── No Debug action ─────────────────────────────────────────────────────────
+
+# The unit tests run in Debug, so only a Release app can show that the Debug
+# actions are not in it. The bundled server lists them (`debug_only`).
+session="$(cli pane list --tab "$tab" --json | field panes.0.session)" || fail "pane list gave no session"
+say "Debug actions:"
+python3 "$(dirname "${BASH_SOURCE[0]}")/release-debug-actions.py" \
+  "$APP/Contents/Resources/zmx/zmx" "$ROOT/run/.server" "$session" \
+  || fail "the Release app did a Debug action"
 
 # ── The adaptive icon ───────────────────────────────────────────────────────
 
