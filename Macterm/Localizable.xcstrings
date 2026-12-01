@@ -10785,6 +10785,22 @@
         }
       }
     },
+    "The Files screen is not available for a project with no folder" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "폴더가 없는 프로젝트에서는 파일 화면을 사용할 수 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有文件夹的项目不可使用“文件”屏幕"
+          }
+        }
+      }
+    },
     "The Files screen is not available for remote projects" : {
       "localizations" : {
         "ko" : {

@@ -494,10 +494,18 @@ extension AppCommand {
     }
 
     /// Why `project` has no Files screen, or nil when it has one: the index
-    /// walks the local file system, which a remote project's files aren't on.
+    /// walks the project's folder on the local file system. A remote
+    /// project's files aren't on it, and a project with no folder (design
+    /// 013, `Project.hasFolder`) has nothing to walk.
     @MainActor
     static func filesUnavailableReason(for project: Project) -> String? {
-        project.isRemote ? String(localized: "The Files screen is not available for remote projects") : nil
+        if project.isRemote {
+            return String(localized: "The Files screen is not available for remote projects")
+        }
+        if !project.hasFolder {
+            return String(localized: "The Files screen is not available for a project with no folder")
+        }
+        return nil
     }
 
     /// Secondary line for an *enabled* palette row. Only "Apply Layout" uses
