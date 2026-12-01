@@ -136,7 +136,10 @@ const pane_capture_command: Command = .{
     .name = "capture",
     .abstract = "[debug] Write the next frame of a pane to a file, as a binary PPM (P6).",
     .hidden = true,
-    .options = &([_]Option{.{ .names = &.{"--font-size"}, .value = "points", .abstract = "Draw the frame at this font size, then set the font size of the config again." }} ++ target_and_connection),
+    .options = &([_]Option{
+        .{ .names = &.{"--font-size"}, .value = "points", .abstract = "Draw the frame at this font size, then set the font size of the config again." },
+        .{ .names = &.{"--cell"}, .value = "WxH", .abstract = "With --font-size, draw each cell at this size in pixels, as the zoomed picture does." },
+    } ++ target_and_connection),
     .arguments = &.{.{ .name = "file", .abstract = "The file to write." }},
 };
 
@@ -1155,6 +1158,17 @@ fn paneCapture(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFa
         }
         break :size size.?;
     } else null;
+    const cell: ?[2]u32 = if (parsed.value("--cell")) |text| cell: {
+        const size = parseCell(text) orelse {
+            try command.writeUsageError(ctx.err, parsed.path, "the cell must be <width>x<height>, in whole pixels above 0");
+            return command.usage_exit;
+        };
+        if (font_size == null) {
+            try command.writeUsageError(ctx.err, parsed.path, "--cell needs --font-size");
+            return command.usage_exit;
+        }
+        break :cell size;
+    } else null;
     // The app writes the file, and its folder is not the CLI's.
     const file = parsed.positionals[0];
     const path = if (std.fs.path.isAbsolute(file)) file else path: {
@@ -1167,13 +1181,29 @@ fn paneCapture(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFa
         };
         break :path try std.fs.path.resolveAlloc(ctx.arena, &.{ cwd, file });
     };
-    const picture = switch (try debugPaneRequest(ctx, parsed, m.PaneCapture, .{ .id = "", .path = path, .font_size = font_size })) {
+    const picture = switch (try debugPaneRequest(ctx, parsed, m.PaneCapture, .{
+        .id = "",
+        .path = path,
+        .font_size = font_size,
+        .cell_width = if (cell) |c| c[0] else null,
+        .cell_height = if (cell) |c| c[1] else null,
+    })) {
         .ok => |r| r,
         .exit => |code| return code,
     };
     if (parsed.flag("--json")) return writeDebugJson(ctx, "capture", picture);
     try ctx.out.print("{d}x{d} pixels, scale {d}\n", .{ picture.width, picture.height, picture.scale });
     return 0;
+}
+
+/// The value of `pane capture --cell`: `<width>x<height>`, whole pixels
+/// above 0.
+pub fn parseCell(text: []const u8) ?[2]u32 {
+    const x = std.mem.indexOfScalar(u8, text, 'x') orelse return null;
+    const width = std.fmt.parseInt(u32, text[0..x], 10) catch return null;
+    const height = std.fmt.parseInt(u32, text[x + 1 ..], 10) catch return null;
+    if (width == 0 or height == 0) return null;
+    return .{ width, height };
 }
 
 /// The argument of `pane hit`: `<x>,<y>`, finite.
@@ -3437,6 +3467,23 @@ test "pane capture sends an absolute path and the font size, and prints the fram
         try testing.expectEqual(command.usage_exit, bad.exit);
         try testing.expectEqualStrings("", bad.method);
     }
+
+    // --cell sends the size of a cell, and needs --font-size.
+    const sized = try runStub(a, stub, &.{ "pane", "capture", "/tmp/f.ppm", "--font-size", "32", "--cell", "20x42", "--session", "macterm-x" }, &.{});
+    try testing.expectEqual(0, sized.exit);
+    const sized_args = try decodedArgs(a, m.PaneCapture, sized);
+    try testing.expectEqual(20, sized_args.cell_width.?);
+    try testing.expectEqual(42, sized_args.cell_height.?);
+    try testing.expect(args.cell_width == null and args.cell_height == null);
+    for ([_][]const u8{ "", "20", "20x", "x42", "0x42", "20x0", "-1x2", "20x42x1", "2.5x3" }) |text| {
+        try testing.expect(parseCell(text) == null);
+        const bad = try runStub(a, stub, &.{ "pane", "capture", "/tmp/f.ppm", "--font-size", "32", "--cell", text, "--session", "macterm-x" }, &.{});
+        try testing.expectEqual(command.usage_exit, bad.exit);
+        try testing.expectEqualStrings("", bad.method);
+    }
+    const alone = try runStub(a, stub, &.{ "pane", "capture", "/tmp/f.ppm", "--cell", "20x42", "--session", "macterm-x" }, &.{});
+    try testing.expectEqual(command.usage_exit, alone.exit);
+    try testing.expectEqualStrings("", alone.method);
 }
 
 test "pane hit reads <x>,<y> and prints the word" {

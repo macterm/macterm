@@ -2187,7 +2187,7 @@ pub const ProjectMemory = struct {
 /// is too large for a frame of the protocol, so the app writes it to a file.
 pub const PaneCapture = struct {
     pub const name = "pane.capture";
-    pub const doc = "Debug builds only. Writes the next frame that the pane of a session draws to a file, as a binary PPM (P6) with the pixels of the frame. It can first set the font size of the pane, and then sets it back to the font size of the config.";
+    pub const doc = "Debug builds only. Writes the next frame that the pane of a session draws to a file, as a binary PPM (P6) with the pixels of the frame. It can first set the font size of the pane and the size of its cells, and then sets the pane back to its config.";
     pub const debug_only = true;
     pub const since = 3;
     pub const senders: []const Trust = &.{.local};
@@ -2197,11 +2197,15 @@ pub const PaneCapture = struct {
             .id = "The id of the session.",
             .path = "The absolute path of the file to write. The app replaces a file that is there.",
             .font_size = "The font size, in points, to draw the frame at. After the capture, the pane gets the font size of the config again. Null: the font size does not change.",
+            .cell_width = "The width of a cell, in pixels, to draw the frame with: the app sets adjust-cell-width for the difference from the cell of the font. After the capture, the pane gets its config again. Null: the cell of the font. Only with font_size.",
+            .cell_height = "The height of a cell, in pixels, as cell_width does for the width (adjust-cell-height). Only with font_size.",
         };
 
         id: []const u8,
         path: []const u8,
         font_size: ?f64 = null,
+        cell_width: ?u32 = null,
+        cell_height: ?u32 = null,
     };
     pub const Result = struct {
         pub const field_doc = .{

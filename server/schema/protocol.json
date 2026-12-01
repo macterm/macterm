@@ -910,7 +910,7 @@
       ],
       "args": "PaneCapture.Args",
       "result": "PaneCapture.Result",
-      "doc": "Debug builds only. Writes the next frame that the pane of a session draws to a file, as a binary PPM (P6) with the pixels of the frame. It can first set the font size of the pane, and then sets it back to the font size of the config.",
+      "doc": "Debug builds only. Writes the next frame that the pane of a session draws to a file, as a binary PPM (P6) with the pixels of the frame. It can first set the font size of the pane and the size of its cells, and then sets the pane back to its config.",
       "debug_only": true
     },
     {
@@ -5489,6 +5489,20 @@
           "optional": true,
           "since": 3,
           "doc": "The font size, in points, to draw the frame at. After the capture, the pane gets the font size of the config again. Null: the font size does not change."
+        },
+        {
+          "name": "cell_width",
+          "type": "u32",
+          "optional": true,
+          "since": 3,
+          "doc": "The width of a cell, in pixels, to draw the frame with: the app sets adjust-cell-width for the difference from the cell of the font. After the capture, the pane gets its config again. Null: the cell of the font. Only with font_size."
+        },
+        {
+          "name": "cell_height",
+          "type": "u32",
+          "optional": true,
+          "since": 3,
+          "doc": "The height of a cell, in pixels, as cell_width does for the width (adjust-cell-height). Only with font_size."
         }
       ],
       "cases": [],

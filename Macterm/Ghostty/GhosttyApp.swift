@@ -781,6 +781,23 @@ final class GhosttyApp {
         return SplitSides(light: light, dark: readSide(sides.dark, baseline: baseline))
     }
 
+    #if DEBUG
+    /// The app's config with `lines` as its last layer, for a debug probe
+    /// (`PaneProbe.capture`). The caller frees it.
+    func config(withLastLayer lines: String) -> ghostty_config_t? {
+        let layer = FileManager.default.temporaryDirectory.appendingPathComponent("macterm-probe-\(UUID().uuidString).ghostty")
+        defer { try? FileManager.default.removeItem(at: layer) }
+        do {
+            try Data(lines.utf8).write(to: layer, options: .atomic)
+        } catch {
+            logger.warning("cannot write the probe layer: \(EnglishErrorText.describe(error), privacy: .public)")
+            return nil
+        }
+        var ignored: [String] = []
+        return buildConfig(missingPaths: &ignored, last: layer.path)
+    }
+    #endif
+
     /// The colors of the config with `side` as its last layer.
     private func readSide(_ side: String, baseline: ghostty_config_t) -> ResolvedColors? {
         let layer = MactermConfig.shared.themeSideURL

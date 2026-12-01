@@ -207,6 +207,17 @@ struct AppActionsTests {
         ))
         #expect(zero.err?.code == "invalid_args")
     }
+
+    /// `pane capture --cell` gives both sides of the cell or none.
+    @Test
+    func pane_capture_takes_a_cell_size_with_both_sides_above_0() throws {
+        #expect(try AppActions.cell(width: nil, height: nil) == nil)
+        let cell = try #require(try AppActions.cell(width: 20, height: 42))
+        #expect(cell.width == 20 && cell.height == 42)
+        for (width, height) in [(20, nil), (nil, 42), (0, 42), (20, 0)] as [(UInt32?, UInt32?)] {
+            #expect(throws: (any Error).self) { try AppActions.cell(width: width, height: height) }
+        }
+    }
     #endif
 
     @Test
