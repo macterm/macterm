@@ -156,13 +156,22 @@ final class Pane: Identifiable {
         attention = flags
     }
 
-    /// The user looked at the pane. The flags clear here at once, and the
-    /// session clears its own (`sendSeenToSession`). A `.done` run state
-    /// goes back to `.idle`, because it is the `unseen` flag.
+    /// The user looked at the pane. The flags and the `unseen` flag of each
+    /// record clear here at once, and the session clears its own
+    /// (`sendSeenToSession`). A `.done` run state goes back to `.idle`,
+    /// because it is the `unseen` flag.
     func markSeen() {
-        guard attention != MactermProtocol.Attention() else { return }
+        let unseenRecords = programRecords.contains(where: \.unseen)
+        guard attention != MactermProtocol.Attention() || unseenRecords else { return }
         logger.info("pane \(self.id, privacy: .public) seen")
         attention = MactermProtocol.Attention()
+        if unseenRecords {
+            programRecords = programRecords.map { record in
+                var record = record
+                record.unseen = false
+                return record
+            }
+        }
         sendSeenToSession()
     }
 
@@ -178,11 +187,17 @@ final class Pane: Identifiable {
         PaneProgramStatus(records: programRecords)
     }
 
+    /// A record that is `unseen` posts `.paneAttentionDidChange`, as a
+    /// change of the flags does, so that a pane that the user looks at is
+    /// marked seen at once.
     func receiveProgramStatus(_ records: [MactermProtocol.ProgramRecord]) {
         guard records != programRecords else { return }
         let states = records.map(\.state.rawValue).joined(separator: ",")
         logger.info("pane \(self.id, privacy: .public) program records: [\(states, privacy: .public)]")
         programRecords = records
+        if records.contains(where: \.unseen) {
+            NotificationCenter.default.post(name: .paneAttentionDidChange, object: id)
+        }
     }
 
     /// The status badge of the pane (`ProgramBadge`).
