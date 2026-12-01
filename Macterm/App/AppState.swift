@@ -1316,6 +1316,7 @@ final class AppState {
         model.onPanesRemoved = { [weak self] panes, records in self?.panesLeftModel(panes, records: records) }
         model.onProjectsRemoved = { [weak self] ids in self?.projectsLeftModel(ids) }
         model.onTabsMoved = { [weak self] moves in self?.tabsMovedInModel(moves) }
+        model.onTabOrderChanged = { [weak self] projects in self?.tabOrderChangedInModel(projects) }
         modelConnection.onInstall = { [weak self] state in self?.modelDidInstall(state) }
         let autoTileToken = NotificationCenter.default.addObserver(
             forName: .autoTilingEnabledDidChange,
@@ -2823,6 +2824,15 @@ final class AppState {
             keyWindow?.expandedRows.formUnion(open)
         }
         persistWindows()
+    }
+
+    /// The mirror's hook: the order of a project's tabs changed, by any
+    /// client. The pinned records follow the order of the pinned project's
+    /// tabs (`alignPinnedRecordsToLiveOrder`), so `tab move --slot` of the
+    /// CLI moves the sidebar row and the `pinned.yaml` entry too.
+    private func tabOrderChangedInModel(_ projectIDs: Set<UUID>) {
+        guard let pinned = pinnedProjectID, projectIDs.contains(pinned), alignPinnedRecordsToLiveOrder() else { return }
+        persistState()
     }
 
     /// Merge a tab into the destination project's ACTIVE tab at a resolved

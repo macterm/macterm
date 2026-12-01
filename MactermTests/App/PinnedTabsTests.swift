@@ -256,6 +256,70 @@ struct PinnedTabsTests {
         #expect(fx.state.liveTabs[p.id]?.tabs.map(\.id) == [tab.id])
     }
 
+    /// Three pinned tabs named a, b and c, in that order.
+    private func pinThree(_ fx: Fixture) throws -> [TerminalTab] {
+        let p = seedProject(fx.state)
+        let first = try #require(fx.state.liveTabs[p.id]?.activeTab)
+        let tabs = try [first, addTab(fx.state, in: p), addTab(fx.state, in: p)]
+        for (tab, name) in zip(tabs, ["a", "b", "c"]) {
+            fx.state.writer.tabSet(tab.id, title: name)
+            fx.state.pinTab(tab.id, fromProject: p.id)
+        }
+        #expect(fx.state.pinnedRecords.map(\.id) == tabs.map(\.id))
+        return tabs
+    }
+
+    /// The names of the entries of `pinned.yaml`, in order.
+    private func pinnedFileNames(_ fx: Fixture) -> [String?] {
+        guard case let .file(tabs, _) = fx.state.pinnedLayoutStore.read() else { return [] }
+        return tabs.map(\.name)
+    }
+
+    private func waitUntil(_ condition: @MainActor () -> Bool) async {
+        for _ in 0 ..< 300 where !condition() {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    /// A reorder in the pinned project by another client (the Zig CLI's
+    /// `tab move --slot`) gives the records and `pinned.yaml` of the
+    /// sidebar's Move Up.
+    @Test
+    func a_pinned_reorder_by_another_client_moves_the_record_as_move_up_does() async throws {
+        let fx = makeFixture()
+        let tabs = try pinThree(fx)
+        let other = ModelWriter(connection: TestModel.reconnect(fx.state))
+
+        other.tabReorder(tabs[2].id, in: fx.pinnedID, toIndex: 1)
+        await waitUntil { fx.state.pinnedRecords.map(\.id) == [tabs[0].id, tabs[2].id, tabs[1].id] }
+
+        #expect(fx.state.pinnedRecords.map(\.id) == [tabs[0].id, tabs[2].id, tabs[1].id])
+        #expect(pinnedFileNames(fx) == ["a", "c", "b"])
+
+        let sidebar = makeFixture()
+        let sidebarTabs = try pinThree(sidebar)
+        sidebar.state.reorderPinnedTab(sidebarTabs[2].id, toIndex: 1)
+        #expect(sidebar.state.pinnedRecords.map(\.id) == [sidebarTabs[0].id, sidebarTabs[2].id, sidebarTabs[1].id])
+        #expect(pinnedFileNames(sidebar) == pinnedFileNames(fx))
+    }
+
+    /// An unloaded record has no live tab to order: it keeps its slot, and
+    /// the loaded records take the order of the live tabs around it.
+    @Test
+    func a_pinned_reorder_by_another_client_keeps_the_slot_of_an_unloaded_record() async throws {
+        let fx = makeFixture()
+        let tabs = try pinThree(fx)
+        fx.state.requestCloseTab(tabs[1].id, projectID: fx.pinnedID)
+        #expect(fx.pinned?.tabs.map(\.id) == [tabs[0].id, tabs[2].id])
+        let other = ModelWriter(connection: TestModel.reconnect(fx.state))
+
+        other.tabReorder(tabs[2].id, in: fx.pinnedID, toIndex: 0)
+        await waitUntil { fx.state.pinnedRecords.first?.id == tabs[2].id }
+
+        #expect(fx.state.pinnedRecords.map(\.id) == [tabs[2].id, tabs[1].id, tabs[0].id])
+        #expect(pinnedFileNames(fx) == ["c", "b", "a"])
+    }
+
     /// The records survive a relaunch in `gui-state.json`, and meet the live
     /// tab that the server kept, by tab id.
     @Test

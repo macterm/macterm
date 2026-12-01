@@ -633,6 +633,28 @@ extension AppState {
         return 0
     }
 
+    /// Put the records of the loaded tabs in the order of the live tabs, in
+    /// the slots that they hold now. An unloaded record keeps its slot. A
+    /// live tab with no record yet is left to `syncPinnedRecordsWithModel`.
+    /// After the app's own reorder the two orders agree already, so this
+    /// changes only what another client reordered. Returns whether the
+    /// records changed.
+    @discardableResult
+    func alignPinnedRecordsToLiveOrder() -> Bool {
+        let records = Dictionary(pinnedRecords.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let live = pinnedTabs.map(\.id).filter { records[$0] != nil }
+        let liveSet = Set(live)
+        let slots = pinnedRecords.indices.filter { liveSet.contains(pinnedRecords[$0].id) }
+        guard slots.count == live.count else { return false }
+        var aligned = pinnedRecords
+        for (slot, id) in zip(slots, live) {
+            if let record = records[id] { aligned[slot] = record }
+        }
+        guard aligned.map(\.id) != pinnedRecords.map(\.id) else { return false }
+        pinnedRecords = aligned
+        return true
+    }
+
     /// Put the loaded tabs in the records' order (after a sidebar reorder).
     private func alignPinnedTabOrder() {
         guard let pinned = pinnedProjectID else { return }

@@ -217,6 +217,9 @@ final class ModelMirror {
     /// Tabs that went to another project in a batch, by any client, in the
     /// order of the batch. Never from `install`.
     @ObservationIgnored var onTabsMoved: (([TabMove]) -> Void)?
+    /// The projects whose order of tabs changed in a batch, by any client: a
+    /// reorder, a tab that came or went. Never from `install`.
+    @ObservationIgnored var onTabOrderChanged: ((Set<UUID>) -> Void)?
 
     /// A tab that went from one project to another in one batch.
     struct TabMove: Equatable {
@@ -570,6 +573,12 @@ final class ModelMirror {
         }
         tabTable = newTabTable
         tabProjects = newTabProjects
+        var reordered: Set<UUID> = []
+        if case .batch = source {
+            for (projectID, tabs) in newTabsByProject where tabs.map(\.id) != tabsByProject[projectID]?.map(\.id) ?? [] {
+                reordered.insert(projectID)
+            }
+        }
         if !Self.sameTabs(newTabsByProject, tabsByProject) { tabsByProject = newTabsByProject }
         let oldActive = activeTabIDs
         if newActive != activeTabIDs { activeTabIDs = newActive }
@@ -610,6 +619,7 @@ final class ModelMirror {
         // After the active-tab funnel: the window that follows a move then
         // finds the moved tab active in its new project.
         if !moves.isEmpty { onTabsMoved?(moves) }
+        if !reordered.isEmpty { onTabOrderChanged?(reordered) }
     }
 
     private static func sameTabs(_ a: [UUID: [TerminalTab]], _ b: [UUID: [TerminalTab]]) -> Bool {
