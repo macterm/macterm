@@ -24,6 +24,14 @@ struct HotkeysTests {
     }
 
     @Test
+    func open_ghostty_config_keeps_the_stored_name_and_the_old_title() {
+        #expect(HotkeyAction(rawValue: "open_macterm_config") == .openGhosttyConfig)
+        #expect(MactermKeybind(rawValue: "open_macterm_config")?.hotkeyAction == .openGhosttyConfig)
+        #expect(AppCommand.openGhosttyConfig.title == "Open Ghostty Config")
+        #expect(AppCommand.openGhosttyConfig.searchAliases.contains("Open Macterm Config"))
+    }
+
+    @Test
     func a_close_tab_keybind_saved_before_still_matches() throws {
         let action = HotkeyAction.closeTab
         let prior = Preferences.defaults.string(forKey: "macterm.hotkey.close_tab")

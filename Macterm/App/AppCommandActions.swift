@@ -385,7 +385,7 @@ extension AppCommand {
                 guard GhosttyApp.shared.reloadAndReport() else { return }
                 ctx.appState.presentToast(String(localized: "Ghostty config reloaded"))
             }
-        case .openMactermConfig:
+        case .openGhosttyConfig:
             // The user's own file, in their terminal editor, the way a text
             // file from Finder opens. Seeded again first: a deleted file
             // comes back as the template on request only. A row the user

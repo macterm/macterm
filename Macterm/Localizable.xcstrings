@@ -6971,6 +6971,22 @@
         }
       }
     },
+    "Open Ghostty Config" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ghostty 설정 열기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开 Ghostty 配置"
+          }
+        }
+      }
+    },
     "Open Link" : {
       "localizations" : {
         "ko" : {
@@ -6999,22 +7015,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "要打开终端输出中的链接吗？"
-          }
-        }
-      }
-    },
-    "Open Macterm Config" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Macterm 설정 파일 열기"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "打开 Macterm 配置"
           }
         }
       }
