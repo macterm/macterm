@@ -12,9 +12,9 @@ private let logger = Logger(subsystem: appBundleID, category: "RemoteHost")
 /// - the sessions of the host's panes;
 /// - one backoff for the automatic tries.
 ///
-/// - **One state** (`State`). The panes read it: `Pane.isRemoteLinkLost` and
-///   `Pane.isRemoteReconnecting` come from the session table, not from a
-///   copy that something must keep in step.
+/// - **One state** (`State`). The panes read it: `Pane.isRemoteLinkLost`,
+///   `Pane.isRemoteLinkQuiet` and `Pane.isRemoteReconnecting` come from the
+///   session table, not from a copy that something must keep in step.
 /// - **A pane asks with `await`** (`attachment(for:pane:directory:prompts:)`). A login
 ///   or an install can wait minutes for the user: the call waits with it,
 ///   and every pane of the host waits for the same login. Task cancellation
@@ -121,9 +121,10 @@ final class RemoteHost {
         /// The folder of a session that the app told a client to make, until
         /// the session attaches.
         var creating: String?
-        /// The session's channel runs on the roaming link. While that link
-        /// is quiet, the pane looks lost (`isOnQuietLink`).
-        var roaming = false
+        /// The roaming link that the session's channel runs on
+        /// (`roamingGeneration`), nil for the ssh link. While that link is
+        /// quiet, the pane looks lost (`isOnQuietLink`).
+        var roamingLink: Int?
     }
 
     let destination: String
@@ -193,7 +194,7 @@ final class RemoteHost {
     /// nothing from the host now (`isQuiet`). The channel stays, so the
     /// pane is live again with no try when a packet comes (0329).
     func isOnQuietLink(_ session: String) -> Bool {
-        isQuiet && sessions[session]?.roaming == true
+        isQuiet && sessions[session]?.roamingLink == roamingGeneration
     }
 
     // MARK: - A pane
@@ -296,7 +297,7 @@ final class RemoteHost {
             justCreated: justCreated,
             projectDirectory: directory
         )
-        entry.roaming = link.isRoaming
+        entry.roamingLink = link.isRoaming ? roamingGeneration : nil
         switch step {
         case .attach:
             sessions[session] = entry

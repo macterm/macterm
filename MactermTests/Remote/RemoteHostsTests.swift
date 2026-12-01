@@ -182,13 +182,19 @@ struct RemoteHostsTests {
     func a_pane_on_a_quiet_roaming_link_looks_lost_until_the_host_answers_again() async throws {
         try await withSSHDHost { host in
             let fixture = Fixture(host, roaming: true)
+            // The first pane attaches over ssh, before the roaming link
+            // opens. It stays on the ssh standby.
             let first = fixture.pane()
             let opener = try await fixture.start(first)
             defer { opener.stop() }
+            // A pane with no channel asks until the roaming link is the
+            // host's link.
+            let probe = fixture.pane()
             var deadline = Date().addingTimeInterval(20)
-            while try await !fixture.attach(first).link.isRoaming, Date() < deadline {
+            while try await !fixture.attach(probe).link.isRoaming, Date() < deadline {
                 try await Task.sleep(for: .milliseconds(200))
             }
+            #expect(try await fixture.attach(probe).link.isRoaming)
 
             // A new pane attaches over the roaming link.
             let pane = fixture.pane()
@@ -214,7 +220,9 @@ struct RemoteHostsTests {
             #expect(pane.looksRemoteLinkLost)
             #expect(!pane.isRemoteLinkLost)
             #expect(!pane.isDisconnected)
-            // A session that has no channel on the link does not look lost.
+            // A pane on the ssh standby gets no sign from the quiet link,
+            // and neither does a session that the host does not know.
+            #expect(!first.isRemoteLinkQuiet)
             #expect(!fixture.host.isOnQuietLink("no-such-session"))
 
             // The server goes on: the badge goes, and the same channel is
@@ -228,6 +236,9 @@ struct RemoteHostsTests {
             #expect(!pane.looksRemoteLinkLost)
             running.type("printf 'after-%s\\n' freeze\n")
             try await running.host.waitFor { $0.screen.contains("after-freeze") }
+            // No pane became lost, so no try ran.
+            #expect(fixture.lostHosts.isEmpty)
+            #expect(!pane.isRemoteLinkLost)
         }
     }
 
