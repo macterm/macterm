@@ -167,7 +167,7 @@ final class PaneZoomController {
 
     /// Set the transform that shows `zoom` from the frame on the layer.
     private func showZoom() {
-        guard paneSize != nil, let surface = view?.surface else { return }
+        guard paneSize != nil, let surface = view?.surface else { return setLayerTransform(.identity) }
         let target = PaneZoom.View(ghostty_surface_zoom_view(
             surface,
             Double(zoom.scale),

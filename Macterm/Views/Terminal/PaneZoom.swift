@@ -3,7 +3,7 @@ import CoreGraphics
 /// The zoom of a pane's picture (design/012): a view transform that scales
 /// the picture inside the pane, as a browser does. The font size, the grid
 /// and the pty size do not change. libghostty draws it
-/// (`ghostty_surface_set_zoom`, fork patches 0025 and 0026) and applies the
+/// (`ghostty_surface_set_zoom`, fork patches 0025, 0026 and 0031) and applies the
 /// inverse where a pointer becomes a cell, so Macterm maps no mouse point.
 ///
 /// A point `p` of the unzoomed picture draws at `scale * p + offset`. All
@@ -81,11 +81,11 @@ struct PaneZoom: Equatable {
     /// the unzoomed picture draws at `scale * p + offset` on each axis, in
     /// points from the top-left of the view. libghostty gives it
     /// (`ghostty_surface_zoom_view`, `ghostty_surface_zoom_shown`, fork patch
-    /// 0031). It has the whole-pixel cells, so the scale of an axis can be a
-    /// little different from the request, and the move of less than one pixel
-    /// that puts the first cell on a whole pixel. The layer takes the same
-    /// values, so the picture does not move when the sharp frame comes
-    /// (design/012, E4).
+    /// 0031). Each cell is a whole number of pixels, so the scale of an axis
+    /// can be a little different from the request. The offset also has the
+    /// move of less than one pixel that puts the first cell on a whole pixel.
+    /// The layer takes the same values, so the picture does not move when the
+    /// sharp frame comes (design/012, E4).
     struct View: Equatable {
         var scaleX: CGFloat = 1
         var scaleY: CGFloat = 1
