@@ -103,7 +103,7 @@ extension View {
     func tabStatusBadge(_ badge: ProgramBadge?, scale: CGFloat, tint: Color?) -> some View {
         if let badge {
             let metrics = TabStatusBadge.Metrics(scale: scale, badge: badge)
-            clipShape(TabStatusBadge.Cutout(metrics: metrics), style: FillStyle(eoFill: true))
+            clipShape(TabStatusBadge.Cutout(metrics: metrics))
                 .overlay(alignment: .bottomTrailing) {
                     TabStatusBadge(badge: badge, side: metrics.side, tint: tint)
                         .offset(metrics.overhang)
@@ -142,26 +142,26 @@ struct TabStatusBadge: View {
         var overhang: CGSize { CGSize(width: 2.5 * scale, height: 1 * scale) }
     }
 
-    /// The clip of the icon under a badge: the icon's bounds, with the
-    /// badge's hole cut out by the even-odd rule. A geometric clip keeps a
-    /// vibrant icon. A mask that cuts the hole with `.destinationOut` draws
-    /// the icon in a layer of its own, and the hierarchical `.secondary` of
-    /// an unselected row in a key window then blends with nothing and
-    /// draws nothing (issue 0701).
+    /// The clip of the icon under a badge: the icon's bounds less the
+    /// badge's hole. A geometric clip keeps a vibrant icon visible. A
+    /// `.destinationOut` mask draws the icon in a layer of its own, where the
+    /// vibrant `.secondary` of an unselected row draws nothing (issue 0701).
     struct Cutout: Shape {
         let metrics: Metrics
 
-        func path(in rect: CGRect) -> Path {
-            // The outer rectangle holds the whole hole, so that the even-odd
-            // rule cuts all of it. It clips nothing of the icon's own bounds.
-            var path = Path(rect.insetBy(dx: -metrics.hole, dy: -metrics.hole))
-            path.addEllipse(in: CGRect(
+        /// The hole around the badge, for an icon in `rect`. Its center is
+        /// the badge's center.
+        func hole(in rect: CGRect) -> CGRect {
+            CGRect(
                 x: rect.maxX - metrics.hole + metrics.overhang.width + metrics.ring,
                 y: rect.maxY - metrics.hole + metrics.overhang.height + metrics.ring,
                 width: metrics.hole,
                 height: metrics.hole
-            ))
-            return path
+            )
+        }
+
+        func path(in rect: CGRect) -> Path {
+            Path(rect).subtracting(Path(ellipseIn: hole(in: rect)))
         }
     }
 
