@@ -90,14 +90,17 @@ time.sleep(30)
   # `macterm ssh` answers a help flag before the destination itself. The
   # shell integration's relay calls `ghostty +ssh <flags> -- "$@"` (the shim
   # gives that to `macterm ssh`), so a help flag after `--` goes to ssh.
-  # /bin/echo stands in for ssh.
+  # A script that prints its arguments stands in for ssh: GNU /bin/echo
+  # answers --help itself.
+  printf '#!/bin/sh\necho "$*"\n' > "$BATS_TEST_TMPDIR/ssh"
+  chmod +x "$BATS_TEST_TMPDIR/ssh"
   help=$("$ZMX" help ssh)
   for args in "--help" "-h" "--verbose --help"; do
     run "$ZMX" ssh $args
     [ "$status" -eq 0 ]
     [ "$output" = "$help" ]
   done
-  echo_ssh=(ssh --forward-env=false --terminfo=false --ssh /bin/echo)
+  echo_ssh=(ssh --forward-env=false --terminfo=false --ssh "$BATS_TEST_TMPDIR/ssh")
   run "$ZMX" "${echo_ssh[@]}" -- --help
   [ "$status" -eq 0 ]
   [ "$output" = "--help" ]

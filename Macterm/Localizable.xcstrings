@@ -5958,22 +5958,6 @@
         }
       }
     },
-    "Move to Project" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "프로젝트로 이동"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "移到项目"
-          }
-        }
-      }
-    },
     "Move to Scratch Tabs" : {
       "localizations" : {
         "ko" : {
@@ -9838,22 +9822,6 @@
         }
       }
     },
-    "Separate Panes" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "페인 분리"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "分离窗格"
-          }
-        }
-      }
-    },
     "Session Name" : {
       "localizations" : {
         "ko" : {
@@ -12892,22 +12860,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "取消固定标签页"
-          }
-        }
-      }
-    },
-    "Unpin to Project" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "고정 해제하여 프로젝트로 이동"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "取消固定并移到项目"
           }
         }
       }
