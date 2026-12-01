@@ -7,7 +7,7 @@ ARGUMENTS:
 
 OPTIONS:
   --force                 Remove even if a program is running in it.
-  --socket <socket>       Control socket path. It overrides discovery.
+  --socket <socket>       Server socket path. It overrides discovery.
   --json                  Print the raw JSON payload instead of a table.
   -h, --help              Show help information.
 

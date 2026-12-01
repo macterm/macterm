@@ -397,7 +397,7 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     /// The bundled CLI, which runs a wrapped start command
     /// (`PaneStartCommand.Mode.wrapped`). nil when the bundle has none.
     static var bundledCLI: String? {
-        guard let cli = Bundle.main.resourceURL?.appendingPathComponent("bin/macterm").path,
+        guard let cli = LocalServer.bundledExecutable?.path,
               FileManager.default.isExecutableFile(atPath: cli)
         else { return nil }
         return cli

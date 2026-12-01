@@ -123,10 +123,11 @@ struct BundledResourcesTests {
     /// The bundle has no folder of the server from before the CLI swap
     /// (issue 0236): a server that runs from it would count as another
     /// app's, and the app would never replace it (`LocalServer.shouldReplace`).
+    /// Read from the test host's own bundle, which is the built app.
     @Test
-    func the_bundle_has_no_old_server_folder() {
-        guard let resourcesDir = Self.resourcesDir else { return }
-        #expect(!FileManager.default.fileExists(atPath: resourcesDir.appendingPathComponent("zmx").path))
+    func the_bundle_has_no_old_server_folder() throws {
+        let resources = try #require(Bundle.main.resourceURL)
+        #expect(!FileManager.default.fileExists(atPath: resources.appendingPathComponent("zmx").path))
     }
 
     /// The MIT licence of zmx needs its notice with every copy of the server.

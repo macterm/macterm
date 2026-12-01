@@ -374,13 +374,16 @@ class MactermHarness:
     def cli_json(self, *args):
         return json.loads(self.cli(*args, "--json").stdout)
 
-    def key_window_project(self):
-        """The id of the project that the key window shows, or None.
-        `status` names no project: `window list` gives each window's."""
-        for window in self.cli_json("window", "list")["windows"]:
-            if window.get("focused"):
-                return window.get("projectID")
-        return None
+    def key_window_project(self, timeout=10):
+        """The id of the project that the key window shows. `status` names
+        no project: `window list` gives each window's. macOS can have no key
+        window for a moment, so this waits for one, and fails when none
+        comes."""
+        def focused():
+            windows = self.cli_json("window", "list")["windows"]
+            return next((w for w in windows if w.get("focused")), None)
+
+        return wait_for(focused, timeout=timeout, message="a key window").get("projectID")
 
     def pane_run(self, command, pane=None, session=None, submit=True):
         """Type `command` into a live pane's shell, with a trailing newline

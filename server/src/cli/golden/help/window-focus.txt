@@ -6,7 +6,7 @@ ARGUMENTS:
   <window>                Window to focus (index or id).
 
 OPTIONS:
-  --socket <socket>       Control socket path. It overrides discovery.
+  --socket <socket>       Server socket path. It overrides discovery.
   --json                  Print the raw JSON payload instead of a table.
   -h, --help              Show help information.
 

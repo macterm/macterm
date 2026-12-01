@@ -68,7 +68,7 @@ final class SSHConnections {
                 askpass: Bundle.main.resourceURL?.appendingPathComponent("ssh-bridge/macterm-askpass").path,
                 environment: [SSHConnections.askpassSocketVariable: ControlSocketServer.defaultSocketPath()],
                 // The shim execs the bundled CLI, so the peer runs it.
-                askpassExecutable: Bundle.main.resourceURL?.appendingPathComponent("bin/macterm").resolvingSymlinksInPath().path
+                askpassExecutable: LocalServer.bundledExecutable?.resolvingSymlinksInPath().path
             )
         }
     }

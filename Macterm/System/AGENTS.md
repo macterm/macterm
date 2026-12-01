@@ -6,7 +6,7 @@ This file loads when you work in `Macterm/System/`. The root `AGENTS.md` has the
 - `Macterm/System/`
   - `ProcessInspector` (foreground pid → `runningCommand`, `runningShell` and `runningProcessName`).
   - `SessionClient` (the session paths of the panes, injectable), `ZmxRefreshGate`.
-  - `SSHWrapper` (shared with the CLI target).
+  - `SSHWrapper` (the Zig `macterm ssh` has the same rules, `server/src/cli/fixtures/ssh.json`).
   - `ProcessLocale`, `FullDiskAccess`, `SecureInput`.
   - `NativeDesktopWidgets`: the frames of the system desktop widgets, from the window list.
   - `PasswordAuthenticator`.

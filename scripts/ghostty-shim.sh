@@ -1,6 +1,6 @@
 #!/bin/sh
 # Macterm's stand-in for the ghostty CLI, bundled at
-# Contents/Resources/ssh-bridge/ghostty by the "Bundle macterm CLI"
+# Contents/Resources/ssh-bridge/ghostty by the "Bundle helpers"
 # post-build step.
 #
 # MactermConfig.regenerate points GHOSTTY_BIN_DIR here, and the bundled

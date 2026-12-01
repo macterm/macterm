@@ -6,9 +6,9 @@
 //! - 2: no server answered.
 //! - 64: a usage error (ArgumentParser's `EX_USAGE`).
 //!
-//! The Swift CLI stays `Resources/bin/macterm` until the swap (design 011
-//! §3). Each port issue adds its verbs to `root`, and the golden tests below
-//! check each one against the contract.
+//! The app ships this binary as `Contents/Resources/bin/macterm` (design 011
+//! §3, issue 0236). The golden tests below check each verb against the
+//! contract.
 
 const std = @import("std");
 const command = @import("command.zig");
@@ -45,7 +45,7 @@ pub const Context = struct {
     tty: bool = false,
 };
 
-pub const socket_option: Option = .{ .names = &.{"--socket"}, .value = "socket", .abstract = "Control socket path. It overrides discovery." };
+pub const socket_option: Option = .{ .names = &.{"--socket"}, .value = "socket", .abstract = "Server socket path. It overrides discovery." };
 pub const json_option: Option = .{ .names = &.{"--json"}, .abstract = "Print the raw JSON payload instead of a table." };
 
 const status_command: Command = .{
@@ -1929,7 +1929,7 @@ fn expectCommandMatchesContract(arena: std.mem.Allocator, spec: contract.Contrac
         return error.NotInContract;
     };
     try testing.expectEqualStrings(golden.abstract, c.abstract);
-    // A debug verb of v1 is only in a Debug build of the Swift CLI. This CLI
+    // A debug verb of v1 was only in a Debug build of the Swift CLI. This CLI
     // has one build: it hides the verb, or the group of the verb, because a
     // Release app refuses it.
     if (golden.debug) {

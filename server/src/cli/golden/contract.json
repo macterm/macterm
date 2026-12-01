@@ -52,7 +52,7 @@
       "hidden" : false,
       "options" : [
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -136,7 +136,7 @@
       "hidden" : false,
       "options" : [
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -235,7 +235,7 @@
           "repeating" : false
         },
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -302,7 +302,7 @@
           "value" : "window"
         },
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -365,7 +365,7 @@
       "hidden" : false,
       "options" : [
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -431,7 +431,7 @@
           "repeating" : false
         },
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -520,7 +520,7 @@
           "value" : "summary"
         },
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -617,7 +617,7 @@
           "value" : "project"
         },
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -699,7 +699,7 @@
           "repeating" : false
         },
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -777,7 +777,7 @@
           "value" : "window"
         },
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -863,7 +863,7 @@
           "value" : "project"
         },
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -947,7 +947,7 @@
           "value" : "project"
         },
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -1024,7 +1024,7 @@
           "repeating" : false
         },
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -1101,7 +1101,7 @@
           "repeating" : false
         },
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -1195,7 +1195,7 @@
           "value" : "project"
         },
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -1277,7 +1277,7 @@
       "hidden" : false,
       "options" : [
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -1327,7 +1327,7 @@
       "hidden" : false,
       "options" : [
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -1383,7 +1383,7 @@
       "hidden" : false,
       "options" : [
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -1444,7 +1444,7 @@
           "value" : "window"
         },
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -1528,7 +1528,7 @@
       "hidden" : false,
       "options" : [
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -1611,7 +1611,7 @@
           "value" : "run"
         },
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -1678,7 +1678,7 @@
           "value" : "size"
         },
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -1734,7 +1734,7 @@
       "hidden" : false,
       "options" : [
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -1784,7 +1784,7 @@
       "hidden" : false,
       "options" : [
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -1850,7 +1850,7 @@
           "repeating" : false
         },
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -1930,7 +1930,7 @@
       "hidden" : false,
       "options" : [
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -2081,7 +2081,7 @@
           "value" : "tab"
         },
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -2175,7 +2175,7 @@
           "value" : "session"
         },
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -2279,7 +2279,7 @@
           "value" : "session"
         },
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -2406,7 +2406,7 @@
           "value" : "session"
         },
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -2511,7 +2511,7 @@
           "value" : "session"
         },
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -2615,7 +2615,7 @@
           "repeating" : false
         },
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -2727,7 +2727,7 @@
           "value" : "session"
         },
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -2828,7 +2828,7 @@
           "value" : "session"
         },
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -2922,7 +2922,7 @@
           "value" : "session"
         },
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -3038,7 +3038,7 @@
           "value" : "session"
         },
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -3154,7 +3154,7 @@
           "value" : "session"
         },
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -3270,7 +3270,7 @@
           "value" : "session"
         },
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -3375,7 +3375,7 @@
           "value" : "session"
         },
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -3486,7 +3486,7 @@
           "value" : "session"
         },
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -3580,7 +3580,7 @@
           "value" : "session"
         },
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -3680,7 +3680,7 @@
           "value" : "session"
         },
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -3791,7 +3791,7 @@
           "value" : "session"
         },
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -3871,7 +3871,7 @@
       "hidden" : false,
       "options" : [
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -3927,7 +3927,7 @@
       "hidden" : false,
       "options" : [
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -3983,7 +3983,7 @@
       "hidden" : false,
       "options" : [
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -4083,7 +4083,7 @@
           "repeating" : false
         },
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -4144,7 +4144,7 @@
           "value" : "project"
         },
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -4202,7 +4202,7 @@
       "hidden" : false,
       "options" : [
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -4470,7 +4470,7 @@
       "hidden" : false,
       "options" : [
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -4526,7 +4526,7 @@
       "hidden" : false,
       "options" : [
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -4582,7 +4582,7 @@
       "hidden" : false,
       "options" : [
         {
-          "abstract" : "Control socket path. It overrides discovery.",
+          "abstract" : "Server socket path. It overrides discovery.",
           "debug" : false,
           "hidden" : false,
           "names" : [

@@ -15,7 +15,7 @@ OPTIONS:
   --to-project <to-project>
                           Destination project (name, UUID, or index).
   --project <project>     Project scope. The default is the active project.
-  --socket <socket>       Control socket path. It overrides discovery.
+  --socket <socket>       Server socket path. It overrides discovery.
   --json                  Print the raw JSON payload instead of a table.
   -h, --help              Show help information.
 
