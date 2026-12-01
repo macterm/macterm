@@ -5638,6 +5638,54 @@
         }
       }
     },
+    "Move %lld Items to Project" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "항목 %lld개를 프로젝트로 이동"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将 %lld 项移到项目"
+          }
+        }
+      }
+    },
+    "Move %lld Projects into Project" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프로젝트 %lld개를 프로젝트 안으로 이동"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将 %lld 个项目移入项目"
+          }
+        }
+      }
+    },
+    "Move %lld Tabs to Project" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "탭 %lld개를 프로젝트로 이동"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将 %lld 个标签页移到项目"
+          }
+        }
+      }
+    },
     "Move Down" : {
       "localizations" : {
         "ko" : {
@@ -5734,6 +5782,102 @@
         }
       }
     },
+    "Move Project Down" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프로젝트를 아래로 이동"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下移项目"
+          }
+        }
+      }
+    },
+    "Move Project Up" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프로젝트를 위로 이동"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上移项目"
+          }
+        }
+      }
+    },
+    "Move Project into Project" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프로젝트를 프로젝트 안으로 이동"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将项目移入项目"
+          }
+        }
+      }
+    },
+    "Move Tab Down" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "탭을 아래로 이동"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下移标签页"
+          }
+        }
+      }
+    },
+    "Move Tab Up" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "탭을 위로 이동"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上移标签页"
+          }
+        }
+      }
+    },
+    "Move Tab to Project" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "탭을 프로젝트로 이동"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将标签页移到项目"
+          }
+        }
+      }
+    },
     "Move Up" : {
       "localizations" : {
         "ko" : {
@@ -5762,22 +5906,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "移到项目"
-          }
-        }
-      }
-    },
-    "Move to Project…" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "프로젝트로 이동…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "移到项目…"
           }
         }
       }
@@ -8527,22 +8655,6 @@
         }
       }
     },
-    "Rename" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이름 변경"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "重新命名"
-          }
-        }
-      }
-    },
     "Rename Project" : {
       "localizations" : {
         "ko" : {
@@ -8555,6 +8667,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "重新命名项目"
+          }
+        }
+      }
+    },
+    "Rename Project…" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프로젝트 이름 변경…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新命名项目…"
           }
         }
       }
@@ -8588,22 +8716,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "重新命名为“%@”"
-          }
-        }
-      }
-    },
-    "Rename…" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이름 변경…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "重新命名…"
           }
         }
       }

@@ -45,8 +45,8 @@ enum MactermKeybind: String, AppEnum {
     case resizePaneDown = "resize_pane_down"
     case resizePaneUp = "resize_pane_up"
     case resizePaneRight = "resize_pane_right"
-    case moveUp = "move_tab_up"
-    case moveDown = "move_tab_down"
+    case moveTabUp = "move_tab_up"
+    case moveTabDown = "move_tab_down"
     case movePaneLeft = "move_pane_left"
     case movePaneDown = "move_pane_down"
     case movePaneUp = "move_pane_up"
@@ -60,7 +60,8 @@ enum MactermKeybind: String, AppEnum {
     case reloadGhosttyConfig = "reload_ghostty_config"
     case openMactermConfig = "open_macterm_config"
     case toggleQuickTerminal = "toggle_quick_terminal"
-    case rename = "rename_tab"
+    case renameTab = "rename_tab"
+    case renameProject = "rename_project"
     case removeProject = "remove_project"
     case changeProjectDirectory = "change_project_directory"
     case copySessionID = "copy_session_id"
@@ -82,6 +83,9 @@ enum MactermKeybind: String, AppEnum {
     case files
     case newProjectInside = "new_project_inside"
     case moveToProject = "move_to_project"
+    case moveProjectToProject = "move_project_to_project"
+    case moveProjectUp = "move_project_up"
+    case moveProjectDown = "move_project_down"
     case moveOutOfProject = "move_out_of_project"
     case capturePaletteScreenshot = "capture_palette_screenshot"
 
@@ -119,8 +123,8 @@ enum MactermKeybind: String, AppEnum {
         .resizePaneDown: "Resize Pane Down",
         .resizePaneUp: "Resize Pane Up",
         .resizePaneRight: "Resize Pane Right",
-        .moveUp: "Move Up",
-        .moveDown: "Move Down",
+        .moveTabUp: "Move Tab Up",
+        .moveTabDown: "Move Tab Down",
         .movePaneLeft: "Move Pane Left",
         .movePaneDown: "Move Pane Down",
         .movePaneUp: "Move Pane Up",
@@ -134,7 +138,8 @@ enum MactermKeybind: String, AppEnum {
         .reloadGhosttyConfig: "Reload Ghostty Config",
         .openMactermConfig: "Open Macterm Config",
         .toggleQuickTerminal: "Toggle Quick Terminal",
-        .rename: "Rename",
+        .renameTab: "Rename Tab",
+        .renameProject: "Rename Project",
         .removeProject: "Remove Project",
         .changeProjectDirectory: "Change Project Directory",
         .copySessionID: "Copy Session ID",
@@ -155,7 +160,10 @@ enum MactermKeybind: String, AppEnum {
         .passwordManager: "Password Manager",
         .files: "Files",
         .newProjectInside: "New Project Inside",
-        .moveToProject: "Move to Project",
+        .moveToProject: "Move Tab to Project",
+        .moveProjectToProject: "Move Project into Project",
+        .moveProjectUp: "Move Project Up",
+        .moveProjectDown: "Move Project Down",
         .moveOutOfProject: "Move Out of Project",
         .capturePaletteScreenshot: "Capture Palette",
     ]

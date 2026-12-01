@@ -1,7 +1,7 @@
 import Foundation
 
-/// The input screens of Rename (`AppCommand.rename`), one for a tab and
-/// one for a project. The user types the name in the palette, and the one
+/// The input screens of Rename Tab and Rename Project
+/// (`AppCommand.renameTab`, `.renameProject`). The user types the name in the palette, and the one
 /// action row `Rename to "<name>"` sets it. The inline rename of a sidebar
 /// row (a double-click, the context menu) stays as it is.
 extension PaletteInput {
@@ -19,7 +19,7 @@ extension PaletteInput {
         guard let tab = find() else { return nil }
         return PaletteInput(
             id: "rename-tab:\(tabID.uuidString)",
-            title: AppCommand.rename.title,
+            title: AppCommand.renameTab.title,
             prompt: String(localized: "Tab name", comment: "Placeholder of the Rename Tab field in the palette"),
             initialValue: tab.sidebarTitle
         ) { text, _ in
@@ -57,7 +57,7 @@ extension PaletteInput {
         guard let project = find() else { return nil }
         return PaletteInput(
             id: "rename-project:\(projectID.uuidString)",
-            title: AppCommand.rename.title,
+            title: AppCommand.renameProject.title,
             prompt: String(localized: "Project name", comment: "Placeholder of the Rename Project field in the palette"),
             initialValue: project.name
         ) { text, _ in

@@ -46,7 +46,7 @@ enum PaletteScopeID: Hashable {
         case .remoteHosts: PalettePill(title: AppCommand.newRemoteProject.title, icon: RemoteHostsPaletteScope.icon)
         case let .custom(target): target.pill
         case let .input(input): input.pill
-        case .moveToProject: PalettePill(title: AppCommand.moveToProject.title, icon: "folder")
+        case let .moveToProject(items): PalettePill(title: Self.moveCommand(for: items).title, icon: "folder")
         }
     }
 
@@ -74,8 +74,14 @@ enum PaletteScopeID: Hashable {
         case .remoteHosts: .newRemoteProject
         case .custom,
              .input: nil
-        case .moveToProject: .moveToProject
+        case let .moveToProject(items): Self.moveCommand(for: items)
         }
+    }
+
+    /// The command of the Move to Project screen for `items`: Move Project
+    /// into Project for projects only, else Move Tab to Project.
+    private static func moveCommand(for items: [SidebarItem]) -> AppCommand {
+        items.contains(where: \.isTab) ? .moveToProject : .moveProjectToProject
     }
 
     @MainActor

@@ -51,11 +51,12 @@ extension AppCommand {
     }
 
     /// Whether the command acts on one node of the tree (design 013 §2):
-    /// Rename and the actions of one kind of node. It does nothing while
-    /// the target holds more than one node (§2.6).
+    /// Rename Tab, Rename Project and the other actions of one node. It does
+    /// nothing while the target holds more than one node (§2.6).
     var actsOnOneNode: Bool {
         switch self {
-        case .rename,
+        case .renameTab,
+             .renameProject,
              .pinTab,
              .unpinTab,
              .separateAllPanes,
@@ -85,13 +86,20 @@ extension AppCommand {
     func inputScope(in ctx: AppCommandContext) -> PaletteScopeID? {
         guard let projectID = ctx.appState.activeProjectID, !targetHasMoreThanOneNode(in: ctx) else { return nil }
         let input: PaletteInput? = switch self {
-        case .rename:
-            // The one node of the target: the shown tab, the project on its
-            // project screen, or the one selected row.
-            switch ctx.appState.singleTarget(store: ctx.projectStore) {
-            case let .tab(owner, tabID): PaletteInput.renameTab(tabID, in: owner, appState: ctx.appState)
-            case let .project(id): PaletteInput.renameProject(id, appState: ctx.appState, store: ctx.projectStore)
-            case nil: nil
+        // The one tab of the target, or the one project: the project of
+        // the target, or the project of a target of one tab
+        // (`AppState.projectTarget`).
+        case .renameTab:
+            if case let .tab(owner, tabID) = ctx.appState.singleTarget(store: ctx.projectStore) {
+                PaletteInput.renameTab(tabID, in: owner, appState: ctx.appState)
+            } else {
+                nil
+            }
+        case .renameProject:
+            if case let .project(id) = singleNode(in: ctx) {
+                PaletteInput.renameProject(id, appState: ctx.appState, store: ctx.projectStore)
+            } else {
+                nil
             }
         case .changeProjectDirectory:
             ctx.projectStore.projects.first { $0.id == projectID }.map { project in
@@ -135,7 +143,7 @@ extension AppCommand {
             // the tabs of a sidebar selection. A pinned tab only closes: its
             // row stays. `requestRemove` is the one engine of Close Tab and
             // Remove Project: one dialog shape, the busy check, the counts.
-            let items = ctx.appState.closeTabTarget(store: ctx.projectStore)
+            let items = ctx.appState.tabTarget(store: ctx.projectStore)
             guard !items.isEmpty else { return nil }
             return { ctx.appState.requestRemove(items, store: ctx.projectStore) }
         case .nextTab:
@@ -157,15 +165,17 @@ extension AppCommand {
             return { ctx.appState.cycleRecentTab(projectID: projectID) }
         // nil at either end of the list, so the palette hides the row and
         // the menu disables it.
-        // The nodes of the target, tabs of one project or projects of one
-        // parent. A mixed target has no one order, so it has neither.
-        case .moveUp:
-            guard ctx.appState.canMoveTarget(step: -1, store: ctx.projectStore) else { return nil }
-            return { ctx.appState.moveTarget(step: -1, store: ctx.projectStore) }
-        case .moveDown:
-            guard ctx.appState.canMoveTarget(step: 1, store: ctx.projectStore) else { return nil }
-            return { ctx.appState.moveTarget(step: 1, store: ctx.projectStore) }
-        case .rename:
+        // The tabs of the target (of one project), or its projects (of one
+        // parent) or the project of its one tab. A mixed target has no one
+        // order, so it has neither.
+        case .moveTabUp,
+             .moveTabDown:
+            let step = self == .moveTabUp ? -1 : 1
+            let items = nodes(in: ctx)
+            guard ctx.appState.canMove(items, step: step, store: ctx.projectStore) else { return nil }
+            return { ctx.appState.move(items, step: step, store: ctx.projectStore) }
+        case .renameTab,
+             .renameProject:
             guard let scope = inputScope(in: ctx) else { return nil }
             return { ctx.appState.openCommandPalette(scope: scope) }
         case .pinTab:
@@ -324,13 +334,20 @@ extension AppCommand {
             return { view.explainOutput() }
         case .newProject:
             return { ctx.appState.toggleCommandPalette(scope: .input(.newProject)) }
-        // The tree of projects and tabs (design 013). Move to Project acts
-        // on the nodes of the target; the others act on the active project,
-        // as the items of its sidebar menu do.
+        // The tree of projects and tabs (design 013). The moves act on the
+        // nodes of the target; the others act on the active project, as the
+        // items of its sidebar menu do.
         case .newProjectInside:
             guard let current else { return nil }
             return { ctx.appState.newProject(inside: current, store: ctx.projectStore, in: ctx.appState.keyWindow) }
-        case .moveToProject:
+        case .moveProjectUp,
+             .moveProjectDown:
+            let step = self == .moveProjectUp ? -1 : 1
+            let items = nodes(in: ctx)
+            guard ctx.appState.canMove(items, step: step, store: ctx.projectStore) else { return nil }
+            return { ctx.appState.move(items, step: step, store: ctx.projectStore) }
+        case .moveToProject,
+             .moveProjectToProject:
             guard let scope = paletteScope(in: ctx) else { return nil }
             return { ctx.appState.toggleCommandPalette(scope: scope) }
         case .moveOutOfProject:
@@ -341,8 +358,8 @@ extension AppCommand {
         case .removeProject:
             // The projects of the target: the project on its project
             // screen or of the shown tab, or the projects of a sidebar
-            // selection (`AppState.removeProjectTarget`).
-            let items = ctx.appState.removeProjectTarget(store: ctx.projectStore)
+            // selection (`AppState.projectTarget`).
+            let items = ctx.appState.projectTarget(store: ctx.projectStore)
             guard !items.isEmpty else { return nil }
             return { ctx.appState.requestRemove(items, store: ctx.projectStore) }
         case .changeProjectDirectory:
@@ -532,18 +549,11 @@ extension AppCommand {
     /// left out.
     @MainActor
     func paletteSubtitle(in ctx: AppCommandContext) -> String? {
-        if self == .closeTab || self == .removeProject {
-            // The item that goes, so that the row says which.
-            let items = targetToRemove(in: ctx)
-            guard items.count == 1, let item = items.first else { return nil }
-            return ctx.appState.displayName(of: item, store: ctx.projectStore)
-        }
-        if namesItsNode {
-            // The node that the command acts on, so that "Rename" and "Move
-            // Up" say which (design 013 §2.2).
-            return ctx.appState.singleTarget(store: ctx.projectStore).flatMap {
-                ctx.appState.displayName(of: $0, store: ctx.projectStore)
-            }
+        if actsOnNodes {
+            // The node that the command acts on, so that the row says which
+            // (design 013 §2.2): a tab offers the actions of its project
+            // too, and their row names that project.
+            return singleNode(in: ctx).flatMap { ctx.appState.displayName(of: $0, store: ctx.projectStore) }
         }
         guard self == .applyLayout,
               let projectID = ctx.appState.activeProjectID,
@@ -557,39 +567,77 @@ extension AppCommand {
         return String(localized: "Using \(mine[0].url.lastPathComponent) and ignoring the duplicate \(ignored)")
     }
 
-    /// The title that the palette and the menu bar show now. Close Tab and
-    /// Remove Project count a set of more than one item, as the sidebar's
-    /// bulk menu does ("Close 2 Tabs"). `title` is the name in Keymaps and
-    /// Shortcuts.
+    /// The title that the palette and the menu bar show now. Close Tab,
+    /// Remove Project and the moves to a project count a set of more than
+    /// one node, as the sidebar's bulk menu does ("Close 2 Tabs"). `title`
+    /// is the name in Keymaps and Shortcuts.
     @MainActor
     func title(in ctx: AppCommandContext) -> String {
-        guard self == .closeTab || self == .removeProject else { return title }
-        let count = targetToRemove(in: ctx).count
+        guard self == .closeTab || self == .removeProject || self == .moveToProject || self == .moveProjectToProject else {
+            return title
+        }
+        let items = nodes(in: ctx)
+        let count = items.count
         guard count > 1 else { return title }
-        return self == .closeTab
-            ? String(localized: "Close \(count) Tabs")
-            : String(localized: "Remove \(count) Projects")
+        return switch self {
+        case .closeTab: String(localized: "Close \(count) Tabs")
+        case .removeProject: String(localized: "Remove \(count) Projects")
+        case .moveProjectToProject: String(localized: "Move \(count) Projects into Project")
+        default: moveTitle(count: count, tabsOnly: items.allSatisfy(\.isTab))
+        }
     }
 
-    /// Whether the palette row names the one node of the target as its
-    /// subtitle.
-    private var namesItsNode: Bool {
+    /// The title of Move Tab to Project for a set of `count` nodes: tabs
+    /// only, or tabs and projects.
+    private func moveTitle(count: Int, tabsOnly: Bool) -> String {
+        if tabsOnly { return String(localized: "Move \(count) Tabs to Project") }
+        return String(localized: "Move \(count) Items to Project")
+    }
+
+    /// Whether the command acts on nodes of the tree, so that its palette
+    /// row names the one node as its subtitle.
+    private var actsOnNodes: Bool {
         switch self {
-        case .rename,
-             .moveUp,
-             .moveDown,
-             .moveToProject: true
+        case .closeTab,
+             .removeProject,
+             .renameTab,
+             .renameProject,
+             .moveTabUp,
+             .moveTabDown,
+             .moveProjectUp,
+             .moveProjectDown,
+             .moveToProject,
+             .moveProjectToProject: true
         default: false
         }
     }
 
-    /// The items that Close Tab or Remove Project removes now.
+    /// The nodes that the command acts on now (Ethan, ui-review 0673): the
+    /// tabs of the target for a tab action, the projects of the target (or
+    /// the project of its one tab) for a project action, and for Move Tab to
+    /// Project the target when it holds a tab.
     @MainActor
-    private func targetToRemove(in ctx: AppCommandContext) -> [SidebarItem] {
-        switch self {
-        case .closeTab: ctx.appState.closeTabTarget(store: ctx.projectStore)
-        case .removeProject: ctx.appState.removeProjectTarget(store: ctx.projectStore)
+    private func nodes(in ctx: AppCommandContext) -> [SidebarItem] {
+        let state = ctx.appState, store = ctx.projectStore
+        return switch self {
+        case .closeTab,
+             .renameTab,
+             .moveTabUp,
+             .moveTabDown: state.tabTarget(store: store)
+        case .removeProject,
+             .renameProject,
+             .moveProjectUp,
+             .moveProjectDown: state.projectTarget(store: store)
+        case .moveToProject: state.moveToProjectTarget(store: store)
+        case .moveProjectToProject: state.moveProjectToProjectTarget(store: store)
         default: []
         }
+    }
+
+    /// The one node that the command acts on, or nil for none or more.
+    @MainActor
+    private func singleNode(in ctx: AppCommandContext) -> SidebarItem? {
+        let items = nodes(in: ctx)
+        return items.count == 1 ? items.first : nil
     }
 }

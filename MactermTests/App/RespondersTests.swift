@@ -174,7 +174,7 @@ struct PaletteResponderTests {
     @Test
     func rename_tabs_chord_on_the_root_opens_the_rename_screen() throws {
         let fx = makeFixture()
-        let restore = bind(.rename, to: "cmd+r")
+        let restore = bind(.renameTab, to: "cmd+r")
         defer { restore() }
         let tab = try #require(fx.state.liveTabs[fx.project.id]?.activeTab)
         let rename = try #require(PaletteInput.renameTab(tab.id, in: fx.project.id, appState: fx.state))
@@ -220,7 +220,7 @@ struct PaletteResponderTests {
     @Test
     func cmd_r_is_retry_while_the_screen_shows_a_failed_listing() throws {
         let fx = makeFixture()
-        let restore = bind(.rename, to: "cmd+r")
+        let restore = bind(.renameTab, to: "cmd+r")
         defer { restore() }
         let failed = FailedListing()
         fx.window.pushPaletteFrame(PaletteFrame(.files, scope: failed))

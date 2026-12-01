@@ -187,11 +187,18 @@ struct MoveToProjectPaletteScopeTests {
         f.state.noteKeyWindow(window)
         let tab = try makeTab(f, in: f.moving)
         f.state.selectTab(tab, projectID: f.moving.id, in: window)
+        // A tab offers Move Tab to Project and, for its project, Move
+        // Project into Project (Ethan, ui-review 0673).
         #expect(f.state.moveToProjectTarget(store: f.store) == [.tab(projectID: f.moving.id, tabID: tab)])
+        #expect(f.state.moveProjectToProjectTarget(store: f.store) == [.project(f.moving.id)])
         f.state.showProjectScreen(f.moving, in: window)
-        #expect(f.state.moveToProjectTarget(store: f.store) == [.project(f.moving.id)])
-        let row = try #require(CommandSource().emptyItems(context: f.palette)?.first { $0.title == AppCommand.moveToProject.title })
+        #expect(f.state.moveToProjectTarget(store: f.store).isEmpty, "a project has no tab action")
+        #expect(f.state.moveProjectToProjectTarget(store: f.store) == [.project(f.moving.id)])
+        let titles = CommandSource().emptyItems(context: f.palette)?.map(\.title) ?? []
+        #expect(!titles.contains(AppCommand.moveToProject.title))
+        let row = try #require(CommandSource().emptyItems(context: f.palette)?.first { $0.title == AppCommand.moveProjectToProject.title })
         #expect(row.opensScope == .moveToProject([.project(f.moving.id)]))
+        #expect(PaletteScopeID.moveToProject([.project(f.moving.id)]).pill.title == AppCommand.moveProjectToProject.title)
     }
 
     // MARK: - When the commands apply

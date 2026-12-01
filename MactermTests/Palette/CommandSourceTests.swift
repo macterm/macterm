@@ -34,41 +34,69 @@ struct CommandSourceTests {
         CommandSource().items(query: query, context: ctx).first { $0.title == title }
     }
 
-    // MARK: - rename command availability
+    // MARK: - renameTab command availability
 
     @Test
-    func rename_command_present_when_active_project_has_tab() {
+    func renameTab_command_present_when_active_project_has_tab() {
         let (ctx, _) = makeContext()
-        #expect(findItem(title: AppCommand.rename.title, in: ctx) != nil)
+        #expect(findItem(title: AppCommand.renameTab.title, in: ctx) != nil)
     }
 
     @Test
-    func rename_command_absent_when_no_active_project() {
+    func renameTab_command_absent_when_no_active_project() {
         let (ctx, _) = makeContext(seedProject: false)
-        #expect(findItem(title: AppCommand.rename.title, in: ctx) == nil)
+        #expect(findItem(title: AppCommand.renameTab.title, in: ctx) == nil)
     }
 
-    // MARK: - rename row
+    // MARK: - renameTab row
 
     /// The row opens the input screen of the tab that was active when the
     /// row was built, in place: the palette stays up.
     @Test
-    func rename_row_opens_the_input_screen_of_the_active_tab() throws {
+    func renameTab_row_opens_the_input_screen_of_the_active_tab() throws {
         let (ctx, state) = makeContext()
         let projectID = try #require(state.activeProjectID)
         let secondTab = try #require(state.createTab(projectID: projectID, projectPath: "/tmp", focus: false)
             .flatMap { state.model.tab($0) })
         state.writer.tabSelect(secondTab.id, in: projectID)
 
-        let item = try #require(findItem(title: AppCommand.rename.title, in: ctx))
+        let item = try #require(findItem(title: AppCommand.renameTab.title, in: ctx))
         guard case let .input(input) = item.opensScope else {
-            Issue.record("Rename opens no input screen")
+            Issue.record("Rename Current Tab opens no input screen")
             return
         }
         #expect(input.id == "rename-tab:\(secondTab.id.uuidString)")
-        #expect(item.subtitle == secondTab.sidebarTitle, "the row names the tab")
         #expect(item.icon == nil, "an input screen's pill has no glyph, so its row has none")
         #expect(state.postPaletteAction == nil)
+    }
+
+    // MARK: - renameProject command availability
+
+    @Test
+    func renameProject_command_present_when_active_project_exists() {
+        let (ctx, _) = makeContext()
+        #expect(findItem(title: AppCommand.renameProject.title, in: ctx) != nil)
+    }
+
+    @Test
+    func renameProject_command_absent_when_no_active_project() {
+        let (ctx, _) = makeContext(seedProject: false)
+        #expect(findItem(title: AppCommand.renameProject.title, in: ctx) == nil)
+    }
+
+    // MARK: - renameProject row
+
+    @Test
+    func renameProject_row_opens_the_input_screen_of_the_current_project() throws {
+        let (ctx, state) = makeContext()
+        let projectID = try #require(state.activeProjectID)
+        let item = try #require(findItem(title: AppCommand.renameProject.title, in: ctx))
+        guard case let .input(input) = item.opensScope else {
+            Issue.record("Rename Current Project opens no input screen")
+            return
+        }
+        #expect(input.id == "rename-project:\(projectID.uuidString)")
+        #expect(input.initialValue == "proj")
     }
 
     // MARK: - applyLayout muted state

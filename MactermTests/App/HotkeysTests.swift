@@ -421,48 +421,35 @@ struct HotkeysTests {
     }
 
     @Test
-    func move_up_and_down_ship_on_control_shift_brackets() throws {
-        #expect(HotkeyAction.moveUp.defaultShortcut == "ctrl+shift+[")
-        #expect(HotkeyAction.moveDown.defaultShortcut == "ctrl+shift+]")
-        #expect(HotkeyRegistry.displayString(for: HotkeyAction.moveUp.defaultShortcut) == "⌃⇧[")
-        #expect(HotkeyRegistry.displayString(for: HotkeyAction.moveDown.defaultShortcut) == "⌃⇧]")
-        let up = try #require(HotkeyRegistry.parseShortcut(HotkeyAction.moveUp.defaultShortcut))
+    func move_tab_ships_on_control_shift_brackets() throws {
+        #expect(HotkeyAction.moveTabUp.defaultShortcut == "ctrl+shift+[")
+        #expect(HotkeyAction.moveTabDown.defaultShortcut == "ctrl+shift+]")
+        #expect(HotkeyRegistry.displayString(for: HotkeyAction.moveTabUp.defaultShortcut) == "⌃⇧[")
+        #expect(HotkeyRegistry.displayString(for: HotkeyAction.moveTabDown.defaultShortcut) == "⌃⇧]")
+        let up = try #require(HotkeyRegistry.parseShortcut(HotkeyAction.moveTabUp.defaultShortcut))
         #expect(up.keyToken == "[")
         #expect(up.modifiers == [.control, .shift])
         // ⇧ makes the key type { and }, which are not key tokens: the event
         // names the key by its position, so the chord reaches the binding.
         #expect(HotkeyRegistry.eventToken(charactersIgnoringModifiers: "{", keyCode: 33, commandCharacter: nil) == "[")
         #expect(HotkeyRegistry.eventToken(charactersIgnoringModifiers: "}", keyCode: 30, commandCharacter: nil) == "]")
-        #expect(AppCommand.moveUp.category == .tabs)
-        #expect(HotkeyAction.moveUp.title == "Move Up")
+        #expect(AppCommand.moveTabUp.category == .tabs)
+        #expect(HotkeyAction.moveTabUp.title == "Move Tab Up")
     }
 
-    /// The merged commands keep the ids that the user's keymap stores
-    /// (design 013 §2.7): Rename is `rename_tab`, Move Up and Move Down are
-    /// `move_tab_up` and `move_tab_down`.
+    /// Each kind of node has its own actions (Ethan, ui-review 0673). The
+    /// keys stay with the tab actions, as before; the project actions are
+    /// new and unbound, and each keeps its own Keymaps row and id.
     @Test
-    func merged_commands_keep_the_stored_ids() {
-        #expect(HotkeyAction.rename.rawValue == "rename_tab")
-        #expect(HotkeyAction.moveUp.rawValue == "move_tab_up")
-        #expect(HotkeyAction.moveDown.rawValue == "move_tab_down")
-        #expect(HotkeyAction.rename.defaultShortcut == "cmd+r")
-        #expect(HotkeyAction(rawValue: "rename_project") == nil)
-    }
-
-    /// A chord stored under the retired id of Rename Current Project binds
-    /// Rename while Rename's own key holds nothing. Its own key wins, and a
-    /// retired "none" is not a choice.
-    @Test
-    func a_chord_under_the_retired_rename_project_id_binds_rename() {
-        let retired = "macterm.hotkey.rename_project"
-        let defaults = IsolatedDefaults.make()
-        #expect(HotkeyAction.rename.retiredDefaultsKeys == [retired])
-        defaults.set("none", forKey: retired)
-        #expect(HotkeyRegistry.selectedShortcutString(for: .rename, in: defaults) == "cmd+r")
-        defaults.set("cmd+shift+r", forKey: retired)
-        #expect(HotkeyRegistry.selectedShortcutString(for: .rename, in: defaults) == "cmd+shift+r")
-        defaults.set("cmd+e", forKey: HotkeyAction.rename.defaultsKey)
-        #expect(HotkeyRegistry.selectedShortcutString(for: .rename, in: defaults) == "cmd+e")
+    func the_project_actions_are_their_own_unbound_rows() {
+        #expect(HotkeyAction.renameTab.defaultShortcut == "cmd+r")
+        for action in [HotkeyAction.renameProject, .moveProjectUp, .moveProjectDown, .moveToProject, .moveProjectToProject] {
+            #expect(action.defaultShortcut == "none", "\(action.rawValue)")
+        }
+        #expect(HotkeyAction.moveProjectToProject.rawValue == "move_project_to_project")
+        #expect(HotkeyAction.moveToProject.title == "Move Tab to Project")
+        #expect(HotkeyAction.moveProjectToProject.title == "Move Project into Project")
+        #expect(AppCommand.moveProjectUp.category == .projects)
     }
 
     @Test

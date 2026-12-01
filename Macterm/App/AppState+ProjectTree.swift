@@ -113,25 +113,6 @@ extension AppState {
         }
     }
 
-    /// The tabs that Close Tab closes: the target when it holds tabs only.
-    func closeTabTarget(store: ProjectStore) -> [SidebarItem] {
-        let items = commandTarget(store: store)
-        return items.allSatisfy(\.isTab) ? items : []
-    }
-
-    /// The projects that Remove Project removes: the target when it holds
-    /// projects only. For one tab, its project, as Remove Current Project
-    /// did from a tab. A mixed set is neither command's: the sidebar's bulk
-    /// menu removes it.
-    func removeProjectTarget(store: ProjectStore) -> [SidebarItem] {
-        let items = commandTarget(store: store)
-        if !items.contains(where: \.isTab) { return items }
-        if items.count == 1, case let .tab(projectID, _) = items[0], itemExists(.project(projectID), store: store) {
-            return [.project(projectID)]
-        }
-        return []
-    }
-
     /// The name of `item` as its sidebar row says it: the tab's title, or
     /// the project's path of names (`SidebarTree.pathName`).
     func displayName(of item: SidebarItem, store: ProjectStore) -> String? {
@@ -143,18 +124,52 @@ extension AppState {
         }
     }
 
-    /// The nodes that Move to Project moves from the palette and the menu
-    /// bar: the target (`commandTarget(store:)`) when some project can take
-    /// all of them (`SidebarTree.moveDestinations`), else none, and the
-    /// command hides.
+    // MARK: - The actions of each kind of node
+
+    /// The tabs that the tab actions act on (Close Tab, Rename Tab, Move Tab
+    /// Up, Move Tab Down): the target when it holds tabs only (Ethan,
+    /// ui-review 0673).
+    func tabTarget(store: ProjectStore) -> [SidebarItem] {
+        let items = commandTarget(store: store)
+        return items.allSatisfy(\.isTab) ? items : []
+    }
+
+    /// The projects that the project actions act on (Remove Project, Rename
+    /// Project, Move Project Up, Move Project Down, Move Project into
+    /// Project): the target when it holds projects only, or the project of a
+    /// target of one tab (Ethan, ui-review 0673: a tab offers its project's
+    /// actions too). A tab of Pinned or Scratch Tabs has no project of the
+    /// tree, so none. A mixed set has neither kind: the sidebar's bulk menu
+    /// removes it, and Move Tab to Project moves it.
+    func projectTarget(store: ProjectStore) -> [SidebarItem] {
+        let items = commandTarget(store: store)
+        if !items.contains(where: \.isTab) { return items }
+        if items.count == 1, case let .tab(projectID, _) = items[0], itemExists(.project(projectID), store: store) {
+            return [.project(projectID)]
+        }
+        return []
+    }
+
+    /// The nodes that Move Tab to Project moves: the target when it holds a
+    /// tab (a set of tabs, or a set of tabs and projects, design 013 §2.6)
+    /// and some project can take all of it (`SidebarTree.moveDestinations`).
+    /// Otherwise none, and the command hides.
     func moveToProjectTarget(store: ProjectStore) -> [SidebarItem] {
         let items = commandTarget(store: store)
+        guard items.contains(where: \.isTab) else { return [] }
+        return SidebarTree.moveDestinations(for: items, in: store).isEmpty ? [] : items
+    }
+
+    /// The projects that Move Project into Project moves (`projectTarget`),
+    /// when some project can take all of them.
+    func moveProjectToProjectTarget(store: ProjectStore) -> [SidebarItem] {
+        let items = projectTarget(store: store)
         return SidebarTree.moveDestinations(for: items, in: store).isEmpty ? [] : items
     }
 
     /// The one node of the target, or nil when the target holds more than
-    /// one node or none. Rename, Pin Tab and the other actions of one node
-    /// act on it (design 013 §2.6).
+    /// one node or none. Pin Tab and the other actions of one node act on
+    /// it (design 013 §2.6).
     func singleTarget(store: ProjectStore) -> SidebarItem? {
         let items = commandTarget(store: store)
         return items.count == 1 ? items.first : nil
@@ -189,25 +204,24 @@ extension AppState {
         }
     }
 
-    /// True when Move Up (`step` -1) or Move Down (+1) can move the nodes
-    /// of the target: they share a list, and none is at the end it moves
-    /// to. The palette hides the command and the menu disables it
-    /// otherwise.
-    func canMoveTarget(step: Int, store: ProjectStore) -> Bool {
-        guard let order = siblingOrder(of: commandTarget(store: store), store: store) else { return false }
+    /// True when Move Up (`step` -1) or Move Down (+1) can move `items`
+    /// (`tabTarget` or `projectTarget`): they share a list, and none is at
+    /// the end it moves to. The palette hides the command and the menu
+    /// disables it otherwise.
+    func canMove(_ items: [SidebarItem], step: Int, store: ProjectStore) -> Bool {
+        guard let order = siblingOrder(of: items, store: store) else { return false }
         let indices = order.moving.compactMap { order.ids.firstIndex(of: $0) }
         guard indices.count == order.moving.count, let first = indices.min(), let last = indices.max() else { return false }
         return step < 0 ? first > 0 : last < order.ids.count - 1
     }
 
-    /// Move Up (`step` -1) or Move Down (+1): each node of the target moves
-    /// one place among its siblings. The node nearest to the end it moves
-    /// to goes first, so that nodes next to each other keep their order.
+    /// Move Up (`step` -1) or Move Down (+1): each node of `items` moves one
+    /// place among its siblings. The node nearest to the end it moves to
+    /// goes first, so that nodes next to each other keep their order.
     /// Selection and sessions stay. Nothing moves when one node is at that
     /// end already.
-    func moveTarget(step: Int, store: ProjectStore) {
-        let items = commandTarget(store: store)
-        guard canMoveTarget(step: step, store: store), let order = siblingOrder(of: items, store: store) else { return }
+    func move(_ items: [SidebarItem], step: Int, store: ProjectStore) {
+        guard canMove(items, step: step, store: store), let order = siblingOrder(of: items, store: store) else { return }
         let tabsProject: UUID? = if case let .tab(projectID, _) = items.first { projectID } else { nil }
         let moving = order.moving.sorted { a, b in
             let ia = order.ids.firstIndex(of: a) ?? 0, ib = order.ids.firstIndex(of: b) ?? 0

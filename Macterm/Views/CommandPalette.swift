@@ -439,7 +439,7 @@ struct CommandPalettePanel: View {
         .onKeyPress(.tab) {
             completeQuery()
         }
-        // ⌘R runs a screen's listing again. It is also Rename's
+        // ⌘R runs a screen's listing again. It is also Rename Tab's
         // default chord: `PaletteResponder` lets it through to here only
         // while the screen shows Retry, or when no binding uses ⌘R. On the
         // root it stays ignored.

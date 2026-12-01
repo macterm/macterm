@@ -371,10 +371,12 @@ struct CommandTargetTests {
         let f = try Fixture()
         let second = try f.newTab(in: f.a)
         let first = try #require(f.tabs(of: f.a).first)
-        #expect(AppCommand.rename.action(in: f.ctx) != nil)
+        #expect(AppCommand.renameTab.action(in: f.ctx) != nil)
+        #expect(AppCommand.renameProject.action(in: f.ctx) != nil)
         f.select([.tab(projectID: f.a.id, tabID: first), .tab(projectID: f.a.id, tabID: second)])
-        #expect(AppCommand.rename.action(in: f.ctx) == nil)
-        #expect(AppCommand.rename.inputScope(in: f.ctx) == nil, "no keybind opens it either")
+        #expect(AppCommand.renameTab.action(in: f.ctx) == nil)
+        #expect(AppCommand.renameProject.action(in: f.ctx) == nil)
+        #expect(AppCommand.renameProject.inputScope(in: f.ctx) == nil, "no keybind opens it either")
     }
 
     @Test
@@ -388,7 +390,8 @@ struct CommandTargetTests {
         let titles = try #require(CommandSource().emptyItems(context: PaletteContext(appState: f.state, projectStore: f.store)))
             .map(\.title)
         #expect(titles.contains("Close 2 Tabs"))
-        #expect(!titles.contains(AppCommand.rename.title))
+        #expect(!titles.contains(AppCommand.renameTab.title))
+        #expect(!titles.contains(AppCommand.renameProject.title))
         #expect(!titles.contains("Remove Project"), "a set of tabs has no Remove Project")
     }
 
@@ -418,59 +421,89 @@ struct CommandTargetTests {
         #expect(f.window.sidebar.selection.isDisjoint(with: items))
     }
 
-    // MARK: - Rename, Move Up, Move Down
+    // MARK: - The actions of each kind of node (Ethan, ui-review 0673)
 
     @Test
-    func rename_acts_on_the_shown_tab_and_on_the_project_screen_on_the_project() throws {
+    func a_tab_offers_its_own_actions_and_those_of_its_project() throws {
         let f = try Fixture()
         let tab = try #require(f.state.selectedTab(for: f.a.id, in: f.window))
-        let onTab = try #require(AppCommand.rename.inputScope(in: f.ctx))
-        #expect(try onTab == .input(#require(PaletteInput.renameTab(tab.id, in: f.a.id, appState: f.state))))
-        #expect(AppCommand.rename.paletteSubtitle(in: f.ctx) == tab.sidebarTitle, "the row names the node")
-
-        f.state.showProjectScreen(f.a, in: f.window)
-        let onProject = try #require(AppCommand.rename.inputScope(in: f.ctx))
-        #expect(try onProject == .input(#require(PaletteInput.renameProject(f.a.id, appState: f.state, store: f.store))))
-        #expect(AppCommand.rename.paletteSubtitle(in: f.ctx) == "a")
+        let renameTab = try #require(AppCommand.renameTab.inputScope(in: f.ctx))
+        #expect(try renameTab == .input(#require(PaletteInput.renameTab(tab.id, in: f.a.id, appState: f.state))))
+        #expect(AppCommand.renameTab.paletteSubtitle(in: f.ctx) == tab.sidebarTitle, "the row names the tab")
+        let renameProject = try #require(AppCommand.renameProject.inputScope(in: f.ctx))
+        #expect(try renameProject == .input(#require(PaletteInput.renameProject(f.a.id, appState: f.state, store: f.store))))
+        #expect(AppCommand.renameProject.paletteSubtitle(in: f.ctx) == "a", "the row names the tab's project")
+        #expect(AppCommand.moveProjectDown.action(in: f.ctx) != nil, "the tab's project can move down")
+        #expect(AppCommand.moveToProject.action(in: f.ctx) != nil)
+        #expect(AppCommand.moveProjectToProject.action(in: f.ctx) != nil, "a can go into b")
     }
 
     @Test
-    func move_up_and_down_move_the_selected_tabs_of_one_project_together() throws {
+    func a_project_offers_only_the_project_actions() throws {
+        let f = try Fixture()
+        f.state.showProjectScreen(f.a, in: f.window)
+        for command in [AppCommand.renameTab, .moveTabUp, .moveTabDown, .moveToProject] {
+            #expect(command.action(in: f.ctx) == nil, "\(command) is a tab action")
+        }
+        let renameProject = try #require(AppCommand.renameProject.inputScope(in: f.ctx))
+        #expect(try renameProject == .input(#require(PaletteInput.renameProject(f.a.id, appState: f.state, store: f.store))))
+    }
+
+    @Test
+    func move_tab_up_and_down_move_the_selected_tabs_of_one_project_together() throws {
         let f = try Fixture()
         let t1 = try #require(f.tabs(of: f.a).first)
         let t2 = try f.newTab(in: f.a)
         let t3 = try f.newTab(in: f.a)
         f.select([.tab(projectID: f.a.id, tabID: t2), .tab(projectID: f.a.id, tabID: t3)])
-        #expect(AppCommand.moveDown.action(in: f.ctx) == nil, "the last tab is at the end")
-        let up = try #require(AppCommand.moveUp.action(in: f.ctx))
+        #expect(AppCommand.moveTabDown.action(in: f.ctx) == nil, "the last tab is at the end")
+        #expect(AppCommand.moveProjectUp.action(in: f.ctx) == nil, "a set of tabs offers no project action")
+        let up = try #require(AppCommand.moveTabUp.action(in: f.ctx))
         up()
         #expect(f.tabs(of: f.a) == [t2, t3, t1], "the two tabs keep their order")
-        #expect(AppCommand.moveUp.action(in: f.ctx) == nil)
-        let down = try #require(AppCommand.moveDown.action(in: f.ctx))
+        #expect(AppCommand.moveTabUp.action(in: f.ctx) == nil)
+        let down = try #require(AppCommand.moveTabDown.action(in: f.ctx))
         down()
         #expect(f.tabs(of: f.a) == [t1, t2, t3])
     }
 
     @Test
-    func move_up_and_down_move_a_project_among_its_siblings() throws {
+    func move_project_up_and_down_move_a_project_among_its_siblings() throws {
         let f = try Fixture()
         f.state.showProjectScreen(f.b, in: f.window)
-        #expect(AppCommand.moveUp.paletteSubtitle(in: f.ctx) == "b")
-        #expect(AppCommand.moveDown.action(in: f.ctx) == nil)
-        let up = try #require(AppCommand.moveUp.action(in: f.ctx))
+        #expect(AppCommand.moveProjectUp.paletteSubtitle(in: f.ctx) == "b")
+        #expect(AppCommand.moveProjectDown.action(in: f.ctx) == nil)
+        let up = try #require(AppCommand.moveProjectUp.action(in: f.ctx))
         up()
         #expect(f.store.children(of: nil).map(\.id) == [f.b.id, f.a.id])
     }
 
     @Test
-    func a_mixed_selection_keeps_only_move_to_project() throws {
+    func move_project_up_from_a_shown_tab_moves_its_project() throws {
+        let f = try Fixture()
+        let bTab = try #require(f.tabs(of: f.b).first)
+        f.state.selectProject(f.b, in: f.window)
+        #expect(f.state.commandTarget(store: f.store) == [.tab(projectID: f.b.id, tabID: bTab)])
+        let up = try #require(AppCommand.moveProjectUp.action(in: f.ctx))
+        up()
+        #expect(f.store.children(of: nil).map(\.id) == [f.b.id, f.a.id])
+        #expect(f.tabs(of: f.b) == [bTab], "the tab stays in its project")
+    }
+
+    @Test
+    func a_mixed_selection_keeps_only_move_tab_to_project() throws {
         let f = try Fixture()
         let c = try #require(f.store.create(name: "c", path: "/tmp/c"))
         let aTab = try #require(f.tabs(of: f.a).first)
         f.select([.project(f.b.id), .tab(projectID: f.a.id, tabID: aTab)])
-        for command in [AppCommand.rename, .moveUp, .moveDown, .pinTab, .separateAllPanes, .moveOutOfProject, .newProjectInside] {
+        let oneKind: [AppCommand] = [
+            .renameTab, .renameProject, .moveTabUp, .moveTabDown, .moveProjectUp, .moveProjectDown,
+            .moveProjectToProject, .pinTab, .separateAllPanes, .moveOutOfProject, .newProjectInside,
+        ]
+        for command in oneKind {
             #expect(command.action(in: f.ctx) == nil, "\(command) acts on one node or on nodes of one kind")
         }
+        #expect(AppCommand.moveToProject.title(in: f.ctx) == "Move 2 Items to Project")
         let scope = try #require(AppCommand.moveToProject.paletteScope(in: f.ctx))
         #expect(scope == .moveToProject([.tab(projectID: f.a.id, tabID: aTab), .project(f.b.id)]))
         #expect(SidebarTree.moveDestinations(for: f.state.commandTarget(store: f.store), in: f.store).map(\.id) == [c.id])
@@ -520,10 +553,15 @@ struct CommandTargetTests {
     }
 
     @Test
-    func a_set_with_no_destination_hides_move_to_project() throws {
+    func a_set_with_no_destination_hides_the_move() throws {
         let f = try Fixture()
         f.select([.project(f.a.id), .project(f.b.id)])
-        #expect(AppCommand.moveToProject.action(in: f.ctx) == nil, "each project is the only destination of the other")
+        #expect(AppCommand.moveProjectToProject.action(in: f.ctx) == nil, "each project is the only destination of the other")
+        let c = try #require(f.store.create(name: "c", path: "/tmp/c"))
+        f.window.sidebar.orderedItems.append(.project(c.id))
+        #expect(AppCommand.moveProjectToProject.action(in: f.ctx) != nil, "c can take both")
+        #expect(AppCommand.moveProjectToProject.title(in: f.ctx) == "Move 2 Projects into Project")
+        #expect(AppCommand.moveToProject.action(in: f.ctx) == nil, "a set of projects has no tab action")
     }
 
     /// Pin Tab, Move to Scratch Tabs and Move to Project are one move
