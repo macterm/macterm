@@ -284,6 +284,10 @@ final class SurfaceChannelHost: PaneSessionHost, @unchecked Sendable {
         toLink(.attention(flags))
     }
 
+    func paneProgramStatus(_ records: [MactermProtocol.ProgramRecord]) {
+        toLink(.programStatus(records))
+    }
+
     /// The lead is this surface's own: the session says it for each client.
     func paneLead(_ leader: Bool?) {
         DispatchQueue.main.async { [weak view] in view?.onLead?(leader) }

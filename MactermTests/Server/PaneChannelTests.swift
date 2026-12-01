@@ -282,6 +282,11 @@ struct PaneChannelTests {
         MactermProtocol.PaneMessage(attention).encode(to: &flags)
         #expect(PaneChannelEvent(ProtocolFrame(channel: 3, kind: .msg, body: flags.data)) == .attention(attention))
 
+        var program = MessagePackWriter()
+        let records = [MactermProtocol.ProgramRecord(id: "", state: .blocked, kind: .question, msg: "Apply?")]
+        MactermProtocol.PaneMessage(MactermProtocol.ProgramStatus(records: records)).encode(to: &program)
+        #expect(PaneChannelEvent(ProtocolFrame(channel: 3, kind: .msg, body: program.data)) == .programStatus(records))
+
         var note = MessagePackWriter()
         MactermProtocol.PaneMessage(MactermProtocol.DesktopNotification(
             title: ProtocolBin(Data("Deploy".utf8)),

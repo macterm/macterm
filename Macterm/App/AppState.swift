@@ -1314,6 +1314,8 @@ final class AppState {
         }
         model.onActiveTabChanged = { [weak self] projectID in self?.projectActiveTabDidChange(projectID) }
         model.onPanesRemoved = { [weak self] panes, records in self?.panesLeftModel(panes, records: records) }
+        model.onProjectsRemoved = { [weak self] ids in self?.projectsLeftModel(ids) }
+        model.onTabsMoved = { [weak self] moves in self?.tabsMovedInModel(moves) }
         modelConnection.onInstall = { [weak self] state in self?.modelDidInstall(state) }
         let autoTileToken = NotificationCenter.default.addObserver(
             forName: .autoTilingEnabledDidChange,
@@ -2298,21 +2300,37 @@ final class AppState {
         settleWindowSelections()
     }
 
+    /// The mirror's hook: projects left the model, by the app's own Remove
+    /// or by another client (`project remove` of the CLI). Every removal
+    /// comes through here, so each window lets go of a removed project in
+    /// the same way, and a removed project's memory never outlives it.
+    private func projectsLeftModel(_ projectIDs: [UUID]) {
+        let gone = Set(projectIDs)
+        for window in windows {
+            window.expandedRows.subtract(gone)
+            window.sidebar.selection = window.sidebar.selection.filter { item in
+                switch item {
+                case let .project(id): !gone.contains(id)
+                case let .tab(projectID, _): !gone.contains(projectID)
+                }
+            }
+        }
+        for projectID in projectIDs {
+            vacateWindows(showing: projectID)
+            if ProjectMemory.isSupported { ProjectMemory.shared.forget(projectID) }
+        }
+        persistWindows()
+    }
+
     /// `project.remove`, without the GUI save — so a bulk removal can
     /// persist once for the whole batch. The server ends the sessions of the
     /// project's panes, and refuses a project that is not `removable`
-    /// (Pinned, Scratch Tabs, the quick terminal).
+    /// (Pinned, Scratch Tabs, the quick terminal). The windows let go of the
+    /// project in the mirror's hook (`projectsLeftModel`).
     private func removeProjectWithoutSaving(_ projectID: UUID) {
         guard let project = model.project(projectID), project.removable else { return }
         logger.debug("removeProject: \(projectID, privacy: .public)")
-        guard writer.projectRemove(projectID) else { return }
-        for window in windows {
-            window.expandedRows.remove(projectID)
-        }
-        vacateWindows(showing: projectID)
-        // Every removal path comes through here, so a removed project's
-        // memory never outlives it.
-        if ProjectMemory.isSupported { ProjectMemory.shared.forget(projectID) }
+        writer.projectRemove(projectID)
     }
 
     func removeProject(_ projectID: UUID) {
@@ -2761,14 +2779,50 @@ final class AppState {
             "moveTab: \(tabID, privacy: .public) from=\(sourceProjectID, privacy: .public) to=\(destProjectID, privacy: .public)"
         )
         guard writer.tabMove(tabID, to: destProjectID, index: toIndex) else { return }
-        // A move OUT of the pinned project is the unpin: the record (and its
-        // `pinned.yaml` entry) goes with it.
-        removePinnedRecord(forTab: tabID)
-        if model.project(destProjectID)?.isSelectable == true {
-            activeProjectID = destProjectID
-            if model.project(destProjectID)?.isTreeProject == true { recordProjectVisit(destProjectID) }
-        }
+        landOnMovedTab(in: destProjectID)
         persistState()
+    }
+
+    /// The key window shows the project that a tab moved to, as the user
+    /// asked to move it there.
+    private func landOnMovedTab(in destProjectID: UUID) {
+        guard let dest = model.project(destProjectID), dest.isSelectable else { return }
+        activeProjectID = destProjectID
+        if dest.isTreeProject { recordProjectVisit(destProjectID) }
+    }
+
+    /// The mirror's hook: tabs went to another project, by any client. A
+    /// move out of the pinned project is the unpin: the record goes. A move
+    /// that the app did not ask for (`tab move --to-project` of the CLI)
+    /// then does what Move to Project does after its request: a move into
+    /// the pinned project gets its record with its origin (`pinTab`), and
+    /// the key window shows the destination with its rows open (`moveItem`).
+    /// The app's own moves do that in their command, which knows its record
+    /// and its selection.
+    private func tabsMovedInModel(_ moves: [ModelMirror.TabMove]) {
+        let pinned = pinnedProjectID
+        for move in moves {
+            if move.to != pinned { removePinnedRecord(forTab: move.tab) }
+            guard move.foreign else { continue }
+            if move.to == pinned, pinnedRecord(move.tab) == nil, let tab = model.tab(move.tab) {
+                let record = PinnedTabRecord(
+                    id: move.tab,
+                    declaration: LayoutSerializer.pinnedDeclaration(for: tab),
+                    originProjectID: move.from
+                )
+                pinnedRecords.insert(record, at: recordIndex(forLiveTab: move.tab, in: pinnedTabs))
+            }
+            landOnMovedTab(in: move.to)
+            guard model.project(move.to)?.isTreeProject == true else { continue }
+            var open = [move.to]
+            var next = model.project(move.to)?.parent
+            while let parent = next, !open.contains(parent) {
+                open.append(parent)
+                next = model.project(parent)?.parent
+            }
+            keyWindow?.expandedRows.formUnion(open)
+        }
+        persistWindows()
     }
 
     /// Merge a tab into the destination project's ACTIVE tab at a resolved
