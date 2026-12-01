@@ -180,7 +180,7 @@ const pane_quicklook_command: Command = .{
 const pane_command: Command = .{
     .name = "pane",
     .abstract = "List, inspect, split, focus and close panes, and run commands in them.",
-    .subcommands = &.{ &model_verbs.pane_list_command, &pane_inspect_command, &pane_dump_command, &make_verbs.pane_split_command, &model_verbs.pane_focus_command, &model_verbs.pane_close_command, &pane_run_command, &pane_key_command, &model_verbs.pane_zoom_command, &model_verbs.pane_resize_split_command, &debug_verbs.pane_password_command, &debug_verbs.pane_copy_mode_command, &debug_verbs.pane_read_only_command, &pane_pinch_command, &pane_capture_command, &pane_hit_command, &pane_scroll_command, &pane_explain_command, &pane_quicklook_command },
+    .subcommands = &.{ &model_verbs.pane_list_command, &pane_inspect_command, &pane_dump_command, &make_verbs.pane_split_command, &model_verbs.pane_focus_command, &model_verbs.pane_close_command, &pane_run_command, &pane_key_command, &model_verbs.pane_zoom_command, &model_verbs.pane_resize_split_command, &debug_verbs.pane_resize_command, &debug_verbs.pane_password_command, &debug_verbs.pane_copy_mode_command, &debug_verbs.pane_read_only_command, &pane_pinch_command, &pane_capture_command, &pane_hit_command, &pane_scroll_command, &pane_explain_command, &pane_quicklook_command },
     .default = &model_verbs.pane_list_command,
 };
 
@@ -591,7 +591,7 @@ fn mcpRun(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFailed 
 pub const root: Command = .{
     .name = "macterm",
     .abstract = "Control a running Macterm: projects, tabs, panes, zmx sessions.",
-    .subcommands = &.{ &status_command, &model_verbs.project_command, &model_verbs.tab_command, &window_command, &widget_command, &palette_command, &pane_command, &make_verbs.grid_command, &session_command, &layout_command, &tutor_command, &ssh_command, &skills_command, &askpass_command, &api_command, &mcp_command, &help_command },
+    .subcommands = &.{ &status_command, &model_verbs.project_command, &model_verbs.tab_command, &window_command, &widget_command, &palette_command, &pane_command, &make_verbs.grid_command, &session_command, &layout_command, &tutor_command, &ssh_command, &skills_command, &askpass_command, &debug_verbs.host_command, &api_command, &mcp_command, &help_command },
 };
 
 /// Runs one argument line (without the program name) and returns the exit
@@ -1868,6 +1868,11 @@ const golden_help = .{
     .{ [_]*const Command{ &pane_command, &debug_verbs.pane_password_command }, @embedFile("golden/help/pane-password.txt") },
     .{ [_]*const Command{ &pane_command, &debug_verbs.pane_copy_mode_command }, @embedFile("golden/help/pane-copy-mode.txt") },
     .{ [_]*const Command{ &pane_command, &debug_verbs.pane_read_only_command }, @embedFile("golden/help/pane-read-only.txt") },
+    .{ [_]*const Command{ &pane_command, &debug_verbs.pane_resize_command }, @embedFile("golden/help/pane-resize.txt") },
+    .{ [_]*const Command{&debug_verbs.host_command}, @embedFile("golden/help/host.txt") },
+    .{ [_]*const Command{ &debug_verbs.host_command, &debug_verbs.host_connect_command }, @embedFile("golden/help/host-connect.txt") },
+    .{ [_]*const Command{ &debug_verbs.host_command, &debug_verbs.host_server_command }, @embedFile("golden/help/host-server.txt") },
+    .{ [_]*const Command{ &debug_verbs.host_command, &debug_verbs.host_disconnect_command }, @embedFile("golden/help/host-disconnect.txt") },
 };
 
 fn collapse(arena: std.mem.Allocator, text: []const u8) ![]const u8 {
@@ -1898,9 +1903,10 @@ fn expectCommandMatchesContract(arena: std.mem.Allocator, spec: contract.Contrac
     };
     try testing.expectEqualStrings(golden.abstract, c.abstract);
     // A debug verb of v1 is only in a Debug build of the Swift CLI. This CLI
-    // has one build: it hides the verb, because a Release app refuses it.
+    // has one build: it hides the verb, or the group of the verb, because a
+    // Release app refuses it.
     if (golden.debug) {
-        try testing.expect(isDebugVerb(c) and c.hidden);
+        try testing.expect(isDebugVerb(c) and (c.hidden or (path.len > 2 and path[path.len - 2].hidden)));
     } else try testing.expectEqual(golden.hidden, c.hidden);
     if (c == &help_command) return;
 
@@ -2146,9 +2152,16 @@ const debug_verb_methods = .{
     .{ &debug_verbs.pane_password_command, "pane.password", "pane.password" },
     .{ &debug_verbs.pane_copy_mode_command, "pane.copy_mode", "pane.copy-mode" },
     .{ &debug_verbs.pane_read_only_command, "pane.read_only", "pane.read-only" },
+    .{ &debug_verbs.pane_resize_command, "pane.resize", "pane.resize" },
+    .{ &debug_verbs.host_connect_command, "host.connect", "host.connect" },
+    .{ &debug_verbs.host_server_command, "host.server", "host.server" },
+    .{ &debug_verbs.host_disconnect_command, "host.disconnect", "host.disconnect" },
 };
 
+/// A debug verb of v1, or the group of the `host` verbs, which v1 had only
+/// in a Debug build.
 fn isDebugVerb(c: *const Command) bool {
+    if (c == &debug_verbs.host_command) return true;
     inline for (debug_verb_methods) |entry| if (c == entry[0]) return true;
     return false;
 }
@@ -2163,10 +2176,16 @@ fn cannedDebug(ctx: Context, parsed: command.Parsed, v1: std.json.ObjectMap, can
         try testing.expectEqualDeep(parsed.value("--set"), jsonString(v1.get("memory")));
         try testing.expectEqualDeep(parsed.value("--panel"), jsonString(v1.get("panel")));
         try testing.expectEqualDeep(parsed.value("--summary"), jsonString(v1.get("summarize")));
+    } else if (c.arguments.len > 0 and std.mem.eql(u8, c.arguments[0].name, "host")) {
+        try testing.expectEqualStrings(jsonString(v1.get("host")).?, parsed.positionals[0]);
     } else {
         // The lines name the pane with --session alone: the CLI sends it as
         // it is.
         try testing.expectEqualStrings(jsonString(v1.get("session")).?, parsed.value("--session").?);
+        if (c == &debug_verbs.pane_resize_command) {
+            try testing.expectEqual(v1.get("cols").?.integer, try std.fmt.parseInt(i64, parsed.value("--cols").?, 10));
+            try testing.expectEqual(v1.get("rows").?.integer, try std.fmt.parseInt(i64, parsed.value("--rows").?, 10));
+        }
         try testing.expectEqualDeep(parsed.value("--answer"), jsonString(v1.get("answer")));
         try testing.expectEqualDeep(parsed.value("--keymap"), jsonString(v1.get("keymap")));
         const action: ?[]const u8 = if (parsed.positionals.len > 0) parsed.positionals[0] else null;
@@ -2179,16 +2198,20 @@ fn cannedDebug(ctx: Context, parsed: command.Parsed, v1: std.json.ObjectMap, can
         try output.writeError(ctx.err, e.get("message").?.string, jsonString(e.get("action")));
         return 1;
     }
-    const data = canned.get("data").?.object;
-    if (data.get("password")) |v| {
+    const data = if (canned.get("data")) |d| d.object else std.json.ObjectMap.empty;
+    if (data.get("host")) |v| {
+        try debug_verbs.printHost(ctx, try std.json.parseFromValueLeaky(debug_verbs.HostState, a, v, .{}), json);
+    } else if (data.get("hostServer")) |v| {
+        try debug_verbs.printHostServer(ctx, try std.json.parseFromValueLeaky(debug_verbs.HostServerState, a, v, .{}), json);
+    } else if (data.get("password")) |v| {
         try debug_verbs.printPassword(ctx, try std.json.parseFromValueLeaky(debug_verbs.PasswordState, a, v, .{}), json);
     } else if (data.get("copyMode")) |v| {
         try debug_verbs.printCopyMode(ctx, try std.json.parseFromValueLeaky(debug_verbs.CopyModeState, a, v, .{}), json);
     } else if (data.get("memory")) |v| {
         try debug_verbs.printMemory(ctx, try std.json.parseFromValueLeaky(debug_verbs.MemoryState, a, v, .{}), json);
-    } else {
-        try writePanes(ctx, try std.json.parseFromValueLeaky([]const PaneRow, a, data.get("panes").?, .{}), json);
-    }
+    } else if (data.get("panes")) |v| {
+        try writePanes(ctx, try std.json.parseFromValueLeaky([]const PaneRow, a, v, .{}), json);
+    } else if (json) try output.writeJson(a, ctx.out, .{ .object = .empty });
     return 0;
 }
 

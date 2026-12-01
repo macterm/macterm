@@ -2593,5 +2593,211 @@
         "ok": true
       }
     }
+  },
+  {
+    "arguments": [
+      "pane",
+      "resize",
+      "--cols",
+      "100",
+      "--rows",
+      "30",
+      "--session",
+      "macterm-api-8f327ce4a3f8"
+    ],
+    "method": "pane.resize",
+    "responses": {
+      "pane.resize": {
+        "data": {
+          "panes": [
+            {
+              "cwd": "/tmp/api",
+              "focused": true,
+              "id": "A1",
+              "index": 1,
+              "process": "vim",
+              "session": "macterm-api-8f327ce4a3f8",
+              "state": "running",
+              "tabID": "T1",
+              "tabIndex": 1,
+              "title": "zsh"
+            }
+          ]
+        },
+        "ok": true
+      }
+    }
+  },
+  {
+    "arguments": [
+      "pane",
+      "resize",
+      "--cols",
+      "100",
+      "--rows",
+      "30",
+      "--session",
+      "macterm-api-8f327ce4a3f8",
+      "--json"
+    ],
+    "method": "pane.resize",
+    "responses": {
+      "pane.resize": {
+        "data": {
+          "panes": [
+            {
+              "cwd": "/tmp/api",
+              "focused": true,
+              "id": "A1",
+              "index": 1,
+              "process": "vim",
+              "session": "macterm-api-8f327ce4a3f8",
+              "state": "running",
+              "tabID": "T1",
+              "tabIndex": 1,
+              "title": "zsh"
+            }
+          ]
+        },
+        "ok": true
+      }
+    }
+  },
+  {
+    "arguments": [
+      "pane",
+      "resize",
+      "--cols",
+      "0",
+      "--rows",
+      "30",
+      "--session",
+      "macterm-api-8f327ce4a3f8"
+    ],
+    "method": "pane.resize",
+    "responses": {
+      "pane.resize": {
+        "error": {
+          "code": "bad_request",
+          "message": "pane.resize requires cols and rows ≥ 1"
+        },
+        "ok": false
+      }
+    }
+  },
+  {
+    "arguments": [
+      "host",
+      "connect",
+      "dev@example.com"
+    ],
+    "method": "host.connect",
+    "responses": {
+      "host.connect": {
+        "data": {
+          "host": {
+            "controlPath": "/tmp/macterm-ssh/dev@example.com",
+            "host": "dev@example.com",
+            "logins": 1,
+            "usersOwn": false
+          }
+        },
+        "ok": true
+      }
+    }
+  },
+  {
+    "arguments": [
+      "host",
+      "connect",
+      "dev@example.com",
+      "--json"
+    ],
+    "method": "host.connect",
+    "responses": {
+      "host.connect": {
+        "data": {
+          "host": {
+            "controlPath": "/tmp/macterm-ssh/dev@example.com",
+            "host": "dev@example.com",
+            "logins": 1,
+            "usersOwn": false
+          }
+        },
+        "ok": true
+      }
+    }
+  },
+  {
+    "arguments": [
+      "host",
+      "server",
+      "dev@example.com"
+    ],
+    "method": "host.server",
+    "responses": {
+      "host.server": {
+        "data": {
+          "hostServer": {
+            "build": "3adbacec",
+            "commands": 4,
+            "host": "dev@example.com",
+            "installed": true,
+            "level": 3
+          }
+        },
+        "ok": true
+      }
+    }
+  },
+  {
+    "arguments": [
+      "host",
+      "server",
+      "dev@example.com",
+      "--json"
+    ],
+    "method": "host.server",
+    "responses": {
+      "host.server": {
+        "data": {
+          "hostServer": {
+            "build": "3adbacec",
+            "commands": 4,
+            "host": "dev@example.com",
+            "installed": true,
+            "level": 3
+          }
+        },
+        "ok": true
+      }
+    }
+  },
+  {
+    "arguments": [
+      "host",
+      "disconnect",
+      "dev@example.com"
+    ],
+    "method": "host.disconnect",
+    "responses": {
+      "host.disconnect": {
+        "ok": true
+      }
+    }
+  },
+  {
+    "arguments": [
+      "host",
+      "disconnect",
+      "dev@example.com",
+      "--json"
+    ],
+    "method": "host.disconnect",
+    "responses": {
+      "host.disconnect": {
+        "ok": true
+      }
+    }
   }
 ]

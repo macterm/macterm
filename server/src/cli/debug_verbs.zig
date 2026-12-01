@@ -1,9 +1,11 @@
-//! The debug verbs of v1 that the e2e suite uses: `project memory`, `pane
-//! password`, `pane copy-mode` and `pane read-only`. Each one is an app
-//! action that the server relays to the app (`project.memory`,
-//! `pane.password`, `pane.copy_mode`, `pane.read_only`). Only a Debug build
-//! of the app has them: a Release build answers `unknown_method`. So help
-//! does not show them. They print the text and the JSON of v1.
+//! The debug verbs of v1: `project memory`, `pane password`, `pane
+//! copy-mode` and `pane read-only`, which the e2e suite uses, `pane resize`
+//! (a check of reflow), and `host connect`, `host server` and `host
+//! disconnect` (a check of the ssh login sheet and of the install consent).
+//! Each one is an app action that the server relays to the app, with the
+//! same name (`pane.copy_mode` and `pane.read_only` use `_`). Only a Debug
+//! build of the app has them: a Release build answers `unknown_method`. So
+//! help does not show them. They print the text and the JSON of v1.
 
 const std = @import("std");
 const cli = @import("cli.zig");
@@ -56,6 +58,48 @@ pub const pane_read_only_command: Command = .{
     .options = &cli.target_and_connection,
 };
 
+pub const pane_resize_command: Command = .{
+    .name = "resize",
+    .abstract = "[debug] Change the size of the surface of a pane to COLS×ROWS, with no layout.",
+    .hidden = true,
+    .options = &([_]Option{
+        .{ .names = &.{"--cols"}, .value = "cols", .abstract = "Target columns.", .required = true },
+        .{ .names = &.{"--rows"}, .value = "rows", .abstract = "Target rows.", .required = true },
+    } ++ cli.target_and_connection),
+};
+
+const host_argument: command.Argument = .{ .name = "host", .abstract = "The ssh destination: [user@]host." };
+
+pub const host_connect_command: Command = .{
+    .name = "connect",
+    .abstract = "[debug] Log in to a host, or reuse its connection.",
+    .options = &cli.connection_options,
+    .arguments = &.{host_argument},
+};
+
+pub const host_server_command: Command = .{
+    .name = "server",
+    .abstract = "[debug] Connect to a host's Macterm server. Install it first when it is not there.",
+    .options = &cli.connection_options,
+    .arguments = &.{host_argument},
+};
+
+pub const host_disconnect_command: Command = .{
+    .name = "disconnect",
+    .abstract = "[debug] End Macterm's ssh connection to a host.",
+    .options = &cli.connection_options,
+    .arguments = &.{host_argument},
+};
+
+/// Help does not show the group. Its own help shows its verbs, as v1's
+/// Debug build did.
+pub const host_command: Command = .{
+    .name = "host",
+    .abstract = "[debug] Open or end a host's ssh connection, or reach its server.",
+    .hidden = true,
+    .subcommands = &.{ &host_connect_command, &host_server_command, &host_disconnect_command },
+};
+
 /// Runs `parsed` when it is a verb of this file.
 pub fn run(ctx: Context, parsed: command.Parsed) Error!?u8 {
     const c = parsed.command();
@@ -63,6 +107,10 @@ pub fn run(ctx: Context, parsed: command.Parsed) Error!?u8 {
     if (c == &pane_password_command) return try panePassword(ctx, parsed);
     if (c == &pane_copy_mode_command) return try paneCopyMode(ctx, parsed);
     if (c == &pane_read_only_command) return try paneReadOnly(ctx, parsed);
+    if (c == &pane_resize_command) return try paneResize(ctx, parsed);
+    if (c == &host_connect_command) return try hostConnect(ctx, parsed);
+    if (c == &host_server_command) return try hostServer(ctx, parsed);
+    if (c == &host_disconnect_command) return try hostDisconnect(ctx, parsed);
     return null;
 }
 
@@ -165,6 +213,117 @@ fn paneReadOnly(ctx: Context, parsed: command.Parsed) Error!u8 {
     }
     const rows: []const cli.PaneRow = if (target.row) |row| &.{row} else &.{};
     try cli.writePanes(ctx, rows, parsed.flag("--json"));
+    return 0;
+}
+
+// ── pane resize ─────────────────────────────────────────────────────────────
+
+/// The value of `--cols` or `--rows`. Null: not a whole number.
+fn parseSize(word: []const u8) ?i64 {
+    return std.fmt.parseInt(i64, word, 10) catch null;
+}
+
+/// v1 answered the pane's row, as `pane read-only` does.
+fn paneResize(ctx: Context, parsed: command.Parsed) Error!u8 {
+    var sizes: [2]u32 = undefined;
+    for ([_][]const u8{ "--cols", "--rows" }, &sizes) |name, *size| {
+        const word = parsed.value(name).?;
+        const n = parseSize(word) orelse {
+            const message = try std.fmt.allocPrint(ctx.arena, "The value '{s}' is invalid for '{s} <{s}>'", .{ word, name, name[2..] });
+            try command.writeUsageError(ctx.err, parsed.path, message);
+            return command.usage_exit;
+        };
+        // The app refuses 0 with this text. A number that does not fit the
+        // wire gets the same text here.
+        size.* = std.math.cast(u32, n) orelse {
+            try output.writeError(ctx.err, "pane.resize requires cols and rows ≥ 1", null);
+            return 1;
+        };
+    }
+    var conn = switch (try cli.connect(ctx, parsed)) {
+        .ok => |c| c,
+        .exit => |code| return code,
+    };
+    defer conn.close();
+    const target = (try cli.resolveTarget(ctx, &conn, parsed, true)) orelse return 1;
+    switch (try cli.appAsk(ctx, &conn, m.PaneResize, .{ .id = target.session, .cols = sizes[0], .rows = sizes[1] })) {
+        .ok => {},
+        .exit => |code| return code,
+    }
+    const rows: []const cli.PaneRow = if (target.row) |row| &.{row} else &.{};
+    try cli.writePanes(ctx, rows, parsed.flag("--json"));
+    return 0;
+}
+
+// ── host connect, host server, host disconnect ──────────────────────────────
+
+/// v1's `ControlHostState`.
+pub const HostState = struct {
+    host: []const u8,
+    controlPath: []const u8,
+    usersOwn: bool,
+    logins: u32,
+};
+
+/// v1's `ControlHostServerState`.
+pub const HostServerState = struct {
+    host: []const u8,
+    build: []const u8,
+    level: u32,
+    installed: bool,
+    commands: u32,
+};
+
+fn hostConnect(ctx: Context, parsed: command.Parsed) Error!u8 {
+    var conn = switch (try cli.connect(ctx, parsed)) {
+        .ok => |c| c,
+        .exit => |code| return code,
+    };
+    defer conn.close();
+    const h = switch (try cli.appAsk(ctx, &conn, m.HostConnect, .{ .host = parsed.positionals[0] })) {
+        .ok => |r| r.host,
+        .exit => |code| return code,
+    };
+    try printHost(ctx, .{ .host = h.host, .controlPath = h.control_path, .usersOwn = h.users_own, .logins = h.logins }, parsed.flag("--json"));
+    return 0;
+}
+
+pub fn printHost(ctx: Context, state: HostState, json: bool) Error!void {
+    if (json) return writeData(ctx, "host", try cli.toJson(ctx.arena, state));
+    try ctx.out.print("host={s} controlPath={s} usersOwn={} logins={d}\n", .{ state.host, state.controlPath, state.usersOwn, state.logins });
+}
+
+fn hostServer(ctx: Context, parsed: command.Parsed) Error!u8 {
+    var conn = switch (try cli.connect(ctx, parsed)) {
+        .ok => |c| c,
+        .exit => |code| return code,
+    };
+    defer conn.close();
+    const s = switch (try cli.appAsk(ctx, &conn, m.HostServer, .{ .host = parsed.positionals[0] })) {
+        .ok => |r| r.server,
+        .exit => |code| return code,
+    };
+    try printHostServer(ctx, .{ .host = s.host, .build = s.build, .level = s.level, .installed = s.installed, .commands = s.commands }, parsed.flag("--json"));
+    return 0;
+}
+
+pub fn printHostServer(ctx: Context, state: HostServerState, json: bool) Error!void {
+    if (json) return writeData(ctx, "hostServer", try cli.toJson(ctx.arena, state));
+    try ctx.out.print("host={s} build={s} level={d} installed={} commands={d}\n", .{ state.host, state.build, state.level, state.installed, state.commands });
+}
+
+/// v1 answered no data: `--json` prints the empty payload.
+fn hostDisconnect(ctx: Context, parsed: command.Parsed) Error!u8 {
+    var conn = switch (try cli.connect(ctx, parsed)) {
+        .ok => |c| c,
+        .exit => |code| return code,
+    };
+    defer conn.close();
+    switch (try cli.appAsk(ctx, &conn, m.HostDisconnect, .{ .host = parsed.positionals[0] })) {
+        .ok => {},
+        .exit => |code| return code,
+    }
+    if (parsed.flag("--json")) try output.writeJson(ctx.arena, ctx.out, .{ .object = .empty });
     return 0;
 }
 
