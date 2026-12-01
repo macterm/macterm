@@ -5792,6 +5792,14 @@
           "optional": true,
           "since": 1,
           "doc": "One line that says what the record does or waits for, decoded as title."
+        },
+        {
+          "name": "unseen",
+          "type": "bool",
+          "optional": false,
+          "default": "false",
+          "since": 3,
+          "doc": "True for a done or error record that no client showed to the user yet. A done or error report sets it, and seen clears it."
         }
       ],
       "cases": [],

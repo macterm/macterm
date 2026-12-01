@@ -7267,6 +7267,7 @@ extension MactermProtocol {
         var app: String?
         var title: String?
         var msg: String?
+        var unseen: Bool = false
     }
 }
 
@@ -7279,6 +7280,7 @@ extension MactermProtocol.ProgramRecord: ProtocolValue {
         var app: String?
         var title: String?
         var msg: String?
+        var unseen: Bool?
         try reader.readMap { key, reader in
             switch key {
             case "id": id = try String(from: &reader)
@@ -7288,6 +7290,7 @@ extension MactermProtocol.ProgramRecord: ProtocolValue {
             case "app": app = try reader.readOptional(String.self)
             case "title": title = try reader.readOptional(String.self)
             case "msg": msg = try reader.readOptional(String.self)
+            case "unseen": unseen = try Bool(from: &reader)
             default: return false
             }
             return true
@@ -7299,10 +7302,11 @@ extension MactermProtocol.ProgramRecord: ProtocolValue {
         self.app = app
         self.title = title
         self.msg = msg
+        self.unseen = unseen ?? false
     }
 
     func encode(to writer: inout MessagePackWriter) {
-        var keyCount = 2
+        var keyCount = 3
         if kind != nil { keyCount += 1 }
         if progress != nil { keyCount += 1 }
         if app != nil { keyCount += 1 }
@@ -7333,6 +7337,8 @@ extension MactermProtocol.ProgramRecord: ProtocolValue {
             writer.writeString("msg")
             msg.encode(to: &writer)
         }
+        writer.writeString("unseen")
+        unseen.encode(to: &writer)
     }
 }
 

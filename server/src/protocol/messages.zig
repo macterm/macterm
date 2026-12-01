@@ -2995,6 +2995,9 @@ pub const ProgramRecord = struct {
     app: ?[]const u8 = null,
     title: ?[]const u8 = null,
     msg: ?[]const u8 = null,
+    unseen: bool = false,
+
+    pub const field_since = .{ .unseen = 3 };
 
     pub const field_doc = .{
         .id = "The id of the record: names joined by /, where a/b is a child of a. Empty for the root record, which is the program itself.",
@@ -3004,6 +3007,7 @@ pub const ProgramRecord = struct {
         .app = "A stable name for the program: cargo, for example. A record that gave none has the app of its nearest ancestor that gave one, the root record included.",
         .title = "A short label for the record, decoded: UTF-8 with no control characters. It is still the text of the program.",
         .msg = "One line that says what the record does or waits for, decoded as title.",
+        .unseen = "True for a done or error record that no client showed to the user yet. A done or error report sets it, and seen clears it.",
     };
 };
 
@@ -3016,7 +3020,8 @@ pub const ProgramRecord = struct {
 /// `blocked` and `idle` records, and a full reset removes every record. It
 /// keeps at most `max_program_records`, and removes the record that changed
 /// least recently to make space. `done` and `error` stay until the program
-/// replaces or clears them.
+/// replaces or clears them. A `done` or `error` report is `unseen` until a
+/// client sends `seen`, which sends the records again.
 pub const ProgramStatus = struct {
     pub const name = "program_status";
     pub const since = 1;

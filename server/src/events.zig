@@ -413,10 +413,19 @@ pub const Watch = struct {
     }
 
     /// A client showed the pane to the user. Pushes the flags also when they
-    /// were clear, so that the client that asked gets its answer.
+    /// were clear, so that the client that asked gets its answer. The
+    /// records that were `unseen` go again at once, with no hold.
     pub fn seen(w: *Watch) void {
         w.attention = .{};
         w.push(.{ .attention = w.attention });
+        var changed = false;
+        for (w.records.items) |*r| if (r.rec.unseen) {
+            r.rec.unseen = false;
+            changed = true;
+        };
+        if (!changed) return;
+        w.holds[@backingInt(Key.program)] = .{ .sent_at = w.now_ms };
+        w.emit(.program);
     }
 
     fn startRun(w: *Watch, source: RunSource) void {
@@ -587,6 +596,8 @@ pub const Watch = struct {
                 .auth => .auth,
             } else null,
             .progress = r.readOption(.progress),
+            // The user did not see this result yet (`seen` clears it).
+            .unseen = r.state == .done or r.state == .@"error",
         };
         errdefer freeRecord(w.gpa, rec);
         rec.id = try w.gpa.dupe(u8, id);
@@ -798,7 +809,7 @@ fn freeRecord(gpa: std.mem.Allocator, r: m.ProgramRecord) void {
 
 /// A copy of `r` that owns its slices, with `app` in place of its own.
 fn dupeRecord(gpa: std.mem.Allocator, r: m.ProgramRecord, app: ?[]const u8) !m.ProgramRecord {
-    var out: m.ProgramRecord = .{ .state = r.state, .kind = r.kind, .progress = r.progress };
+    var out: m.ProgramRecord = .{ .state = r.state, .kind = r.kind, .progress = r.progress, .unseen = r.unseen };
     errdefer freeRecord(gpa, out);
     out.id = try gpa.dupe(u8, r.id);
     if (app) |a| out.app = try gpa.dupe(u8, a);
@@ -1571,6 +1582,46 @@ test "events: the bell sets bell, a new run keeps it, and seen clears everything
     const flags = try f.only(.attention);
     defer testing.allocator.free(flags);
     try testing.expectEqual(1, flags.len);
+}
+
+test "events: a done or error record is unseen until seen, which sends the records again" {
+    var f: Fixture = undefined;
+    try f.init();
+    defer f.deinit();
+    f.feed("\x1b]7501;state=working\x07\x1b]7501;state=error:id=t\x07\x1b]7501;state=done:id=b\x07", 0);
+    try testing.expect(!f.w.records.items[0].rec.unseen);
+    try testing.expect(f.w.records.items[1].rec.unseen);
+    try testing.expect(f.w.records.items[2].rec.unseen);
+
+    // A new client gets the flag with the records.
+    var out: std.ArrayList(Event) = .empty;
+    defer out.deinit(testing.allocator);
+    try f.w.current(&out);
+    defer for (out.items) |e| if (e == .program) freeProgram(testing.allocator, e.program);
+    try testing.expect(out.items[out.items.len - 1].program[1].unseen);
+
+    // A new shell prompt keeps the result records and their flags.
+    f.feed("\x1b]133;A\x07", 10);
+    try testing.expectEqual(2, f.w.records.items.len);
+    try testing.expect(f.w.records.items[0].rec.unseen);
+
+    // seen clears the flags and sends the records at once, inside the hold
+    // of the report before it.
+    f.w.clearReady();
+    f.w.seen();
+    for (f.w.records.items) |r| try testing.expect(!r.rec.unseen);
+    const sent = lastProgram(&f).?;
+    try testing.expectEqual(2, sent.len);
+    for (sent) |r| try testing.expect(!r.unseen);
+
+    // A second seen with nothing unseen sends no records.
+    f.w.clearReady();
+    f.w.seen();
+    try testing.expect(lastProgram(&f) == null);
+
+    // A new report of the same record is a new result: unseen again.
+    f.feed("\x1b]7501;state=done:id=t\x07", 20);
+    try testing.expect(f.w.records.items[0].rec.unseen);
 }
 
 test "events: a new client gets the flags only when one is set" {
