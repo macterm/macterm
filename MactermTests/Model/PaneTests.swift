@@ -299,7 +299,9 @@ struct PaneTests {
         #expect(p.programRecords.allSatisfy { !$0.unseen })
         #expect(p.programStatus?.state == .error)
 
-        // The session sends the seen records again: no new notice.
+        // The session sends the seen records again: no change, no notice.
+        p.receiveProgramStatus([MactermProtocol.ProgramRecord(id: "", state: .error)])
+        #expect(count.value == 1)
         p.receiveProgramStatus([MactermProtocol.ProgramRecord(id: "", state: .done)])
         #expect(count.value == 1)
     }

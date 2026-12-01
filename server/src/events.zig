@@ -401,7 +401,12 @@ pub const Watch = struct {
         w.push(.{ .status = w.status });
         switch (state) {
             .done => w.setAttention(.{ .unseen = true, .failed = failed, .bell = w.attention.bell }),
-            .running => w.setAttention(.{ .bell = w.attention.bell }),
+            .running => {
+                w.setAttention(.{ .bell = w.attention.bell });
+                // A result from before this run is stale: it must not mark
+                // the run as done or failed.
+                if (w.clearUnseenRecords()) w.coalesce(.program);
+            },
             else => {},
         }
     }
@@ -413,19 +418,22 @@ pub const Watch = struct {
     }
 
     /// A client showed the pane to the user. Pushes the flags also when they
-    /// were clear, so that the client that asked gets its answer. The
-    /// records that were `unseen` go again at once, with no hold.
+    /// were clear, so that the client that asked gets its answer. When a
+    /// record was `unseen`, the records go again at once.
     pub fn seen(w: *Watch) void {
         w.attention = .{};
         w.push(.{ .attention = w.attention });
+        if (w.clearUnseenRecords()) w.emit(.program);
+    }
+
+    /// Clears the `unseen` flag of every record. True if one was set.
+    fn clearUnseenRecords(w: *Watch) bool {
         var changed = false;
         for (w.records.items) |*r| if (r.rec.unseen) {
             r.rec.unseen = false;
             changed = true;
         };
-        if (!changed) return;
-        w.holds[@backingInt(Key.program)] = .{ .sent_at = w.now_ms };
-        w.emit(.program);
+        return changed;
     }
 
     fn startRun(w: *Watch, source: RunSource) void {
@@ -640,7 +648,8 @@ pub const Watch = struct {
                     (rec.id.len == id.len or rec.id[id.len] == '/')),
                 // `working` and `blocked` must go at a new shell prompt and
                 // when the shell exits; `idle` may, and goes, so that no record outlives its
-                // program. `done` and `error` wait for the user.
+                // program. `done` and `error` stay until the program
+                // replaces or clears them.
                 .ended => rec.state != .done and rec.state != .@"error",
             };
             if (!goes) {
@@ -1621,6 +1630,26 @@ test "events: a done or error record is unseen until seen, which sends the recor
 
     // A new report of the same record is a new result: unseen again.
     f.feed("\x1b]7501;state=done:id=t\x07", 20);
+    try testing.expect(f.w.records.items[0].rec.unseen);
+}
+
+test "events: a new run clears the unseen flag of each record, so that a stale result marks no later run" {
+    var f: Fixture = undefined;
+    try f.init();
+    defer f.deinit();
+    f.feed("\x1b]7501;state=error\x07", 0);
+    try testing.expect(f.w.records.items[0].rec.unseen);
+    f.w.clearReady();
+    f.feed("\x1b]133;C\x07", 10);
+    try testing.expect(!f.w.records.items[0].rec.unseen);
+    // The record stays, and goes to the clients with the flag clear at the
+    // end of the hold of the report before it.
+    try testing.expectEqual(.@"error", f.w.records.items[0].rec.state);
+    f.w.flush(10 + m.coalesce_ms);
+    const sent = lastProgram(&f).?;
+    try testing.expect(!sent[0].unseen);
+    // A result that the run reports is unseen again.
+    f.feed("\x1b]7501;state=done\x07\x1b]133;D;0\x07", 20);
     try testing.expect(f.w.records.items[0].rec.unseen);
 }
 

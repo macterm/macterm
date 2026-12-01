@@ -6,16 +6,15 @@ import SwiftUI
 /// 1. The program is `blocked`. Its kind selects the symbol.
 /// 2. A run goes on (the session's status), or the program is `working`.
 ///    The badge is the spinner.
-/// 3. A result is unseen: a `done` or `error` record that the user did not
-///    see (`PaneProgramStatus.unseenResult`), or a run that ended with the
-///    session's `unseen` flag. The badge is `failed` when an unseen record is
-///    an `error` or the unseen run failed, else `done`.
+/// 3. A result is unseen: a record (`PaneProgramStatus.unseenResult`) or a
+///    run that ended (the session's `unseen` flag). The badge is `failed`
+///    when an unseen record is an `error` or the unseen run failed. Else it
+///    is `done`.
 ///
 /// The session keeps a `done` or `error` record until the program clears
-/// it, and it records the `unseen` flag of each record. `seen` clears the
-/// flags of the records and of the runs together. A record that the user
-/// saw therefore gives no badge, and it never marks a later run. The flag
-/// is in the session, so a badge stays after a quit of the app.
+/// it. It also keeps the `unseen` flag of each record. `seen` and a new run
+/// clear that flag, so a stale record never marks a later run. The flag is
+/// in the session, so a badge stays after a quit of the app.
 enum ProgramBadge: Equatable {
     /// The native spinner (`ProgressView().controlSize(.mini)`).
     case working

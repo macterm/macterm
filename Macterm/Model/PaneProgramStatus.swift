@@ -7,10 +7,6 @@ import Foundation
 /// then `error`, then `done`. Of two records with the same state, the
 /// record that is later in the session's list wins. An `idle` record and
 /// an unknown state give no status.
-///
-/// `unseenResult` looks at every record, not only the one that represents
-/// the pane: a result that the user did not see shows also when a second
-/// record works or waits.
 struct PaneProgramStatus: Equatable {
     var state: MactermProtocol.ProgramState
     /// With `blocked`: what the program needs. nil when the program gave no
@@ -20,10 +16,9 @@ struct PaneProgramStatus: Equatable {
     var message: String?
     /// With `working` or `blocked`: from 0 to 100.
     var progress: UInt8?
-    /// The result that the user did not see yet (the record's `unseen`, which
-    /// the session clears at `seen`): `error` when an unseen record is an
-    /// `error`, else `done` when an unseen record is `done`. nil when no
-    /// result is unseen.
+    /// The result that the user did not see, from every record: `error` when
+    /// an `unseen` record is an `error`, else `done` when one is `done`. nil
+    /// when no record is `unseen`.
     var unseenResult: MactermProtocol.ProgramState?
 
     /// The record that represents the pane. nil when no record has a rank.

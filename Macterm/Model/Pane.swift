@@ -164,7 +164,7 @@ final class Pane: Identifiable {
         let unseenRecords = programRecords.contains(where: \.unseen)
         guard attention != MactermProtocol.Attention() || unseenRecords else { return }
         logger.info("pane \(self.id, privacy: .public) seen")
-        attention = MactermProtocol.Attention()
+        // The records first: the change of the flags posts a notice.
         if unseenRecords {
             programRecords = programRecords.map { record in
                 var record = record
@@ -172,6 +172,7 @@ final class Pane: Identifiable {
                 return record
             }
         }
+        attention = MactermProtocol.Attention()
         sendSeenToSession()
     }
 
@@ -187,9 +188,9 @@ final class Pane: Identifiable {
         PaneProgramStatus(records: programRecords)
     }
 
-    /// A record that is `unseen` posts `.paneAttentionDidChange`, as a
-    /// change of the flags does, so that a pane that the user looks at is
-    /// marked seen at once.
+    /// A list with an `unseen` record posts `.paneAttentionDidChange`, as a
+    /// change of the flags does. A pane that the user looks at is then seen
+    /// at once.
     func receiveProgramStatus(_ records: [MactermProtocol.ProgramRecord]) {
         guard records != programRecords else { return }
         let states = records.map(\.state.rawValue).joined(separator: ",")

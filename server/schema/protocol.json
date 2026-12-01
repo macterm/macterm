@@ -5799,7 +5799,7 @@
           "optional": false,
           "default": "false",
           "since": 3,
-          "doc": "True for a done or error record that no client showed to the user yet. A done or error report sets it, and seen clears it."
+          "doc": "True for a done or error record that no client showed since its report. Seen and a new run clear it."
         }
       ],
       "cases": [],
