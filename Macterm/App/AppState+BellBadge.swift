@@ -35,10 +35,9 @@ extension AppState {
     /// find their panes. The focused pane of the quick terminal, or the pane
     /// of the widget that the user edits, is seen while its panel is key.
     /// The app does not have to be active. The pane of a locked widget is
-    /// always seen: a locked widget shows no done or failed mark, because
-    /// its output is in the widget itself (Ethan, 2026-11-30, issue 0517).
-    /// A change of the flags calls it: a `.done` state is the `unseen` flag,
-    /// so the clear ends it too.
+    /// seen at each change of its flags: a locked widget shows no done or
+    /// failed mark (issue 0517). A `.done` state is the `unseen` flag, so
+    /// the clear ends it too.
     func markSeenIfInKeyPanel(paneID: UUID) {
         if let quick = adoptedQuickTerminal,
            quick.focusedPaneID == paneID,
