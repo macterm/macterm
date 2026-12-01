@@ -5,8 +5,10 @@ server relays to the app (the Zig CLI). `pane capture` writes the frame of a
 pane as a binary PPM. `pane hit` gives the word that libghostty finds under
 a point, through the path of a mouse event.
 
-- Sharpness: each glyph of a picture at 2x has the pixels of the same glyph
-  at twice the font size. A layer scale or a soft picture fails this.
+- Sharpness: each glyph of a picture at 2x and at 3x has the pixels of the
+  same glyph at that times the font size, at the same place in its cell. The
+  zoomed cells are that times the cell at 1x. A layer scale or a soft
+  picture fails this.
 - Hit test: a point resolves to the cell that the picture draws under it,
   at 1x and at 2x.
 """
@@ -15,11 +17,13 @@ import json
 import os
 import uuid
 
+import pytest
 from _harness import wait_for
 
 ESC = "\x1b"
 # The font size of the config of the suite (`MactermConfig.defaults`).
 FONT_SIZE = 16
+# The zoom of the hit test.
 ZOOM = 2
 
 
@@ -73,40 +77,96 @@ def _background(rows):
 
 # ── Sharpness ───────────────────────────────────────────────────────────────
 
-GLYPHS = "A B W M g j y @ # 0 8 &"
+GLYPHS = "A B W M g j y @ # 0 8 &".split()
+# Two cell colors that alternate along the row of cells over the glyphs.
+CELL_COLORS = [(200, 60, 60), (60, 60, 200)]
 
 
-def _glyphs(width, rows, background):
-    """The ink of each glyph of the first text line, left to right, as a
-    tuple of row bytes cropped to the glyph's own box."""
-    ink_rows = [y for y, row in enumerate(rows) if row != background * width]
-    assert ink_rows, "the frame has no text"
-    # The text is one line, so the ink rows are one run.
-    top = ink_rows[0]
-    bottom = top
-    while bottom + 1 < len(rows) and rows[bottom + 1] != background * width:
-        bottom += 1
-    band = rows[top : bottom + 1]
-    columns = [
-        any(row[x * 3 : x * 3 + 3] != background for row in band) for x in range(width)
+def _sharpness_pattern(cells):
+    """A row of `cells` colored cells, a blank row, and the glyphs, one in
+    every second cell. The colored row shows the edge of each cell."""
+    row = "".join(
+        f"{ESC}[48;2;{r};{g};{b}m "
+        for r, g, b in (CELL_COLORS[c % 2] for c in range(cells))
+    )
+    return f"{row}{ESC}[0m\r\n\r\n" + " ".join(GLYPHS[: (cells + 1) // 2])
+
+
+def _bands(rows, background, width):
+    """The runs of rows that are not all background, top to bottom, as
+    (top, bottom) with bottom inclusive."""
+    blank = background * width
+    bands, y = [], 0
+    while y < len(rows):
+        if rows[y] == blank:
+            y += 1
+            continue
+        top = y
+        while y + 1 < len(rows) and rows[y + 1] != blank:
+            y += 1
+        bands.append((top, y))
+        y += 1
+    return bands
+
+
+def _cells(width, rows, band, background):
+    """The left edge and the width of each colored cell of `band`."""
+    row = rows[(band[0] + band[1]) // 2]
+    edges, previous = [], background
+    for x in range(width):
+        pixel = row[x * 3 : x * 3 + 3]
+        if pixel != previous:
+            edges.append(x)
+            previous = pixel
+    # The last edge is where the background starts again.
+    return [(left, right - left) for left, right in zip(edges, edges[1:])]
+
+
+def _glyphs(width, rows, band, background):
+    """Each glyph of `band`, left to right, as (left, top, crop): the crop is
+    the row bytes of the glyph's own box."""
+    top, bottom = band
+    lines = rows[top : bottom + 1]
+    ink = [
+        any(line[x * 3 : x * 3 + 3] != background for line in lines)
+        for x in range(width)
     ]
-    glyphs = []
-    x = 0
+    glyphs, x = [], 0
     while x < width:
-        if not columns[x]:
+        if not ink[x]:
             x += 1
             continue
         start = x
-        while x < width and columns[x]:
+        while x < width and ink[x]:
             x += 1
-        lines = [row[start * 3 : x * 3] for row in band]
+        crop = [line[start * 3 : x * 3] for line in lines]
         blank = background * (x - start)
-        while lines and lines[0] == blank:
-            lines.pop(0)
-        while lines and lines[-1] == blank:
-            lines.pop()
-        glyphs.append(tuple(lines))
+        first = 0
+        while crop and crop[0] == blank:
+            crop.pop(0)
+            first += 1
+        while crop and crop[-1] == blank:
+            crop.pop()
+        glyphs.append((start, top + first, tuple(crop)))
     return glyphs
+
+
+def _layout(width, rows, background):
+    """(cells, glyphs) of a frame of the sharpness pattern. The place of a
+    glyph is its offset from the top-left corner of its own cell."""
+    bands = _bands(rows, background, width)
+    assert len(bands) >= 2, f"the frame has {len(bands)} bands of ink, not 2"
+    cells = _cells(width, rows, bands[0], background)
+    cell_height = bands[0][1] - bands[0][0] + 1
+    # The glyphs are two rows under the top of the colored row.
+    row_top = bands[0][0] + 2 * cell_height
+    glyphs = [
+        (left - cells[2 * i][0], top - row_top, crop)
+        for i, (left, top, crop) in enumerate(
+            _glyphs(width, rows, bands[1], background)
+        )
+    ]
+    return cells, cell_height, glyphs
 
 
 def _different_pixels(a, b):
@@ -118,37 +178,62 @@ def _different_pixels(a, b):
     )
 
 
-def test_a_zoomed_picture_is_as_sharp_as_the_font_at_that_size(app, live_pane):
+@pytest.mark.parametrize("zoom", [2, 3])
+def test_a_zoomed_picture_is_as_sharp_as_the_font_at_that_size(app, live_pane, zoom):
     session = live_pane["session"]
-    _show(app, live_pane["id"], GLYPHS)
+    # The line must fit in the part of the pane that the zoom shows.
+    cells = min(
+        2 * len(GLYPHS) - 1, app.pane_inspect(session=session)["cols"] // zoom - 2
+    )
+    cells -= 1 - cells % 2
+    count = (cells + 1) // 2
+    assert count >= 5, f"the pane is too narrow for {zoom}x"
+    _show(app, live_pane["id"], _sharpness_pattern(cells))
 
     # The pane draws at the font size of the config, so the reference is
     # that size times the zoom.
-    _, _, plain, _ = _capture(app, session)
+    width, _, plain, _ = _capture(app, session)
     _, _, at_config_size, _ = _capture(app, session, font_size=FONT_SIZE)
     assert plain == at_config_size, f"the font size of the pane is not {FONT_SIZE}"
+    background = _background(plain)
+    base_cells, base_height, _ = _layout(width, plain, background)
 
-    _pinch(app, session, f"{ZOOM}@0,0")
+    _pinch(app, session, f"{zoom}@0,0")
     try:
         width, _, zoomed, _ = _capture(app, session)
     finally:
         _pinch(app, session, "reset")
-    ref_width, _, reference, _ = _capture(app, session, font_size=FONT_SIZE * ZOOM)
+    ref_width, _, reference, _ = _capture(app, session, font_size=FONT_SIZE * zoom)
 
-    background = _background(reference)
-    got = _glyphs(width, zoomed, background)
-    want = _glyphs(ref_width, reference, background)
-    assert len(want) == len(GLYPHS.split()), (
-        f"found {len(want)} glyphs at font size {FONT_SIZE * ZOOM}"
+    got_cells, got_height, got = _layout(width, zoomed, background)
+    _, _, want = _layout(ref_width, reference, background)
+    reference_size = f"font size {FONT_SIZE * zoom}"
+
+    # The zoomed grid has whole-pixel cells: zoom times the cell at 1x.
+    assert len(got_cells) == cells, f"{len(got_cells)} cells at {zoom}x, not {cells}"
+    assert {w for _, w in got_cells} == {zoom * base_cells[0][1]}, (
+        f"the cell widths at {zoom}x are {sorted({w for _, w in got_cells})}, "
+        f"not {zoom} x {base_cells[0][1]}"
     )
-    assert len(got) == len(want), (
-        f"the picture at {ZOOM}x has {len(got)} glyphs, not {len(want)}"
+    assert got_height == zoom * base_height, (
+        f"the cell height at {zoom}x is {got_height}, not {zoom} x {base_height}"
     )
-    for char, a, b in zip(GLYPHS.split(), got, want, strict=True):
+
+    assert len(want) == count, f"found {len(want)} glyphs at {reference_size}"
+    assert len(got) == count, (
+        f"the picture at {zoom}x has {len(got)} glyphs, not {count}"
+    )
+    for char, (x_a, y_a, a), (x_b, y_b, b) in zip(GLYPHS, got, want, strict=False):
+        # The glyph is centered in its cell to a fraction of a pixel, and
+        # the zoomed cell can be one pixel wider or narrower than the cell
+        # at the reference size: its box can move by one pixel.
+        assert abs(x_a - x_b) <= 1 and abs(y_a - y_b) <= 1, (
+            f"{char!r}: at {x_a},{y_a} in its cell at {zoom}x, at {x_b},{y_b} at {reference_size}"
+        )
         size_a = (len(a[0]) // 3, len(a))
         size_b = (len(b[0]) // 3, len(b))
         assert size_a == size_b, (
-            f"{char!r}: {size_a} pixels at {ZOOM}x, {size_b} at font size {FONT_SIZE * ZOOM}"
+            f"{char!r}: {size_a} pixels at {zoom}x, {size_b} at {reference_size}"
         )
         different = _different_pixels(a, b)
         assert different <= size_b[0] * size_b[1] * 0.02, (
