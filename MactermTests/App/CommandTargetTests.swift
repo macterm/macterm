@@ -526,9 +526,9 @@ struct CommandTargetTests {
         #expect(SidebarTree.moveDestinations(for: f.state.commandTarget(store: f.store), in: f.store).map(\.id) == [c.id])
     }
 
-    /// The palette records its target when it opens and gives the
-    /// selection back as it was, on Escape and after an action that leaves
-    /// the rows where they are.
+    /// The palette records its target when it opens, and its close leaves
+    /// the sidebar's set as it was. The key that comes to the pane after
+    /// the close is `GhosttyTerminalNSViewTests`'s case.
     @Test
     func the_palette_keeps_the_sidebar_selection() throws {
         let f = try Fixture()

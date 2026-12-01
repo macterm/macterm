@@ -376,9 +376,10 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     var onFocus: (() -> Void)?
     var onInteraction: (() -> Void)?
     /// A modifier key alone went down or up while the view had the focus.
-    /// It is not input to the pane: the ⌘ of the chord that opens the
-    /// palette lands here, and it must not collapse the sidebar's set of
-    /// rows before the palette records its target (`onInteraction` does).
+    /// It is not input to the pane. The ⌘ of the chord that opens the
+    /// palette comes here, and it must not collapse the sidebar's set of
+    /// rows before the palette records its target. `onInteraction`
+    /// collapses the set, so this key does not call it.
     var onModifierKeys: (() -> Void)?
     /// The session's `lead` message: whether this client leads (its size is
     /// the pty's), or nil when the channel ended. `PaneSurface` keeps it.

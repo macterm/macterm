@@ -230,31 +230,45 @@ struct GhosttyTerminalNSViewTests {
 
     // MARK: - Interaction
 
-    /// A modifier key alone is not input to the pane: the ⌘ of the chord
-    /// that opens the palette must not collapse the sidebar's set of rows
-    /// (`onInteraction` posts `.paneUserInteraction`).
+    /// A modifier key alone is not input to the pane. After Escape closes
+    /// the palette, the pane has the focus, and the ⌘ of the next palette
+    /// chord comes to it first. That key must not post
+    /// `.paneUserInteraction`, which collapses the sidebar's set of rows
+    /// (`AppState.collapseSidebarSelection(in:)`) before the palette
+    /// records its target. A typed key still posts it.
     @Test
-    func a_modifier_key_alone_is_not_an_interaction() throws {
+    func a_modifier_key_alone_does_not_collapse_the_sidebar_set() throws {
         let view = makeView()
-        var interactions = 0, modifiers = 0
-        view.onInteraction = { interactions += 1 }
-        view.onModifierKeys = { modifiers += 1 }
-        let event = try #require(NSEvent.keyEvent(
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [], backing: .buffered, defer: true)
+        window.contentView?.addSubview(view)
+        let pane = Pane(projectPath: "/tmp", projectID: UUID())
+        pane.connectViewCallbacks(view)
+        let posts = PostCounter()
+        let token = NotificationCenter.default.addObserver(forName: .paneUserInteraction, object: window, queue: nil) { _ in
+            posts.count += 1
+        }
+        defer { NotificationCenter.default.removeObserver(token) }
+
+        let command = try #require(NSEvent.keyEvent(
             with: .flagsChanged,
             location: .zero,
             modifierFlags: .command,
             timestamp: 0,
-            windowNumber: 0,
+            windowNumber: window.windowNumber,
             context: nil,
             characters: "",
             charactersIgnoringModifiers: "",
             isARepeat: false,
             keyCode: 55
         ))
-        view.flagsChanged(with: event)
-        #expect(interactions == 0)
-        #expect(modifiers == 1)
+        view.flagsChanged(with: command)
+        #expect(posts.isEmpty, "the ⌘ of a chord is not input to the pane")
+
+        view.onInteraction?()
+        #expect(posts.count == 1, "a typed key or a click still collapses the set")
     }
+
+    // MARK: - IME composition state
 
     // MARK: - IME composition state
 
@@ -379,4 +393,9 @@ struct GhosttyTerminalNSViewTests {
     func commandQ_onACyrillicKey_isGhosttysQuitOnceItCarriesItsText() throws {
         #expect(try defaultKeybindsClaimCommand(keyCode: 12, unshifted: "\u{0439}", text: "q"))
     }
+}
+
+/// Counts the posts of a notification in a test.
+private final class PostCounter: @unchecked Sendable {
+    var count = 0
 }

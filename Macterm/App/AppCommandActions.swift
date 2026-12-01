@@ -578,8 +578,8 @@ extension AppCommand {
     /// The title that the palette and the menu bar show now. Close Tab,
     /// Remove Project, the moves up and down and the moves to a project
     /// count a set of more than one node, as the sidebar's bulk menu does
-    /// ("Close 2 Tabs", "Move 2 Projects Down"). `title`
-    /// is the name in Keymaps and Shortcuts.
+    /// ("Close 2 Tabs", "Move 2 Projects Down"). `title` is the name in
+    /// Keymaps and Shortcuts.
     @MainActor
     func title(in ctx: AppCommandContext) -> String {
         switch self {
