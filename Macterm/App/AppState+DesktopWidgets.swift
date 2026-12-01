@@ -132,10 +132,12 @@ extension AppState {
 
     /// Lock whichever widget is being edited. The user has typed into it, so
     /// this is also when its recipe (what it runs, where) is worth
-    /// re-capturing.
+    /// re-capturing. A locked widget shows no done or failed mark, so a mark
+    /// that its pane has now clears (`markSeenIfInKeyPanel`).
     func endEditingDesktopWidget() {
-        guard editingDesktopWidgetID != nil else { return }
+        guard let id = editingDesktopWidgetID else { return }
         editingDesktopWidgetID = nil
+        desktopWidget(id: id)?.pane?.markSeen()
         desktopWidgetsDidChange()
     }
 
