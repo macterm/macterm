@@ -1316,6 +1316,7 @@ final class AppState {
         model.onPanesRemoved = { [weak self] panes, records in self?.panesLeftModel(panes, records: records) }
         model.onProjectsRemoved = { [weak self] ids in self?.projectsLeftModel(ids) }
         model.onTabsMoved = { [weak self] moves in self?.tabsMovedInModel(moves) }
+        model.onForeignTabListChanged = { [weak self] projects in self?.tabListChangedByAnotherClient(projects) }
         model.onProjectsMoved = { [weak self] moves in self?.projectsMovedInModel(moves) }
         modelConnection.onInstall = { [weak self] state in self?.modelDidInstall(state) }
         let autoTileToken = NotificationCenter.default.addObserver(
@@ -2817,6 +2818,15 @@ final class AppState {
             openRows(toShowInside: move.to, in: keyWindow)
         }
         persistWindows()
+    }
+
+    /// The mirror's hook: another client changed the tabs of a project. The
+    /// pinned records follow the order of the pinned project's tabs
+    /// (`alignPinnedRecordsToLiveOrder`), so `tab move --slot` of the CLI
+    /// moves the sidebar row and the `pinned.yaml` entry too.
+    private func tabListChangedByAnotherClient(_ projectIDs: Set<UUID>) {
+        guard let pinned = pinnedProjectID, projectIDs.contains(pinned), alignPinnedRecordsToLiveOrder() else { return }
+        persistState()
     }
 
     /// Projects that went into another parent, by any client. A move that

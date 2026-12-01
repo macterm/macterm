@@ -11,8 +11,8 @@ ARGUMENTS:
                           remote [user@]host:dir.
 
 OPTIONS:
-  --name <name>           Display name, with no slash. The default is the name
-                          of the directory.
+  --name <name>           Display name, with no ">". The default is the name of
+                          the directory.
   --parent <parent>       Project to put the new project in (name, UUID, or
                           index). The default is the top level.
   --select                Select the project too.

@@ -2059,9 +2059,9 @@ test "status and usage errors print the golden output" {
         checked += 1;
     }
     // Five status lines, the unknown verb, the 16 lines of the session verbs,
-    // the stray flag of `pane run`, the 20 lines of the app verbs, the 33
+    // the stray flag of `pane run`, the 20 lines of the app verbs, the 34
     // lines of the model verbs and the 11 lines of the verbs that make panes.
-    try testing.expectEqual(87, checked);
+    try testing.expectEqual(88, checked);
 }
 
 /// The session a golden line acts on when it names none.
@@ -2847,10 +2847,14 @@ test "project list prints the tree projects, and rename sends project.set after 
     try testing.expectEqualStrings("P1", args.id.text);
     try testing.expectEqualStrings("backend", args.name.?);
 
-    const slash = try runStub(a, stub, &.{ "project", "rename", "api", "Work/api" }, &.{});
-    try testing.expectEqual(1, slash.exit);
-    try testing.expectEqualStrings("", slash.method);
-    try testing.expectEqualStrings("macterm: a project name cannot contain a slash\n  hint: select another name\n", slash.err);
+    const separator = try runStub(a, stub, &.{ "project", "rename", "api", "Work>api" }, &.{});
+    try testing.expectEqual(1, separator.exit);
+    try testing.expectEqualStrings("", separator.method);
+    try testing.expectEqualStrings("macterm: a project name cannot contain \">\"\n  hint: select another name\n", separator.err);
+    // A slash is part of a name.
+    const slash = try runStub(a, stub, &.{ "project", "rename", "api", "client/server" }, &.{});
+    try testing.expectEqual(0, slash.exit);
+    try testing.expectEqualStrings("client/server", (try decodedArgs(a, m.ProjectSet, slash)).name.?);
     const pinned = try runStub(a, stub, &.{ "project", "rename", "api", "Pinned" }, &.{});
     try testing.expectEqualStrings("macterm: \"Pinned\" is a reserved name for the pinned tabs\n  hint: select another name\n", pinned.err);
 }

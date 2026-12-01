@@ -3289,8 +3289,10 @@ pub const Attention = struct {
     };
 };
 
-/// A client showed the pane to the user: clear the attention flags. The
-/// session answers with `attention`, also when nothing changed.
+/// A client showed the pane to the user: clear the attention flags and the
+/// `unseen` flag of each program status record. The session answers with
+/// `attention`, also when nothing changed, and with `program_status` when a
+/// record was unseen.
 pub const Seen = struct {
     pub const name = "seen";
     pub const since = 1;
@@ -3301,7 +3303,7 @@ pub const ProgramState = enum {
     /// At rest, waits for the user's next instruction.
     idle,
     working,
-    /// Finished work that the user did not look at yet.
+    /// Finished work. `ProgramRecord.unseen` says if the user saw it.
     done,
     /// Cannot continue until the user does something.
     blocked,
@@ -3329,6 +3331,9 @@ pub const ProgramRecord = struct {
     app: ?[]const u8 = null,
     title: ?[]const u8 = null,
     msg: ?[]const u8 = null,
+    unseen: bool = false,
+
+    pub const field_since = .{ .unseen = 3 };
 
     pub const field_doc = .{
         .id = "The id of the record: names joined by /, where a/b is a child of a. Empty for the root record, which is the program itself.",
@@ -3338,6 +3343,7 @@ pub const ProgramRecord = struct {
         .app = "A stable name for the program: cargo, for example. A record that gave none has the app of its nearest ancestor that gave one, the root record included.",
         .title = "A short label for the record, decoded: UTF-8 with no control characters. It is still the text of the program.",
         .msg = "One line that says what the record does or waits for, decoded as title.",
+        .unseen = "True for a done or error record that no client showed since its report. Seen and a new run clear it.",
     };
 };
 
@@ -3350,7 +3356,8 @@ pub const ProgramRecord = struct {
 /// `blocked` and `idle` records, and a full reset removes every record. It
 /// keeps at most `max_program_records`, and removes the record that changed
 /// least recently to make space. `done` and `error` stay until the program
-/// replaces or clears them.
+/// replaces or clears them. A `done` or `error` record is `unseen` until a
+/// client sends `seen` or a new run starts. Then the records go again.
 pub const ProgramStatus = struct {
     pub const name = "program_status";
     pub const since = 1;

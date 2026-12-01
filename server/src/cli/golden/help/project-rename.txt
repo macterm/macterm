@@ -3,8 +3,9 @@ OVERVIEW: Rename a project.
 USAGE: macterm project rename <project> <name> [--socket <socket>] [--json]
 
 ARGUMENTS:
-  <project>               Project name, UUID, or index.
-  <name>                  New name for the project, with no slash.
+  <project>               Project name, path of names (quote it: "Work>api"),
+                          UUID, or index.
+  <name>                  New name for the project, with no ">".
 
 OPTIONS:
   --socket <socket>       Control socket path. It overrides discovery.
