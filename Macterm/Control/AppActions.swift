@@ -5,10 +5,8 @@ private let logger = Logger(subsystem: appBundleID, category: "AppActions")
 
 /// Answers the app actions that the server relays to the app (design/011,
 /// Decision): windows, desktop widgets, palettes, the tutorial and layout
-/// files. `pane.pinch`, `pane.capture` and `pane.hit` (design/012 §4),
-/// `pane.scroll`, `pane.explain`, `pane.quicklook`, `pane.password`,
-/// `pane.copy_mode`, `pane.read_only`, `pane.resize`, `project.memory`,
-/// `host.connect`, `host.server` and `host.disconnect` are Debug actions.
+/// files. The Debug actions are the cases of `MactermProtocol.DebugAction`
+/// (`debugAnswer`).
 /// The CLI sends each one to the server, and the server sends it to the
 /// connection that sent `app.serve` (`ModelConnection`).
 ///

@@ -1453,6 +1453,18 @@ test "the Swift output names each type and field" {
     try testing.expect(std.mem.indexOf(u8, s, "enum ChannelOpen: ProtocolMethod {") != null);
     try testing.expect(std.mem.indexOf(u8, s, "extension MactermProtocol.ChannelOpen {\n    struct Args") != null);
     try testing.expect(std.mem.indexOf(u8, s, "self = Self(rawValue: tag) ?? .unknown") != null);
+    try testing.expect(std.mem.indexOf(u8, s, "enum DebugAction: String, CaseIterable {") != null);
+    try testing.expect(std.mem.indexOf(u8, s, "        case panePinch = \"pane.pinch\"\n") != null);
+}
+
+test "a method has debug_only, because a Swift enum with no case cannot have a raw type" {
+    var marked: usize = 0;
+    for (metadata.methods) |method| {
+        if (method.debug_only) marked += 1;
+    }
+    // With no Debug action left, remove `MactermProtocol.DebugAction` from
+    // the generator and from `AppActions`.
+    try testing.expect(marked > 0);
 }
 
 test "Swift names: camel case and keywords" {
