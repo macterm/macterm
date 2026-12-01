@@ -130,13 +130,13 @@
       "create",
       "\/tmp\/api",
       "--name",
-      "Work\/api"
+      "Work>api"
     ],
     "exit" : 1,
     "requests" : [
       {
         "args" : {
-          "name" : "Work\/api",
+          "name" : "Work>api",
           "path" : "\/tmp\/api",
           "select" : false
         },
@@ -145,7 +145,7 @@
         "v" : 1
       }
     ],
-    "stderr" : "macterm: a project name cannot contain a slash\n  hint: select another name\n",
+    "stderr" : "macterm: a project name cannot contain \">\"\n  hint: select another name\n",
     "stdout" : ""
   },
   {
@@ -247,13 +247,13 @@
       "project",
       "rename",
       "api",
-      "Work\/api"
+      "client\/server"
     ],
-    "exit" : 1,
+    "exit" : 0,
     "requests" : [
       {
         "args" : {
-          "name" : "Work\/api",
+          "name" : "client\/server",
           "project" : "api"
         },
         "command" : "project.rename",
@@ -261,7 +261,29 @@
         "v" : 1
       }
     ],
-    "stderr" : "macterm: a project name cannot contain a slash\n  hint: select another name\n",
+    "stderr" : "",
+    "stdout" : "project:1  *  api  -  2 tabs  \/tmp\/api\nproject:2     web  -  1 tab   me@box:\/srv\/web\n"
+  },
+  {
+    "arguments" : [
+      "project",
+      "rename",
+      "api",
+      "Work>api"
+    ],
+    "exit" : 1,
+    "requests" : [
+      {
+        "args" : {
+          "name" : "Work>api",
+          "project" : "api"
+        },
+        "command" : "project.rename",
+        "id" : "-",
+        "v" : 1
+      }
+    ],
+    "stderr" : "macterm: a project name cannot contain \">\"\n  hint: select another name\n",
     "stdout" : ""
   },
   {

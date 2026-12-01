@@ -57,6 +57,7 @@ pub fn parse(gpa: Allocator, bytes: []const u8, fault: *model.Fault) LoadError!M
         fault.* = f;
         return error.Invalid;
     }
+    _ = try m.allowOldNames();
     return m;
 }
 

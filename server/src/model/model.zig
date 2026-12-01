@@ -189,8 +189,9 @@ pub const Error = error{
     /// in a `single_tab` project, the removal of a project that is not
     /// `removable`, the selection of a project that no window draws.
     Refused,
-    /// The name of a `tree` project contains a slash (`nameAllowed`).
-    SlashInName,
+    /// The name of a `tree` project contains the separator of a path of
+    /// names, `>` (`nameAllowed`).
+    SeparatorInName,
 };
 
 /// The most recent ids first, with no duplicates.
@@ -387,11 +388,11 @@ pub const Model = struct {
     /// Adds a project with no tabs (`p.tabs` and `p.active_tab` are not
     /// read). Its capability fields must keep the rules of `validate`: a
     /// unique `alias`, and a parent only for a `tree` project, in a `tree`
-    /// project. The name of a `tree` project has no slash (`nameAllowed`).
+    /// project. The name of a `tree` project has no `>` (`nameAllowed`).
     pub fn addProject(m: *Model, p: Project) Error!void {
         const a = m.alloc();
         if (p.id.isEmpty()) return error.BadRequest;
-        if (!nameAllowed(p.sidebar, p.name)) return error.SlashInName;
+        if (!nameAllowed(p.sidebar, p.name)) return error.SeparatorInName;
         if (m.findProject(p.id) != null) return error.DuplicateId;
         if (p.alias) |x| {
             if (x.len == 0) return error.BadRequest;
@@ -420,22 +421,42 @@ pub const Model = struct {
     }
 
     /// Gives the project `id` the name `name`. The name of a `tree` project
-    /// has no slash (`nameAllowed`).
+    /// has no `>` (`nameAllowed`).
     pub fn renameProject(m: *Model, id: ProjectId, name: []const u8) Error!void {
         const p = m.findProject(id) orelse return error.NotFound;
-        if (!nameAllowed(p.sidebar, name)) return error.SlashInName;
+        if (!nameAllowed(p.sidebar, name)) return error.SeparatorInName;
         p.name = try m.alloc().dupe(u8, name);
     }
 
+    /// The separator of a path of names (`Work > api`, Ethan, feedback
+    /// 2026-11-30). A name can have a slash.
+    pub const name_separator = '>';
+
     /// Whether a project of `sidebar` can have the name `name`. A nested
     /// project is named by the path of names from the top level
-    /// (`Work/api`), so a slash in the name of a `tree` project makes that
+    /// (`Work > api`), so a `>` in the name of a `tree` project makes that
     /// path ambiguous. A hidden project is not on such a path: a widget
     /// keeps the name that `widgets.yaml` gives it. `validate` does not
-    /// apply this rule, so that a model with a name from before the rule
-    /// still reads.
+    /// apply this rule; `allowOldNames` changes a name from before it.
     pub fn nameAllowed(sidebar: ProjectSidebar, name: []const u8) bool {
-        return sidebar != .tree or std.mem.indexOfScalar(u8, name, '/') == null;
+        return sidebar != .tree or std.mem.indexOfScalar(u8, name, name_separator) == null;
+    }
+
+    /// Changes each `>` in the name of a `tree` project to `-`, so that a
+    /// name from before the rule of `nameAllowed` keeps it. The file reader
+    /// calls it, for `model.json` and for `model.import`. Names can be the
+    /// same, so the change adds no suffix. Gives the count of names that
+    /// changed.
+    pub fn allowOldNames(m: *Model) Allocator.Error!usize {
+        var count: usize = 0;
+        for (m.data.projects) |*p| {
+            if (nameAllowed(p.sidebar, p.name)) continue;
+            const name = try m.alloc().dupe(u8, p.name);
+            std.mem.replaceScalar(u8, name, name_separator, '-');
+            p.name = name;
+            count += 1;
+        }
+        return count;
     }
 
     /// The project that holds `p`, or null for the top level. An unknown

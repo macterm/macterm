@@ -193,7 +193,7 @@
       "hidden" : false,
       "options" : [
         {
-          "abstract" : "Display name, with no slash. The default is the name of the directory.",
+          "abstract" : "Display name, with no \">\". The default is the name of the directory.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -280,7 +280,7 @@
       "abstract" : "Make a project active.",
       "arguments" : [
         {
-          "abstract" : "Project name, UUID, or index.",
+          "abstract" : "Project name, path of names (quote it: \"Work>api\"), UUID, or index.",
           "hidden" : false,
           "name" : "project",
           "optional" : false,
@@ -347,14 +347,14 @@
       "abstract" : "Rename a project.",
       "arguments" : [
         {
-          "abstract" : "Project name, UUID, or index.",
+          "abstract" : "Project name, path of names (quote it: \"Work>api\"), UUID, or index.",
           "hidden" : false,
           "name" : "project",
           "optional" : false,
           "repeating" : false
         },
         {
-          "abstract" : "New name for the project, with no slash.",
+          "abstract" : "New name for the project, with no \">\".",
           "hidden" : false,
           "name" : "name",
           "optional" : false,
@@ -410,7 +410,7 @@
       "abstract" : "Remove a project and every project inside it. This kills the zmx sessions of their panes.",
       "arguments" : [
         {
-          "abstract" : "Project name, UUID, or index.",
+          "abstract" : "Project name, path of names (quote it: \"Work>api\"), UUID, or index.",
           "hidden" : false,
           "name" : "project",
           "optional" : false,
