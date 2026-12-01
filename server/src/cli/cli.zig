@@ -3235,9 +3235,16 @@ test "the debug pane verbs are hidden, and a Release app refuses them" {
 
     var release: Stub = try withState(a, .{ .listen_fd = -1, .build = build_options.version, .reply = .err, .err_code = "unknown_method" }, try testModel(a), &.{});
     release.result = &.{0x80};
-    const r = try runStub(a, release, &.{ "pane", "pinch", "reset", "--session", "macterm-x" }, &.{});
-    try testing.expectEqual(1, r.exit);
-    try testing.expectEqualStrings("pane.pinch", r.method);
+    const cases = [_]struct { words: []const []const u8, method: []const u8 }{
+        .{ .words = &.{ "pane", "pinch", "reset", "--session", "macterm-x" }, .method = "pane.pinch" },
+        .{ .words = &.{ "pane", "capture", "/tmp/f.ppm", "--session", "macterm-x" }, .method = "pane.capture" },
+        .{ .words = &.{ "pane", "hit", "1,1", "--session", "macterm-x" }, .method = "pane.hit" },
+    };
+    for (cases) |case| {
+        const r = try runStub(a, release, case.words, &.{});
+        try testing.expectEqual(1, r.exit);
+        try testing.expectEqualStrings(case.method, r.method);
+    }
 }
 
 test "tutor sends the topic and prints the text with a newline" {

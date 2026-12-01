@@ -29,9 +29,11 @@ enum PaneProbe {
 
     struct Hit {
         var text: String
-        /// The top left of the word as the picture draws it, in points from
-        /// the top left of the view.
+        /// The left edge of the word as the picture draws it, in points from
+        /// the left of the view.
         var x: Double
+        /// The bottom edge of the word's row as the picture draws it, in
+        /// points from the top of the view (`ghostty_text_s.tl_px_y`).
         var y: Double
     }
 
@@ -63,9 +65,8 @@ enum PaneProbe {
         } catch {
             throw Failure(code: "refused", message: "Cannot write \(path): \(EnglishErrorText.describe(error))")
         }
-        let width = IOSurfaceGetWidth(surface)
-        let scale = Double(width) / max(Double(view.bounds.width), 1)
-        return Frame(width: width, height: IOSurfaceGetHeight(surface), scale: scale)
+        let scale = Double(view.window?.backingScaleFactor ?? layer.contentsScale)
+        return Frame(width: IOSurfaceGetWidth(surface), height: IOSurfaceGetHeight(surface), scale: scale)
     }
 
     /// The word under `point` (points, top-left origin), through the path
@@ -83,9 +84,10 @@ enum PaneProbe {
             throw Failure(code: "not_found", message: "No text is under the point.")
         }
         defer { ghostty_surface_free_text(surface, &text) }
-        let word = text.text.map {
-            String(decoding: UnsafeRawBufferPointer(start: $0, count: Int(text.text_len)), as: UTF8.self)
-        } ?? ""
+        guard let bytes = text.text, text.text_len > 0 else {
+            throw Failure(code: "not_found", message: "No text is under the point.")
+        }
+        let word = String(decoding: UnsafeRawBufferPointer(start: bytes, count: Int(text.text_len)), as: UTF8.self)
         return Hit(text: word, x: text.tl_px_x, y: text.tl_px_y)
     }
 
@@ -93,8 +95,9 @@ enum PaneProbe {
 
     /// Counts the frames that libghostty sets on the layer. It sets them on
     /// the main thread (`IOSurfaceLayer.setSurface`).
+    @MainActor
     private final class FrameCounter {
-        var count = 0
+        var frames = 0
         var lastChange = ContinuousClock.now
     }
 
@@ -104,14 +107,14 @@ enum PaneProbe {
         let counter = FrameCounter()
         let observation = layer.observe(\.contents, options: []) { _, _ in
             MainActor.assumeIsolated {
-                counter.count += 1
+                counter.frames += 1
                 counter.lastChange = .now
             }
         }
         defer { observation.invalidate() }
         if let surface = view.surface { ghostty_surface_refresh(surface) }
         let deadline = ContinuousClock.now + frameTimeout
-        while counter.isEmpty || ContinuousClock.now - counter.lastChange < quietTime {
+        while counter.frames == 0 || ContinuousClock.now - counter.lastChange < quietTime {
             guard ContinuousClock.now < deadline else {
                 throw Failure(code: "refused", message: "The pane drew no frame.")
             }

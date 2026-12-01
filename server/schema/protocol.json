@@ -5068,14 +5068,14 @@
           "type": "f64",
           "optional": false,
           "since": 3,
-          "doc": "The left of the word as the picture draws it, in points from the left of the view."
+          "doc": "The left edge of the word as the picture draws it, in points from the left of the view."
         },
         {
           "name": "y",
           "type": "f64",
           "optional": false,
           "since": 3,
-          "doc": "The top of the word as the picture draws it, in points from the top of the view."
+          "doc": "The bottom edge of the row of the word as the picture draws it, in points from the top of the view."
         }
       ],
       "cases": [],

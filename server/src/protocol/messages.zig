@@ -2044,8 +2044,8 @@ pub const PaneHit = struct {
     pub const Result = struct {
         pub const field_doc = .{
             .text = "The word under the point.",
-            .x = "The left of the word as the picture draws it, in points from the left of the view.",
-            .y = "The top of the word as the picture draws it, in points from the top of the view.",
+            .x = "The left edge of the word as the picture draws it, in points from the left of the view.",
+            .y = "The bottom edge of the row of the word as the picture draws it, in points from the top of the view.",
         };
 
         text: []const u8,
