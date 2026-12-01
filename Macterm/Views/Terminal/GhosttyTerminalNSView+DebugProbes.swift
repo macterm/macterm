@@ -17,8 +17,11 @@ extension GhosttyTerminalNSView {
     }
 
     /// A scroll event with precise deltas, made from a pixel `CGEvent` that
-    /// is never posted. Positive `deltaY` scrolls back.
+    /// is never posted. Positive `deltaY` scrolls back. The event carries
+    /// whole points: AppKit reads a precise delta from the integer point
+    /// field of the `CGEvent`, so `deltaY` is rounded to the nearest point.
     static func preciseScrollEvent(deltaY: CGFloat) -> NSEvent? {
+        let points = Double(deltaY.rounded())
         guard let cgEvent = CGEvent(
             scrollWheelEvent2Source: nil,
             units: .pixel,
@@ -28,8 +31,8 @@ extension GhosttyTerminalNSView {
             wheel3: 0
         )
         else { return nil }
-        cgEvent.setDoubleValueField(.scrollWheelEventPointDeltaAxis1, value: Double(deltaY))
-        cgEvent.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: Double(deltaY))
+        cgEvent.setDoubleValueField(.scrollWheelEventPointDeltaAxis1, value: points)
+        cgEvent.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: points)
         return NSEvent(cgEvent: cgEvent)
     }
 

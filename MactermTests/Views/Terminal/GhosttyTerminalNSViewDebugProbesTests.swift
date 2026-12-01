@@ -16,15 +16,24 @@ struct GhosttyTerminalNSViewDebugProbesTests {
 
     @Test
     func the_scroll_event_is_precise_and_carries_the_delta() throws {
-        let back = try #require(GhosttyTerminalNSView.preciseScrollEvent(deltaY: 12.5))
+        let back = try #require(GhosttyTerminalNSView.preciseScrollEvent(deltaY: 12))
         #expect(back.type == .scrollWheel)
         #expect(back.hasPreciseScrollingDeltas)
-        #expect(back.scrollingDeltaY == 12.5)
+        #expect(back.scrollingDeltaY == 12)
         #expect(back.scrollingDeltaX == 0)
         #expect(back.momentumPhase.isEmpty)
 
         let down = try #require(GhosttyTerminalNSView.preciseScrollEvent(deltaY: -3))
         #expect(down.scrollingDeltaY == -3)
+    }
+
+    /// A precise event carries whole points, so a fraction is rounded, not
+    /// cut toward zero.
+    @Test
+    func the_scroll_event_rounds_a_fraction_to_the_nearest_point() throws {
+        #expect(try #require(GhosttyTerminalNSView.preciseScrollEvent(deltaY: 12.5)).scrollingDeltaY == 13)
+        #expect(try #require(GhosttyTerminalNSView.preciseScrollEvent(deltaY: -2.5)).scrollingDeltaY == -3)
+        #expect(try #require(GhosttyTerminalNSView.preciseScrollEvent(deltaY: 0.4)).scrollingDeltaY == 0)
     }
 
     @Test

@@ -154,7 +154,7 @@ const pane_scroll_command: Command = .{
     .name = "scroll",
     .abstract = "[debug] Send one precise (pixel) scroll event to a pane and show its scroll state. With no --pixels, only show the state.",
     .hidden = true,
-    .options = &([_]Option{.{ .names = &.{"--pixels"}, .value = "dy", .abstract = "The vertical delta in points, as a trackpad reports it. Positive scrolls back. Write a negative value as --pixels=-20." }} ++ target_and_connection),
+    .options = &([_]Option{.{ .names = &.{"--pixels"}, .value = "dy", .abstract = "The vertical delta in whole points, as a trackpad reports it. The app rounds a fraction. Positive scrolls back. Write a negative value as --pixels=-20." }} ++ target_and_connection),
 };
 
 /// A debug verb (`pane.explain`): the v1 verb of the same name, with where

@@ -2084,7 +2084,7 @@ pub const PaneScroll = struct {
     pub const Args = struct {
         pub const field_doc = .{
             .id = "The id of the session.",
-            .pixels = "The vertical delta of the event, in points, as a trackpad reports it. The view doubles a precise delta, as Ghostty.app does. Positive scrolls back into the scrollback. Null sends no event.",
+            .pixels = "The vertical delta of the event, in points, as a trackpad reports it. The app rounds it to whole points, because a precise event carries whole points. The view doubles a precise delta, as Ghostty.app does. Positive scrolls back into the scrollback. Null sends no event.",
         };
 
         id: []const u8,
