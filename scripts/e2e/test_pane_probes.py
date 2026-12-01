@@ -5,10 +5,10 @@ server relays to the app (the Zig CLI). `pane capture` writes the frame of a
 pane as a binary PPM. `pane hit` gives the word that libghostty finds under
 a point, through the path of a mouse event.
 
-- Sharpness: each glyph of a picture at 2x and at 3x has the pixels of the
-  same glyph at that times the font size, at the same place in its cell. The
-  zoomed cells are that times the cell at 1x. A layer scale or a soft
-  picture fails this.
+- Sharpness: at 2x and at 3x, each glyph has the pixels of the same glyph
+  at zoom times the font size, at the same place in its cell. Each zoomed
+  cell is zoom times the cell at 1x, and the grid starts at zoom times its
+  place at 1x. A layer scale or a soft picture fails this.
 - Hit test: a point resolves to the cell that the picture draws under it,
   at 1x and at 2x.
 """
@@ -77,13 +77,15 @@ def _background(rows):
 
 # ── Sharpness ───────────────────────────────────────────────────────────────
 
-GLYPHS = "A B W M g j y @ # 0 8 &".split()
+# The descenders and the wide glyphs come first: a narrow pane drops the
+# glyphs at the end of the line.
+GLYPHS = "g j y @ W M & A B # 0 8".split()
 # Two cell colors that alternate along the row of cells over the glyphs.
 CELL_COLORS = [(200, 60, 60), (60, 60, 200)]
 
 
 def _sharpness_pattern(cells):
-    """A row of `cells` colored cells, a blank row, and the glyphs, one in
+    """Print a row of `cells` colored cells, a blank row, and the glyphs in
     every second cell. The colored row shows the edge of each cell."""
     row = "".join(
         f"{ESC}[48;2;{r};{g};{b}m "
@@ -152,21 +154,16 @@ def _glyphs(width, rows, band, background):
 
 
 def _layout(width, rows, background):
-    """(cells, glyphs) of a frame of the sharpness pattern. The place of a
-    glyph is its offset from the top-left corner of its own cell."""
+    """(cells, cell_height, row_top, glyphs) of a frame of the sharpness
+    pattern. `cells` is the left edge and the width of each colored cell.
+    `row_top` is the top of the row of glyphs, two rows under the top of
+    the colored row."""
     bands = _bands(rows, background, width)
     assert len(bands) >= 2, f"the frame has {len(bands)} bands of ink, not 2"
     cells = _cells(width, rows, bands[0], background)
     cell_height = bands[0][1] - bands[0][0] + 1
-    # The glyphs are two rows under the top of the colored row.
     row_top = bands[0][0] + 2 * cell_height
-    glyphs = [
-        (left - cells[2 * i][0], top - row_top, crop)
-        for i, (left, top, crop) in enumerate(
-            _glyphs(width, rows, bands[1], background)
-        )
-    ]
-    return cells, cell_height, glyphs
+    return cells, cell_height, row_top, _glyphs(width, rows, bands[1], background)
 
 
 def _different_pixels(a, b):
@@ -181,11 +178,13 @@ def _different_pixels(a, b):
 @pytest.mark.parametrize("zoom", [2, 3])
 def test_a_zoomed_picture_is_as_sharp_as_the_font_at_that_size(app, live_pane, zoom):
     session = live_pane["session"]
-    # The line must fit in the part of the pane that the zoom shows.
-    cells = min(
-        2 * len(GLYPHS) - 1, app.pane_inspect(session=session)["cols"] // zoom - 2
-    )
-    cells -= 1 - cells % 2
+    inspect = app.pane_inspect(session=session)
+    # The pattern must fit in the part of the pane that the zoom shows.
+    assert inspect["rows"] // zoom >= 4, f"the pane is too short for {zoom}x"
+    cells = min(2 * len(GLYPHS) - 1, inspect["cols"] // zoom - 2)
+    # The number of cells is odd, so that the last cell has a glyph.
+    if cells % 2 == 0:
+        cells -= 1
     count = (cells + 1) // 2
     assert count >= 5, f"the pane is too narrow for {zoom}x"
     _show(app, live_pane["id"], _sharpness_pattern(cells))
@@ -196,7 +195,7 @@ def test_a_zoomed_picture_is_as_sharp_as_the_font_at_that_size(app, live_pane, z
     _, _, at_config_size, _ = _capture(app, session, font_size=FONT_SIZE)
     assert plain == at_config_size, f"the font size of the pane is not {FONT_SIZE}"
     background = _background(plain)
-    base_cells, base_height, _ = _layout(width, plain, background)
+    base_cells, base_height, base_top, _ = _layout(width, plain, background)
 
     _pinch(app, session, f"{zoom}@0,0")
     try:
@@ -205,30 +204,51 @@ def test_a_zoomed_picture_is_as_sharp_as_the_font_at_that_size(app, live_pane, z
         _pinch(app, session, "reset")
     ref_width, _, reference, _ = _capture(app, session, font_size=FONT_SIZE * zoom)
 
-    got_cells, got_height, got = _layout(width, zoomed, background)
-    _, _, want = _layout(ref_width, reference, background)
+    got_cells, got_height, got_top, got = _layout(width, zoomed, background)
+    want_cells, want_height, want_top, want = _layout(ref_width, reference, background)
     reference_size = f"font size {FONT_SIZE * zoom}"
+    assert len(got_cells) == cells, f"{len(got_cells)} cells at {zoom}x, not {cells}"
+    assert len(want_cells) == cells, f"{len(want_cells)} cells at {reference_size}"
+    assert len(got) == count, (
+        f"the picture at {zoom}x has {len(got)} glyphs, not {count}"
+    )
+    assert len(want) == count, f"found {len(want)} glyphs at {reference_size}"
 
     # The zoomed grid has whole-pixel cells: zoom times the cell at 1x.
-    assert len(got_cells) == cells, f"{len(got_cells)} cells at {zoom}x, not {cells}"
-    assert {w for _, w in got_cells} == {zoom * base_cells[0][1]}, (
+    base_width = base_cells[0][1]
+    assert {w for _, w in got_cells} == {zoom * base_width}, (
         f"the cell widths at {zoom}x are {sorted({w for _, w in got_cells})}, "
-        f"not {zoom} x {base_cells[0][1]}"
+        f"not {zoom} x {base_width}"
     )
     assert got_height == zoom * base_height, (
         f"the cell height at {zoom}x is {got_height}, not {zoom} x {base_height}"
     )
-
-    assert len(want) == count, f"found {len(want)} glyphs at {reference_size}"
-    assert len(got) == count, (
-        f"the picture at {zoom}x has {len(got)} glyphs, not {count}"
+    # The zoom is about the top-left corner of the pane, so the grid starts
+    # at zoom times its place at 1x. libghostty puts the first cell on a
+    # whole pixel.
+    first = (got_cells[0][0], got_top - 2 * got_height)
+    want_first = (zoom * base_cells[0][0], zoom * (base_top - 2 * base_height))
+    assert all(abs(a - b) <= 1 for a, b in zip(first, want_first, strict=True)), (
+        f"the first cell at {zoom}x is at {first}, not at {want_first}"
     )
-    for char, (x_a, y_a, a), (x_b, y_b, b) in zip(GLYPHS, got, want, strict=False):
-        # The glyph is centered in its cell to a fraction of a pixel, and
-        # the zoomed cell can be one pixel wider or narrower than the cell
-        # at the reference size: its box can move by one pixel.
-        assert abs(x_a - x_b) <= 1 and abs(y_a - y_b) <= 1, (
-            f"{char!r}: at {x_a},{y_a} in its cell at {zoom}x, at {x_b},{y_b} at {reference_size}"
+
+    # libghostty centers a glyph in its cell to a fraction of a pixel. A
+    # cell at the reference size can be wider or narrower than the zoomed
+    # cell. The glyph then moves by half the difference. The box can move
+    # by one more pixel.
+    slack_x = 1 + abs(want_cells[0][1] - zoom * base_width) // 2
+    slack_y = 1 + abs(want_height - zoom * base_height) // 2
+    for i, (char, (x_a, y_a, a), (x_b, y_b, b)) in enumerate(
+        zip(GLYPHS, got, want, strict=False)
+    ):
+        place_a = (x_a - got_cells[2 * i][0], y_a - got_top)
+        place_b = (x_b - want_cells[2 * i][0], y_b - want_top)
+        assert (
+            abs(place_a[0] - place_b[0]) <= slack_x
+            and abs(place_a[1] - place_b[1]) <= slack_y
+        ), (
+            f"{char!r}: the offset in its cell is {place_a} at {zoom}x "
+            f"and {place_b} at {reference_size}"
         )
         size_a = (len(a[0]) // 3, len(a))
         size_b = (len(b[0]) // 3, len(b))
