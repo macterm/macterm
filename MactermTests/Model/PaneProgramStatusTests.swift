@@ -56,30 +56,43 @@ struct PaneProgramStatusTests {
         #expect(PaneProgramStatus(records: both.reversed())?.unseenResult == .error)
     }
 
+    /// The session sends a report of work that goes on only (`set`,
+    /// `indeterminate`).
     @Test
     func a_progress_report_is_a_working_status() {
-        func status(_ state: MactermProtocol.ProgressState, _ percent: UInt8? = 30) -> PaneProgramStatus? {
-            PaneProgramStatus(records: [], progress: MactermProtocol.Progress(state: state, percent: percent))
+        func status(_ state: MactermProtocol.ProgressState) -> PaneProgramStatus? {
+            PaneProgramStatus(records: [], progress: MactermProtocol.Progress(state: state, percent: 30))
         }
         #expect(status(.set) == PaneProgramStatus(state: .working, progress: 30))
-        #expect(status(.pause) == PaneProgramStatus(state: .working, progress: 30))
-        #expect(status(.error) == PaneProgramStatus(state: .working, progress: 30))
         #expect(status(.indeterminate) == PaneProgramStatus(state: .working))
-        #expect(status(.remove) == nil)
-        #expect(status(.unknown) == nil)
     }
 
-    /// A `working` or `blocked` record has a message, so it wins over a
-    /// report. A report wins over a `done` or `error` record.
+    /// A `working` or `blocked` record wins over a report. A report wins
+    /// over a `done` or `error` record.
     @Test
     func a_working_record_wins_over_a_progress_report() {
         let report = MactermProtocol.Progress(state: .set, percent: 30)
-        let working = [Record(id: "", state: .working, msg: "Build")]
-        #expect(PaneProgramStatus(records: working, progress: report) == PaneProgramStatus(state: .working, message: "Build"))
+        let working = [Record(id: "", state: .working, progress: 80, msg: "Build")]
+        #expect(PaneProgramStatus(records: working, progress: report)
+            == PaneProgramStatus(state: .working, message: "Build", progress: 80))
         let blocked = [Record(id: "", state: .blocked)]
-        #expect(PaneProgramStatus(records: blocked, progress: report)?.state == .blocked)
+        #expect(PaneProgramStatus(records: blocked, progress: report) == PaneProgramStatus(state: .blocked))
         let error = [Record(id: "", state: .error)]
         #expect(PaneProgramStatus(records: error, progress: report) == PaneProgramStatus(state: .working, progress: 30))
+    }
+
+    @Test
+    func a_working_record_with_no_progress_takes_the_reports() {
+        let report = MactermProtocol.Progress(state: .set, percent: 30)
+        let working = [Record(id: "", state: .working, msg: "Build")]
+        #expect(PaneProgramStatus(records: working, progress: report)
+            == PaneProgramStatus(state: .working, message: "Build", progress: 30))
+    }
+
+    /// The status of a report keeps the unseen result of the records.
+    @Test
+    func a_progress_report_keeps_the_unseen_result() {
+        let report = MactermProtocol.Progress(state: .set, percent: 30)
         let unseen = [Record(id: "", state: .error, unseen: true)]
         #expect(PaneProgramStatus(records: unseen, progress: report)?.unseenResult == .error)
     }

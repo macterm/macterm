@@ -8,8 +8,9 @@ import Foundation
 /// state, the record that is later in the session's list wins. An `idle`
 /// record and an unknown state give no status.
 ///
-/// An OSC 9;4 progress report is a `working` status with its percent. A
-/// `working` or `blocked` record wins over it: a record has a message.
+/// An OSC 9;4 report of work that goes on is a `working` status with its
+/// percent. A `working` or `blocked` record wins over it, and a `working`
+/// record with no progress takes the report's percent.
 struct PaneProgramStatus: Equatable {
     var state: MactermProtocol.ProgramState
     /// With `blocked`: what the program needs. nil when the program gave no
@@ -40,20 +41,24 @@ struct PaneProgramStatus: Equatable {
             best = record
             bestRank = rank
         }
-        if bestRank < Self.workingRank, let progress, progress.state != .remove, progress.state != .unknown {
-            self.init(
-                state: .working,
-                progress: progress.state == .indeterminate ? nil : progress.percent,
-                unseenResult: unseenResult
-            )
-            return
+        let percent = progress?.state == .indeterminate ? nil : progress?.percent
+        if let best, progress == nil || bestRank >= Self.rank(.working) ?? 0 {
+            self.init(record: best, unseenResult: unseenResult)
+            // A `working` record with no progress takes the report's.
+            if state == .working, self.progress == nil { self.progress = percent }
+        } else if progress != nil {
+            self.init(state: .working, progress: percent, unseenResult: unseenResult)
+        } else {
+            return nil
         }
-        guard let best else { return nil }
+    }
+
+    private init(record: MactermProtocol.ProgramRecord, unseenResult: MactermProtocol.ProgramState?) {
         self.init(
-            state: best.state,
-            kind: best.kind == .unknown ? nil : best.kind,
-            message: best.msg,
-            progress: best.progress,
+            state: record.state,
+            kind: record.kind == .unknown ? nil : record.kind,
+            message: record.msg,
+            progress: record.progress,
             unseenResult: unseenResult
         )
     }
@@ -71,8 +76,6 @@ struct PaneProgramStatus: Equatable {
         self.progress = progress
         self.unseenResult = unseenResult
     }
-
-    private static let workingRank = 3
 
     /// A higher rank wins. nil: the state gives no status.
     private static func rank(_ state: MactermProtocol.ProgramState) -> Int? {

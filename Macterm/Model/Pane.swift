@@ -198,15 +198,17 @@ final class Pane: Identifiable {
     /// and at a teardown.
     private(set) var programRecords: [MactermProtocol.ProgramRecord] = []
 
-    /// The OSC 9;4 progress report of the pane's session. It clears when
-    /// the report ends, when the channel ends, when the session ends, and
-    /// at a teardown.
+    /// The OSC 9;4 report of work that goes on in the pane's session
+    /// (`PaneSession.paneProgress`). It clears when the report ends, when
+    /// the channel ends, when the session ends, and at a teardown.
     private(set) var progressReport: MactermProtocol.Progress?
 
     /// The status that represents the pane (`PaneProgramStatus`): an OSC
-    /// 7501 record, or the OSC 9;4 report.
+    /// 7501 record, or the OSC 9;4 report. The report counts only while the
+    /// session says a run goes on: a program that stops with no `remove`
+    /// leaves its report behind.
     var programStatus: PaneProgramStatus? {
-        PaneProgramStatus(records: programRecords, progress: progressReport)
+        PaneProgramStatus(records: programRecords, progress: isSessionRunning ? progressReport : nil)
     }
 
     /// A list with an `unseen` record posts `.paneAttentionDidChange`, as a

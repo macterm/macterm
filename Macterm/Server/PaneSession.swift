@@ -53,8 +53,9 @@ protocol PaneSessionHost: AnyObject, Sendable {
     /// the session holds one, and at each change. None when the channel
     /// ends.
     func paneProgramStatus(_ records: [MactermProtocol.ProgramRecord])
-    /// The OSC 9;4 progress report of the pane: at an attach, and at each
-    /// change. Nil when the report ends and when the channel ends.
+    /// The OSC 9;4 report of work that goes on (`set`, `indeterminate`): at
+    /// an attach, and at each change. Nil when the report ends (`remove`,
+    /// `error`, `pause`) and when the channel ends.
     func paneProgress(_ progress: MactermProtocol.Progress?)
     /// The session says whether this client leads: its size is the pty's.
     /// Nil when the channel ended: the next attach tells again.
@@ -683,8 +684,18 @@ actor PaneSession: PaneInputRoute {
             case let .programStatus(records):
                 deliver { $0.paneProgramStatus(records) }
             case let .progress(progress):
-                let report = progress.state == .remove ? nil : progress
-                deliver { $0.paneProgress(report) }
+                // Only `set` and `indeterminate` report work that goes on.
+                // `error` and `pause` end the report's run (the session's
+                // status and flags tell the result). A state that this
+                // build does not know changes nothing.
+                switch progress.state {
+                case .set,
+                     .indeterminate: deliver { $0.paneProgress(progress) }
+                case .remove,
+                     .error,
+                     .pause: deliver { $0.paneProgress(nil) }
+                case .unknown: break
+                }
             case let .exit(exit):
                 deliver { $0.paneExited(code: exit.code, signal: exit.signal) }
                 return true
@@ -756,9 +767,9 @@ actor PaneSession: PaneInputRoute {
         _ = try await connection.call(MactermProtocol.SessionCreate.self, args)
     }
 
-    /// The channel ended. The lead, the flags, the run status, the
-    /// program records and the progress report were this channel's: the next attach tells them
-    /// again. The session sends its flags, its status and its records at an
+    /// The channel ended. The lead, the flags, the run status, the program
+    /// records and the progress report were this channel's: the next attach
+    /// tells them again. The session sends its flags, its status and its records at an
     /// attach only when they are not clear, so a copy kept here could stay
     /// wrong.
     private func channelEnded() {
