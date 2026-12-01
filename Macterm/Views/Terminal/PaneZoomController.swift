@@ -154,11 +154,15 @@ final class PaneZoomController {
         contentsObservation = layer.observe(\.contents, options: []) { [weak self] _, _ in
             // libghostty sets the contents on the main thread
             // (IOSurfaceLayer.setSurface).
-            MainActor.assumeIsolated {
-                guard let self, isZoomed || transformIsOn else { return }
-                showZoom()
-            }
+            MainActor.assumeIsolated { self?.frameDidShow() }
         }
+    }
+
+    /// A new frame is on the layer. A frame at 1x with no transform on needs
+    /// nothing.
+    private func frameDidShow() {
+        guard isZoomed || transformIsOn else { return }
+        showZoom()
     }
 
     /// Set the transform that shows `zoom` from the frame on the layer.
