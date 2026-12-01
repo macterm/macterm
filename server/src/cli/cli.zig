@@ -2104,8 +2104,8 @@ test "status and usage errors print the golden output" {
     // Five status lines, the unknown verb, the 16 lines of the session verbs,
     // the stray flag of `pane run`, the 20 lines of the app verbs, the 34
     // lines of the model verbs, the 11 lines of the verbs that make panes,
-    // the line of `palette exec` and the 6 lines of the debug verbs.
-    try testing.expectEqual(95, checked);
+    // the line of `palette exec` and the 15 lines of the debug verbs.
+    try testing.expectEqual(104, checked);
 }
 
 /// The session a golden line acts on when it names none.
@@ -3630,6 +3630,89 @@ test "the debug verbs of v1 are hidden, and a Release app refuses them" {
         .{ &.{ "pane", "copy-mode", "--session", "macterm-x" }, "pane.copy_mode" },
         .{ &.{ "pane", "read-only", "--session", "macterm-x" }, "pane.read_only" },
         .{ &.{ "project", "memory", "api" }, "project.memory" },
+    };
+    for (lines) |line| {
+        const r = try runStub(a, release, line[0], &.{});
+        try testing.expectEqual(1, r.exit);
+        try testing.expectEqualStrings(line[1], r.method);
+    }
+}
+
+test "pane resize sends the size for the pane's session and prints the pane's row" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const stub = try withState(a, try okStub(a, m.PaneResize, .{}), try testModel(a), &.{});
+
+    const r = try runStub(a, stub, &.{ "pane", "resize", "--cols", "100", "--rows", "30", "--session", "macterm-x" }, &.{});
+    try testing.expectEqual(0, r.exit);
+    try testing.expectEqualStrings("tab:1  pane:1  *  macterm-x  -  /tmp/api  -\n", r.out);
+    const args = try decodedArgs(a, m.PaneResize, r);
+    try testing.expectEqualStrings("macterm-x", args.id);
+    try testing.expectEqual(100, args.cols);
+    try testing.expectEqual(30, args.rows);
+
+    // A size that is not a whole number is a usage error, and a size under
+    // 0 gets the refusal of the app. Nothing is sent.
+    const word = try runStub(a, stub, &.{ "pane", "resize", "--cols", "wide", "--rows", "30", "--session", "macterm-x" }, &.{});
+    try testing.expectEqual(command.usage_exit, word.exit);
+    try testing.expectEqualStrings("", word.method);
+    const negative = try runStub(a, stub, &.{ "pane", "resize", "--cols", "80", "--rows=-1", "--session", "macterm-x" }, &.{});
+    try testing.expectEqual(1, negative.exit);
+    try testing.expectEqualStrings("macterm: pane.resize requires cols and rows ≥ 1\n", negative.err);
+    try testing.expectEqualStrings("", negative.method);
+}
+
+test "the host verbs send the host and print v1's state" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const host: m.HostState = .{ .host = "dev@example.com", .control_path = "/tmp/cm", .users_own = false, .logins = 1 };
+    const login = try runStub(a, try okStub(a, m.HostConnect, .{ .host = host }), &.{ "host", "connect", "dev@example.com" }, &.{});
+    try testing.expectEqual(0, login.exit);
+    try testing.expectEqualStrings("host=dev@example.com controlPath=/tmp/cm usersOwn=false logins=1\n", login.out);
+    try testing.expectEqualStrings("dev@example.com", (try decodedArgs(a, m.HostConnect, login)).host);
+
+    const server: m.HostServerState = .{ .host = "dev@example.com", .build = "abc", .level = 3, .installed = true, .commands = 4 };
+    const s = try runStub(a, try okStub(a, m.HostServer, .{ .server = server }), &.{ "host", "server", "dev@example.com", "--json" }, &.{});
+    try testing.expectEqual(0, s.exit);
+    try testing.expectEqualStrings(
+        \\{
+        \\  "hostServer" : {
+        \\    "build" : "abc",
+        \\    "commands" : 4,
+        \\    "host" : "dev@example.com",
+        \\    "installed" : true,
+        \\    "level" : 3
+        \\  }
+        \\}
+        \\
+    , s.out);
+
+    const end = try runStub(a, try okStub(a, m.HostDisconnect, .{}), &.{ "host", "disconnect", "dev@example.com", "--json" }, &.{});
+    try testing.expectEqual(0, end.exit);
+    try testing.expectEqualStrings("{\n\n}\n", end.out);
+    try testing.expectEqualStrings("dev@example.com", (try decodedArgs(a, m.HostDisconnect, end)).host);
+}
+
+test "pane resize and the host verbs are hidden, and a Release app refuses them" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    var root_help: std.Io.Writer.Allocating = .init(a);
+    try command.writeHelp(&root_help.writer, &.{&root});
+    try testing.expect(std.mem.indexOf(u8, root_help.written(), "host") == null);
+    var pane_help: std.Io.Writer.Allocating = .init(a);
+    try command.writeHelp(&pane_help.writer, &.{ &root, &pane_command });
+    try testing.expect(std.mem.indexOf(u8, pane_help.written(), "  resize ") == null);
+
+    var release: Stub = try withState(a, .{ .listen_fd = -1, .build = build_options.version, .reply = .err, .err_code = "unknown_method" }, try testModel(a), &.{});
+    release.result = &.{0x80};
+    const lines = [_]struct { []const []const u8, []const u8 }{
+        .{ &.{ "pane", "resize", "--cols", "80", "--rows", "24", "--session", "macterm-x" }, "pane.resize" },
+        .{ &.{ "host", "connect", "dev@example.com" }, "host.connect" },
+        .{ &.{ "host", "server", "dev@example.com" }, "host.server" },
+        .{ &.{ "host", "disconnect", "dev@example.com" }, "host.disconnect" },
     };
     for (lines) |line| {
         const r = try runStub(a, release, line[0], &.{});
