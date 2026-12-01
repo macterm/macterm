@@ -1189,12 +1189,12 @@ struct AppStateTests {
         pane.receiveAttention(unseenFailure)
 
         state.markSeenIfActive(paneID: pane.id, projectID: project.id)
-        #expect(background.completionFailed)
+        #expect(background.programBadge == .failed)
 
         state.selectTab(background.id, projectID: project.id)
 
         #expect(pane.attention == MactermProtocol.Attention())
-        #expect(background.executionState == .idle)
+        #expect(background.programBadge == nil)
     }
 
     @Test
@@ -1305,7 +1305,7 @@ struct AppStateTests {
 
         let again = TestModel.relaunch(state, guiStateStore: gui)
         let tab = try #require(again.liveTabs[project.id]?.activeTab)
-        #expect(tab.executionState == .idle)
+        #expect(tab.programBadge == nil)
         #expect(tab.splitRoot.allPanes().first?.id == pane.id)
         #expect(tab.splitRoot.allPanes().first?.executionState == .idle)
     }
@@ -2294,14 +2294,9 @@ struct AppStateTests {
 
     // MARK: - Run state
 
-    /// The run state comes from the session whatever the status indicator
-    /// setting is: `pane list` reports it, and the setting only chooses what
-    /// the tab row draws (#705).
+    /// The run state comes from the session: `pane list` reports it (#705).
     @Test
-    func the_run_state_follows_the_session_with_the_status_indicator_off() throws {
-        let priorIndicator = Preferences.shared.showTabStatusIndicator
-        defer { Preferences.shared.showTabStatusIndicator = priorIndicator }
-        Preferences.shared.showTabStatusIndicator = false
+    func the_run_state_follows_the_session() throws {
         let state = makeAppState()
         state.isAppActive = { false }
         let p = seedProject(state, name: "remote", path: "devbox:~/dev/api")

@@ -1576,12 +1576,6 @@ private struct SidebarTabRow: View {
     private var appState
     @AppStorage(Preferences.Keys.tabIconSymbol)
     private var tabIconSymbol: String
-    @AppStorage(Preferences.Keys.showAgentIcons)
-    private var showAgentIcons: Bool
-    @AppStorage(Preferences.Keys.showTabStatusIndicator)
-    private var showTabStatusIndicator: Bool
-    @AppStorage(Preferences.Keys.showSpinnerOverAgentIcons)
-    private var showSpinnerOverAgentIcons: Bool
     @FocusState
     private var focused: Bool
 
@@ -1600,11 +1594,6 @@ private struct SidebarTabRow: View {
             TabRowTitle(tab: tab)
                 .inlineRenameClickTarget(onSelect: select, onBeginRename: beginRename)
         }
-    }
-
-    /// The tab's live agent logo, unless disabled in Settings.
-    private var agentIcon: AgentIcon? {
-        showAgentIcons ? tab.agentIcon : nil
     }
 
     /// The effective icon symbol: the override wins over the preference.

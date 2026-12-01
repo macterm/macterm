@@ -2,7 +2,7 @@ import Foundation
 @testable import Macterm
 import Testing
 
-/// The reads of a tab: its titles, its status dot and its agent icon. The
+/// The reads of a tab: its titles, its status badge and its agent icon. The
 /// server changes the tree (`server/src/model/`), so these tests make a tab
 /// from a tree and read it.
 @MainActor
@@ -23,24 +23,24 @@ struct TerminalTabTests {
         return try #require(tab.splitRoot.findPane(id: id))
     }
 
-    // MARK: - executionState
+    // MARK: - programBadge
 
     @Test
-    func executionState_prefers_running_then_unseen_then_idle() throws {
+    func programBadge_prefers_working_then_unseen_then_none() throws {
         let (tab, ids) = makeTab(H(pane("a"), H(pane("b"), pane("c"))), focused: "a")
         let b = try paneNamed("b", in: tab, ids)
         let c = try paneNamed("c", in: tab, ids)
         b.receiveAttention(MactermProtocol.Attention(unseen: true))
         c.receiveSessionStatus(MactermProtocol.Status(state: .running))
-        #expect(tab.executionState == .running)
+        #expect(tab.programBadge == .working)
         c.receiveSessionStatus(MactermProtocol.Status(state: .done))
-        #expect(tab.executionState == .done)
+        #expect(tab.programBadge == .done)
         b.receiveAttention(MactermProtocol.Attention())
-        #expect(tab.executionState == .idle)
+        #expect(tab.programBadge == nil)
     }
 
     @Test
-    func completionFailed_ranks_below_running_and_above_done() throws {
+    func programBadge_failed_ranks_below_working_and_above_done() throws {
         let (tab, ids) = makeTab(H(pane("a"), H(pane("b"), pane("c"))), focused: "a")
         let a = try paneNamed("a", in: tab, ids)
         let b = try paneNamed("b", in: tab, ids)
@@ -48,18 +48,42 @@ struct TerminalTabTests {
         b.receiveAttention(MactermProtocol.Attention(unseen: true))
         c.receiveAttention(MactermProtocol.Attention(unseen: true, failed: true))
         // One pane passed and one failed: the failure shows.
-        #expect(tab.executionState == .done)
-        #expect(tab.completionFailed)
+        #expect(tab.programBadge == .failed)
         // Work still under way outranks both.
         a.receiveSessionStatus(MactermProtocol.Status(state: .running))
-        #expect(tab.executionState == .running)
-        #expect(!tab.completionFailed)
+        #expect(tab.programBadge == .working)
         a.receiveSessionStatus(MactermProtocol.Status(state: .done))
-        #expect(tab.completionFailed)
-        // Seeing the failed pane leaves the passing one's green dot.
+        #expect(tab.programBadge == .failed)
+        // Seeing the failed pane leaves the passing one's check.
         c.markSeen()
-        #expect(tab.executionState == .done)
-        #expect(!tab.completionFailed)
+        #expect(tab.programBadge == .done)
+    }
+
+    /// A program that waits for the user outranks every other badge. The
+    /// focused pane gives the kind when two panes wait.
+    @Test
+    func programBadge_blocked_ranks_first_and_the_focused_pane_gives_the_kind() throws {
+        let (tab, ids) = makeTab(H(pane("a"), H(pane("b"), pane("c"))), focused: "c")
+        let a = try paneNamed("a", in: tab, ids)
+        let b = try paneNamed("b", in: tab, ids)
+        let c = try paneNamed("c", in: tab, ids)
+        a.receiveSessionStatus(MactermProtocol.Status(state: .running))
+        b.receiveProgramStatus([MactermProtocol.ProgramRecord(id: "", state: .blocked, kind: .question)])
+        #expect(tab.programBadge == .blocked(.question))
+        c.receiveProgramStatus([MactermProtocol.ProgramRecord(id: "", state: .blocked, kind: .auth)])
+        #expect(tab.programBadge == .blocked(.auth))
+    }
+
+    /// An agent that works shows the spinner badge on its logo: no rule
+    /// keeps the logo and hides the spinner (Ethan, 2026-11-30).
+    @Test
+    func an_agent_that_works_has_its_logo_and_the_spinner_badge() throws {
+        let (tab, ids) = makeTab(H(pane("a"), pane("b")), focused: "a")
+        let a = try paneNamed("a", in: tab, ids)
+        a.applyForeground(SessionForeground(comm: "2.1.207", isIdle: false, command: "claude"))
+        a.receiveSessionStatus(MactermProtocol.Status(state: .running))
+        #expect(tab.agentIcon == .claude)
+        #expect(tab.programBadge == .working)
     }
 
     @Test
@@ -71,8 +95,7 @@ struct TerminalTabTests {
         b.receiveAttention(MactermProtocol.Attention(bell: true))
         #expect(tab.hasUnseenBell)
         tab.markSeen()
-        #expect(tab.executionState == .idle)
-        #expect(!tab.completionFailed)
+        #expect(tab.programBadge == nil)
         #expect(!tab.hasUnseenBell)
     }
 

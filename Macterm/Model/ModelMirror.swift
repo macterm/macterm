@@ -105,20 +105,14 @@ final class TerminalTab: Identifiable {
         return nil
     }
 
-    /// The tab's status dot. Running comes from the panes' run state. Done
-    /// comes from the session's flag `Pane.attention.unseen`.
-    var executionState: TerminalExecutionState {
+    /// The badge of the tab icon: the most urgent badge of its panes
+    /// (`Pane.programBadge`). Blocked wins over working, working over
+    /// failed, and failed over done. Among blocked panes, the focused pane
+    /// gives the kind.
+    var programBadge: ProgramBadge? {
         let panes = splitRoot.allPanes()
-        if panes.contains(where: { $0.executionState == .running }) { return .running }
-        if panes.contains(where: \.attention.unseen) { return .done }
-        return .idle
-    }
-
-    /// The tab's done dot is red: the ended run of a pane failed
-    /// (`Pane.attention.failed`). Running wins over failed, and failed wins
-    /// over the success of another pane.
-    var completionFailed: Bool {
-        executionState == .done && splitRoot.allPanes().contains { $0.attention.unseen && $0.attention.failed }
+        let badges = ([focusedPane].compactMap(\.self) + panes).compactMap(\.programBadge)
+        return badges.min { $0.urgency < $1.urgency }
     }
 
     var focusedPane: Pane? {

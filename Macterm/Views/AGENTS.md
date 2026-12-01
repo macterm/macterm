@@ -12,6 +12,13 @@ When you hold the Recent Tab chord, `TabSwitcherOverlay` shows one card for each
 - Hover never scrolls the rows (`HoverSelectionTracker`, shared with the palette).
 - Do not bring back a foreground copy-poll or a renderer that uses text as a stand-in. We removed both when we could sample panes that are off screen.
 
+## The tab icon and its status badge (issue 0670)
+
+- **The icon always shows, and the status is a badge on it** (`TabGlyph`, `TabStatusGlyph`). The sidebar row and the switcher's card use the same view. The icon is the chosen tab icon, or the logo of a live agent. The badge (`TerminalTab.programBadge`, `ProgramBadge`) is in the bottom-trailing corner, in a clear ring that a mask cuts out of the icon (`View.tabStatusBadge`), as `app.badge.checkmark` draws. SF Symbols has badge variants for only a few symbols, and a logo is an image, so the ring is made at run time for every icon.
+- **The spinner is a badge too.** It is the native `ProgressView` at `.mini` for every icon size, because the spinner steps between control sizes. It shows on an agent's logo while the agent works: no setting or rule hides it.
+- Agent logos and badges are not settings. With the icon "None", a tab with no agent shows the badge alone at the icon's size, and a tab with no badge shows nothing.
+- A narrow glyph (`chevron.right`) loses most of its shape under the ring. The approved mock accepts it.
+
 ## Windows and sidebars, AppKit reach-throughs
 
 - **Settings window**. `PinnedSidebar` locks the sidebar (it sets min and max thickness of the `NSSplitViewItem` to the same value, and `canCollapse = false`). A `DividerShield` over the divider also locks it. SwiftUI resets the column metrics on events that have no hook, so both layers are load-bearing. If you replace the delegate of the split view, the app crashes. The empty `NSToolbar` (`.unified`) gives the window its roomier titlebar. Never set `titlebarAppearsTransparent` on it: a transparent titlebar draws no scroll-edge band, and a scrolled pane runs under its title (`SettingsWindowChrome`).

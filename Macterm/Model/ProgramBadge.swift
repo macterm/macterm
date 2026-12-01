@@ -36,6 +36,47 @@ enum ProgramBadge: Equatable {
         return attention.failed ? .failed : .done
     }
 
+    /// The order of the tab's badge (`TerminalTab.programBadge`): the
+    /// lowest wins.
+    var urgency: Int {
+        switch self {
+        case .blocked: 0
+        case .working: 1
+        case .failed: 2
+        case .done: 3
+        }
+    }
+
+    /// The tooltip of the badge.
+    var help: String {
+        switch self {
+        case .working: String(localized: "Running")
+        case .done: String(
+                localized: "tab.status.done",
+                defaultValue: "Done",
+                comment: "Tooltip of a tab whose command finished. A state, not a button"
+            )
+        case .failed: String(localized: "Failed", comment: "Tooltip of a tab whose command failed")
+        case .blocked(.permission): String(
+                localized: "Waits for permission",
+                comment: "Tooltip of a tab whose program waits for the user to allow an action"
+            )
+        case .blocked(.question): String(
+                localized: "Waits for an answer",
+                comment: "Tooltip of a tab whose program asks the user a question"
+            )
+        case .blocked(.auth): String(
+                localized: "Waits for sign-in",
+                comment: "Tooltip of a tab whose program waits for the user to sign in"
+            )
+        case .blocked(.unknown),
+             .blocked(nil): String(
+                localized: "Waits for you",
+                comment: "Tooltip of a tab whose program waits for the user and gives no reason"
+            )
+        }
+    }
+
     /// The SF Symbol. nil for `working`, which is the spinner.
     var symbolName: String? {
         switch self {
