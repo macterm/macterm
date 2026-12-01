@@ -1964,6 +1964,7 @@ pub const PictureZoom = struct {
 pub const PanePinch = struct {
     pub const name = "pane.pinch";
     pub const doc = "Debug builds only. Zooms the picture of the pane that shows a session, as a pinch does, then makes it sharp at once. Or sets it back to 1x.";
+    pub const debug_only = true;
     pub const since = 3;
     pub const senders: []const Trust = &.{.local};
 
@@ -1995,6 +1996,7 @@ pub const PanePinch = struct {
 pub const PaneCapture = struct {
     pub const name = "pane.capture";
     pub const doc = "Debug builds only. Writes the next frame that the pane of a session draws to a file, as a binary PPM (P6) with the pixels of the frame. It can first set the font size of the pane, and then sets it back to the font size of the config.";
+    pub const debug_only = true;
     pub const since = 3;
     pub const senders: []const Trust = &.{.local};
 
@@ -2027,6 +2029,7 @@ pub const PaneCapture = struct {
 pub const PaneHit = struct {
     pub const name = "pane.hit";
     pub const doc = "Debug builds only. Moves the mouse of the pane of a session to a point, and gives the word that the terminal finds under that point, as for a mouse event. The zoom of the picture applies.";
+    pub const debug_only = true;
     pub const since = 3;
     pub const senders: []const Trust = &.{.local};
 
@@ -2078,6 +2081,7 @@ pub const PaneScrollState = struct {
 pub const PaneScroll = struct {
     pub const name = "pane.scroll";
     pub const doc = "Debug builds only. Sends one precise (pixel) scroll event to the view of the pane that shows a session, and gives its scroll state. With no pixels, it only gives the state.";
+    pub const debug_only = true;
     pub const since = 3;
     pub const senders: []const Trust = &.{.local};
 
@@ -2122,6 +2126,7 @@ pub const ExplainAction = enum { start, close };
 pub const PaneExplain = struct {
     pub const name = "pane.explain";
     pub const doc = "Debug builds only. Starts or closes Explain Output in the pane that shows a session, and gives the popover's state and where it points.";
+    pub const debug_only = true;
     pub const since = 3;
     pub const senders: []const Trust = &.{.local};
 
@@ -2162,6 +2167,7 @@ pub const PaneExplain = struct {
 pub const PaneQuickLook = struct {
     pub const name = "pane.quicklook";
     pub const doc = "Debug builds only. Opens Quick Look (Look Up) for the word at the start of the selection of the pane that shows a session, and gives where its popover points.";
+    pub const debug_only = true;
     pub const since = 3;
     pub const senders: []const Trust = &.{.local};
 

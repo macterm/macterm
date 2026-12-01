@@ -3592,7 +3592,7 @@ test "api list and describe need no server" {
     try testing.expect(std.mem.indexOf(u8, list.out, "session.send ") != null);
     try testing.expectEqual(api.methods.len, std.mem.count(u8, list.out, "\n"));
     const json = try runOffline(a, &.{ "api", "list", "--json" }, &.{});
-    const Payload = struct { methods: []const struct { name: []const u8, since: u32, doc: []const u8 } };
+    const Payload = struct { methods: []const struct { name: []const u8, since: u32, doc: []const u8, debug_only: bool = false } };
     try testing.expectEqual(api.methods.len, (try std.json.parseFromSliceLeaky(Payload, a, json.out, .{})).methods.len);
 
     const d = try runOffline(a, &.{ "api", "describe", "session.history" }, &.{});
