@@ -72,6 +72,50 @@ struct AppActionsTests {
         #expect(noView.err?.code == "refused")
         #expect(noView.err?.message == "The pane has no view.")
     }
+
+    /// v1's debug verbs run on the local pane of the session. A test makes
+    /// no view, so a verb that needs one gives v1's error.
+    @Test
+    func the_debug_pane_actions_run_v1s_verb_on_the_pane_of_the_session() async throws {
+        let appState = TestModel.appState()
+        TestModel.project(appState)
+        let pane = try #require(appState.model.allTabs.first?.tab.splitRoot.allPanes().first)
+        let actions = makeActions(appState)
+
+        let noPane = await actions.respond(to: Proto.Request(id: 1, method: Proto.PaneCopyMode.self, args: .init(id: "macterm-none")))
+        #expect(noPane.err?.code == "not_found")
+
+        let password = try await actions.respond(to: Proto.Request(
+            id: 2,
+            method: Proto.PanePassword.self,
+            args: .init(id: pane.sessionName)
+        )).result(of: Proto.PanePassword.self)
+        #expect(password.password == .init(phase: "idle", saved: false))
+
+        let copyMode = await actions.respond(to: Proto.Request(
+            id: 3,
+            method: Proto.PaneCopyMode.self,
+            args: .init(id: pane.sessionName, action: "enter")
+        ))
+        #expect(copyMode.err?.message == "that pane has no surface")
+
+        let readOnly = await actions.respond(to: Proto.Request(id: 4, method: Proto.PaneReadOnly.self, args: .init(id: pane.sessionName)))
+        #expect(readOnly.err?.message == "that pane has no surface")
+    }
+
+    @Test
+    func project_memory_refuses_a_bad_change_as_v1_does() async {
+        let appState = TestModel.appState()
+        let project = TestModel.project(appState)
+        let response = await makeActions(appState).respond(to: Proto.Request(
+            id: 5,
+            method: Proto.ProjectMemory.self,
+            args: .init(project: project.id.uuidString, set: "maybe")
+        ))
+        #expect(response.err?.code == "invalid_args")
+        let refusals = ["memory must be on, off or forget", "project memory needs macOS 26 or later"]
+        #expect(refusals.contains(response.err?.message ?? ""))
+    }
     #endif
 
     @Test

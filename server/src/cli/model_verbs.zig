@@ -17,6 +17,7 @@ const client = @import("client.zig");
 const output = @import("output.zig");
 const panes = @import("panes.zig");
 const make_verbs = @import("make_verbs.zig");
+const debug_verbs = @import("debug_verbs.zig");
 const m = @import("../protocol/messages.zig");
 const model = @import("../model/model.zig");
 const tree = @import("../model/tree.zig");
@@ -79,7 +80,7 @@ pub const project_remove_command: Command = .{
 pub const project_command: Command = .{
     .name = "project",
     .abstract = "List, create, select, rename, move, and remove projects.",
-    .subcommands = &.{ &project_list_command, &make_verbs.project_create_command, &project_select_command, &project_rename_command, &project_move_command, &project_remove_command },
+    .subcommands = &.{ &project_list_command, &make_verbs.project_create_command, &project_select_command, &project_rename_command, &project_move_command, &project_remove_command, &debug_verbs.project_memory_command },
     .default = &project_list_command,
 };
 

@@ -18,7 +18,7 @@ def _read_only(app, pane_id):
 
 
 def _toggle(app, pane_id, want):
-    app.cli("pane", "read-only", "--pane", pane_id)
+    app.server_cli("pane", "read-only", "--pane", pane_id)
     wait_for(
         lambda: _read_only(app, pane_id) is want,
         message=f"the pane to be {'read-only' if want else 'writable'}",

@@ -1989,6 +1989,194 @@ pub const PanePinch = struct {
     };
 };
 
+/// What the password monitor of the app knows about a pane: its phase, the
+/// prompt that it confirmed, and the bubble that is up. Never the password.
+pub const PasswordState = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .phase = "idle, sighted, prompting or verifying.",
+        .prompt = "The prompt line that the monitor confirmed, while prompting.",
+        .command = "The command that asks for the password, while prompting.",
+        .saved = "True: a password is saved for the confirmed prompt.",
+        .bubble = "autofill, rejected, save or update. Null: no bubble is up.",
+    };
+
+    phase: []const u8,
+    prompt: ?[]const u8 = null,
+    command: ?[]const u8 = null,
+    saved: bool,
+    bubble: ?[]const u8 = null,
+};
+
+/// A debug action: only a Debug build of the app does it. A Release build
+/// answers `unknown_method`.
+pub const PanePassword = struct {
+    pub const name = "pane.password";
+    pub const doc = "Debug builds only. Gives the state of the password monitor for the pane that shows a session, or answers its bubble.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .id = "The id of the session.",
+            .answer = "accept (Save or Update), dismiss or autofill: push this button of the bubble. Null: only read the state.",
+        };
+
+        id: []const u8,
+        answer: ?[]const u8 = null,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .password = "The state after the answer." };
+
+        password: PasswordState,
+    };
+};
+
+/// The copy mode of a pane.
+pub const CopyModeState = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .active = "True: the pane is in copy mode.",
+        .select_mode = "True: select mode is on.",
+        .selection = "The text of the selection. Null: no selection.",
+    };
+
+    active: bool,
+    select_mode: bool,
+    selection: ?[]const u8 = null,
+};
+
+/// A debug action: only a Debug build of the app does it. A Release build
+/// answers `unknown_method`.
+pub const PaneCopyMode = struct {
+    pub const name = "pane.copy_mode";
+    pub const doc = "Debug builds only. Gives the copy mode of the pane that shows a session, or starts or ends it.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .id = "The id of the session.",
+            .action = "enter or exit. Null: only read the state.",
+            .keymap = "The keymap for enter: helix or vim. Null: the setting.",
+        };
+
+        id: []const u8,
+        action: ?[]const u8 = null,
+        keymap: ?[]const u8 = null,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .copy_mode = "The copy mode after the action." };
+
+        copy_mode: CopyModeState,
+    };
+};
+
+/// A debug action: only a Debug build of the app does it. A Release build
+/// answers `unknown_method`. libghostty changes the mode later: read it
+/// with `session.inspect`.
+pub const PaneReadOnly = struct {
+    pub const name = "pane.read_only";
+    pub const doc = "Debug builds only. Toggles read-only on the pane that shows a session, as the Read-Only Mode command does.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{ .id = "The id of the session." };
+
+        id: []const u8,
+    };
+    pub const Result = struct {};
+};
+
+/// One command that Project Insights recorded.
+pub const MemoryEntry = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .command = "The command, with secrets removed.",
+        .directory = "The folder that the command ran in.",
+        .exit_code = "The exit code of the command.",
+        .failure_tail = "The last lines of the output of a command that failed.",
+    };
+
+    command: ?[]const u8 = null,
+    directory: ?[]const u8 = null,
+    exit_code: ?i64 = null,
+    failure_tail: ?[]const u8 = null,
+};
+
+/// A quick action of the Project Insights panel.
+pub const MemoryAction = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .kind = "The kind of the action.",
+        .title = "The title of the action.",
+        .command = "The command that the action runs.",
+    };
+
+    kind: []const u8,
+    title: []const u8,
+    command: []const u8,
+};
+
+/// The paragraph of the on-device model in the Project Insights panel.
+pub const MemorySummary = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .phase = "idle, waiting, streaming, done or failed.",
+        .text = "The text so far.",
+    };
+
+    phase: []const u8,
+    text: []const u8,
+};
+
+/// The Project Insights record of a project, as its panel shows it.
+pub const MemoryState = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .recording = "True: Project Insights records commands.",
+        .entries = "The recorded commands, the oldest first.",
+        .unresolved_failure = "The command of the failure that no later run fixed.",
+        .actions = "The quick actions of the panel.",
+        .summary = "The paragraph of the on-device model. Null where it cannot run.",
+    };
+
+    recording: bool,
+    entries: []const MemoryEntry,
+    unresolved_failure: ?[]const u8 = null,
+    actions: []const MemoryAction,
+    summary: ?MemorySummary = null,
+};
+
+/// A debug action: only a Debug build of the app does it. A Release build
+/// answers `unknown_method`.
+pub const ProjectMemory = struct {
+    pub const name = "project.memory";
+    pub const doc = "Debug builds only. Gives the Project Insights record of a project, or changes the setting, the record or the panel.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .project = "The id of the project.",
+            .set = "on or off (the setting), or forget (delete the records of the project).",
+            .panel = "show or hide the Project Insights panel of the key window.",
+            .summary = "write: write the summary now, as the button of the panel does.",
+        };
+
+        project: []const u8,
+        set: ?[]const u8 = null,
+        panel: ?[]const u8 = null,
+        summary: ?[]const u8 = null,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .memory = "The record after the change." };
+
+        memory: MemoryState,
+    };
+};
+
 /// What the app shows of one tab.
 pub const TabView = struct {
     pub const since = 3;
@@ -2241,10 +2429,10 @@ pub const Grid = struct {
 /// The methods that the server does not do itself: it sends each one to the
 /// app (`app.serve`) as a request, and sends the app's answer back.
 pub const app_actions = .{
-    WindowList,  WindowNew,   WidgetDone,   WindowFocus,  WindowClose, WidgetList,  WidgetNew,
-    WidgetSet,   WidgetEdit,  WidgetRemove, PaletteList,  TutorRender, LayoutApply, LayoutSave,
-    PaneSurface, ProjectView, PanePinch,    WindowSelect, PaneReveal,  ProjectNew,  TabNew,
-    PaneNew,     Grid,
+    WindowList,  WindowNew,   WidgetDone,   WindowFocus,  WindowClose,  WidgetList,    WidgetNew,
+    WidgetSet,   WidgetEdit,  WidgetRemove, PaletteList,  TutorRender,  LayoutApply,   LayoutSave,
+    PaneSurface, ProjectView, PanePinch,    WindowSelect, PaneReveal,   ProjectNew,    TabNew,
+    PaneNew,     Grid,        PanePassword, PaneCopyMode, PaneReadOnly, ProjectMemory,
 };
 
 pub fn isAppAction(comptime M: type) bool {
@@ -2264,7 +2452,7 @@ pub const methods = .{
     WindowList,     WindowNew,      WindowFocus,   WindowClose,  WidgetList,    WidgetNew,      WidgetSet,
     WidgetEdit,     WidgetDone,     WidgetRemove,  PaletteList,  TutorRender,   LayoutApply,    LayoutSave,
     PaneSurface,    ProjectView,    PanePinch,     WindowSelect, PaneReveal,    ProjectNew,     TabNew,
-    PaneNew,        Grid,
+    PaneNew,        Grid,           PanePassword,  PaneCopyMode, PaneReadOnly,  ProjectMemory,
 };
 
 /// The methods that change the model. The server answers one of them sent

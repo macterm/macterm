@@ -1881,5 +1881,142 @@
     ],
     "stderr" : "macterm: Macterm speaks control protocol v1, but this command needs v2. Update Macterm.\n",
     "stdout" : ""
+  },
+  {
+    "arguments" : [
+      "pane",
+      "password",
+      "--answer",
+      "accept",
+      "--session",
+      "macterm-api-8f327ce4a3f8"
+    ],
+    "exit" : 0,
+    "requests" : [
+      {
+        "args" : {
+          "answer" : "accept",
+          "session" : "macterm-api-8f327ce4a3f8"
+        },
+        "command" : "pane.password",
+        "id" : "-",
+        "v" : 1
+      }
+    ],
+    "stderr" : "",
+    "stdout" : "phase=idle saved=true bubble=save\n"
+  },
+  {
+    "arguments" : [
+      "pane",
+      "password",
+      "--session",
+      "macterm-api-8f327ce4a3f8",
+      "--json"
+    ],
+    "exit" : 0,
+    "requests" : [
+      {
+        "args" : {
+          "session" : "macterm-api-8f327ce4a3f8"
+        },
+        "command" : "pane.password",
+        "id" : "-",
+        "v" : 1
+      }
+    ],
+    "stderr" : "",
+    "stdout" : "{\n  \"password\" : {\n    \"bubble\" : \"autofill\",\n    \"command\" : \"sudo\",\n    \"phase\" : \"prompting\",\n    \"prompt\" : \"Password:\",\n    \"saved\" : true\n  }\n}\n"
+  },
+  {
+    "arguments" : [
+      "pane",
+      "copy-mode",
+      "enter",
+      "--keymap",
+      "vim",
+      "--session",
+      "macterm-api-8f327ce4a3f8"
+    ],
+    "exit" : 0,
+    "requests" : [
+      {
+        "args" : {
+          "copyMode" : "enter",
+          "keymap" : "vim",
+          "session" : "macterm-api-8f327ce4a3f8"
+        },
+        "command" : "pane.copy-mode",
+        "id" : "-",
+        "v" : 1
+      }
+    ],
+    "stderr" : "",
+    "stdout" : "active=true select=true selection=ls -la\n"
+  },
+  {
+    "arguments" : [
+      "pane",
+      "read-only",
+      "--session",
+      "macterm-api-8f327ce4a3f8"
+    ],
+    "exit" : 0,
+    "requests" : [
+      {
+        "args" : {
+          "session" : "macterm-api-8f327ce4a3f8"
+        },
+        "command" : "pane.read-only",
+        "id" : "-",
+        "v" : 1
+      }
+    ],
+    "stderr" : "",
+    "stdout" : "tab:1  pane:1  *  macterm-api-8f327ce4a3f8  vim  \/tmp\/api  running\n"
+  },
+  {
+    "arguments" : [
+      "project",
+      "memory",
+      "api",
+      "--set",
+      "on",
+      "--json"
+    ],
+    "exit" : 0,
+    "requests" : [
+      {
+        "args" : {
+          "memory" : "on",
+          "project" : "api"
+        },
+        "command" : "project.memory",
+        "id" : "-",
+        "v" : 1
+      }
+    ],
+    "stderr" : "",
+    "stdout" : "{\n  \"memory\" : {\n    \"actions\" : [\n      {\n        \"command\" : \"make test\",\n        \"kind\" : \"rerun\",\n        \"title\" : \"Run Again\"\n      }\n    ],\n    \"entries\" : [\n      {\n        \"command\" : \"make test\",\n        \"directory\" : \"\\\/tmp\\\/api\",\n        \"exitCode\" : 2,\n        \"failureTail\" : \"FAIL: 1 test\"\n      },\n      {\n        \"command\" : \"git status\",\n        \"directory\" : \"\\\/tmp\\\/api\",\n        \"exitCode\" : 0\n      }\n    ],\n    \"recording\" : true,\n    \"summary\" : {\n      \"phase\" : \"done\",\n      \"text\" : \"The tests fail.\"\n    },\n    \"unresolvedFailure\" : \"make test\"\n  }\n}\n"
+  },
+  {
+    "arguments" : [
+      "project",
+      "memory",
+      "api"
+    ],
+    "exit" : 0,
+    "requests" : [
+      {
+        "args" : {
+          "project" : "api"
+        },
+        "command" : "project.memory",
+        "id" : "-",
+        "v" : 1
+      }
+    ],
+    "stderr" : "",
+    "stdout" : "recording=true entries=2\n2\tmake test\n0\tgit status\nunresolved: make test\naction[rerun]: make test\nsummary[done]: The tests fail.\n"
   }
 ]

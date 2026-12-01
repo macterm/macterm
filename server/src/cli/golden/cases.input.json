@@ -2369,5 +2369,195 @@
       "--no-focus"
     ],
     "method": null
+  },
+  {
+    "arguments": [
+      "pane",
+      "password",
+      "--answer",
+      "accept",
+      "--session",
+      "macterm-api-8f327ce4a3f8"
+    ],
+    "method": "pane.password",
+    "responses": {
+      "pane.password": {
+        "data": {
+          "password": {
+            "bubble": "save",
+            "phase": "idle",
+            "saved": true
+          }
+        },
+        "ok": true
+      }
+    }
+  },
+  {
+    "arguments": [
+      "pane",
+      "password",
+      "--session",
+      "macterm-api-8f327ce4a3f8",
+      "--json"
+    ],
+    "method": "pane.password",
+    "responses": {
+      "pane.password": {
+        "data": {
+          "password": {
+            "bubble": "autofill",
+            "command": "sudo",
+            "phase": "prompting",
+            "prompt": "Password:",
+            "saved": true
+          }
+        },
+        "ok": true
+      }
+    }
+  },
+  {
+    "arguments": [
+      "pane",
+      "copy-mode",
+      "enter",
+      "--keymap",
+      "vim",
+      "--session",
+      "macterm-api-8f327ce4a3f8"
+    ],
+    "method": "pane.copy_mode",
+    "responses": {
+      "pane.copy-mode": {
+        "data": {
+          "copyMode": {
+            "active": true,
+            "selectMode": true,
+            "selection": "ls -la"
+          }
+        },
+        "ok": true
+      }
+    }
+  },
+  {
+    "arguments": [
+      "pane",
+      "read-only",
+      "--session",
+      "macterm-api-8f327ce4a3f8"
+    ],
+    "method": "pane.read_only",
+    "responses": {
+      "pane.read-only": {
+        "data": {
+          "panes": [
+            {
+              "cwd": "/tmp/api",
+              "focused": true,
+              "id": "A1",
+              "index": 1,
+              "process": "vim",
+              "session": "macterm-api-8f327ce4a3f8",
+              "state": "running",
+              "tabID": "T1",
+              "tabIndex": 1,
+              "title": "zsh"
+            }
+          ]
+        },
+        "ok": true
+      }
+    }
+  },
+  {
+    "arguments": [
+      "project",
+      "memory",
+      "api",
+      "--set",
+      "on",
+      "--json"
+    ],
+    "method": "project.memory",
+    "responses": {
+      "project.memory": {
+        "data": {
+          "memory": {
+            "actions": [
+              {
+                "command": "make test",
+                "kind": "rerun",
+                "title": "Run Again"
+              }
+            ],
+            "entries": [
+              {
+                "command": "make test",
+                "directory": "/tmp/api",
+                "exitCode": 2,
+                "failureTail": "FAIL: 1 test"
+              },
+              {
+                "command": "git status",
+                "directory": "/tmp/api",
+                "exitCode": 0
+              }
+            ],
+            "recording": true,
+            "summary": {
+              "phase": "done",
+              "text": "The tests fail."
+            },
+            "unresolvedFailure": "make test"
+          }
+        },
+        "ok": true
+      }
+    }
+  },
+  {
+    "arguments": [
+      "project",
+      "memory",
+      "api"
+    ],
+    "method": "project.memory",
+    "responses": {
+      "project.memory": {
+        "data": {
+          "memory": {
+            "actions": [
+              {
+                "command": "make test",
+                "kind": "rerun",
+                "title": "Run Again"
+              }
+            ],
+            "entries": [
+              {
+                "command": "make test",
+                "directory": "/tmp/api",
+                "exitCode": 2,
+                "failureTail": "FAIL: 1 test"
+              },
+              {
+                "command": "git status",
+                "directory": "/tmp/api",
+                "exitCode": 0
+              }
+            ],
+            "recording": true,
+            "summary": {
+              "phase": "done",
+              "text": "The tests fail."
+            },
+            "unresolvedFailure": "make test"
+          }
+        },
+        "ok": true
+      }
+    }
   }
 ]
