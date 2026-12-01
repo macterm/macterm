@@ -1906,7 +1906,8 @@ fn expectCommandMatchesContract(arena: std.mem.Allocator, spec: contract.Contrac
     // has one build: it hides the verb, or the group of the verb, because a
     // Release app refuses it.
     if (golden.debug) {
-        try testing.expect(isDebugVerb(c) and (c.hidden or (path.len > 2 and path[path.len - 2].hidden)));
+        const group = path[path.len - 2];
+        try testing.expect(isDebugVerb(c) and (c.hidden or (group.hidden and isDebugVerb(group))));
     } else try testing.expectEqual(golden.hidden, c.hidden);
     if (c == &help_command) return;
 
@@ -3652,15 +3653,20 @@ test "pane resize sends the size for the pane's session and prints the pane's ro
     try testing.expectEqual(100, args.cols);
     try testing.expectEqual(30, args.rows);
 
-    // A size that is not a whole number is a usage error, and a size under
-    // 0 gets the refusal of the app. Nothing is sent.
+    // A size that is not a whole number, or that the wire cannot carry, is
+    // a usage error. A size under 1 gets v1's refusal. Nothing is sent.
     const word = try runStub(a, stub, &.{ "pane", "resize", "--cols", "wide", "--rows", "30", "--session", "macterm-x" }, &.{});
     try testing.expectEqual(command.usage_exit, word.exit);
     try testing.expectEqualStrings("", word.method);
-    const negative = try runStub(a, stub, &.{ "pane", "resize", "--cols", "80", "--rows=-1", "--session", "macterm-x" }, &.{});
-    try testing.expectEqual(1, negative.exit);
-    try testing.expectEqualStrings("macterm: pane.resize requires cols and rows ≥ 1\n", negative.err);
-    try testing.expectEqualStrings("", negative.method);
+    const huge = try runStub(a, stub, &.{ "pane", "resize", "--cols", "5000000000", "--rows", "30", "--session", "macterm-x" }, &.{});
+    try testing.expectEqual(command.usage_exit, huge.exit);
+    try testing.expectEqualStrings("", huge.method);
+    for ([_][]const u8{ "--rows=-1", "--rows=0" }) |rows| {
+        const small = try runStub(a, stub, &.{ "pane", "resize", "--cols", "80", rows, "--session", "macterm-x" }, &.{});
+        try testing.expectEqual(1, small.exit);
+        try testing.expectEqualStrings("macterm: pane.resize requires cols and rows ≥ 1\n", small.err);
+        try testing.expectEqualStrings("", small.method);
+    }
 }
 
 test "the host verbs send the host and print v1's state" {

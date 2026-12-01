@@ -218,9 +218,11 @@ fn paneReadOnly(ctx: Context, parsed: command.Parsed) Error!u8 {
 
 // ── pane resize ─────────────────────────────────────────────────────────────
 
-/// The value of `--cols` or `--rows`. Null: not a whole number.
+/// The value of `--cols` or `--rows`. Null: not a whole number that the
+/// wire can carry.
 fn parseSize(word: []const u8) ?i64 {
-    return std.fmt.parseInt(i64, word, 10) catch null;
+    const n = std.fmt.parseInt(i64, word, 10) catch return null;
+    return if (n > std.math.maxInt(u32)) null else n;
 }
 
 /// v1 answered the pane's row, as `pane read-only` does.
@@ -233,12 +235,12 @@ fn paneResize(ctx: Context, parsed: command.Parsed) Error!u8 {
             try command.writeUsageError(ctx.err, parsed.path, message);
             return command.usage_exit;
         };
-        // The app refuses 0 with this text. A number that does not fit the
-        // wire gets the same text here.
-        size.* = std.math.cast(u32, n) orelse {
+        // v1's text. v1 refused the size before it looked for the pane.
+        if (n < 1) {
             try output.writeError(ctx.err, "pane.resize requires cols and rows ≥ 1", null);
             return 1;
-        };
+        }
+        size.* = @intCast(n);
     }
     var conn = switch (try cli.connect(ctx, parsed)) {
         .ok => |c| c,
