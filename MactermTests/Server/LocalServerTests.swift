@@ -132,7 +132,7 @@ struct LocalServerTests {
     // MARK: - The rule for an older server
 
     private let server = LocalServer(
-        executable: URL(fileURLWithPath: "/Applications/Macterm.app/Contents/Resources/zmx/zmx"),
+        executable: URL(fileURLWithPath: "/Applications/Macterm.app/Contents/Resources/bin/macterm"),
         directory: URL(fileURLWithPath: "/tmp/run"),
         buildTag: "abc"
     )
@@ -153,7 +153,7 @@ struct LocalServerTests {
         let other = hello(key: "old")
         #expect(server.shouldReplace(other, executable: .path(server.executable.path)))
         #expect(server.shouldReplace(other, executable: .gone))
-        #expect(!server.shouldReplace(other, executable: .path("/Applications/Macterm Debug.app/Contents/Resources/zmx/zmx")))
+        #expect(!server.shouldReplace(other, executable: .path("/Applications/Macterm Debug.app/Contents/Resources/bin/macterm")))
         #expect(!server.shouldReplace(other, executable: .unknown))
         #expect(!server.shouldReplace(hello(key: "abc"), executable: .gone))
 
@@ -192,7 +192,7 @@ struct LocalServerTests {
     /// A server of the bundled build in a new runtime directory. The
     /// directory is short: a socket path has at most 103 bytes.
     private func withServer(_ body: (LocalServer) async throws -> Void) async throws {
-        let bundled = try #require(LocalServer.bundled, "zmx/zmx missing from the built bundle. Run `mise run setup`.")
+        let bundled = try #require(LocalServer.bundled, "bin/macterm missing from the built bundle. Run `mise run setup`.")
         let root = URL(fileURLWithPath: "/tmp", isDirectory: true)
             .appending(path: "mt-\(UInt32.random(in: 0 ... .max))", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)

@@ -4,9 +4,9 @@
 # then runs this on older macOS runners (test.yml, "Smoke"), because no test
 # suite runs there:
 #
-#   - the app starts and its control socket answers `status`, so an SDK or a
-#     Swift runtime from the newer Xcode did not break the launch;
-#   - the app is a terminal: a new tab gets a shell through the bundled zmx,
+#   - the app starts and `macterm status` exits 0 (the app serves), so an SDK
+#     or a Swift runtime from the newer Xcode did not break the launch;
+#   - the app is a terminal: a new tab gets a shell through the bundled server,
 #     a command typed into it runs, and its output reads back through
 #     libghostty. A split does the same in a second pane;
 #   - the app refuses every Debug action of the server's list with
@@ -14,8 +14,8 @@
 #   - on macOS 26 and later, the app paints an adaptive icon by itself, so the
 #     private renderer (macterm-icon-renderer) still works on this macOS;
 #   - before macOS 26, the app does not try;
-#   - nothing that the run started (the app, zmx, the icon helper) left a
-#     crash report.
+#   - nothing that the run started (the app, the server and its sessions, the
+#     icon helper) left a crash report.
 #
 #   scripts/older-macos-smoke.sh "<path to Macterm.app>"
 #
@@ -31,25 +31,28 @@ APP="${1:?usage: older-macos-smoke.sh <Macterm.app>}"
 # Absolute: `defaults read` takes a relative path for a domain name, and the
 # process match below needs the full path.
 APP="$(cd "$(dirname "$APP")" && pwd -P)/$(basename "$APP")"
+# The bundled server, which is also the `macterm` CLI.
 CLI="$APP/Contents/Resources/bin/macterm"
 EXECUTABLE="$APP/Contents/MacOS/$(defaults read "$APP/Contents/Info.plist" CFBundleExecutable)"
 VERSION="$(sw_vers -productVersion)"
 MAJOR="${VERSION%%.*}"
 
-# A short path: the control socket's path must fit in 104 bytes.
+# A short path: a socket's path must fit in 104 bytes.
 ROOT="$(mktemp -d /tmp/mt-smoke.XXXX)"
 mkdir -p "$ROOT/home/.config" "$ROOT/data" "$ROOT/zmx"
-SOCKET="$ROOT/data/control.sock"
+# The instance's own server (MACTERM_RUNTIME_DIR below).
+SOCKET="$ROOT/run/.server"
 ICONS="$ROOT/data/AdaptiveIcon"
 touch "$ROOT/started"   # crash reports newer than this are ours
 PID=""
 LOG_PID=""
 
 say() { printf '== %s\n' "$*"; }
-# Crash reports from this run: the app, zmx or the icon helper.
+# Crash reports from this run: the app, the server and its sessions
+# (`macterm`), or the icon helper.
 crash_reports() {
   find "$HOME/Library/Logs/DiagnosticReports" -newer "$ROOT/started" \
-    \( -name 'Macterm*' -o -name 'zmx*' -o -name 'macterm-icon-renderer*' \) 2>/dev/null || true
+    \( -name 'Macterm*' -o -name 'macterm*' \) 2>/dev/null || true
 }
 fail() {
   printf 'error: %s\n' "$*" >&2
@@ -78,7 +81,7 @@ alive() { [ -n "$PID" ] && kill -0 "$PID" 2>/dev/null; }
 cli() { "$CLI" "$@" --socket "$SOCKET"; }
 field() { plutil -extract "$1" raw -o - - 2>/dev/null; }
 
-# The zmx sessions outlive the app by design, so kill this run's sessions
+# The sessions outlive the app by design, so kill this run's sessions
 # while the app can still reach them. Then SIGKILL the app: SIGTERM waits on
 # the quit confirmation for a running shell.
 teardown() {
@@ -141,7 +144,7 @@ done
 [ -n "$PID" ] || fail "the app process did not appear"
 
 answers() { cli status >/dev/null 2>&1; }
-wait_until 60 "the control socket" answers || fail "the control socket did not answer in 60 s"
+wait_until 60 "the app" answers || fail "macterm status did not exit 0 in 60 s"
 say "started: $(cli status)"
 
 # ── A terminal ──────────────────────────────────────────────────────────────
@@ -186,7 +189,7 @@ roundtrip "$split" "split"
 session="$(cli pane list --tab "$tab" --json | field panes.0.session)" || fail "pane list gave no session"
 say "Debug actions:"
 python3 "$(dirname "${BASH_SOURCE[0]}")/release-debug-actions.py" \
-  "$APP/Contents/Resources/zmx/zmx" "$ROOT/run/.server" "$session" \
+  "$CLI" "$SOCKET" "$session" \
   || fail "the Release app did a Debug action"
 
 # ── The adaptive icon ───────────────────────────────────────────────────────

@@ -14,7 +14,7 @@ from _harness import wait_for
 
 
 def _pinch(app, session, spec):
-    result = app.server_cli("pane", "pinch", spec, "--session", session, "--json")
+    result = app.cli("pane", "pinch", spec, "--session", session, "--json")
     return json.loads(result.stdout)["zoom"]
 
 
@@ -62,5 +62,5 @@ def test_pinch_zooms_the_picture_and_keeps_the_grid(app, live_pane):
 
 
 def test_pinch_refuses_a_bad_zoom(app, live_pane):
-    result = app.server_cli("pane", "pinch", "0@1,1", "--session", live_pane["session"], check=False)
+    result = app.cli("pane", "pinch", "0@1,1", "--session", live_pane["session"], check=False)
     assert result.returncode == 64

@@ -13,8 +13,12 @@ def test_status_reports_this_instance(app):
     status = app.cli_json("status")["status"]
     assert status["pid"] == app.pid
     assert status["version"]
-    # BenchmarkControl.openProject names the harness-opened project.
-    assert status["activeProject"] == "Benchmark"
+    # The server of this instance answers on the second line.
+    assert status["server"]["pid"]
+    # status names no project: the key window shows the harness-opened one
+    # (BenchmarkControl.openProject).
+    projects = {p["id"]: p["name"] for p in app.cli_json("project", "list")["projects"]}
+    assert projects.get(app.key_window_project()) == "Benchmark"
 
 
 def test_initial_pane_is_live_with_a_prompt(app):

@@ -86,6 +86,28 @@ time.sleep(30)
   [ "${lines[1]}" = "Server $build (pid $pid)" ]
 }
 
+@test "ssh: a leading help flag prints help, and the help flags that the relay passes reach ssh" {
+  # `macterm ssh` answers a help flag before the destination itself. The
+  # shell integration's relay calls `ghostty +ssh <flags> -- "$@"` (the shim
+  # gives that to `macterm ssh`), so a help flag after `--` goes to ssh.
+  # /bin/echo stands in for ssh.
+  help=$("$ZMX" help ssh)
+  for args in "--help" "-h" "--verbose --help"; do
+    run "$ZMX" ssh $args
+    [ "$status" -eq 0 ]
+    [ "$output" = "$help" ]
+  done
+  echo_ssh=(ssh --forward-env=false --terminfo=false --ssh /bin/echo)
+  run "$ZMX" "${echo_ssh[@]}" -- --help
+  [ "$status" -eq 0 ]
+  [ "$output" = "--help" ]
+  run "$ZMX" "${echo_ssh[@]}" -- -p 2222 prod
+  [ "$output" = "-p 2222 prod" ]
+  run "$ZMX" "${echo_ssh[@]}" user@example.com -h
+  [ "$status" -eq 0 ]
+  [ "$output" = "user@example.com -h" ]
+}
+
 @test "version names the build" {
   run "$ZMX" version
   [ "$status" -eq 0 ]
