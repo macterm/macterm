@@ -58,7 +58,8 @@ enum MactermKeybind: String, AppEnum {
     case settings
     case toggleCommandPalette = "toggle_command_palette"
     case reloadGhosttyConfig = "reload_ghostty_config"
-    case openMactermConfig = "open_macterm_config"
+    /// The raw value is the name from before the rename. Stored keybinds and Shortcuts use it.
+    case openGhosttyConfig = "open_macterm_config"
     case toggleQuickTerminal = "toggle_quick_terminal"
     case renameTab = "rename_tab"
     case renameProject = "rename_project"
@@ -83,6 +84,9 @@ enum MactermKeybind: String, AppEnum {
     case files
     case newProjectInside = "new_project_inside"
     case moveToProject = "move_to_project"
+    case moveProjectToProject = "move_project_to_project"
+    case moveProjectUp = "move_project_up"
+    case moveProjectDown = "move_project_down"
     case moveOutOfProject = "move_out_of_project"
     case capturePaletteScreenshot = "capture_palette_screenshot"
 
@@ -133,11 +137,11 @@ enum MactermKeybind: String, AppEnum {
         .settings: "Settings",
         .toggleCommandPalette: "Command Palette",
         .reloadGhosttyConfig: "Reload Ghostty Config",
-        .openMactermConfig: "Open Macterm Config",
+        .openGhosttyConfig: "Open Ghostty Config",
         .toggleQuickTerminal: "Toggle Quick Terminal",
-        .renameTab: "Rename Current Tab",
+        .renameTab: "Rename Tab",
+        .renameProject: "Rename Project",
         .removeProject: "Remove Project",
-        .renameProject: "Rename Current Project",
         .changeProjectDirectory: "Change Project Directory",
         .copySessionID: "Copy Session ID",
         .capturePane: "Capture Pane",
@@ -157,7 +161,10 @@ enum MactermKeybind: String, AppEnum {
         .passwordManager: "Password Manager",
         .files: "Files",
         .newProjectInside: "New Project Inside",
-        .moveToProject: "Move to Project",
+        .moveToProject: "Move Tab to Project",
+        .moveProjectToProject: "Move Project into Project",
+        .moveProjectUp: "Move Project Up",
+        .moveProjectDown: "Move Project Down",
         .moveOutOfProject: "Move Out of Project",
         .capturePaletteScreenshot: "Capture Palette",
     ]

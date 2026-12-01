@@ -14,26 +14,47 @@ extension AppState {
         return true
     }
 
-    /// Move to Project: move `item`, a project or a tab, to `target`, and
-    /// open `target` and the projects above it in `window`. Returns false
-    /// when the move cannot happen (a project into itself or into a project
-    /// inside it, a tab into its own project).
+    /// The one move of a node (design 013 §2.3): move `item`, a project or
+    /// a tab, to the project `destination`, and open `destination` and the
+    /// projects above it in `window`. The node goes to the end of the
+    /// children of `destination`. Move to Project, Pin Tab and Move to
+    /// Scratch Tabs all call it: a pin is a tab move to the hidden Pinned
+    /// project (`moveTab` keeps its record), a move to Scratch Tabs a tab
+    /// move to that hidden project. Only a tab moves to a hidden project.
+    /// Returns false when the move cannot happen (a project into itself or
+    /// into a project inside it, a tab into its own project).
     @discardableResult
-    func moveItem(_ item: SidebarItem, to target: Project, store: ProjectStore, in window: WindowState?) -> Bool {
+    func moveNode(_ item: SidebarItem, to destination: UUID, store: ProjectStore, in window: WindowState?) -> Bool {
         switch item {
         case let .project(id):
-            return moveProject(id, into: target.id, store: store, in: window)
+            guard store.row(destination) != nil else { return false }
+            return moveProject(id, into: destination, store: store, in: window)
         case let .tab(projectID, tabID):
-            guard projectID != target.id else { return false }
-            moveTab(tabID, from: projectID, to: target.id, destPath: target.path)
-            window?.expandedRows.formUnion([target.id] + SidebarTree.parentsToOpen(for: target.id, in: store))
+            guard projectID != destination else { return false }
+            moveTab(tabID, from: projectID, to: destination)
+            if store.row(destination) != nil {
+                window?.expandedRows.formUnion([destination] + SidebarTree.parentsToOpen(for: destination, in: store))
+            }
             return true
         }
     }
 
-    /// The items that a command acts on (design 013 §2.1): Remove, and Move
-    /// to Project for one item. While the palette is up, the items that it
-    /// recorded when it opened (`WindowState.paletteTarget`): the palette
+    /// Move to Project for a set of nodes (design 013 §2.3): the nodes that
+    /// move (`SidebarTree.movingNodes`, so a node inside a moving project
+    /// goes with it) each go to the end of `destination`, in the order of
+    /// the sidebar rows. Returns false when no node moved.
+    @discardableResult
+    func moveNodes(_ items: [SidebarItem], to destination: UUID, store: ProjectStore, in window: WindowState?) -> Bool {
+        var moved = false
+        for item in SidebarTree.movingNodes(items, in: store) {
+            moved = moveNode(item, to: destination, store: store, in: window) || moved
+        }
+        return moved
+    }
+
+    /// The items that a command acts on (design 013 §2.1): Remove, Move to
+    /// Project, Rename, Move Up and Move Down. While the palette is up, the
+    /// items that it recorded when it opened (`WindowState.paletteTarget`): the palette
     /// takes the focus from the sidebar, so the focus at that moment cannot
     /// choose. Otherwise the items that the key window gives now
     /// (`liveCommandTarget(in:)`). Only items that still exist, in the
@@ -92,25 +113,6 @@ extension AppState {
         }
     }
 
-    /// The tabs that Close Tab closes: the target when it holds tabs only.
-    func closeTabTarget(store: ProjectStore) -> [SidebarItem] {
-        let items = commandTarget(store: store)
-        return items.allSatisfy(\.isTab) ? items : []
-    }
-
-    /// The projects that Remove Project removes: the target when it holds
-    /// projects only. For one tab, its project, as Remove Current Project
-    /// did from a tab. A mixed set is neither command's: the sidebar's bulk
-    /// menu removes it.
-    func removeProjectTarget(store: ProjectStore) -> [SidebarItem] {
-        let items = commandTarget(store: store)
-        if !items.contains(where: \.isTab) { return items }
-        if items.count == 1, case let .tab(projectID, _) = items[0], itemExists(.project(projectID), store: store) {
-            return [.project(projectID)]
-        }
-        return []
-    }
-
     /// The name of `item` as its sidebar row says it: the tab's title, or
     /// the project's path of names (`SidebarTree.pathName`).
     func displayName(of item: SidebarItem, store: ProjectStore) -> String? {
@@ -122,12 +124,132 @@ extension AppState {
         }
     }
 
-    /// The item that Move to Project moves from the palette and the menu
-    /// bar: the target (`commandTarget(store:)`) when it is one item. A move
-    /// of more than one item is issue B of design 013.
-    func moveToProjectItem(store: ProjectStore) -> SidebarItem? {
+    // MARK: - The actions of each kind of node
+
+    /// The tabs that the tab actions act on (Close Tab, Rename Tab, Move Tab
+    /// Up, Move Tab Down): the target when it holds tabs only (Ethan,
+    /// ui-review 0673).
+    func tabTarget(store: ProjectStore) -> [SidebarItem] {
+        let items = commandTarget(store: store)
+        return items.allSatisfy(\.isTab) ? items : []
+    }
+
+    /// The projects that the project actions act on (Remove Project, Rename
+    /// Project, Move Project Up, Move Project Down, Move Project into
+    /// Project): the target when it holds projects only, or the project of a
+    /// target of one tab (Ethan, ui-review 0673: a tab offers its project's
+    /// actions too). A tab of Pinned or Scratch Tabs has no project of the
+    /// tree, so none. A mixed set has neither kind: the sidebar's bulk menu
+    /// removes it, and Move Tab to Project moves it.
+    func projectTarget(store: ProjectStore) -> [SidebarItem] {
+        let items = commandTarget(store: store)
+        if !items.contains(where: \.isTab) { return items }
+        if items.count == 1, case let .tab(projectID, _) = items[0], itemExists(.project(projectID), store: store) {
+            return [.project(projectID)]
+        }
+        return []
+    }
+
+    /// The nodes that Move Tab to Project moves: the target when it holds a
+    /// tab (a set of tabs, or a set of tabs and projects, design 013 §2.6)
+    /// and some project can take all of it (`SidebarTree.moveDestinations`).
+    /// Otherwise none, and the command hides.
+    func moveToProjectTarget(store: ProjectStore) -> [SidebarItem] {
+        let items = commandTarget(store: store)
+        guard items.contains(where: \.isTab) else { return [] }
+        return SidebarTree.moveDestinations(for: items, in: store).isEmpty ? [] : items
+    }
+
+    /// The projects that Move Project into Project moves (`projectTarget`),
+    /// when some project can take all of them.
+    func moveProjectToProjectTarget(store: ProjectStore) -> [SidebarItem] {
+        let items = projectTarget(store: store)
+        return SidebarTree.moveDestinations(for: items, in: store).isEmpty ? [] : items
+    }
+
+    /// The one node of the target, or nil when the target holds more than
+    /// one node or none. Pin Tab and the other actions of one node act on
+    /// it (design 013 §2.6).
+    func singleTarget(store: ProjectStore) -> SidebarItem? {
         let items = commandTarget(store: store)
         return items.count == 1 ? items.first : nil
+    }
+
+    // MARK: - Move Up and Move Down
+
+    /// The ids in the order of the list that the nodes of `items` move in,
+    /// when Move Up and Move Down can move them: the nodes are of one kind
+    /// and have one parent (design 013 §2). Tabs of Pinned move among the
+    /// pinned records, as the sidebar shows them.
+    private func siblingOrder(of items: [SidebarItem], store: ProjectStore) -> (ids: [UUID], moving: [UUID])? {
+        guard let first = items.first else { return nil }
+        switch first {
+        case let .tab(projectID, _):
+            var moving: [UUID] = []
+            for item in items {
+                guard case let .tab(owner, tabID) = item, owner == projectID else { return nil }
+                moving.append(tabID)
+            }
+            let pinned = moving.allSatisfy { pinnedRecord($0) != nil }
+            let ids = pinned ? pinnedRecords.map(\.id) : model.tabs(of: projectID).map(\.id)
+            return (ids, moving)
+        case let .project(id):
+            guard let parent = store.row(id).map(\.parent) else { return nil }
+            var moving: [UUID] = []
+            for item in items {
+                guard case let .project(other) = item, store.row(other)?.parent == parent else { return nil }
+                moving.append(other)
+            }
+            return (store.children(of: parent).map(\.id), moving)
+        }
+    }
+
+    /// True when Move Up (`step` -1) or Move Down (+1) can move `items`
+    /// (`tabTarget` or `projectTarget`): they share a list, and none is at
+    /// the end it moves to. The palette hides the command and the menu
+    /// disables it otherwise.
+    func canMove(_ items: [SidebarItem], step: Int, store: ProjectStore) -> Bool {
+        guard let order = siblingOrder(of: items, store: store) else { return false }
+        let indices = order.moving.compactMap { order.ids.firstIndex(of: $0) }
+        guard indices.count == order.moving.count, let first = indices.min(), let last = indices.max() else { return false }
+        return step < 0 ? first > 0 : last < order.ids.count - 1
+    }
+
+    /// Move Up (`step` -1) or Move Down (+1): each node of `items` moves one
+    /// place among its siblings. The node nearest to the end it moves to
+    /// goes first, so that nodes next to each other keep their order.
+    /// Selection and sessions stay. Nothing moves when one node is at that
+    /// end already.
+    func move(_ items: [SidebarItem], step: Int, store: ProjectStore) {
+        guard canMove(items, step: step, store: store), let order = siblingOrder(of: items, store: store) else { return }
+        let tabsProject: UUID? = if case let .tab(projectID, _) = items.first { projectID } else { nil }
+        let moving = order.moving.sorted { a, b in
+            let ia = order.ids.firstIndex(of: a) ?? 0, ib = order.ids.firstIndex(of: b) ?? 0
+            return step < 0 ? ia < ib : ia > ib
+        }
+        for id in moving {
+            if let tabsProject {
+                moveTab(id, inProject: tabsProject, step: step)
+            } else {
+                store.moveAmongSiblings(id, by: step)
+            }
+        }
+    }
+
+    /// Move the tab `tabID` one place up or down in its list: the pinned
+    /// records for a pinned tab, else the tabs of its project.
+    private func moveTab(_ tabID: UUID, inProject projectID: UUID, step: Int) {
+        let pinned = pinnedRecord(tabID) != nil
+        let ids = pinned ? pinnedRecords.map(\.id) : model.tabs(of: projectID).map(\.id)
+        guard let from = ids.firstIndex(of: tabID), ids.indices.contains(from + step) else { return }
+        // A drop offset is in pre-removal space: one past the target slot
+        // when the tab moves toward the end.
+        let offset = step > 0 ? from + step + 1 : from + step
+        if pinned {
+            reorderPinnedTab(tabID, toIndex: offset)
+        } else {
+            reorderTab(tabID, inProject: projectID, toIndex: offset)
+        }
     }
 
     /// New Project Inside: the folder panel, starting in the folder of

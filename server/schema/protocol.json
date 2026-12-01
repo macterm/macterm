@@ -764,39 +764,6 @@
       "doc": "Debug builds only. Zooms the picture of the pane that shows a session, as a pinch does, then makes it sharp at once. Or sets it back to 1x."
     },
     {
-      "name": "pane.scroll",
-      "type": "PaneScroll",
-      "since": 3,
-      "senders": [
-        "local"
-      ],
-      "args": "PaneScroll.Args",
-      "result": "PaneScroll.Result",
-      "doc": "Debug builds only. Sends one precise (pixel) scroll event to the view of the pane that shows a session, and gives its scroll state. With no pixels, it only gives the state."
-    },
-    {
-      "name": "pane.explain",
-      "type": "PaneExplain",
-      "since": 3,
-      "senders": [
-        "local"
-      ],
-      "args": "PaneExplain.Args",
-      "result": "PaneExplain.Result",
-      "doc": "Debug builds only. Starts or closes Explain Output in the pane that shows a session, and gives the popover's state and where it points."
-    },
-    {
-      "name": "pane.quicklook",
-      "type": "PaneQuickLook",
-      "since": 3,
-      "senders": [
-        "local"
-      ],
-      "args": "PaneQuickLook.Args",
-      "result": "PaneQuickLook.Result",
-      "doc": "Debug builds only. Opens Quick Look (Look Up) for the word at the start of the selection of the pane that shows a session, and gives where its popover points."
-    },
-    {
       "name": "window.select",
       "type": "WindowSelect",
       "since": 3,
@@ -861,6 +828,61 @@
       "args": "Grid.Args",
       "result": "Grid.Result",
       "doc": "Splits a pane into an equal grid of rows and columns, at most 16 cells."
+    },
+    {
+      "name": "pane.capture",
+      "type": "PaneCapture",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "PaneCapture.Args",
+      "result": "PaneCapture.Result",
+      "doc": "Debug builds only. Writes the next frame that the pane of a session draws to a file, as a binary PPM (P6) with the pixels of the frame. It can first set the font size of the pane, and then sets it back to the font size of the config."
+    },
+    {
+      "name": "pane.hit",
+      "type": "PaneHit",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "PaneHit.Args",
+      "result": "PaneHit.Result",
+      "doc": "Debug builds only. Moves the mouse of the pane of a session to a point, and gives the word that the terminal finds under that point, as for a mouse event. The zoom of the picture applies."
+    },
+    {
+      "name": "pane.scroll",
+      "type": "PaneScroll",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "PaneScroll.Args",
+      "result": "PaneScroll.Result",
+      "doc": "Debug builds only. Sends one precise (pixel) scroll event to the view of the pane that shows a session, and gives its scroll state. With no pixels, it only gives the state."
+    },
+    {
+      "name": "pane.explain",
+      "type": "PaneExplain",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "PaneExplain.Args",
+      "result": "PaneExplain.Result",
+      "doc": "Debug builds only. Starts or closes Explain Output in the pane that shows a session, and gives the popover's state and where it points."
+    },
+    {
+      "name": "pane.quicklook",
+      "type": "PaneQuickLook",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "PaneQuickLook.Args",
+      "result": "PaneQuickLook.Result",
+      "doc": "Debug builds only. Opens Quick Look (Look Up) for the word at the start of the selection of the pane that shows a session, and gives where its popover points."
     }
   ],
   "events": [
@@ -4936,255 +4958,6 @@
       "variants": []
     },
     {
-      "name": "PaneScroll.Args",
-      "kind": "struct",
-      "fields": [
-        {
-          "name": "id",
-          "type": "str",
-          "optional": false,
-          "since": 3,
-          "doc": "The id of the session."
-        },
-        {
-          "name": "pixels",
-          "type": "f64",
-          "optional": true,
-          "since": 3,
-          "doc": "The vertical delta of the event, in points, as a trackpad reports it. The view doubles a precise delta, as Ghostty.app does. Positive scrolls back into the scrollback. Null sends no event."
-        }
-      ],
-      "cases": [],
-      "variants": []
-    },
-    {
-      "name": "PaneScroll.Result",
-      "kind": "struct",
-      "fields": [
-        {
-          "name": "scroll",
-          "type": "PaneScrollState",
-          "optional": false,
-          "since": 3,
-          "doc": "The scroll state after the event. The rows can change a moment later, when libghostty reports them."
-        }
-      ],
-      "cases": [],
-      "variants": []
-    },
-    {
-      "name": "PaneScrollState",
-      "kind": "struct",
-      "fields": [
-        {
-          "name": "total",
-          "type": "u64",
-          "optional": true,
-          "since": 3,
-          "doc": "All the rows, with the scrollback, as libghostty last reported them. Null before its first report."
-        },
-        {
-          "name": "offset",
-          "type": "u64",
-          "optional": true,
-          "since": 3,
-          "doc": "The first row on screen, from the top of the scrollback. Null before the first report."
-        },
-        {
-          "name": "visible",
-          "type": "u64",
-          "optional": true,
-          "since": 3,
-          "doc": "The rows on screen. Null before the first report."
-        },
-        {
-          "name": "sub_row",
-          "type": "f64",
-          "optional": false,
-          "since": 3,
-          "doc": "The part of a row that the core keeps from the precise scrolls, in points. Positive moves the text down. The view draws it only with smooth-scroll on."
-        },
-        {
-          "name": "cell_height",
-          "type": "f64",
-          "optional": false,
-          "since": 3,
-          "doc": "The height of a row, in points. 0 when the view has no surface."
-        }
-      ],
-      "cases": [],
-      "variants": []
-    },
-    {
-      "name": "PaneExplain.Args",
-      "kind": "struct",
-      "fields": [
-        {
-          "name": "id",
-          "type": "str",
-          "optional": false,
-          "since": 3,
-          "doc": "The id of the session."
-        },
-        {
-          "name": "action",
-          "type": "ExplainAction",
-          "optional": true,
-          "since": 3,
-          "doc": "start explains the selection, or with none the last output, as the command does. close closes the popover. Null only reads."
-        }
-      ],
-      "cases": [],
-      "variants": []
-    },
-    {
-      "name": "ExplainAction",
-      "kind": "enum",
-      "fields": [],
-      "cases": [
-        "start",
-        "close"
-      ],
-      "variants": []
-    },
-    {
-      "name": "PaneExplain.Result",
-      "kind": "struct",
-      "fields": [
-        {
-          "name": "shown",
-          "type": "bool",
-          "optional": false,
-          "since": 3,
-          "doc": "True when the popover is on screen."
-        },
-        {
-          "name": "phase",
-          "type": "str",
-          "optional": false,
-          "since": 3,
-          "doc": "waiting, streaming, done or failed."
-        },
-        {
-          "name": "source",
-          "type": "str",
-          "optional": false,
-          "since": 3,
-          "doc": "selection or output: what the popover explains."
-        },
-        {
-          "name": "selection",
-          "type": "str",
-          "optional": true,
-          "since": 3,
-          "doc": "The pane's selection now. With no selection of the user's, the output that Explain selected."
-        },
-        {
-          "name": "text",
-          "type": "str",
-          "optional": false,
-          "since": 3,
-          "doc": "The reply of the model so far."
-        },
-        {
-          "name": "anchor",
-          "type": "ViewRect",
-          "optional": true,
-          "since": 3,
-          "doc": "The rectangle that the popover points at. Null while the popover is not on screen."
-        },
-        {
-          "name": "selection_row",
-          "type": "ViewRect",
-          "optional": true,
-          "since": 3,
-          "doc": "The first row of the selection, from its first cell to the right edge, where libghostty reports that it draws it. Null with no selection, or when that row is not on screen."
-        }
-      ],
-      "cases": [],
-      "variants": []
-    },
-    {
-      "name": "ViewRect",
-      "kind": "struct",
-      "fields": [
-        {
-          "name": "x",
-          "type": "f64",
-          "optional": false,
-          "since": 3,
-          "doc": "The left edge, in points from the left of the view."
-        },
-        {
-          "name": "y",
-          "type": "f64",
-          "optional": false,
-          "since": 3,
-          "doc": "The top edge, in points from the top of the view."
-        },
-        {
-          "name": "width",
-          "type": "f64",
-          "optional": false,
-          "since": 3,
-          "doc": "The width, in points."
-        },
-        {
-          "name": "height",
-          "type": "f64",
-          "optional": false,
-          "since": 3,
-          "doc": "The height, in points."
-        }
-      ],
-      "cases": [],
-      "variants": []
-    },
-    {
-      "name": "PaneQuickLook.Args",
-      "kind": "struct",
-      "fields": [
-        {
-          "name": "id",
-          "type": "str",
-          "optional": false,
-          "since": 3,
-          "doc": "The id of the session."
-        }
-      ],
-      "cases": [],
-      "variants": []
-    },
-    {
-      "name": "PaneQuickLook.Result",
-      "kind": "struct",
-      "fields": [
-        {
-          "name": "word",
-          "type": "str",
-          "optional": false,
-          "since": 3,
-          "doc": "The word that Quick Look shows."
-        },
-        {
-          "name": "anchor",
-          "type": "ViewRect",
-          "optional": false,
-          "since": 3,
-          "doc": "The point that the popover points at: the left end of the word's baseline, as a rectangle with no size."
-        },
-        {
-          "name": "selection_row",
-          "type": "ViewRect",
-          "optional": false,
-          "since": 3,
-          "doc": "The first row of the selection, from its first cell to the right edge, where libghostty reports that it draws it."
-        }
-      ],
-      "cases": [],
-      "variants": []
-    },
-    {
       "name": "WindowSelect.Args",
       "kind": "struct",
       "fields": [
@@ -5514,6 +5287,371 @@
           "optional": false,
           "since": 3,
           "doc": "The ids of the new panes."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneCapture.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the session."
+        },
+        {
+          "name": "path",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The absolute path of the file to write. The app replaces a file that is there."
+        },
+        {
+          "name": "font_size",
+          "type": "f64",
+          "optional": true,
+          "since": 3,
+          "doc": "The font size, in points, to draw the frame at. After the capture, the pane gets the font size of the config again. Null: the font size does not change."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneCapture.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "width",
+          "type": "u32",
+          "optional": false,
+          "since": 3,
+          "doc": "The width of the frame, in pixels."
+        },
+        {
+          "name": "height",
+          "type": "u32",
+          "optional": false,
+          "since": 3,
+          "doc": "The height of the frame, in pixels."
+        },
+        {
+          "name": "scale",
+          "type": "f64",
+          "optional": false,
+          "since": 3,
+          "doc": "The pixels in one point."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneHit.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the session."
+        },
+        {
+          "name": "x",
+          "type": "f64",
+          "optional": false,
+          "since": 3,
+          "doc": "The point, in points from the left of the view."
+        },
+        {
+          "name": "y",
+          "type": "f64",
+          "optional": false,
+          "since": 3,
+          "doc": "The point, in points from the top of the view."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneHit.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "text",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The word under the point."
+        },
+        {
+          "name": "x",
+          "type": "f64",
+          "optional": false,
+          "since": 3,
+          "doc": "The left edge of the word as the picture draws it, in points from the left of the view."
+        },
+        {
+          "name": "y",
+          "type": "f64",
+          "optional": false,
+          "since": 3,
+          "doc": "The bottom edge of the row of the word as the picture draws it, in points from the top of the view."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneScroll.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the session."
+        },
+        {
+          "name": "pixels",
+          "type": "f64",
+          "optional": true,
+          "since": 3,
+          "doc": "The vertical delta of the event, in points, as a trackpad reports it. The view doubles a precise delta, as Ghostty.app does. Positive scrolls back into the scrollback. Null sends no event."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneScroll.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "scroll",
+          "type": "PaneScrollState",
+          "optional": false,
+          "since": 3,
+          "doc": "The scroll state after the event. The rows can change a moment later, when libghostty reports them."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneScrollState",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "total",
+          "type": "u64",
+          "optional": true,
+          "since": 3,
+          "doc": "All the rows, with the scrollback, as libghostty last reported them. Null before its first report."
+        },
+        {
+          "name": "offset",
+          "type": "u64",
+          "optional": true,
+          "since": 3,
+          "doc": "The first row on screen, from the top of the scrollback. Null before the first report."
+        },
+        {
+          "name": "visible",
+          "type": "u64",
+          "optional": true,
+          "since": 3,
+          "doc": "The rows on screen. Null before the first report."
+        },
+        {
+          "name": "sub_row",
+          "type": "f64",
+          "optional": false,
+          "since": 3,
+          "doc": "The part of a row that the core keeps from the precise scrolls, in points. Positive moves the text down. The view draws it only with smooth-scroll on."
+        },
+        {
+          "name": "cell_height",
+          "type": "f64",
+          "optional": false,
+          "since": 3,
+          "doc": "The height of a row, in points. 0 when the view has no surface."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneExplain.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the session."
+        },
+        {
+          "name": "action",
+          "type": "ExplainAction",
+          "optional": true,
+          "since": 3,
+          "doc": "start explains the selection, or with none the last output, as the command does. close closes the popover. Null only reads."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "ExplainAction",
+      "kind": "enum",
+      "fields": [],
+      "cases": [
+        "start",
+        "close"
+      ],
+      "variants": []
+    },
+    {
+      "name": "PaneExplain.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "shown",
+          "type": "bool",
+          "optional": false,
+          "since": 3,
+          "doc": "True when the popover is on screen."
+        },
+        {
+          "name": "phase",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "waiting, streaming, done or failed."
+        },
+        {
+          "name": "source",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "selection or output: what the popover explains."
+        },
+        {
+          "name": "selection",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The pane's selection now. With no selection of the user's, the output that Explain selected."
+        },
+        {
+          "name": "text",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The reply of the model so far."
+        },
+        {
+          "name": "anchor",
+          "type": "ViewRect",
+          "optional": true,
+          "since": 3,
+          "doc": "The rectangle that the popover points at. Null while the popover is not on screen."
+        },
+        {
+          "name": "selection_row",
+          "type": "ViewRect",
+          "optional": true,
+          "since": 3,
+          "doc": "The first row of the selection, from its first cell to the right edge, where libghostty reports that it draws it. Null with no selection, or when that row is not on screen."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "ViewRect",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "x",
+          "type": "f64",
+          "optional": false,
+          "since": 3,
+          "doc": "The left edge, in points from the left of the view."
+        },
+        {
+          "name": "y",
+          "type": "f64",
+          "optional": false,
+          "since": 3,
+          "doc": "The top edge, in points from the top of the view."
+        },
+        {
+          "name": "width",
+          "type": "f64",
+          "optional": false,
+          "since": 3,
+          "doc": "The width, in points."
+        },
+        {
+          "name": "height",
+          "type": "f64",
+          "optional": false,
+          "since": 3,
+          "doc": "The height, in points."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneQuickLook.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the session."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneQuickLook.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "word",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The word that Quick Look shows."
+        },
+        {
+          "name": "anchor",
+          "type": "ViewRect",
+          "optional": false,
+          "since": 3,
+          "doc": "The point that the popover points at: the left end of the word's baseline, as a rectangle with no size."
+        },
+        {
+          "name": "selection_row",
+          "type": "ViewRect",
+          "optional": false,
+          "since": 3,
+          "doc": "The first row of the selection, from its first cell to the right edge, where libghostty reports that it draws it."
         }
       ],
       "cases": [],

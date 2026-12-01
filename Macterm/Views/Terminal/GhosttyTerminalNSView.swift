@@ -244,7 +244,8 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     /// A remote pane whose connection is lost: the surface takes the config
     /// with the disabled cursor (`GhosttyApp.config(disabledCursor:)`), so
     /// that the cursor says the pane takes no input. Set from the pane
-    /// (`Pane.isRemoteLinkLost`) by `TerminalSurface`.
+    /// (`Pane.looksRemoteLinkLost`: lost, or on a quiet roaming link) by
+    /// `TerminalSurface`.
     var isCursorDisabled = false {
         didSet {
             guard isCursorDisabled != oldValue else { return }

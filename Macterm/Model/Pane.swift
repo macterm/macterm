@@ -82,9 +82,24 @@ final class Pane: Identifiable {
         case lost
     }
 
+    /// A remote pane on a roaming link that heard nothing from its host for
+    /// 10 s (`RemoteHost.isOnQuietLink`, 0329). It looks lost: the faint
+    /// cursor and `Connection Lost`. Its channel stays, so it is live again
+    /// with no try when a packet comes. It is not `isDisconnected`: the
+    /// sweep tries nothing for it. Never persisted.
+    var isRemoteLinkQuiet: Bool {
+        linkHost?.isOnQuietLink(sessionName) ?? false
+    }
+
+    /// The pane shows the signs of a lost connection: its link is lost, or
+    /// its roaming link is quiet.
+    var looksRemoteLinkLost: Bool {
+        isRemoteLinkLost || isRemoteLinkQuiet
+    }
+
     var remoteLinkBadge: RemoteLinkBadge? {
         if isRemoteReconnecting { return .reconnecting }
-        return isRemoteLinkLost ? .lost : nil
+        return looksRemoteLinkLost ? .lost : nil
     }
 
     /// The command the pane runs when its shell starts (`PaneStartCommand`).

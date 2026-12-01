@@ -174,6 +174,74 @@ struct RemoteHostsTests {
         }
     }
 
+    /// 0329: a pane on the roaming link kept a live look while its host
+    /// heard nothing, until the link ended after 5 minutes. A quiet link now
+    /// gives it the badge and the faint cursor. The channel stays, so the
+    /// badge goes with no try when the host answers again.
+    @Test(.enabled(if: LocalSSHD.isAvailable), .timeLimit(.minutes(3)))
+    func a_pane_on_a_quiet_roaming_link_looks_lost_until_the_host_answers_again() async throws {
+        try await withSSHDHost { host in
+            let fixture = Fixture(host, roaming: true)
+            // The first pane attaches over ssh, before the roaming link
+            // opens. It stays on the ssh standby.
+            let first = fixture.pane()
+            let opener = try await fixture.start(first)
+            defer { opener.stop() }
+            // A pane with no channel asks until the roaming link is the
+            // host's link.
+            let probe = fixture.pane()
+            var deadline = Date().addingTimeInterval(20)
+            while try await !fixture.attach(probe).link.isRoaming, Date() < deadline {
+                try await Task.sleep(for: .milliseconds(200))
+            }
+            #expect(try await fixture.attach(probe).link.isRoaming)
+
+            // A new pane attaches over the roaming link.
+            let pane = fixture.pane()
+            let running = try await fixture.start(pane)
+            defer { running.stop() }
+            running.type("printf 'before-%s\\n' freeze\n")
+            try await running.host.waitFor { $0.screen.contains("before-freeze") }
+            #expect(pane.remoteLinkBadge == nil)
+            #expect(!pane.looksRemoteLinkLost)
+
+            // The host's server stops: the link becomes quiet, and the pane
+            // looks lost. It is not lost: the sweep tries nothing for it.
+            let server = try host.serverPID()
+            #expect(kill(server, SIGSTOP) == 0)
+            defer { kill(server, SIGCONT) }
+            deadline = Date().addingTimeInterval(20)
+            while pane.remoteLinkBadge == nil, Date() < deadline {
+                try await Task.sleep(for: .milliseconds(200))
+            }
+            #expect(fixture.hosts.quietDestinations == ["box"])
+            #expect(pane.isRemoteLinkQuiet)
+            #expect(pane.remoteLinkBadge == .lost)
+            #expect(pane.looksRemoteLinkLost)
+            #expect(!pane.isRemoteLinkLost)
+            #expect(!pane.isDisconnected)
+            // A pane on the ssh standby gets no sign from the quiet link,
+            // and neither does a session that the host does not know.
+            #expect(!first.isRemoteLinkQuiet)
+            #expect(!fixture.host.isOnQuietLink("no-such-session"))
+
+            // The server goes on: the badge goes, and the same channel is
+            // live again.
+            #expect(kill(server, SIGCONT) == 0)
+            deadline = Date().addingTimeInterval(20)
+            while pane.remoteLinkBadge != nil, Date() < deadline {
+                try await Task.sleep(for: .milliseconds(200))
+            }
+            #expect(pane.remoteLinkBadge == nil)
+            #expect(!pane.looksRemoteLinkLost)
+            running.type("printf 'after-%s\\n' freeze\n")
+            try await running.host.waitFor { $0.screen.contains("after-freeze") }
+            // No pane became lost, so no try ran.
+            #expect(fixture.lostHosts.isEmpty)
+            #expect(!pane.isRemoteLinkLost)
+        }
+    }
+
     /// 0381: a pane that became lost while the host's server was frozen
     /// attached only at the next backoff step (up to 60 s) or at a key. The
     /// quiet roaming link that hears the host again is the sign that the
