@@ -97,7 +97,7 @@ libghostty resolves a unicode binding such as `super+c` from the text before it 
   - The Dock badge is the second half. `BellBadge.label` is the pure rule from the count to the label (nil without `attention` or with nothing that rings, capped at `99+`). `BellBadge.apply` is the one AppKit write. `AppState.syncDockBadge` joins the two.
   - The badge counts **tabs**, not the windows of ghostty, because the user goes to a tab and looks at it.
   - The badge is DERIVED. Code never writes it from the ring. For this reason, a config reload that drops `attention` clears a badge that is already up, and no code path needs to know about clearing.
-  - What counts as seen follows the verdict of Macterm, "looking at the active tab". It does not follow the rule of ghostty about the next keypress. The badge therefore cannot disagree with the sidebar. A bell in the active tab of the active app is seen the moment that it rings. Everything else clears in the same way as the completion dot: tab selection, pane focus or interaction, the app that comes forward, and surface teardown.
+  - What counts as seen follows the verdict of Macterm, "looking at the active tab". It does not follow the rule of ghostty about the next keypress. The badge therefore cannot disagree with the sidebar. A bell in the active tab of the active app is seen the moment that it rings. Everything else clears in the same way as the done badge: tab selection, pane focus or interaction, the app that comes forward, and surface teardown.
   - Each change of the flags posts `.paneAttentionDidChange`, so clearing is derived again with no extra work.
 
 ## Password prompts (Settings → Password Manager)

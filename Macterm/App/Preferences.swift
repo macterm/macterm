@@ -174,7 +174,7 @@ enum SidebarIconSize: String, CaseIterable, Identifiable {
 
     /// Multiplier for the sidebar glyphs sized by hand rather than by SwiftUI's
     /// `imageScale` — the agent logo's frame, the plain-digit number glyph, the
-    /// running spinner, the completion dot. Taken from AppKit rather than
+    /// running spinner, the status badge. Taken from AppKit rather than
     /// guessed so those glyphs track the SF Symbols beside them instead of
     /// drifting: `NSImage.SymbolConfiguration` renders a 13pt symbol 12/14/18pt
     /// tall at small/medium/large.

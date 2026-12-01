@@ -71,7 +71,7 @@ enum ProgramBadge: Equatable {
             )
         case .blocked(.unknown),
              .blocked(nil): String(
-                localized: "Waits for you",
+                localized: "Waits for input",
                 comment: "Tooltip of a tab whose program waits for the user and gives no reason"
             )
         }

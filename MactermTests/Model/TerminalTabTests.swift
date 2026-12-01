@@ -72,6 +72,9 @@ struct TerminalTabTests {
         #expect(tab.programBadge == .blocked(.question))
         c.receiveProgramStatus([MactermProtocol.ProgramRecord(id: "", state: .blocked, kind: .auth)])
         #expect(tab.programBadge == .blocked(.auth))
+        // With the focused pane not blocked, the first blocked pane gives it.
+        c.receiveProgramStatus([])
+        #expect(tab.programBadge == .blocked(.question))
     }
 
     /// An agent that works shows the spinner badge on its logo: no rule

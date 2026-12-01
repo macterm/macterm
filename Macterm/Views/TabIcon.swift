@@ -96,25 +96,30 @@ struct TabStatusGlyph: View {
 
 extension View {
     /// Cut a clear ring out of the bottom-trailing corner and draw `badge`
-    /// in it. No badge leaves the view as it is.
+    /// in it. No badge leaves the view as it is. The badge goes on the
+    /// corner of the view's own bounds, not of a fixed slot, so the row
+    /// keeps its layout when a badge comes or goes.
     @ViewBuilder
     func tabStatusBadge(_ badge: ProgramBadge?, scale: CGFloat, tint: Color?) -> some View {
         if let badge {
-            let metrics = TabStatusBadge.Metrics(scale: scale)
-            let offset = CGSize(width: metrics.overhang.width, height: metrics.overhang.height)
+            let metrics = TabStatusBadge.Metrics(scale: scale, badge: badge)
             mask {
+                // A mask reads only alpha: the fills are opaque so that no
+                // inherited foreground style makes the icon translucent.
                 Rectangle()
+                    .fill(.black)
                     .overlay(alignment: .bottomTrailing) {
                         Circle()
+                            .fill(.black)
                             .frame(width: metrics.hole, height: metrics.hole)
-                            .offset(x: offset.width + metrics.ring, y: offset.height + metrics.ring)
+                            .offset(x: metrics.overhang.width + metrics.ring, y: metrics.overhang.height + metrics.ring)
                             .blendMode(.destinationOut)
                     }
                     .compositingGroup()
             }
             .overlay(alignment: .bottomTrailing) {
-                TabStatusBadge(badge: badge, side: metrics.badge, tint: tint)
-                    .offset(offset)
+                TabStatusBadge(badge: badge, side: metrics.side, tint: tint)
+                    .offset(metrics.overhang)
             }
         } else {
             self
@@ -130,15 +135,24 @@ struct TabStatusBadge: View {
     let side: CGFloat
     var tint: Color?
 
-    /// The sizes of the mock at the medium icon size, in points: an 8.5 pt
-    /// badge in a 1.25 pt clear ring, that sticks out of the icon's bounds
-    /// by 2.5 pt to the trailing side and 2 pt down.
+    /// The sizes of the approved mock, in points at the medium icon size:
+    /// an 8.5 pt badge in a 1.25 pt clear ring. The mock draws a 13 pt
+    /// glyph in a 16 pt slot, and the badge sticks out of the slot by 1 pt
+    /// to the trailing side and stays 0.5 pt above its bottom: from the
+    /// glyph's own bounds, that is 2.5 pt to the trailing side and 1 pt
+    /// down. The spinner is 10 pt at every size, so its badge is never
+    /// smaller than that.
     struct Metrics {
         let scale: CGFloat
-        var badge: CGFloat { 8.5 * scale }
+        let badge: ProgramBadge
+        static let spinnerSide: CGFloat = 10
+        var side: CGFloat {
+            badge == .working ? max(8.5 * scale, Self.spinnerSide) : 8.5 * scale
+        }
+
         var ring: CGFloat { 1.25 * scale }
-        var hole: CGFloat { badge + 2 * ring }
-        var overhang: CGSize { CGSize(width: 2.5 * scale, height: 2 * scale) }
+        var hole: CGFloat { side + 2 * ring }
+        var overhang: CGSize { CGSize(width: 2.5 * scale, height: 1 * scale) }
     }
 
     var body: some View {

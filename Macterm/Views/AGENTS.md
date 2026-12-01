@@ -14,9 +14,10 @@ When you hold the Recent Tab chord, `TabSwitcherOverlay` shows one card for each
 
 ## The tab icon and its status badge (issue 0670)
 
-- **The icon always shows, and the status is a badge on it** (`TabGlyph`, `TabStatusGlyph`). The sidebar row and the switcher's card use the same view. The icon is the chosen tab icon, or the logo of a live agent. The badge (`TerminalTab.programBadge`, `ProgramBadge`) is in the bottom-trailing corner, in a clear ring that a mask cuts out of the icon (`View.tabStatusBadge`), as `app.badge.checkmark` draws. SF Symbols has badge variants for only a few symbols, and a logo is an image, so the ring is made at run time for every icon.
+- **The icon always shows, and the status is a badge on it** (`TabGlyph`, `TabStatusGlyph`). The sidebar row and the switcher's card use the same view. The icon is the chosen tab icon, or the logo of a live agent. The badge (`TerminalTab.programBadge`, `ProgramBadge`) is in the bottom-trailing corner, in a clear ring that a mask cuts out of the icon (`View.tabStatusBadge`), as `app.badge.checkmark` draws. SF Symbols has badge variants for only a few symbols, and a logo is an image. Macterm therefore makes the ring at run time for every icon.
 - **The spinner is a badge too.** It is the native `ProgressView` at `.mini` for every icon size, because the spinner steps between control sizes. It shows on an agent's logo while the agent works: no setting or rule hides it.
-- Agent logos and badges are not settings. With the icon "None", a tab with no agent shows the badge alone at the icon's size, and a tab with no badge shows nothing.
+- Agent logos and badges are not settings. With the icon "None", a tab with no agent shows the badge alone at the icon's size, and a tab with no badge shows nothing. The title of such a row moves when a badge comes or goes, because a `Label` with no icon has no icon column.
+- The badge goes on the corner of the glyph's own bounds (`TabStatusBadge.Metrics`), not of a fixed slot, so a row keeps its layout when a badge comes or goes.
 - A narrow glyph (`chevron.right`) loses most of its shape under the ring. The approved mock accepts it.
 
 ## Windows and sidebars, AppKit reach-throughs

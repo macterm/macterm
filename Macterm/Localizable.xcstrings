@@ -12953,6 +12953,23 @@
         }
       }
     },
+    "Waits for input" : {
+      "comment" : "Tooltip of a tab whose program waits for the user and gives no reason",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "입력 대기 중"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "等待输入"
+          }
+        }
+      }
+    },
     "Waits for permission" : {
       "comment" : "Tooltip of a tab whose program waits for the user to allow an action",
       "localizations" : {
@@ -12983,23 +13000,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "等待登录"
-          }
-        }
-      }
-    },
-    "Waits for you" : {
-      "comment" : "Tooltip of a tab whose program waits for the user and gives no reason",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "입력 대기 중"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "等待你的操作"
           }
         }
       }

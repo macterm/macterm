@@ -475,7 +475,7 @@ struct HostCommandsTests {
 
     @Test
     func pane_command_declares_the_terminal_program_host_side() throws {
-        // Claude Code sends OSC 9;4 progress — the agent's busy/done dot —
+        // Claude Code sends OSC 9;4 progress — the agent's status badge —
         // only to TERM_PROGRAM=ghostty at 1.2.0 or later, and ssh carries
         // neither variable on its own.
         #expect(create().contains(HostCommands.remoteTerminalProgramPreamble))
