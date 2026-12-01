@@ -30,6 +30,9 @@ comptime {
     _ = @import("cli/output.zig");
     _ = @import("cli/client.zig");
     _ = @import("cli/cli.zig");
+    _ = @import("cli/panes.zig");
+    _ = @import("cli/model_verbs.zig");
+    _ = @import("cli/make_verbs.zig");
     _ = @import("cli/skills.zig");
     _ = @import("cli/api.zig");
     _ = @import("cli/mcp.zig");

@@ -23,6 +23,18 @@ struct HotkeysTests {
         #expect(AppCommand.removeProject.searchAliases.contains("Remove Current Project"))
     }
 
+    // MARK: - Open Ghostty Config
+
+    /// The rename keeps the old id, so a binding and a Shortcuts action
+    /// saved under it still work, and a search for the old title finds it.
+    @Test
+    func open_ghostty_config_keeps_the_stored_name_and_the_old_title() {
+        #expect(HotkeyAction(rawValue: "open_macterm_config") == .openGhosttyConfig)
+        #expect(MactermKeybind(rawValue: "open_macterm_config")?.hotkeyAction == .openGhosttyConfig)
+        #expect(AppCommand.openGhosttyConfig.englishTitle == "Open Ghostty Config")
+        #expect(AppCommand.openGhosttyConfig.searchAliases.contains("Open Macterm Config"))
+    }
+
     @Test
     func a_close_tab_keybind_saved_before_still_matches() throws {
         let action = HotkeyAction.closeTab

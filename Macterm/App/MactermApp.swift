@@ -189,10 +189,10 @@ struct MactermApp: App {
                     titleOverride: "Reload Ghostty Config"
                 )
                 AppCommandMenuItem(
-                    command: .openMactermConfig,
+                    command: .openGhosttyConfig,
                     appState: appState,
                     projectStore: projectStore,
-                    titleOverride: "Open Macterm Config"
+                    titleOverride: "Open Ghostty Config"
                 )
                 AppCommandMenuItem(
                     command: .capturePaletteScreenshot,
