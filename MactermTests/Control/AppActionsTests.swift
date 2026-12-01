@@ -116,6 +116,31 @@ struct AppActionsTests {
         let refusals = ["memory must be on, off or forget", "project memory needs macOS 26 or later"]
         #expect(refusals.contains(response.err?.message ?? ""))
     }
+
+    /// The probes need the view of the pane too; what they read is the e2e
+    /// suite's (`test_pane_probes.py`).
+    @Test
+    func pane_capture_and_pane_hit_refuse_a_session_with_no_pane_or_no_view() async throws {
+        let appState = TestModel.appState()
+        TestModel.project(appState)
+        let pane = try #require(appState.model.allTabs.first?.tab.splitRoot.allPanes().first)
+        let actions = makeActions(appState)
+
+        let noPane = await actions.respond(to: Proto.Request(
+            id: 7,
+            method: Proto.PaneCapture.self,
+            args: .init(id: "macterm-none", path: "/tmp/never.ppm")
+        ))
+        #expect(noPane.err?.code == "not_found")
+
+        let noView = await actions.respond(to: Proto.Request(
+            id: 8,
+            method: Proto.PaneHit.self,
+            args: .init(id: pane.sessionName, x: 1, y: 1)
+        ))
+        #expect(noView.err?.code == "refused")
+        #expect(noView.err?.message == "The pane has no view.")
+    }
     #endif
 
     @Test

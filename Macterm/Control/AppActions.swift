@@ -5,10 +5,11 @@ private let logger = Logger(subsystem: appBundleID, category: "AppActions")
 
 /// Answers the app actions that the server relays to the app (design/011,
 /// Decision): windows, desktop widgets, palettes, the tutorial and layout
-/// files. `pane.pinch` is a Debug action (design/012 §4). `pane.password`,
-/// `pane.copy_mode`, `pane.read_only` and `project.memory` are Debug actions
-/// too. The CLI sends each one to the server, and the server sends it to
-/// the connection that sent `app.serve` (`ModelConnection`).
+/// files. `pane.pinch`, `pane.capture` and `pane.hit` are Debug actions
+/// (design/012 §4). `pane.password`, `pane.copy_mode`, `pane.read_only`
+/// and `project.memory` are Debug actions too. The CLI sends each one to
+/// the server, and the server sends it to the connection that sent
+/// `app.serve` (`ModelConnection`).
 ///
 /// Each action runs the code of the v1 verb of the same name in
 /// `ControlHandler`, so the two ways in cannot disagree while `control.sock`
@@ -197,6 +198,18 @@ final class AppActions {
             control.summarize = args.summary
             let state = try await Self.required(perform("project.memory", control).memory)
             return reply(request, Proto.ProjectMemory.self, .init(memory: Self.memory(state)))
+        case Proto.PaneCapture.name:
+            let args = try decode(request, Proto.PaneCapture.self)
+            let frame = try await probe { try await PaneProbe.capture(debugView(args.id), to: args.path, fontSize: args.fontSize) }
+            return reply(
+                request,
+                Proto.PaneCapture.self,
+                .init(width: UInt32(frame.width), height: UInt32(frame.height), scale: frame.scale)
+            )
+        case Proto.PaneHit.name:
+            let args = try decode(request, Proto.PaneHit.self)
+            let hit = try await probe { try PaneProbe.hit(debugView(args.id), at: CGPoint(x: args.x, y: args.y)) }
+            return reply(request, Proto.PaneHit.self, .init(text: hit.text, x: hit.x, y: hit.y))
         #endif
         default:
             throw Failure(code: "unknown_method", message: "The app has no action \(request.m).")
@@ -235,13 +248,7 @@ final class AppActions {
     /// read after it sees the zoom. A Release build has no case for it and
     /// answers `unknown_method`.
     private func pinch(_ args: MactermProtocol.PanePinch.Args) async throws -> MactermProtocol.PictureZoom {
-        guard let pane = appState.localPane(session: args.id) else {
-            throw Failure(code: "not_found", message: "No pane of the app shows this session.")
-        }
-        guard let view = SurfaceRegistry.shared.view(of: pane) else {
-            throw Failure(code: "refused", message: "The pane has no view.")
-        }
-        let controller = view.pictureZoom
+        let controller = try debugView(args.id).pictureZoom
         if args.reset {
             controller.reset()
         } else {
@@ -260,6 +267,27 @@ final class AppActions {
         }
         let zoom = controller.zoom
         return .init(scale: Double(zoom.scale), offsetX: Double(zoom.offset.x), offsetY: Double(zoom.offset.y))
+    }
+
+    /// The view of the pane that shows a session, for a debug action.
+    private func debugView(_ session: String) throws -> GhosttyTerminalNSView {
+        guard let pane = appState.localPane(session: session) else {
+            throw Failure(code: "not_found", message: "No pane of the app shows this session.")
+        }
+        guard let view = SurfaceRegistry.shared.view(of: pane) else {
+            throw Failure(code: "refused", message: "The pane has no view.")
+        }
+        return view
+    }
+
+    /// Run a probe of `pane capture` or `pane hit` (design/012 §4), with
+    /// its failure as the action's error.
+    private func probe<T>(_ body: () async throws -> T) async throws -> T {
+        do {
+            return try await body()
+        } catch let failure as PaneProbe.Failure {
+            throw Failure(code: failure.code, message: failure.message)
+        }
     }
     #endif
 

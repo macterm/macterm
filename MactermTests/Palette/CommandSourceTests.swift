@@ -62,7 +62,7 @@ struct CommandSourceTests {
 
         let item = try #require(findItem(title: AppCommand.renameTab.title, in: ctx))
         guard case let .input(input) = item.opensScope else {
-            Issue.record("Rename Current Tab opens no input screen")
+            Issue.record("Rename Tab opens no input screen")
             return
         }
         #expect(input.id == "rename-tab:\(secondTab.id.uuidString)")
@@ -92,7 +92,7 @@ struct CommandSourceTests {
         let projectID = try #require(state.activeProjectID)
         let item = try #require(findItem(title: AppCommand.renameProject.title, in: ctx))
         guard case let .input(input) = item.opensScope else {
-            Issue.record("Rename Current Project opens no input screen")
+            Issue.record("Rename Project opens no input screen")
             return
         }
         #expect(input.id == "rename-project:\(projectID.uuidString)")

@@ -34,7 +34,7 @@ final class PaletteResponder: KeyResponder {
             return .handled
         }
         // While the palette is up, it keeps the keyboard. A chord whose
-        // command opens a palette screen (Files, Rename Current Tab, Move to
+        // command opens a palette screen (Files, Rename Tab, Move Tab to
         // Project, …) runs that command. Every other binding (⌘T, ⌘W, a
         // split) is consumed and does nothing: a pass-through would reach
         // the menu item with the same key equivalent, which would change
@@ -44,8 +44,8 @@ final class PaletteResponder: KeyResponder {
            let action = HotkeyAction.allCases.first(where: { HotkeyRegistry.matches(event, action: $0) })
         {
             // While a screen shows Retry, ⌘R is Retry, also when a binding
-            // uses ⌘R. Rename Current Tab, its default owner, has no menu
-            // item, so the pass-through reaches `CommandPalette`.
+            // uses ⌘R. Rename Tab, its default owner, has no menu item,
+            // so the pass-through reaches `CommandPalette`.
             if appState.paletteShowsRetry, Self.isRetryChord(event) { return .passThrough }
             let ctx = AppCommandContext(appState: appState, projectStore: projectStore)
             let command = action.appCommand
@@ -82,7 +82,7 @@ final class PaletteResponder: KeyResponder {
 
     /// The palette's own Retry key, ⌘R (`CommandPalette`), fixed and not a
     /// binding. It is the palette's key only while a screen shows a failed
-    /// listing: at all other times it is Rename Current Tab's default chord.
+    /// listing: at all other times it is Rename Tab's default chord.
     /// It matches as a binding matches (`HotkeyShortcut.matches`), so a
     /// keyboard layout or Caps Lock gives the same answer for both.
     private static let retryShortcut = HotkeyRegistry.parseShortcut("cmd+r")
