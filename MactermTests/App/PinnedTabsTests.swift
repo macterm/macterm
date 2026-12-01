@@ -256,12 +256,14 @@ struct PinnedTabsTests {
         #expect(fx.state.liveTabs[p.id]?.tabs.map(\.id) == [tab.id])
     }
 
-    /// Three pinned tabs named a, b and c, in that order.
-    private func pinThree(_ fx: Fixture) throws -> [TerminalTab] {
+    /// Pinned tabs named a, b, c and on, in that order.
+    private func pinThree(_ fx: Fixture, count: Int = 3) throws -> [TerminalTab] {
         let p = seedProject(fx.state)
-        let first = try #require(fx.state.liveTabs[p.id]?.activeTab)
-        let tabs = try [first, addTab(fx.state, in: p), addTab(fx.state, in: p)]
-        for (tab, name) in zip(tabs, ["a", "b", "c"]) {
+        var tabs = try [#require(fx.state.liveTabs[p.id]?.activeTab)]
+        for _ in 1 ..< count {
+            try tabs.append(addTab(fx.state, in: p))
+        }
+        for (tab, name) in zip(tabs, ["a", "b", "c", "d"]) {
             fx.state.writer.tabSet(tab.id, title: name)
             fx.state.pinTab(tab.id, fromProject: p.id)
         }
@@ -303,21 +305,48 @@ struct PinnedTabsTests {
         #expect(pinnedFileNames(sidebar) == pinnedFileNames(fx))
     }
 
-    /// An unloaded record has no live tab to order: it keeps its slot, and
-    /// the loaded records take the order of the live tabs around it.
+    /// With an unloaded record between the tabs, another client's reorder
+    /// gives the records of the app's own path for a live drop offset
+    /// (`reorderPinnedLiveTab`, the Swift CLI's `tab move --slot`). Records
+    /// a, b, c, d with b unloaded: d to the front, and a to the end.
+    @Test(arguments: [(3, 0, 0), (0, 2, 3)])
+    func a_pinned_reorder_by_another_client_past_an_unloaded_record_matches_the_apps_own_path(
+        moved: Int,
+        liveIndex: Int,
+        dropOffset: Int
+    ) async throws {
+        let fx = makeFixture()
+        let tabs = try pinThree(fx, count: 4)
+        fx.state.requestCloseTab(tabs[1].id, projectID: fx.pinnedID)
+        #expect(fx.pinned?.tabs.map(\.id) == [tabs[0].id, tabs[2].id, tabs[3].id])
+        let other = ModelWriter(connection: TestModel.reconnect(fx.state))
+        let before = fx.state.pinnedRecords.map(\.id)
+
+        other.tabReorder(tabs[moved].id, in: fx.pinnedID, toIndex: liveIndex)
+        await waitUntil { fx.state.pinnedRecords.map(\.id) != before }
+
+        let app = makeFixture()
+        let appTabs = try pinThree(app, count: 4)
+        app.state.requestCloseTab(appTabs[1].id, projectID: app.pinnedID)
+        app.state.reorderPinnedLiveTab(appTabs[moved].id, toLiveIndex: dropOffset)
+        let index = Dictionary(uniqueKeysWithValues: zip(appTabs.map(\.id), tabs.map(\.id)))
+        #expect(fx.state.pinnedRecords.map(\.id) == app.state.pinnedRecords.compactMap { index[$0.id] })
+        #expect(pinnedFileNames(fx) == pinnedFileNames(app))
+    }
+
+    /// The app's own reorder of several steps writes `pinned.yaml` with the
+    /// final order only: its batches do not reach the hook of another
+    /// client's reorder.
     @Test
-    func a_pinned_reorder_by_another_client_keeps_the_slot_of_an_unloaded_record() async throws {
+    func the_apps_own_pinned_reorder_keeps_its_records() throws {
         let fx = makeFixture()
         let tabs = try pinThree(fx)
-        fx.state.requestCloseTab(tabs[1].id, projectID: fx.pinnedID)
-        #expect(fx.pinned?.tabs.map(\.id) == [tabs[0].id, tabs[2].id])
-        let other = ModelWriter(connection: TestModel.reconnect(fx.state))
 
-        other.tabReorder(tabs[2].id, in: fx.pinnedID, toIndex: 0)
-        await waitUntil { fx.state.pinnedRecords.first?.id == tabs[2].id }
+        fx.state.reorderPinnedTab(tabs[0].id, toIndex: 3)
 
-        #expect(fx.state.pinnedRecords.map(\.id) == [tabs[2].id, tabs[1].id, tabs[0].id])
-        #expect(pinnedFileNames(fx) == ["c", "b", "a"])
+        #expect(fx.state.pinnedRecords.map(\.id) == [tabs[1].id, tabs[2].id, tabs[0].id])
+        #expect(fx.pinned?.tabs.map(\.id) == [tabs[1].id, tabs[2].id, tabs[0].id])
+        #expect(pinnedFileNames(fx) == ["b", "c", "a"])
     }
 
     /// The records survive a relaunch in `gui-state.json`, and meet the live

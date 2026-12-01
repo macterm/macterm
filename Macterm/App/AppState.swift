@@ -1316,7 +1316,7 @@ final class AppState {
         model.onPanesRemoved = { [weak self] panes, records in self?.panesLeftModel(panes, records: records) }
         model.onProjectsRemoved = { [weak self] ids in self?.projectsLeftModel(ids) }
         model.onTabsMoved = { [weak self] moves in self?.tabsMovedInModel(moves) }
-        model.onTabOrderChanged = { [weak self] projects in self?.tabOrderChangedInModel(projects) }
+        model.onForeignTabListChanged = { [weak self] projects in self?.tabListChangedByAnotherClient(projects) }
         modelConnection.onInstall = { [weak self] state in self?.modelDidInstall(state) }
         let autoTileToken = NotificationCenter.default.addObserver(
             forName: .autoTilingEnabledDidChange,
@@ -2826,11 +2826,11 @@ final class AppState {
         persistWindows()
     }
 
-    /// The mirror's hook: the order of a project's tabs changed, by any
-    /// client. The pinned records follow the order of the pinned project's
-    /// tabs (`alignPinnedRecordsToLiveOrder`), so `tab move --slot` of the
-    /// CLI moves the sidebar row and the `pinned.yaml` entry too.
-    private func tabOrderChangedInModel(_ projectIDs: Set<UUID>) {
+    /// The mirror's hook: another client changed the tabs of a project. The
+    /// pinned records follow the order of the pinned project's tabs
+    /// (`alignPinnedRecordsToLiveOrder`), so `tab move --slot` of the CLI
+    /// moves the sidebar row and the `pinned.yaml` entry too.
+    private func tabListChangedByAnotherClient(_ projectIDs: Set<UUID>) {
         guard let pinned = pinnedProjectID, projectIDs.contains(pinned), alignPinnedRecordsToLiveOrder() else { return }
         persistState()
     }
