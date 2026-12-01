@@ -213,7 +213,7 @@ struct ProjectCommand: ParsableCommand {
         @Argument(help: "Project directory (absolute or ~-prefixed), or a remote [user@]host:dir.")
         var path: String
 
-        @Option(help: "Display name, with no slash. The default is the name of the directory.")
+        @Option(help: "Display name, with no \">\". The default is the name of the directory.")
         var name: String?
 
         @Option(help: "Project to put the new project in (name, UUID, or index). The default is the top level.")
@@ -254,7 +254,7 @@ struct ProjectCommand: ParsableCommand {
     struct Select: ParsableCommand {
         static let configuration = CommandConfiguration(abstract: "Make a project active.")
 
-        @Argument(help: "Project name, UUID, or index.")
+        @Argument(help: "Project name, path of names (quote it: \"Work>api\"), UUID, or index.")
         var project: String
 
         @Option(help: "Window to select it in (index or id). The default is the focused window.")
@@ -272,10 +272,10 @@ struct ProjectCommand: ParsableCommand {
     struct Rename: ParsableCommand {
         static let configuration = CommandConfiguration(abstract: "Rename a project.")
 
-        @Argument(help: "Project name, UUID, or index.")
+        @Argument(help: "Project name, path of names (quote it: \"Work>api\"), UUID, or index.")
         var project: String
 
-        @Argument(help: "New name for the project, with no slash.")
+        @Argument(help: "New name for the project, with no \">\".")
         var name: String
 
         @OptionGroup var options: ConnectionOptions
@@ -299,7 +299,7 @@ struct ProjectCommand: ParsableCommand {
             abstract: "Remove a project and every project inside it. This kills the zmx sessions of their panes."
         )
 
-        @Argument(help: "Project name, UUID, or index.")
+        @Argument(help: "Project name, path of names (quote it: \"Work>api\"), UUID, or index.")
         var project: String
 
         @Flag(help: "Remove even if a pane of one of them has a running program.")

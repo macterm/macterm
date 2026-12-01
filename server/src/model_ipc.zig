@@ -258,7 +258,7 @@ fn modelError(err: model.Error) Outcome {
         error.DuplicateId => fail(.duplicate_id, "An object has this id."),
         error.BadRequest => fail(.invalid_args, "The model refuses this change."),
         error.Refused => fail(.refused, "The project does not allow this change."),
-        error.SlashInName => fail(.invalid_args, "A project name cannot contain a slash."),
+        error.SeparatorInName => fail(.invalid_args, "A project name cannot contain \">\"."),
         error.OutOfMemory => fail(.unavailable, "The server is out of memory."),
     };
 }
@@ -287,7 +287,7 @@ fn apply(s: *Server, comptime M: type, mo: *Model, a: std.mem.Allocator, args: M
         m.ProjectSet => {
             const p = mo.findProject(args.id) orelse return modelError(error.NotFound);
             // Check the name before a change: a request changes all or nothing.
-            if (args.name) |n| if (!Model.nameAllowed(p.sidebar, n)) return modelError(error.SlashInName);
+            if (args.name) |n| if (!Model.nameAllowed(p.sidebar, n)) return modelError(error.SeparatorInName);
             if (args.parent) |parent| {
                 // A project that changes parent goes to the end of its new
                 // parent, so that one request moves it to a known place.

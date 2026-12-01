@@ -680,25 +680,44 @@ test "treeOrder is depth first, with the children of each parent in sort_order" 
     try testing.expectEqualStrings("AA1A2BLost", names.items);
 }
 
-test "the name of a tree project has no slash" {
+test "the name of a tree project has no > and can have a slash" {
     var m = try newModel();
     defer m.deinit();
-    try testing.expectError(error.SlashInName, m.addProject(.{ .id = .of("s"), .name = "Work/api", .path = "/s" }));
+    try testing.expectError(error.SeparatorInName, m.addProject(.{ .id = .of("s"), .name = "Work>api", .path = "/s" }));
     try testing.expectEqual(@as(?*model.Project, null), m.findProject(.of("s")));
-    try testing.expectError(error.SlashInName, m.renameProject(.of("p"), "a/b"));
+    try testing.expectError(error.SeparatorInName, m.renameProject(.of("p"), "a>b"));
     try testing.expectEqualStrings("P", m.findProject(.of("p")).?.name);
-    try m.renameProject(.of("p"), "Work-api");
-    try testing.expectEqualStrings("Work-api", m.findProject(.of("p")).?.name);
+    try m.renameProject(.of("p"), "Work/api");
+    try testing.expectEqualStrings("Work/api", m.findProject(.of("p")).?.name);
+    try m.addProject(.{ .id = .of("s"), .name = "client/server", .path = "/s" });
     try testing.expectError(error.NotFound, m.renameProject(.of("zz"), "Z"));
     // A hidden project is on no path of names: a widget keeps its name.
-    try m.addProject(.{ .id = .of("w"), .name = "CPU/RAM", .path = "", .sidebar = .none, .single_tab = true });
-    try m.renameProject(.of("w"), "Disk/Net");
+    try m.addProject(.{ .id = .of("w"), .name = "CPU>RAM", .path = "", .sidebar = .none, .single_tab = true });
+    try m.renameProject(.of("w"), "Disk>Net");
     try addPinned(&m, "pin");
-    try m.renameProject(.of("pin"), "Pinned/Old");
+    try m.renameProject(.of("pin"), "Pinned>Old");
     // A name from before the rule still reads, and other changes still work.
-    m.findProject(.of("p")).?.name = "Work/api";
+    m.findProject(.of("p")).?.name = "Work>api";
     try expectValid(&m);
     try m.setParent(.of("p"), null);
+}
+
+test "the reader changes each > in the name of a tree project to a hyphen" {
+    var fault: model.Fault = .{};
+    var m = try file.parse(testing.allocator,
+        \\{"version":2,"projects":[
+        \\{"id":"a","name":"Work>api>lib","path":"/a"},
+        \\{"id":"b","name":"Work-api-lib","path":"/b"},
+        \\{"id":"c","name":"a/b","path":"/c"},
+        \\{"id":"w","name":"CPU>RAM","path":"","sidebar":"none","single_tab":true}]}
+    , &fault);
+    defer m.deinit();
+    // Two names can be the same: no suffix. A slash stays.
+    try testing.expectEqualStrings("Work-api-lib", m.findProject(.of("a")).?.name);
+    try testing.expectEqualStrings("Work-api-lib", m.findProject(.of("b")).?.name);
+    try testing.expectEqualStrings("a/b", m.findProject(.of("c")).?.name);
+    try testing.expectEqualStrings("CPU>RAM", m.findProject(.of("w")).?.name);
+    try testing.expectEqual(0, try m.allowOldNames());
 }
 
 test "a hidden project is at the top level and holds no project" {
