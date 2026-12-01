@@ -575,27 +575,49 @@ extension AppCommand {
         return String(localized: "Using \(mine[0].url.lastPathComponent) and ignoring the duplicate \(ignored)")
     }
 
-    /// The title that the palette and the menu bar show now. Close Tab,
-    /// Remove Project and the moves to a project count a set of more than
-    /// one node, as the sidebar's bulk menu does ("Close 2 Tabs"). `title`
-    /// is the name in Keymaps and Shortcuts.
+    /// The title that the palette and the menu bar show now: the title
+    /// for the nodes of the target (`title(for:store:)`). `title` is the
+    /// name in Keymaps and Shortcuts.
     @MainActor
     func title(in ctx: AppCommandContext) -> String {
         guard self == .closeTab || self == .removeProject || self == .moveToProject || self == .moveProjectToProject else {
             return title
         }
-        // The moves count the nodes that move: a node inside a moving
-        // project goes with it (`SidebarTree.movingNodes`).
-        let items = self == .moveToProject || self == .moveProjectToProject
-            ? SidebarTree.movingNodes(nodes(in: ctx), in: ctx.projectStore)
-            : nodes(in: ctx)
-        let count = items.count
-        guard count > 1 else { return title }
-        return switch self {
-        case .closeTab: String(localized: "Close \(count) Tabs")
-        case .removeProject: String(localized: "Remove \(count) Projects")
-        default: moveTitle(count: count, nodes: items)
+        return title(for: nodes(in: ctx), store: ctx.projectStore)
+    }
+
+    /// The title of the command for the nodes `items`. Close Tab, Remove
+    /// Project and the moves to a project count a set of more than one
+    /// node ("Close 2 Tabs"). The palette gives it the command target, the
+    /// sidebar's menu the rows it opens on (`SidebarMenu`), so that both
+    /// say the same words.
+    @MainActor
+    func title(for items: [SidebarItem], store: ProjectStore) -> String {
+        switch self {
+        case .closeTab,
+             .removeProject:
+            return items.count > 1 ? Self.removeTitle(for: items) : title
+        case .moveToProject,
+             .moveProjectToProject:
+            // The moves count the nodes that move: a node inside a moving
+            // project goes with it (`SidebarTree.movingNodes`).
+            let moving = SidebarTree.movingNodes(items, in: store)
+            return moving.count > 1 ? moveTitle(count: moving.count, nodes: moving) : title
+        default:
+            return title
         }
+    }
+
+    /// The title of Remove for the nodes `items`: Close Tab or Remove
+    /// Project for one node, else the count of a set of tabs, of projects,
+    /// or of both.
+    static func removeTitle(for items: [SidebarItem]) -> String {
+        let count = items.count
+        let tabs = items.count(where: \.isTab)
+        if count <= 1 { return tabs == 1 ? AppCommand.closeTab.title : AppCommand.removeProject.title }
+        if tabs == count { return String(localized: "Close \(count) Tabs") }
+        if tabs == 0 { return String(localized: "Remove \(count) Projects") }
+        return String(localized: "Remove \(count) Items")
     }
 
     /// The title of a move to a project for the `count` nodes that move:

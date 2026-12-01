@@ -1,0 +1,202 @@
+import Foundation
+@testable import Macterm
+import Testing
+
+/// The rows of the sidebar's context menus (design 013 §2.2, §2.6): the
+/// menu of a tab and of a project have one shape, and a set has only the
+/// move to a project and Remove. `SidebarMenu.rows(for:appState:store:)`.
+@MainActor
+struct SidebarMenuTests {
+    /// Two top-level projects, `a` and `b`, each with its first tab, and a
+    /// key window on `a`.
+    @MainActor
+    private final class Fixture {
+        let state: AppState
+        let store: ProjectStore
+        let a: Project
+        let b: Project
+        let window: WindowState
+
+        init() throws {
+            let tmp = FileManager.default.temporaryDirectory
+            state = TestModel.appState(
+                projectFiles: ProjectFileStore(
+                    directoryURL: tmp.appendingPathComponent("macterm-tests-projects-\(UUID().uuidString)", isDirectory: true)
+                )
+            )
+            store = TestModel.projectStore(state)
+            store.onAdd = { [state] in state.projectAdded($0) }
+            a = try #require(store.create(name: "a", path: "/tmp/a"))
+            b = try #require(store.create(name: "b", path: "/tmp/b"))
+            state.incubatePane = { _ in }
+            window = WindowState(activeProjectID: nil)
+            state.registerWindow(window)
+            state.noteKeyWindow(window)
+            state.selectProject(b, in: window)
+            state.selectProject(a, in: window)
+        }
+
+        func tab(_ index: Int = 0, of project: UUID) throws -> SidebarItem {
+            let tabs = state.model.tabs(of: project)
+            try #require(tabs.indices.contains(index))
+            return .tab(projectID: project, tabID: tabs[index].id)
+        }
+
+        @discardableResult
+        func newTab(in project: Project) throws -> UUID {
+            try #require(state.createTab(projectID: project.id, projects: store.projects))
+        }
+
+        func rows(_ items: [SidebarItem]) -> [SidebarMenuRow] {
+            SidebarMenu.rows(for: items, appState: state, store: store)
+        }
+
+        /// The menu as a list of words: a divider is "-", a disabled row
+        /// ends with " (off)", and the rows that the view draws with its own
+        /// words have a name in angle brackets.
+        func labels(_ items: [SidebarItem]) -> [String] {
+            rows(items).map { row in
+                let words = switch row.kind {
+                case .divider: "-"
+                case .worktrees: "<worktrees>"
+                case .copyPath: "<copy path>"
+                case .color: "<color>"
+                default: row.title
+                }
+                return row.isEnabled ? words : words + " (off)"
+            }
+        }
+    }
+
+    @Test
+    func a_tab_has_its_own_rows_then_the_rows_of_its_project_then_close() throws {
+        let f = try Fixture()
+        let tab = try f.tab(of: f.a.id)
+        #expect(f.labels([tab]) == [
+            "Rename Tab",
+            "Move Tab Up (off)",
+            "Move Tab Down (off)",
+            "Move Tab to Project",
+            "Move to Scratch Tabs",
+            "Pin Tab",
+            "-",
+            "Rename Project",
+            "Move Project Up (off)",
+            "Move Project Down",
+            "Move Project into Project",
+            "-",
+            "Close Tab",
+        ])
+        let rename = try #require(f.rows([tab]).first { $0.kind == .command(.renameProject) })
+        #expect(rename.items == [.project(f.a.id)], "the project rows act on the tab's project")
+    }
+
+    @Test
+    func a_tab_of_a_split_offers_separate_and_moves_among_its_siblings() throws {
+        let f = try Fixture()
+        try f.newTab(in: f.a)
+        let first = try f.tab(0, of: f.a.id)
+        let tabs = f.state.model.tabs(of: f.a.id)
+        let pane = try #require(tabs[0].splitRoot.allPanes().first)
+        _ = try #require(f.state.splitPane(pane.id, direction: .horizontal, projectID: f.a.id, projectDirectory: "/tmp"))
+        let labels = f.labels([first])
+        #expect(labels.contains("Move Tab Down"))
+        #expect(labels.contains("Move Tab Up (off)"))
+        #expect(labels.contains("Separate All Panes"))
+    }
+
+    @Test
+    func a_project_has_only_project_rows_in_the_same_order() throws {
+        let f = try Fixture()
+        let child = try #require(f.store.create(name: "child", path: "/tmp/child", parent: f.b.id))
+        #expect(f.labels([.project(f.b.id)]) == [
+            "Rename Project",
+            "Move Project Up",
+            "Move Project Down (off)",
+            "Move Project into Project",
+            "-",
+            "New Tab",
+            "New Project Inside",
+            "<worktrees>",
+            "<copy path>",
+            "<color>",
+            "-",
+            "Remove Project",
+        ])
+        let childLabels = f.labels([.project(child.id)])
+        #expect(childLabels.prefix(5) == [
+            "Rename Project",
+            "Move Project Up (off)",
+            "Move Project Down (off)",
+            "Move Project into Project",
+            "Move Out of Project",
+        ])
+    }
+
+    @Test
+    func a_set_of_tabs_moves_to_a_project_and_closes() throws {
+        let f = try Fixture()
+        try f.newTab(in: f.a)
+        let items = try [f.tab(0, of: f.a.id), f.tab(1, of: f.a.id)]
+        #expect(f.labels(items) == ["Move 2 Tabs to Project", "-", "Close 2 Tabs"])
+        let move = try #require(f.rows(items).first)
+        #expect(move.kind == .move(.moveToProject, destinations: [f.b.id]))
+        #expect(move.items == items)
+    }
+
+    @Test
+    func a_set_of_projects_with_no_destination_disables_the_move() throws {
+        let f = try Fixture()
+        let items: [SidebarItem] = [.project(f.a.id), .project(f.b.id)]
+        #expect(f.labels(items) == ["Move 2 Projects into Project (off)", "-", "Remove 2 Projects"])
+    }
+
+    @Test
+    func a_mixed_set_has_only_move_and_remove() throws {
+        let f = try Fixture()
+        let c = try #require(f.store.create(name: "c", path: "/tmp/c"))
+        let items = try [SidebarItem.project(f.a.id), f.tab(of: f.b.id)]
+        #expect(f.labels(items) == ["Move 2 Items to Project", "-", "Remove 2 Items"])
+        #expect(f.rows(items).first?.kind == .move(.moveToProject, destinations: [c.id]))
+    }
+
+    @Test
+    func a_pinned_tab_unpins_and_has_no_project_rows() throws {
+        let f = try Fixture()
+        let tabID = try f.newTab(in: f.a)
+        f.state.pin(tabID, fromProject: f.a.id, store: f.store, in: f.window)
+        let pinned = try #require(f.state.pinnedProjectID)
+        #expect(f.labels([.tab(projectID: pinned, tabID: tabID)]) == [
+            "Rename Tab",
+            "Move Tab Up (off)",
+            "Move Tab Down (off)",
+            "Move Tab to Project",
+            "Unpin Tab",
+            "-",
+            "Close Tab",
+        ])
+    }
+
+    @Test
+    func a_scratch_tab_has_no_scratch_row_and_no_project_rows() throws {
+        let f = try Fixture()
+        let tabID = try f.newTab(in: f.a)
+        f.state.moveToScratchTabs(tabID, from: f.a.id, store: f.store, in: f.window)
+        let scratch = try #require(f.state.scratchProjectID)
+        #expect(f.labels([.tab(projectID: scratch, tabID: tabID)]) == [
+            "Rename Tab",
+            "Move Tab Up (off)",
+            "Move Tab Down (off)",
+            "Move Tab to Project",
+            "Pin Tab",
+            "-",
+            "Close Tab",
+        ])
+    }
+
+    @Test
+    func no_rows_for_no_items() throws {
+        let f = try Fixture()
+        #expect(f.rows([]).isEmpty)
+    }
+}

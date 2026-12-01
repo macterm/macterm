@@ -942,103 +942,120 @@ struct SidebarContent: View {
 
     /// The native multi-select context menu. `items` is the set the menu acts
     /// on, supplied by SwiftUI: the whole selection when the click lands inside
-    /// it, or just the clicked row otherwise.
+    /// it, or just the clicked row otherwise. The rows come from
+    /// `SidebarMenu`, which gives a tab, a project and a set one shape.
     @ViewBuilder
     private func contextMenu(for items: Set<SidebarItem>) -> some View {
-        if items.count > 1 {
-            bulkMenu(for: items)
-        } else if let item = items.first {
-            switch item {
-            case let .project(id):
-                if let project = projectStore.projects.first(where: { $0.id == id }) {
-                    projectMenu(project)
-                }
-            case let .tab(_, tabID) where appState.pinnedRecord(tabID) != nil:
-                if let record = appState.pinnedRecord(tabID) {
-                    pinnedTabMenu(record: record)
-                }
-            case let .tab(projectID, tabID):
-                // A scratch row gets the project tab's menu: its Move to
-                // Project lists every project, and Pin Tab works as it does
-                // from a project.
-                if let project = appState.model.project(projectID),
-                   let tab = appState.model.tabs(of: projectID).first(where: { $0.id == tabID })
-                {
-                    tabMenu(project: project, tab: tab)
-                }
-            }
-        } else {
+        let order = presentation.orderedItems
+        let sorted = items.sorted { (order.firstIndex(of: $0) ?? .max) < (order.firstIndex(of: $1) ?? .max) }
+        let rows = SidebarMenu.rows(for: sorted, appState: appState, store: projectStore)
+        if rows.isEmpty, items.isEmpty {
             // Right-click on empty space.
             Menu("New Project") {
                 Button("Local Folder…") { openNewProjectScreen() }
                 Button("Remote Machine…") { appState.openCommandPalette(scope: .remoteHosts) }
             }
             Button("New Scratch Tab") { appState.createScratchTab() }
-        }
-    }
-
-    /// Single-project menu. Destructive actions route through the same
-    /// `request*` confirmations the maintainers added for busy panes, so a
-    /// single right-click behaves exactly as before this feature.
-    @ViewBuilder
-    private func projectMenu(_ project: Project) -> some View {
-        Button("New Tab") { createTab(in: project) }
-        worktreesMenu(for: project)
-        if project.hasFolder {
-            Button("Copy Path") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(project.path, forType: .string)
+        } else {
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                menuRow(row)
             }
         }
-        Divider()
-        Button("Rename Project") { requestProjectRename(project.id) }
-        ProjectColorMenu(selection: project.color) { color in
-            projectStore.setColor(id: project.id, to: color)
-        }
-        Divider()
-        treeMoveItems(project)
-        Divider()
-        Button("Remove Project", role: .destructive) {
-            appState.requestRemoveProject(project.id, store: projectStore)
-        }
     }
 
-    /// Move to Project for a row of the tree, a project or a tab (Ethan,
-    /// ui-review 0601): one menu of the projects that the row can move to,
-    /// each by its path of names, as the palette's screen lists them.
+    /// One row of `SidebarMenu`, with its action on the row's items.
     @ViewBuilder
-    private func moveToProjectMenu(_ item: SidebarItem) -> some View {
-        let targets = SidebarTree.moveDestinations(for: item, in: projectStore)
-        if targets.isEmpty {
-            // A disabled item, not a disabled `Menu`: see `worktreesMenu`.
-            Button("Move to Project") {}
-                .disabled(true)
-        } else {
-            Menu("Move to Project") {
-                ForEach(targets) { target in
-                    Button(SidebarTree.pathName(of: target, in: projectStore)) {
-                        appState.moveNode(item, to: target.id, store: projectStore, in: windowState)
+    private func menuRow(_ row: SidebarMenuRow) -> some View {
+        switch row.kind {
+        case .divider:
+            Divider()
+        case let .command(command):
+            Button(row.title) { run(command, on: row.items) }
+                .disabled(!row.isEnabled)
+        case let .move(_, destinations):
+            if destinations.isEmpty {
+                // A disabled item, not a disabled `Menu`: see `worktreesMenu`.
+                Button(row.title) {}
+                    .disabled(true)
+            } else {
+                Menu(row.title) {
+                    ForEach(destinations, id: \.self) { id in
+                        if let target = projectStore.row(id) {
+                            Button(SidebarTree.pathName(of: target, in: projectStore)) {
+                                appState.moveNodes(row.items, to: id, store: projectStore, in: windowState)
+                            }
+                        }
                     }
+                }
+            }
+        case .moveToScratchTabs:
+            Button(row.title) {
+                // Out of the project, shells intact (#665). The tab keeps
+                // its own working directory; only its row moves below the
+                // projects.
+                if case let .tab(projectID, tabID) = row.items.first {
+                    appState.moveToScratchTabs(tabID, from: projectID, store: projectStore, in: windowState)
+                }
+            }
+        case .remove:
+            Button(row.title, role: .destructive) { removeSelection(Set(row.items)) }
+        case .worktrees:
+            if let project = project(of: row) { worktreesMenu(for: project) }
+        case .copyPath:
+            if let project = project(of: row) {
+                Button("Copy Path") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(project.path, forType: .string)
+                }
+            }
+        case .color:
+            if let project = project(of: row) {
+                ProjectColorMenu(selection: project.color) { color in
+                    projectStore.setColor(id: project.id, to: color)
                 }
             }
         }
     }
 
-    /// The items that move a project in the tree (design 013): New Project
-    /// Inside, Move to Project, Move Out of Project (only inside another
-    /// project), and Move Up and Down among the projects of its parent.
-    @ViewBuilder
-    private func treeMoveItems(_ project: Project) -> some View {
-        Button("New Project Inside") { newProject(inside: project) }
-        moveToProjectMenu(.project(project.id))
-        if project.parent != nil {
-            Button("Move Out of Project") { projectStore.moveOut(project.id) }
+    private func project(of row: SidebarMenuRow) -> Project? {
+        guard case let .project(id) = row.items.first else { return nil }
+        return projectStore.row(id)
+    }
+
+    /// The action of a command row of the sidebar's menu, on the rows that
+    /// the menu opened on (not the command target of the palette).
+    private func run(_ command: AppCommand, on items: [SidebarItem]) {
+        switch (command, items.first) {
+        case let (.renameTab, .tab(_, tabID)?):
+            requestTabRename(tabID)
+        case let (.renameProject, .project(id)?):
+            requestProjectRename(id)
+        case (.moveTabUp, _),
+             (.moveProjectUp, _):
+            appState.move(items, step: -1, store: projectStore)
+        case (.moveTabDown, _),
+             (.moveProjectDown, _):
+            appState.move(items, step: 1, store: projectStore)
+        case let (.pinTab, .tab(projectID, tabID)?):
+            appState.pin(tabID, fromProject: projectID, store: projectStore, in: windowState)
+        case let (.unpinTab, .tab(_, tabID)?):
+            // A loaded tab moves back to its origin project, nothing
+            // killed; an unloaded record is forgotten (how a dead row is
+            // removed).
+            appState.unpinTab(tabID, projects: projectStore.projects)
+        case let (.separateAllPanes, .tab(projectID, tabID)?):
+            // #227: every pane after the first opens in its own tab, shells
+            // intact.
+            appState.separateTabPanes(tabID, projectID: projectID)
+        case let (.newTab, .project(id)?):
+            if let project = projectStore.row(id) { createTab(in: project) }
+        case let (.newProjectInside, .project(id)?):
+            if let project = projectStore.row(id) { newProject(inside: project) }
+        case let (.moveOutOfProject, .project(id)?):
+            projectStore.moveOut(id)
+        default:
+            break
         }
-        let position = projectStore.siblingPosition(of: project.id)
-        Button("Move Up") { projectStore.moveAmongSiblings(project.id, by: -1) }
-            .disabled((position?.index ?? 0) <= 0)
-        Button("Move Down") { projectStore.moveAmongSiblings(project.id, by: 1) }
-            .disabled(position.map { $0.index >= $0.count - 1 } ?? true)
     }
 
     /// The project's other git worktrees, each opening a tab of this project
@@ -1081,116 +1098,8 @@ struct SidebarContent: View {
         windowState.expandedRows.insert(project.id)
     }
 
-    /// A pinned row's menu — two exits with distinct semantics: Unpin (a
-    /// move back to a project for a loaded tab, nothing killed; forgetting
-    /// the declaration for an unloaded record — the removal path) and Close
-    /// (an unload: processes end, the row and layout stay), matching the
-    /// normal tab menu's Close Tab.
-    @ViewBuilder
-    private func pinnedTabMenu(record: PinnedTabRecord) -> some View {
-        let isLoaded = appState.isPinnedTabLoaded(record.id)
-        if isLoaded {
-            Button("Rename Tab") { requestTabRename(record.id) }
-            if let tab = appState.pinnedTabs.first(where: { $0.id == record.id }),
-               tab.splitRoot.allPanes().count > 1
-            {
-                Button("Separate Panes") {
-                    appState.separateTabPanes(record.id, projectID: pinnedID)
-                }
-            }
-            Divider()
-        }
-        let index = appState.pinnedRecords.firstIndex(where: { $0.id == record.id }) ?? 0
-        Button("Move Up") {
-            appState.reorderPinnedTab(record.id, toIndex: index - 1)
-        }
-        .disabled(index <= 0)
-        Button("Move Down") {
-            appState.reorderPinnedTab(record.id, toIndex: index + 2)
-        }
-        .disabled(index >= appState.pinnedRecords.count - 1)
-        let unpinTargets = projectStore.projects
-        if isLoaded, !unpinTargets.isEmpty {
-            Menu("Unpin to Project") {
-                ForEach(unpinTargets) { destination in
-                    Button(destination.name) {
-                        appState.moveTab(record.id, from: pinnedID, to: destination.id)
-                        windowState.expandedRows.insert(destination.id)
-                    }
-                }
-            }
-        }
-        Divider()
-        // Unpin = a MOVE back to the origin project for a loaded tab (nothing
-        // killed); an unloaded record has no live tab, so unpinning forgets
-        // the declaration — how a dead row is removed.
-        Button("Unpin Tab") {
-            appState.unpinTab(record.id, projects: projectStore.projects)
-        }
-        if isLoaded {
-            // Close = UNLOAD: processes end, the dimmed row and its saved
-            // layout stay, and the next launch starts it again. Same entry
-            // point as the normal tab menu's Close Tab and the closeTab
-            // command — `requestCloseTab` routes pinned tabs to the unload.
-            Button("Close Tab", role: .destructive) {
-                appState.requestCloseTab(record.id, projectID: pinnedID)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func tabMenu(project: Project, tab: TerminalTab) -> some View {
-        Button("Rename Tab") { requestTabRename(tab.id) }
-        if tab.splitRoot.allPanes().count > 1 {
-            // #227: explode a split tab — every pane after the first opens in
-            // its own tab, shells intact.
-            Button("Separate Panes") { appState.separateTabPanes(tab.id, projectID: project.id) }
-        }
-        Divider()
-        // `reorderTab` takes `move(fromOffsets:toOffset:)`-convention offsets
-        // (it's the drag-and-drop path's entry point), hence `+ 2` for down.
-        let tabs = appState.model.tabs(of: project.id)
-        let tabIndex = tabs.firstIndex(where: { $0.id == tab.id }) ?? 0
-        Button("Move Up") {
-            appState.reorderTab(tab.id, inProject: project.id, toIndex: tabIndex - 1)
-        }
-        .disabled(tabIndex <= 0)
-        Button("Move Down") {
-            appState.reorderTab(tab.id, inProject: project.id, toIndex: tabIndex + 2)
-        }
-        .disabled(tabIndex >= tabs.count - 1)
-        moveToProjectMenu(.tab(projectID: project.id, tabID: tab.id))
-        if project.sidebar != .bottom {
-            // Out of the project, shells intact (#665). The tab keeps its own
-            // working directory; only its row moves below the projects.
-            Button("Move to Scratch Tabs") {
-                appState.moveToScratchTabs(tab.id, from: project.id, store: projectStore, in: windowState)
-            }
-        }
-        Button("Pin Tab") {
-            appState.pin(tab.id, fromProject: project.id, store: projectStore, in: windowState)
-        }
-        Divider()
-        Button("Close Tab", role: .destructive) {
-            appState.requestCloseTab(tab.id, projectID: project.id)
-        }
-    }
-
-    @ViewBuilder
-    private func bulkMenu(for items: Set<SidebarItem>) -> some View {
-        let projectCount = items.count(where: { if case .project = $0 { true } else { false } })
-        let tabCount = items.count - projectCount
-        if projectCount == 0 {
-            Button("Close \(tabCount) Tabs", role: .destructive) { removeSelection(items) }
-        } else if tabCount == 0 {
-            Button("Remove \(projectCount) Projects", role: .destructive) { removeSelection(items) }
-        } else {
-            Button("Remove \(items.count) Items", role: .destructive) { removeSelection(items) }
-        }
-    }
-
-    /// Remove every row of a multi-selection: the one engine of Remove
-    /// (`AppState.requestRemove`). It asks one question when a selected
+    /// Remove the rows of a menu, one row or a set: the one engine of
+    /// Remove (`AppState.requestRemove`). It asks one question when a
     /// project holds tabs or projects, or when a process runs, and clears
     /// the removed rows from the selection.
     private func removeSelection(_ items: Set<SidebarItem>) {
