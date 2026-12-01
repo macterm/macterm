@@ -297,9 +297,11 @@ launch" ]]
 @test "palette exec turns ⌃Z off for the command, then gives the launch the terminal and its settings back" {
   command -v python3 >/dev/null || skip "no python3"
   command -v bash >/dev/null || skip "no bash"
-  run timeout 20 python3 - "$ZMX" <<'PY'
-import os, pty, sys
+  run python3 - "$ZMX" <<'PY'
+import os, pty, signal, sys
 zmx = sys.argv[1]
+# A runner that hangs fails the test, not the job.
+signal.alarm(20)
 susp = "stty -a | tr ';' '\\n' | grep -o 'susp = [^ ]*'"
 # The launch says if its process group has the terminal. Without the
 # tcsetpgrp of the runner, bash -i keeps it and the launch is in the background.
