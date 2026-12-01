@@ -74,6 +74,23 @@
         }
       }
     },
+    "%@ %@" : {
+      "comment" : "The title of a pane's program status pill: the program's message and its progress",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ %@"
+          }
+        }
+      }
+    },
     "%@ Blocked This Link" : {
       "localizations" : {
         "ko" : {
@@ -453,6 +470,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ — 无标签页"
+          }
+        }
+      }
+    },
+    "%@, %@" : {
+      "comment" : "The VoiceOver label of a pane's program status pill: the state, then the program's message",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@，%@"
           }
         }
       }
@@ -5842,6 +5876,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "名称"
+          }
+        }
+      }
+    },
+    "Needs Answer" : {
+      "comment" : "The pill of a pane whose program waits for an answer from the user",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "응답 필요"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要回答"
+          }
+        }
+      }
+    },
+    "Needs Input" : {
+      "comment" : "The pill of a pane whose program waits for the user",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "입력 필요"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要输入"
+          }
+        }
+      }
+    },
+    "Needs Permission" : {
+      "comment" : "The pill of a pane whose program waits for the user to allow an action",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "권한 필요"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要权限"
+          }
+        }
+      }
+    },
+    "Needs Sign-In" : {
+      "comment" : "The pill of a pane whose program waits for the user to sign in",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "로그인 필요"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要登录"
           }
         }
       }

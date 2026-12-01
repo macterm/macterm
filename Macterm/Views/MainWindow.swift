@@ -1221,10 +1221,12 @@ struct ModePill: View {
 /// corner as `ModePill`. It takes no clicks.
 struct StatusPill<Icon: View>: View {
     let title: String
+    /// See `PanePill.peeksOnChange`.
+    var peeksOnChange = false
     @ViewBuilder let icon: () -> Icon
 
     var body: some View {
-        PanePill(title: title, icon: icon)
+        PanePill(title: title, peeksOnChange: peeksOnChange, icon: icon)
     }
 }
 

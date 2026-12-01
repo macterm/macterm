@@ -20,6 +20,9 @@ struct PanePillTests {
             ("Reconnecting", height(RemoteLinkPill(badge: .reconnecting))),
             ("Connection Lost", height(RemoteLinkPill(badge: .lost))),
             ("Secure Input", height(SecureInputBadge())),
+            ("Program Running", height(ProgramStatusPill(badge: .working, status: nil))),
+            ("Program Blocked", height(ProgramStatusPill(badge: .blocked(.question), status: nil))),
+            ("Program Done", height(ProgramStatusPill(badge: .done, status: nil))),
         ]
     }
 
