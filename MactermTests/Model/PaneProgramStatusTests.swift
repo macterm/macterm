@@ -40,6 +40,22 @@ struct PaneProgramStatusTests {
         #expect(PaneProgramStatus(records: records) == PaneProgramStatus(state: .working, message: "second", progress: 90))
     }
 
+    /// Every record counts for the unseen result, not only the record that
+    /// represents the pane. An unseen error wins over an unseen done.
+    @Test
+    func the_unseen_result_looks_at_every_record() {
+        let seen = [Record(id: "", state: .working), Record(id: "a", state: .error)]
+        #expect(PaneProgramStatus(records: seen)?.unseenResult == nil)
+        let done = [Record(id: "", state: .working), Record(id: "a", state: .done, unseen: true)]
+        #expect(PaneProgramStatus(records: done)?.unseenResult == .done)
+        let both = [
+            Record(id: "a", state: .error, unseen: true),
+            Record(id: "b", state: .done, unseen: true),
+        ]
+        #expect(PaneProgramStatus(records: both)?.unseenResult == .error)
+        #expect(PaneProgramStatus(records: both.reversed())?.unseenResult == .error)
+    }
+
     @Test
     func a_kind_that_this_build_does_not_know_is_no_kind() {
         let status = PaneProgramStatus(records: [Record(id: "", state: .blocked, kind: .unknown)])

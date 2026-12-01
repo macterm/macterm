@@ -217,6 +217,10 @@ final class ModelMirror {
     /// Tabs that went to another project in a batch, by any client, in the
     /// order of the batch. Never from `install`.
     @ObservationIgnored var onTabsMoved: (([TabMove]) -> Void)?
+    /// The projects whose list of tabs another client changed in a batch: a
+    /// reorder, a tab that came or went. Never from `install`, and never
+    /// for the app's own requests, which keep their own records in order.
+    @ObservationIgnored var onForeignTabListChanged: ((Set<UUID>) -> Void)?
 
     /// Projects that went into another parent in a batch, by any client,
     /// in the order of the project list. Never from `install`.
@@ -592,6 +596,12 @@ final class ModelMirror {
         }
         tabTable = newTabTable
         tabProjects = newTabProjects
+        var reordered: Set<UUID> = []
+        if case .batch(foreign: true, _) = source {
+            for (projectID, tabs) in newTabsByProject where tabs.map(\.id) != tabsByProject[projectID]?.map(\.id) ?? [] {
+                reordered.insert(projectID)
+            }
+        }
         if !Self.sameTabs(newTabsByProject, tabsByProject) { tabsByProject = newTabsByProject }
         let oldActive = activeTabIDs
         if newActive != activeTabIDs { activeTabIDs = newActive }
@@ -632,6 +642,7 @@ final class ModelMirror {
         // After the active-tab funnel: the window that follows a move then
         // finds the moved tab active in its new project.
         if !moves.isEmpty { onTabsMoved?(moves) }
+        if !reordered.isEmpty { onForeignTabListChanged?(reordered) }
         if !projectMoves.isEmpty { onProjectsMoved?(projectMoves) }
     }
 
