@@ -543,6 +543,29 @@ struct CommandTargetTests {
         #expect(f.state.commandTarget(store: f.store).count == 2, "the next palette acts on the set again")
     }
 
+    /// A set of rows is the target, so the palette offers the actions of
+    /// the set and none of the shown pane: Return on "close" closes the
+    /// set, not one pane. One row keeps the pane actions.
+    @Test
+    func the_palette_on_a_set_offers_no_pane_actions() throws {
+        let f = try Fixture()
+        let t1 = try #require(f.tabs(of: f.a).first)
+        let t2 = try f.newTab(in: f.a)
+        let palette = PaletteContext(appState: f.state, projectStore: f.store)
+        let one = CommandSource().items(query: "close", context: palette).map(\.title)
+        #expect(one.contains(AppCommand.closePane.title), "one row keeps Close Pane")
+
+        f.select([.tab(projectID: f.a.id, tabID: t1), .tab(projectID: f.a.id, tabID: t2)])
+        let set = CommandSource().items(query: "close", context: palette).map(\.title)
+        #expect(!set.contains(AppCommand.closePane.title))
+        #expect(set.contains("Close 2 Tabs"))
+        let all = CommandSource().emptyItems(context: palette)?.map(\.title) ?? []
+        for command in AppCommand.allCases where command.actsOnShownTab {
+            #expect(!all.contains(command.title), "\(command) acts on the shown pane, not on the set")
+        }
+        #expect(AppCommand.closePane.action(in: f.ctx) != nil, "the key and the menu item still close the shown pane")
+    }
+
     // MARK: - Move to Project for a set
 
     @Test
