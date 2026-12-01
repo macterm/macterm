@@ -1618,6 +1618,68 @@ struct WindowStateTests {
         reader.cycleRecentTab(projectID: project.id)
         #expect(reader.selectedTab(for: project.id, in: first)?.id == behind)
     }
+
+    /// Another client of the server: the Zig CLI sends its requests
+    /// straight to the model. Its batches come to the app in a main-queue
+    /// turn of their own.
+    private func otherClient(_ state: AppState) -> ModelWriter {
+        ModelWriter(connection: TestModel.reconnect(state))
+    }
+
+    private func waitUntil(_ condition: @MainActor () -> Bool) async {
+        for _ in 0 ..< 300 where !condition() {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    @Test
+    func a_project_that_another_client_removes_leaves_every_window_as_the_apps_own_removal_does() async {
+        let state = makeAppState()
+        let p = Project(name: "p", path: "/tmp", sortOrder: 0)
+        let q = Project(name: "q", path: "/tmp/q", sortOrder: 1)
+        addToModel([p, q], state)
+        state.restoreSelection(projects: [p, q])
+        let a = WindowState(activeProjectID: q.id)
+        let b = WindowState(activeProjectID: q.id)
+        let other = WindowState(activeProjectID: p.id)
+        state.registerWindow(a)
+        state.registerWindow(b)
+        state.registerWindow(other)
+        state.noteKeyWindow(a)
+        other.expandedRows.insert(q.id)
+
+        #expect(otherClient(state).projectRemove(q.id))
+        await waitUntil { state.model.project(q.id) == nil && a.activeProjectID == nil }
+
+        #expect(a.activeProjectID == nil)
+        #expect(b.activeProjectID == nil)
+        #expect(state.activeProjectID == nil)
+        #expect(other.activeProjectID == p.id, "a window on another project keeps it")
+        #expect(!other.expandedRows.contains(q.id))
+        #expect(!a.expandedRows.contains(q.id))
+    }
+
+    @Test
+    func a_tab_that_another_client_moves_shows_in_the_key_window_as_move_to_project_does() async throws {
+        let state = makeAppState()
+        let source = TestModel.project(state, name: "source", path: "/tmp")
+        let parent = TestModel.project(state, name: "parent", path: "/tmp/a", select: false)
+        let dest = TestModel.project(state, name: "dest", path: "/tmp/b", parent: parent.id, select: false)
+        let window = WindowState(activeProjectID: source.id)
+        state.registerWindow(window)
+        state.noteKeyWindow(window)
+        window.expandedRows = [source.id]
+        let tab = try #require(state.liveTabs[source.id]?.activeTab)
+
+        #expect(otherClient(state).tabMove(tab.id, to: dest.id))
+        await waitUntil { window.activeProjectID == dest.id }
+
+        #expect(state.model.projectID(ofTab: tab.id) == dest.id)
+        #expect(window.activeProjectID == dest.id)
+        #expect(state.activeProjectID == dest.id)
+        #expect(state.selectedTab(for: dest.id, in: window)?.id == tab.id)
+        #expect(window.expandedRows.isSuperset(of: [dest.id, parent.id]))
+    }
 }
 
 /// The palette's screens (`PaletteScope`) on the window the user is in.

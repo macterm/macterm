@@ -366,9 +366,10 @@ fn writeOption(w: *std.Io.Writer, o: Option) std.Io.Writer.Error!void {
 }
 
 /// One row of a section: the label at column 2 and the abstract at column
-/// 26, on the next line when the label does not leave room. A word ends at
-/// column `max` at most, and the last word at column `last_max`: in the
-/// golden help of an option, only the last word reaches column 80.
+/// 26, on the next line when the label does not leave room for one space
+/// (ArgumentParser's rule: `--direction <direction>` keeps its line). A word
+/// ends at column `max` at most, and the last word at column `last_max`: in
+/// the golden help of an option, only the last word reaches column 80.
 fn writeRow(w: *std.Io.Writer, label: []const u8, abstract: []const u8, max: usize, last_max: usize) std.Io.Writer.Error!void {
     try w.writeAll("  ");
     try w.writeAll(label);

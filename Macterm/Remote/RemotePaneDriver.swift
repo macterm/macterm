@@ -744,6 +744,10 @@ final class RemotePaneDriver {
             surface.paneAttention(flags)
         }
 
+        func paneProgramStatus(_ records: [MactermProtocol.ProgramRecord]) {
+            surface.paneProgramStatus(records)
+        }
+
         func paneExited(code: UInt8?, signal: UInt8?) {
             surface.paneExited(code: code, signal: signal)
             onDriver { $0.sessionExited() }

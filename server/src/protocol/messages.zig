@@ -2049,6 +2049,57 @@ pub const ProjectView = struct {
     };
 };
 
+/// What a window shows: a project, or a tab of a project (`macterm project
+/// select`, `tab select`). The model has no selection for each window, so
+/// the app does it (design/011, Decision).
+pub const WindowSelect = struct {
+    pub const name = "window.select";
+    pub const doc = "Makes a window show a project, or a tab of a project. The default is the key window.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .window = "The window: its index from 1 (2 or window:2), or its id. Null is the key window.",
+            .project = "The id of the project.",
+            .tab = "The id of a tab of the project. Null shows the project only, as a click on its sidebar row does.",
+        };
+
+        window: ?[]const u8 = null,
+        project: []const u8,
+        tab: ?[]const u8 = null,
+    };
+    pub const Result = struct {};
+};
+
+/// A direction from a pane, for `pane.reveal`.
+pub const PaneDirection = enum { left, down, up, right };
+
+/// Gives a pane the keyboard focus as a person does (`macterm pane focus`):
+/// the app selects its tab, brings its window to the front and makes the
+/// pane the first responder.
+pub const PaneReveal = struct {
+    pub const name = "pane.reveal";
+    pub const doc = "Selects the tab of a pane, brings its window to the front and gives the pane the keyboard focus. With a direction, the pane next to it in that direction gets the focus.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .id = "The id of the pane.",
+            .direction = "left, down, up or right: the nearest pane in this direction gets the focus. When no pane is in that direction, the pane itself gets it.",
+        };
+
+        id: []const u8,
+        direction: ?PaneDirection = null,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .id = "The id of the pane that got the focus." };
+
+        id: []const u8,
+    };
+};
+
 /// The selectors of a pane, as the CLI gives them. The app finds the pane
 /// with v1's rules.
 const pane_selector_doc = .{
@@ -2190,9 +2241,10 @@ pub const Grid = struct {
 /// The methods that the server does not do itself: it sends each one to the
 /// app (`app.serve`) as a request, and sends the app's answer back.
 pub const app_actions = .{
-    WindowList,  WindowNew,   WidgetDone,   WindowFocus, WindowClose, WidgetList,  WidgetNew,
-    WidgetSet,   WidgetEdit,  WidgetRemove, PaletteList, TutorRender, LayoutApply, LayoutSave,
-    PaneSurface, ProjectView, PanePinch,    ProjectNew,  TabNew,      PaneNew,     Grid,
+    WindowList,  WindowNew,   WidgetDone,   WindowFocus,  WindowClose, WidgetList,  WidgetNew,
+    WidgetSet,   WidgetEdit,  WidgetRemove, PaletteList,  TutorRender, LayoutApply, LayoutSave,
+    PaneSurface, ProjectView, PanePinch,    WindowSelect, PaneReveal,  ProjectNew,  TabNew,
+    PaneNew,     Grid,
 };
 
 pub fn isAppAction(comptime M: type) bool {
@@ -2211,7 +2263,8 @@ pub const methods = .{
     PaneSwap,       PaneReplace,    PaneSet,       TabLayout,    TabRebalance,  PaneGrid,       AppServe,
     WindowList,     WindowNew,      WindowFocus,   WindowClose,  WidgetList,    WidgetNew,      WidgetSet,
     WidgetEdit,     WidgetDone,     WidgetRemove,  PaletteList,  TutorRender,   LayoutApply,    LayoutSave,
-    PaneSurface,    ProjectView,    PanePinch,     ProjectNew,   TabNew,        PaneNew,        Grid,
+    PaneSurface,    ProjectView,    PanePinch,     WindowSelect, PaneReveal,    ProjectNew,     TabNew,
+    PaneNew,        Grid,
 };
 
 /// The methods that change the model. The server answers one of them sent

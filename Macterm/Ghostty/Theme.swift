@@ -71,6 +71,11 @@ enum MactermTheme {
     /// green.
     static var doneDot: Color { .green }
 
+    /// The badge of a program that waits for the user (`ProgramBadge.blocked`).
+    /// Always orange, as the done dot is always green: no palette index is
+    /// orange in every theme.
+    static var blocked: Color { .orange }
+
     @MainActor
     static var failure: Color {
         GhosttyApp.shared.paletteColor(at: 1).map { Color(nsColor: $0) } ?? .red
