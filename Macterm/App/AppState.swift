@@ -2827,18 +2827,18 @@ final class AppState {
     private func projectsMovedInModel(_ moves: [ModelMirror.ProjectMove]) {
         var opened = false
         for move in moves where move.foreign {
-            guard let parent = move.to, model.project(parent)?.isTreeProject == true else { continue }
-            openRows(toShowInside: parent, in: keyWindow)
-            opened = true
+            guard let parent = move.to else { continue }
+            if openRows(toShowInside: parent, in: keyWindow) { opened = true }
         }
         if opened { persistWindows() }
     }
 
     /// Opens `projectID` and the projects above it in `window`, so that the
-    /// rows inside `projectID` show. Does nothing for a project that is not
-    /// in the tree.
-    private func openRows(toShowInside projectID: UUID, in window: WindowState?) {
-        guard let window, model.project(projectID)?.isTreeProject == true else { return }
+    /// rows inside `projectID` show. Returns false, and opens nothing, for
+    /// no window or a project that is not in the tree.
+    @discardableResult
+    private func openRows(toShowInside projectID: UUID, in window: WindowState?) -> Bool {
+        guard let window, model.project(projectID)?.isTreeProject == true else { return false }
         var open = [projectID]
         var next = model.project(projectID)?.parent
         while let parent = next, !open.contains(parent) {
@@ -2846,6 +2846,7 @@ final class AppState {
             next = model.project(parent)?.parent
         }
         window.expandedRows.formUnion(open)
+        return true
     }
 
     /// Merge a tab into the destination project's ACTIVE tab at a resolved
