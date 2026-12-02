@@ -73,8 +73,6 @@ ALLOWED_FILES = {
     # The names of the removed protocol messages (`workspace.create`).
     "server/tools/schema.zig": "removed messages",
     # The agent skill. Issue 0557 removes all skills.
-    "Macterm/Control/AgentSkills/WorkspaceSkill.swift": "agent skill",
-    "Macterm/Control/AgentSkills/AgentSkills.swift": "agent skill",
     "server/src/cli/skills/macterm-workspace/SKILL.md": "agent skill",
 }
 

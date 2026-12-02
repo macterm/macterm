@@ -3,18 +3,18 @@
     "arguments": [
       "status"
     ],
-    "method": "state.subscribe",
+    "method": "app.info",
     "responses": {
       "status": {
+        "ok": true,
         "data": {
-          "status": {
-            "activeProject": "api",
-            "activeProjectID": "P1",
-            "pid": 4242,
-            "version": "1.34.0"
-          }
+          "pid": 4242,
+          "version": "1.34.0"
         },
-        "ok": true
+        "server": {
+          "pid": 5120,
+          "version": "1.0.1+thdxg.3f9a"
+        }
       }
     }
   },
@@ -23,18 +23,18 @@
       "status",
       "--json"
     ],
-    "method": "state.subscribe",
+    "method": "app.info",
     "responses": {
       "status": {
+        "ok": true,
         "data": {
-          "status": {
-            "activeProject": "api",
-            "activeProjectID": "P1",
-            "pid": 4242,
-            "version": "1.34.0"
-          }
+          "pid": 4242,
+          "version": "1.34.0"
         },
-        "ok": true
+        "server": {
+          "pid": 5120,
+          "version": "1.0.1+thdxg.3f9a"
+        }
       }
     }
   },
@@ -42,16 +42,18 @@
     "arguments": [
       "status"
     ],
-    "method": "state.subscribe",
+    "method": "app.info",
     "responses": {
       "status": {
-        "data": {
-          "status": {
-            "pid": 4242,
-            "version": "1.34.0"
-          }
+        "ok": false,
+        "error": {
+          "code": "no_app",
+          "message": "The Macterm app is not running."
         },
-        "ok": true
+        "server": {
+          "pid": 5120,
+          "version": "1.0.1+thdxg.3f9a"
+        }
       }
     }
   },
@@ -1991,14 +1993,18 @@
     "arguments": [
       "status"
     ],
-    "method": "state.subscribe",
+    "method": "app.info",
     "responses": {
       "status": {
+        "ok": false,
         "error": {
           "code": "starting",
           "message": "Macterm is still starting"
         },
-        "ok": false
+        "server": {
+          "pid": 5120,
+          "version": "1.0.1+thdxg.3f9a"
+        }
       }
     }
   },
@@ -2006,15 +2012,19 @@
     "arguments": [
       "status"
     ],
-    "method": "state.subscribe",
+    "method": "app.info",
     "responses": {
       "status": {
+        "ok": false,
         "error": {
           "action": "see the log",
           "code": "internal",
           "message": "something broke"
         },
-        "ok": false
+        "server": {
+          "pid": 5120,
+          "version": "1.0.1+thdxg.3f9a"
+        }
       }
     }
   },

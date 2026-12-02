@@ -15,6 +15,7 @@ const m = protocol.messages;
 const server = @import("server.zig");
 const peers = @import("peers.zig");
 const registry = @import("registry.zig");
+const runtime = @import("runtime.zig");
 const Server = server.Server;
 const Peer = peers.Peer;
 
@@ -72,12 +73,17 @@ const Pending = struct {
 pub const State = struct {
     /// The connection that sent `app.serve` last.
     app: ?u64 = null,
+    /// The version that this app gave in `app.serve`, and its process
+    /// (`app.info`).
+    version: ?[]u8 = null,
+    pid: ?i64 = null,
     next_id: u64 = 1,
     pending: std.ArrayList(Pending) = .empty,
 
     pub fn deinit(st: *State, gpa: std.mem.Allocator) void {
         for (st.pending.items) |w| w.then.deinit(gpa);
         st.pending.deinit(gpa);
+        if (st.version) |v| gpa.free(v);
     }
 
     /// The first deadline of an action that waits, or null.
@@ -94,14 +100,29 @@ const no_app_message = "The Macterm app is not running.";
 /// app is open, another connection cannot take its place (`refused`): a
 /// local client cannot take the actions away from a running app. The app
 /// sends `app.serve` again until it works (`ModelConnection`).
-pub fn serve(s: *Server, p: *Peer, re: u64) void {
+pub fn serve(s: *Server, p: *Peer, re: u64, args: m.AppServe.Args) void {
     if (s.app.app) |old| if (old != p.id) {
         if (peers.findPeer(s, old) != null)
             return peers.replyError(s, p.id, re, .refused, "Another connection is the app.");
         failFor(s, old, "The Macterm app closed its connection.");
     };
+    const version = if (args.version) |v|
+        s.gpa.dupe(u8, v) catch return peers.replyError(s, p.id, re, .unavailable, "The server is out of memory.")
+    else
+        null;
+    if (s.app.version) |old| s.gpa.free(old);
     s.app.app = p.id;
+    s.app.version = version;
+    s.app.pid = if (runtime.peerPid(p.conn.fd)) |pid| @as(i64, pid) else null;
     peers.reply(s, p.id, re, m.AppServe, .{});
+}
+
+/// `app.info`: the version and the process of the app that serves, or
+/// `no_app` (`status` of the CLI).
+pub fn info(s: *Server, p: *Peer, re: u64) void {
+    const app = if (s.app.app) |id| peers.findPeer(s, id) else null;
+    if (app == null) return replyNoApp(s, p.id, re);
+    peers.reply(s, p.id, re, m.AppInfo, .{ .version = s.app.version, .pid = s.app.pid });
 }
 
 /// Sends the client's request `req` to the app. Its arguments go as they

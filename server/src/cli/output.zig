@@ -1,4 +1,4 @@
-//! What the CLI prints, as the v1 CLI printed it (`CLI/Output.swift`):
+//! What the CLI prints, as the v1 CLI printed it (`Output.swift` of the Swift CLI):
 //! stdout holds only the output of a command that worked, and every
 //! diagnostic goes to stderr.
 

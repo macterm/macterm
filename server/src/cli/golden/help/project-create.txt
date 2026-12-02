@@ -17,7 +17,7 @@ OPTIONS:
                           index). The default is the top level.
   --select                Select the project too.
   --skip-folder-check     [debug] Do not check the remote directory.
-  --socket <socket>       Control socket path. It overrides discovery.
+  --socket <socket>       Server socket path. It overrides discovery.
   --json                  Print the raw JSON payload instead of a table.
   -h, --help              Show help information.
 

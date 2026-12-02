@@ -46,12 +46,12 @@ def _capture(app, session, font_size=None, cell=None):
         args += ["--font-size", str(font_size)]
     if cell is not None:
         args += ["--cell", f"{cell[0]}x{cell[1]}"]
-    scale = json.loads(app.server_cli(*args).stdout)["capture"]["scale"]
+    scale = json.loads(app.cli(*args).stdout)["capture"]["scale"]
     return (*_read_ppm(path), scale)
 
 
 def _pinch(app, session, spec):
-    app.server_cli("pane", "pinch", spec, "--session", session)
+    app.cli("pane", "pinch", spec, "--session", session)
 
 
 def _show(app, pane, text):
@@ -341,7 +341,7 @@ def _check_hits(app, session, zoom):
                 continue
             checked += 1
             point = f"{x / scale:.2f},{y / scale:.2f}"
-            result = app.server_cli(
+            result = app.cli(
                 "pane", "hit", point, "--session", session, check=False
             )
             word = result.stdout.split(" at ", 1)[0] if result.returncode == 0 else ""

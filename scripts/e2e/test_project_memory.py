@@ -39,19 +39,19 @@ def _active_project(app):
 
 
 def _memory(app, project_id, *extra):
-    return app.server_cli_json("project", "memory", project_id, *extra)["memory"]
+    return app.cli_json("project", "memory", project_id, *extra)["memory"]
 
 
 @pytest.fixture
 def recording(app):
     project = _active_project(app)
-    result = app.server_cli("project", "memory", project["id"], "--set", "on", check=False)
+    result = app.cli("project", "memory", project["id"], "--set", "on", check=False)
     if result.returncode != 0:
         pytest.skip(f"project memory is not available: {result.stderr.strip()}")
-    app.server_cli("project", "memory", project["id"], "--set", "forget")
+    app.cli("project", "memory", project["id"], "--set", "forget")
     yield project
-    app.server_cli("project", "memory", project["id"], "--set", "forget", check=False)
-    app.server_cli("project", "memory", project["id"], "--set", "off", check=False)
+    app.cli("project", "memory", project["id"], "--set", "forget", check=False)
+    app.cli("project", "memory", project["id"], "--set", "off", check=False)
 
 
 def _script(body):
@@ -118,7 +118,7 @@ def test_nothing_is_recorded_while_memory_is_off(app, live_pane, recording):
     """Absence is proven with a later command: once a run made after
     recording is back on is in the log, the earlier run's end is long past,
     so a missing entry for it is a real refusal, not a slow write."""
-    app.server_cli("project", "memory", recording["id"], "--set", "off")
+    app.cli("project", "memory", recording["id"], "--set", "off")
     nonce = uuid.uuid4().hex[:12]
     off = _script(START + f"printf 'off-{nonce}\\n'\nprintf '\\033]133;D;0\\007'\n")
     on = _script(START + f"printf 'on-{nonce}\\n'\nprintf '\\033]133;D;0\\007'\n")
@@ -128,7 +128,7 @@ def test_nothing_is_recorded_while_memory_is_off(app, live_pane, recording):
             lambda: f"off-{nonce}" in (app.pane_text(pane=live_pane["id"]) or ""),
             message="the first script's output",
         )
-        app.server_cli("project", "memory", recording["id"], "--set", "on")
+        app.cli("project", "memory", recording["id"], "--set", "on")
         app.pane_run(f"/bin/sh {on}", pane=live_pane["id"])
 
         def commands():

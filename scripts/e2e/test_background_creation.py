@@ -149,7 +149,7 @@ def test_background_shell_exit_removes_the_never_viewed_child(app, fresh_tab, li
 
 
 def test_no_focus_first_tab_in_empty_project_is_visible(app, fresh_tab, tmp_path):
-    original_project = app.cli_json("status")["status"]["activeProjectID"]
+    original_project = app.key_window_project()
     project = app.cli_json(
         "project", "create", str(tmp_path), "--name", f"empty-{uuid.uuid4().hex[:8]}", "--select",
     )["projects"][0]
@@ -176,7 +176,7 @@ def test_no_focus_first_tab_in_empty_project_is_visible(app, fresh_tab, tmp_path
 
 
 def test_background_creation_leaves_another_project_window_alone(app, fresh_tab, live_pane, tmp_path):
-    original_project = app.cli_json("status")["status"]["activeProjectID"]
+    original_project = app.key_window_project()
     original_windows = {w[0] for w in _selection(app)}
     other = app.cli_json("project", "create", str(tmp_path), "--name", f"background-{uuid.uuid4().hex[:8]}")["projects"][0]
     try:
@@ -188,7 +188,7 @@ def test_background_creation_leaves_another_project_window_alone(app, fresh_tab,
         app.cli("project", "select", other["id"], "--window", new_window)
         app.cli("window", "focus", new_window)
         wait_for(
-            lambda: app.cli_json("status")["status"].get("activeProjectID") == other["id"],
+            lambda: app.key_window_project() == other["id"],
             message="the other project to become active",
         )
         before = _selection(app)

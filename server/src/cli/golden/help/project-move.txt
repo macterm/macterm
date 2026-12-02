@@ -17,7 +17,7 @@ OPTIONS:
                           root for the top level.
   --slot <slot>           Final position among the projects of the parent,
                           counted from 1.
-  --socket <socket>       Control socket path. It overrides discovery.
+  --socket <socket>       Server socket path. It overrides discovery.
   --json                  Print the raw JSON payload instead of a table.
   -h, --help              Show help information.
 

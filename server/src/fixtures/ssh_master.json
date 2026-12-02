@@ -1,0 +1,30 @@
+{
+  "own_name": [
+    { "config": "user bob\nhostname example.com\nport 22\n", "name": "0e32a2731cb9f017" },
+    { "config": "user bob\nhostname example.com\nport 22\nserveraliveinterval 60\n", "name": "0e32a2731cb9f017" },
+    { "config": "user bob\nhostname example.com\nport 2222\n", "name": "7a94bd20c92f237f" },
+    { "config": "user bob\nhostname example.com\nport 22\nproxyjump bastion\n", "name": "6c608eb905538f4a" },
+    { "config": "User Bob\nHostName box.lan\nPort 22\nuser carol\n", "name": "2fec3ae4403831ca" },
+    { "config": "hostname box\nproxycommand\n", "name": "dc67951baabafea6" },
+    { "config": "", "name": "c6a5f2374dc58a33" }
+  ],
+  "user_path": [
+    { "config": "user bob\ncontrolpath /Users/bob/.ssh/cm-9dd075ce77cd1913\n", "path": "/Users/bob/.ssh/cm-9dd075ce77cd1913" },
+    { "config": "ControlPath /tmp/a b\n", "path": "/tmp/a b" },
+    { "config": "controlpath none\n", "path": null },
+    { "config": "controlpath NONE\n", "path": null },
+    { "config": "user bob\ncontrolmaster false\n", "path": null },
+    { "config": "", "path": null }
+  ],
+  "destination": [
+    { "destination": "box", "valid": true },
+    { "destination": "bob@box.lan", "valid": true },
+    { "destination": "bob@[::1]", "valid": true },
+    { "destination": "", "valid": false },
+    { "destination": "-oProxyCommand=sh", "valid": false },
+    { "destination": "bob box", "valid": false },
+    { "destination": "box\tx", "valid": false },
+    { "destination": "box\nx", "valid": false },
+    { "destination": "box\u0007", "valid": false }
+  ]
+}

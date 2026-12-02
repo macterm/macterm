@@ -307,7 +307,7 @@ struct PinnedTabsTests {
 
     /// With an unloaded record between the tabs, another client's reorder
     /// gives the records of the app's own path for a live drop offset
-    /// (`reorderPinnedLiveTab`, the Swift CLI's `tab move --slot`). Records
+    /// (`reorderPinnedLiveTab`, v1's `tab move --slot`). Records
     /// a, b, c, d with b unloaded: d to the front, and a to the end.
     @Test(arguments: [(3, 0, 0), (0, 2, 3)])
     func a_pinned_reorder_by_another_client_past_an_unloaded_record_matches_the_apps_own_path(

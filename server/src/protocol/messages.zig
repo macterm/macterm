@@ -591,13 +591,16 @@ pub const SessionKey = struct {
     pub const senders: []const Trust = &.{.local};
 
     pub const Args = struct {
+        pub const field_since = .{ .option_as_alt = 3 };
         pub const field_doc = .{
             .id = "The id of the session.",
             .chord = "The key press: ctrl+c, escape, up or shift+1, for example.",
+            .option_as_alt = "Which Option key is Alt, as the app's view of the pane says. The app's own answer wins over it. Null: both Option keys are Alt.",
         };
 
         id: []const u8,
         chord: []const u8,
+        option_as_alt: ?OptionAsAlt = null,
     };
     pub const Result = struct {};
 };
@@ -1576,8 +1579,33 @@ pub const AppServe = struct {
     pub const since = 3;
     pub const senders: []const Trust = &.{.local};
 
-    pub const Args = struct {};
+    pub const Args = struct {
+        pub const field_doc = .{ .version = "The version of the app, as its About window shows it." };
+        pub const field_since = .{ .version = 3 };
+
+        version: ?[]const u8 = null,
+    };
     pub const Result = struct {};
+};
+
+/// The app that serves now (`app.serve`): its version and its process.
+/// `no_app` when no app serves.
+pub const AppInfo = struct {
+    pub const name = "app.info";
+    pub const doc = "Gives the version and the process of the Macterm app that serves.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {};
+    pub const Result = struct {
+        pub const field_doc = .{
+            .version = "The version that the app gave in app.serve. Null when it gave none.",
+            .pid = "The process of the app. Null when the server cannot read it.",
+        };
+
+        version: ?[]const u8 = null,
+        pid: ?i64 = null,
+    };
 };
 
 /// One open terminal window of the app.
@@ -2052,7 +2080,7 @@ pub const CopyModeState = struct {
 /// answers `unknown_method`.
 pub const PaneCopyMode = struct {
     pub const name = "pane.copy_mode";
-    pub const doc = "Debug builds only. Gives the copy mode of the pane that shows a session, or starts or ends it.";
+    pub const doc = "Debug builds only. Gives the copy mode of the pane that shows a session, starts or ends it, or gives it a key as the keyboard does.";
     pub const debug_only = true;
     pub const since = 3;
     pub const senders: []const Trust = &.{.local};
@@ -2060,19 +2088,43 @@ pub const PaneCopyMode = struct {
     pub const Args = struct {
         pub const field_doc = .{
             .id = "The id of the session.",
-            .action = "enter or exit. Null: only read the state.",
+            .action = "enter, exit or key. Null: only read the state.",
             .keymap = "The keymap for enter: helix or vim. Null: the setting.",
+            .chord = "The chord for key, in the keybind grammar (k, shift+v, escape). The copy mode must be on.",
         };
 
         id: []const u8,
         action: ?[]const u8 = null,
         keymap: ?[]const u8 = null,
+        chord: ?[]const u8 = null,
     };
     pub const Result = struct {
         pub const field_doc = .{ .copy_mode = "The copy mode after the action." };
 
         copy_mode: CopyModeState,
     };
+};
+
+/// A debug action: only a Debug build of the app does it. A Release build
+/// answers `unknown_method`. A stand-in for the keyboard: the text goes
+/// through the surface, as typed keys do, so the password monitor sees it.
+/// `session.send` does not go through a surface.
+pub const PaneType = struct {
+    pub const name = "pane.type";
+    pub const doc = "Debug builds only. Types text into the pane that shows a session through its surface, as the keyboard does.";
+    pub const debug_only = true;
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .id = "The id of the session.",
+            .text = "The text, as it is. A newline ends the line, as the text of Return does.",
+        };
+        id: []const u8,
+        text: []const u8,
+    };
+    pub const Result = struct {};
 };
 
 /// A debug action: only a Debug build of the app does it. A Release build
@@ -2766,7 +2818,7 @@ pub const app_actions = .{
     PaneSurface,    ProjectView,  PanePinch,    WindowSelect,  PaneReveal,  ProjectNew,  TabNew,
     PaneNew,        Grid,         PaneCapture,  PaneHit,       PaneScroll,  PaneExplain, PaneQuickLook,
     PanePassword,   PaneCopyMode, PaneReadOnly, ProjectMemory, PaneResize,  HostConnect, HostServer,
-    HostDisconnect,
+    HostDisconnect, PaneType,
 };
 
 pub fn isAppAction(comptime M: type) bool {
@@ -2788,7 +2840,7 @@ pub const methods = .{
     PaneSurface,    ProjectView,    PanePinch,     WindowSelect,  PaneReveal,    ProjectNew,     TabNew,
     PaneNew,        Grid,           PaneCapture,   PaneHit,       PaneScroll,    PaneExplain,    PaneQuickLook,
     PanePassword,   PaneCopyMode,   PaneReadOnly,  ProjectMemory, PaneResize,    HostConnect,    HostServer,
-    HostDisconnect,
+    HostDisconnect, AppInfo,        PaneType,
 };
 
 /// The methods that change the model. The server answers one of them sent

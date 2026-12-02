@@ -17,7 +17,8 @@ Conventions:
 - Target panes explicitly.
 - Prove that something ran with markers that you assemble at run time (`printf started-%s <nonce>`). No signal for idle or running is independent of the environment.
 - CI runs it as `Test / End-to-End` on a push to main, and on a pull request that changes the suite (the `e2e` area of `.github/path-areas`). A failure uploads `e2e-diagnostics`.
-- **Debug actions of the Zig CLI drive what needs a trackpad** (`MactermHarness.server_cli`): `pane pinch` zooms the picture (`test_pane_pinch.py`), and `pane scroll --pixels=<dy>` sends one precise scroll event and reads the rows and the sub-row remainder (`test_pane_scroll.py`). `pane explain` and `pane quicklook` give where each popover points and the selection's first row, in points from the top left, so that a check compares numbers and not screenshots. Compare the vertical edges only: the anchor must be in the row, within a pixel. Explain points at the row only with `source` `selection`; with no selection it points at the prompt. Look Up points at the start of the word, which can be left of the selection's first cell. No e2e test runs them, because Explain needs Apple Intelligence (issue 0521 runs the check on a Mac that has it).
+- **Debug actions of the Zig CLI are the keyboard** (design/011 §8). `pane run` and `pane key` go to the session, and no surface sees them. Where the app must see the input, use `pane copy-mode key <chord>` (copy mode) and `MactermHarness.pane_type` (the password monitor, the try of a remote pane that is not connected).
+- **Debug actions of the Zig CLI drive what needs a trackpad** (`MactermHarness.cli`): `pane pinch` zooms the picture (`test_pane_pinch.py`), and `pane scroll --pixels=<dy>` sends one precise scroll event and reads the rows and the sub-row remainder (`test_pane_scroll.py`). `pane explain` and `pane quicklook` give where each popover points and the selection's first row, in points from the top left, so that a check compares numbers and not screenshots. Compare the vertical edges only: the anchor must be in the row, within a pixel. Explain points at the row only with `source` `selection`; with no selection it points at the prompt. Look Up points at the start of the word, which can be left of the selection's first cell. No e2e test runs them, because Explain needs Apple Intelligence (issue 0521 runs the check on a Mac that has it).
 
 ## Release build and older macOS (`scripts/older-macos-smoke.sh`)
 
@@ -25,14 +26,14 @@ Conventions:
 
 `Test / Smoke` starts the Release build on `macos-26` and `macos-15`, isolated, and requires these things:
 
-- The control socket answers `status`. A newer SDK or Swift runtime can break the launch on an older system without a compile error.
-- The app is a terminal. A new tab and a split each get a shell through the bundled zmx, and a command that the script types there shows its output in `pane dump`.
+- `macterm status` exits 0, so the app serves. A newer SDK or Swift runtime can break the launch on an older system without a compile error.
+- The app is a terminal. A new tab and a split each get a shell through the bundled server, and a command that the script types there shows its output in `pane dump`.
 - The app refuses each Debug action with `unknown_method` (`scripts/release-debug-actions.py`). The script reads the list from the bundled server (`api list --json`, the methods with `debug_only`) and sends each one with the required arguments of its schema. A new Debug action needs no change there when its method has `debug_only`. The build requires the mark on each method whose doc starts with "Debug builds only.", and the mark decides what the app leaves out (`MactermProtocol.DebugAction`). A list with no method fails, because it proves nothing.
 - On macOS 26, the app paints its adaptive icon by itself, so the private renderer still works there, and the icon's body spans 824 of 1024 px on its middle row, so the body is on the icon grid. This is the only test of either on macOS 26. If the icon is not there, the script runs the helper by hand so that the helper's own error is in the log.
 - Before macOS 26, the app does not try.
-- No crash report from the app, zmx or the icon helper appears during the run.
+- No crash report from the app, the server or its sessions (`macterm`), or the icon helper appears during the run.
 
-The script stops only the process that it started, and it kills its own zmx sessions. On a developer Mac it still reads and writes the real defaults domain of the build, because cfprefsd ignores `HOME`. The CLI takes `--socket` after the subcommand (`macterm status --socket <path>`).
+The script stops only the process that it started, and it kills its own sessions. On a developer Mac it still reads and writes the real defaults domain of the build, because cfprefsd ignores `HOME`. The CLI takes `--socket` after the subcommand (`macterm status --socket <path>`).
 
 ## Session layer benchmark
 

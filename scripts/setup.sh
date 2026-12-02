@@ -197,9 +197,9 @@ to_epoch() {
 # Resolve the pin up front: the presence checks below need it to spot a bumped
 # pin. A literal tag costs nothing; only an explicit `latest` hits the network.
 # The session server, built from server/ at this commit (scripts/build-server.sh)
-# and embedded at Contents/Resources/zmx/zmx by embed-zmx.sh. The binary keeps
-# the name zmx until the app calls it by another. The gzip builds for every
-# host target go to Contents/Resources/server/macterm-<key>-<target>.gz.
+# and embedded at Contents/Resources/bin/macterm by embed-server.sh: one binary
+# is the server and the `macterm` CLI. The gzip builds for every host target go
+# to Contents/Resources/server/macterm-<key>-<target>.gz.
 #
 # Its key is the hash of the server's sources (build-server.sh). In order:
 #   1. A build for the key in build/server/: CI downloads its own server build
@@ -211,15 +211,17 @@ to_epoch() {
 #   4. Build with Zig.
 # Every build is checked against its manifest (build-server.sh verify) before
 # it is used. The installed copy of the manifest, $SERVER_MANIFEST, is the
-# stamp: embed-zmx.sh reads the key from it.
+# stamp: embed-server.sh reads the key from it.
 SERVER_REPO="macterm/macterm"
 SERVER_RELEASE="server-prebuilt"
-SERVER_DIR="Macterm/Resources/zmx"
+SERVER_DIR="Macterm/Resources/server"
 SERVER_MANIFEST="$SERVER_DIR/server.json"
 SERVER_DIST="build/server"
-# The release file of the retired zmx installer (#699) and the key stamp
-# before the manifest. Setup removes old copies.
+# The release file of the retired zmx installer (#699), the key stamp before
+# the manifest, and the folder of the server before the CLI swap (issue 0236).
+# Setup removes old copies.
 OLD_RELEASE_FILE="Macterm/Resources/zmx-release.json"
+OLD_SERVER_DIR="Macterm/Resources/zmx"
 OLD_STAMP=".server-key"
 
 # Exit 0 when $1 holds the checked build of key $2.
@@ -238,11 +240,12 @@ install_server() {
   # in the middle is never taken as complete.
   rm -rf "$SERVER_DIR"
   mkdir -p "$SERVER_DIR"
-  tar xzf "$(scripts/build-server.sh file "$dir" universal-macos)" -C "$SERVER_DIR" zmx
-  chmod +x "$SERVER_DIR/zmx"
+  # The tarball's file is `zmx` (build-server.sh); the app calls it `macterm`.
+  tar xzf "$(scripts/build-server.sh file "$dir" universal-macos)" -O zmx > "$SERVER_DIR/macterm"
+  chmod +x "$SERVER_DIR/macterm"
   # The other builds go into the bundle as gzip files of the bare binary, for
-  # an install on a host with no download. embed-zmx.sh adds the macOS one from
-  # the signed copy.
+  # an install on a host with no download. embed-server.sh adds the macOS one
+  # from the signed copy.
   local target
   for target in $(scripts/build-server.sh targets); do
     [[ "$target" == universal-macos ]] && continue
@@ -250,6 +253,7 @@ install_server() {
   done
   cp "$dir/macterm-$key-server.json" "$SERVER_MANIFEST"
   rm -f "$OLD_RELEASE_FILE" "$OLD_STAMP"
+  rm -rf "$OLD_SERVER_DIR"
   rm -f .zmx-tag
   echo "Installed the server $key"
 }
@@ -269,8 +273,9 @@ build_server() {
 ensure_server() {
   local key fetched
   key="$(scripts/build-server.sh key)"
-  if [[ -x "$SERVER_DIR/zmx" && "$(installed_server_key)" == "$key" ]]; then
+  if [[ -x "$SERVER_DIR/macterm" && "$(installed_server_key)" == "$key" ]]; then
     rm -f "$OLD_RELEASE_FILE" "$OLD_STAMP"
+    rm -rf "$OLD_SERVER_DIR"
     return 0
   fi
   if server_dist_complete "$SERVER_DIST" "$key" 2>/dev/null; then

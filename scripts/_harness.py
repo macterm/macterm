@@ -10,18 +10,18 @@ recipe — every piece of it earned against real CI runners:
   activation requests indefinitely on a busy desktop.
 - Drive window/project state with Darwin notifications (`notifyutil -p`, the
   MACTERM_BENCHMARK=1 hook in Macterm/App/BenchmarkControl.swift) and the
-  bundled `macterm` CLI over the instance's own control socket. Neither needs
+  bundled `macterm` CLI over the instance's own server socket. Neither needs
   a TCC grant, so a stock headless CI runner can script the GUI app.
 - Isolate the instance: a throwaway $HOME (shell rc files, ~/.config/macterm),
   MACTERM_BENCHMARK_DATA_DIR (App Support resolves via the user record, NOT
-  $HOME — the model, the GUI state and control.sock need the explicit override),
+  $HOME — the model and the GUI state need the explicit override),
   MACTERM_RUNTIME_DIR (the folder of the session server and its sessions
   defaults to TMPDIR/macterm, a per-*user* path that a throwaway $HOME does
   NOT move, so without this override a hermetic instance would use the
   developer's real server: its `session list` would see their sessions), and
   ZMX_DIR (v1's zmx socket dir, where the first v2 launch ends v1 sessions).
-- Root the home in /tmp, NOT the default $TMPDIR: control.sock and the
-  session sockets must fit sun_path (~104 bytes), and CI runners' $TMPDIR
+- Root the home in /tmp, NOT the default $TMPDIR: the server and session
+  sockets must fit sun_path (~104 bytes), and CI runners' $TMPDIR
   (/var/folders/…/T/) pushes the paths right past that.
 """
 
@@ -141,7 +141,7 @@ def wait_for_load(max_load, timeout):
 
 
 class MactermHarness:
-    """One hermetic app instance: launch, drive over its control socket,
+    """One hermetic app instance: launch, drive over its server socket,
     tear down. Reusable across launches of the same home/data dir (kill()
     then launch() again) so restart scenarios can assert persistence."""
 
@@ -150,12 +150,12 @@ class MactermHarness:
         executable = read_info_plist_key(self.app, "CFBundleExecutable")
         self.binary = os.path.join(self.app, "Contents", "MacOS", executable)
         self.bundle_id = read_info_plist_key(self.app, "CFBundleIdentifier")
+        # The bundled server, which is also the `macterm` CLI.
         self.cli_path = os.path.join(self.app, "Contents", "Resources", "bin", "macterm")
-        # The Zig CLI is the bundled server until the swap (design/011 §3).
-        self.server_cli_path = os.path.join(self.app, "Contents", "Resources", "zmx", "zmx")
         self.home = tempfile.mkdtemp(prefix=home_prefix, dir="/tmp")
         self.data_dir = os.path.join(self.home, "app-data")
-        self.socket = os.path.join(self.data_dir, "control.sock")
+        # The instance's own server: the CLI never reaches the developer's.
+        self.socket = os.path.join(self.home, "run", ".server")
         self.env = {
             "MACTERM_BENCHMARK": "1",
             "MACTERM_BENCHMARK_DATA_DIR": self.data_dir,
@@ -287,8 +287,8 @@ class MactermHarness:
         )
 
     def wait_for_socket(self, attempts=30):
-        """Wait until the control socket answers. It returns a `starting`
-        error until AppState attaches in installResponders."""
+        """Wait until `status` exits 0: the server answers and the app
+        serves its actions (`app.serve`). It exits 2 before that."""
         if not os.path.exists(self.cli_path):
             raise HarnessError("bundled macterm CLI missing from the app")
         probe = None
@@ -298,7 +298,7 @@ class MactermHarness:
                 return
             time.sleep(1)
         detail = probe.stderr.strip() if probe else ""
-        raise HarnessError(f"control socket never became ready: {detail}")
+        raise HarnessError(f"the app never answered status: {detail}")
 
     def _start_log_stream(self):
         """Capture the app's unified log LIVE for its whole lifetime. The
@@ -357,7 +357,7 @@ class MactermHarness:
     # ── Driving the instance ─────────────────────────────────────────────
 
     def cli(self, *args, check=True, timeout=60):
-        """Run the bundled `macterm` CLI against this instance's socket.
+        """Run the bundled `macterm` CLI against this instance's server.
 
         `--socket` is appended AFTER the args, so args must not contain a
         `--` terminator: past one the flag is an argument (`pane run` would
@@ -374,25 +374,29 @@ class MactermHarness:
     def cli_json(self, *args):
         return json.loads(self.cli(*args, "--json").stdout)
 
-    def server_cli(self, *args, check=True, timeout=60):
-        """Run a verb of the Zig CLI (the bundled server binary) against this
-        instance's server. It reaches the verbs that only the Zig CLI has, as
-        the relayed debug action `pane pinch`. `--socket` goes after the
-        args, as in cli()."""
-        socket = os.path.join(self.env["MACTERM_RUNTIME_DIR"], ".server")
-        result = sh([self.server_cli_path, *args, "--socket", socket], timeout=timeout)
-        if check and result.returncode != 0:
-            raise HarnessError(f"zmx {' '.join(args)} failed: {result.stderr.strip()}")
-        return result
+    def key_window_project(self, timeout=10):
+        """The id of the project that the key window shows. `status` names
+        no project: `window list` gives each window's. macOS can have no key
+        window for a moment, so this waits for one, and fails when none
+        comes."""
+        def focused():
+            windows = self.cli_json("window", "list")["windows"]
+            return next((w for w in windows if w.get("focused")), None)
 
-    def server_cli_json(self, *args):
-        return json.loads(self.server_cli(*args, "--json").stdout)
+        return wait_for(focused, timeout=timeout, message="a key window").get("projectID")
 
-    def pane_run(self, command, pane=None, session=None, submit=True):
+    def pane_type(self, text, pane):
+        """Type `text` through the pane's surface, as the keyboard does
+        (the debug action `pane type`). A newline ends the line. Use it where
+        the app must see the input, as the password monitor must."""
+        self.cli("pane", "type", text, "--pane", pane)
+
+    def pane_run(self, command, pane=None, session=None, submit=True, check=True):
         """Type `command` into a live pane's shell, with a trailing newline
         unless `submit=False` (which leaves it on the prompt). The command goes
         after `--`, so it is typed verbatim whatever it starts with, and every
-        flag goes before it — see cli()."""
+        flag goes before it — see cli(). With `check=False` a refusal
+        returns the result and does not raise."""
         args = [self.cli_path, "pane", "run", "--socket", self.socket]
         if pane:
             args += ["--pane", pane]
@@ -402,7 +406,7 @@ class MactermHarness:
             args.append("--no-submit")
         args += ["--", command]
         result = sh(args, timeout=60)
-        if result.returncode != 0:
+        if check and result.returncode != 0:
             raise HarnessError(f"macterm pane run failed: {result.stderr.strip()}")
         return result
 

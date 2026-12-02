@@ -1,6 +1,7 @@
 """Tab and split-tree semantics over the control plane: creation, splits,
 grids, focus, and the busy-close contract."""
 
+import time
 import uuid
 
 from _harness import wait_for
@@ -224,6 +225,24 @@ def _unreachable_remote_pane(app, name):
     return pane
 
 
+def test_pane_key_at_unconnected_remote_pane_fails_at_once(app):
+    """`pane key` goes to the local server, which sends it to the host's
+    server over the host's ssh master (design/011 §8). With no master, the
+    verb fails at once with the host error, and the pane stays."""
+    projects = app.cli_json("project", "list")["projects"]
+    original = next(p for p in projects if p.get("active"))
+    try:
+        pane = _unreachable_remote_pane(app, "deadremotecli")
+        started = time.monotonic()
+        result = app.cli("pane", "key", "return", "--pane", pane["id"], check=False)
+        assert result.returncode == 1, (result.returncode, result.stderr)
+        assert f"The host {BAD_HOST} is not connected." in result.stderr, result.stderr
+        assert time.monotonic() - started < 10
+        assert pane["id"] in {p["id"] for p in app.panes()}
+    finally:
+        app.cli("project", "select", original["name"], check=False)
+
+
 def test_unreachable_remote_pane_tries_again_on_project_select(app):
     """A remote pane that cannot connect stays, shows its badge, and tries
     again (#281, 0057, 0304). The project's selection is a trigger that a test
@@ -250,16 +269,18 @@ def test_unreachable_remote_pane_tries_again_on_project_select(app):
         app.cli("project", "select", original["name"], check=False)
 
 
-def test_key_at_unreachable_remote_pane_tries_again(app):
-    """A key in a pane that cannot connect starts a try at once: the pane
-    stays, and the connect fails a second time. The key goes nowhere."""
+def test_typing_at_unreachable_remote_pane_tries_again(app):
+    """Typing in a pane that cannot connect starts a try at once: the pane
+    stays, and the connect fails a second time. The text goes nowhere. This
+    is a rule of the keyboard, so `pane type` (the surface's `sendText`)
+    drives it: the CLI's `pane key` goes to the server (design/011 §8)."""
     projects = app.cli_json("project", "list")["projects"]
     original = next(p for p in projects if p.get("active"))
     try:
         pane = _unreachable_remote_pane(app, "deadremotekey")
         before = _failed_connects(app)
 
-        app.cli("pane", "key", "return", "--pane", pane["id"])
+        app.pane_type("\n", pane["id"])
 
         wait_for(
             lambda: _failed_connects(app) > before,

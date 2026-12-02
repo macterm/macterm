@@ -1,5 +1,5 @@
-//! `macterm ssh` (design 011 §2): ghostty's `+ssh` action, as the Swift CLI
-//! does it with `SSHWrapper`. It needs no server and no app.
+//! `macterm ssh` (design 011 §2): ghostty's `+ssh` action, with the rules of
+//! the app's `SSHWrapper`. It needs no server and no app.
 //!
 //! 1. Find the destination with `ssh -G` (the `user` and `hostname` keys).
 //! 2. Unless the cache has it, install the `xterm-ghostty` entry on the

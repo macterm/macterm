@@ -1105,13 +1105,28 @@
           "chord": {
             "type": "string",
             "description": "The key press: ctrl+c, escape, up or shift+1, for example."
+          },
+          "option_as_alt": {
+            "$ref": "#/$defs/OptionAsAlt",
+            "description": "Which Option key is Alt, as the app's view of the pane says. The app's own answer wins over it. Null: both Option keys are Alt."
           }
         },
         "required": [
           "id",
           "chord"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "$defs": {
+          "OptionAsAlt": {
+            "type": "string",
+            "enum": [
+              "false",
+              "true",
+              "left",
+              "right"
+            ]
+          }
+        }
       },
       "outputSchema": {
         "type": "object",
