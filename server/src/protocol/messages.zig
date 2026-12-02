@@ -2623,8 +2623,8 @@ pub const ProjectView = struct {
 
 /// The app's verdict on a close (`AppState.judgeClose`): the question that
 /// the GUI's close of the same pane, tab or project would ask. The CLI's
-/// `pane close`, `tab close` and `project remove` refuse when it is true
-/// (issue 0727). It reads `confirm-close-surface`, the views of the panes,
+/// `pane close`, `tab close` and `project remove` refuse when it is true.
+/// It reads `confirm-close-surface`, the views of the panes,
 /// and, for a plain shell on a host with no server, the host's answer.
 pub const CloseJudge = struct {
     pub const name = "close.judge";

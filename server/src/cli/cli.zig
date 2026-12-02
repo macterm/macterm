@@ -3135,6 +3135,12 @@ test "a close asks the app for its verdict and refuses when the app would ask" {
     const forced = try runStub(a, asks, &.{ "tab", "close", "2", "--force" }, &.{});
     try testing.expectEqual(0, forced.exit);
     try testing.expect(forced.judge_args == null);
+    const forced_pane = try runStub(a, asks, &.{ "pane", "close", "--session", "macterm-x", "--force" }, &.{});
+    try testing.expectEqualStrings("pane.close", forced_pane.method);
+    try testing.expect(forced_pane.judge_args == null);
+    const forced_project = try runStub(a, asks, &.{ "project", "remove", "api", "--force" }, &.{});
+    try testing.expectEqualStrings("project.remove", forced_project.method);
+    try testing.expect(forced_project.judge_args == null);
 
     // The app would not ask: the close goes, also for a pane that the
     // server would read as busy (confirm-close-surface = false, or a plain
@@ -3144,6 +3150,12 @@ test "a close asks the app for its verdict and refuses when the app would ask" {
     const closed = try runStub(a, closes, &.{ "tab", "close", "2" }, &.{});
     try testing.expectEqual(0, closed.exit);
     try testing.expectEqualStrings("T2", (try decodedArgs(a, m.TabClose, closed)).id.text);
+    const removed = try runStub(a, closes, &.{ "project", "remove", "api" }, &.{});
+    try testing.expectEqual(0, removed.exit);
+    try testing.expectEqualStrings("project.remove", removed.method);
+    const pane_closed = try runStub(a, closes, &.{ "pane", "close", "--session", "macterm-x" }, &.{});
+    try testing.expectEqual(0, pane_closed.exit);
+    try testing.expectEqualStrings("pane.close", pane_closed.method);
 
     // Another error of the app stops the verb: no guess, no close.
     var slow = try withState(a, try okStub(a, m.TabClose, .{}), try testModel(a), &.{});
@@ -3151,6 +3163,10 @@ test "a close asks the app for its verdict and refuses when the app would ask" {
     const timed_out = try runStub(a, slow, &.{ "tab", "close", "2" }, &.{});
     try testing.expectEqual(2, timed_out.exit);
     try testing.expectEqualStrings("", timed_out.method);
+    slow.judge_err = "unknown_method";
+    const unknown = try runStub(a, slow, &.{ "pane", "close", "--session", "macterm-x" }, &.{});
+    try testing.expectEqual(1, unknown.exit);
+    try testing.expectEqualStrings("", unknown.method);
 }
 
 test "tab move sends a reorder in its project and checks the slot" {
