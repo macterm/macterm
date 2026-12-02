@@ -50,8 +50,8 @@ struct TabGlyph: View {
 /// shows, and the status is additive: a badge in the bottom-trailing corner,
 /// with a clear ring cut out of the icon under it, as `app.badge.checkmark`
 /// draws (Ethan, design of 2026-11-30). SF Symbols has badge variants for
-/// only a few symbols, and an agent logo is an image, so the ring is a mask
-/// at run time and the badge is an overlay.
+/// only a few symbols, and an agent logo is an image, so the ring is a clip
+/// at run time (`TabStatusBadge.Cutout`) and the badge is an overlay.
 ///
 /// The badge is `ProgramBadge`: the spinner while a run goes on (on an agent
 /// logo too: no setting hides it), a check when a run ended unseen, a cross
@@ -103,24 +103,11 @@ extension View {
     func tabStatusBadge(_ badge: ProgramBadge?, scale: CGFloat, tint: Color?) -> some View {
         if let badge {
             let metrics = TabStatusBadge.Metrics(scale: scale, badge: badge)
-            mask {
-                // A mask reads only alpha: the fills are opaque so that no
-                // inherited foreground style makes the icon translucent.
-                Rectangle()
-                    .fill(.black)
-                    .overlay(alignment: .bottomTrailing) {
-                        Circle()
-                            .fill(.black)
-                            .frame(width: metrics.hole, height: metrics.hole)
-                            .offset(x: metrics.overhang.width + metrics.ring, y: metrics.overhang.height + metrics.ring)
-                            .blendMode(.destinationOut)
-                    }
-                    .compositingGroup()
-            }
-            .overlay(alignment: .bottomTrailing) {
-                TabStatusBadge(badge: badge, side: metrics.side, tint: tint)
-                    .offset(metrics.overhang)
-            }
+            clipShape(TabStatusBadge.Cutout(metrics: metrics))
+                .overlay(alignment: .bottomTrailing) {
+                    TabStatusBadge(badge: badge, side: metrics.side, tint: tint)
+                        .offset(metrics.overhang)
+                }
         } else {
             self
         }
@@ -153,6 +140,29 @@ struct TabStatusBadge: View {
         var ring: CGFloat { 1.25 * scale }
         var hole: CGFloat { side + 2 * ring }
         var overhang: CGSize { CGSize(width: 2.5 * scale, height: 1 * scale) }
+    }
+
+    /// The clip of the icon under a badge: the icon's bounds less the
+    /// badge's hole. A geometric clip keeps a vibrant icon visible. A
+    /// `.destinationOut` mask draws the icon in a layer of its own, where the
+    /// vibrant `.secondary` of an unselected row draws nothing (issue 0701).
+    struct Cutout: Shape {
+        let metrics: Metrics
+
+        /// The hole around the badge, for an icon in `rect`. Its center is
+        /// the badge's center.
+        func hole(in rect: CGRect) -> CGRect {
+            CGRect(
+                x: rect.maxX - metrics.hole + metrics.overhang.width + metrics.ring,
+                y: rect.maxY - metrics.hole + metrics.overhang.height + metrics.ring,
+                width: metrics.hole,
+                height: metrics.hole
+            )
+        }
+
+        func path(in rect: CGRect) -> Path {
+            Path(rect).subtracting(Path(ellipseIn: hole(in: rect)))
+        }
     }
 
     var body: some View {

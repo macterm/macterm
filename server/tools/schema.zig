@@ -469,6 +469,20 @@ pub fn writeSwift(w: *std.Io.Writer, meta: Metadata) std.Io.Writer.Error!void {
         , .{ method.type, method.name, method.since, swiftSenders(method.senders) });
     }
 
+    try w.writeAll(
+        \\
+        \\extension MactermProtocol {
+        \\    /// The app actions that only a Debug build of the app does (`debug_only`
+        \\    /// on the method). The app refuses each one in a Release build, and a
+        \\    /// Debug build switches over every case (`AppActions`).
+        \\    enum DebugAction: String, CaseIterable {
+        \\
+    );
+    for (meta.methods) |method| {
+        if (method.debug_only) try w.print("        case {f} = \"{s}\"\n", .{ swiftCase(method.type), method.name });
+    }
+    try w.writeAll("    }\n}\n");
+
     for (meta.types) |t| try writeSwiftType(w, t);
 
     for (meta.messages) |msg| try writeSwiftMessage(w, msg);
@@ -1439,6 +1453,18 @@ test "the Swift output names each type and field" {
     try testing.expect(std.mem.indexOf(u8, s, "enum ChannelOpen: ProtocolMethod {") != null);
     try testing.expect(std.mem.indexOf(u8, s, "extension MactermProtocol.ChannelOpen {\n    struct Args") != null);
     try testing.expect(std.mem.indexOf(u8, s, "self = Self(rawValue: tag) ?? .unknown") != null);
+    try testing.expect(std.mem.indexOf(u8, s, "enum DebugAction: String, CaseIterable {") != null);
+    try testing.expect(std.mem.indexOf(u8, s, "        case panePinch = \"pane.pinch\"\n") != null);
+}
+
+test "a method has debug_only, because a Swift enum with no case cannot have a raw type" {
+    var marked: usize = 0;
+    for (metadata.methods) |method| {
+        if (method.debug_only) marked += 1;
+    }
+    // With no Debug action left, remove `MactermProtocol.DebugAction` from
+    // the generator and from `AppActions`.
+    try testing.expect(marked > 0);
 }
 
 test "Swift names: camel case and keywords" {

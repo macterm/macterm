@@ -23,6 +23,7 @@ extension Pane {
                 NotificationCenter.default.post(name: .paneUserInteraction, object: window)
             }
         }
+        view.onModifierKeys = { [weak self] in self?.recordUserInteraction() }
         view.onSurfaceSized = { [weak view] in
             guard let surface = view?.owningSurface else { return }
             NotificationCenter.default.post(name: .terminalSurfaceSized, object: surface.id)
