@@ -74,6 +74,12 @@ The CLI is in `src/cli/`. One binary is the server and the CLI: the app ships it
     - `session.key` gives the session the app's Option as Alt (`Key.option_as_alt`). `session.inspect` has the view in `surface`.
     - An app that does not answer in `ask_ms` (2 s), or that gives an error, refuses the input (fail closed). An inspect then has no view.
     - With no app, or when no pane of the app shows the session (`not_found`), the request goes as before: Option is Alt, and `pane inspect` prints `-` for the view. A request of the app itself does not wait for the app.
+  - **Input to a remote pane goes through the host's server** (`src/forward.zig`, design/011 §8). When no local session has the id and a pane of the model names it with a `host`, the server sends `session.send` or `session.key`, after the gate above, over one ssh channel on the host's master. No app carries the input.
+    - The master: the user's own `controlpath`, then `<MACTERM_STATE_DIR>/cm/<hash>`, from `ssh -G` each time (`src/ssh_master.zig`). With no master that answers `-O check`, the request fails at once with "is not connected".
+    - The channel never logs in and never installs: `ProxyCommand=/usr/bin/false` is required, because with `ControlMaster=no` alone ssh logs in when the master is gone. Its command is the proxy of this build, not `attach.sh`.
+    - `src/fixtures/ssh_master.json` holds the path rules of the two sides: `ssh_master.zig` and `SSHConnectionsTests` read it. Change the two sides together.
+    - An `mcp` client forwards with the role `mcp`, so the host's server runs the password rule. `session.key` carries the app's `option_as_alt`, because the host's server has no app.
+    - `test/forward_v2.bats` runs it with a stub `ssh` (`test/ssh_stub.sh`) and over a real sshd.
   - The pane column of `session list` is `attached-pane` when a pane of the model names the session (v1 asked for a live surface), `orphan` when none does, and `-` on a server with no model.
 - **`macterm skills` prints a notice, not the skills** (design/014 step H). It says that `macterm mcp` replaces them and how to add the server (`mcp_setup`, which `mcp --help` also prints). It accepts the arguments of the old verb (a skill name, `--list`, `--json`) and exits with 0, so an earlier script gets the notice, not a usage error. The next release removes the verb.
   - The skill files stay in `src/cli/skills/` until then (issue 0557). A Zig test parses each `macterm …` line of the skills against `golden/contract.json`, and a command that exists only in Debug builds fails it.

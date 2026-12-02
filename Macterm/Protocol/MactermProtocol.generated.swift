@@ -1890,6 +1890,7 @@ extension MactermProtocol.SessionKey {
     struct Args: Equatable {
         var id: String
         var chord: String
+        var optionAsAlt: MactermProtocol.OptionAsAlt?
     }
 }
 
@@ -1897,24 +1898,54 @@ extension MactermProtocol.SessionKey.Args: ProtocolValue {
     init(from reader: inout MessagePackReader) throws {
         var id: String?
         var chord: String?
+        var optionAsAlt: MactermProtocol.OptionAsAlt?
         try reader.readMap { key, reader in
             switch key {
             case "id": id = try String(from: &reader)
             case "chord": chord = try String(from: &reader)
+            case "option_as_alt": optionAsAlt = try reader.readOptional(MactermProtocol.OptionAsAlt.self)
             default: return false
             }
             return true
         }
         self.id = try MessagePackReader.required(id, "id")
         self.chord = try MessagePackReader.required(chord, "chord")
+        self.optionAsAlt = optionAsAlt
     }
 
     func encode(to writer: inout MessagePackWriter) {
-        writer.writeMapHeader(2)
+        var keyCount = 2
+        if optionAsAlt != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
         writer.writeString("id")
         id.encode(to: &writer)
         writer.writeString("chord")
         chord.encode(to: &writer)
+        if let optionAsAlt {
+            writer.writeString("option_as_alt")
+            optionAsAlt.encode(to: &writer)
+        }
+    }
+}
+
+extension MactermProtocol {
+    enum OptionAsAlt: String, Equatable {
+        case `false`
+        case `true`
+        case left
+        case right
+    }
+}
+
+extension MactermProtocol.OptionAsAlt: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        let tag = try reader.readString()
+        guard let value = Self(rawValue: tag) else { throw MessagePackError.unknownEnumTag(tag) }
+        self = value
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeString(rawValue)
     }
 }
 
@@ -2239,27 +2270,6 @@ extension MactermProtocol.SurfaceState: ProtocolValue {
         }
         writer.writeString("option_as_alt")
         optionAsAlt.encode(to: &writer)
-    }
-}
-
-extension MactermProtocol {
-    enum OptionAsAlt: String, Equatable {
-        case `false`
-        case `true`
-        case left
-        case right
-    }
-}
-
-extension MactermProtocol.OptionAsAlt: ProtocolValue {
-    init(from reader: inout MessagePackReader) throws {
-        let tag = try reader.readString()
-        guard let value = Self(rawValue: tag) else { throw MessagePackError.unknownEnumTag(tag) }
-        self = value
-    }
-
-    func encode(to writer: inout MessagePackWriter) {
-        writer.writeString(rawValue)
     }
 }
 

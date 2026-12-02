@@ -1,6 +1,7 @@
 """Tab and split-tree semantics over the control plane: creation, splits,
 grids, focus, and the busy-close contract."""
 
+import time
 import uuid
 
 from _harness import wait_for
@@ -222,6 +223,24 @@ def _unreachable_remote_pane(app, name):
     text = app.pane_text(pane=pane["id"], scrollback=True) or ""
     assert BAD_HOST not in text, "a failed connect writes no line into the pane"
     return pane
+
+
+def test_pane_key_at_unconnected_remote_pane_fails_at_once(app):
+    """`pane key` goes to the local server, which sends it to the host's
+    server over the host's ssh master (design/011 §8). With no master, the
+    verb fails at once with the host error, and the pane stays."""
+    projects = app.cli_json("project", "list")["projects"]
+    original = next(p for p in projects if p.get("active"))
+    try:
+        pane = _unreachable_remote_pane(app, "deadremotecli")
+        started = time.monotonic()
+        result = app.cli("pane", "key", "return", "--pane", pane["id"], check=False)
+        assert result.returncode == 1, (result.returncode, result.stderr)
+        assert f"The host {BAD_HOST} is not connected." in result.stderr, result.stderr
+        assert time.monotonic() - started < 10
+        assert pane["id"] in {p["id"] for p in app.panes()}
+    finally:
+        app.cli("project", "select", original["name"], check=False)
 
 
 def test_unreachable_remote_pane_tries_again_on_project_select(app):

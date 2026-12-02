@@ -23,6 +23,7 @@ const model_ipc = @import("model_ipc.zig");
 const peers = @import("peers.zig");
 const chord = @import("chord.zig");
 const app_relay = @import("app_relay.zig");
+const forward = @import("forward.zig");
 const Server = server.Server;
 
 const Peer = peers.Peer;
@@ -727,7 +728,7 @@ fn readsPassword(mode: m.TtyMode) bool {
 pub fn send(s: *Server, p: *Peer, re: u64, args: m.SessionSend.Args) void {
     if (args.text.bytes.len > m.send_max)
         return peers.replyError(s, p.id, re, .invalid_args, "The text is over 64 KiB.");
-    _ = terminalEntry(s, p, re, args.id, true) orelse return;
+    if (remoteHost(s, args.id) == null) _ = terminalEntry(s, p, re, args.id, true) orelse return;
     const bytes = s.gpa.dupe(u8, args.text.bytes) catch
         return peers.replyError(s, p.id, re, .unavailable, "The server is out of memory.");
     hold(s, p, re, args.id, .{ .text = .{ .bytes = bytes, .submit = args.submit } });
@@ -775,9 +776,19 @@ pub fn release(s: *Server, peer: u64, re: u64, id: []const u8, input: Input, sur
 pub const read_only_refusal = "The pane is read-only, so the terminal does not send input to its program.";
 pub const read_only_hint = "Click the Read-Only pill of the pane or run Read-Only Mode, then try again.";
 
+/// The host of the session `id` when the session is on a host: no local
+/// session has the id, and a pane of the model names it with a host. The
+/// input then goes to the host's server (`forward.zig`).
+fn remoteHost(s: *Server, id: []const u8) ?[]const u8 {
+    if (findEntry(s, id) != null) return null;
+    return forward.hostOf(s, id);
+}
+
 /// Types `input` now, or holds it for the password check of an `mcp`
-/// client. The server owns `input`.
+/// client. A session on a host gets it through the host's server, which
+/// runs the password check itself. The server owns `input`.
 fn typeInput(s: *Server, p: *Peer, re: u64, id: []const u8, input: Input) void {
+    if (remoteHost(s, id)) |host| return forward.start(s, p, re, host, id, input);
     const e = terminalEntry(s, p, re, id, true) orelse return input.deinit(s.gpa);
     if (p.role == .mcp) return guard(s, p, re, e, input);
     defer input.deinit(s.gpa);
@@ -806,10 +817,10 @@ fn lostEntry(s: *Server, peer: u64, re: u64, e: *Entry) void {
 pub fn sendKey(s: *Server, p: *Peer, re: u64, args: m.SessionKey.Args) void {
     if (chord.parse(args.chord) == null)
         return peers.replyError(s, p.id, re, .invalid_args, "The key combination does not parse.");
-    _ = terminalEntry(s, p, re, args.id, true) orelse return;
+    if (remoteHost(s, args.id) == null) _ = terminalEntry(s, p, re, args.id, true) orelse return;
     const key = s.gpa.dupe(u8, args.chord) catch
         return peers.replyError(s, p.id, re, .unavailable, "The server is out of memory.");
-    hold(s, p, re, args.id, .{ .key = .{ .chord = key } });
+    hold(s, p, re, args.id, .{ .key = .{ .chord = key, .option_as_alt = args.option_as_alt } });
 }
 
 fn typeKey(s: *Server, peer: u64, re: u64, e: *Entry, key: []const u8, option_as_alt: ?m.OptionAsAlt) void {
