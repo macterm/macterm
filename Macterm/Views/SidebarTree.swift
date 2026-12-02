@@ -109,10 +109,10 @@ enum SidebarTree {
         return store.projects.filter { allowed.contains($0.id) }
     }
 
-    /// The path of names of a project as the GUI shows it (`Work 〉 api`):
-    /// the names of the projects above it and its own
-    /// (`Project.displayPathText`). The one builder for every GUI text that
-    /// shows a project.
+    /// The path of names of a project as a plain GUI string shows it
+    /// (`Work › api`, `Project.displayPathText`): an alert, a menu item, a
+    /// VoiceOver label, Spotlight and Shortcuts. A view draws `names(of:in:)`
+    /// with `ProjectPathText`, which puts a chevron between the names.
     static func pathName(of project: Project, in store: ProjectStore) -> String {
         Project.displayPathText(names(of: project, in: store))
     }
@@ -138,7 +138,7 @@ enum SidebarTree {
     }
 
     /// The names of `project` and the projects above it, top first.
-    private static func names(of project: Project, in store: ProjectStore) -> [String] {
+    static func names(of project: Project, in store: ProjectStore) -> [String] {
         store.ancestors(of: project.id).reversed().compactMap { store.row($0)?.name } + [project.name]
     }
 }

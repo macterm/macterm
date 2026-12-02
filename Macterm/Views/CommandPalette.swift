@@ -1003,11 +1003,11 @@ private struct CommandPaletteRow: View {
                     .frame(width: 18)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(highlightedTitle)
+                titleText
                     .font(.system(size: 13))
                     .foregroundStyle(item.isEnabled ? MactermTheme.fg : MactermTheme.fgDim)
-                if let subtitle = showsAlt ? item.alt?.title : item.subtitle {
-                    Text(subtitle)
+                if let subtitle = subtitleText {
+                    subtitle
                         .font(.system(size: 11))
                         .foregroundStyle(item.isEnabled ? MactermTheme.fgMuted : MactermTheme.fgDim)
                         .lineLimit(1)
@@ -1044,34 +1044,23 @@ private struct CommandPaletteRow: View {
     }
 
     /// The title with the characters the query matched in semibold — what
-    /// `Search` lined up, so the user sees why a row ranked where it did.
-    private var highlightedTitle: AttributedString {
-        guard !item.highlights.isEmpty else { return AttributedString(item.title) }
+    /// `Search` lined up, so the user sees why a row ranked where it did. A
+    /// project path has a chevron between its names (`ProjectPathText`).
+    private var titleText: Text {
         let matched = Set(item.highlights)
-        var out = AttributedString()
-        var run = ""
-        var runMatched = false
-        var offset = 0
-        func flush() {
-            guard !run.isEmpty else { return }
-            var part = AttributedString(run)
-            if runMatched { part.font = .system(size: 13, weight: .semibold) }
-            out += part
-            run = ""
+        let font = Font.system(size: 13, weight: .semibold)
+        if let names = item.titlePath {
+            return ProjectPathText.text(names, size: 13, matched: matched, matchedFont: font)
         }
-        for character in item.title {
-            // A character is matched when any of its scalars was.
-            let scalars = character.unicodeScalars.count
-            let isMatched = (offset ..< offset + scalars).contains { matched.contains($0) }
-            if isMatched != runMatched {
-                flush()
-                runMatched = isMatched
-            }
-            run.append(character)
-            offset += scalars
-        }
-        flush()
-        return out
+        return Text(ProjectPathText.highlighted(item.title, matched: matched, font: font))
+    }
+
+    /// The subtitle, or the ⌥ action's title while Option is down. A
+    /// project path has a chevron between its names.
+    private var subtitleText: Text? {
+        if showsAlt, let title = item.alt?.title { return Text(title) }
+        if let names = item.subtitlePath { return ProjectPathText.text(names, size: 11) }
+        return item.subtitle.map { Text($0) }
     }
 
     @ViewBuilder

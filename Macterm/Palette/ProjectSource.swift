@@ -5,10 +5,10 @@ import AppKit
 /// projects a small score boost over commands; empty state shows up to 5
 /// recently-visited projects (falling back to the store if recency is empty).
 /// The subtitle of a project in another project is the path of names of its
-/// parent ("Work 〉 api" under "lib", `SidebarTree.pathName`), so the row
+/// parent ("Work › api" under "lib", drawn with a chevron), so the row
 /// reads as the full path with no name twice. The subtitle of a project at
 /// the top level is its folder (design 013). The search reads the full path,
-/// and a typed `>` matches `〉` (`Project.displayQuery`).
+/// and a typed `>` matches the separator (`Project.displayQuery`).
 @MainActor
 struct ProjectSource: PaletteSource {
     /// Wins a tie with a command: a project matched as well as a command is
@@ -63,6 +63,7 @@ struct ProjectSource: PaletteSource {
             id: "project:\(project.id.uuidString)",
             title: project.name,
             subtitle: parent.map { SidebarTree.pathName(of: $0, in: store) } ?? project.path,
+            subtitlePath: parent.map { SidebarTree.names(of: $0, in: store) },
             category: category,
             score: score
         ) { [appState = context.appState] in

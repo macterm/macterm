@@ -1014,9 +1014,9 @@ struct EmptyProjectView: View {
             Spacer()
 
             VStack(spacing: 6) {
-                // The full path of names (`Work 〉 api`), as the palette
-                // names the project.
-                Text(verbatim: SidebarTree.pathName(of: project, in: projectStore))
+                // The full path of names, with a chevron between them, as
+                // the palette names the project.
+                ProjectPathText.text(SidebarTree.names(of: project, in: projectStore), size: 22)
                     .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(MactermTheme.fg)
                 // A project with no folder (Scratch Tabs) has no directory to

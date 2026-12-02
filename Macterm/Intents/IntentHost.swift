@@ -205,7 +205,7 @@ enum IntentTargets {
         return sections(.top) + ctx.projectStore.projects.map(\.id) + sections(.bottom)
     }
 
-    /// The project path of the project a tab belongs to (`Work 〉 api`,
+    /// The project path of the project a tab belongs to (`Work › api`,
     /// `SidebarTree.pathName`) — used for a tab's and pane's subtitle in a
     /// picker, where a bare tab title ("nu") says nothing about which project
     /// it is in.

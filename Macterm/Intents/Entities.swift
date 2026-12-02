@@ -20,7 +20,7 @@ struct MactermProjectEntity: AppEntity {
     @Property(title: "Path")
     var path: String
 
-    /// The title of a result: the path of names (`Work 〉 api`,
+    /// The title of a result: the path of names (`Work › api`,
     /// `SidebarTree.pathName`), so two projects of one name inside
     /// different projects read apart. `name` stays the project's own name.
     let pathName: String

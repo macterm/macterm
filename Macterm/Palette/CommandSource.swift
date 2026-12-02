@@ -117,6 +117,7 @@ struct CommandSource: PaletteSource {
             // A palette screen says what it lists, as a custom palette's
             // `description:` does.
             subtitle: command.paletteSubtitle(in: commandCtx) ?? command.paletteScope?.summary,
+            subtitlePath: command.paletteSubtitlePath(in: commandCtx),
             category: command.category.title,
             keybind: command.hotkeyAction.flatMap(keybindDisplay),
             keybindSymbols: command.hotkeyAction.flatMap(keybindSymbols),

@@ -6,7 +6,7 @@ import Testing
 /// and for a tab, and the three commands of the tree.
 @MainActor
 struct MoveToProjectPaletteScopeTests {
-    /// A tree: Work, Work 〉 api, Home; the active project is `moving`, at the
+    /// A tree: Work, Work › api, Home; the active project is `moving`, at the
     /// top level.
     @MainActor
     private struct Fixture {
@@ -55,8 +55,10 @@ struct MoveToProjectPaletteScopeTests {
     func an_empty_query_lists_every_target_by_its_path_and_nothing_else() throws {
         let f = try makeFixture()
         let rows = f.rows("")
-        #expect(rows.map(\.title) == ["Work", "Work \u{3009} api"])
+        #expect(rows.map(\.title) == ["Work", "Work \u{203A} api"])
         #expect(rows.map(\.subtitle) == ["/tmp/work", "/tmp/api"])
+        // The row draws the names with a chevron between them.
+        #expect(rows.map(\.titlePath) == [["Work"], ["Work", "api"]])
     }
 
     @Test
@@ -64,26 +66,27 @@ struct MoveToProjectPaletteScopeTests {
         let f = try makeFixture()
         _ = f.store.create(name: "lib", path: "/tmp/lib", parent: f.api.id)
         _ = f.store.create(name: "Z", path: "/tmp/z")
-        #expect(f.rows("").map(\.title) == ["Work", "Work \u{3009} api", "Work \u{3009} api \u{3009} lib", "Z"])
+        #expect(f.rows("").map(\.title) == ["Work", "Work \u{203A} api", "Work \u{203A} api \u{203A} lib", "Z"])
     }
 
     @Test
     func a_query_matches_the_folder_and_any_letter_case() throws {
         let f = try makeFixture()
-        #expect(f.rows("/tmp/api").map(\.title) == ["Work \u{3009} api"])
-        #expect(f.rows("work>API").map(\.title) == ["Work \u{3009} api"])
+        #expect(f.rows("/tmp/api").map(\.title) == ["Work \u{203A} api"])
+        #expect(f.rows("work>API").map(\.title) == ["Work \u{203A} api"])
     }
 
     @Test
     func a_query_filters_by_name_or_path() throws {
         let f = try makeFixture()
-        #expect(f.rows("ap").map(\.title) == ["Work \u{3009} api"])
-        // With or without the spaces, with ">" or "〉", or with no separator
+        #expect(f.rows("ap").map(\.title) == ["Work \u{203A} api"])
+        // With or without the spaces, with ">", "〉" or "›", or with no separator
         // (Ethan, 2026-11-30, ui-review 0719).
-        for query in ["Work > api", "Work>api", "workapi", "work api", "work\u{3009}api"] {
-            #expect(f.rows(query).map(\.title) == ["Work \u{3009} api"], "\(query)")
+        for query in ["Work > api", "Work>api", "workapi", "work api", "work\u{3009}api", "work\u{203A}api"] {
+            #expect(f.rows(query).map(\.title) == ["Work \u{203A} api"], "\(query)")
         }
-        // A typed ">" highlights the shown "〉" (ui-review 0719).
+        // A typed ">" highlights the separator (ui-review 0719): offset 5 is
+        // the "›", which the row draws as a chevron in the color of the text.
         let row = try #require(f.rows("k>a").first)
         #expect(row.highlights == [3, 5, 7])
     }
@@ -98,7 +101,7 @@ struct MoveToProjectPaletteScopeTests {
     func a_query_shows_only_projects_never_a_row_for_the_text() throws {
         let f = try makeFixture()
         // Ethan, ui-review 0592: "Work" shows once, as the project.
-        #expect(f.rows("Work").map(\.title) == ["Work", "Work \u{3009} api"])
+        #expect(f.rows("Work").map(\.title) == ["Work", "Work \u{203A} api"])
     }
 
     @Test
