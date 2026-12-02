@@ -214,15 +214,14 @@ struct SidebarDragFeedback: NSViewRepresentable {
 ///    the run loop between that call and `performDragOperation:`
 ///    (`NSCoreDragReceiveMessageProc`), and the drop slot stays set until
 ///    the perform. A row update in that turn with no close raised the
-///    exception above (issue 0728). A drag that the guard closed in that
-///    turn can lose its drop: the perform finds no slot when the entry
-///    again comes after it. A drag that dropped never enters again.
+///    exception above (issue 0728). When the guard closed the gap in that
+///    turn, the perform has no slot. The guard then enters the drag again
+///    before the perform, so that the drop goes to the slot under the
+///    pointer. A drag that dropped never enters again.
 ///
 /// An observer (`observeRowDrag`) gets each validation, the exit and the
 /// drop (`ended`, after the perform). The exit of point 3 is not a real
-/// exit, so the observer does not get it. The sidebar holds its rows while
-/// a drag is on it (`SidebarDragPresence`), so that no model change moves
-/// rows under the drag.
+/// exit, so the observer does not get it.
 ///
 /// The guard never shows a hidden row again during a drag. In the gap style,
 /// the outline view hides the dragged row when the drag begins (for a
@@ -308,7 +307,7 @@ enum OutlineGapDropGuard {
     /// The key of the last drag that dropped on one outline view.
     private static var droppedKey: UInt8 = 0
 
-    /// True when `info` already dropped on `outline`. An entry again that a
+    /// True when `info` already dropped on `outline`. A second entry that a
     /// row update queued before the drop must not open a gap after it.
     private static func hasDropped(_ info: NSDraggingInfo, on outline: NSOutlineView) -> Bool {
         (objc_getAssociatedObject(outline, &droppedKey) as? DragReference)?.info === info
@@ -481,6 +480,14 @@ enum OutlineGapDropGuard {
         }
         let performOriginal = unsafeBitCast(method_getImplementation(performMethod), to: DropStep.self)
         let performReplacement: @convention(block) (NSOutlineView, NSDraggingInfo) -> Bool = { view, info in
+            MainActor.assumeIsolated {
+                // A row update after the prepare closed the gap, and its
+                // second entry did not come yet: enter now, outside the
+                // update, so that the perform has a slot.
+                if openDrag(on: view) == nil, !hasDropped(info, on: view) {
+                    _ = view.draggingEntered(info)
+                }
+            }
             let accepted = performOriginal(view, perform, info)
             MainActor.assumeIsolated { endDrop(info, on: view) }
             return accepted

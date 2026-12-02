@@ -532,14 +532,14 @@ struct SidebarDragFeedbackTests {
         #expect(outline.prepareForDragOperation(drag))
         #expect(reports.values.last == "over")
         // P.c closes in the turn between the prepare and the perform: rows
-        // are removed while the drop slot is set.
+        // are removed while the drop slot is set. The update runs at once,
+        // and the perform comes before the turn of the second entry.
         expansion.open.remove("P.c")
         window.contentView?.layoutSubtreeIfNeeded()
-        #expect(await poll { outline.numberOfRows == 4 ? true : nil } == true)
+        #expect(outline.numberOfRows == 4)
         #expect(!reports.values.contains("ended"))
-        // The guard opened the gap again after the update, so the perform
-        // finds a slot. The drop lands in P's tabs.
-        try await Task.sleep(for: .milliseconds(100))
+        // The guard enters the drag again before the perform, so the
+        // perform has a slot. The drop lands in P's tabs.
         #expect(outline.performDragOperation(drag))
         #expect(reports.values.last == "ended")
         outline.concludeDragOperation(drag)
