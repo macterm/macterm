@@ -552,8 +552,8 @@ extension AppCommand {
     }
 
     /// The names of the project path that `paletteSubtitle` is, or nil: the
-    /// project that a node command acts on. The row draws them with a
-    /// chevron between the names (`ProjectPathText`).
+    /// project that a node command acts on. The row draws them with a dim
+    /// separator (`ProjectPathText`).
     @MainActor
     func paletteSubtitlePath(in ctx: AppCommandContext) -> [String]? {
         guard actsOnNodes, case let .project(id) = singleNode(in: ctx), let project = ctx.projectStore.row(id) else { return nil }

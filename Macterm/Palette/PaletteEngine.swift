@@ -20,8 +20,8 @@ struct PaletteItem: Identifiable {
     /// end.
     let subtitleIsPath: Bool
     /// The names of the project path that `title` is
-    /// (`Project.displayPathText`), or nil. The row draws them with a
-    /// chevron between the names (`ProjectPathText`).
+    /// (`Project.displayPathText`), or nil. The row draws them with a dim
+    /// separator (`ProjectPathText`).
     let titlePath: [String]?
     /// The same for `subtitle`.
     let subtitlePath: [String]?

@@ -930,7 +930,7 @@ private struct PaletteNoticeView: View {
     }
 
     /// The text of a loading notice. The Files screen's message names its
-    /// project with a chevron between the names (`ProjectPathText`).
+    /// project with a dim separator between the names (`ProjectPathText`).
     private func loadingText(_ loading: PaletteLoading) -> Text {
         guard let names = loading.indexedProject else { return Text(loading.message) }
         return Text("Indexing \(ProjectPathText.text(names))…")
@@ -1052,7 +1052,7 @@ private struct CommandPaletteRow: View {
 
     /// The title with the characters the query matched in semibold — what
     /// `Search` lined up, so the user sees why a row ranked where it did. A
-    /// project path has a chevron between its names (`ProjectPathText`).
+    /// project path has a dim separator between its names (`ProjectPathText`).
     private var titleText: Text {
         let matched = Set(item.highlights)
         let font = Font.system(size: 13, weight: .semibold)
@@ -1063,7 +1063,7 @@ private struct CommandPaletteRow: View {
     }
 
     /// The subtitle, or the ⌥ action's title while Option is down. A
-    /// project path has a chevron between its names.
+    /// project path has a dim separator between its names.
     private var subtitleText: Text? {
         if showsAlt, let title = item.alt?.title { return Text(title) }
         if let names = item.subtitlePath { return ProjectPathText.text(names) }

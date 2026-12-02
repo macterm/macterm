@@ -4,7 +4,7 @@ import Foundation
 /// a set of nodes of the tree, projects and tabs (Ethan, ui-review 0601).
 /// It lists the projects that every node of the set can move to
 /// (`SidebarTree.moveDestinations`), each by its path of names (`Work › api`,
-/// drawn with a chevron) with its folder under it. Typed text filters the list by name, path of
+/// with a dim separator) with its folder under it. Typed text filters the list by name, path of
 /// names or folder. Return on a row moves the set to that project
 /// (`AppState.moveNodes`).
 ///

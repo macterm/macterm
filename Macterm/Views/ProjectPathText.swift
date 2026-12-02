@@ -1,17 +1,16 @@
 import SwiftUI
 
-/// A project path drawn as `Text`, with the SF Symbol `chevron.right`
-/// between the names (Ethan, ui-review 0720). The text has the shape of
-/// `Project.displayPathText`: each `›` of that string is a chevron here, so
-/// a palette highlight (scalar offsets in that string) lines up with it. A
-/// plain string (an alert, a menu item, Spotlight) keeps the `›`.
+/// A project path drawn as `Text`: the names with a dim `›` between them
+/// (Ethan picked it from a comparison of separators, issue 0688). The text
+/// is `Project.displayPathText`, so a palette highlight (scalar offsets in
+/// that string) lines up with it. A plain string (an alert, a menu item,
+/// Spotlight) has the same characters, in one color.
 enum ProjectPathText {
-    /// The text of `names`, top first. The chevron takes the font of the
-    /// text around it, so it sits on the baseline as a letter does, in the
-    /// dim color. `matched` holds scalar offsets of `Project.displayPathText(names)`:
-    /// a matched letter is drawn in `matchedFont`, and a matched separator
-    /// draws its chevron in the color of the text. VoiceOver reads the plain
-    /// string.
+    /// The text of `names`, top first. The separator is a letter of the text
+    /// around it (its font, size, weight and baseline), in the dim color.
+    /// `matched` holds scalar offsets of `Project.displayPathText(names)`: a
+    /// matched letter is drawn in `matchedFont`, and a matched separator is
+    /// drawn in the color of the text.
     @MainActor
     static func text(
         _ names: [String],
@@ -24,14 +23,14 @@ enum ProjectPathText {
             if index > 0 {
                 // " › ": the separator is the middle scalar.
                 parts.append(Text(verbatim: " "))
-                parts.append(chevron(matched: matched.contains(offset + 1)))
+                parts.append(separator(matched: matched.contains(offset + 1)))
                 parts.append(Text(verbatim: " "))
                 offset += 3
             }
             parts.append(Text(highlighted(name, from: offset, matched: matched, font: matchedFont)))
             offset += name.unicodeScalars.count
         }
-        return join(parts).accessibilityLabel(Text(verbatim: Project.displayPathText(names)))
+        return join(parts)
     }
 
     /// `string` with the characters whose scalar offsets (counted from
@@ -64,10 +63,11 @@ enum ProjectPathText {
         return out
     }
 
-    /// The chevron between two names.
+    /// The separator between two names: `Project.displaySeparator` with no
+    /// font of its own, so it takes the font of the text around it.
     @MainActor
-    private static func chevron(matched: Bool) -> Text {
-        Text(Image(systemName: "chevron.right"))
+    private static func separator(matched: Bool) -> Text {
+        Text(verbatim: String(Project.displaySeparator))
             .foregroundStyle(matched ? MactermTheme.fg : MactermTheme.fgDim)
     }
 

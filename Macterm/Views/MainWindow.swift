@@ -1014,8 +1014,8 @@ struct EmptyProjectView: View {
             Spacer()
 
             VStack(spacing: 6) {
-                // The full path of names, with a chevron between them, as
-                // the palette names the project.
+                // The full path of names, with a dim separator, as the
+                // palette names the project.
                 ProjectPathText.text(SidebarTree.names(of: project, in: projectStore))
                     .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(MactermTheme.fg)

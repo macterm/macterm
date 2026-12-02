@@ -175,12 +175,10 @@ extension Project {
     static let separatorMessage = String(localized: "A project name cannot contain \">\".")
 
     /// The character between the names of a project path in a plain GUI
-    /// string (`Work › api`, U+203A): an alert, a menu item, a VoiceOver
-    /// label, Spotlight and Shortcuts, where an image cannot go. A view
-    /// draws the SF Symbol `chevron.right` in its place (`ProjectPathText`,
-    /// Ethan, ui-review 0720). The system font has this character, and it
-    /// has the shape of the chevron. The stored and typed separator stays
-    /// `pathSeparator`.
+    /// string and in a view (`Work › api`, U+203A). Ethan picked it from a
+    /// comparison of separators (issue 0688): the system font has it, so it
+    /// matches the text. A view draws it in the dim color (`ProjectPathText`).
+    /// The stored and typed separator stays `pathSeparator`.
     static let displaySeparator: Character = "\u{203A}"
 
     /// The other characters that a user can type for a separator in a
@@ -196,8 +194,8 @@ extension Project {
 
     /// A project path as a plain GUI string shows it: `names` from the top
     /// level, with a space on each side of `displaySeparator`. The one join
-    /// of the shown path. A view draws the same names with a chevron
-    /// (`ProjectPathText`), so a palette highlight lines up with this text.
+    /// of the shown path. A view draws this text with a dim separator
+    /// (`ProjectPathText`), so a palette highlight lines up with it.
     static func displayPathText(_ names: [String]) -> String {
         names.joined(separator: " \(displaySeparator) ")
     }
