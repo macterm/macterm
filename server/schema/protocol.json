@@ -6432,7 +6432,7 @@
           "type": "str",
           "optional": false,
           "since": 3,
-          "doc": "The text, as it is. A newline is a Return."
+          "doc": "The text, as it is. A newline ends the line, as the text of Return does."
         }
       ],
       "cases": [],

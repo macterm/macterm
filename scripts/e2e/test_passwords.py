@@ -6,8 +6,8 @@ A `/bin/sh` script plays the program asking for a password: `stty -echo` +
 and it is what `ProcessInspector.terminalIsReadingPassword` looks for on the
 zmx session's tty. The typed password reaches the monitor through the
 debug-only `pane type` verb (the surface's `sendText`, a stand-in for the
-keyboard). The CLI's `pane run` goes to the session and no surface sees it, so
-its text is never offered for saving (design/011 §8). The bubble is answered through
+keyboard). The CLI's `pane run` goes to the session, and no surface sees it.
+The bubble is answered through
 the debug-only `pane password` verb — the buttons as a verb, since nobody is
 at the keyboard. Under the harness (`MACTERM_BENCHMARK_DATA_DIR`) passwords
 live in memory and Touch ID is skipped (debug builds only), so the suite
@@ -180,6 +180,9 @@ def test_text_of_pane_run_is_not_offered_for_saving(app, live_pane):
     _wait_for_prompt(app, pane_id)
     app.server_pane_run(f"pw-{nonce}", pane_id)
     wait_for(lambda: f"welcome-{nonce}" in dump(), timeout=30, message="the welcome line")
-    # The monitor sees the prompt end with no typed text: idle, no offer.
+    # The monitor sees the prompt end with no typed text, so it goes from
+    # prompting to idle with no submission to judge. A typed password goes
+    # through verifying, and the judge sets the offer when it goes idle
+    # (the first test reads both at once), so idle with no bubble is final.
     wait_for(lambda: _state(app, pane_id)["phase"] == "idle", timeout=30, message="the prompt to end")
     assert _state(app, pane_id)["bubble"] is None

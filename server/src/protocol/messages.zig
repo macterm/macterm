@@ -2091,7 +2091,7 @@ pub const PaneType = struct {
     pub const Args = struct {
         pub const field_doc = .{
             .id = "The id of the session.",
-            .text = "The text, as it is. A newline is a Return.",
+            .text = "The text, as it is. A newline ends the line, as the text of Return does.",
         };
         id: []const u8,
         text: []const u8,

@@ -400,7 +400,7 @@ class MactermHarness:
 
     def pane_type(self, text, pane):
         """Type `text` through the pane's surface, as the keyboard does
-        (the debug action `pane type`). A newline is a Return. Use it where
+        (the debug action `pane type`). A newline ends the line. Use it where
         the app must see the input, as the password monitor must."""
         self.server_cli("pane", "type", text, "--pane", pane)
 

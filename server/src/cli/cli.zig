@@ -158,7 +158,7 @@ const pane_hit_command: Command = .{
 /// surface.
 const pane_type_command: Command = .{
     .name = "type",
-    .abstract = "[debug] Type text into a pane through its surface, as the keyboard does. A newline is a Return.",
+    .abstract = "[debug] Type text into a pane through its surface, as the keyboard does. A newline ends the line.",
     .hidden = true,
     .options = &target_and_connection,
     .arguments = &.{.{ .name = "text", .abstract = "The text to type, as it is." }},

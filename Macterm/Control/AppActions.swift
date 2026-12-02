@@ -211,7 +211,7 @@ final class AppActions {
             )))
         case .paneType:
             let args = try decode(request, Proto.PaneType.self)
-            guard try debugView(args.id).sendText(args.text) else {
+            guard try debugView(args.id, remote: true).sendText(args.text) else {
                 throw Failure(code: "refused", message: "The pane has no surface.")
             }
             return reply(request, Proto.PaneType.self, .init())
@@ -354,8 +354,10 @@ final class AppActions {
     }
 
     /// The view of the pane that shows a session, for a debug action.
-    private func debugView(_ session: String) throws -> GhosttyTerminalNSView {
-        guard let pane = appState.localPane(session: session) else {
+    /// `remote` also finds a remote pane, whose session is on its host:
+    /// `pane type` types into it as the keyboard does.
+    private func debugView(_ session: String, remote: Bool = false) throws -> GhosttyTerminalNSView {
+        guard let pane = appState.localPane(session: session) ?? (remote ? appState.remotePane(session: session) : nil) else {
             throw Failure(code: "not_found", message: "No pane of the app shows this session.")
         }
         guard let view = SurfaceRegistry.shared.view(of: pane) else {
