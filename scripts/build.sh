@@ -183,7 +183,25 @@ mkdir -p "$DMG_STAGING"
 cp -R "$APP_BUNDLE" "$DMG_STAGING/"
 ln -s /Applications "$DMG_STAGING/Applications"
 rm -f "$BUILD_DIR/$DMG_NAME"
-hdiutil create -volname "Macterm" -srcfolder "$DMG_STAGING" -ov -format UDZO "$BUILD_DIR/$DMG_NAME"
+# hdiutil -srcfolder mounts a temporary volume and copies the folder into it.
+# On a GitHub macOS runner under load that step fails some of the time
+# (issue 0711): a file of the copy is gone ("No such file or directory"), or
+# the volume does not unmount ("Resource busy"). The same command with the
+# same app passed 100 times on an idle runner. Thus a failed try is a fault of
+# the runner, and the next try starts from a new temporary volume. Three
+# tries, then the build fails.
+for try in 1 2 3; do
+  if hdiutil create -volname "Macterm" -srcfolder "$DMG_STAGING" -ov -format UDZO "$BUILD_DIR/$DMG_NAME"; then
+    break
+  fi
+  if [[ "$try" == 3 ]]; then
+    echo "ERROR: hdiutil create failed 3 times" >&2
+    exit 1
+  fi
+  echo "hdiutil create failed (try $try of 3). Try again in 10 seconds." >&2
+  rm -f "$BUILD_DIR/$DMG_NAME"
+  sleep 10
+done
 rm -rf "$DMG_STAGING"
 
 echo "Done: build/$DMG_NAME"
