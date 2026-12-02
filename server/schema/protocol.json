@@ -7280,7 +7280,7 @@
           "optional": false,
           "default": "false",
           "since": 3,
-          "doc": "True with running: the program in front reads each key, as a full-screen program does."
+          "doc": "True with running: the terminal shows the alternate screen, or the program in front reads each key, as a full-screen program or an agent does."
         }
       ],
       "cases": [],

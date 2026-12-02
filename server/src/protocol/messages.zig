@@ -3663,9 +3663,10 @@ pub const Status = struct {
     /// What started the run. With `idle`, the default; with `done`, the
     /// source of the run that ended.
     source: RunSource = .mark,
-    /// With `running`: the program in front reads each key (the pty is not
-    /// in canonical mode), as a full-screen program or an agent does.
-    /// False in every other state.
+    /// With `running`: a full-screen program or an agent is in front. The
+    /// terminal shows the alternate screen, or the program in front reads
+    /// each key (the pty is not in canonical mode). False in every other
+    /// state.
     raw: bool = false,
 
     pub const field_since = .{ .source = 3, .raw = 3 };
@@ -3674,7 +3675,7 @@ pub const Status = struct {
         .state = "The run state of the pane: idle (no command ran yet), running or done.",
         .failed = "True with done: a progress report said error.",
         .source = "What started the run: mark (OSC 133;C), progress (OSC 9;4), foreground (a new group in front after a Return) or agent (output after a Return to a program in raw mode).",
-        .raw = "True with running: the program in front reads each key, as a full-screen program does.",
+        .raw = "True with running: the terminal shows the alternate screen, or the program in front reads each key, as a full-screen program or an agent does.",
     };
 };
 

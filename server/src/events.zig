@@ -194,6 +194,8 @@ pub const Watch = struct {
         w.now_ms = now;
         stream.nextSlice(data);
         if (data.len == 0) return;
+        // The output can switch to the alternate screen or back.
+        w.refreshStatus();
         w.quiet_from = @max(w.quiet_from, now);
         w.agentOutput(now);
         if (w.activity_at) |at| if (now - at < m.activity_ms) return;
@@ -412,14 +414,17 @@ pub const Watch = struct {
         }
     }
 
-    /// A program that reads each key is in front: a full-screen program or
-    /// an agent.
+    /// A full-screen program or an agent is in front: the terminal shows
+    /// the alternate screen, or a program that reads each key holds the
+    /// pty. `top` and a script that sends smcup and runs in canonical mode
+    /// show the alternate screen.
     fn rawInFront(w: *const Watch) bool {
-        return !w.fg.idle and w.fg.raw;
+        return w.term.screens.active_key == .alternate or (!w.fg.idle and w.fg.raw);
     }
 
-    /// Sends the status again when the source or the raw mode of a run
-    /// changed. Only a run carries them (`m.Status`).
+    /// Sends the status again when the source of a run changed, or when a
+    /// full-screen program came to the front or left it (`rawInFront`).
+    /// Only a run carries them (`m.Status`).
     fn refreshStatus(w: *Watch) void {
         if (w.status.state != .running) return;
         const raw = w.rawInFront();
@@ -1976,6 +1981,38 @@ test "events: a command that is not in raw mode is a run of its mark until its e
     try testing.expectEqual(m.Status{ .state = .running, .source = .mark }, f.w.status);
     f.feed("\x1b]133;D;0\x07", quiet_ms * 10);
     try testing.expectEqual(.done, f.w.status.state);
+}
+
+test "events: a command on the alternate screen is a full-screen run, also in canonical mode" {
+    var f: Fixture = undefined;
+    try f.init();
+    defer f.deinit();
+    // A script in canonical mode that sends smcup, then a report of work,
+    // then removes the report.
+    f.feed("\x1b]133;A\x07$ \x1b]133;C\x07", 0);
+    f.w.foreground(.{ .idle = false, .pgrp = 20 }, 10);
+    try testing.expectEqual(m.Status{ .state = .running, .source = .mark }, f.w.status);
+    f.feed("\x1b[?1049hscreen", 20);
+    try testing.expectEqual(m.Status{ .state = .running, .source = .mark, .raw = true }, f.w.status);
+    f.feed("\x1b]9;4;3\x07", 1000);
+    f.feed("\x1b]9;4;0\x07", 5000);
+    f.w.flush(5000 + m.coalesce_ms);
+    const reports = try f.only(.progress);
+    defer testing.allocator.free(reports);
+    try testing.expectEqual(m.Progress{ .state = .indeterminate }, reports[0]);
+    try testing.expectEqual(m.Progress{ .state = .remove }, reports[reports.len - 1]);
+    // The report does not take the run from the mark, and its removal
+    // leaves a full-screen run: no spinner.
+    try testing.expectEqual(m.Status{ .state = .running, .source = .mark, .raw = true }, f.w.status);
+    // rmcup: a plain command again.
+    f.feed("\x1b[?1049l", 6000);
+    try testing.expectEqual(m.Status{ .state = .running, .source = .mark }, f.w.status);
+    f.feed("\x1b]133;D;0\x07", 7000);
+    try testing.expectEqual(.done, f.w.status.state);
+    // Each change went to the clients.
+    const statuses = try f.only(.status);
+    defer testing.allocator.free(statuses);
+    try testing.expectEqual(m.Status{ .state = .running, .source = .mark, .raw = true }, statuses[1]);
 }
 
 test "events: a command that leaves raw mode while it runs is a run of its mark again" {

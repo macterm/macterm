@@ -42,10 +42,11 @@ enum ProgramBadge: Equatable {
     }
 
     /// Whether the session's run draws the spinner: the shell's output mark
-    /// (OSC 133;C) started it, and the program in front is not in raw mode.
-    /// A raw-mode program (btop, hx, vim, less, an agent) draws all the
-    /// time, so its output says nothing about work: it gets the spinner only
-    /// when it asks. The runs that the session infers (`foreground`,
+    /// (OSC 133;C) started it, and no full-screen program or agent is in
+    /// front (`status.raw`: the alternate screen, or a pty in raw mode). A
+    /// full-screen program (top, btop, hx, vim, less) or an agent draws all
+    /// the time, so its output says nothing about work: it gets the spinner
+    /// only when it asks. The runs that the session infers (`foreground`,
     /// `agent`) draw none. A run that a report started draws the spinner
     /// through the report (`PaneProgramStatus`).
     static func commandRuns(_ status: MactermProtocol.Status) -> Bool {
