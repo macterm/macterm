@@ -25,7 +25,7 @@ def _state(app, pane_id, action=None, keymap=None):
         args.append(action)
     if keymap:
         args += ["--keymap", keymap]
-    state = app.cli_json(*args, "--pane", pane_id)["copyMode"]
+    state = app.server_cli_json(*args, "--pane", pane_id)["copyMode"]
     state.setdefault("selection", None)
     return state
 
@@ -197,7 +197,7 @@ def test_vim_keys_select_lines_with_visual_line_mode(app, live_pane):
     rows = _settled_rows(app, pane_id, charlie_row)
     cursor_row = max(i for i, row in enumerate(rows) if row.strip())
 
-    state = app.cli_json("pane", "copy-mode", "enter", "--keymap", "vim", "--pane", pane_id)["copyMode"]
+    state = app.server_cli_json("pane", "copy-mode", "enter", "--keymap", "vim", "--pane", pane_id)["copyMode"]
     assert state["active"]
 
     for _ in range(cursor_row - charlie_row):

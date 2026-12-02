@@ -40,10 +40,22 @@ enum PaneProbe {
     /// Write the pane's next frame to `path` as a binary PPM (P6): the
     /// color bytes as the renderer wrote them, with no alpha. With
     /// `fontSize`, the pane first draws at that font size, and gets the font
-    /// size of the config again after the capture.
-    static func capture(_ view: GhosttyTerminalNSView, to path: String, fontSize: Double?) async throws -> Frame {
-        guard view.surface != nil, let layer = view.layer else {
+    /// size of the config again after the capture. With `cell` (pixels,
+    /// only with `fontSize`), each cell has that size. The zoomed picture
+    /// draws the font at size × zoom in cells of zoom × the 1x cell.
+    /// libghostty centers a glyph in its cell. A reference for the zoomed
+    /// picture therefore needs the same cell.
+    static func capture(
+        _ view: GhosttyTerminalNSView,
+        to path: String,
+        fontSize: Double?,
+        cell: (width: Int, height: Int)? = nil
+    ) async throws -> Frame {
+        guard let surface = view.surface, let layer = view.layer else {
             throw Failure(code: "refused", message: "The pane has no surface.")
+        }
+        guard cell == nil || fontSize != nil else {
+            throw Failure(code: "invalid_args", message: "A cell size needs a font size.")
         }
         // A covered window draws no frame.
         let rendered = view.rendersForPreview
@@ -53,6 +65,16 @@ enum PaneProbe {
             view.sendBindingAction("set_font_size:\(fontSize)")
         }
         defer { if fontSize != nil { view.sendBindingAction("reset_font_size") } }
+        // The surface gets its config back after the frame is read. This
+        // defer is in the function's scope, not in the `if` below.
+        defer {
+            if cell != nil, let config = GhosttyApp.shared.config(disabledCursor: view.isCursorDisabled) {
+                ghostty_surface_update_config(surface, config)
+            }
+        }
+        if let cell {
+            try await setCell(cell, of: view, surface: surface, layer: layer)
+        }
         try await waitForFrames(of: view, layer: layer)
 
         guard let surface = layer.contents as? IOSurface else {
@@ -99,6 +121,39 @@ enum PaneProbe {
     private final class FrameCounter {
         var frames = 0
         var lastChange = ContinuousClock.now
+    }
+
+    /// Give the surface cells of `cell` pixels with `adjust-cell-width` and
+    /// `adjust-cell-height`, as the zoomed glyph grid does
+    /// (`SharedGrid.initZoomed`). The modifiers are a difference from the
+    /// font's own cell, so the probe first reads that cell with both at 0.
+    private static func setCell(
+        _ cell: (width: Int, height: Int),
+        of view: GhosttyTerminalNSView,
+        surface: ghostty_surface_t,
+        layer: CALayer
+    ) async throws {
+        func apply(_ width: Int, _ height: Int) async throws {
+            guard let config = GhosttyApp.shared.config(
+                withLastLayer: "adjust-cell-width = \(width)\nadjust-cell-height = \(height)\n"
+            )
+            else {
+                throw Failure(code: "refused", message: "Cannot make the config of the cell size.")
+            }
+            defer { ghostty_config_free(config) }
+            ghostty_surface_update_config(surface, config)
+            try await waitForFrames(of: view, layer: layer)
+        }
+        try await apply(0, 0)
+        let natural = ghostty_surface_size(surface)
+        try await apply(cell.width - Int(natural.cell_width_px), cell.height - Int(natural.cell_height_px))
+        let size = ghostty_surface_size(surface)
+        guard Int(size.cell_width_px) == cell.width, Int(size.cell_height_px) == cell.height else {
+            throw Failure(
+                code: "refused",
+                message: "The cell is \(size.cell_width_px)x\(size.cell_height_px) pixels, not \(cell.width)x\(cell.height)."
+            )
+        }
     }
 
     /// Ask for a frame, then wait until frames stop: a font size change

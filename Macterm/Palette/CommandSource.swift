@@ -33,6 +33,7 @@ struct CommandSource: PaletteSource {
     private func allItems(_ ctx: PaletteContext) -> [PaletteItem] {
         var items: [PaletteItem] = []
         var customAdded = false
+        let actsOnSet = ctx.appState.commandTarget(store: ctx.projectStore).count > 1
         for command in AppCommand.allCases {
             // The custom palettes join the Palettes section right after the
             // built-in screens, before the first command of another kind.
@@ -40,6 +41,12 @@ struct CommandSource: PaletteSource {
                 items += customPaletteItems(ctx)
                 customAdded = true
             }
+            // A set of rows is the target, so the rows of the palette are
+            // the actions of the set. The actions of the shown tab or pane
+            // (`AppCommand.actsOnShownTab`) are not there: Return on Close
+            // Pane must not close one pane of a set of tabs. Their keys and
+            // menu items still act on the shown pane.
+            if actsOnSet, command.actsOnShownTab { continue }
             if let item = make(command: command, ctx: ctx) { items.append(item) }
         }
         if !customAdded { items += customPaletteItems(ctx) }

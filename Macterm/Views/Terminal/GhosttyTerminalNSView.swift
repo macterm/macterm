@@ -375,6 +375,12 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
 
     var onFocus: (() -> Void)?
     var onInteraction: (() -> Void)?
+    /// A modifier key alone went down or up while the view had the focus.
+    /// It is not input to the pane. The ⌘ of the chord that opens the
+    /// palette comes here, and it must not collapse the sidebar's set of
+    /// rows before the palette records its target. `onInteraction`
+    /// collapses the set, so this key does not call it.
+    var onModifierKeys: (() -> Void)?
     /// The session's `lead` message: whether this client leads (its size is
     /// the pty's), or nil when the channel ended. `PaneSurface` keeps it.
     var onLead: ((Bool?) -> Void)?
@@ -1354,7 +1360,7 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     }
 
     override func flagsChanged(with event: NSEvent) {
-        onInteraction?()
+        onModifierKeys?()
         guard let surface else { return }
         var ke = buildKeyEvent(from: event, action: isFlagPress(event) ? GHOSTTY_ACTION_PRESS : GHOSTTY_ACTION_RELEASE)
         ke.text = nil
@@ -1554,11 +1560,19 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     /// Look Up (force click, ⌃⌘D, a three-finger tap): the dictionary popover
     /// for the word under the pointer, drawn in the terminal's font.
     override func quickLook(with event: NSEvent) {
-        guard let surface else { return super.quickLook(with: event) }
+        guard let target = quickLookTarget() else { return super.quickLook(with: event) }
+        showDefinition(for: target.text, at: target.origin)
+    }
+
+    /// The word under the pointer in the terminal's font, and the point that
+    /// the popover of Look Up points at: the left end of the word's
+    /// baseline, in view coordinates. nil when there is no word.
+    func quickLookTarget() -> (text: NSAttributedString, origin: NSPoint)? {
+        guard let surface else { return nil }
         var text = ghostty_text_s()
-        guard ghostty_surface_quicklook_word(surface, &text) else { return super.quickLook(with: event) }
+        guard ghostty_surface_quicklook_word(surface, &text) else { return nil }
         defer { ghostty_surface_free_text(surface, &text) }
-        guard text.text_len > 0 else { return super.quickLook(with: event) }
+        guard text.text_len > 0 else { return nil }
         var attributes: [NSAttributedString.Key: Any] = [:]
         if let fontRaw = ghostty_surface_quicklook_font(surface) {
             // A +1 copy: the dictionary keeps its own reference.
@@ -1568,7 +1582,7 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         }
         // libghostty's origin is top-left, AppKit's bottom-left.
         let origin = NSPoint(x: text.tl_px_x, y: bounds.height - text.tl_px_y)
-        showDefinition(for: NSAttributedString(string: String(cString: text.text), attributes: attributes), at: origin)
+        return (NSAttributedString(string: String(cString: text.text), attributes: attributes), origin)
     }
 
     /// NSEvent.buttonNumber → libghostty button, mirroring the Ghostty mac
@@ -2242,6 +2256,30 @@ extension GhosttyTerminalNSView {
         let heightPx = UInt32(rows) * size.cell_height_px
         ghostty_surface_set_size(surface, widthPx, heightPx)
         return true
+    }
+
+    /// DEBUG-ONLY: give this view a manual surface (no pty, no shell, no
+    /// session), as the Settings previews have (`PreviewSurfaceView`), so a
+    /// unit test reads a live surface. The test feeds the text
+    /// (`ghostty_surface_feed`), and the writes of the surface go nowhere.
+    /// The userdata is nil, so `GhosttyCallbacks` ignores the surface.
+    /// `destroySurface` frees it. False with no app, no window or no size.
+    func makeManualSurfaceForTesting() -> Bool {
+        guard surface == nil, let window, let app = GhosttyApp.shared.app else { return false }
+        let backing = convertToBacking(bounds).size
+        guard backing.width > 0, backing.height > 0 else { return false }
+        var config = ghostty_surface_config_new()
+        config.platform_tag = GHOSTTY_PLATFORM_MACOS
+        config.platform = ghostty_platform_u(macos: ghostty_platform_macos_s(nsview: Unmanaged.passUnretained(self).toOpaque()))
+        config.userdata = nil
+        config.scale_factor = Double(window.backingScaleFactor)
+        config.context = GHOSTTY_SURFACE_CONTEXT_SPLIT
+        config.initial_width_px = UInt32(backing.width)
+        config.initial_height_px = UInt32(backing.height)
+        PreviewSurfaceView.enableManualIO(&config)
+        surface = ghostty_surface_new(app, &config)
+        updateMetalLayerSize()
+        return surface != nil
     }
     #endif
 }

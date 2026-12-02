@@ -458,9 +458,11 @@ struct CommandTargetTests {
         f.select([.tab(projectID: f.a.id, tabID: t2), .tab(projectID: f.a.id, tabID: t3)])
         #expect(AppCommand.moveTabDown.action(in: f.ctx) == nil, "the last tab is at the end")
         #expect(AppCommand.moveProjectUp.action(in: f.ctx) == nil, "a set of tabs offers no project action")
+        #expect(AppCommand.moveTabUp.title(in: f.ctx) == "Move 2 Tabs Up", "the title says the set")
         let up = try #require(AppCommand.moveTabUp.action(in: f.ctx))
         up()
         #expect(f.tabs(of: f.a) == [t2, t3, t1], "the two tabs keep their order")
+        #expect(AppCommand.moveTabDown.title(in: f.ctx) == "Move 2 Tabs Down")
         #expect(AppCommand.moveTabUp.action(in: f.ctx) == nil)
         let down = try #require(AppCommand.moveTabDown.action(in: f.ctx))
         down()
@@ -476,6 +478,20 @@ struct CommandTargetTests {
         let up = try #require(AppCommand.moveProjectUp.action(in: f.ctx))
         up()
         #expect(f.store.children(of: nil).map(\.id) == [f.b.id, f.a.id])
+    }
+
+    @Test
+    func the_moves_of_a_set_of_projects_say_the_set() throws {
+        let f = try Fixture()
+        let c = try #require(f.store.create(name: "c", path: "/tmp/c"))
+        f.select([.project(f.a.id), .project(f.b.id)])
+        f.window.sidebar.orderedItems.append(.project(c.id))
+        #expect(AppCommand.moveProjectUp.action(in: f.ctx) == nil, "a is first")
+        #expect(AppCommand.moveProjectDown.title(in: f.ctx) == "Move 2 Projects Down")
+        #expect(AppCommand.moveProjectUp.title(in: f.ctx) == "Move 2 Projects Up")
+        f.select([.project(f.b.id)])
+        f.state.showProjectScreen(f.b, in: f.window)
+        #expect(AppCommand.moveProjectDown.title(in: f.ctx) == "Move Project Down", "one project keeps the title")
     }
 
     @Test
@@ -506,7 +522,52 @@ struct CommandTargetTests {
         #expect(AppCommand.moveToProject.title(in: f.ctx) == "Move 2 Items to Project")
         let scope = try #require(AppCommand.moveToProject.paletteScope(in: f.ctx))
         #expect(scope == .moveToProject([.tab(projectID: f.a.id, tabID: aTab), .project(f.b.id)]))
+        #expect(scope.pill.title == "Move 2 Items to Project", "the pill is the title of the row that opened the screen")
         #expect(SidebarTree.moveDestinations(for: f.state.commandTarget(store: f.store), in: f.store).map(\.id) == [c.id])
+    }
+
+    /// The palette records its target when it opens, and its close leaves
+    /// the sidebar's set as it was. The key that comes to the pane after
+    /// the close is `GhosttyTerminalNSViewTests`'s case.
+    @Test
+    func the_palette_keeps_the_sidebar_selection() throws {
+        let f = try Fixture()
+        let bTab = try #require(f.tabs(of: f.b).first)
+        let aTab = try #require(f.tabs(of: f.a).first)
+        let set: Set<SidebarItem> = [.tab(projectID: f.a.id, tabID: aTab), .tab(projectID: f.b.id, tabID: bTab)]
+        f.select(set)
+        f.state.isCommandPaletteVisible = true
+        #expect(f.window.paletteTarget?.count == 2)
+        f.state.isCommandPaletteVisible = false
+        #expect(f.window.sidebar.selection == set)
+        #expect(f.state.commandTarget(store: f.store).count == 2, "the next palette acts on the set again")
+    }
+
+    /// A set of rows is the target, so the palette offers the actions of
+    /// the set and none of the shown pane: Return on "close" closes the
+    /// set, not one pane. One row keeps the pane actions.
+    @Test
+    func the_palette_on_a_set_offers_no_pane_actions() throws {
+        let f = try Fixture()
+        let t1 = try #require(f.tabs(of: f.a).first)
+        let t2 = try f.newTab(in: f.a)
+        let palette = PaletteContext(appState: f.state, projectStore: f.store)
+        let one = CommandSource().items(query: "close", context: palette).map(\.title)
+        #expect(one.contains(AppCommand.closePane.title), "one row keeps Close Pane")
+
+        f.select([.tab(projectID: f.a.id, tabID: t1), .tab(projectID: f.a.id, tabID: t2)])
+        // The palette is up: its rows read the target that it recorded.
+        f.state.isCommandPaletteVisible = true
+        let set = CommandSource().items(query: "close", context: palette).rankedByScore().map(\.title)
+        #expect(!set.contains(AppCommand.closePane.title))
+        #expect(set.first == "Close 2 Tabs", "Return on close acts on the set")
+        let all = try #require(CommandSource().emptyItems(context: palette)).map(\.title)
+        for command in AppCommand.allCases where command.actsOnShownTab {
+            #expect(!all.contains(command.title), "\(command) acts on the shown pane, not on the set")
+        }
+        #expect(all.contains(AppCommand.newTab.title), "an action that is not on the shown pane stays")
+        #expect(all.contains("Move 2 Tabs to Project"))
+        #expect(AppCommand.closePane.action(in: f.ctx) != nil, "the key and the menu item still close the shown pane")
     }
 
     // MARK: - Move to Project for a set
@@ -521,10 +582,31 @@ struct CommandTargetTests {
         #expect(SidebarTree.movingNodes(items, in: f.store) == [.project(f.a.id), .project(f.b.id)])
         _ = try #require(f.store.create(name: "c", path: "/tmp/c"))
         f.select(Set(items))
+        // The sidebar shows `a`, its tab and `b`, not `inner` (the fixture's
+        // rows). The title counts those selected rows, as Remove does
+        // (ui-review 0697), not the two projects that move.
+        #expect(AppCommand.moveToProject.title(in: f.ctx) == "Move 3 Items to Project")
+        let scope = try #require(AppCommand.moveToProject.paletteScope(in: f.ctx))
         #expect(
-            AppCommand.moveToProject.title(in: f.ctx) == "Move 2 Projects into Project",
-            "the title counts the nodes that move: the tab goes with its project"
+            scope == .moveToProject([.project(f.a.id), .tab(projectID: f.a.id, tabID: aTab), .project(f.b.id)]),
+            "the screen keeps the selected rows"
         )
+        #expect(scope.pill.title == "Move 3 Items to Project")
+    }
+
+    /// The palette names a set of one kind as the sidebar's menu does.
+    @Test
+    func a_set_of_one_kind_says_its_kind_in_the_title_and_the_pill() throws {
+        let f = try Fixture()
+        _ = try #require(f.store.create(name: "c", path: "/tmp/c"))
+        let aTab = try #require(f.tabs(of: f.a).first)
+        let bTab = try #require(f.tabs(of: f.b).first)
+        f.select([.tab(projectID: f.a.id, tabID: aTab), .tab(projectID: f.b.id, tabID: bTab)])
+        #expect(AppCommand.moveToProject.title(in: f.ctx) == "Move 2 Tabs to Project")
+        #expect(try #require(AppCommand.moveToProject.paletteScope(in: f.ctx)).pill.title == "Move 2 Tabs to Project")
+        f.select([.project(f.a.id), .project(f.b.id)])
+        #expect(AppCommand.moveProjectToProject.title(in: f.ctx) == "Move 2 Projects into Project")
+        #expect(try #require(AppCommand.moveProjectToProject.paletteScope(in: f.ctx)).pill.title == "Move 2 Projects into Project")
     }
 
     @Test
@@ -556,6 +638,24 @@ struct CommandTargetTests {
         #expect(f.store.children(of: c.id).map(\.id) == [child.id, f.a.id], "a project goes after the projects of c")
         #expect(f.tabs(of: c) == [cTab, bTab], "a tab goes after the tabs of c")
         #expect(f.window.expandedRows.contains(c.id))
+    }
+
+    /// A project with no folder holds no first tab (`AppState.projectAdded`),
+    /// so a tab that moves into it is its only tab.
+    @Test
+    func a_tab_that_moves_into_a_project_with_no_folder_is_its_only_tab() throws {
+        let f = try Fixture()
+        let group = try #require(f.store.create(name: "group", path: ""))
+        #expect(f.tabs(of: group).isEmpty)
+        let bTab = try #require(f.tabs(of: f.b).first)
+        let items: [SidebarItem] = [.tab(projectID: f.b.id, tabID: bTab)]
+        #expect(SidebarTree.moveDestinations(for: items, in: f.store).contains { $0.id == group.id })
+
+        #expect(f.state.moveNodes(items, to: group.id, store: f.store, in: f.window))
+        #expect(f.window.activeProjectID == group.id)
+        #expect(f.tabs(of: group) == [bTab], "the move adds no tab")
+        f.state.selectProject(group, in: f.window)
+        #expect(f.tabs(of: group) == [bTab], "a window that selects the project adds no tab")
     }
 
     @Test

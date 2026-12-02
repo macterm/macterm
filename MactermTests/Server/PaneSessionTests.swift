@@ -799,6 +799,44 @@ struct PaneSessionEndpointTests {
         session.stop()
     }
 
+    /// An OSC 9;4 report of work that goes on goes to the host. Its end
+    /// (`remove`, `error`, `pause`) and a channel that ends clear the
+    /// host's copy. A state that this build does not know changes nothing.
+    @Test
+    func a_progress_report_goes_to_the_host_and_clears() async throws {
+        let link = FakeServerLink()
+        let host = RecordingPaneHost()
+        let session = PaneSession(name: "s", launch: nil, wantsForeground: false, host: host, endpoint: FakeEndpoint([link]))
+        session.start()
+        try await host.waitFor { _ in link.sent(on: "s").contains(MactermProtocol.Attach.name) }
+        Self.attach(link, "s", screen: "up")
+        let report = MactermProtocol.Progress(state: .set, percent: 40)
+        link.deliver(report, to: "s")
+        try await host.waitFor { $0.progress.last == report }
+        link.deliver(MactermProtocol.Progress(state: .remove), to: "s")
+        try await host.waitFor { $0.progress.count == 2 }
+        #expect(host.snapshot().progress.last == .some(nil))
+
+        for end: MactermProtocol.ProgressState in [.error, .pause] {
+            link.deliver(report, to: "s")
+            try await host.waitFor { $0.progress.last == report }
+            link.deliver(MactermProtocol.Progress(state: end), to: "s")
+            try await host.waitFor { $0.progress.last == .some(nil) }
+        }
+
+        link.deliver(report, to: "s")
+        try await host.waitFor { $0.progress.last == report }
+        let count = host.snapshot().progress.count
+        link.deliver(MactermProtocol.Progress(state: .unknown), to: "s")
+        link.deliver(MactermProtocol.Progress(state: .indeterminate), to: "s")
+        try await host.waitFor { $0.progress.count == count + 1 }
+        #expect(host.snapshot().progress.last == MactermProtocol.Progress(state: .indeterminate))
+        link.close()
+        try await host.waitFor { $0.gone == 1 }
+        #expect(host.snapshot().progress.last == .some(nil))
+        session.stop()
+    }
+
     @Test
     func an_endpoint_with_no_next_connection_ends_the_session_once() async throws {
         let link = FakeServerLink()

@@ -13,7 +13,7 @@ import Foundation
 /// gives the palette's no-matches text.
 @MainActor
 final class MoveToProjectPaletteScope: PaletteScope {
-    /// The nodes that move.
+    /// The selected rows. The move takes the nodes that move (`AppState.moveNodes`).
     let items: [SidebarItem]
 
     let placeholder = String(localized: "Search projects by name or path...")

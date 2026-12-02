@@ -42,6 +42,15 @@ final class ExplainPopover: NSObject, NSPopoverDelegate {
         popover?.isShown ?? false
     }
 
+    #if DEBUG
+    /// The rectangle in the pane view that the popover points at, while it
+    /// is on screen (debug `pane.explain`).
+    var anchor: NSRect? {
+        guard let popover, popover.isShown else { return nil }
+        return popover.positioningRect
+    }
+    #endif
+
     /// Explain `explanation` in a popover at `anchor`, on its `edge` side
     /// when there is room. `onClose` runs when that popover closes, or when
     /// a new request replaces this one.

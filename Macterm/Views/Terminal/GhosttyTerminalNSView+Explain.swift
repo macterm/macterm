@@ -137,7 +137,7 @@ extension GhosttyTerminalNSView {
     /// Tell libghostty where the real pointer is again, after the clicks of
     /// `selectLastCommandOutput`, so hover (links, the pointer shape) is
     /// right before the next mouse move.
-    private func restorePointerPosition() {
+    func restorePointerPosition() {
         guard let surface, let window else { return }
         let local = convert(window.mouseLocationOutsideOfEventStream, from: nil)
         if bounds.contains(local) {
@@ -160,18 +160,26 @@ extension GhosttyTerminalNSView {
         return OutputExplanation(source: .output, text: OutputExplanation.screenWithoutPrompt(active), replyLanguage: language)
     }
 
-    /// The first cell of the selection, in view coordinates. libghostty
-    /// reports its position in points from the top of the surface, at the
-    /// bottom edge of the cell, as the IME point is; the cell height comes
-    /// from the IME point. nil when that cell is not in view (a selection
-    /// that starts in the scrollback).
+    /// The first cell of the selection, in view coordinates, where the
+    /// popover of a selection points. nil when that cell is not in view.
     private func selectionAnchorRect() -> NSRect? {
+        selectionFirstRow().map { NSRect(x: $0.minX, y: $0.minY, width: 1, height: $0.height) }
+    }
+
+    /// The first row of the selection, from its first cell to the right
+    /// edge, in view coordinates. libghostty reports the position of that
+    /// cell in points from the top of the surface, at the bottom edge of the
+    /// cell, as the IME point is; the cell height comes from the IME point.
+    /// nil when that row is not in view (a selection that starts in the
+    /// scrollback).
+    func selectionFirstRow() -> NSRect? {
         guard let surface else { return nil }
         var text = ghostty_text_s()
         guard ghostty_surface_read_selection(surface, &text) else { return nil }
         defer { ghostty_surface_free_text(surface, &text) }
         let height = cursorCellRect()?.height ?? 16
-        let rect = NSRect(x: text.tl_px_x, y: bounds.height - text.tl_px_y, width: 1, height: height)
-        return bounds.contains(rect) ? rect : nil
+        let cell = NSRect(x: text.tl_px_x, y: bounds.height - text.tl_px_y, width: 1, height: height)
+        guard bounds.contains(cell) else { return nil }
+        return NSRect(x: cell.minX, y: cell.minY, width: max(1, bounds.maxX - cell.minX), height: height)
     }
 }

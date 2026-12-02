@@ -31,7 +31,8 @@ enum PaletteScopeID: Hashable {
     /// A screen that asks for one value (`PaletteInput`).
     case input(PaletteInput)
     /// The projects that these nodes, projects or tabs, can move to
-    /// (`MoveToProjectPaletteScope`).
+    /// (`MoveToProjectPaletteScope`). The nodes are the selected rows, so
+    /// the pill counts them as the row's title does.
     case moveToProject([SidebarItem])
 
     /// The screens Macterm ships.
@@ -46,7 +47,7 @@ enum PaletteScopeID: Hashable {
         case .remoteHosts: PalettePill(title: AppCommand.newRemoteProject.title, icon: RemoteHostsPaletteScope.icon)
         case let .custom(target): target.pill
         case let .input(input): input.pill
-        case let .moveToProject(items): PalettePill(title: Self.moveCommand(for: items).title, icon: "folder")
+        case let .moveToProject(items): PalettePill(title: AppCommand.moveToProjectTitle(for: items), icon: "folder")
         }
     }
 

@@ -1107,10 +1107,6 @@ private struct KeyCap: View {
             .frame(height: Self.height)
             .padding(.horizontal, 4)
             .background(MactermTheme.surface, in: .rect(cornerRadius: 5))
-            .overlay(
-                RoundedRectangle(cornerRadius: 5)
-                    .strokeBorder(MactermTheme.border, lineWidth: 1)
-            )
     }
 }
 

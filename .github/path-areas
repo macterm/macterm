@@ -3,7 +3,7 @@
 # bash pattern for a path from the repository root. In a bash pattern `*` also
 # matches `/`: `server/*` is every file under server/.
 #
-# Readers: test.yml (app, extensions), checks.yml (style), server.yml
+# Readers: test.yml (app, extensions, e2e), checks.yml (style), server.yml
 # (server), session-bench.yml (bench), docs.yml (docs). An AGENTS.md or
 # CLAUDE.md file is in no area.
 
@@ -27,6 +27,13 @@ app,docs           assets/*
 # `macterm mcp` embeds these two schemas (server/build.zig).
 server,bench       assets/palette.schema.json
 server,bench       assets/project.schema.json
+
+# The e2e suite, its harness, its runner and its job. A pull request that changes them runs
+# End-to-End (test.yml), so that a new or changed test runs before it merges.
+e2e                scripts/e2e/*
+e2e                scripts/_harness.py
+e2e                scripts/e2e.sh
+e2e                .github/workflows/test.yml
 
 # The extensions: the unit tests read each through the validator.
 extensions         extensions/*

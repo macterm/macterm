@@ -74,8 +74,9 @@ final class GhosttyCallbacks: @unchecked Sendable {
             }
             return true
         case GHOSTTY_ACTION_PROGRESS_REPORT:
-            // OSC 9;4. The session reads the report and says when a run
-            // starts and ends (its `status` message).
+            // OSC 9;4. The session reads the report: it says when a run
+            // starts and ends (its `status` message), and it sends the
+            // report to the pane (`Pane.progressReport`).
             return true
         case GHOSTTY_ACTION_SCROLLBAR:
             let s = action.action.scrollbar

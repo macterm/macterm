@@ -5,9 +5,10 @@ private let logger = Logger(subsystem: appBundleID, category: "AppActions")
 
 /// Answers the app actions that the server relays to the app (design/011,
 /// Decision): windows, desktop widgets, palettes, the tutorial and layout
-/// files. `pane.pinch`, `pane.capture` and `pane.hit` are Debug actions
-/// (design/012 §4). The CLI sends each one to the server, and the server
-/// sends it to the connection that sent `app.serve` (`ModelConnection`).
+/// files. The Debug actions are the cases of `MactermProtocol.DebugAction`
+/// (`debugAnswer`).
+/// The CLI sends each one to the server, and the server sends it to the
+/// connection that sent `app.serve` (`ModelConnection`).
 ///
 /// Each action runs the code of the v1 verb of the same name in
 /// `ControlHandler`, so the two ways in cannot disagree while `control.sock`
@@ -51,6 +52,9 @@ final class AppActions {
 
     private func answer(_ request: MactermProtocol.Request) async throws -> MactermProtocol.Response {
         typealias Proto = MactermProtocol
+        if let action = Proto.DebugAction(rawValue: request.m) {
+            return try await debugAnswer(action, request)
+        }
         switch request.m {
         case Proto.WindowList.name:
             let data = try await perform("window.list", ControlArgs())
@@ -163,39 +167,138 @@ final class AppActions {
         case Proto.PaneReveal.name:
             let args = try decode(request, Proto.PaneReveal.self)
             return try await reply(request, Proto.PaneReveal.self, .init(id: reveal(args)))
-        #if DEBUG
-        case Proto.PanePinch.name:
+        default:
+            throw Self.unknownMethod(request)
+        }
+    }
+
+    private static func unknownMethod(_ request: MactermProtocol.Request) -> Failure {
+        Failure(code: "unknown_method", message: "The app has no action \(request.m).")
+    }
+
+    #if DEBUG
+    /// The Debug actions. The switch has a case for each method with
+    /// `debug_only`, and no other, so the compiler ties the two lists.
+    private func debugAnswer(
+        _ action: MactermProtocol.DebugAction,
+        _ request: MactermProtocol.Request
+    ) async throws -> MactermProtocol.Response {
+        typealias Proto = MactermProtocol
+        switch action {
+        case .panePinch:
             let args = try decode(request, Proto.PanePinch.self)
             return try await reply(request, Proto.PanePinch.self, .init(zoom: pinch(args)))
-        case Proto.PaneCapture.name:
+        case .panePassword:
+            let args = try decode(request, Proto.PanePassword.self)
+            var control = try paneArgs(session: args.id)
+            control.answer = args.answer
+            let state = try await Self.required(perform("pane.password", control).password)
+            return reply(request, Proto.PanePassword.self, .init(password: .init(
+                phase: state.phase, prompt: state.prompt, command: state.command, saved: state.saved, bubble: state.bubble
+            )))
+        case .paneCopyMode:
+            let args = try decode(request, Proto.PaneCopyMode.self)
+            var control = try paneArgs(session: args.id)
+            control.copyMode = args.action
+            control.keymap = args.keymap
+            let state = try await Self.required(perform("pane.copy-mode", control).copyMode)
+            return reply(request, Proto.PaneCopyMode.self, .init(copyMode: .init(
+                active: state.active, selectMode: state.selectMode, selection: state.selection
+            )))
+        case .paneReadOnly:
+            let args = try decode(request, Proto.PaneReadOnly.self)
+            _ = try await perform("pane.read-only", paneArgs(session: args.id))
+            return reply(request, Proto.PaneReadOnly.self, .init())
+        case .projectMemory:
+            let args = try decode(request, Proto.ProjectMemory.self)
+            var control = ControlArgs(project: appState.model.uuid(args.project).uuidString)
+            control.memory = args.set
+            control.panel = args.panel
+            control.summarize = args.summary
+            let state = try await Self.required(perform("project.memory", control).memory)
+            return reply(request, Proto.ProjectMemory.self, .init(memory: Self.memory(state)))
+        case .paneCapture:
             let args = try decode(request, Proto.PaneCapture.self)
-            let frame = try await probe { try await PaneProbe.capture(debugView(args.id), to: args.path, fontSize: args.fontSize) }
+            let view = try debugView(args.id)
+            let cell = try Self.cell(width: args.cellWidth, height: args.cellHeight)
+            let frame = try await probe { try await PaneProbe.capture(view, to: args.path, fontSize: args.fontSize, cell: cell) }
             return reply(
                 request,
                 Proto.PaneCapture.self,
                 .init(width: UInt32(frame.width), height: UInt32(frame.height), scale: frame.scale)
             )
-        case Proto.PaneHit.name:
+        case .paneHit:
             let args = try decode(request, Proto.PaneHit.self)
             let hit = try await probe { try PaneProbe.hit(debugView(args.id), at: CGPoint(x: args.x, y: args.y)) }
             return reply(request, Proto.PaneHit.self, .init(text: hit.text, x: hit.x, y: hit.y))
-        #endif
-        default:
-            throw Failure(code: "unknown_method", message: "The app has no action \(request.m).")
+        case .paneScroll:
+            let args = try decode(request, Proto.PaneScroll.self)
+            return try reply(request, Proto.PaneScroll.self, .init(scroll: scroll(args)))
+        case .paneExplain:
+            let args = try decode(request, Proto.PaneExplain.self)
+            return try await reply(request, Proto.PaneExplain.self, explain(args))
+        case .paneQuickLook:
+            let args = try decode(request, Proto.PaneQuickLook.self)
+            return try reply(request, Proto.PaneQuickLook.self, quickLook(args))
+        case .paneResize:
+            let args = try decode(request, Proto.PaneResize.self)
+            var control = try paneArgs(session: args.id)
+            control.cols = Int(args.cols)
+            control.rows = Int(args.rows)
+            _ = try await perform("pane.resize", control)
+            return reply(request, Proto.PaneResize.self, .init())
+        case .hostConnect:
+            let args = try decode(request, Proto.HostConnect.self)
+            let state = try await Self.required(perform("host.connect", Self.hostArgs(args.host)).host)
+            return reply(request, Proto.HostConnect.self, .init(host: .init(
+                host: state.host, controlPath: state.controlPath, usersOwn: state.usersOwn, logins: UInt32(clamping: state.logins)
+            )))
+        case .hostServer:
+            let args = try decode(request, Proto.HostServer.self)
+            let state = try await Self.required(perform("host.server", Self.hostArgs(args.host)).hostServer)
+            return reply(request, Proto.HostServer.self, .init(server: .init(
+                host: state.host, build: state.build, level: state.level, installed: state.installed,
+                commands: UInt32(clamping: state.commands)
+            )))
+        case .hostDisconnect:
+            let args = try decode(request, Proto.HostDisconnect.self)
+            _ = try await perform("host.disconnect", Self.hostArgs(args.host))
+            return reply(request, Proto.HostDisconnect.self, .init())
         }
     }
 
-    #if DEBUG
-    /// The longest time that `pane pinch` waits for libghostty to get the
-    /// zoom: a send that waits for the frame of the send before it waits at
-    /// most `PaneZoomController.frameTimeout`.
-    static let pinchSendTimeout: Duration = .seconds(2)
+    private static func hostArgs(_ host: String) -> ControlArgs {
+        var control = ControlArgs()
+        control.host = host
+        return control
+    }
+
+    /// The v1 arguments that name the local pane of `session` in its own
+    /// project, for the debug verbs that act on a pane.
+    private func paneArgs(session: String) throws -> ControlArgs {
+        guard let pane = appState.localPane(session: session) else {
+            throw Failure(code: "not_found", message: "No pane of the app shows this session.")
+        }
+        return ControlArgs(project: pane.projectID.uuidString, session: session)
+    }
+
+    private static func memory(_ state: ControlMemoryState) -> MactermProtocol.MemoryState {
+        MactermProtocol.MemoryState(
+            recording: state.recording,
+            entries: state.entries.map {
+                .init(command: $0.command, directory: $0.directory, exitCode: $0.exitCode.map(Int64.init), failureTail: $0.failureTail)
+            },
+            unresolvedFailure: state.unresolvedFailure,
+            actions: state.actions.map { .init(kind: $0.kind, title: $0.title, command: $0.command) },
+            summary: state.summary.map { .init(phase: $0.phase, text: $0.text) }
+        )
+    }
 
     /// `pane pinch` (design/012 §4): the zoom of a pinch with no trackpad.
-    /// It settles at once and answers when libghostty has the zoom, so a
-    /// read after it sees the zoom. A Release build has no case for it and
-    /// answers `unknown_method`.
-    private func pinch(_ args: MactermProtocol.PanePinch.Args) async throws -> MactermProtocol.PictureZoom {
+    /// It settles at once, so libghostty has the zoom when it answers and a
+    /// read after it sees the zoom. The sharp frame can come later. A Release
+    /// build has no case for it and answers `unknown_method`.
+    private func pinch(_ args: MactermProtocol.PanePinch.Args) throws -> MactermProtocol.PictureZoom {
         let controller = try debugView(args.id).pictureZoom
         if args.reset {
             controller.reset()
@@ -206,15 +309,20 @@ final class AppActions {
             controller.pinch(by: CGFloat(factor) - 1, at: CGPoint(x: args.x, y: args.y))
             controller.settle()
         }
-        let deadline = ContinuousClock.now + Self.pinchSendTimeout
-        while !controller.isSent {
-            guard ContinuousClock.now < deadline else {
-                throw Failure(code: "refused", message: "The pane did not take the zoom.")
-            }
-            try await Task.sleep(for: .milliseconds(20))
+        guard controller.isSent else {
+            throw Failure(code: "refused", message: "The pane has no surface.")
         }
         let zoom = controller.zoom
         return .init(scale: Double(zoom.scale), offsetX: Double(zoom.offset.x), offsetY: Double(zoom.offset.y))
+    }
+
+    /// The cell size of `pane capture`: both sides, or none.
+    static func cell(width: UInt32?, height: UInt32?) throws -> (width: Int, height: Int)? {
+        switch (width, height) {
+        case let (width?, height?) where width > 0 && height > 0: (Int(width), Int(height))
+        case (nil, nil): nil
+        default: throw Failure(code: "invalid_args", message: "A cell size needs a width and a height above 0.")
+        }
     }
 
     /// The view of the pane that shows a session, for a debug action.
@@ -228,6 +336,61 @@ final class AppActions {
         return view
     }
 
+    /// `pane scroll`: one precise scroll event through the view's own wheel
+    /// path, with no trackpad. The rows are the last that libghostty
+    /// reported, so they can follow a moment after the event.
+    private func scroll(_ args: MactermProtocol.PaneScroll.Args) throws -> MactermProtocol.PaneScrollState {
+        let view = try debugView(args.id)
+        if let pixels = args.pixels {
+            guard pixels.isFinite else {
+                throw Failure(code: "invalid_args", message: "The pixels must be a finite number.")
+            }
+            guard view.surface != nil, view.scrollPrecisely(by: CGFloat(pixels)) else {
+                throw Failure(code: "refused", message: "The pane did not take the scroll.")
+            }
+        }
+        let rows = view.scrollbarSnapshot
+        return .init(
+            total: rows?.total,
+            offset: rows?.offset,
+            visible: rows?.len,
+            subRow: Double(view.subRowScrollPoints),
+            cellHeight: Double(view.cellHeightPoints)
+        )
+    }
+
+    /// `pane explain`: v1's verb, with the rectangle that the popover points
+    /// at and the selection's first row, so that a check compares numbers.
+    private func explain(_ args: MactermProtocol.PaneExplain.Args) async throws -> MactermProtocol.PaneExplain.Result {
+        let view = try debugView(args.id)
+        var controlArgs = ControlArgs()
+        controlArgs.session = args.id
+        controlArgs.explain = args.action?.rawValue
+        let state = try await Self.required(perform("pane.explain", controlArgs).explain)
+        return .init(
+            shown: state.shown,
+            phase: state.phase,
+            source: state.source,
+            selection: state.selection,
+            text: state.text,
+            anchor: view.explainPopover.anchor.map(view.topLeftRect),
+            selectionRow: view.selectionFirstRow().map(view.topLeftRect)
+        )
+    }
+
+    /// `pane quicklook`: Look Up for the word at the start of the selection.
+    private func quickLook(_ args: MactermProtocol.PaneQuickLook.Args) throws -> MactermProtocol.PaneQuickLook.Result {
+        let view = try debugView(args.id)
+        guard let look = view.quickLookSelection() else {
+            throw Failure(code: "refused", message: "The pane has no selection on screen with a word at its start.")
+        }
+        return .init(
+            word: look.word,
+            anchor: view.topLeftRect(NSRect(origin: look.anchor, size: .zero)),
+            selectionRow: view.topLeftRect(look.row)
+        )
+    }
+
     /// Run a probe of `pane capture` or `pane hit` (design/012 §4), with
     /// its failure as the action's error.
     private func probe<T>(_ body: () async throws -> T) async throws -> T {
@@ -236,6 +399,14 @@ final class AppActions {
         } catch let failure as PaneProbe.Failure {
             throw Failure(code: failure.code, message: failure.message)
         }
+    }
+    #else
+    /// A Release build does no Debug action.
+    private func debugAnswer(
+        _: MactermProtocol.DebugAction,
+        _ request: MactermProtocol.Request
+    ) async throws -> MactermProtocol.Response {
+        throw Self.unknownMethod(request)
     }
     #endif
 
@@ -305,7 +476,7 @@ final class AppActions {
     }
 
     /// Why an action failed, as the protocol says it.
-    private struct Failure: Error {
+    struct Failure: Error {
         var code: String
         var message: String
         var hint: String?
