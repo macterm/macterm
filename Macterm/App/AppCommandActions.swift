@@ -11,7 +11,9 @@ struct AppCommandContext {
 extension AppCommand {
     /// Whether the command acts on the tab or pane that the key window shows.
     /// On the project screen no tab shows, so it does nothing there, as in a
-    /// project with no tabs (`AppState.keyWindowShowsProjectScreen`).
+    /// project with no tabs (`AppState.keyWindowShowsProjectScreen`). While
+    /// the target is a set of rows, the palette has no row for it
+    /// (`CommandSource`): the rows of the palette are the actions of the set.
     var actsOnShownTab: Bool {
         switch self {
         case .closePane,

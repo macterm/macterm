@@ -219,7 +219,9 @@ final class AppActions {
             return reply(request, Proto.ProjectMemory.self, .init(memory: Self.memory(state)))
         case .paneCapture:
             let args = try decode(request, Proto.PaneCapture.self)
-            let frame = try await probe { try await PaneProbe.capture(debugView(args.id), to: args.path, fontSize: args.fontSize) }
+            let view = try debugView(args.id)
+            let cell = try Self.cell(width: args.cellWidth, height: args.cellHeight)
+            let frame = try await probe { try await PaneProbe.capture(view, to: args.path, fontSize: args.fontSize, cell: cell) }
             return reply(
                 request,
                 Proto.PaneCapture.self,
@@ -312,6 +314,15 @@ final class AppActions {
         }
         let zoom = controller.zoom
         return .init(scale: Double(zoom.scale), offsetX: Double(zoom.offset.x), offsetY: Double(zoom.offset.y))
+    }
+
+    /// The cell size of `pane capture`: both sides, or none.
+    static func cell(width: UInt32?, height: UInt32?) throws -> (width: Int, height: Int)? {
+        switch (width, height) {
+        case let (width?, height?) where width > 0 && height > 0: (Int(width), Int(height))
+        case (nil, nil): nil
+        default: throw Failure(code: "invalid_args", message: "A cell size needs a width and a height above 0.")
+        }
     }
 
     /// The view of the pane that shows a session, for a debug action.
@@ -465,7 +476,7 @@ final class AppActions {
     }
 
     /// Why an action failed, as the protocol says it.
-    private struct Failure: Error {
+    struct Failure: Error {
         var code: String
         var message: String
         var hint: String?

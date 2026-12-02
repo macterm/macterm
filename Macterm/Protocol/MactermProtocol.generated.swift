@@ -6660,6 +6660,8 @@ extension MactermProtocol.PaneCapture {
         var id: String
         var path: String
         var fontSize: Double?
+        var cellWidth: UInt32?
+        var cellHeight: UInt32?
     }
 }
 
@@ -6668,11 +6670,15 @@ extension MactermProtocol.PaneCapture.Args: ProtocolValue {
         var id: String?
         var path: String?
         var fontSize: Double?
+        var cellWidth: UInt32?
+        var cellHeight: UInt32?
         try reader.readMap { key, reader in
             switch key {
             case "id": id = try String(from: &reader)
             case "path": path = try String(from: &reader)
             case "font_size": fontSize = try reader.readOptional(Double.self)
+            case "cell_width": cellWidth = try reader.readOptional(UInt32.self)
+            case "cell_height": cellHeight = try reader.readOptional(UInt32.self)
             default: return false
             }
             return true
@@ -6680,11 +6686,15 @@ extension MactermProtocol.PaneCapture.Args: ProtocolValue {
         self.id = try MessagePackReader.required(id, "id")
         self.path = try MessagePackReader.required(path, "path")
         self.fontSize = fontSize
+        self.cellWidth = cellWidth
+        self.cellHeight = cellHeight
     }
 
     func encode(to writer: inout MessagePackWriter) {
         var keyCount = 2
         if fontSize != nil { keyCount += 1 }
+        if cellWidth != nil { keyCount += 1 }
+        if cellHeight != nil { keyCount += 1 }
         writer.writeMapHeader(keyCount)
         writer.writeString("id")
         id.encode(to: &writer)
@@ -6693,6 +6703,14 @@ extension MactermProtocol.PaneCapture.Args: ProtocolValue {
         if let fontSize {
             writer.writeString("font_size")
             fontSize.encode(to: &writer)
+        }
+        if let cellWidth {
+            writer.writeString("cell_width")
+            cellWidth.encode(to: &writer)
+        }
+        if let cellHeight {
+            writer.writeString("cell_height")
+            cellHeight.encode(to: &writer)
         }
     }
 }

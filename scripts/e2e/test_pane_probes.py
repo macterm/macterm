@@ -6,9 +6,10 @@ pane as a binary PPM. `pane hit` gives the word that libghostty finds under
 a point, through the path of a mouse event.
 
 - Sharpness: at 2x and at 3x, each glyph has the pixels of the same glyph
-  at zoom times the font size, at the same place in its cell. Each zoomed
-  cell is zoom times the cell at 1x, and the grid starts at zoom times its
-  place at 1x. A layer scale or a soft picture fails this.
+  at zoom times the font size, in cells of the same size, at the same place
+  in its cell. Each zoomed cell is zoom times the cell at 1x, and the grid
+  starts at zoom times its place at 1x. A layer scale or a soft picture
+  fails this.
 - Hit test: a point resolves to the cell that the picture draws under it,
   at 1x and at 2x.
 """
@@ -38,11 +39,13 @@ def _read_ppm(path):
     return width, height, [pixels[y * stride : (y + 1) * stride] for y in range(height)]
 
 
-def _capture(app, session, font_size=None):
+def _capture(app, session, font_size=None, cell=None):
     path = os.path.join(app.home, f"frame-{uuid.uuid4().hex[:8]}.ppm")
     args = ["pane", "capture", path, "--session", session, "--json"]
     if font_size is not None:
         args += ["--font-size", str(font_size)]
+    if cell is not None:
+        args += ["--cell", f"{cell[0]}x{cell[1]}"]
     scale = json.loads(app.cli(*args).stdout)["capture"]["scale"]
     return (*_read_ppm(path), scale)
 
@@ -189,8 +192,11 @@ def test_a_zoomed_picture_is_as_sharp_as_the_font_at_that_size(app, live_pane, z
     assert count >= 5, f"the pane is too narrow for {zoom}x"
     _show(app, live_pane["id"], _sharpness_pattern(cells))
 
-    # The pane draws at the font size of the config, so the reference is
-    # that size times the zoom.
+    # The pane draws at the font size of the config. The zoomed picture
+    # draws the font at that size times the zoom, in cells of zoom times the
+    # cell at 1x. libghostty centers each glyph in its cell. The reference
+    # therefore draws the font at the same size in cells of the same size.
+    # Each glyph must then have the same pixels at the same place.
     width, _, plain, _ = _capture(app, session)
     _, _, at_config_size, _ = _capture(app, session, font_size=FONT_SIZE)
     assert plain == at_config_size, f"the font size of the pane is not {FONT_SIZE}"
@@ -202,7 +208,11 @@ def test_a_zoomed_picture_is_as_sharp_as_the_font_at_that_size(app, live_pane, z
         width, _, zoomed, _ = _capture(app, session)
     finally:
         _pinch(app, session, "reset")
-    ref_width, _, reference, _ = _capture(app, session, font_size=FONT_SIZE * zoom)
+    base_width = base_cells[0][1]
+    zoomed_cell = (zoom * base_width, zoom * base_height)
+    ref_width, _, reference, _ = _capture(
+        app, session, font_size=FONT_SIZE * zoom, cell=zoomed_cell
+    )
 
     got_cells, got_height, got_top, got = _layout(width, zoomed, background)
     want_cells, want_height, want_top, want = _layout(ref_width, reference, background)
@@ -215,7 +225,6 @@ def test_a_zoomed_picture_is_as_sharp_as_the_font_at_that_size(app, live_pane, z
     assert len(want) == count, f"found {len(want)} glyphs at {reference_size}"
 
     # The zoomed grid has whole-pixel cells: zoom times the cell at 1x.
-    base_width = base_cells[0][1]
     assert {w for _, w in got_cells} == {zoom * base_width}, (
         f"the cell widths at {zoom}x are {sorted({w for _, w in got_cells})}, "
         f"not {zoom} x {base_width}"
@@ -232,21 +241,17 @@ def test_a_zoomed_picture_is_as_sharp_as_the_font_at_that_size(app, live_pane, z
         f"the first cell at {zoom}x is at {first}, not at {want_first}"
     )
 
-    # libghostty centers a glyph in its cell to a fraction of a pixel. A
-    # cell at the reference size can be wider or narrower than the zoomed
-    # cell. The glyph then moves by half the difference. The box can move
-    # by one more pixel.
-    slack_x = 1 + abs(want_cells[0][1] - zoom * base_width) // 2
-    slack_y = 1 + abs(want_height - zoom * base_height) // 2
+    assert ({w for _, w in want_cells}, want_height) == (
+        {zoomed_cell[0]},
+        zoomed_cell[1],
+    ), f"the cells at {reference_size} are not {zoomed_cell[0]}x{zoomed_cell[1]}"
+
     for i, (char, (x_a, y_a, a), (x_b, y_b, b)) in enumerate(
         zip(GLYPHS, got, want, strict=False)
     ):
         place_a = (x_a - got_cells[2 * i][0], y_a - got_top)
         place_b = (x_b - want_cells[2 * i][0], y_b - want_top)
-        assert (
-            abs(place_a[0] - place_b[0]) <= slack_x
-            and abs(place_a[1] - place_b[1]) <= slack_y
-        ), (
+        assert place_a == place_b, (
             f"{char!r}: the offset in its cell is {place_a} at {zoom}x "
             f"and {place_b} at {reference_size}"
         )
