@@ -6,12 +6,12 @@ struct ProgramBadgeTests {
         _ state: MactermProtocol.ProgramState? = nil,
         kind: MactermProtocol.ProgramNeed? = nil,
         unseen: MactermProtocol.ProgramState? = nil,
-        running: Bool = false,
+        commandRuns: Bool = false,
         attention: MactermProtocol.Attention = .init()
     ) -> ProgramBadge? {
         ProgramBadge.badge(
             program: state.map { PaneProgramStatus(state: $0, kind: kind, unseenResult: unseen) },
-            running: running,
+            commandRuns: commandRuns,
             attention: attention
         )
     }
@@ -59,9 +59,9 @@ struct ProgramBadgeTests {
     }
 
     @Test
-    func a_pane_with_no_record_follows_its_runs() {
+    func a_pane_with_no_record_follows_its_commands() {
         #expect(badge() == nil)
-        #expect(badge(running: true) == .working)
+        #expect(badge(commandRuns: true) == .working)
         #expect(badge(attention: .init(unseen: true)) == .done)
         #expect(badge(attention: .init(unseen: true, failed: true)) == .failed)
         #expect(badge(attention: .init(bell: true)) == nil)
@@ -74,20 +74,20 @@ struct ProgramBadgeTests {
     func the_pill_shows_no_spinner_for_a_plain_run() {
         func pill(
             _ state: MactermProtocol.ProgramState? = nil,
-            running: Bool = false,
+            commandRuns: Bool = false,
             attention: MactermProtocol.Attention = .init()
         ) -> ProgramBadge? {
             ProgramBadge.pillBadge(
                 program: state.map { PaneProgramStatus(state: $0) },
-                running: running,
+                commandRuns: commandRuns,
                 attention: attention
             )
         }
-        #expect(pill(running: true) == nil)
-        #expect(pill(.done, running: true, attention: .init(unseen: true)) == nil)
+        #expect(pill(commandRuns: true) == nil)
+        #expect(pill(.done, commandRuns: true, attention: .init(unseen: true)) == nil)
         #expect(pill(.working) == .working)
-        #expect(pill(.working, running: true) == .working)
-        #expect(pill(.blocked, running: true) == .blocked(nil))
+        #expect(pill(.working, commandRuns: true) == .working)
+        #expect(pill(.blocked, commandRuns: true) == .blocked(nil))
         #expect(pill(attention: .init(unseen: true)) == .done)
         #expect(pill(attention: .init(unseen: true, failed: true)) == .failed)
         #expect(pill() == nil)
@@ -95,14 +95,14 @@ struct ProgramBadgeTests {
 
     @Test
     func blocked_wins_over_a_run_that_goes_on() {
-        #expect(badge(.blocked, kind: .question, running: true) == .blocked(.question))
+        #expect(badge(.blocked, kind: .question, commandRuns: true) == .blocked(.question))
         #expect(badge(.blocked, attention: .init(unseen: true, failed: true)) == .blocked(nil))
     }
 
     @Test
     func a_run_that_goes_on_wins_over_a_result() {
-        #expect(badge(.done, running: true, attention: .init(unseen: true)) == .working)
-        #expect(badge(.error, running: true) == .working)
+        #expect(badge(.done, commandRuns: true, attention: .init(unseen: true)) == .working)
+        #expect(badge(.error, commandRuns: true) == .working)
         #expect(badge(.working, attention: .init(unseen: true, failed: true)) == .working)
     }
 
@@ -135,5 +135,48 @@ struct ProgramBadgeTests {
     @Test
     func a_stale_error_record_does_not_fail_a_later_good_run() {
         #expect(badge(.error, attention: .init(unseen: true)) == .done)
+    }
+
+    private func status(
+        _ state: MactermProtocol.RunState = .running,
+        source: MactermProtocol.RunSource = .mark,
+        raw: Bool = false
+    ) -> MactermProtocol.Status {
+        MactermProtocol.Status(state: state, source: source, raw: raw)
+    }
+
+    /// Ethan, 2026-12-02: the spinner shows when the program asks, or when
+    /// the shell says that a command runs and no full-screen program is in
+    /// front.
+    @Test
+    func only_a_command_that_is_not_full_screen_runs() {
+        // make: the shell's mark, canonical mode.
+        #expect(ProgramBadge.commandRuns(status()))
+        // btop or hx, started from the shell: raw mode overrides the mark.
+        #expect(!ProgramBadge.commandRuns(status(raw: true)))
+        // The inferred runs: a program after a Return with no marks, an
+        // agent's reply.
+        #expect(!ProgramBadge.commandRuns(status(source: .foreground)))
+        #expect(!ProgramBadge.commandRuns(status(source: .agent, raw: true)))
+        // A report's run draws the spinner through the report, not the run.
+        #expect(!ProgramBadge.commandRuns(status(source: .progress)))
+        #expect(!ProgramBadge.commandRuns(status(.done)))
+        #expect(!ProgramBadge.commandRuns(status(.idle)))
+    }
+
+    @Test
+    func a_full_screen_program_has_the_spinner_only_when_it_asks() {
+        let raw = ProgramBadge.commandRuns(status(raw: true))
+        #expect(badge(commandRuns: raw) == nil)
+        // An OSC 9;4 report or an OSC 7501 working record, in raw mode.
+        #expect(badge(.working, commandRuns: raw) == .working)
+    }
+
+    /// An agent's reply draws no spinner, and its end keeps the unseen
+    /// Done mark.
+    @Test
+    func an_agent_reply_has_no_spinner_and_its_end_is_done() {
+        #expect(badge(commandRuns: ProgramBadge.commandRuns(status(source: .agent, raw: true))) == nil)
+        #expect(badge(attention: .init(unseen: true)) == .done)
     }
 }

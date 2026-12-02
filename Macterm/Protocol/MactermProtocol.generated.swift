@@ -9131,6 +9131,8 @@ extension MactermProtocol {
     struct Status: Equatable {
         var state: MactermProtocol.RunState
         var failed: Bool = false
+        var source: MactermProtocol.RunSource = .mark
+        var raw: Bool = false
     }
 }
 
@@ -9138,24 +9140,34 @@ extension MactermProtocol.Status: ProtocolValue {
     init(from reader: inout MessagePackReader) throws {
         var state: MactermProtocol.RunState?
         var failed: Bool?
+        var source: MactermProtocol.RunSource?
+        var raw: Bool?
         try reader.readMap { key, reader in
             switch key {
             case "state": state = try MactermProtocol.RunState(from: &reader)
             case "failed": failed = try Bool(from: &reader)
+            case "source": source = try MactermProtocol.RunSource(from: &reader)
+            case "raw": raw = try Bool(from: &reader)
             default: return false
             }
             return true
         }
         self.state = try MessagePackReader.required(state, "state")
         self.failed = failed ?? false
+        self.source = source ?? .mark
+        self.raw = raw ?? false
     }
 
     func encode(to writer: inout MessagePackWriter) {
-        writer.writeMapHeader(2)
+        writer.writeMapHeader(4)
         writer.writeString("state")
         state.encode(to: &writer)
         writer.writeString("failed")
         failed.encode(to: &writer)
+        writer.writeString("source")
+        source.encode(to: &writer)
+        writer.writeString("raw")
+        raw.encode(to: &writer)
     }
 }
 
@@ -9169,6 +9181,27 @@ extension MactermProtocol {
 }
 
 extension MactermProtocol.RunState: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        let tag = try reader.readString()
+        self = Self(rawValue: tag) ?? .unknown
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeString(rawValue)
+    }
+}
+
+extension MactermProtocol {
+    enum RunSource: String, Equatable {
+        case mark
+        case progress
+        case foreground
+        case agent
+        case unknown
+    }
+}
+
+extension MactermProtocol.RunSource: ProtocolValue {
     init(from reader: inout MessagePackReader) throws {
         let tag = try reader.readString()
         self = Self(rawValue: tag) ?? .unknown

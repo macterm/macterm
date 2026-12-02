@@ -3598,12 +3598,31 @@ pub const RunState = enum {
     unknown,
 };
 
+/// What started a run (`Status.source`).
+pub const RunSource = enum {
+    /// OSC 133;C: the shell says that a command runs.
+    mark,
+    /// An OSC 9;4 report of work.
+    progress,
+    /// A new group in front after a Return to a shell with no marks or to
+    /// a program (a nested shell).
+    foreground,
+    /// Output after a Return to a program in raw mode (an agent).
+    agent,
+    unknown,
+};
+
 /// The pane's run (`events.Watch`): `running` from OSC 133;C, a progress
 /// report that sets work, a new group in front after a Return to a shell
 /// with no marks or to a program (a nested shell), or output after a Return
 /// to a program in raw mode (an agent). `done` from OSC 133;D, a report that
 /// ends it, the shell or the group that took the Return back in front, or
 /// 3 s with no output while a program in raw mode is in front.
+///
+/// The session sends it again during a run when `source` or `raw` changes.
+/// A client shows a run as work only when the shell's mark started it and
+/// no program in raw mode is in front (`ProgramBadge`): the other sources
+/// are inferred, and a full-screen program draws all the time.
 pub const Status = struct {
     pub const name = "status";
     pub const since = 1;
@@ -3613,10 +3632,21 @@ pub const Status = struct {
     /// v1's red dot. The exit code does not count: it judges the command,
     /// not the run.
     failed: bool = false,
+    /// What started the run. With `idle`, the default; with `done`, the
+    /// source of the run that ended.
+    source: RunSource = .mark,
+    /// With `running`: the program in front reads each key (the pty is not
+    /// in canonical mode), as a full-screen program or an agent does.
+    /// False in every other state.
+    raw: bool = false,
+
+    pub const field_since = .{ .source = 3, .raw = 3 };
 
     pub const field_doc = .{
         .state = "The run state of the pane: idle (no command ran yet), running or done.",
         .failed = "True with done: a progress report said error.",
+        .source = "What started the run: mark (OSC 133;C), progress (OSC 9;4), foreground (a new group in front after a Return) or agent (output after a Return to a program in raw mode).",
+        .raw = "True with running: the program in front reads each key, as a full-screen program does.",
     };
 };
 

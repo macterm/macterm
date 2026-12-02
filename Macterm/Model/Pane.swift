@@ -226,12 +226,12 @@ final class Pane: Identifiable {
 
     /// The status badge of the pane's tab (`ProgramBadge`).
     var programBadge: ProgramBadge? {
-        ProgramBadge.badge(program: programStatus, running: isSessionRunning, attention: attention)
+        ProgramBadge.badge(program: programStatus, commandRuns: commandRuns, attention: attention)
     }
 
     /// The badge of the pane's pill (`ProgramBadge.pillBadge`).
     var pillBadge: ProgramBadge? {
-        ProgramBadge.pillBadge(program: programStatus, running: isSessionRunning, attention: attention)
+        ProgramBadge.pillBadge(program: programStatus, commandRuns: commandRuns, attention: attention)
     }
 
     /// The pane's run state, from its session only (design/004 §2): the
@@ -267,9 +267,15 @@ final class Pane: Identifiable {
         }
     }
 
+    /// The session's run draws the spinner (`ProgramBadge.commandRuns`):
+    /// the shell says that a command runs, and it is not a full-screen
+    /// program.
+    private var commandRuns = false
+
     /// The session's `status` message, once for the pane.
     func receiveSessionStatus(_ status: MactermProtocol.Status) {
         isSessionRunning = status.state == .running
+        commandRuns = ProgramBadge.commandRuns(status)
     }
 
     /// When the running command started: the session's `output` mark (OSC
@@ -621,6 +627,7 @@ final class Pane: Identifiable {
         sessionShell = nil
         hostShellPID = nil
         isSessionRunning = false
+        commandRuns = false
         isShellAtPrompt = false
         // A notification whose pane no longer exists routes nowhere on tap, so
         // drop any still sitting in Notification Center. Ghostty does the same
