@@ -199,12 +199,22 @@ final class AppActions {
         case .paneCopyMode:
             let args = try decode(request, Proto.PaneCopyMode.self)
             var control = try paneArgs(session: args.id)
-            control.copyMode = args.action
-            control.keymap = args.keymap
+            if args.action == "key" {
+                try copyModeKey(args)
+            } else {
+                control.copyMode = args.action
+                control.keymap = args.keymap
+            }
             let state = try await Self.required(perform("pane.copy-mode", control).copyMode)
             return reply(request, Proto.PaneCopyMode.self, .init(copyMode: .init(
                 active: state.active, selectMode: state.selectMode, selection: state.selection
             )))
+        case .paneType:
+            let args = try decode(request, Proto.PaneType.self)
+            guard try debugView(args.id).sendText(args.text) else {
+                throw Failure(code: "refused", message: "The pane has no surface.")
+            }
+            return reply(request, Proto.PaneType.self, .init())
         case .paneReadOnly:
             let args = try decode(request, Proto.PaneReadOnly.self)
             _ = try await perform("pane.read-only", paneArgs(session: args.id))
@@ -314,6 +324,24 @@ final class AppActions {
         }
         let zoom = controller.zoom
         return .init(scale: Double(zoom.scale), offsetX: Double(zoom.offset.x), offsetY: Double(zoom.offset.y))
+    }
+
+    /// `pane copy-mode key` (design/011 §8): one chord through the copy-mode
+    /// gate of the view, as a key press of the keyboard. The CLI's `pane key`
+    /// goes to the session and no surface sees it, so the e2e suite drives
+    /// copy mode with this. The mode must be on: with it off, the key would
+    /// go to the program.
+    private func copyModeKey(_ args: MactermProtocol.PaneCopyMode.Args) throws {
+        guard let chord = args.chord, let shortcut = HotkeyRegistry.parseShortcut(chord) else {
+            throw Failure(code: "invalid_args", message: "The chord is not a key combination: \(args.chord ?? "")")
+        }
+        let view = try debugView(args.id)
+        guard view.copyMode.isActive else {
+            throw Failure(code: "refused", message: "The pane is not in copy mode.")
+        }
+        guard view.sendKey(keyCode: shortcut.keyCode, mods: shortcut.modifiers) else {
+            throw Failure(code: "refused", message: "The pane has no surface.")
+        }
     }
 
     /// The cell size of `pane capture`: both sides, or none.

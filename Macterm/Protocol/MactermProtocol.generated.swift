@@ -697,6 +697,14 @@ extension MactermProtocol {
 }
 
 extension MactermProtocol {
+    enum PaneType: ProtocolMethod {
+        static let name = "pane.type"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
     /// The app actions that only a Debug build of the app does (`debug_only`
     /// on the method). The app refuses each one in a Release build, and a
     /// Debug build switches over every case (`AppActions`).
@@ -715,6 +723,7 @@ extension MactermProtocol {
         case hostConnect = "host.connect"
         case hostServer = "host.server"
         case hostDisconnect = "host.disconnect"
+        case paneType = "pane.type"
     }
 }
 
@@ -7289,6 +7298,7 @@ extension MactermProtocol.PaneCopyMode {
         var id: String
         var action: String?
         var keymap: String?
+        var chord: String?
     }
 }
 
@@ -7297,11 +7307,13 @@ extension MactermProtocol.PaneCopyMode.Args: ProtocolValue {
         var id: String?
         var action: String?
         var keymap: String?
+        var chord: String?
         try reader.readMap { key, reader in
             switch key {
             case "id": id = try String(from: &reader)
             case "action": action = try reader.readOptional(String.self)
             case "keymap": keymap = try reader.readOptional(String.self)
+            case "chord": chord = try reader.readOptional(String.self)
             default: return false
             }
             return true
@@ -7309,12 +7321,14 @@ extension MactermProtocol.PaneCopyMode.Args: ProtocolValue {
         self.id = try MessagePackReader.required(id, "id")
         self.action = action
         self.keymap = keymap
+        self.chord = chord
     }
 
     func encode(to writer: inout MessagePackWriter) {
         var keyCount = 1
         if action != nil { keyCount += 1 }
         if keymap != nil { keyCount += 1 }
+        if chord != nil { keyCount += 1 }
         writer.writeMapHeader(keyCount)
         writer.writeString("id")
         id.encode(to: &writer)
@@ -7325,6 +7339,10 @@ extension MactermProtocol.PaneCopyMode.Args: ProtocolValue {
         if let keymap {
             writer.writeString("keymap")
             keymap.encode(to: &writer)
+        }
+        if let chord {
+            writer.writeString("chord")
+            chord.encode(to: &writer)
         }
     }
 }
@@ -7982,6 +8000,52 @@ extension MactermProtocol.HostDisconnect {
 }
 
 extension MactermProtocol.HostDisconnect.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        try reader.readMap { _, _ in false }
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(0)
+    }
+}
+
+extension MactermProtocol.PaneType {
+    struct Args: Equatable {
+        var id: String
+        var text: String
+    }
+}
+
+extension MactermProtocol.PaneType.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var id: String?
+        var text: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "id": id = try String(from: &reader)
+            case "text": text = try String(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.id = try MessagePackReader.required(id, "id")
+        self.text = try MessagePackReader.required(text, "text")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(2)
+        writer.writeString("id")
+        id.encode(to: &writer)
+        writer.writeString("text")
+        text.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.PaneType {
+    struct Result: Equatable {}
+}
+
+extension MactermProtocol.PaneType.Result: ProtocolValue {
     init(from reader: inout MessagePackReader) throws {
         try reader.readMap { _, _ in false }
     }

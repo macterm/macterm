@@ -982,7 +982,7 @@
       ],
       "args": "PaneCopyMode.Args",
       "result": "PaneCopyMode.Result",
-      "doc": "Debug builds only. Gives the copy mode of the pane that shows a session, or starts or ends it.",
+      "doc": "Debug builds only. Gives the copy mode of the pane that shows a session, starts or ends it, or gives it a key as the keyboard does.",
       "debug_only": true
     },
     {
@@ -1055,6 +1055,18 @@
       "args": "HostDisconnect.Args",
       "result": "HostDisconnect.Result",
       "doc": "Debug builds only. Ends the app's ssh connection to a host.",
+      "debug_only": true
+    },
+    {
+      "name": "pane.type",
+      "type": "PaneType",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "PaneType.Args",
+      "result": "PaneType.Result",
+      "doc": "Debug builds only. Types text into the pane that shows a session through its surface, as the keyboard does.",
       "debug_only": true
     }
   ],
@@ -5940,7 +5952,7 @@
           "type": "str",
           "optional": true,
           "since": 3,
-          "doc": "enter or exit. Null: only read the state."
+          "doc": "enter, exit or key. Null: only read the state."
         },
         {
           "name": "keymap",
@@ -5948,6 +5960,13 @@
           "optional": true,
           "since": 3,
           "doc": "The keymap for enter: helix or vim. Null: the setting."
+        },
+        {
+          "name": "chord",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The chord for key, in the keybind grammar (k, shift+v, escape). The copy mode must be on."
         }
       ],
       "cases": [],
@@ -6392,6 +6411,35 @@
     },
     {
       "name": "HostDisconnect.Result",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneType.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the session."
+        },
+        {
+          "name": "text",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The text, as it is. A newline is a Return."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneType.Result",
       "kind": "struct",
       "fields": [],
       "cases": [],

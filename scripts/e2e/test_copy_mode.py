@@ -4,8 +4,9 @@ on enter, so the setting (Vim by default) does not decide what a test reads.
 
 The debug-only `pane copy-mode` verb turns the mode on and reads its state
 and the selection text back, so no test reads the clipboard. The keys go
-through `pane key`, which `sendKey` hands to the same copy-mode gate as a
-real key press. Every motion resolves to a libghostty keybind action of fork
+through `pane copy-mode key`, which gives them to the same copy-mode gate as
+a real key press. `pane key` goes to the session, and no surface sees it
+(design/011 §8). Every motion resolves to a libghostty keybind action of fork
 patch 0013 (`move_selection`, `select_line`...), so this also proves the
 pinned GhosttyKit carries the patch.
 
@@ -31,7 +32,7 @@ def _state(app, pane_id, action=None, keymap=None):
 
 
 def _key(app, pane_id, chord):
-    app.cli("pane", "key", chord, "--pane", pane_id)
+    app.server_cli("pane", "copy-mode", "key", chord, "--pane", pane_id)
 
 
 def _rows(app, pane_id):
