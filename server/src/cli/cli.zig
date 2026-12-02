@@ -152,6 +152,18 @@ const pane_hit_command: Command = .{
     .arguments = &.{.{ .name = "point", .abstract = "<x>,<y> in points from the top left, for example 100,50." }},
 };
 
+/// A debug verb (`pane.type`, design/011 §8): a stand-in for the keyboard
+/// in the e2e suite. The text goes through the pane's surface, as typed keys
+/// do, so the password monitor sees it. `pane run` does not go through a
+/// surface.
+const pane_type_command: Command = .{
+    .name = "type",
+    .abstract = "[debug] Type text into a pane through its surface, as the keyboard does. A newline ends the line.",
+    .hidden = true,
+    .options = &target_and_connection,
+    .arguments = &.{.{ .name = "text", .abstract = "The text to type, as it is." }},
+};
+
 /// A debug verb (`pane.scroll`): only a Debug build of the app does it.
 /// A negative value must be one word with the option (`--pixels=-20`),
 /// because a word that starts with a dash is an option.
@@ -183,7 +195,7 @@ const pane_quicklook_command: Command = .{
 const pane_command: Command = .{
     .name = "pane",
     .abstract = "List, inspect, split, focus and close panes, and run commands in them.",
-    .subcommands = &.{ &model_verbs.pane_list_command, &pane_inspect_command, &pane_dump_command, &make_verbs.pane_split_command, &model_verbs.pane_focus_command, &model_verbs.pane_close_command, &pane_run_command, &pane_key_command, &model_verbs.pane_zoom_command, &model_verbs.pane_resize_split_command, &debug_verbs.pane_resize_command, &debug_verbs.pane_password_command, &debug_verbs.pane_copy_mode_command, &debug_verbs.pane_read_only_command, &pane_pinch_command, &pane_capture_command, &pane_hit_command, &pane_scroll_command, &pane_explain_command, &pane_quicklook_command },
+    .subcommands = &.{ &model_verbs.pane_list_command, &pane_inspect_command, &pane_dump_command, &make_verbs.pane_split_command, &model_verbs.pane_focus_command, &model_verbs.pane_close_command, &pane_run_command, &pane_key_command, &model_verbs.pane_zoom_command, &model_verbs.pane_resize_split_command, &debug_verbs.pane_resize_command, &debug_verbs.pane_password_command, &debug_verbs.pane_copy_mode_command, &debug_verbs.pane_read_only_command, &pane_pinch_command, &pane_capture_command, &pane_hit_command, &pane_scroll_command, &pane_explain_command, &pane_quicklook_command, &pane_type_command },
     .default = &model_verbs.pane_list_command,
 };
 
@@ -625,6 +637,7 @@ pub fn run(ctx: Context, words: []const []const u8) error{ OutOfMemory, WriteFai
             if (c == &pane_scroll_command) return paneScroll(ctx, parsed);
             if (c == &pane_explain_command) return paneExplain(ctx, parsed);
             if (c == &pane_quicklook_command) return paneQuickLook(ctx, parsed);
+            if (c == &pane_type_command) return paneType(ctx, parsed);
             if (c == &session_list_command) return sessionList(ctx, parsed);
             if (c == &session_info_command) return sessionInfo(ctx, parsed);
             if (c == &session_kill_command) return sessionKill(ctx, parsed);
@@ -1145,6 +1158,18 @@ fn panePinch(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFail
     if (parsed.flag("--json")) return writeDebugJson(ctx, "zoom", zoom);
     try ctx.out.print("scale {d}, offset {d},{d}\n", .{ zoom.scale, zoom.offset_x, zoom.offset_y });
     return 0;
+}
+
+fn paneType(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFailed }!u8 {
+    const text = parsed.positionals[0];
+    if (text.len == 0) {
+        try command.writeUsageError(ctx.err, parsed.path, "the text must not be empty");
+        return command.usage_exit;
+    }
+    return switch (try debugPaneRequest(ctx, parsed, m.PaneType, .{ .id = "", .text = text })) {
+        .ok => 0,
+        .exit => |code| code,
+    };
 }
 
 // ── pane capture and pane hit ───────────────────────────────────────────────
@@ -1896,7 +1921,6 @@ const golden_help = .{
     .{ [_]*const Command{&tutor_command}, @embedFile("golden/help/tutor.txt") },
     .{ [_]*const Command{ &model_verbs.project_command, &debug_verbs.project_memory_command }, @embedFile("golden/help/project-memory.txt") },
     .{ [_]*const Command{ &pane_command, &debug_verbs.pane_password_command }, @embedFile("golden/help/pane-password.txt") },
-    .{ [_]*const Command{ &pane_command, &debug_verbs.pane_copy_mode_command }, @embedFile("golden/help/pane-copy-mode.txt") },
     .{ [_]*const Command{ &pane_command, &debug_verbs.pane_read_only_command }, @embedFile("golden/help/pane-read-only.txt") },
     .{ [_]*const Command{ &pane_command, &debug_verbs.pane_resize_command }, @embedFile("golden/help/pane-resize.txt") },
     .{ [_]*const Command{&debug_verbs.host_command}, @embedFile("golden/help/host.txt") },
@@ -1918,10 +1942,11 @@ fn collapse(arena: std.mem.Allocator, text: []const u8) ![]const u8 {
 /// The commands that v1 did not have (design 011 §4; the debug verbs `pane
 /// pinch`, `capture` and `hit`, design 012 §4; the debug verbs `pane scroll`
 /// and `pane quicklook`; `project move`, which only this CLI has), `pane
-/// explain`, a debug verb of v1 that the contract does not check, and
+/// explain` and `pane copy-mode`, debug verbs of v1 that the contract does
+/// not check (`copy-mode` takes a key since design/011 §8), `pane type`, and
 /// `skills`, which v2 replaced with a notice (design 014 step H). The
 /// contract has no line for them, or a line that no longer holds.
-const new_in_v2 = [_]*const Command{ &api_command, &mcp_command, &skills_command, &pane_pinch_command, &pane_capture_command, &pane_hit_command, &pane_scroll_command, &pane_explain_command, &pane_quicklook_command, &model_verbs.project_move_command };
+const new_in_v2 = [_]*const Command{ &api_command, &mcp_command, &skills_command, &pane_pinch_command, &pane_capture_command, &pane_hit_command, &pane_scroll_command, &pane_explain_command, &pane_quicklook_command, &pane_type_command, &debug_verbs.pane_copy_mode_command, &model_verbs.project_move_command };
 
 fn expectCommandMatchesContract(arena: std.mem.Allocator, spec: contract.Contract, path: []const *const Command) !void {
     const c = path[path.len - 1];
@@ -3599,6 +3624,51 @@ test "pane copy-mode sends the action and the keymap, and prints v1's state" {
     , j.out);
 }
 
+test "pane copy-mode key sends the chord, and only key takes a chord" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const stub = try withState(a, try okStub(a, m.PaneCopyMode, .{ .copy_mode = .{ .active = true, .select_mode = true } }), try testModel(a), &.{});
+
+    const r = try runStub(a, stub, &.{ "pane", "copy-mode", "key", "shift+v", "--session", "macterm-x" }, &.{});
+    try testing.expectEqual(0, r.exit);
+    try testing.expectEqualStrings("pane.copy_mode", r.method);
+    try testing.expectEqualStrings("active=true select=true\n", r.out);
+    const args = try decodedArgs(a, m.PaneCopyMode, r);
+    try testing.expectEqualStrings("key", args.action.?);
+    try testing.expectEqualStrings("shift+v", args.chord.?);
+
+    // A key with no chord, or a chord with another action, is a usage
+    // error, and nothing is sent.
+    for ([_][]const []const u8{
+        &.{ "pane", "copy-mode", "key", "--session", "macterm-x" },
+        &.{ "pane", "copy-mode", "enter", "k", "--session", "macterm-x" },
+    }) |line| {
+        const bad = try runStub(a, stub, line, &.{});
+        try testing.expectEqual(command.usage_exit, bad.exit);
+        try testing.expectEqualStrings("", bad.method);
+    }
+}
+
+test "pane type sends pane.type with the text as it is" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const stub = try withState(a, try okStub(a, m.PaneType, .{}), try testModel(a), &.{});
+
+    const r = try runStub(a, stub, &.{ "pane", "type", "pw-1 2\n", "--session", "macterm-x" }, &.{});
+    try testing.expectEqual(0, r.exit);
+    try testing.expectEqualStrings("pane.type", r.method);
+    try testing.expectEqualStrings("", r.out);
+    const args = try decodedArgs(a, m.PaneType, r);
+    try testing.expectEqualStrings("macterm-x", args.id);
+    try testing.expectEqualStrings("pw-1 2\n", args.text);
+
+    const empty = try runStub(a, stub, &.{ "pane", "type", "", "--session", "macterm-x" }, &.{});
+    try testing.expectEqual(command.usage_exit, empty.exit);
+    try testing.expectEqualStrings("", empty.method);
+}
+
 test "pane read-only sends pane.read_only and prints the pane's row" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
@@ -3676,6 +3746,7 @@ test "the debug verbs of v1 are hidden, and a Release app refuses them" {
     const lines = [_]struct { []const []const u8, []const u8 }{
         .{ &.{ "pane", "password", "--session", "macterm-x" }, "pane.password" },
         .{ &.{ "pane", "copy-mode", "--session", "macterm-x" }, "pane.copy_mode" },
+        .{ &.{ "pane", "type", "x", "--session", "macterm-x" }, "pane.type" },
         .{ &.{ "pane", "read-only", "--session", "macterm-x" }, "pane.read_only" },
         .{ &.{ "project", "memory", "api" }, "project.memory" },
     };

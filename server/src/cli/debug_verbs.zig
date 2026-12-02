@@ -1,5 +1,6 @@
 //! The debug verbs of v1: `project memory`, `pane password`, `pane
-//! copy-mode` and `pane read-only`, which the e2e suite uses, `pane resize`
+//! copy-mode` and `pane read-only`, which the e2e suite uses (`pane
+//! copy-mode key` is new in v2: design/011 §8), `pane resize`
 //! (a check of reflow), and `host connect`, `host server` and `host
 //! disconnect` (a check of the ssh login sheet and of the install consent).
 //! Each one is an app action that the server relays to the app, with the
@@ -43,12 +44,15 @@ pub const pane_password_command: Command = .{
 
 pub const pane_copy_mode_command: Command = .{
     .name = "copy-mode",
-    .abstract = "[debug] Read a pane's copy-mode state, or enter or exit the mode.",
+    .abstract = "[debug] Read a pane's copy-mode state, enter or exit the mode, or give it a key.",
     .hidden = true,
     .options = &([_]Option{
         .{ .names = &.{"--keymap"}, .value = "keymap", .abstract = "The keymap for enter: helix or vim. The default is the setting." },
     } ++ cli.target_and_connection),
-    .arguments = &.{.{ .name = "action", .abstract = "enter or exit. Omit it to read the state.", .optional = true }},
+    .arguments = &.{
+        .{ .name = "action", .abstract = "enter, exit or key. Omit it to read the state.", .optional = true },
+        .{ .name = "chord", .abstract = "For key: the key combination, as for pane key. The mode takes it as a key press of the keyboard.", .optional = true },
+    },
 };
 
 pub const pane_read_only_command: Command = .{
@@ -171,14 +175,21 @@ pub const CopyModeState = struct {
 };
 
 fn paneCopyMode(ctx: Context, parsed: command.Parsed) Error!u8 {
+    const action: ?[]const u8 = if (parsed.positionals.len > 0) parsed.positionals[0] else null;
+    const chord: ?[]const u8 = if (parsed.positionals.len > 1) parsed.positionals[1] else null;
+    // `key` takes a chord, and only `key` does.
+    const is_key = if (action) |a| std.mem.eql(u8, a, "key") else false;
+    if (is_key != (chord != null)) {
+        try command.writeUsageError(ctx.err, parsed.path, if (is_key) "key needs a chord, for example pane copy-mode key k" else "only key takes a chord");
+        return command.usage_exit;
+    }
     var conn = switch (try cli.connect(ctx, parsed)) {
         .ok => |c| c,
         .exit => |code| return code,
     };
     defer conn.close();
     const target = (try cli.resolveTarget(ctx, &conn, parsed, false)) orelse return 1;
-    const action: ?[]const u8 = if (parsed.positionals.len > 0) parsed.positionals[0] else null;
-    const args: m.PaneCopyMode.Args = .{ .id = target.session, .action = action, .keymap = parsed.value("--keymap") };
+    const args: m.PaneCopyMode.Args = .{ .id = target.session, .action = action, .keymap = parsed.value("--keymap"), .chord = chord };
     const c = switch (try cli.appAsk(ctx, &conn, m.PaneCopyMode, args)) {
         .ok => |r| r.copy_mode,
         .exit => |code| return code,

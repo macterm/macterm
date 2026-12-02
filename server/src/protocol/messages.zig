@@ -2055,7 +2055,7 @@ pub const CopyModeState = struct {
 /// answers `unknown_method`.
 pub const PaneCopyMode = struct {
     pub const name = "pane.copy_mode";
-    pub const doc = "Debug builds only. Gives the copy mode of the pane that shows a session, or starts or ends it.";
+    pub const doc = "Debug builds only. Gives the copy mode of the pane that shows a session, starts or ends it, or gives it a key as the keyboard does.";
     pub const debug_only = true;
     pub const since = 3;
     pub const senders: []const Trust = &.{.local};
@@ -2063,19 +2063,43 @@ pub const PaneCopyMode = struct {
     pub const Args = struct {
         pub const field_doc = .{
             .id = "The id of the session.",
-            .action = "enter or exit. Null: only read the state.",
+            .action = "enter, exit or key. Null: only read the state.",
             .keymap = "The keymap for enter: helix or vim. Null: the setting.",
+            .chord = "The chord for key, in the keybind grammar (k, shift+v, escape). The copy mode must be on.",
         };
 
         id: []const u8,
         action: ?[]const u8 = null,
         keymap: ?[]const u8 = null,
+        chord: ?[]const u8 = null,
     };
     pub const Result = struct {
         pub const field_doc = .{ .copy_mode = "The copy mode after the action." };
 
         copy_mode: CopyModeState,
     };
+};
+
+/// A debug action: only a Debug build of the app does it. A Release build
+/// answers `unknown_method`. A stand-in for the keyboard: the text goes
+/// through the surface, as typed keys do, so the password monitor sees it.
+/// `session.send` does not go through a surface.
+pub const PaneType = struct {
+    pub const name = "pane.type";
+    pub const doc = "Debug builds only. Types text into the pane that shows a session through its surface, as the keyboard does.";
+    pub const debug_only = true;
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .id = "The id of the session.",
+            .text = "The text, as it is. A newline ends the line, as the text of Return does.",
+        };
+        id: []const u8,
+        text: []const u8,
+    };
+    pub const Result = struct {};
 };
 
 /// A debug action: only a Debug build of the app does it. A Release build
@@ -2769,7 +2793,7 @@ pub const app_actions = .{
     PaneSurface,    ProjectView,  PanePinch,    WindowSelect,  PaneReveal,  ProjectNew,  TabNew,
     PaneNew,        Grid,         PaneCapture,  PaneHit,       PaneScroll,  PaneExplain, PaneQuickLook,
     PanePassword,   PaneCopyMode, PaneReadOnly, ProjectMemory, PaneResize,  HostConnect, HostServer,
-    HostDisconnect,
+    HostDisconnect, PaneType,
 };
 
 pub fn isAppAction(comptime M: type) bool {
@@ -2791,7 +2815,7 @@ pub const methods = .{
     PaneSurface,    ProjectView,    PanePinch,     WindowSelect,  PaneReveal,    ProjectNew,     TabNew,
     PaneNew,        Grid,           PaneCapture,   PaneHit,       PaneScroll,    PaneExplain,    PaneQuickLook,
     PanePassword,   PaneCopyMode,   PaneReadOnly,  ProjectMemory, PaneResize,    HostConnect,    HostServer,
-    HostDisconnect,
+    HostDisconnect, PaneType,
 };
 
 /// The methods that change the model. The server answers one of them sent

@@ -388,6 +388,22 @@ class MactermHarness:
     def server_cli_json(self, *args):
         return json.loads(self.server_cli(*args, "--json").stdout)
 
+    def server_pane_run(self, command, pane, check=True):
+        """`pane run` of the Zig CLI: the server types `command` and a
+        newline into the session, with no surface (design/011 §8). Every
+        flag goes before `--`, or the server types it."""
+        socket = os.path.join(self.env["MACTERM_RUNTIME_DIR"], ".server")
+        result = sh([self.server_cli_path, "pane", "run", "--socket", socket, "--pane", pane, "--", command], timeout=60)
+        if check and result.returncode != 0:
+            raise HarnessError(f"zmx pane run failed: {result.stderr.strip()}")
+        return result
+
+    def pane_type(self, text, pane):
+        """Type `text` through the pane's surface, as the keyboard does
+        (the debug action `pane type`). A newline ends the line. Use it where
+        the app must see the input, as the password monitor must."""
+        self.server_cli("pane", "type", text, "--pane", pane)
+
     def pane_run(self, command, pane=None, session=None, submit=True):
         """Type `command` into a live pane's shell, with a trailing newline
         unless `submit=False` (which leaves it on the prompt). The command goes
