@@ -3,6 +3,7 @@ import Foundation
 import SwiftUI
 import Testing
 
+@MainActor
 struct ProjectPathTextTests {
     private let bold = Font.system(size: 13, weight: .semibold)
 

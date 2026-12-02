@@ -12,6 +12,7 @@ enum ProjectPathText {
     /// a matched letter is drawn in `matchedFont`, and a matched separator
     /// draws its chevron in the color of the text. VoiceOver reads the plain
     /// string.
+    @MainActor
     static func text(
         _ names: [String],
         matched: Set<Int> = [],
@@ -64,6 +65,7 @@ enum ProjectPathText {
     }
 
     /// The chevron between two names.
+    @MainActor
     private static func chevron(matched: Bool) -> Text {
         Text(Image(systemName: "chevron.right"))
             .foregroundStyle(matched ? MactermTheme.fg : MactermTheme.fgDim)
