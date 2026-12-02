@@ -89,6 +89,25 @@ assert states == [("running", "mark", False), ("running", "mark", True), ("runni
 PY
 }
 
+@test "events: top is a full-screen run of its mark" {
+  "$ZMX" __create-session s1 -- /bin/sh
+  python3 - <<'PY'
+import time
+from v2client import Client
+c = Client("s1")
+c.attach()
+c.wait_msg("state")
+# top redraws each second, so it is never quiet: only the full-screen
+# test keeps its run from the spinner (`raw`, the app's `commandRuns`).
+c.type("printf '\\033]133;C\\007'; TERM=xterm-256color top\r")
+c.wait(lambda: any(m["a"]["raw"] for m in c.messages("status")), timeout=5, what="the full-screen run")
+time.sleep(4)
+assert c.messages("status")[-1]["a"] == {"state": "running", "failed": False, "source": "mark", "raw": True}, c.messages("status")
+c.type("q")
+c.wait(lambda: not c.messages("status")[-1]["a"]["raw"], timeout=5, what="the end of top")
+PY
+}
+
 @test "events: a title flood coalesces, and the newest title arrives" {
   "$ZMX" __create-session s1 -- /bin/sh
   python3 - <<'PY'
