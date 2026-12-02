@@ -103,6 +103,44 @@ struct AppActionsTests {
         #expect(readOnly.err?.message == "that pane has no surface")
     }
 
+    /// `pane copy-mode key` and `pane type` act on the view of the pane. A
+    /// test makes no view; the keys themselves are the e2e suite's.
+    @Test
+    func copy_mode_key_and_pane_type_need_the_view_of_the_pane() async throws {
+        let appState = TestModel.appState()
+        TestModel.project(appState)
+        let pane = try #require(appState.model.allTabs.first?.tab.splitRoot.allPanes().first)
+        let actions = makeActions(appState)
+
+        let badChord = await actions.respond(to: Proto.Request(
+            id: 1,
+            method: Proto.PaneCopyMode.self,
+            args: .init(id: pane.sessionName, action: "key", chord: "nokey")
+        ))
+        #expect(badChord.err?.code == "invalid_args")
+
+        let key = await actions.respond(to: Proto.Request(
+            id: 2,
+            method: Proto.PaneCopyMode.self,
+            args: .init(id: pane.sessionName, action: "key", chord: "k")
+        ))
+        #expect(key.err?.message == "The pane has no view.")
+
+        let noPane = await actions.respond(to: Proto.Request(
+            id: 3,
+            method: Proto.PaneType.self,
+            args: .init(id: "macterm-none", text: "x")
+        ))
+        #expect(noPane.err?.code == "not_found")
+
+        let type = await actions.respond(to: Proto.Request(
+            id: 4,
+            method: Proto.PaneType.self,
+            args: .init(id: pane.sessionName, text: "x")
+        ))
+        #expect(type.err?.message == "The pane has no view.")
+    }
+
     @Test
     func project_memory_refuses_a_bad_change_as_v1_does() async {
         let appState = TestModel.appState()

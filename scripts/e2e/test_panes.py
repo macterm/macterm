@@ -250,16 +250,18 @@ def test_unreachable_remote_pane_tries_again_on_project_select(app):
         app.cli("project", "select", original["name"], check=False)
 
 
-def test_key_at_unreachable_remote_pane_tries_again(app):
-    """A key in a pane that cannot connect starts a try at once: the pane
-    stays, and the connect fails a second time. The key goes nowhere."""
+def test_typing_at_unreachable_remote_pane_tries_again(app):
+    """Typing in a pane that cannot connect starts a try at once: the pane
+    stays, and the connect fails a second time. The text goes nowhere. This
+    is a rule of the keyboard, so `pane type` (the surface's `sendText`)
+    drives it: the CLI's `pane key` goes to the server (design/011 §8)."""
     projects = app.cli_json("project", "list")["projects"]
     original = next(p for p in projects if p.get("active"))
     try:
         pane = _unreachable_remote_pane(app, "deadremotekey")
         before = _failed_connects(app)
 
-        app.cli("pane", "key", "return", "--pane", pane["id"])
+        app.pane_type("\n", pane["id"])
 
         wait_for(
             lambda: _failed_connects(app) > before,

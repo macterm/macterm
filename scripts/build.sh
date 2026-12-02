@@ -188,7 +188,30 @@ mkdir -p "$DMG_STAGING"
 cp -R "$APP_BUNDLE" "$DMG_STAGING/"
 ln -s /Applications "$DMG_STAGING/Applications"
 rm -f "$BUILD_DIR/$DMG_NAME"
-hdiutil create -volname "Macterm" -srcfolder "$DMG_STAGING" -ov -format UDZO "$BUILD_DIR/$DMG_NAME"
+# hdiutil -srcfolder copies the folder into a temporary volume. On a loaded
+# GitHub runner this fails some of the time ("No such file or directory",
+# "Resource busy"). Try three times. Before a new try, detach the image of a
+# failed try if it is still attached (only that image, not another volume
+# with the name Macterm).
+for try in 1 2 3; do
+  if hdiutil create -volname "Macterm" -srcfolder "$DMG_STAGING" -ov -format UDZO "$BUILD_DIR/$DMG_NAME"; then
+    break
+  fi
+  if [[ "$try" == 3 ]]; then
+    echo "ERROR: hdiutil create failed 3 times" >&2
+    exit 1
+  fi
+  echo "hdiutil create failed (try $try of 3). Try again in 10 seconds." >&2
+  sleep 10
+  stuck_disk="$(hdiutil info | awk -v image="$BUILD_DIR/$DMG_NAME" '
+    $1 == "image-path" { path = $0; sub(/^image-path[ \t]*: /, "", path); found = (path == image) }
+    found && $1 ~ /^\/dev\/disk[0-9]+$/ { print $1; exit }
+  ')"
+  if [[ -n "$stuck_disk" ]]; then
+    hdiutil detach -force "$stuck_disk" || true
+  fi
+  rm -f "$BUILD_DIR/$DMG_NAME"
+done
 rm -rf "$DMG_STAGING"
 
 echo "Done: build/$DMG_NAME"

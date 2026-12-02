@@ -385,11 +385,18 @@ class MactermHarness:
 
         return wait_for(focused, timeout=timeout, message="a key window").get("projectID")
 
-    def pane_run(self, command, pane=None, session=None, submit=True):
+    def pane_type(self, text, pane):
+        """Type `text` through the pane's surface, as the keyboard does
+        (the debug action `pane type`). A newline ends the line. Use it where
+        the app must see the input, as the password monitor must."""
+        self.cli("pane", "type", text, "--pane", pane)
+
+    def pane_run(self, command, pane=None, session=None, submit=True, check=True):
         """Type `command` into a live pane's shell, with a trailing newline
         unless `submit=False` (which leaves it on the prompt). The command goes
         after `--`, so it is typed verbatim whatever it starts with, and every
-        flag goes before it — see cli()."""
+        flag goes before it — see cli(). With `check=False` a refusal
+        returns the result and does not raise."""
         args = [self.cli_path, "pane", "run", "--socket", self.socket]
         if pane:
             args += ["--pane", pane]
@@ -399,7 +406,7 @@ class MactermHarness:
             args.append("--no-submit")
         args += ["--", command]
         result = sh(args, timeout=60)
-        if result.returncode != 0:
+        if check and result.returncode != 0:
             raise HarnessError(f"macterm pane run failed: {result.stderr.strip()}")
         return result
 

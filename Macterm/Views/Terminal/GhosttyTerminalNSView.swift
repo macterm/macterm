@@ -2006,7 +2006,7 @@ extension GhosttyTerminalNSView {
         // injected command updates the tab title promptly.
         onInteraction?()
         // Text a program reads at a password prompt is the password, whoever
-        // typed it — the e2e suite answers prompts this way.
+        // typed it — the e2e suite answers prompts this way (`pane type`).
         PasswordPromptMonitor.shared.viewDidSendText(self, text: text)
         text.withCString { ptr in
             _ = ghostty_surface_key(surface, Self.textOnlyKeyEvent(ptr))
@@ -2067,8 +2067,8 @@ extension GhosttyTerminalNSView {
     @discardableResult
     func sendKey(keyCode: UInt16, mods flags: NSEvent.ModifierFlags) -> Bool {
         guard let surface else { return false }
-        // The same gate as `keyDown`, so `pane key` drives copy mode the way
-        // the keyboard does (the e2e suite has no keyboard).
+        // The same gate as `keyDown`, so `pane copy-mode key` drives copy
+        // mode the way the keyboard does (the e2e suite has no keyboard).
         if copyMode.isActive, copyMode.handle(CopyModeKey(keyCode: keyCode, flags: flags)) { return true }
         onInteraction?()
         PasswordPromptMonitor.shared.viewDidSendKey(self, keyCode: keyCode, mods: flags)

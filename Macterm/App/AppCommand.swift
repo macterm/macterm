@@ -392,10 +392,10 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .moveProjectToProject: items = ctx.appState.moveProjectToProjectTarget(store: ctx.projectStore)
         default: return paletteScope
         }
-        // The screen keeps the nodes that move, so that its pill counts
-        // them as the row's title does (`moveToProjectTitle`).
-        let moving = SidebarTree.movingNodes(items, in: ctx.projectStore)
-        return moving.isEmpty ? nil : .moveToProject(moving)
+        // The screen keeps the selected rows, so that its pill counts them
+        // as the row's title does (`moveToProjectTitle`). The move itself
+        // takes the nodes that move (`AppState.moveNodes`).
+        return items.isEmpty ? nil : .moveToProject(items)
     }
 
     /// The raw value is an identifier, never shown: `title` is the label.

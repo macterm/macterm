@@ -582,13 +582,31 @@ struct CommandTargetTests {
         #expect(SidebarTree.movingNodes(items, in: f.store) == [.project(f.a.id), .project(f.b.id)])
         _ = try #require(f.store.create(name: "c", path: "/tmp/c"))
         f.select(Set(items))
-        #expect(
-            AppCommand.moveToProject.title(in: f.ctx) == "Move 2 Projects into Project",
-            "the title counts the nodes that move: the tab goes with its project"
-        )
+        // The sidebar shows `a`, its tab and `b`, not `inner` (the fixture's
+        // rows). The title counts those selected rows, as Remove does
+        // (ui-review 0697), not the two projects that move.
+        #expect(AppCommand.moveToProject.title(in: f.ctx) == "Move 3 Items to Project")
         let scope = try #require(AppCommand.moveToProject.paletteScope(in: f.ctx))
-        #expect(scope == .moveToProject([.project(f.a.id), .project(f.b.id)]), "the screen keeps the nodes that move")
-        #expect(scope.pill.title == "Move 2 Projects into Project")
+        #expect(
+            scope == .moveToProject([.project(f.a.id), .tab(projectID: f.a.id, tabID: aTab), .project(f.b.id)]),
+            "the screen keeps the selected rows"
+        )
+        #expect(scope.pill.title == "Move 3 Items to Project")
+    }
+
+    /// The palette names a set of one kind as the sidebar's menu does.
+    @Test
+    func a_set_of_one_kind_says_its_kind_in_the_title_and_the_pill() throws {
+        let f = try Fixture()
+        _ = try #require(f.store.create(name: "c", path: "/tmp/c"))
+        let aTab = try #require(f.tabs(of: f.a).first)
+        let bTab = try #require(f.tabs(of: f.b).first)
+        f.select([.tab(projectID: f.a.id, tabID: aTab), .tab(projectID: f.b.id, tabID: bTab)])
+        #expect(AppCommand.moveToProject.title(in: f.ctx) == "Move 2 Tabs to Project")
+        #expect(try #require(AppCommand.moveToProject.paletteScope(in: f.ctx)).pill.title == "Move 2 Tabs to Project")
+        f.select([.project(f.a.id), .project(f.b.id)])
+        #expect(AppCommand.moveProjectToProject.title(in: f.ctx) == "Move 2 Projects into Project")
+        #expect(try #require(AppCommand.moveProjectToProject.paletteScope(in: f.ctx)).pill.title == "Move 2 Projects into Project")
     }
 
     @Test

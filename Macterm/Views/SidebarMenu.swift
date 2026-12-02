@@ -38,12 +38,13 @@ struct SidebarMenuRow: Equatable {
 /// project, and of a set of rows. The menu of a tab and of a project have
 /// one shape (design 013 §2.2): Rename, Move Up, Move Down, the move to a
 /// project, the items of the kind, a divider, then Remove ("Close Tab" or
-/// "Remove Project"). A tab of a project of the tree also offers the
-/// actions of its project, after its own (Ethan, ui-review 0673). A set
-/// has only the move to a project and Remove (§2.6). The words and the
-/// targets come from the engine of the palette (`AppCommand.title(for:store:)`,
-/// `AppState.projectNodes`, `AppState.canMove`), so that the menu and the
-/// palette agree.
+/// "Remove Project"). A tab's menu has no project actions (Ethan,
+/// ui-review 0697). A set has only the move to a project and Remove
+/// (§2.6), each with the count of the selected rows ("Move 2 Items to
+/// Project", "Remove 2 Items"). The words and the
+/// targets come from the engine of the palette (`AppCommand.title(for:)`,
+/// `AppState.canMove`), so that the menu and the palette say the same
+/// words.
 @MainActor
 enum SidebarMenu {
     /// The rows for `items`, in the order of the sidebar rows. No rows for
@@ -59,7 +60,7 @@ enum SidebarMenu {
 
     /// A set of rows: the move to a project, a divider, Remove. A set that
     /// holds a tab is Move Tab to Project, a set of projects Move Project
-    /// into Project; both count the nodes that move. A set with a row that
+    /// into Project; both count the selected rows. A set with a row that
     /// has no tab (an unloaded pinned record) has no move: only Remove.
     private static func setRows(_ items: [SidebarItem], appState: AppState, store: ProjectStore) -> [SidebarMenuRow] {
         let live = items.allSatisfy { item in
@@ -97,16 +98,6 @@ enum SidebarMenu {
         }
         if let tab, tab.splitRoot.allPanes().count > 1 {
             rows.append(command(.separateAllPanes, [item]))
-        }
-        let project = appState.projectNodes(of: [item], store: store)
-        if !project.isEmpty {
-            rows.append(.divider)
-            rows.append(command(.renameProject, project))
-            rows += moveRows(up: .moveProjectUp, down: .moveProjectDown, items: project, appState: appState, store: store)
-            rows.append(moveRow(.moveProjectToProject, items: project, store: store))
-            if case let .project(id)? = project.first, store.row(id)?.parent != nil {
-                rows.append(command(.moveOutOfProject, project))
-            }
         }
         if tab != nil {
             rows.append(.divider)
@@ -159,7 +150,7 @@ enum SidebarMenu {
         let destinations = SidebarTree.moveDestinations(for: items, in: store).map(\.id)
         return SidebarMenuRow(
             kind: .move(command, destinations: destinations),
-            title: command.title(for: items, store: store),
+            title: command.title(for: items),
             items: items,
             isEnabled: !destinations.isEmpty
         )
