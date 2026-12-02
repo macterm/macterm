@@ -2233,9 +2233,28 @@
           "optional": false,
           "since": 3,
           "doc": "The key press: ctrl+c, escape, up or shift+1, for example."
+        },
+        {
+          "name": "option_as_alt",
+          "type": "OptionAsAlt",
+          "optional": true,
+          "since": 3,
+          "doc": "Which Option key is Alt. The server that forwards a key to a host's server sets it from the app's view of the pane. A server that has a view of the pane uses the view. Null: both Option keys are Alt."
         }
       ],
       "cases": [],
+      "variants": []
+    },
+    {
+      "name": "OptionAsAlt",
+      "kind": "enum",
+      "fields": [],
+      "cases": [
+        "false",
+        "true",
+        "left",
+        "right"
+      ],
       "variants": []
     },
     {
@@ -2478,18 +2497,6 @@
         }
       ],
       "cases": [],
-      "variants": []
-    },
-    {
-      "name": "OptionAsAlt",
-      "kind": "enum",
-      "fields": [],
-      "cases": [
-        "false",
-        "true",
-        "left",
-        "right"
-      ],
       "variants": []
     },
     {
