@@ -257,8 +257,8 @@ pub const Watch = struct {
         }
         // The shell says that its command still runs, and the group in
         // front left raw mode: a run that quiet output ended runs again.
-        // Another group that takes the front is not that program.
-        if (w.in_command and w.status.state != .running and !next.raw and was.raw and !was.idle and next.pgrp == was.pgrp)
+        // Another group, or a group that is not known, is not that program.
+        if (w.in_command and w.status.state != .running and !next.raw and was.raw and !was.idle and next.pgrp != 0 and next.pgrp == was.pgrp)
             w.startRun(.mark);
         if (next.raw and !(was.raw and !was.idle)) w.quiet_from = @max(w.quiet_from, now);
     }
@@ -301,9 +301,11 @@ pub const Watch = struct {
     }
 
     /// When a run with a raw program in front ends for quiet output, or
-    /// null. A run that progress started ends at its report.
+    /// null. A run that progress started ends at its report. A report of
+    /// work keeps any run: the program asked for it.
     fn quietDeadline(w: *const Watch) ?i64 {
         if (w.status.state != .running or w.run_by == .progress) return null;
+        if (w.progress) |p| if (p.state == .set or p.state == .indeterminate) return null;
         if (w.fg.idle or !w.fg.raw) return null;
         return w.quiet_from + quiet_ms;
     }
@@ -1952,7 +1954,7 @@ test "events: a full-screen program that redraws stays a raw run of its mark unt
     f.w.foreground(raw_program, 50);
     var t: i64 = 1000;
     while (t <= 10_000) : (t += 1000) {
-        f.feed("\x1b[m\x1b[1;8H\x1b[?25h", t);
+        f.feed("\x1b[m\x1b[1;8H\x1b[?25h\x1b[0 q", t);
         f.w.flush(t);
     }
     try testing.expectEqual(m.Status{ .state = .running, .source = .mark, .raw = true }, f.w.status);
@@ -1980,22 +1982,52 @@ test "events: a command that leaves raw mode while it runs is a run of its mark 
     var f: Fixture = undefined;
     try f.init();
     defer f.deinit();
+    const raw: Foreground = .{ .idle = false, .raw = true, .pgrp = 20 };
+    const cooked: Foreground = .{ .idle = false, .pgrp = 20 };
     f.feed("\x1b]133;A\x07$ \x1b]133;C\x07", 0);
-    f.w.foreground(raw_program, 10);
-    f.w.foreground(.{ .idle = false }, 1000);
+    f.w.foreground(raw, 10);
+    f.w.foreground(cooked, 1000);
     try testing.expectEqual(m.Status{ .state = .running, .source = .mark }, f.w.status);
     // Raw and quiet: the run ends. It leaves raw mode and the shell sent no
     // end mark: the command still runs.
-    f.w.foreground(raw_program, 2000);
+    f.w.foreground(raw, 2000);
     f.w.flush(2000 + quiet_ms);
     try testing.expectEqual(.done, f.w.status.state);
-    f.w.foreground(.{ .idle = false }, 9000);
+    f.w.foreground(cooked, 9000);
     try testing.expectEqual(m.Status{ .state = .running, .source = .mark }, f.w.status);
-    f.feed("\x1b]133;D;0\x07", 9500);
+    // Another group, or a group that is not known, is not that program.
+    f.w.foreground(raw, 9100);
+    f.w.flush(9100 + quiet_ms);
+    f.w.foreground(.{ .idle = false, .pgrp = 30 }, 13_000);
+    try testing.expectEqual(.done, f.w.status.state);
+    f.w.foreground(raw, 13_100);
+    f.w.foreground(.{ .idle = false }, 13_200);
+    try testing.expectEqual(.done, f.w.status.state);
+    f.w.foreground(raw, 13_300);
+    f.w.foreground(cooked, 13_400);
+    try testing.expectEqual(.running, f.w.status.state);
+    f.feed("\x1b]133;D;0\x07", 13_500);
     try testing.expectEqual(.done, f.w.status.state);
     // After the end mark, a raw program that leaves raw mode starts nothing.
-    f.w.foreground(raw_program, 10_000);
-    f.w.foreground(.{ .idle = false }, 10_100);
+    f.w.foreground(raw, 14_000);
+    f.w.foreground(cooked, 14_100);
+    try testing.expectEqual(.done, f.w.status.state);
+}
+
+test "events: a report of work keeps a raw run of the mark from its quiet end" {
+    var f: Fixture = undefined;
+    try f.init();
+    defer f.deinit();
+    f.feed("\x1b]133;A\x07$ \x1b]133;C\x07", 0);
+    f.w.foreground(raw_program, 10);
+    f.feed("\x1b]9;4;3\x07", 100);
+    try testing.expectEqual(null, f.w.deadline());
+    f.w.flush(100 + quiet_ms * 10);
+    try testing.expectEqual(m.Status{ .state = .running, .source = .mark, .raw = true }, f.w.status);
+    // The report ends: the quiet rule counts again.
+    f.feed("\x1b]9;4;0\x07", 40_000);
+    try testing.expectEqual(.running, f.w.status.state);
+    f.w.flush(40_000 + quiet_ms);
     try testing.expectEqual(.done, f.w.status.state);
 }
 
