@@ -5,10 +5,8 @@ private let logger = Logger(subsystem: appBundleID, category: "AppActions")
 
 /// Answers the app actions that the server relays to the app (design/011,
 /// Decision): windows, desktop widgets, palettes, the tutorial and layout
-/// files. `pane.pinch`, `pane.capture` and `pane.hit` (design/012 §4),
-/// `pane.scroll`, `pane.explain`, `pane.quicklook`, `pane.password`,
-/// `pane.copy_mode`, `pane.read_only`, `pane.resize`, `project.memory`,
-/// `host.connect`, `host.server` and `host.disconnect` are Debug actions.
+/// files. The Debug actions are the cases of `MactermProtocol.DebugAction`
+/// (`debugAnswer`).
 /// The CLI sends each one to the server, and the server sends it to the
 /// connection that sent `app.serve` (`ModelConnection`).
 ///
@@ -54,6 +52,9 @@ final class AppActions {
 
     private func answer(_ request: MactermProtocol.Request) async throws -> MactermProtocol.Response {
         typealias Proto = MactermProtocol
+        if let action = Proto.DebugAction(rawValue: request.m) {
+            return try await debugAnswer(action, request)
+        }
         switch request.m {
         case Proto.WindowList.name:
             let data = try await perform("window.list", ControlArgs())
@@ -166,11 +167,28 @@ final class AppActions {
         case Proto.PaneReveal.name:
             let args = try decode(request, Proto.PaneReveal.self)
             return try await reply(request, Proto.PaneReveal.self, .init(id: reveal(args)))
-        #if DEBUG
-        case Proto.PanePinch.name:
+        default:
+            throw Self.unknownMethod(request)
+        }
+    }
+
+    private static func unknownMethod(_ request: MactermProtocol.Request) -> Failure {
+        Failure(code: "unknown_method", message: "The app has no action \(request.m).")
+    }
+
+    #if DEBUG
+    /// The Debug actions. The switch has a case for each method with
+    /// `debug_only`, and no other, so the compiler ties the two lists.
+    private func debugAnswer(
+        _ action: MactermProtocol.DebugAction,
+        _ request: MactermProtocol.Request
+    ) async throws -> MactermProtocol.Response {
+        typealias Proto = MactermProtocol
+        switch action {
+        case .panePinch:
             let args = try decode(request, Proto.PanePinch.self)
             return try await reply(request, Proto.PanePinch.self, .init(zoom: pinch(args)))
-        case Proto.PanePassword.name:
+        case .panePassword:
             let args = try decode(request, Proto.PanePassword.self)
             var control = try paneArgs(session: args.id)
             control.answer = args.answer
@@ -178,7 +196,7 @@ final class AppActions {
             return reply(request, Proto.PanePassword.self, .init(password: .init(
                 phase: state.phase, prompt: state.prompt, command: state.command, saved: state.saved, bubble: state.bubble
             )))
-        case Proto.PaneCopyMode.name:
+        case .paneCopyMode:
             let args = try decode(request, Proto.PaneCopyMode.self)
             var control = try paneArgs(session: args.id)
             control.copyMode = args.action
@@ -187,11 +205,11 @@ final class AppActions {
             return reply(request, Proto.PaneCopyMode.self, .init(copyMode: .init(
                 active: state.active, selectMode: state.selectMode, selection: state.selection
             )))
-        case Proto.PaneReadOnly.name:
+        case .paneReadOnly:
             let args = try decode(request, Proto.PaneReadOnly.self)
             _ = try await perform("pane.read-only", paneArgs(session: args.id))
             return reply(request, Proto.PaneReadOnly.self, .init())
-        case Proto.ProjectMemory.name:
+        case .projectMemory:
             let args = try decode(request, Proto.ProjectMemory.self)
             var control = ControlArgs(project: appState.model.uuid(args.project).uuidString)
             control.memory = args.set
@@ -199,7 +217,7 @@ final class AppActions {
             control.summarize = args.summary
             let state = try await Self.required(perform("project.memory", control).memory)
             return reply(request, Proto.ProjectMemory.self, .init(memory: Self.memory(state)))
-        case Proto.PaneCapture.name:
+        case .paneCapture:
             let args = try decode(request, Proto.PaneCapture.self)
             let frame = try await probe { try await PaneProbe.capture(debugView(args.id), to: args.path, fontSize: args.fontSize) }
             return reply(
@@ -207,50 +225,46 @@ final class AppActions {
                 Proto.PaneCapture.self,
                 .init(width: UInt32(frame.width), height: UInt32(frame.height), scale: frame.scale)
             )
-        case Proto.PaneHit.name:
+        case .paneHit:
             let args = try decode(request, Proto.PaneHit.self)
             let hit = try await probe { try PaneProbe.hit(debugView(args.id), at: CGPoint(x: args.x, y: args.y)) }
             return reply(request, Proto.PaneHit.self, .init(text: hit.text, x: hit.x, y: hit.y))
-        case Proto.PaneScroll.name:
+        case .paneScroll:
             let args = try decode(request, Proto.PaneScroll.self)
             return try reply(request, Proto.PaneScroll.self, .init(scroll: scroll(args)))
-        case Proto.PaneExplain.name:
+        case .paneExplain:
             let args = try decode(request, Proto.PaneExplain.self)
             return try await reply(request, Proto.PaneExplain.self, explain(args))
-        case Proto.PaneQuickLook.name:
+        case .paneQuickLook:
             let args = try decode(request, Proto.PaneQuickLook.self)
             return try reply(request, Proto.PaneQuickLook.self, quickLook(args))
-        case Proto.PaneResize.name:
+        case .paneResize:
             let args = try decode(request, Proto.PaneResize.self)
             var control = try paneArgs(session: args.id)
             control.cols = Int(args.cols)
             control.rows = Int(args.rows)
             _ = try await perform("pane.resize", control)
             return reply(request, Proto.PaneResize.self, .init())
-        case Proto.HostConnect.name:
+        case .hostConnect:
             let args = try decode(request, Proto.HostConnect.self)
             let state = try await Self.required(perform("host.connect", Self.hostArgs(args.host)).host)
             return reply(request, Proto.HostConnect.self, .init(host: .init(
                 host: state.host, controlPath: state.controlPath, usersOwn: state.usersOwn, logins: UInt32(clamping: state.logins)
             )))
-        case Proto.HostServer.name:
+        case .hostServer:
             let args = try decode(request, Proto.HostServer.self)
             let state = try await Self.required(perform("host.server", Self.hostArgs(args.host)).hostServer)
             return reply(request, Proto.HostServer.self, .init(server: .init(
                 host: state.host, build: state.build, level: state.level, installed: state.installed,
                 commands: UInt32(clamping: state.commands)
             )))
-        case Proto.HostDisconnect.name:
+        case .hostDisconnect:
             let args = try decode(request, Proto.HostDisconnect.self)
             _ = try await perform("host.disconnect", Self.hostArgs(args.host))
             return reply(request, Proto.HostDisconnect.self, .init())
-        #endif
-        default:
-            throw Failure(code: "unknown_method", message: "The app has no action \(request.m).")
         }
     }
 
-    #if DEBUG
     private static func hostArgs(_ host: String) -> ControlArgs {
         var control = ControlArgs()
         control.host = host
@@ -374,6 +388,14 @@ final class AppActions {
         } catch let failure as PaneProbe.Failure {
             throw Failure(code: failure.code, message: failure.message)
         }
+    }
+    #else
+    /// A Release build does no Debug action.
+    private func debugAnswer(
+        _: MactermProtocol.DebugAction,
+        _ request: MactermProtocol.Request
+    ) async throws -> MactermProtocol.Response {
+        throw Self.unknownMethod(request)
     }
     #endif
 

@@ -705,6 +705,28 @@ extension MactermProtocol {
 }
 
 extension MactermProtocol {
+    /// The app actions that only a Debug build of the app does (`debug_only`
+    /// on the method). The app refuses each one in a Release build, and a
+    /// Debug build switches over every case (`AppActions`).
+    enum DebugAction: String, CaseIterable {
+        case panePinch = "pane.pinch"
+        case paneCapture = "pane.capture"
+        case paneHit = "pane.hit"
+        case paneScroll = "pane.scroll"
+        case paneExplain = "pane.explain"
+        case paneQuickLook = "pane.quicklook"
+        case panePassword = "pane.password"
+        case paneCopyMode = "pane.copy_mode"
+        case paneReadOnly = "pane.read_only"
+        case projectMemory = "project.memory"
+        case paneResize = "pane.resize"
+        case hostConnect = "host.connect"
+        case hostServer = "host.server"
+        case hostDisconnect = "host.disconnect"
+    }
+}
+
+extension MactermProtocol {
     struct Hello: Equatable {
         var level: UInt32
         var minLevel: UInt32
