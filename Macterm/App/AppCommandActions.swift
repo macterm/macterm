@@ -576,7 +576,7 @@ extension AppCommand {
     }
 
     /// The title that the palette and the menu bar show now: the title
-    /// for the nodes of the target (`title(for:store:)`). `title` is the
+    /// for the nodes of the target (`title(for:)`). `title` is the
     /// name in Keymaps and Shortcuts.
     @MainActor
     func title(in ctx: AppCommandContext) -> String {
@@ -591,7 +591,7 @@ extension AppCommand {
              .moveProjectDown: break
         default: return title
         }
-        return title(for: nodes(in: ctx), store: ctx.projectStore)
+        return title(for: nodes(in: ctx))
     }
 
     /// The title of the command for the nodes `items`. Close Tab, Remove
@@ -600,7 +600,7 @@ extension AppCommand {
     /// The palette gives it the command target, the sidebar's menu the
     /// rows it opens on (`SidebarMenu`), so that both say the same words.
     @MainActor
-    func title(for items: [SidebarItem], store _: ProjectStore) -> String {
+    func title(for items: [SidebarItem]) -> String {
         switch self {
         case .moveToProject,
              .moveProjectToProject:

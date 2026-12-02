@@ -142,14 +142,7 @@ extension AppState {
     /// tree, so none. A mixed set has neither kind: the sidebar's bulk menu
     /// removes it, and Move Tab to Project moves it.
     func projectTarget(store: ProjectStore) -> [SidebarItem] {
-        projectNodes(of: commandTarget(store: store), store: store)
-    }
-
-    /// The projects that the project actions act on for `items`: `items`
-    /// when it holds projects only, or the project of one tab when that
-    /// project is a row of the tree. The palette gives it the command
-    /// target (`projectTarget`).
-    func projectNodes(of items: [SidebarItem], store: ProjectStore) -> [SidebarItem] {
+        let items = commandTarget(store: store)
         if !items.contains(where: \.isTab) { return items }
         if items.count == 1, case let .tab(projectID, _) = items[0], itemExists(.project(projectID), store: store) {
             return [.project(projectID)]

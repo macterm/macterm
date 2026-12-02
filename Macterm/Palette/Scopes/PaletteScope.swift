@@ -31,8 +31,8 @@ enum PaletteScopeID: Hashable {
     /// A screen that asks for one value (`PaletteInput`).
     case input(PaletteInput)
     /// The projects that these nodes, projects or tabs, can move to
-    /// (`MoveToProjectPaletteScope`). The nodes are the nodes that move
-    /// (`SidebarTree.movingNodes`), so the pill counts them.
+    /// (`MoveToProjectPaletteScope`). The nodes are the selected rows, so
+    /// the pill counts them as the row's title does.
     case moveToProject([SidebarItem])
 
     /// The screens Macterm ships.

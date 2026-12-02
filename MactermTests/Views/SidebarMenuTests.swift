@@ -206,8 +206,27 @@ struct SidebarMenuTests {
         let f = try Fixture()
         let child = try #require(f.store.create(name: "child", path: "/tmp/child", parent: f.b.id))
         let tab = try f.newTab(in: child)
-        let rows = f.rows([.tab(projectID: child.id, tabID: tab)])
-        #expect(!rows.contains { $0.items.contains(.project(child.id)) }, "no row acts on the tab's project")
+        #expect(f.labels([.tab(projectID: child.id, tabID: tab)]) == [
+            "Rename Tab",
+            "Move Tab Up",
+            "Move Tab Down (off)",
+            "Move Tab to Project",
+            "Move to Scratch Tabs",
+            "Pin Tab",
+            "-",
+            "Close Tab",
+        ])
+    }
+
+    /// A project with a project inside it: two selected rows, although only
+    /// the outer project moves.
+    @Test
+    func a_project_and_its_child_say_two_projects() throws {
+        let f = try Fixture()
+        let child = try #require(f.store.create(name: "child", path: "/tmp/child", parent: f.b.id))
+        let items: [SidebarItem] = [.project(f.b.id), .project(child.id)]
+        #expect(f.labels(items) == ["Move 2 Projects into Project", "-", "Remove 2 Projects"])
+        #expect(f.rows(items).first?.kind == .move(.moveProjectToProject, destinations: [f.a.id]))
     }
 
     @Test
