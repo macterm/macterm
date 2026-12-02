@@ -202,14 +202,12 @@ struct ControlHandlerTests {
         #expect(projectStore.move(two.id, into: home.id))
         let response = await firstTab(handler, project: "api")
         #expect(response.error?.code == .ambiguous)
-        // A path of names finds each one, with or without the spaces, and a
-        // tab names its project by the path.
-        for (selector, id) in [("Work>api", one.id), ("Home > api", two.id)] {
-            let tabs = await handler.handle(request("tab.list", args: ControlArgs(project: selector)))
-            #expect(tabs.data?.tabs?.first?.parentID == id.uuidString, "\(selector)")
+        // A path of names finds each one, with or without the spaces.
+        for (selector, id, parent) in [("Work>api", one.id, "Work"), ("Home > api", two.id, "Home")] {
+            let selected = await handler.handle(request("project.select", args: ControlArgs(project: selector)))
+            #expect(selected.data?.projects?.first?.id == id.uuidString, "\(selector)")
+            #expect(selected.data?.projects?.first?.parent == parent, "\(selector)")
         }
-        let tabs = await handler.handle(request("tab.list", args: ControlArgs(project: "Work>api")))
-        #expect(tabs.data?.tabs?.first?.parent == "Work > api")
     }
 
     @Test
