@@ -40,7 +40,7 @@ def ssh_host(app):
     instance's ssh reaches it as `e2e-sshd`."""
     # No skip: a runner with no sshd fails the test.
     assert os.access("/usr/sbin/sshd", os.X_OK), "no /usr/sbin/sshd"
-    # Short: the host's sockets must fit sun_path.
+    # Keep the path short: the host's sockets must fit sun_path.
     root = tempfile.mkdtemp(prefix="mt-sshd-", dir="/tmp")
     home = os.path.join(root, "home")
     runtime = os.path.join(root, "hrun")
@@ -153,7 +153,7 @@ def test_pane_run_and_pane_key_reach_a_remote_pane_over_the_master(app, ssh_host
             message="the remote pane's session on the host",
         )
         logins = _logins(ssh_host["log"])
-        assert logins >= 1, "the app logs in once, for its master"
+        assert logins >= 1, "the app logged in to the host"
 
         nonce = uuid.uuid4().hex[:8]
         result = app.pane_run(f"printf run-%s-done {nonce}", pane=pane["id"], check=False)

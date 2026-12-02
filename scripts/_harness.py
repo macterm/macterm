@@ -157,7 +157,8 @@ class MactermHarness:
         # The instance's own server: the CLI never reaches the developer's.
         self.socket = os.path.join(self.home, "run", ".server")
         # ssh reads ~/.ssh from the user record, not $HOME, so the instance
-        # gets an `ssh` first on its PATH that reads this file instead. The
+        # gets an `ssh` first on its PATH that reads this file instead (and
+        # not /etc/ssh/ssh_config). The
         # app and its server run ssh from the PATH. A test adds a `Host`
         # block for its own sshd (test_remote_input.py).
         self.ssh_config = os.path.join(self.home, "ssh_config")
@@ -174,7 +175,8 @@ class MactermHarness:
             "HOME": self.home,
             "MACTERM_RUNTIME_DIR": os.path.join(self.home, "run"),
             "ZMX_DIR": os.path.join(self.home, "zmx"),
-            "PATH": f"{shim_dir}:{os.environ.get('PATH', '/usr/bin:/bin:/usr/sbin:/sbin')}",
+            # launchd's default PATH, which the app had before, with the shim first.
+            "PATH": f"{shim_dir}:/usr/bin:/bin:/usr/sbin:/sbin",
         }
         self.pid = None
         self.log_stream = None
