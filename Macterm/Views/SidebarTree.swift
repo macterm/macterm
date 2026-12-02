@@ -109,11 +109,18 @@ enum SidebarTree {
         return store.projects.filter { allowed.contains($0.id) }
     }
 
-    /// The path of names of a project (`Work > api`): the names of the
-    /// projects above it and its own (`Project.pathText`). The one builder
-    /// for every text that shows a project. A project name has no `>`
-    /// (`Project.nameRefusal`), so the path reads one way.
+    /// The path of names of a project as the GUI shows it (`Work 〉 api`):
+    /// the names of the projects above it and its own
+    /// (`Project.displayPathText`). The one builder for every GUI text that
+    /// shows a project.
     static func pathName(of project: Project, in store: ProjectStore) -> String {
+        Project.displayPathText(names(of: project, in: store))
+    }
+
+    /// The path of names of a project as a user types it (`Work > api`,
+    /// `Project.pathText`). The CLI prints it. A project name has no `>`
+    /// (`Project.nameRefusal`), so the path reads one way.
+    static func typedPathName(of project: Project, in store: ProjectStore) -> String {
         Project.pathText(names(of: project, in: store))
     }
 

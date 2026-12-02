@@ -1014,7 +1014,7 @@ struct EmptyProjectView: View {
             Spacer()
 
             VStack(spacing: 6) {
-                // The full path of names (`Work > api`), as the palette
+                // The full path of names (`Work 〉 api`), as the palette
                 // names the project.
                 Text(verbatim: SidebarTree.pathName(of: project, in: projectStore))
                     .font(.system(size: 22, weight: .semibold))

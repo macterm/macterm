@@ -129,8 +129,10 @@ struct SidebarTreeTests {
     @Test
     func path_name_joins_the_projects_above() {
         let f = makeFixture()
-        #expect(SidebarTree.pathName(of: f.c, in: f.store) == "g > inner > c")
+        #expect(SidebarTree.pathName(of: f.c, in: f.store) == "g \u{3009} inner \u{3009} c")
         #expect(SidebarTree.pathName(of: f.g, in: f.store) == "g")
+        // The CLI prints the typed form, with `>`.
+        #expect(SidebarTree.typedPathName(of: f.c, in: f.store) == "g > inner > c")
     }
 
     @Test
@@ -150,6 +152,8 @@ struct SidebarTreeTests {
     @Test
     func a_typed_path_splits_at_each_separator_and_trims_each_name() {
         #expect(Project.pathText(["Work", "api", "lib"]) == "Work > api > lib")
+        #expect(Project.displayPathText(["Work", "api", "lib"]) == "Work \u{3009} api \u{3009} lib")
+        #expect(Project.displayQuery("work>api") == "work\u{3009}api")
         #expect(Project.pathNames(in: "Work>api") == ["Work", "api"])
         #expect(Project.pathNames(in: " Work > api ") == ["Work", "api"])
         #expect(Project.pathNames(in: " api ") == [" api "], "one name is kept as typed")
@@ -161,7 +165,7 @@ struct SidebarTreeTests {
     func a_name_with_a_slash_is_one_name_of_a_path() throws {
         let f = makeFixture()
         let slashed = try #require(f.store.create(name: "client/server", path: "/tmp/cs", parent: f.g.id))
-        #expect(SidebarTree.pathName(of: slashed, in: f.store) == "g > client/server")
+        #expect(SidebarTree.pathName(of: slashed, in: f.store) == "g \u{3009} client/server")
         #expect(SidebarTree.projects(atPath: "g>client/server", in: f.store).map(\.id) == [slashed.id])
         #expect(SidebarTree.projects(atPath: "client/server", in: f.store).map(\.id) == [slashed.id])
     }

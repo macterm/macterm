@@ -174,11 +174,30 @@ extension Project {
     /// says the same in English (`ControlHandler.checkName`).
     static let separatorMessage = String(localized: "A project name cannot contain \">\".")
 
-    /// The text of a project path: `names` from the top level, with a space
-    /// on each side of `>` (Ethan, 2026-11-30). `SidebarTree.pathName` gives
-    /// the names of a project.
+    /// The character that the GUI shows between the names of a project
+    /// path (`Work 〉 api`, U+3009). The stored and typed separator stays
+    /// `pathSeparator` (Ethan, ui-review 0719).
+    static let displaySeparator: Character = "\u{3009}"
+
+    /// A project path as a user types it: `names` from the top level, with a
+    /// space on each side of `>` (Ethan, 2026-11-30). The CLI prints this
+    /// form, and a search matches it, so a query `work>api` finds a project.
     static func pathText(_ names: [String]) -> String {
         names.joined(separator: " \(pathSeparator) ")
+    }
+
+    /// A project path as the GUI shows it: `names` from the top level, with
+    /// a space on each side of `displaySeparator`. The one join of the
+    /// shown path; `SidebarTree.pathName` gives the names of a project.
+    static func displayPathText(_ names: [String]) -> String {
+        names.joined(separator: " \(displaySeparator) ")
+    }
+
+    /// A search query for the shown path: each typed `>` becomes
+    /// `displaySeparator`, so `work>api` finds and highlights `Work 〉 api`.
+    /// A name and a folder have no `>`, so the other fields match as before.
+    static func displayQuery(_ text: String) -> String {
+        text.replacingOccurrences(of: String(pathSeparator), with: String(displaySeparator))
     }
 
     /// The names of a typed project path, top first: `Work>api` and

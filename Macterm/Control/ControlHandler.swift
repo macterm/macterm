@@ -1707,10 +1707,11 @@ final class ControlHandler {
 
     // MARK: - Shared projections
 
-    /// The project as the CLI prints it: its path of names (`Work > api`,
-    /// `SidebarTree.pathName`).
+    /// The project as the CLI prints it: its path of names with `>`
+    /// (`Work > api`, `SidebarTree.typedPathName`), the form that a user
+    /// types back.
     private func pathName(_ project: Project) -> String {
-        SidebarTree.pathName(of: project, in: projectStore)
+        SidebarTree.typedPathName(of: project, in: projectStore)
     }
 
     private func projectData(_ project: Project) -> ControlData {

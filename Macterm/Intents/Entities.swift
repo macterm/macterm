@@ -20,7 +20,7 @@ struct MactermProjectEntity: AppEntity {
     @Property(title: "Path")
     var path: String
 
-    /// The title of a result: the path of names (`Work > api`,
+    /// The title of a result: the path of names (`Work 〉 api`,
     /// `SidebarTree.pathName`), so two projects of one name inside
     /// different projects read apart. `name` stays the project's own name.
     let pathName: String
@@ -80,7 +80,7 @@ struct MactermProjectQuery: EntityStringQuery, EnumerableEntityQuery {
     @MainActor
     func entities(matching string: String) async throws -> [MactermProjectEntity] {
         // The app's one search (`Macterm/Search/`), ranked, as the palette's.
-        try await Search.rank(all(), by: string) { [$0.name, $0.pathName] }
+        try await Search.rank(all(), by: Project.displayQuery(string)) { [$0.name, $0.pathName] }
     }
 
     @MainActor

@@ -253,7 +253,7 @@ struct MactermIntentsTests {
 
         // The title is the project path, so two projects of one name read
         // apart. The name and the folder's name are keywords.
-        #expect(set.title == "Work > Website")
+        #expect(set.title == "Work \u{3009} Website")
         #expect(set.contentDescription == "/Users/me/dev/acme-site")
         #expect(set.keywords == ["Website", "acme-site"])
     }
