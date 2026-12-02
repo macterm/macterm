@@ -225,6 +225,7 @@ pub const Watch = struct {
     ///   prompt hooks take the foreground with no submission.
     pub fn foreground(w: *Watch, next: Foreground, now: i64) void {
         w.now_ms = now;
+        defer w.refreshStatus();
         const was = w.fg;
         w.fg = next;
         if (next.idle) {
@@ -254,12 +255,12 @@ pub const Watch = struct {
                 }
             }
         }
-        // The shell says that its command still runs, and the program left
-        // raw mode: a run that quiet output ended runs again.
-        if (w.in_command and w.status.state != .running and !next.raw and was.raw and !was.idle)
+        // The shell says that its command still runs, and the group in
+        // front left raw mode: a run that quiet output ended runs again.
+        // Another group that takes the front is not that program.
+        if (w.in_command and w.status.state != .running and !next.raw and was.raw and !was.idle and next.pgrp == was.pgrp)
             w.startRun(.mark);
         if (next.raw and !(was.raw and !was.idle)) w.quiet_from = @max(w.quiet_from, now);
-        w.refreshStatus();
     }
 
     /// The session must read the foreground on a timer: a program that
@@ -1189,7 +1190,7 @@ test "events: progress error ends the run as failed, and remove keeps it red" {
     defer testing.allocator.free(statuses);
     try testing.expectEqual(2, statuses.len);
     try testing.expectEqual(.running, statuses[0].state);
-    try testing.expectEqual(m.Status{ .state = .done, .failed = true }, statuses[1]);
+    try testing.expectEqual(m.Status{ .state = .done, .source = .progress, .failed = true }, statuses[1]);
     const reports = try f.only(.progress);
     defer testing.allocator.free(reports);
     try testing.expectEqual(3, reports.len);
@@ -1214,7 +1215,7 @@ test "events: progress remove ends only a run that a report started" {
     f.feed("\x1b]9;4;1;5\x07", 400);
     try testing.expectEqual(.running, f.w.status.state);
     f.feed("\x1b]9;4;0\x07", 500);
-    try testing.expectEqual(m.Status{ .state = .done }, f.w.status);
+    try testing.expectEqual(m.Status{ .state = .done, .source = .progress }, f.w.status);
 }
 
 test "events: a new client gets the current state" {
@@ -1723,7 +1724,7 @@ test "events: a submission to a raw program with output after it is a run, and q
     f.w.flush(4000 + quiet_ms - 1);
     try testing.expectEqual(.running, f.w.status.state);
     f.w.flush(4000 + quiet_ms);
-    try testing.expectEqual(m.Status{ .state = .done }, f.w.status);
+    try testing.expectEqual(m.Status{ .state = .done, .source = .agent }, f.w.status);
     try testing.expectEqual(m.Attention{ .unseen = true }, f.w.attention);
     // The next submission is the next reply.
     f.w.submitted(9000);
@@ -1774,7 +1775,7 @@ test "events: with no marks, a program that takes the foreground after a submiss
     f.w.flush(300 + quiet_ms * 10);
     try testing.expectEqual(.running, f.w.status.state);
     f.w.foreground(.{}, 60_000);
-    try testing.expectEqual(m.Status{ .state = .done }, f.w.status);
+    try testing.expectEqual(m.Status{ .state = .done, .source = .foreground }, f.w.status);
     try testing.expectEqual(m.Attention{ .unseen = true }, f.w.attention);
     // A program in front with no submission (a prompt hook) is no run.
     f.w.foreground(.{ .idle = false }, 61_000);
@@ -1818,7 +1819,7 @@ test "events: with marks, a program that a nested shell starts runs until that s
     // sh is back: the run ends, and sh's prompt is not the reply of an
     // agent.
     f.w.foreground(sh, 13_050);
-    try testing.expectEqual(m.Status{ .state = .done }, f.w.status);
+    try testing.expectEqual(m.Status{ .state = .done, .source = .foreground }, f.w.status);
     try testing.expectEqual(m.Attention{ .unseen = true }, f.w.attention);
     f.feed("sh$ ", 13_100);
     try testing.expectEqual(.done, f.w.status.state);
@@ -1921,7 +1922,9 @@ test "events: a command that becomes a raw program is a raw run, ends for quiet 
     f.w.foreground(.{ .idle = false }, 10);
     f.w.clearReady();
     f.w.foreground(raw_program, 5000);
-    try testing.expectEqual(m.Status{ .state = .running, .source = .mark, .raw = true }, (try f.only(.status))[0]);
+    const statuses = try f.only(.status);
+    defer testing.allocator.free(statuses);
+    try testing.expectEqual(m.Status{ .state = .running, .source = .mark, .raw = true }, statuses[0]);
     try testing.expectEqual(5000 + quiet_ms, f.w.deadline().?);
     f.w.flush(5000 + quiet_ms);
     try testing.expectEqual(m.Status{ .state = .done }, f.w.status);
