@@ -70,8 +70,8 @@ jobs:
 
       - uses: useblacksmith/checkout@v1
         with:
-          # Full history AND tags: macterm_tip_version needs the newest vX.Y.Z
-          # tag plus the commit count on top of it, and the skip checks below
+          # Full history AND tags: macterm_tip_version needs the newest release
+          # tag and the commit count of HEAD, and the skip checks below
           # diff against the current `tip` tag. `fetch-tags` is explicit rather
           # than relying on fetch-depth: 0 implying it — with no tags,
           # macterm_tip_version has no base and the whole channel is dead.
@@ -272,8 +272,8 @@ jobs:
       # The tag moves LAST, so a run that dies at the tag push (run 36758971974:
       # `! [remote rejected] tip -> tip (failed)`) has already shipped: DMG on
       # the release, item in the appcast. Re-running that commit derives the
-      # same version (it counts commits since the last vX.Y.Z tag, and main is
-      # linear, so a version names exactly one commit), rebuilds a DMG whose
+      # same version (it counts all the commits of HEAD, and main is linear,
+      # so a version names exactly one commit), rebuilds a DMG whose
       # bytes differ (new signature, new image), and `--clobber`s the published
       # asset of the same name — while publish-appcast.sh refuses to republish
       # an equal version and keeps the OLD edSignature and length. Every tip

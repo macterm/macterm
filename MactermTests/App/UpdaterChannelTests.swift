@@ -188,6 +188,7 @@ struct UpdaterChannelTests {
         ("1.24.2", "stable"),
         ("1.24.2-beta.3", "stable"),
         ("1.24.2-tip.7", "tip"),
+        ("1.34.0-beta.2-tip.1700", "tip"),
         ("0.0.0", "stable"),
     ])
     func bundle_channel_stamp_is_tip_only_for_tip_builds(version: String, expected: String) throws {
@@ -262,10 +263,11 @@ struct UpdaterChannelTests {
         ("0.9.0-beta.1", "0.9.0.1"),
         ("0.9.0-beta.10", "0.9.0.10"),
         ("0.0.0", "0.0.0.9999"),
-        // Tip keeps the stable sentinel and appends the commit count, so it
-        // sorts ABOVE the stable release it was built on top of.
+        // A tip is its base release's comparison version plus the commit
+        // number, so it sorts ABOVE the release it was built on top of.
         ("1.24.2-tip.1", "1.24.2.9999.1"),
         ("1.24.2-tip.42", "1.24.2.9999.42"),
+        ("1.34.0-beta.2-tip.1700", "1.34.0.2.1700"),
     ])
     func comparison_version_mapping(input: String, expected: String) throws {
         #expect(try runComparisonHelper(input) == expected)
@@ -351,14 +353,85 @@ struct UpdaterChannelTests {
 
     // MARK: - Tip version derivation
 
-    /// `macterm_tip_version` must pick the newest `vX.Y.Z` tag as its base — and
-    /// the two tags it MUST ignore are exactly the ones a naive `git describe`
-    /// or `--sort=-v:refname` would hand back: the rolling `tip` tag (which
-    /// release-tip.yml force-moves onto HEAD, so it is always the *closest* tag)
-    /// and a `vX.Y.Z-beta.N` prerelease. Either would make the version
-    /// unparseable by `sparkle_comparison_version` or non-monotonic.
+    /// `macterm_tip_version` against the tag states of real releases, built
+    /// one commit at a time in a scratch repository. Each line is the tip
+    /// version of HEAD at that point.
+    ///
+    /// The base is the newest release of ANY kind by comparison version: the
+    /// tags it must not pick are the rolling `tip` tag (release-tip.yml
+    /// force-moves it onto HEAD, so `git describe` returns it), `v1.9.0`
+    /// (lexically above `v1.33.2`) and `v1.34.0-beta.2` once `v1.34.0` exists
+    /// (git's version sort ranks a `-beta` suffix above the bare version).
     @Test
-    func tip_version_ignores_the_tip_tag_and_beta_tags() throws {
+    func tip_version_follows_the_newest_release_of_any_kind() throws {
+        let versions = try runTipVersionScenario("""
+        git commit -q --allow-empty -m 1
+        git tag v1.9.0
+        git commit -q --allow-empty -m 2
+        git tag v1.33.2
+        git commit -q --allow-empty -m 3
+        macterm_tip_version
+        # A beta of a newer minor (the report of 2026-12-02).
+        git commit -q --allow-empty -m 4
+        git tag v1.34.0-beta.2
+        git tag -f tip
+        macterm_tip_version
+        git commit -q --allow-empty -m 5
+        macterm_tip_version
+        # The stable cut of that minor.
+        git commit -q --allow-empty -m 6
+        git tag v1.34.0
+        macterm_tip_version
+        # A hotfix tag off a side branch: main does not contain it.
+        git checkout -q -b hotfix v1.34.0
+        git commit -q --allow-empty -m hotfix
+        git tag v1.34.1
+        git checkout -q main
+        git commit -q --allow-empty -m 7
+        macterm_tip_version
+        """)
+        #expect(versions == [
+            "1.33.2-tip.3",
+            "1.34.0-beta.2-tip.4",
+            "1.34.0-beta.2-tip.5",
+            "1.34.0-tip.6",
+            "1.34.1-tip.7",
+        ])
+    }
+
+    /// The order that a tip follower sees across those tag states, through
+    /// Sparkle's own comparator: each tip is above every release whose code it
+    /// has, and the tips never go down on main. `1.33.2-tip.360` is the tip
+    /// that was installed when a stable base was the only kind: it must update
+    /// to the first tip on the beta.
+    @Test
+    func tips_stay_monotonic_across_a_beta_the_stable_cut_and_a_hotfix() throws {
+        let cmp = SUStandardVersionComparator()
+        let ordered = try [
+            "1.33.2",
+            "1.33.2-tip.360",
+            "1.34.0-beta.2",
+            "1.34.0-beta.2-tip.1700",
+            "1.34.0-beta.2-tip.1701",
+            "1.34.0-beta.3",
+            "1.34.0-beta.3-tip.1702",
+            "1.34.0",
+            "1.34.0-tip.1703",
+            "1.34.1",
+            "1.34.1-tip.1704",
+            "1.35.0-beta.1",
+        ].map(runComparisonHelper)
+        for (lower, higher) in zip(ordered, ordered.dropFirst()) {
+            #expect(
+                cmp.compareVersion(lower, toVersion: higher) == .orderedAscending,
+                "\(lower) should sort below \(higher)"
+            )
+        }
+    }
+
+    /// Runs `script` with the real scripts/_lib.sh sourced, in a new git
+    /// repository, and returns its output lines.
+    private func runTipVersionScenario(_ scenario: String) throws -> [String] {
         let dir = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("macterm-tip-version-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -378,17 +451,8 @@ struct UpdaterChannelTests {
         export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t
         export GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
         git init -q -b main .
-        git commit -q --allow-empty -m one
-        git tag v1.9.0
-        git commit -q --allow-empty -m two
-        git tag v1.10.0
-        git commit -q --allow-empty -m three
-        git commit -q --allow-empty -m four
-        # Both of these are newer and closer than v1.10.0, and both must lose.
-        git tag v1.11.0-beta.1
-        git tag -f tip
         source \(lib)
-        macterm_tip_version
+        \(scenario)
         """
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/bash")
@@ -402,19 +466,15 @@ struct UpdaterChannelTests {
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         let errorText = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         process.waitUntilExit()
-        let version = String(decoding: data, as: UTF8.self)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
 
         // A thrown error reaches the CI log in full, where a comment on
         // #expect does not.
         if process.terminationStatus != 0 {
             throw ScriptFailure(text: "exit \(process.terminationStatus): \(errorText)")
         }
-        // v1.10.0 (not v1.9.0 — version sort, not lexical) plus the two commits
-        // on top of it.
-        #expect(version == "1.10.0-tip.2")
-        // And the result must round-trip through the comparison mapping.
-        #expect(try runComparisonHelper(version) == "1.10.0.9999.2")
+        return String(decoding: data, as: UTF8.self)
+            .split(separator: "\n")
+            .map(String.init)
     }
 
     private struct ScriptFailure: Error, CustomStringConvertible {

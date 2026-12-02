@@ -263,7 +263,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          # The version counts commits since the last vX.Y.Z tag.
+          # The version needs the release tags and the full commit count.
           fetch-depth: 0
           fetch-tags: true
 

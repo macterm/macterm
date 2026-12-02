@@ -43,9 +43,10 @@ step() {
 # (CFBundleVersion / <sparkle:version>). Display strings keep the human form via
 # CFBundleShortVersionString / <sparkle:shortVersionString>.
 #
-#   1.8.0          -> 1.8.0.9999        (stable)
-#   0.9.0-beta.1   -> 0.9.0.1           (beta)
-#   1.24.2-tip.7   -> 1.24.2.9999.7     (tip)
+#   1.8.0                  -> 1.8.0.9999          (stable)
+#   0.9.0-beta.1           -> 0.9.0.1             (beta)
+#   1.24.2-tip.7           -> 1.24.2.9999.7       (tip on a stable)
+#   1.34.0-beta.2-tip.1700 -> 1.34.0.2.1700       (tip on a beta)
 #
 # WHY, measured against the real SUStandardVersionComparator (not assumed): it
 # splits on character-type boundaries and treats a `-` suffix as insignificant,
@@ -58,30 +59,29 @@ step() {
 # The sentinel is NOT ".0": the comparator ranks `0.9.0.0.9 > 0.9.0`, so padding
 # a stable version with fewer components than a beta inverts the order.
 #
-# TIP rides that same property from the other side. A tip build must rank ABOVE
-# the stable release it is built on top of (it is strictly newer code) and below
-# the NEXT stable, so it keeps the stable sentinel and appends the commit count
-# since that stable tag as a 5th component: `1.24.2.9999.7 > 1.24.2.9999` and
-# `< 1.25.0.9999`. Monotonic across a base bump too, because X.Y.Z only ever
-# increases: the count restarting at 1 under a higher base still outranks any
-# count under the lower one.
+# A TIP is its base release's comparison version with one more component, the
+# commit number (see macterm_tip_version). An extra component ranks above the
+# base and below anything whose own components are higher, so a tip sits
+# between the release it is built on and the next release:
+# `1.34.0.2 < 1.34.0.2.1700 < 1.34.0.3 < 1.34.0.9999 < 1.34.0.9999.1750`.
 #
 # This is deliberately NOT ghostty's scheme. Ghostty makes CFBundleVersion a
 # bare `git rev-list --count HEAD` integer on BOTH channels, which is simpler
 # and gets cross-channel ordering for free — but adopting it here would mean
 # every already-installed Macterm (carrying `X.Y.Z.9999`) re-orders against a
 # bare integer, and it throws away the semver ordering the stable and beta
-# channels are already built and tested on. Extending the sentinel scheme costs
-# one component and changes nothing for installed apps.
+# channels are already built and tested on.
 #
 # Both scripts that emit a version MUST use this — a mismatch between the app's
 # CFBundleVersion and the appcast's sparkle:version silently breaks updates.
 sparkle_comparison_version() {
   local version="$1"
-  if [[ "$version" =~ ^([0-9]+\.[0-9]+\.[0-9]+)-beta\.([0-9]+)$ ]]; then
+  if [[ "$version" =~ ^(.+)-tip\.([0-9]+)$ ]]; then
+    local base
+    base="$(sparkle_comparison_version "${BASH_REMATCH[1]}")"
+    printf '%s.%s\n' "$base" "${BASH_REMATCH[2]}"
+  elif [[ "$version" =~ ^([0-9]+\.[0-9]+\.[0-9]+)-beta\.([0-9]+)$ ]]; then
     printf '%s.%s\n' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
-  elif [[ "$version" =~ ^([0-9]+\.[0-9]+\.[0-9]+)-tip\.([0-9]+)$ ]]; then
-    printf '%s.9999.%s\n' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
   else
     printf '%s.9999\n' "$version"
   fi
@@ -93,40 +93,65 @@ sparkle_comparison_version() {
 #
 # Beta deliberately reports `stable`: a beta's comparison version sorts BELOW
 # the stable release of the same X.Y.Z, so a hand-installed beta still gets
-# offered that stable release and can never dead-end. A TIP build sorts ABOVE
-# it, so without this a hand-installed tip would see "You're up to date"
-# forever — that asymmetry is the whole reason this function exists.
+# offered that stable release and can never dead-end. A tip build can sort
+# ABOVE every stable release there is (a tip on the newest stable), so without
+# this a hand-installed tip would see "You're up to date" until the next
+# stable release — that asymmetry is the whole reason this function exists.
 macterm_update_channel() {
   local version="$1"
-  if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-tip\.[0-9]+$ ]]; then
+  if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?-tip\.[0-9]+$ ]]; then
     printf 'tip\n'
   else
     printf 'stable\n'
   fi
 }
 
-# Marketing version for a tip build of the current checkout: the newest STABLE
-# release tag plus the number of commits on top of it — `1.24.2-tip.7`.
+# Marketing version for a tip build of the current checkout: the newest release
+# (stable OR beta) plus `-tip.` and the number of commits in HEAD's history —
+# `1.24.2-tip.1700`, `1.34.0-beta.2-tip.1700`.
 #
-# Only `vX.Y.Z` tags are eligible as the base. `git describe` is not used and
-# `--sort=-v:refname` alone is not enough: both would happily return the rolling
-# `tip` tag itself (which release-tip.yml force-moves onto HEAD, so it is
-# ALWAYS the closest tag) or a `vX.Y.Z-beta.N` prerelease tag. Either would make
-# the version unparseable or non-monotonic.
+# A tip must rank above every release whose code it has, and it must never go
+# down on main. Two choices give that:
+#
+# - The base is the newest release of ANY kind, by comparison version. A tip
+#   built after `v1.34.0-beta.2` has the beta's commits, so it must rank above
+#   the beta. With a stable-only base it was `1.33.2-tip.N` (`1.33.2.9999.N`),
+#   which sorts BELOW `1.34.0.2`: a beta user who picked Tip was told "You're
+#   up to date" until the next stable release (2026-12-02). The base is chosen
+#   among all tags, not only the ones HEAD contains: a hotfix tag off a side
+#   branch then raises the base too, and the tip stays above every release
+#   that a tip follower can see.
+# - The number is `git rev-list --count HEAD`, not the count since the base.
+#   It goes up by one for each commit on main and never restarts, so a version
+#   still names exactly one commit (release-tip.yml's duplicate guard relies on
+#   that). The base only goes up as tags are added, and a higher base outranks
+#   any number under a lower one, so the tip is monotonic across a beta tag,
+#   the stable cut and a base bump.
+#
+# Only `vX.Y.Z` and `vX.Y.Z-beta.N` tags are eligible as the base. `git describe`
+# is not used: it would return the rolling `tip` tag itself (which
+# release-tip.yml force-moves onto HEAD, so it is ALWAYS the closest tag). The
+# order is not git's version sort either: by default it ranks `v1.34.0-beta.2`
+# ABOVE `v1.34.0`. The tags are ordered by their comparison versions.
 #
 # Requires full history and tags — the caller must check out with
-# `fetch-depth: 0`.
+# `fetch-depth: 0`. A shallow clone is refused: its count is wrong.
 macterm_tip_version() {
-  local base_tag count
-  base_tag=$(git tag --list 'v*' --sort=-v:refname \
-    | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -1)
-  if [[ -z "$base_tag" ]]; then
-    echo "error: no vX.Y.Z tag found; cannot derive a tip version" >&2
+  local base count
+  if [[ "$(git rev-parse --is-shallow-repository)" == "true" ]]; then
+    echo "error: shallow clone; cannot count the commits of a tip version" >&2
     return 1
   fi
-  # Commits reachable from HEAD but not from the base tag. Increments by exactly
-  # one per commit on main, and a hotfix tag off a side branch still leaves it
-  # increasing, so the resulting comparison version never goes backwards.
-  count=$(git rev-list --count "${base_tag}..HEAD")
-  printf '%s-tip.%s\n' "${base_tag#v}" "$count"
+  base=$(git tag --list 'v*' \
+    | sed -nE 's/^v([0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?)$/\1/p' \
+    | while read -r version; do
+      printf '%s\t%s\n' "$(sparkle_comparison_version "$version")" "$version"
+    done \
+    | LC_ALL=C sort -t "$(printf '\t')" -k1,1V | tail -1 | cut -f2)
+  if [[ -z "$base" ]]; then
+    echo "error: no vX.Y.Z or vX.Y.Z-beta.N tag found; cannot derive a tip version" >&2
+    return 1
+  fi
+  count=$(git rev-list --count HEAD)
+  printf '%s-tip.%s\n' "$base" "$count"
 }
