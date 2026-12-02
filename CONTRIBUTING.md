@@ -90,7 +90,7 @@ Before you start, know these effects:
    echo 'CODE_SIGN_IDENTITY = Macterm Development' > Configs/Local.xcconfig
    ```
 
-   Each Debug build signs with this identity: `mise run run`, `mise run test`, `mise run e2e` and a build in Xcode. The bundled `zmx` gets the same signature. Release builds do not change. Without the file, the Debug app has an ad-hoc signature, as before. Each checkout, git worktrees included, needs its own copy of the file. If the file names an identity that is not in the keychain, the build stops at the start with `No certificate matching '…' found`. It does not change to an ad-hoc signature, because that would remove your permissions with no warning. Remove the file to use an ad-hoc signature again.
+   Each Debug build signs with this identity: `mise run run`, `mise run test`, `mise run e2e` and a build in Xcode. The bundled server (`Contents/Resources/bin/macterm`) gets the same signature. Release builds do not change. Without the file, the Debug app has an ad-hoc signature, as before. Each checkout, git worktrees included, needs its own copy of the file. If the file names an identity that is not in the keychain, the build stops at the start with `No certificate matching '…' found`. It does not change to an ad-hoc signature, because that would remove your permissions with no warning. Remove the file to use an ad-hoc signature again.
 
 4. Build the app, and read its designated requirement:
 

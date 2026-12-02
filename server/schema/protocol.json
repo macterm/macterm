@@ -1058,6 +1058,18 @@
       "debug_only": true
     },
     {
+      "name": "app.info",
+      "type": "AppInfo",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "AppInfo.Args",
+      "result": "AppInfo.Result",
+      "doc": "Gives the version and the process of the Macterm app that serves.",
+      "debug_only": false
+    },
+    {
       "name": "pane.type",
       "type": "PaneType",
       "since": 3,
@@ -2245,9 +2257,28 @@
           "optional": false,
           "since": 3,
           "doc": "The key press: ctrl+c, escape, up or shift+1, for example."
+        },
+        {
+          "name": "option_as_alt",
+          "type": "OptionAsAlt",
+          "optional": true,
+          "since": 3,
+          "doc": "Which Option key is Alt, as the app's view of the pane says. The app's own answer wins over it. Null: both Option keys are Alt."
         }
       ],
       "cases": [],
+      "variants": []
+    },
+    {
+      "name": "OptionAsAlt",
+      "kind": "enum",
+      "fields": [],
+      "cases": [
+        "false",
+        "true",
+        "left",
+        "right"
+      ],
       "variants": []
     },
     {
@@ -2490,18 +2521,6 @@
         }
       ],
       "cases": [],
-      "variants": []
-    },
-    {
-      "name": "OptionAsAlt",
-      "kind": "enum",
-      "fields": [],
-      "cases": [
-        "false",
-        "true",
-        "left",
-        "right"
-      ],
       "variants": []
     },
     {
@@ -4316,7 +4335,15 @@
     {
       "name": "AppServe.Args",
       "kind": "struct",
-      "fields": [],
+      "fields": [
+        {
+          "name": "version",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The version of the app, as its About window shows it."
+        }
+      ],
       "cases": [],
       "variants": []
     },
@@ -6413,6 +6440,35 @@
       "name": "HostDisconnect.Result",
       "kind": "struct",
       "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "AppInfo.Args",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "AppInfo.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "version",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The version that the app gave in app.serve. Null when it gave none."
+        },
+        {
+          "name": "pid",
+          "type": "i64",
+          "optional": true,
+          "since": 3,
+          "doc": "The process of the app. Null when the server cannot read it."
+        }
+      ],
       "cases": [],
       "variants": []
     },

@@ -286,7 +286,7 @@ struct RemoteHostTests {
     /// The bundled server in a new runtime directory, and a host whose
     /// connect gives a link to it.
     private func withFakeHost(_ body: (FakeHost) async throws -> Void) async throws {
-        let bundled = try #require(LocalServer.bundled, "zmx/zmx missing from the built bundle. Run `mise run setup`.")
+        let bundled = try #require(LocalServer.bundled, "bin/macterm missing from the built bundle. Run `mise run setup`.")
         let root = URL(fileURLWithPath: "/tmp", isDirectory: true)
             .appending(path: "mt-\(UInt32.random(in: 0 ... .max))", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)

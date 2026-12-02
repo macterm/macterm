@@ -44,7 +44,7 @@ struct SessionClient {
 extension SessionClient {
     static let live: SessionClient = {
         // The binary only: a kill must not depend on the runtime directory.
-        let bundled = Bundle.main.url(forResource: "zmx", withExtension: nil, subdirectory: "zmx") != nil
+        let bundled = LocalServer.bundledExecutable != nil
 
         @Sendable
         func runsSessions() -> Bool {

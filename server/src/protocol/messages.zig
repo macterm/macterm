@@ -591,13 +591,16 @@ pub const SessionKey = struct {
     pub const senders: []const Trust = &.{.local};
 
     pub const Args = struct {
+        pub const field_since = .{ .option_as_alt = 3 };
         pub const field_doc = .{
             .id = "The id of the session.",
             .chord = "The key press: ctrl+c, escape, up or shift+1, for example.",
+            .option_as_alt = "Which Option key is Alt, as the app's view of the pane says. The app's own answer wins over it. Null: both Option keys are Alt.",
         };
 
         id: []const u8,
         chord: []const u8,
+        option_as_alt: ?OptionAsAlt = null,
     };
     pub const Result = struct {};
 };
@@ -1576,8 +1579,33 @@ pub const AppServe = struct {
     pub const since = 3;
     pub const senders: []const Trust = &.{.local};
 
-    pub const Args = struct {};
+    pub const Args = struct {
+        pub const field_doc = .{ .version = "The version of the app, as its About window shows it." };
+        pub const field_since = .{ .version = 3 };
+
+        version: ?[]const u8 = null,
+    };
     pub const Result = struct {};
+};
+
+/// The app that serves now (`app.serve`): its version and its process.
+/// `no_app` when no app serves.
+pub const AppInfo = struct {
+    pub const name = "app.info";
+    pub const doc = "Gives the version and the process of the Macterm app that serves.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {};
+    pub const Result = struct {
+        pub const field_doc = .{
+            .version = "The version that the app gave in app.serve. Null when it gave none.",
+            .pid = "The process of the app. Null when the server cannot read it.",
+        };
+
+        version: ?[]const u8 = null,
+        pid: ?i64 = null,
+    };
 };
 
 /// One open terminal window of the app.
@@ -2812,7 +2840,7 @@ pub const methods = .{
     PaneSurface,    ProjectView,    PanePinch,     WindowSelect,  PaneReveal,    ProjectNew,     TabNew,
     PaneNew,        Grid,           PaneCapture,   PaneHit,       PaneScroll,    PaneExplain,    PaneQuickLook,
     PanePassword,   PaneCopyMode,   PaneReadOnly,  ProjectMemory, PaneResize,    HostConnect,    HostServer,
-    HostDisconnect, PaneType,
+    HostDisconnect, AppInfo,        PaneType,
 };
 
 /// The methods that change the model. The server answers one of them sent

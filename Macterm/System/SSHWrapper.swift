@@ -27,10 +27,9 @@ import Foundation
 ///      requests for `COLORTERM`/`TERM_PROGRAM`/`TERM_PROGRAM_VERSION`.
 ///
 /// This file is pure selection logic — argv/script/cache-text construction
-/// with no process spawns or file I/O — because it is compiled into BOTH the
-/// app target and the `MactermCLI` tool target (the `ControlProtocol`
-/// pattern), and unit-tested through the app module. Keep it free of
-/// app-only dependencies (`os.Logger`, `appBundleID`, AppKit).
+/// with no process spawns or file I/O. The Zig `macterm ssh`
+/// (`server/src/cli/ssh.zig`) has its own copy of the rules, and the shared
+/// fixture `server/src/cli/fixtures/ssh.json` keeps the two equal.
 ///
 /// The remote-project counterpart is `RemoteTerminfo`, which installs the
 /// same entry for panes whose ssh connection Macterm itself owns; this type

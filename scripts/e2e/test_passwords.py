@@ -59,11 +59,11 @@ def _normalized(state):
 
 
 def _state(app, pane_id):
-    return _normalized(app.server_cli_json("pane", "password", "--pane", pane_id)["password"])
+    return _normalized(app.cli_json("pane", "password", "--pane", pane_id)["password"])
 
 
 def _answer(app, pane_id, reply):
-    return _normalized(app.server_cli_json("pane", "password", "--pane", pane_id, "--answer", reply)["password"])
+    return _normalized(app.cli_json("pane", "password", "--pane", pane_id, "--answer", reply)["password"])
 
 
 def _wait_for_prompt(app, pane_id):
@@ -114,7 +114,7 @@ def test_typed_password_is_offered_saved_and_autofilled(app, live_pane):
     # 3. Save it, then the next run of the same command offers Autofill.
     _answer(app, pane_id, "accept")
     assert _state(app, pane_id)["bubble"] is None
-    app.server_cli("pane", "key", "ctrl+c", "--pane", pane_id)
+    app.cli("pane", "key", "ctrl+c", "--pane", pane_id)
     app.pane_run(f"/bin/sh {script}", pane=pane_id)
     state = _wait_for_prompt(app, pane_id)
     assert state["saved"] is True
@@ -148,7 +148,7 @@ def test_dismissed_offer_and_wrong_password_save_nothing(app, live_pane):
     # Cancel: the offer is gone and the next prompt has nothing saved.
     _answer(app, pane_id, "dismiss")
     assert _state(app, pane_id)["bubble"] is None
-    app.server_cli("pane", "key", "ctrl+c", "--pane", pane_id)
+    app.cli("pane", "key", "ctrl+c", "--pane", pane_id)
     app.pane_run(f"/bin/sh {script}", pane=pane_id)
     state = _wait_for_prompt(app, pane_id)
     assert state["saved"] is False
@@ -159,7 +159,7 @@ def test_dismissed_offer_and_wrong_password_save_nothing(app, live_pane):
     # screen is the earlier login's; nothing was typed for the script since.
     greetings = dump().count(f"welcome-{nonce}")
     app.pane_type("partial", pane_id)
-    app.server_cli("pane", "key", "ctrl+c", "--pane", pane_id)
+    app.cli("pane", "key", "ctrl+c", "--pane", pane_id)
     wait_for(lambda: _state(app, pane_id)["phase"] == "idle", timeout=30, message="the prompt to end")
     assert _state(app, pane_id)["bubble"] is None
     assert dump().count(f"welcome-{nonce}") == greetings
@@ -178,7 +178,7 @@ def test_text_of_pane_run_is_not_offered_for_saving(app, live_pane):
 
     app.pane_run(f"/bin/sh {script}", pane=pane_id)
     _wait_for_prompt(app, pane_id)
-    app.server_pane_run(f"pw-{nonce}", pane_id)
+    app.pane_run(f"pw-{nonce}", pane=pane_id)
     wait_for(lambda: f"welcome-{nonce}" in dump(), timeout=30, message="the welcome line")
     # The monitor sees the prompt end with no typed text, so it goes from
     # prompting to idle with no submission to judge. A typed password goes

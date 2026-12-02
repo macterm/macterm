@@ -9,7 +9,7 @@ OPTIONS:
   --pane <pane>           Target pane by UUID, or index within the tab (pane:2).
   --session <session>     Target pane by zmx session name (restart-stable).
   --force                 Close even if a program is running.
-  --socket <socket>       Control socket path. It overrides discovery.
+  --socket <socket>       Server socket path. It overrides discovery.
   --json                  Print the raw JSON payload instead of a table.
   -h, --help              Show help information.
 

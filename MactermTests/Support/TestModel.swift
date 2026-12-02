@@ -28,7 +28,7 @@ enum TestModel {
     /// A new server and a connection to it, with the model installed.
     static func connection() -> ModelConnection {
         guard let bundled = LocalServer.bundled else {
-            preconditionFailure("zmx/zmx missing from the built bundle. Run `mise run setup`.")
+            preconditionFailure("bin/macterm missing from the built bundle. Run `mise run setup`.")
         }
         count += 1
         let root = processRoot.appending(path: "\(count)", directoryHint: .isDirectory)

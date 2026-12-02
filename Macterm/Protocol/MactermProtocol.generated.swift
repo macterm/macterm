@@ -697,6 +697,14 @@ extension MactermProtocol {
 }
 
 extension MactermProtocol {
+    enum AppInfo: ProtocolMethod {
+        static let name = "app.info"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
     enum PaneType: ProtocolMethod {
         static let name = "pane.type"
         static let since: UInt32 = 3
@@ -1882,6 +1890,7 @@ extension MactermProtocol.SessionKey {
     struct Args: Equatable {
         var id: String
         var chord: String
+        var optionAsAlt: MactermProtocol.OptionAsAlt?
     }
 }
 
@@ -1889,24 +1898,54 @@ extension MactermProtocol.SessionKey.Args: ProtocolValue {
     init(from reader: inout MessagePackReader) throws {
         var id: String?
         var chord: String?
+        var optionAsAlt: MactermProtocol.OptionAsAlt?
         try reader.readMap { key, reader in
             switch key {
             case "id": id = try String(from: &reader)
             case "chord": chord = try String(from: &reader)
+            case "option_as_alt": optionAsAlt = try reader.readOptional(MactermProtocol.OptionAsAlt.self)
             default: return false
             }
             return true
         }
         self.id = try MessagePackReader.required(id, "id")
         self.chord = try MessagePackReader.required(chord, "chord")
+        self.optionAsAlt = optionAsAlt
     }
 
     func encode(to writer: inout MessagePackWriter) {
-        writer.writeMapHeader(2)
+        var keyCount = 2
+        if optionAsAlt != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
         writer.writeString("id")
         id.encode(to: &writer)
         writer.writeString("chord")
         chord.encode(to: &writer)
+        if let optionAsAlt {
+            writer.writeString("option_as_alt")
+            optionAsAlt.encode(to: &writer)
+        }
+    }
+}
+
+extension MactermProtocol {
+    enum OptionAsAlt: String, Equatable {
+        case `false`
+        case `true`
+        case left
+        case right
+    }
+}
+
+extension MactermProtocol.OptionAsAlt: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        let tag = try reader.readString()
+        guard let value = Self(rawValue: tag) else { throw MessagePackError.unknownEnumTag(tag) }
+        self = value
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeString(rawValue)
     }
 }
 
@@ -2231,27 +2270,6 @@ extension MactermProtocol.SurfaceState: ProtocolValue {
         }
         writer.writeString("option_as_alt")
         optionAsAlt.encode(to: &writer)
-    }
-}
-
-extension MactermProtocol {
-    enum OptionAsAlt: String, Equatable {
-        case `false`
-        case `true`
-        case left
-        case right
-    }
-}
-
-extension MactermProtocol.OptionAsAlt: ProtocolValue {
-    init(from reader: inout MessagePackReader) throws {
-        let tag = try reader.readString()
-        guard let value = Self(rawValue: tag) else { throw MessagePackError.unknownEnumTag(tag) }
-        self = value
-    }
-
-    func encode(to writer: inout MessagePackWriter) {
-        writer.writeString(rawValue)
     }
 }
 
@@ -4864,16 +4882,32 @@ extension MactermProtocol.PaneGrid.Result: ProtocolValue {
 }
 
 extension MactermProtocol.AppServe {
-    struct Args: Equatable {}
+    struct Args: Equatable {
+        var version: String?
+    }
 }
 
 extension MactermProtocol.AppServe.Args: ProtocolValue {
     init(from reader: inout MessagePackReader) throws {
-        try reader.readMap { _, _ in false }
+        var version: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "version": version = try reader.readOptional(String.self)
+            default: return false
+            }
+            return true
+        }
+        self.version = version
     }
 
     func encode(to writer: inout MessagePackWriter) {
-        writer.writeMapHeader(0)
+        var keyCount = 0
+        if version != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        if let version {
+            writer.writeString("version")
+            version.encode(to: &writer)
+        }
     }
 }
 
@@ -8006,6 +8040,59 @@ extension MactermProtocol.HostDisconnect.Result: ProtocolValue {
 
     func encode(to writer: inout MessagePackWriter) {
         writer.writeMapHeader(0)
+    }
+}
+
+extension MactermProtocol.AppInfo {
+    struct Args: Equatable {}
+}
+
+extension MactermProtocol.AppInfo.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        try reader.readMap { _, _ in false }
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(0)
+    }
+}
+
+extension MactermProtocol.AppInfo {
+    struct Result: Equatable {
+        var version: String?
+        var pid: Int64?
+    }
+}
+
+extension MactermProtocol.AppInfo.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var version: String?
+        var pid: Int64?
+        try reader.readMap { key, reader in
+            switch key {
+            case "version": version = try reader.readOptional(String.self)
+            case "pid": pid = try reader.readOptional(Int64.self)
+            default: return false
+            }
+            return true
+        }
+        self.version = version
+        self.pid = pid
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 0
+        if version != nil { keyCount += 1 }
+        if pid != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        if let version {
+            writer.writeString("version")
+            version.encode(to: &writer)
+        }
+        if let pid {
+            writer.writeString("pid")
+            pid.encode(to: &writer)
+        }
     }
 }
 

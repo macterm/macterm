@@ -18,7 +18,7 @@ def _scroll(app, session, pixels=None):
     if pixels is not None:
         # One word: a separate negative value reads as an option.
         args.insert(2, f"--pixels={pixels}")
-    return json.loads(app.server_cli(*args).stdout)["scroll"]
+    return json.loads(app.cli(*args).stdout)["scroll"]
 
 
 def _fill_scrollback(app, pane):
@@ -73,5 +73,5 @@ def test_a_precise_scroll_keeps_a_sub_row_remainder_and_moves_rows(app, live_pan
 
 
 def test_a_bad_delta_is_a_usage_error(app, live_pane):
-    result = app.server_cli("pane", "scroll", "--pixels", "up", "--session", live_pane["session"], check=False)
+    result = app.cli("pane", "scroll", "--pixels", "up", "--session", live_pane["session"], check=False)
     assert result.returncode == 64

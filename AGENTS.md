@@ -19,7 +19,7 @@ This file is the map: the build, the architecture, the folders and the conventio
 | `Macterm/Remote/` | remote projects, a host's server, the roaming link's app part, one ssh connection for each host |
 | `Macterm/System/` | system helpers |
 | `Macterm/Protocol/` | the v2 protocol and its generated code |
-| `Macterm/Control/` | the control CLI and its socket (`CLI/` links to it) |
+| `Macterm/Control/` | the app's side of the CLI: the app actions and `control.sock` |
 | `Macterm/Intents/` | App Intents, Shortcuts, Spotlight |
 | `Macterm/Palette/` | the palette, its screens, and extensions |
 | `Macterm/Config/` | the ghostty config pipeline |
@@ -37,7 +37,7 @@ This file is the map: the build, the architecture, the folders and the conventio
 
 ```bash
 mise install          # Install tools (gh, swiftformat, swiftlint, xcodegen, xcbeautify)
-mise run setup        # Download pre-built GhosttyKit.xcframework + ghostty resources + zmx
+mise run setup        # Download pre-built GhosttyKit.xcframework + ghostty resources + the server
 mise run run          # Build and launch (debug)
 mise run logs         # Stream live logs from the debug app (--release for release app)
 mise run format       # Auto-fix formatting with swiftformat
@@ -50,7 +50,7 @@ mise run install      # Copy the built app to /Applications
 
 `format`, `lint`, `test` and `e2e` show a spinner. They print output only when they fail. **Always pass `--verbose`** (`mise run test --verbose`) to stream the raw output.
 
-**The Debug app signs ad-hoc, unless `Configs/Local.xcconfig` names an identity.** An ad-hoc designated requirement is the cdhash, and the cdhash changes at each build. TCC (Screen Recording, Accessibility, Full Disk Access, Local Network) therefore refuses each new `Macterm Debug.app`. Git ignores `Configs/Local.xcconfig`. A line `CODE_SIGN_IDENTITY = <name>` in it gives every Debug target a stable requirement. `Configs/Debug.xcconfig` includes it with `#include?`. `scripts/embed-zmx.sh` signs the bundled zmx with the same identity. The recipe for the self-signed certificate is in CONTRIBUTING.md ("Keeping macOS permissions across Debug builds").
+**The Debug app signs ad-hoc, unless `Configs/Local.xcconfig` names an identity.** An ad-hoc designated requirement is the cdhash, and the cdhash changes at each build. TCC (Screen Recording, Accessibility, Full Disk Access, Local Network) therefore refuses each new `Macterm Debug.app`. Git ignores `Configs/Local.xcconfig`. A line `CODE_SIGN_IDENTITY = <name>` in it gives every Debug target a stable requirement. `Configs/Debug.xcconfig` includes it with `#include?`. `scripts/embed-server.sh` signs the bundled server with the same identity. The recipe for the self-signed certificate is in CONTRIBUTING.md ("Keeping macOS permissions across Debug builds").
 
 - Keep `CODE_SIGN_IDENTITY` out of `settings.base` in `project.yml`. Project settings override the project xcconfig, so a value there hides the local identity. Release sets it in `settings.configs.Release`.
 - A Release build takes its identity from `MACTERM_CODESIGN_IDENTITY` (`scripts/build.sh`, the release certificate in CI). The local file does not change it.
@@ -62,7 +62,7 @@ Macterm needs macOS 14 or later and Swift 6.0 or later. Liquid glass and some ch
 ### The terminal core
 
 - **"libghostty" here means `ghostty-internal`**. Upstream marks it "not for external use". `libghostty-vt` (the public library) has no surface API, so it is not a fallback. Treat every `ghostty_*` symbol as a symbol that can change without notice. Pin it, probe it and diff it. Do not assume it.
-- `GhosttyKit.xcframework` and `Macterm/Resources/{ghostty,terminfo}` are artifacts of the `macterm/ghostty` fork. The bundled `zmx` is the build of `server/` at the same commit. Git ignores them. **Run `mise run setup` in every new checkout, including a git worktree**. Never make a symlink to them from another checkout. The presence check of setup would then never refresh them.
+- `GhosttyKit.xcframework` and `Macterm/Resources/{ghostty,terminfo}` are artifacts of the `macterm/ghostty` fork. The bundled server (`Macterm/Resources/server/`, in the app at `Contents/Resources/bin/macterm`) is the build of `server/` at the same commit. Git ignores them. **Run `mise run setup` in every new checkout, including a git worktree**. Never make a symlink to them from another checkout. The presence check of setup would then never refresh them.
 - The GhosttyKit release is **pinned** (`GHOSTTYKIT_TAG` in `scripts/setup.sh`). Setup records it in the stamp `.ghosttykit-tag`, which git ignores. A change of a pin is its own commit that a reviewer can check.
 - The session server is `server/` in this tree (a fork of zmx v1.0.1). `server/AGENTS.md` has its build rules.
 - If a tree looks stale (a stamp does not match reality), run `rm -rf GhosttyKit.xcframework Macterm/Resources/terminfo && mise run setup`.
@@ -116,13 +116,12 @@ A `Pane` is the record of one terminal: its identity, its session, and the state
 - `Macterm/Remote/`: remote projects: `RemoteHosts`, `RemoteHost`, `RemoteServers`, `SSHConnections`, `SSHPrompt`, `LoginUI`, `HostCommands`.
 - `Macterm/Protocol/`: the v2 protocol (`MessagePack`, `ProtocolFrame`, the generated `MactermProtocol`).
 - `Macterm/Link/`: the packet layer of the roaming link.
-- `Macterm/Control/`: the control socket, its handler and the agent skills.
+- `Macterm/Control/`: the control socket, its handler and the app actions.
 - `Macterm/Intents/`: App Intents.
 - `Macterm/Palette/`: the palette engine, its screens (`Scopes/`) and extensions (`Custom/`).
 - `Macterm/Search/`: the search engine.
 - `IconRenderer/`: `macterm-icon-renderer`, the adaptive icon's helper.
-- `CLI/`: the `macterm` binary (ArgumentParser).
-- `server/`: the session server (Zig), and the host scripts in `server/host/`.
+- `server/`: the session server and the `macterm` CLI in one Zig binary (`Contents/Resources/bin/macterm`), and the host scripts in `server/host/`.
 - `extensions/`: the extensions that users install from Settings.
 - `scripts/`: setup, build, release, the e2e suite and the benchmarks.
 - The user docs are in the `macterm/website` repository. `.github/AGENTS.md` says how a feature and its docs PR go together.

@@ -22,7 +22,7 @@ def _read_only(app, pane_id):
 
 
 def _toggle(app, pane_id, want):
-    app.server_cli("pane", "read-only", "--pane", pane_id)
+    app.cli("pane", "read-only", "--pane", pane_id)
     wait_for(
         lambda: _read_only(app, pane_id) is want,
         message=f"the pane to be {'read-only' if want else 'writable'}",
@@ -31,7 +31,7 @@ def _toggle(app, pane_id, want):
 
 def _run(app, pane_id, text):
     """`pane run` without the harness's raise, to read the refusal."""
-    return app.server_pane_run(text, pane_id, check=False)
+    return app.pane_run(text, pane=pane_id, check=False)
 
 
 def test_pane_run_and_key_refuse_a_read_only_pane(app, live_pane):
@@ -49,7 +49,7 @@ def test_pane_run_and_key_refuse_a_read_only_pane(app, live_pane):
         # surface (`super+a=select_all` is a ghostty default): the session
         # encodes the chord, so no keybind runs.
         for chord in ("x", "cmd+a"):
-            key = app.server_cli("pane", "key", chord, "--pane", pane_id, check=False)
+            key = app.cli("pane", "key", chord, "--pane", pane_id, check=False)
             assert key.returncode == 1, key.stderr
             assert "read-only" in key.stderr
     finally:

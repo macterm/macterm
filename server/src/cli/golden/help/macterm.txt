@@ -6,8 +6,8 @@ OPTIONS:
   -h, --help              Show help information.
 
 SUBCOMMANDS:
-  status                  Show whether Macterm is running and which project is
-                          active.
+  status                  Show whether the Macterm app and its server are
+                          running.
   project                 List, create, select, rename, move, and remove
                           projects.
   tab                     List, create, select, move, and close tabs.

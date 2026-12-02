@@ -10,7 +10,7 @@ private let logger = Logger(subsystem: appBundleID, category: "LocalServer")
 ///
 /// Nothing in the app calls it yet: v1's panes still run their own zmx.
 struct LocalServer {
-    /// The server binary (`Contents/Resources/zmx/zmx` for now).
+    /// The server binary (`bundledExecutable`, or a test's own).
     var executable: URL
     /// The runtime directory that holds the server's and the sessions'
     /// sockets. The app gives it to the server, so the two agree.
@@ -31,9 +31,16 @@ struct LocalServer {
     /// How long `macterm server` may take to listen.
     static let startTimeout: DispatchTimeInterval = .seconds(10)
 
+    /// The bundled server: `Contents/Resources/bin/macterm`, the binary that
+    /// is also the `macterm` CLI (`scripts/embed-server.sh`). Nil when setup
+    /// put none in the bundle.
+    static var bundledExecutable: URL? {
+        Bundle.main.url(forResource: "macterm", withExtension: nil, subdirectory: "bin")
+    }
+
     /// The bundled server, or nil when setup put none in the bundle.
     static var bundled: LocalServer? {
-        guard let executable = Bundle.main.url(forResource: "zmx", withExtension: nil, subdirectory: "zmx"),
+        guard let executable = bundledExecutable,
               let directory = runtimeDirectory(environment: ProcessInfo.processInfo.environment)
         else { return nil }
         return LocalServer(

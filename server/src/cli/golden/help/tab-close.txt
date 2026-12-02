@@ -8,7 +8,7 @@ ARGUMENTS:
 OPTIONS:
   --project <project>     Project scope. The default is the active project.
   --force                 Close even if a pane has a running program.
-  --socket <socket>       Control socket path. It overrides discovery.
+  --socket <socket>       Server socket path. It overrides discovery.
   --json                  Print the raw JSON payload instead of a table.
   -h, --help              Show help information.
 

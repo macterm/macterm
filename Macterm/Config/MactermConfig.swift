@@ -329,7 +329,7 @@ final class MactermConfig {
 
     /// The bundle directory holding the `ghostty` shim that serves the
     /// shell-integration ssh wrapper (`scripts/ghostty-shim.sh`, installed by
-    /// the "Bundle macterm CLI" post-build step), or nil when the shim isn't
+    /// the "Bundle helpers" post-build step), or nil when the shim isn't
     /// there — a broken or partial build, in which case `regenerate` forces
     /// the ssh features off rather than let the wrapper exec a missing file.
     /// Its own directory, NOT `Resources/bin` or `Contents/MacOS`, because

@@ -579,7 +579,7 @@ actor ServerBuilds {
     }
 
     /// The build key of the bundled server, from the name of its macOS file
-    /// (`macterm-<key>-universal-macos.gz`): `scripts/embed-zmx.sh` names the
+    /// (`macterm-<key>-universal-macos.gz`): `scripts/embed-server.sh` names the
     /// files for the key, and `scripts/build.sh` refuses a bundle whose files
     /// are not the build of the tree. nil with no file, or with two.
     nonisolated static let bundledKey: String? = bundledDirectory.flatMap { directory in

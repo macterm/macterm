@@ -301,7 +301,8 @@ pub fn call(s: *Server, comptime M: type, p: *Peer, re: u64, args: M.Args) void 
             reply(s, p.id, re, m.ChannelResume, .{});
         },
         m.Ping => reply(s, p.id, re, m.Ping, .{}),
-        m.AppServe => app_relay.serve(s, p, re),
+        m.AppServe => app_relay.serve(s, p, re, args),
+        m.AppInfo => app_relay.info(s, p, re),
         m.CommandRun => runs.runCommand(s, p, re, args),
         m.LinkOpen => linkOpen(s, p, re, args),
         m.LinkClose => {

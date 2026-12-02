@@ -26,13 +26,13 @@ def _state(app, pane_id, action=None, keymap=None):
         args.append(action)
     if keymap:
         args += ["--keymap", keymap]
-    state = app.server_cli_json(*args, "--pane", pane_id)["copyMode"]
+    state = app.cli_json(*args, "--pane", pane_id)["copyMode"]
     state.setdefault("selection", None)
     return state
 
 
 def _key(app, pane_id, chord):
-    app.server_cli("pane", "copy-mode", "key", chord, "--pane", pane_id)
+    app.cli("pane", "copy-mode", "key", chord, "--pane", pane_id)
 
 
 def _rows(app, pane_id):
@@ -63,7 +63,7 @@ def test_copy_mode_selects_lines_with_helix_keys(app, live_pane):
     nonce = uuid.uuid4().hex[:8]
     alpha, bravo, charlie = (f"{name}-{nonce}" for name in ("alpha", "bravo", "charlie"))
     app.pane_run(
-        f'/bin/sh -c "printf {alpha}; echo; printf {bravo}; echo; printf {charlie}; echo"',
+        f'/bin/sh -c "printf alpha-%s {nonce}; echo; printf bravo-%s {nonce}; echo; printf charlie-%s {nonce}; echo"',
         pane=pane_id,
     )
     wait_for(lambda: charlie in (app.pane_text(pane=pane_id) or ""), message="the marker lines")
@@ -99,7 +99,7 @@ def test_copy_mode_selects_lines_with_helix_keys(app, live_pane):
 
     # Typing reaches the shell again.
     marker = f"typed-{nonce}"
-    app.pane_run(f'/bin/sh -c "printf {marker}; echo"', pane=pane_id)
+    app.pane_run(f'/bin/sh -c "printf typed-%s {nonce}; echo"', pane=pane_id)
     wait_for(lambda: marker in (app.pane_text(pane=pane_id) or ""), message="the shell to type again")
 
 
@@ -174,7 +174,7 @@ def test_a_key_in_copy_mode_does_not_reach_the_shell(app, live_pane):
     for ch in "zz":
         _key(app, pane_id, ch)
     _state(app, pane_id, "exit")
-    app.pane_run(f'/bin/sh -c "printf after-{nonce}; echo"', pane=pane_id)
+    app.pane_run(f'/bin/sh -c "printf after-%s {nonce}; echo"', pane=pane_id)
     wait_for(lambda: f"after-{nonce}" in (app.pane_text(pane=pane_id) or ""), message="the shell prompt")
     assert "zz" not in (app.pane_text(pane=pane_id) or "")
 
@@ -188,7 +188,7 @@ def test_vim_keys_select_lines_with_visual_line_mode(app, live_pane):
     nonce = uuid.uuid4().hex[:8]
     alpha, bravo, charlie = (f"{name}-{nonce}" for name in ("alpha", "bravo", "charlie"))
     app.pane_run(
-        f'/bin/sh -c "printf {alpha}; echo; printf {bravo}; echo; printf {charlie}; echo"',
+        f'/bin/sh -c "printf alpha-%s {nonce}; echo; printf bravo-%s {nonce}; echo; printf charlie-%s {nonce}; echo"',
         pane=pane_id,
     )
     wait_for(lambda: charlie in (app.pane_text(pane=pane_id) or ""), message="the marker lines")
@@ -198,7 +198,7 @@ def test_vim_keys_select_lines_with_visual_line_mode(app, live_pane):
     rows = _settled_rows(app, pane_id, charlie_row)
     cursor_row = max(i for i, row in enumerate(rows) if row.strip())
 
-    state = app.server_cli_json("pane", "copy-mode", "enter", "--keymap", "vim", "--pane", pane_id)["copyMode"]
+    state = app.cli_json("pane", "copy-mode", "enter", "--keymap", "vim", "--pane", pane_id)["copyMode"]
     assert state["active"]
 
     for _ in range(cursor_row - charlie_row):

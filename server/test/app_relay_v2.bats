@@ -99,6 +99,27 @@ a3.wait(lambda: a3.request("app.serve").get("ok") == {}, what="the place of the 
 PY
 }
 
+@test "app info: the version that the app gave and its process, and no_app with no app" {
+  "$ZMX" server
+  python3 - <<'PY'
+import os
+from v2client import ServerClient
+cli = ServerClient(level=3)
+res = cli.request("app.info")
+assert res["err"]["code"] == "no_app", res
+app = ServerClient(level=3)
+assert app.call("app.serve", version="1.34.0") == {}
+# The app and the client are this process.
+assert cli.call("app.info") == {"version": "1.34.0", "pid": os.getpid()}, cli.call("app.info")
+app.close()
+cli.wait(lambda: cli.request("app.info").get("err", {}).get("code") == "no_app", what="no_app after the app left")
+# An app that gives no version.
+a2 = ServerClient(level=3)
+a2.call("app.serve")
+assert cli.call("app.info") == {"pid": os.getpid()}, cli.call("app.info")
+PY
+}
+
 # The server asks the app for the pane's view (`pane.surface`) before it
 # types into a session or inspects one (issue 0445). test/pane_surface.py
 # holds the steps that the two tests share.

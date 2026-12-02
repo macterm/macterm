@@ -48,18 +48,67 @@ load test_helper
   [ ! -S "$MACTERM_RUNTIME_DIR/.server" ]
 }
 
-@test "status names the server's build and pid" {
+@test "status names the server's build and pid, and exits 2 with no app" {
   "$ZMX" server
   pid=$(python3 "$BATS_TEST_DIRNAME/v2client.py" server-pid)
   build=$("$ZMX" version | head -1 | cut -f3)
   run "$ZMX" status
-  [ "$status" -eq 0 ]
-  [ "$output" = "Macterm $build (pid $pid)" ]
+  [ "$status" -eq 2 ]
+  [ "$output" = "Server $build (pid $pid)" ]
   run "$ZMX" status --json
-  [ "$status" -eq 0 ]
-  [ "$(printf '%s' "$output" | python3 -c 'import json,sys; print(json.load(sys.stdin)["status"]["pid"])')" = "$pid" ]
+  [ "$status" -eq 2 ]
+  [ "$(printf '%s' "$output" | python3 -c 'import json,sys; s=json.load(sys.stdin)["status"]; print(s["server"]["pid"], "version" in s)')" = "$pid False" ]
   run "$ZMX" status --socket "$MACTERM_RUNTIME_DIR/.server"
+  [ "$status" -eq 2 ]
+}
+
+@test "status names the app's version and pid, then the server" {
+  "$ZMX" server
+  pid=$(python3 "$BATS_TEST_DIRNAME/v2client.py" server-pid)
+  build=$("$ZMX" version | head -1 | cut -f3)
+  # A stand-in app: it serves with a version until the test ends.
+  PYTHONPATH="$BATS_TEST_DIRNAME" python3 -c '
+import os, sys, time
+from v2client import ServerClient
+app = ServerClient(level=3)
+app.call("app.serve", version="1.34.0")
+open(sys.argv[1], "w").write(str(os.getpid()))
+time.sleep(30)
+' "$RT/app.pid" &
+  app_job=$!
+  for _ in $(seq 100); do [ -s "$RT/app.pid" ] && break; sleep 0.1; done
+  app_pid=$(<"$RT/app.pid")
+  run "$ZMX" status
+  kill "$app_job"
+  echo "status $status: $output"
   [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "Macterm 1.34.0 (pid $app_pid)" ]
+  [ "${lines[1]}" = "Server $build (pid $pid)" ]
+}
+
+@test "ssh: a leading help flag prints help, and the help flags that the relay passes reach ssh" {
+  # `macterm ssh` answers a help flag before the destination itself. The
+  # shell integration's relay calls `ghostty +ssh <flags> -- "$@"` (the shim
+  # gives that to `macterm ssh`), so a help flag after `--` goes to ssh.
+  # A script that prints its arguments stands in for ssh: GNU /bin/echo
+  # answers --help itself.
+  printf '#!/bin/sh\necho "$*"\n' > "$BATS_TEST_TMPDIR/ssh"
+  chmod +x "$BATS_TEST_TMPDIR/ssh"
+  help=$("$ZMX" help ssh)
+  for args in "--help" "-h" "--verbose --help"; do
+    run "$ZMX" ssh $args
+    [ "$status" -eq 0 ]
+    [ "$output" = "$help" ]
+  done
+  echo_ssh=(ssh --forward-env=false --terminfo=false --ssh "$BATS_TEST_TMPDIR/ssh")
+  run "$ZMX" "${echo_ssh[@]}" -- --help
+  [ "$status" -eq 0 ]
+  [ "$output" = "--help" ]
+  run "$ZMX" "${echo_ssh[@]}" -- -p 2222 prod
+  [ "$output" = "-p 2222 prod" ]
+  run "$ZMX" "${echo_ssh[@]}" user@example.com -h
+  [ "$status" -eq 0 ]
+  [ "$output" = "user@example.com -h" ]
 }
 
 @test "version names the build" {

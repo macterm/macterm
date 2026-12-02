@@ -12,7 +12,7 @@ new Debug action is checked with no change here. Each call sends the
 required arguments that its schema names (`api describe`), so that the
 CLI sends the request. The app must refuse it before it reads them.
 
-    release-debug-actions.py <zmx> <server socket> <session>
+    release-debug-actions.py <bundled macterm> <server socket> <session>
 """
 
 import json

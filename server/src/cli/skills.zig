@@ -8,10 +8,6 @@
 //! is shaped for the agent to install from: one skill as it is, ready to
 //! redirect into place, or all of them after `skills/header.txt`, each after
 //! a delimiter line that names its path.
-//!
-//! Until the swap, the Swift CLI prints the same text from
-//! `Macterm/Control/AgentSkills/`. `AgentSkillsTests` checks that the files
-//! here are that text.
 
 const std = @import("std");
 
