@@ -371,7 +371,7 @@ struct UpdaterChannelTests {
         git tag v1.33.2
         git commit -q --allow-empty -m 3
         macterm_tip_version
-        # A beta of a newer minor (the report of 2026-12-02).
+        # A beta of a newer minor.
         git commit -q --allow-empty -m 4
         git tag v1.34.0-beta.2
         git tag -f tip
@@ -397,6 +397,16 @@ struct UpdaterChannelTests {
             "1.34.0-tip.6",
             "1.34.1-tip.7",
         ])
+        // The real output, through Sparkle's comparator: each tip is above the
+        // last, and above the tip that the stable-only base gave a beta user.
+        let cmp = SUStandardVersionComparator()
+        let ordered = try (["1.33.2-tip.360"] + versions.dropFirst()).map(runComparisonHelper)
+        for (lower, higher) in zip(ordered, ordered.dropFirst()) {
+            #expect(
+                cmp.compareVersion(lower, toVersion: higher) == .orderedAscending,
+                "\(lower) should sort below \(higher)"
+            )
+        }
     }
 
     /// The order that a tip follower sees across those tag states, through

@@ -115,12 +115,11 @@ macterm_update_channel() {
 #
 # - The base is the newest release of ANY kind, by comparison version. A tip
 #   built after `v1.34.0-beta.2` has the beta's commits, so it must rank above
-#   the beta. With a stable-only base it was `1.33.2-tip.N` (`1.33.2.9999.N`),
-#   which sorts BELOW `1.34.0.2`: a beta user who picked Tip was told "You're
-#   up to date" until the next stable release (2026-12-02). The base is chosen
-#   among all tags, not only the ones HEAD contains: a hotfix tag off a side
-#   branch then raises the base too, and the tip stays above every release
-#   that a tip follower can see.
+#   the beta. A stable-only base gave `1.33.2.9999.N`, below `1.34.0.2`, and a
+#   beta user who picked Tip got no update (2026-12-02).
+# - The base is chosen among all tags, not only the ones HEAD contains. Thus a
+#   hotfix tag off a side branch raises the base too, and the tip stays above
+#   every release that a tip follower can see.
 # - The number is `git rev-list --count HEAD`, not the count since the base.
 #   It goes up by one for each commit on main and never restarts, so a version
 #   still names exactly one commit (release-tip.yml's duplicate guard relies on
