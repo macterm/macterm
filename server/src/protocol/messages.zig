@@ -2621,6 +2621,35 @@ pub const ProjectView = struct {
     };
 };
 
+/// The app's verdict on a close (`AppState.judgeClose`): the question that
+/// the GUI's close of the same pane, tab or project would ask. The CLI's
+/// `pane close`, `tab close` and `project remove` refuse when it is true
+/// (issue 0727). It reads `confirm-close-surface`, the views of the panes,
+/// and, for a plain shell on a host with no server, the host's answer.
+pub const CloseJudge = struct {
+    pub const name = "close.judge";
+    pub const doc = "Tells if the app would ask before it closes a pane or a tab, or removes a project and the projects in it, because a program runs there. It reads confirm-close-surface as a close in the app does.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .project = "The id of a project to remove, with the projects in it. Give one of project, tab and pane.",
+            .tab = "The id of a tab to close. Give one of project, tab and pane.",
+            .pane = "The id of a pane to close. Give one of project, tab and pane.",
+        };
+
+        project: ?[]const u8 = null,
+        tab: ?[]const u8 = null,
+        pane: ?[]const u8 = null,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .ask = "True when the app would ask before the close." };
+
+        ask: bool,
+    };
+};
+
 /// What a window shows: a project, or a tab of a project (`macterm project
 /// select`, `tab select`). The model has no selection for each window, so
 /// the app does it (design/011, Decision).
@@ -2818,7 +2847,7 @@ pub const app_actions = .{
     PaneSurface,    ProjectView,  PanePinch,    WindowSelect,  PaneReveal,  ProjectNew,  TabNew,
     PaneNew,        Grid,         PaneCapture,  PaneHit,       PaneScroll,  PaneExplain, PaneQuickLook,
     PanePassword,   PaneCopyMode, PaneReadOnly, ProjectMemory, PaneResize,  HostConnect, HostServer,
-    HostDisconnect, PaneType,
+    HostDisconnect, PaneType,     CloseJudge,
 };
 
 pub fn isAppAction(comptime M: type) bool {
@@ -2840,7 +2869,7 @@ pub const methods = .{
     PaneSurface,    ProjectView,    PanePinch,     WindowSelect,  PaneReveal,    ProjectNew,     TabNew,
     PaneNew,        Grid,           PaneCapture,   PaneHit,       PaneScroll,    PaneExplain,    PaneQuickLook,
     PanePassword,   PaneCopyMode,   PaneReadOnly,  ProjectMemory, PaneResize,    HostConnect,    HostServer,
-    HostDisconnect, AppInfo,        PaneType,
+    HostDisconnect, AppInfo,        PaneType,       CloseJudge,
 };
 
 /// The methods that change the model. The server answers one of them sent
