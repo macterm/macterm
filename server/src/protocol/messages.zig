@@ -591,13 +591,16 @@ pub const SessionKey = struct {
     pub const senders: []const Trust = &.{.local};
 
     pub const Args = struct {
+        pub const field_since = .{ .option_as_alt = 3 };
         pub const field_doc = .{
             .id = "The id of the session.",
             .chord = "The key press: ctrl+c, escape, up or shift+1, for example.",
+            .option_as_alt = "Which Option key is Alt. The server that forwards a key to a host's server sets it from the app's view of the pane. A server that has a view of the pane uses the view. Null: both Option keys are Alt.",
         };
 
         id: []const u8,
         chord: []const u8,
+        option_as_alt: ?OptionAsAlt = null,
     };
     pub const Result = struct {};
 };

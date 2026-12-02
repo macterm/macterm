@@ -38,6 +38,7 @@ const runs = @import("runs.zig");
 const peers = @import("peers.zig");
 const model_ipc = @import("model_ipc.zig");
 const app_relay = @import("app_relay.zig");
+const forward = @import("forward.zig");
 
 const Peer = peers.Peer;
 const Entry = registry.Entry;
@@ -202,6 +203,8 @@ const Source = union(enum) {
     spawn: *Spawn,
     /// The fds of `Server.links`, which `link_host.Host.handle` reads.
     link,
+    /// The fds of `Server.forwards`, which `forward.handle` reads.
+    forward,
 };
 
 const Reactor = conn.Reactor(Source);
@@ -252,6 +255,8 @@ pub const Server = struct {
     model: model_ipc.State = .{},
     /// The app actions that wait for the app (`app_relay.zig`).
     app: app_relay.State = .{},
+    /// The input that goes to a host's server (`forward.zig`).
+    forwards: forward.State = .{},
 
     pub fn init(gpa: std.mem.Allocator, io: std.Io, dir: []const u8, fds: Bound) !Server {
         var epoch: u64 = undefined;
@@ -307,6 +312,9 @@ pub const Server = struct {
             const link_start = reactor.fds.items.len;
             try s.links.pollFds(&reactor.fds, s.gpa);
             try reactor.tag(s.gpa, .link);
+            const forward_start = reactor.fds.items.len;
+            try forward.pollFds(s, &reactor.fds);
+            try reactor.tag(s.gpa, .forward);
 
             try reactor.poll(s.pollTimeout());
 
@@ -318,6 +326,7 @@ pub const Server = struct {
                     };
                     registry.reapChildren(s);
                     runs.reapRuns(s);
+                    forward.reap(s);
                 },
                 .listen => if (pfd.revents & lib_posix.POLL.IN != 0) peers.accept(s),
                 .peer => |p| {
@@ -346,10 +355,11 @@ pub const Server = struct {
                     if (!sp.done and pfd.revents & lib_posix.POLL.OUT != 0) registry.writeSpawn(s, sp);
                     if (!sp.done and pfd.revents & ~@as(i16, lib_posix.POLL.OUT) != 0) registry.readSpawn(s, sp);
                 },
-                .link => {},
+                .link, .forward => {},
             };
             registry.finishSpawns(s);
-            s.links.handle(reactor.fds.items[link_start..], s.now());
+            s.links.handle(reactor.fds.items[link_start..forward_start], s.now());
+            forward.handle(s, reactor.fds.items[forward_start..]);
             for (s.pending_peers.items) |fd| peers.addPeer(s, fd);
             s.pending_peers.clearRetainingCapacity();
             s.timers();
@@ -380,6 +390,7 @@ pub const Server = struct {
         const t = s.now();
         var next: ?i64 = s.model.deadline();
         if (s.app.deadline()) |d| next = @min(next orelse d, d);
+        if (s.forwards.deadline()) |d| next = @min(next orelse d, d);
         if (s.idle_since) |since| next = @min(next orelse since + idle_exit_ms, since + idle_exit_ms);
         for (s.spawns.items) |sp| {
             const d = sp.started_at + spawn_ms;
@@ -456,6 +467,7 @@ pub const Server = struct {
     pub fn shutdown(s: *Server) void {
         model_ipc.flush(s);
         s.links.deinit();
+        s.forwards.deinit(s.gpa);
         s.closeListen();
         for (s.peers.items) |p| {
             p.conn.close();
@@ -522,6 +534,7 @@ pub const Server = struct {
         registry.answerLists(s);
         model_ipc.timers(s);
         app_relay.timers(s);
+        forward.timers(s);
     }
 
     pub fn sweep(s: *Server) void {
@@ -532,6 +545,7 @@ pub const Server = struct {
             if (p.conn.dead) {
                 registry.cancelWaits(s, p.id);
                 app_relay.peerGone(s, p.id);
+                forward.peerGone(s, p.id);
                 // Nobody waits for its commands: they end now, and free
                 // their places (`max_runs`).
                 for (s.runs.items) |r| if (r.peer == p.id and !r.timed_out) {

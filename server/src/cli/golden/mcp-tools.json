@@ -1105,13 +1105,28 @@
           "chord": {
             "type": "string",
             "description": "The key press: ctrl+c, escape, up or shift+1, for example."
+          },
+          "option_as_alt": {
+            "$ref": "#/$defs/OptionAsAlt",
+            "description": "Which Option key is Alt. The server that forwards a key to a host's server sets it from the app's view of the pane. A server that has a view of the pane uses the view. Null: both Option keys are Alt."
           }
         },
         "required": [
           "id",
           "chord"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "$defs": {
+          "OptionAsAlt": {
+            "type": "string",
+            "enum": [
+              "false",
+              "true",
+              "left",
+              "right"
+            ]
+          }
+        }
       },
       "outputSchema": {
         "type": "object",
