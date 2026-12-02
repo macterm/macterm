@@ -70,13 +70,6 @@ pub fn userPath(config: []const u8) ?[]const u8 {
     return null;
 }
 
-/// ssh binds a temporary name first, the path plus a dot and 16
-/// characters, and `sun_path` holds 104 bytes with its NUL
-/// (`SSHControlPath.fitsSocket`).
-pub fn fitsSocket(path: []const u8) bool {
-    return path.len + 17 < 104;
-}
-
 /// The last line of ssh's text that is not empty, trimmed, with no control
 /// characters: a host's text can go into an error.
 pub fn lastLine(buf: []u8, text: []const u8) []const u8 {
@@ -120,12 +113,6 @@ test "the rules pass the fixtures that the app's tests share" {
 
 test "a destination with a letter that is not ASCII is refused" {
     try testing.expect(!validDestination("bob@h\xc3\xb4st"));
-}
-
-test "a socket path holds at most 86 bytes" {
-    const path: [87]u8 = @splat('a');
-    try testing.expect(fitsSocket(path[0..86]));
-    try testing.expect(!fitsSocket(&path));
 }
 
 test "the last line of ssh's text has no control characters" {

@@ -9,6 +9,10 @@
 # - A channel (`-S <path> ... -- <host> <command>`): 255 when the master is
 #   down; else a line of noise, as a shell rc file can write, then the
 #   command, run with the host's home folder and runtime folder.
+#
+# STUB_MODE changes one step: `bad-config` makes `-G` fail as ssh does for
+# a config that it cannot read, `master-gone` makes the channel find no
+# master (it ended after the check), and `hang` makes the channel wait.
 printf '%s\n' "$*" >>"$T/ssh.log"
 path=""
 prev=""
@@ -19,6 +23,10 @@ done
 for a in "$@"; do
   case "$a" in
     -G)
+      if [[ "${STUB_MODE:-}" == bad-config ]]; then
+        echo "/home/me/.ssh/config line 3: Bad configuration option: hostnme" >&2
+        exit 255
+      fi
       printf 'user me\nhostname box\nport 22\n'
       [[ -n "${STUB_CONTROLPATH:-}" ]] && printf 'controlpath %s\n' "$STUB_CONTROLPATH"
       exit 0
@@ -33,7 +41,11 @@ for a in "$@"; do
       ;;
   esac
 done
-if [[ ! -e "$path" ]]; then
+if [[ "${STUB_MODE:-}" == hang ]]; then
+  echo $$ >"$T/hang.pid"
+  exec sleep 30
+fi
+if [[ ! -e "$path" || "${STUB_MODE:-}" == master-gone ]]; then
   echo "Connection closed by UNKNOWN port 65535" >&2
   exit 255
 fi

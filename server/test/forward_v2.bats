@@ -124,7 +124,7 @@ print(sys.argv[1] + "/cm/" + hashlib.sha256(e.encode()).digest()[:8].hex())' "$M
   # The check reads no config. The channel is a channel on the master that
   # never logs in, and runs the proxy of this build.
   grep -qF -- "-F /dev/null -O check -S $STUB_CONTROLPATH -- box" "$T/ssh.log"
-  grep -qF -- "-S $STUB_CONTROLPATH -o ControlMaster=no -o BatchMode=yes -o ProxyCommand=/usr/bin/false -o RemoteCommand=none -T -- box sh -c 'echo macterm-host proxy; exec \"\$HOME/.local/share/macterm/bin/macterm-$KEY\" proxy'" "$T/ssh.log"
+  grep -qF -- "-F /dev/null -S $STUB_CONTROLPATH -o ControlMaster=no -o BatchMode=yes -o ProxyCommand=/usr/bin/false -o RemoteCommand=none -T -- box sh -c 'echo macterm-host proxy; exec \"\$HOME/.local/share/macterm/bin/macterm-$KEY\" proxy'" "$T/ssh.log"
   ! grep -q -- 'attach.sh\|install' "$T/ssh.log"
 }
 
@@ -138,7 +138,7 @@ print(sys.argv[1] + "/cm/" + hashlib.sha256(e.encode()).digest()[:8].hex())' "$M
   run "$ZMX" pane run --session s1 -- echo OWN_MASTER
   [ "$status" -eq 0 ]
   host_shows "echo OWN_MASTER"
-  grep -qF -- "-S $own -o ControlMaster=no" "$T/ssh.log"
+  grep -qF -- "-F /dev/null -S $own -o ControlMaster=no" "$T/ssh.log"
 }
 
 @test "forward: a host with no server of this build fails with the update error and installs nothing" {
@@ -173,6 +173,42 @@ PY
   # The refused text never left; the app's Option as Alt went with the key.
   host_shows '^[x'
   [ "$(grep -c -- '^-G ' "$T/ssh.log")" -eq 2 ]
+}
+
+@test "forward: a master that ends after the check gives the host error, and no login" {
+  export STUB_CONTROLPATH="$T/user-cm" STUB_MODE=master-gone
+  touch "$STUB_CONTROLPATH"
+  start_local
+  run "$ZMX" pane run --session s1 -- echo hi
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"The host box is not connected."* ]]
+  grep -q -- 'ProxyCommand=/usr/bin/false' "$T/ssh.log"
+}
+
+@test "forward: a host that does not answer fails after the time limit, and the channel's ssh ends" {
+  export STUB_CONTROLPATH="$T/user-cm" STUB_MODE=hang
+  touch "$STUB_CONTROLPATH"
+  start_local
+  local started=$SECONDS
+  run "$ZMX" pane run --session s1 -- echo hi
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"did not answer"* ]]
+  ((SECONDS - started < 10))
+  # The server killed the channel's ssh and reaped it.
+  local pid i=0
+  pid=$(cat "$T/hang.pid")
+  while kill -0 "$pid" 2>/dev/null; do
+    ((i++ < 20)) || return 1
+    sleep 0.1
+  done
+}
+
+@test "forward: a config that ssh cannot read gives ssh's own line" {
+  export STUB_MODE=bad-config
+  start_local
+  run "$ZMX" pane run --session s1 -- echo hi
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Bad configuration option: hostnme"* ]]
 }
 
 @test "forward: a host that could be an ssh option is refused, and no ssh runs" {

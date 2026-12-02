@@ -595,7 +595,7 @@ pub const SessionKey = struct {
         pub const field_doc = .{
             .id = "The id of the session.",
             .chord = "The key press: ctrl+c, escape, up or shift+1, for example.",
-            .option_as_alt = "Which Option key is Alt. The server that forwards a key to a host's server sets it from the app's view of the pane. A server that has a view of the pane uses the view. Null: both Option keys are Alt.",
+            .option_as_alt = "Which Option key is Alt, as the app's view of the pane says. The app's own answer wins over it. Null: both Option keys are Alt.",
         };
 
         id: []const u8,

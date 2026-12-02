@@ -12,7 +12,7 @@
 //!    The path is derived each time, never read from a record.
 //! 2. `ssh -F /dev/null -O check -S <path> -- <host>` for each path, until a
 //!    master answers. None answers: the host is not connected.
-//! 3. A channel on that master (`channel_options`): `ProxyCommand=/usr/bin/false`
+//! 3. A channel on that master (`openChannel`): `ProxyCommand=/usr/bin/false`
 //!    stops the direct login that ssh tries when the master is gone between
 //!    the check and the channel. The command is a constant: the proxy of the
 //!    host's server of this build. It is not `attach.sh`, and it installs
@@ -41,13 +41,16 @@ const tree = @import("model/tree.zig");
 const Server = server.Server;
 const Peer = peers.Peer;
 
+extern "c" fn unsetenv(name: [*:0]const u8) c_int;
+
 /// The time for `ssh -G` and for each `ssh -O check`.
 pub const step_ms = 5_000;
 /// The time from the start of the channel to the host's `hello`.
 pub const hello_ms = 5_000;
-/// The time for the whole request: less than the 10 s that the CLI waits
-/// for a reply, so the CLI shows why it got none.
-pub const total_ms = 8_000;
+/// The time for the forward. With the app's 2 s for `pane.surface` before
+/// it, the request stays under the 10 s that the CLI waits for a reply, so
+/// the CLI shows why it got none.
+pub const total_ms = 7_000;
 /// The most requests to hosts at one time.
 const max_forwards = 16;
 /// The most bytes of `ssh -G` output and of ssh's error text that the
@@ -187,7 +190,7 @@ pub fn start(s: *Server, p: *Peer, re: u64, host: []const u8, id: []const u8, in
     }
     if (s.forwards.list.items.len >= max_forwards) {
         input.deinit(s.gpa);
-        return peers.replyError(s, p.id, re, .busy, "Too many requests to hosts wait now.");
+        return peers.replyError(s, p.id, re, .busy, "Too many requests to hosts are open now.");
     }
     const f = create(s, p, re, host, id, input) catch {
         return peers.replyError(s, p.id, re, .unavailable, "The server is out of memory.");
@@ -227,7 +230,7 @@ fn create(s: *Server, p: *Peer, re: u64, host: []const u8, id: []const u8, input
 const Stdout = union(enum) {
     /// A pipe that the server reads (`ssh -G`).
     pipe,
-    /// `/dev/null` (`ssh -O check`).
+    /// The server's stdout, `/dev/null` (`ssh -O check`).
     none,
     /// The child's end of the channel's socket pair.
     socket: i32,
@@ -235,7 +238,8 @@ const Stdout = union(enum) {
 
 /// Runs one step: ssh with `args`, found on PATH as the app finds it
 /// (`/usr/bin/env ssh`). stdin is the socket of the channel, else the
-/// server's `/dev/null`. stderr is a pipe that the server reads.
+/// server's stdin, which is `/dev/null` (`detachStdio`). stderr is a pipe
+/// that the server reads. ssh gets no askpass variables: it never asks.
 fn spawnStep(s: *Server, f: *Forward, args: []const []const u8, stdout: Stdout) !void {
     var arena_state: std.heap.ArenaAllocator = .init(s.gpa);
     defer arena_state.deinit();
@@ -269,6 +273,8 @@ fn spawnStep(s: *Server, f: *Forward, args: []const []const u8, stdout: Stdout) 
     if (pid == 0) {
         lib_posix.sigaction(lib_posix.SIG.PIPE, &dfl, null);
         _ = std.c.setpgid(0, 0);
+        _ = unsetenv("SSH_ASKPASS");
+        _ = unsetenv("SSH_ASKPASS_REQUIRE");
         switch (stdout) {
             .pipe => lib_posix.dup2(out_pipe.?[1], lib_posix.STDOUT_FILENO) catch std.c._exit(127),
             .none => {},
@@ -365,12 +371,12 @@ fn readChannel(s: *Server, f: *Forward) void {
         f.at_stream = true;
     }
     while (c.fd >= 0 and f.stage == .channel) {
-        const fr = (c.next() catch return fail(s, f, .{ .code = .unavailable, .message = "The host's server sent a frame that is not valid." })) orelse return;
+        const fr = (c.next() catch return fail(s, f, .{ .code = .unavailable, .message = "The host's server sent a bad frame." })) orelse return;
         if (fr.channel != frame.control_channel) continue;
         var arena_state: std.heap.ArenaAllocator = .init(s.gpa);
         defer arena_state.deinit();
         const msg = m.decodeControl(arena_state.allocator(), fr.body) catch
-            return fail(s, f, .{ .code = .unavailable, .message = "The host's server sent a message that is not valid." });
+            return fail(s, f, .{ .code = .unavailable, .message = "The host's server sent a bad message." });
         switch (msg) {
             .hello => |theirs| greet(s, f, theirs),
             .refuse => |r| return fail(s, f, refusal(f, r.reason)),
@@ -390,6 +396,8 @@ fn hello(s: *const Server, f: *const Forward) m.Hello {
 fn greet(s: *Server, f: *Forward, theirs: m.Hello) void {
     if (f.greeted) return;
     f.greeted = true;
+    // The reply has the rest of the request's time.
+    f.step_deadline = f.deadline;
     const c = &f.conn.?;
     const level = switch (m.negotiate(hello(s, f), theirs)) {
         .refuse => return fail(s, f, older),
@@ -409,6 +417,7 @@ fn greet(s: *Server, f: *Forward, theirs: m.Hello) void {
     c.send(s.gpa, frame.control_channel, .msg, out.written()) catch return fail(s, f, out_of_memory);
 }
 
+const no_ssh: Failure = .{ .code = .start_failed, .message = "The server cannot run ssh." };
 const out_of_memory: Failure = .{ .code = .unavailable, .message = "The server is out of memory." };
 const older: Failure = .{ .code = .unavailable, .message = "The host runs an older server. Open Macterm to update it." };
 
@@ -461,7 +470,7 @@ pub fn timers(s: *Server) void {
     for (s.forwards.list.items) |f| {
         if (f.stage == .done) continue;
         if (t >= f.deadline) {
-            fail(s, f, .{ .code = .timeout, .message = "The host did not answer in 8 s." });
+            fail(s, f, .{ .code = .timeout, .message = "The host did not answer in 7 s." });
             continue;
         }
         if (t >= f.step_deadline) {
@@ -498,10 +507,11 @@ fn sshError(f: *const Forward, buf: []u8) []const u8 {
 fn configEnded(s: *Server, f: *Forward) void {
     const st = f.child.status.?;
     if (st.code != 0) {
-        var buf: [256]u8 = undefined;
-        const line = sshError(f, &buf);
+        const line = sshError(f, &f.text);
         std.log.warn("server: ssh -G {s} failed: {s}", .{ f.host, line });
-        return fail(s, f, if (st.code == 127) .{ .code = .start_failed, .message = "The server cannot run ssh." } else notConnected(f));
+        if (st.code == 127) return fail(s, f, no_ssh);
+        // A config that ssh cannot read: ssh's own text says why.
+        return fail(s, f, if (line.len > 0) .{ .code = .unavailable, .message = line } else notConnected(f));
     }
     const config = f.child.out.items;
     if (ssh_master.userPath(config)) |path| f.paths[0] = s.gpa.dupe(u8, path) catch null;
@@ -524,10 +534,6 @@ fn nextCheck(s: *Server, f: *Forward) void {
             f.next_path += 1;
             continue;
         };
-        if (!ssh_master.fitsSocket(path)) {
-            f.next_path += 1;
-            continue;
-        }
         f.stage = .check;
         f.step_deadline = s.now() + step_ms;
         // `-F /dev/null`: a config that ssh cannot read must not hide a
@@ -548,6 +554,7 @@ fn notConnected(f: *Forward) Failure {
 fn checkEnded(s: *Server, f: *Forward) void {
     const path = f.paths[f.next_path].?;
     f.next_path += 1;
+    if (f.child.status.?.code == 127) return fail(s, f, no_ssh);
     if (f.child.status.?.code != 0) return nextCheck(s, f);
     openChannel(s, f, path) catch |err| {
         std.log.warn("server: cannot open a channel to {s}: {s}", .{ f.host, @errorName(err) });
@@ -568,14 +575,16 @@ fn openChannel(s: *Server, f: *Forward, path: []const u8) !void {
 
     var key_buf: [128]u8 = undefined;
     const command = try std.fmt.bufPrint(&key_buf, "sh -c 'echo macterm-host proxy; exec \"$HOME/.local/share/macterm/bin/macterm-{s}\" proxy'", .{build_options.key.?});
-    try spawnStep(s, f, &.{
-        "ssh",           "-S",                 path,
-        "-o",            "ControlMaster=no",   "-o",
-        "BatchMode=yes", "-o",                 "ProxyCommand=/usr/bin/false",
-        // A `RemoteCommand` of the user's config refuses a command line.
-        "-o",            "RemoteCommand=none", "-T",
-        "--",            f.host,               command,
-    }, .{ .socket = pair[1] });
+    // `-F /dev/null`: the user's config adds nothing to a channel on a
+    // master (no forwards, no `Match exec`). The other options are the
+    // app's (`SSHConnections.commandArguments`).
+    const argv = [_][]const u8{
+        "ssh",                         "-F",               "/dev/null",          "-S",            path,
+        "-o",                          "ControlMaster=no", "-o",                 "BatchMode=yes", "-o",
+        "ProxyCommand=/usr/bin/false", "-o",               "RemoteCommand=none", "-T",            "--",
+        f.host,                        command,
+    };
+    try spawnStep(s, f, &argv, .{ .socket = pair[1] });
     f.stage = .channel;
     f.step_deadline = s.now() + hello_ms;
     f.conn = .{ .fd = pair[0], .max_frame = server.frame_max };

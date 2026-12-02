@@ -1108,7 +1108,7 @@
           },
           "option_as_alt": {
             "$ref": "#/$defs/OptionAsAlt",
-            "description": "Which Option key is Alt. The server that forwards a key to a host's server sets it from the app's view of the pane. A server that has a view of the pane uses the view. Null: both Option keys are Alt."
+            "description": "Which Option key is Alt, as the app's view of the pane says. The app's own answer wins over it. Null: both Option keys are Alt."
           }
         },
         "required": [
