@@ -929,6 +929,13 @@ private struct PaletteNoticeView: View {
             .padding(.vertical, 20)
     }
 
+    /// The text of a loading notice. The Files screen's message names its
+    /// project with a chevron between the names (`ProjectPathText`).
+    private func loadingText(_ loading: PaletteLoading) -> Text {
+        guard let names = loading.indexedProject else { return Text(loading.message) }
+        return Text("Indexing \(ProjectPathText.text(names))…")
+    }
+
     @ViewBuilder
     private var content: some View {
         switch notice {
@@ -936,7 +943,7 @@ private struct PaletteNoticeView: View {
             HStack(spacing: 8) {
                 ProgressView()
                     .controlSize(.small)
-                Text(loading.message)
+                loadingText(loading)
                     .font(.system(size: 13))
                     .foregroundStyle(MactermTheme.fgMuted)
                     .lineLimit(1)
@@ -1050,7 +1057,7 @@ private struct CommandPaletteRow: View {
         let matched = Set(item.highlights)
         let font = Font.system(size: 13, weight: .semibold)
         if let names = item.titlePath {
-            return ProjectPathText.text(names, size: 13, matched: matched, matchedFont: font)
+            return ProjectPathText.text(names, matched: matched, matchedFont: font)
         }
         return Text(ProjectPathText.highlighted(item.title, matched: matched, font: font))
     }
@@ -1059,7 +1066,7 @@ private struct CommandPaletteRow: View {
     /// project path has a chevron between its names.
     private var subtitleText: Text? {
         if showsAlt, let title = item.alt?.title { return Text(title) }
-        if let names = item.subtitlePath { return ProjectPathText.text(names, size: 11) }
+        if let names = item.subtitlePath { return ProjectPathText.text(names) }
         return item.subtitle.map { Text($0) }
     }
 

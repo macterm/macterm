@@ -6,15 +6,14 @@ import SwiftUI
 /// a palette highlight (scalar offsets in that string) lines up with it. A
 /// plain string (an alert, a menu item, Spotlight) keeps the `›`.
 enum ProjectPathText {
-    /// The text of `names`, top first. `size` is the point size of the text
-    /// around it: the chevron is a little smaller, in the dim color.
-    /// `matched` holds scalar offsets of `Project.displayPathText(names)`:
+    /// The text of `names`, top first. The chevron takes the font of the
+    /// text around it, so it sits on the baseline as a letter does, in the
+    /// dim color. `matched` holds scalar offsets of `Project.displayPathText(names)`:
     /// a matched letter is drawn in `matchedFont`, and a matched separator
     /// draws its chevron in the color of the text. VoiceOver reads the plain
     /// string.
     static func text(
         _ names: [String],
-        size: CGFloat,
         matched: Set<Int> = [],
         matchedFont: Font? = nil
     ) -> Text {
@@ -24,7 +23,7 @@ enum ProjectPathText {
             if index > 0 {
                 // " › ": the separator is the middle scalar.
                 parts.append(Text(verbatim: " "))
-                parts.append(chevron(size: size, matched: matched.contains(offset + 1)))
+                parts.append(chevron(matched: matched.contains(offset + 1)))
                 parts.append(Text(verbatim: " "))
                 offset += 3
             }
@@ -64,14 +63,9 @@ enum ProjectPathText {
         return out
     }
 
-    /// The chevron between two names. A smaller symbol sits lower on the
-    /// baseline, so it is raised by part of the difference, to the middle
-    /// of the letters.
-    private static func chevron(size: CGFloat, matched: Bool) -> Text {
-        let small = (size * 0.75).rounded()
-        return Text(Image(systemName: "chevron.right"))
-            .font(.system(size: small, weight: .semibold))
-            .baselineOffset((size - small) * 0.35)
+    /// The chevron between two names.
+    private static func chevron(matched: Bool) -> Text {
+        Text(Image(systemName: "chevron.right"))
             .foregroundStyle(matched ? MactermTheme.fg : MactermTheme.fgDim)
     }
 
