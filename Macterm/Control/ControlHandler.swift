@@ -491,9 +491,8 @@ final class ControlHandler {
     // MARK: - Project mutations
 
     /// Create a project for a local directory or a remote spec — always a new
-    /// one (see the `create` call). A `--name` is held to
-    /// `checkName`: trimmed, then refused when empty or reserved by the pinned
-    /// project. Leaving the flag out takes the directory's own name, which
+    /// one (see the `create` call). A `--name` is trimmed, then refused
+    /// when empty or reserved (`checkName`). Leaving the flag out takes the directory's own name, which
     /// nobody typed, so that one is `ProjectStore.create`'s to disambiguate.
     /// A remote spec is created only when its folder is on the host
     /// (`RemoteHosts.checkFolder`, 0358), after the other checks, so a bad
@@ -529,7 +528,7 @@ final class ControlHandler {
             guard !name.isEmpty else { throw Self.emptyNameError }
             try Self.checkName(name)
         }
-        let parent = try args.parent.map { try resolveTreeProject($0, role: "parent") }
+        let parent = try args.parent.map { try resolveParent($0) }
         #if DEBUG
         // `--skip-folder-check`: the e2e suite's project on a host that never answers.
         let checksFolder = args.force != true
@@ -1214,16 +1213,16 @@ final class ControlHandler {
         )
     }
 
-    /// A project of the tree that a project or a tab can go in: `project create
-    /// --parent` and `tab move --to-project`. The pinned, the scratch and
-    /// the quick terminal's projects are hidden, so they are refused, as the
-    /// list of Move to Project leaves them out (design 013 §2.3).
-    private func resolveTreeProject(_ selector: String, role: String) throws -> Project {
+    /// A project of the tree that a new project can go in (`project create
+    /// --parent`). The pinned, the scratch and the quick terminal's projects
+    /// are hidden, so they are refused, as the list of Move to Project leaves
+    /// them out (design 013 §2.3).
+    private func resolveParent(_ selector: String) throws -> Project {
         let project = try resolveProject(selector)
         guard project.isTreeProject else {
             throw ControlError(
                 code: .badRequest,
-                message: "\(project.name) is not a project of the tree, so it cannot be the \(role)",
+                message: "\(project.name) is not a project of the tree, so it cannot be the parent",
                 action: "pin a tab or move it to Scratch Tabs in the app"
             )
         }

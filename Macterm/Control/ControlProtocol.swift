@@ -89,7 +89,7 @@ struct ControlArgs: Codable, Equatable {
     var session: String?
     /// Filesystem path (`project.create`).
     var path: String?
-    /// Display name (`project.create`, `project.rename`).
+    /// Display name (`project.create`).
     var name: String?
     /// Also select/activate what was created (`project.create`).
     var select: Bool?
@@ -454,7 +454,7 @@ struct ControlPasswordState: Codable, Equatable {
 struct ControlProjectInfo: Codable, Equatable {
     /// 1-based position in `project list` order, rendered as `project:N` —
     /// the number `--project` resolves an index against. Carried on every
-    /// reply, so a single-project one (create, select, rename) names the same
+    /// reply, so a single-project one (create, select) names the same
     /// position the list does. nil for the pinned project, which is not a
     /// `project list` row (it is addressed as `pinned`), and from a server
     /// predating this field (optional per the additive-field convention).

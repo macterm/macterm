@@ -53,9 +53,9 @@ struct ControlProtocolTests {
     /// against an older app).
     @Test
     func unknown_args_fields_are_ignored() throws {
-        let json = #"{"v":1,"id":"x2","command":"status","args":{"future_flag":"yes"}}"#
+        let json = #"{"v":1,"id":"x2","command":"tab.new","args":{"future_flag":"yes"}}"#
         let decoded = try ControlProtocol.decodeRequest(Data((json + "\n").utf8))
-        #expect(decoded.command == "status")
+        #expect(decoded.command == "tab.new")
         #expect(decoded.args == ControlArgs())
     }
 
@@ -129,9 +129,9 @@ struct ControlProtocolTests {
 
     @Test
     func decode_tolerates_trailing_whitespace_and_crlf() throws {
-        let json = #"{"v":1,"id":"x3","command":"status"}"#
+        let json = #"{"v":1,"id":"x3","command":"tab.new"}"#
         let decoded = try ControlProtocol.decodeRequest(Data((json + "\r\n").utf8))
-        #expect(decoded.command == "status")
+        #expect(decoded.command == "tab.new")
     }
 
     @Test

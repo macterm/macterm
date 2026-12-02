@@ -979,6 +979,22 @@ struct ControlHandlerTests {
         #expect(newPane.sessionSlug == source.sessionSlug)
     }
 
+    /// A pane reply has the run state of the pane's session.
+    @Test
+    func a_pane_reply_reports_the_run_state() async throws {
+        let (handler, appState, projectStore) = makeHandler()
+        let project = seedProject(appState, projectStore)
+        let pane = try #require(appState.liveTabs[project.id]?.activeTab?.splitRoot.allPanes().first)
+        let focus = request("pane.focus", args: ControlArgs(pane: pane.id.uuidString))
+
+        #expect(await handler.handle(focus).data?.panes?.first?.state == "idle")
+        pane.receiveSessionStatus(MactermProtocol.Status(state: .running))
+        let running = await handler.handle(focus).data?.panes?.first
+        #expect(running?.state == "running")
+        #expect(running?.session == pane.sessionName)
+        #expect(running?.cwd == project.path)
+    }
+
     @Test
     func pane_focus_selects_pane_across_tabs() async throws {
         let (handler, appState, projectStore) = makeHandler()
