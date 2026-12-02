@@ -459,6 +459,102 @@ struct SidebarDragFeedbackTests {
         #expect(drag.locationReads == reads)
     }
 
+    /// Issue 0728: a tab of a project inside a project drags up to the tabs
+    /// of its parent. AppKit calls `prepareForDragOperation:`, turns the run
+    /// loop, and only then calls `performDragOperation:`. The drop slot
+    /// stays set in that turn. A row update there raised "Setting the gap
+    /// row (index 4) while updating" when the guard forgot the drag at the
+    /// prepare, and the test process stopped. The observer gets the drop
+    /// after the perform.
+    @Test
+    func a_row_update_between_the_prepare_and_the_perform_keeps_the_drop() async throws {
+        let drops = DropLog()
+        let expansion = ProbeExpansion(open: ["P", "P.c"])
+        let tree = [
+            ProbeNode(name: "P", tabs: ["P0", "P1"], children: [
+                ProbeNode(name: "P.c", tabs: ["C0", "C1"], children: []),
+            ]),
+        ]
+        let reports = DragReports()
+        let content = List {
+            ForEach(tree) { ProbeProjectRow(node: $0, drops: drops, expansion: expansion) }
+        }
+        .listStyle(.sidebar)
+        .background {
+            SidebarDragFeedback(isGuarded: .constant(false)) { event in
+                switch event {
+                case .over: reports.values.append("over")
+                case .exited: reports.values.append("exited")
+                case .ended: reports.values.append("ended")
+                }
+            }
+        }
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 240, height: 320),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = NSHostingView(rootView: content)
+        window.layoutIfNeeded()
+
+        // Rows: 0 P, 1 P0, 2 P1, 3 P.c, 4 C0, 5 C1.
+        let outline = try #require(await poll {
+            window.contentView.flatMap { Self.outlines(in: $0).first }.flatMap {
+                $0.draggingDestinationFeedbackStyle == .gap && $0.numberOfRows == 6 ? $0 : nil
+            }
+        })
+        // A real drag of C0 hides its row (see the test of the header).
+        let begin = NSSelectorFromString("_beginGapFeedbackDragIfNeededForRows:startRow:")
+        try #require(outline.responds(to: begin))
+        let imp: IMP? = outline.method(for: begin)
+        let beginDrag = try unsafeBitCast(
+            #require(imp),
+            to: (@convention(c) (AnyObject, Selector, NSIndexSet, Int) -> Void).self
+        )
+        beginDrag(outline, begin, IndexSet(integer: 4) as NSIndexSet, 4)
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("macterm-test-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        try pasteboard.setData(
+            JSONEncoder().encode(MovableTab(tabID: UUID(), sourceProjectID: UUID())),
+            forType: NSPasteboard.PasteboardType(UTType.mactermTab.identifier)
+        )
+        let rect = outline.rect(ofRow: 1)
+        let drag = FakeDrag(
+            location: outline.convert(NSPoint(x: rect.midX, y: rect.maxY - 2), to: nil),
+            pasteboard: pasteboard,
+            window: window
+        )
+        #expect(!outline.draggingEntered(drag).isEmpty)
+        #expect(outline.prepareForDragOperation(drag))
+        #expect(reports.values.last == "over")
+        // P.c closes in the turn between the prepare and the perform: rows
+        // are removed while the drop slot is set.
+        expansion.open.remove("P.c")
+        window.contentView?.layoutSubtreeIfNeeded()
+        #expect(await poll { outline.numberOfRows == 4 ? true : nil } == true)
+        #expect(!reports.values.contains("ended"))
+        // The guard opened the gap again after the update, so the perform
+        // finds a slot. The drop lands in P's tabs.
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(outline.performDragOperation(drag))
+        #expect(reports.values.last == "ended")
+        outline.concludeDragOperation(drag)
+        let log = await poll { drops.entries.isEmpty ? nil : drops.entries }
+        #expect(log?.count == 1)
+        #expect(log?.first?.hasPrefix("tab P ") == true)
+        // After the drop, a row update does not open the gap again.
+        let reads = drag.locationReads
+        expansion.open.insert("P.c")
+        #expect(await poll { outline.numberOfRows == 6 ? true : nil } == true)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(drag.locationReads == reads)
+        outline.unhideRows(at: outline.hiddenRowIndexes, withAnimation: [])
+    }
+
     /// Pinned rows above the projects, and headers with their own drop
     /// views, as in the sidebar. A project drag has no slot among the pinned
     /// rows (ui-review 0613: a gap opened after the last pinned row). On the
@@ -621,8 +717,10 @@ struct SidebarDragFeedbackTests {
         #expect(!outline.draggingEntered(drag).isEmpty)
         #expect(reports.values.last == "over")
         #expect(outline.prepareForDragOperation(drag))
-        #expect(reports.values.last == "ended")
+        // The drop slot stays set until the perform: no drop yet.
+        #expect(reports.values.last == "over")
         #expect(outline.performDragOperation(drag))
+        #expect(reports.values.last == "ended")
         outline.concludeDragOperation(drag)
         // The drop lands in A's tabs. Its slot is not the subject here: the
         // open gap moves the rows, and other tests check the slot.

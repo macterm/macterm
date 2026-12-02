@@ -247,10 +247,11 @@ struct SidebarContent: View {
     private var showNewProjectButton: Bool
     @Bindable
     private var presentation: SidebarPresentationState
-    /// A tab or pane drag on this copy of the sidebar opens the pin band
-    /// while no tab is pinned (`PinTabDropZone`).
+    /// A drag on this copy of the sidebar. The List draws the rows that it
+    /// holds, and a tab or pane drag opens the pin band while no tab is
+    /// pinned (`PinTabDropZone`).
     @State
-    private var pinDrag = PinDragPresence()
+    private var drag = SidebarDragPresence()
     /// The project whose header holds a drag that a drop puts into it. Its
     /// row shows the drop highlight (`SidebarRowDropHighlight`).
     @State
@@ -272,6 +273,8 @@ struct SidebarContent: View {
     }
 
     var body: some View {
+        // The model's rows, or the rows held while a drag is on the sidebar.
+        let rows = drag.heldRows ?? liveRows
         List(selection: $presentation.selection) {
             // Pinned tabs live above every project as flat rows (no header,
             // no disclosure), wrapped in a headerless Section so their ForEach
@@ -287,7 +290,7 @@ struct SidebarContent: View {
             // no pinned rows exist yet — is the pin drop zone strip above the
             // list (see `PinTabDropZone`).
             Section {
-                ForEach(Array(appState.pinnedRecords.enumerated()), id: \.element.id) { index, record in
+                ForEach(Array(rows.pinned.enumerated()), id: \.element.id) { index, record in
                     pinnedRow(record: record, index: index)
                 }
                 .dropDestination(for: TabSlotDropItem.self) { items, offset in
@@ -308,17 +311,17 @@ struct SidebarContent: View {
             // of its tabs and then of the projects inside it. A project
             // dropped among the top-level rows goes to that slot. Only with
             // the gap guard: see the notes at the end of this body.
-            let nodes = SidebarTree.nodes(in: projectStore)
+            let nodes = rows.nodes
             if presentation.hasProjectDropSlots, !nodes.isEmpty {
                 ForEach(nodes) { node in
-                    projectSection(node)
+                    projectSection(node, rows: rows)
                 }
                 .dropDestination(for: MovableProject.self) { items, offset in
                     receiveProjectSlotDrop(items, into: nil, at: offset)
                 }
             } else {
                 ForEach(nodes) { node in
-                    projectSection(node)
+                    projectSection(node, rows: rows)
                 }
             }
             // Scratch tabs (#665) live below every project as flat rows, the
@@ -337,8 +340,8 @@ struct SidebarContent: View {
             // slot after the last top-level project (`OutlineGapDropGuard`
             // gives a project drag no other scratch slot). A project dropped
             // there goes to the end of the top level.
-            if let bottom = bottomProject, showsBottomRows, presentation.hasProjectDropSlots {
-                bottomRows(bottom)
+            if let bottom = rows.bottom, presentation.hasProjectDropSlots {
+                bottomRows(bottom, rows: rows)
                     .dropDestination(for: ProjectSlotDropItem.self) { items, offset in
                         for item in items {
                             switch item {
@@ -351,8 +354,8 @@ struct SidebarContent: View {
                             }
                         }
                     }
-            } else if let bottom = bottomProject, showsBottomRows {
-                bottomRows(bottom)
+            } else if let bottom = rows.bottom {
+                bottomRows(bottom, rows: rows)
                     .dropDestination(for: TabSlotDropItem.self) { items, offset in
                         receiveSlotDrop(items, into: bottom, at: offset)
                     }
@@ -415,14 +418,16 @@ struct SidebarContent: View {
             // in one can't strand the other.
             PinTabDropZone(
                 showsBand: appState.pinnedRecords.isEmpty,
-                isDragOnSidebar: pinDrag.isActive,
-                onTargetChange: { pinDrag.set(.strip, holds: $0) },
+                isDragOnSidebar: drag.isPinDragActive,
+                onTargetChange: { targeted in
+                    drag.set(.strip, holds: targeted, canPin: true) { liveRows }
+                },
                 onPinTab: {
-                    pinDrag.reset()
+                    drag.reset()
                     receivePinnedTabDrop($0, at: 0)
                 },
                 onPinPane: {
-                    pinDrag.reset()
+                    drag.reset()
                     appState.separatePaneIntoPinned($0.paneID, atRecordIndex: 0)
                 }
             )
@@ -508,18 +513,19 @@ struct SidebarContent: View {
             SidebarDragFeedback(
                 branches: OutlineGapDropGuard.Branches(
                     types: [NSPasteboard.PasteboardType(UTType.mactermProject.identifier)],
-                    topLevelCount: projectStore.children(of: nil).count,
-                    trailingCount: showsBottomRows ? bottomProject.map { appState.model.tabs(of: $0.id).count } ?? 0 : 0
+                    topLevelCount: rows.nodes.count,
+                    trailingCount: rows.bottom.map { rows.tabs(of: $0.id).count } ?? 0
                 ),
                 isGuarded: $presentation.hasProjectDropSlots,
                 onRowDrag: { event in
                     switch event {
                     case let .over(info):
-                        pinDrag.set(.rows, holds: PinDragPresence.isPinnable(info.draggingPasteboard))
+                        let canPin = SidebarDragPresence.isPinnable(info.draggingPasteboard)
+                        drag.set(.rows, holds: true, canPin: canPin) { liveRows }
                     case .exited:
-                        pinDrag.set(.rows, holds: false)
+                        drag.set(.rows, holds: false, canPin: false) { liveRows }
                     case .ended:
-                        pinDrag.reset()
+                        drag.reset()
                         dropTargetProject = nil
                     }
                 }
@@ -619,9 +625,9 @@ struct SidebarContent: View {
     /// projects inside it, each again a disclosure. `AnyView`, because the
     /// function calls itself for the projects inside. `parentsOpen` is
     /// false when a project above this one is closed.
-    private func projectSection(_ node: SidebarNode, parentsOpen: Bool = true) -> AnyView {
+    private func projectSection(_ node: SidebarNode, rows: SidebarRows, parentsOpen: Bool = true) -> AnyView {
         let project = node.project
-        let tabs = appState.model.tabs(of: project.id)
+        let tabs = rows.tabs(of: project.id)
         // Only visible rows take drops. The outline can give the line below
         // a closed project to a destination inside it, and that accept
         // crashes SwiftUI's outline list. An empty `ForEach` takes no drops
@@ -643,7 +649,7 @@ struct SidebarContent: View {
                     tabRows(tabs, of: project)
                 }
                 if open, !node.children.isEmpty, presentation.hasProjectDropSlots {
-                    childSections(node, open: open)
+                    childSections(node, rows: rows, open: open)
                         // A project dropped among these rows goes inside this
                         // project, at that slot (see the notes in `body`). A
                         // tab or a pane goes after the last tab, as below.
@@ -660,7 +666,7 @@ struct SidebarContent: View {
                             }
                         }
                 } else if open, !node.children.isEmpty {
-                    childSections(node, open: open)
+                    childSections(node, rows: rows, open: open)
                         // The outline gives the line between the last tab and
                         // the first project inside to this `ForEach`, not to
                         // the tab `ForEach` (ui-review 0522). A tab or a pane
@@ -674,7 +680,7 @@ struct SidebarContent: View {
                             receiveSlotDrop(items, into: project, at: tabCount(of: project))
                         }
                 } else {
-                    childSections(node, open: open)
+                    childSections(node, rows: rows, open: open)
                 }
             } label: {
                 projectHeader(project: project)
@@ -689,15 +695,15 @@ struct SidebarContent: View {
         }
     }
 
-    private func childSections(_ node: SidebarNode, open: Bool) -> some DynamicViewContent {
+    private func childSections(_ node: SidebarNode, rows: SidebarRows, open: Bool) -> some DynamicViewContent {
         ForEach(node.children) { child in
-            projectSection(child, parentsOpen: open)
+            projectSection(child, rows: rows, parentsOpen: open)
         }
     }
 
     /// The tab rows of the project of the bottom section (Scratch Tabs).
-    private func bottomRows(_ bottom: Project) -> some DynamicViewContent {
-        ForEach(Array(appState.model.tabs(of: bottom.id).enumerated()), id: \.element.id) { tabIndex, tab in
+    private func bottomRows(_ bottom: Project, rows: SidebarRows) -> some DynamicViewContent {
+        ForEach(Array(rows.tabs(of: bottom.id).enumerated()), id: \.element.id) { tabIndex, tab in
             tabRow(tab: tab, index: tabIndex, project: bottom)
         }
     }
@@ -782,7 +788,7 @@ struct SidebarContent: View {
         // target, no taller band) so the tab ForEach's drop slot can
         // appear there.
         .dropDestination(for: SidebarDropItem.self) { items, _ in
-            pinDrag.reset()
+            drag.reset()
             dropTargetProject = nil
             // False when the store refused every project of the drop (a
             // project into itself or into a project inside it).
@@ -804,11 +810,11 @@ struct SidebarContent: View {
             // A closed project opens under the drag, and the row shows the
             // drop highlight while a drop here goes into the project
             // (`SidebarDropTarget`). The header does not move when it opens.
-            let drag = NSPasteboard(name: .drag)
-            let highlights = targeted && SidebarDropTarget.highlights(drag, onto: project, in: projectStore)
+            let pasteboard = NSPasteboard(name: .drag)
+            let highlights = targeted && SidebarDropTarget.highlights(pasteboard, onto: project, in: projectStore)
             let id = project.id.uuidString
             logger.debug("header drag \(id, privacy: .public): on \(targeted, privacy: .public), pill \(highlights, privacy: .public)")
-            if targeted, !SidebarDropTarget.refuses(drag, onto: project, in: projectStore) {
+            if targeted, !SidebarDropTarget.refuses(pasteboard, onto: project, in: projectStore) {
                 windowState.expandedRows.insert(project.id)
             }
             if highlights {
@@ -816,10 +822,11 @@ struct SidebarContent: View {
             } else if dropTargetProject == project.id {
                 dropTargetProject = nil
             }
-            pinDrag.set(
+            drag.set(
                 .header(project.id),
-                holds: targeted && PinDragPresence.isPinnable(drag)
-            )
+                holds: targeted,
+                canPin: SidebarDragPresence.isPinnable(pasteboard)
+            ) { liveRows }
         }
     }
 
@@ -843,6 +850,23 @@ struct SidebarContent: View {
             items.append(contentsOf: appState.model.tabs(of: bottom.id).map { .tab(projectID: bottom.id, tabID: $0.id) })
         }
         return items
+    }
+
+    /// The rows of the List as the model has them now. The List draws them
+    /// when no drag is on the sidebar (`SidebarDragPresence`).
+    private var liveRows: SidebarRows {
+        let nodes = SidebarTree.nodes(in: projectStore)
+        var tabs: [UUID: [TerminalTab]] = [:]
+        func collect(_ nodes: [SidebarNode]) {
+            for node in nodes {
+                tabs[node.project.id] = appState.model.tabs(of: node.project.id)
+                collect(node.children)
+            }
+        }
+        collect(nodes)
+        let bottom = showsBottomRows ? bottomProject : nil
+        if let bottom { tabs[bottom.id] = appState.model.tabs(of: bottom.id) }
+        return SidebarRows(pinned: appState.pinnedRecords, nodes: nodes, tabs: tabs, bottom: bottom)
     }
 
     /// The project of the top section (`sidebar: top`, Pinned), whose rows
@@ -1648,57 +1672,6 @@ struct PinTabDropZone: View {
             isTargeted = targeted
             onTargetChange(targeted)
         }
-    }
-}
-
-/// Whether a drag that can pin (a tab or a pane) is on the sidebar. Each
-/// drop view of the sidebar tells when it holds such a drag or lets it go:
-/// the rows (`OutlineGapDropGuard.observeRowDrag`), a project header and the
-/// pin strip. The pin band stays open while one of them holds the drag. A
-/// drop anywhere in the sidebar clears all of them (`reset`).
-///
-/// A drag that goes from one drop view to the next leaves the first view
-/// before it enters the second. Thus the band closes one turn of the run
-/// loop after the last view lets go, and only if no view took the drag.
-/// If the band closed at once, the rows would move up under the pointer.
-/// The rows would then take the drag, and the band would open again.
-@MainActor @Observable
-final class PinDragPresence {
-    enum Holder: Hashable {
-        case rows
-        case header(UUID)
-        case strip
-    }
-
-    /// True while a drag that can pin is on the sidebar.
-    private(set) var isActive = false
-    @ObservationIgnored
-    private var holders: Set<Holder> = []
-
-    func set(_ holder: Holder, holds: Bool) {
-        if holds {
-            holders.insert(holder)
-            if !isActive { isActive = true }
-        } else if holders.remove(holder) != nil, holders.isEmpty {
-            DispatchQueue.main.async { [weak self] in
-                guard let self, holders.isEmpty, isActive else { return }
-                isActive = false
-            }
-        }
-    }
-
-    /// Clears every holder at once: the drag dropped.
-    func reset() {
-        holders.removeAll()
-        if isActive { isActive = false }
-    }
-
-    /// True when `pasteboard` has a tab or a pane: the drags that can pin.
-    static func isPinnable(_ pasteboard: NSPasteboard) -> Bool {
-        pasteboard.availableType(from: [
-            NSPasteboard.PasteboardType(UTType.mactermTab.identifier),
-            .mactermPaneID,
-        ]) != nil
     }
 }
 

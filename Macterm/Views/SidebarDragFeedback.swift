@@ -187,7 +187,8 @@ struct SidebarDragFeedback: NSViewRepresentable {
 ///    SwiftUI's data source reads its rows at that index, and the app crashes
 ///    with "index -2 out of bounds". A drag leaves the outline view each time
 ///    that it goes onto a row with its own `.dropDestination`, for example a
-///    project header. The guard answers "no drop" and does not call SwiftUI.
+///    project header. AppKit also exits a drop that no view takes. The guard
+///    answers "no drop" and does not call SwiftUI.
 /// 2. **A branch drag** (a pasteboard type of `branches(of:).types`: a project).
 ///    Only the `ForEach`s of expandable rows take it. AppKit proposes the
 ///    slots between the leaf rows (the tabs), and SwiftUI refuses them. Then
@@ -207,12 +208,21 @@ struct SidebarDragFeedback: NSViewRepresentable {
 ///    turn of the run loop, after the update, it sends the drag an entry
 ///    again, so the gap opens at the new slot. To do this, the guard keeps a
 ///    weak reference to the drag while the gap is open. It forgets the drag
-///    when validation answers "no drop", when the drag exits, and at the
-///    drop (`prepareForDragOperation:` and `concludeDragOperation:`).
+///    when validation answers "no drop", when the drag exits, and after
+///    `performDragOperation:` (or a `prepareForDragOperation:` that refuses).
+///    It never forgets the drag at `prepareForDragOperation:`: AppKit turns
+///    the run loop between that call and `performDragOperation:`
+///    (`NSCoreDragReceiveMessageProc`), and the drop slot stays set until
+///    the perform. A row update in that turn with no close raised the
+///    exception above (issue 0728). A drag that the guard closed in that
+///    turn can lose its drop: the perform finds no slot when the entry
+///    again comes after it. A drag that dropped never enters again.
 ///
 /// An observer (`observeRowDrag`) gets each validation, the exit and the
-/// drop. The exit of point 3 is not a real exit, so the observer does not
-/// get it.
+/// drop (`ended`, after the perform). The exit of point 3 is not a real
+/// exit, so the observer does not get it. The sidebar holds its rows while
+/// a drag is on it (`SidebarDragPresence`), so that no model change moves
+/// rows under the drag.
 ///
 /// The guard never shows a hidden row again during a drag. In the gap style,
 /// the outline view hides the dragged row when the drag begins (for a
@@ -232,8 +242,7 @@ enum OutlineGapDropGuard {
         AnyObject, Selector, NSOutlineView, NSDraggingInfo, AnyObject?, Int
     ) -> NSDragOperation
     private typealias BeginUpdates = @convention(c) (NSOutlineView, Selector) -> Void
-    private typealias ConcludeDrag = @convention(c) (NSOutlineView, Selector, NSDraggingInfo) -> Void
-    private typealias PrepareDrag = @convention(c) (NSOutlineView, Selector, NSDraggingInfo) -> Bool
+    private typealias DropStep = @convention(c) (NSOutlineView, Selector, NSDraggingInfo) -> Bool
 
     enum Result {
         case installed
@@ -294,6 +303,22 @@ enum OutlineGapDropGuard {
 
     private static func setOpenDrag(_ info: NSDraggingInfo?, on outline: NSOutlineView) {
         objc_setAssociatedObject(outline, &dragKey, info.map(DragReference.init), .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+    }
+
+    /// The key of the last drag that dropped on one outline view.
+    private static var droppedKey: UInt8 = 0
+
+    /// True when `info` already dropped on `outline`. An entry again that a
+    /// row update queued before the drop must not open a gap after it.
+    private static func hasDropped(_ info: NSDraggingInfo, on outline: NSOutlineView) -> Bool {
+        (objc_getAssociatedObject(outline, &droppedKey) as? DragReference)?.info === info
+    }
+
+    /// Forgets the drag at its drop and tells the observer.
+    private static func endDrop(_ info: NSDraggingInfo, on outline: NSOutlineView) {
+        setOpenDrag(nil, on: outline)
+        objc_setAssociatedObject(outline, &droppedKey, DragReference(info), .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        notify(.ended, on: outline)
     }
 
     /// What the observer of an outline view learns about a drag on its rows.
@@ -407,6 +432,8 @@ enum OutlineGapDropGuard {
                         operation = original(source, selector, view, info, item, index)
                     }
                     setOpenDrag(operation.isEmpty ? nil : info, on: view)
+                    // A new drag: AppKit can give it the object of the last.
+                    objc_setAssociatedObject(view, &droppedKey, nil, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
                     notify(.over(info), on: view)
                     return operation
                 }
@@ -418,17 +445,17 @@ enum OutlineGapDropGuard {
 
     /// Replaces `beginUpdates` of the outline view class: a row update
     /// while a gap is open closes the gap first. Also replaces the two drop
-    /// steps, which forget the drag. False when the class lacks one of the
-    /// methods.
+    /// steps, which forget the drag when the drop is done or refused. False
+    /// when the class lacks one of the methods.
     private static func installGapClose(on outlineClass: AnyClass) -> Bool {
         let key = ObjectIdentifier(outlineClass)
         if guardedClasses.contains(key) { return true }
         let begin = #selector(NSOutlineView.beginUpdates)
         let prepare = #selector(NSOutlineView.prepareForDragOperation(_:))
-        let conclude = #selector(NSOutlineView.concludeDragOperation(_:))
+        let perform = #selector(NSOutlineView.performDragOperation(_:))
         guard let beginMethod = class_getInstanceMethod(outlineClass, begin),
               let prepareMethod = class_getInstanceMethod(outlineClass, prepare),
-              let concludeMethod = class_getInstanceMethod(outlineClass, conclude)
+              let performMethod = class_getInstanceMethod(outlineClass, perform)
         else { return false }
 
         let beginOriginal = unsafeBitCast(method_getImplementation(beginMethod), to: BeginUpdates.self)
@@ -442,37 +469,39 @@ enum OutlineGapDropGuard {
             }
             beginOriginal(view, begin)
         }
-        let prepareOriginal = unsafeBitCast(method_getImplementation(prepareMethod), to: PrepareDrag.self)
+        // The drop slot stays set from the prepare to the perform, so the
+        // drag stays open until the perform returns (point 3).
+        let prepareOriginal = unsafeBitCast(method_getImplementation(prepareMethod), to: DropStep.self)
         let prepareReplacement: @convention(block) (NSOutlineView, NSDraggingInfo) -> Bool = { view, info in
-            MainActor.assumeIsolated {
-                setOpenDrag(nil, on: view)
-                notify(.ended, on: view)
+            let accepted = prepareOriginal(view, prepare, info)
+            if !accepted {
+                MainActor.assumeIsolated { endDrop(info, on: view) }
             }
-            return prepareOriginal(view, prepare, info)
+            return accepted
         }
-        let concludeOriginal = unsafeBitCast(method_getImplementation(concludeMethod), to: ConcludeDrag.self)
-        let concludeReplacement: @convention(block) (NSOutlineView, NSDraggingInfo) -> Void = { view, info in
-            MainActor.assumeIsolated {
-                setOpenDrag(nil, on: view)
-                notify(.ended, on: view)
-            }
-            concludeOriginal(view, conclude, info)
+        let performOriginal = unsafeBitCast(method_getImplementation(performMethod), to: DropStep.self)
+        let performReplacement: @convention(block) (NSOutlineView, NSDraggingInfo) -> Bool = { view, info in
+            let accepted = performOriginal(view, perform, info)
+            MainActor.assumeIsolated { endDrop(info, on: view) }
+            return accepted
         }
         replace(beginMethod, of: outlineClass, with: beginReplacement)
         replace(prepareMethod, of: outlineClass, with: prepareReplacement)
-        replace(concludeMethod, of: outlineClass, with: concludeReplacement)
+        replace(performMethod, of: outlineClass, with: performReplacement)
         guardedClasses.insert(key)
         return true
     }
 
     /// After a row update closed the gap: enter the drag again on the next
     /// turn of the run loop, outside SwiftUI's update, so that the gap opens
-    /// at the new slot with no pointer move. Only while the drag is alive,
-    /// no newer validation opened a gap, and the pointer is over `outline`.
+    /// at the new slot with no pointer move. Only while the drag is alive
+    /// and did not drop, no newer validation opened a gap, and the pointer
+    /// is over `outline`.
     private static func reenter(_ drag: DragReference, on outline: NSOutlineView) {
         DispatchQueue.main.async { [weak outline] in
             MainActor.assumeIsolated {
                 guard let outline, openDrag(on: outline) == nil else { return }
+                if let info = drag.info, hasDropped(info, on: outline) { return }
                 guard let info = drag.info,
                       outline.window === info.draggingDestinationWindow,
                       dropView(at: info.draggingLocation, in: outline) === outline
