@@ -148,8 +148,7 @@ extension AppState {
     /// The projects that the project actions act on for `items`: `items`
     /// when it holds projects only, or the project of one tab when that
     /// project is a row of the tree. The palette gives it the command
-    /// target (`projectTarget`), the sidebar's menu the rows it opens on
-    /// (`SidebarMenu`).
+    /// target (`projectTarget`).
     func projectNodes(of items: [SidebarItem], store: ProjectStore) -> [SidebarItem] {
         if !items.contains(where: \.isTab) { return items }
         if items.count == 1, case let .tab(projectID, _) = items[0], itemExists(.project(projectID), store: store) {

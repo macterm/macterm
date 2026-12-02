@@ -3,8 +3,9 @@ import Foundation
 import Testing
 
 /// The rows of the sidebar's context menus (design 013 §2.2, §2.6): the
-/// menu of a tab and of a project have one shape, and a set has only the
-/// move to a project and Remove. `SidebarMenu.rows(for:appState:store:)`.
+/// menu of a tab and of a project have one shape, each with the rows of
+/// its own kind only (ui-review 0697), and a set has only the move to a
+/// project and Remove. `SidebarMenu.rows(for:appState:store:)`.
 @MainActor
 struct SidebarMenuTests {
     /// Two top-level projects, `a` and `b`, each with its first tab, and a
@@ -68,8 +69,10 @@ struct SidebarMenuTests {
         }
     }
 
+    /// Ethan, ui-review 0697: "tab's context menu shouldn't show project
+    /// actions".
     @Test
-    func a_tab_has_its_own_rows_then_the_rows_of_its_project_then_close() throws {
+    func a_tab_has_only_its_own_rows_then_close() throws {
         let f = try Fixture()
         let tab = try f.tab(of: f.a.id)
         #expect(f.labels([tab]) == [
@@ -80,15 +83,9 @@ struct SidebarMenuTests {
             "Move to Scratch Tabs",
             "Pin Tab",
             "-",
-            "Rename Project",
-            "Move Project Up (off)",
-            "Move Project Down",
-            "Move Project into Project",
-            "-",
             "Close Tab",
         ])
-        let rename = try #require(f.rows([tab]).first { $0.kind == .command(.renameProject) })
-        #expect(rename.items == [.project(f.a.id)], "the project rows act on the tab's project")
+        #expect(f.rows([tab]).allSatisfy { $0.items == [tab] || $0.kind == .divider }, "every row acts on the tab")
     }
 
     @Test
@@ -150,6 +147,17 @@ struct SidebarMenuTests {
         #expect(f.labels(items) == ["Move 2 Projects into Project (off)", "-", "Remove 2 Projects"])
     }
 
+    /// Ethan, ui-review 0697: "Move Tab to Project should say how many
+    /// items". A project and its own tab are two selected rows, although the
+    /// tab moves with the project.
+    @Test
+    func a_project_and_its_own_tab_say_two_items() throws {
+        let f = try Fixture()
+        let items = try [SidebarItem.project(f.a.id), f.tab(of: f.a.id)]
+        #expect(f.labels(items) == ["Move 2 Items to Project", "-", "Remove 2 Items"])
+        #expect(f.rows(items).first?.kind == .move(.moveToProject, destinations: [f.b.id]))
+    }
+
     @Test
     func a_mixed_set_has_only_move_and_remove() throws {
         let f = try Fixture()
@@ -194,13 +202,12 @@ struct SidebarMenuTests {
     }
 
     @Test
-    func a_tab_of_a_nested_project_offers_move_out_of_its_project() throws {
+    func a_tab_of_a_nested_project_has_no_project_rows() throws {
         let f = try Fixture()
         let child = try #require(f.store.create(name: "child", path: "/tmp/child", parent: f.b.id))
         let tab = try f.newTab(in: child)
         let rows = f.rows([.tab(projectID: child.id, tabID: tab)])
-        let moveOut = try #require(rows.first { $0.kind == .command(.moveOutOfProject) })
-        #expect(moveOut.items == [.project(child.id)])
+        #expect(!rows.contains { $0.items.contains(.project(child.id)) }, "no row acts on the tab's project")
     }
 
     @Test

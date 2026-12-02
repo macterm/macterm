@@ -600,14 +600,15 @@ extension AppCommand {
     /// The palette gives it the command target, the sidebar's menu the
     /// rows it opens on (`SidebarMenu`), so that both say the same words.
     @MainActor
-    func title(for items: [SidebarItem], store: ProjectStore) -> String {
+    func title(for items: [SidebarItem], store _: ProjectStore) -> String {
         switch self {
         case .moveToProject,
              .moveProjectToProject:
-            // The moves count the nodes that move: a node inside a moving
-            // project goes with it (`SidebarTree.movingNodes`).
-            let moving = SidebarTree.movingNodes(items, in: store)
-            return moving.count > 1 ? Self.moveToProjectTitle(for: moving) : title
+            // A move names the selected rows, as Remove does (Ethan,
+            // ui-review 0697: "Move Tab to Project should say how many
+            // items"): a project and its own tab are "Move 2 Items to
+            // Project", although the tab goes with the project.
+            return items.isEmpty ? title : Self.moveToProjectTitle(for: items)
         default:
             break
         }
@@ -636,11 +637,11 @@ extension AppCommand {
         return String(localized: "Remove \(count) Items")
     }
 
-    /// The title of a move to a project for `nodes`, the nodes that move
-    /// (`SidebarTree.movingNodes`): the command's own title for one node of
-    /// its kind, else the count of tabs only, projects only, or tabs and
-    /// projects. The pill of the Move to Project screen uses it too
-    /// (`PaletteScopeID.pill`), so the pill names the row that opened it.
+    /// The title of a move to a project for the selected rows `nodes`: the
+    /// command's own title for one node of its kind, else the count of tabs
+    /// only, projects only, or tabs and projects. The pill of the Move to
+    /// Project screen uses it too (`PaletteScopeID.pill`), so the pill names
+    /// the row that opened it.
     static func moveToProjectTitle(for nodes: [SidebarItem]) -> String {
         let count = nodes.count
         if nodes.allSatisfy(\.isTab) {

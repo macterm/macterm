@@ -555,13 +555,15 @@ struct CommandTargetTests {
         #expect(SidebarTree.movingNodes(items, in: f.store) == [.project(f.a.id), .project(f.b.id)])
         _ = try #require(f.store.create(name: "c", path: "/tmp/c"))
         f.select(Set(items))
-        #expect(
-            AppCommand.moveToProject.title(in: f.ctx) == "Move 2 Projects into Project",
-            "the title counts the nodes that move: the tab goes with its project"
-        )
+        // The title counts the selected rows that the sidebar shows, as
+        // Remove does (ui-review 0697), not the two projects that move.
+        let target = f.state.moveToProjectTarget(store: f.store)
+        try #require(target.count > SidebarTree.movingNodes(target, in: f.store).count)
+        let title = "Move \(target.count) Items to Project"
+        #expect(AppCommand.moveToProject.title(in: f.ctx) == title)
         let scope = try #require(AppCommand.moveToProject.paletteScope(in: f.ctx))
-        #expect(scope == .moveToProject([.project(f.a.id), .project(f.b.id)]), "the screen keeps the nodes that move")
-        #expect(scope.pill.title == "Move 2 Projects into Project")
+        #expect(scope == .moveToProject(target), "the screen keeps the selected rows")
+        #expect(scope.pill.title == title)
     }
 
     @Test
