@@ -66,7 +66,7 @@ struct ControlHandlerTests {
     @Test
     func response_echoes_request_id() async {
         let (handler, _, _) = makeHandler()
-        var req = request("status")
+        var req = request("frobnicate")
         req.id = "custom-id-123"
         let response = await handler.handle(req)
         #expect(response.id == "custom-id-123")
@@ -94,52 +94,21 @@ struct ControlHandlerTests {
         #expect(projectTabs.tabs.count == tabsBefore, "the gate must run before dispatch")
     }
 
-    // MARK: - status
+    // MARK: - Project selectors
 
-    @Test
-    func status_reports_pid_and_active_project() async {
-        let (handler, appState, projectStore) = makeHandler()
-        let project = seedProject(appState, projectStore, name: "alpha")
-        let response = await handler.handle(request("status"))
-        #expect(response.ok)
-        #expect(response.data?.status?.pid == getpid())
-        #expect(response.data?.status?.activeProject == "alpha")
-        #expect(response.data?.status?.activeProjectID == project.id.uuidString)
+    /// The first tab of the project that `selector` names, through
+    /// `tab.select`, which resolves `--project` as every verb does.
+    private func firstTab(
+        _ handler: ControlHandler,
+        project selector: String? = nil
+    ) async -> ControlResponse {
+        await handler.handle(request("tab.select", args: ControlArgs(project: selector, tab: "1")))
     }
 
+    /// The hidden projects of the model (design/010 §11) take no index:
+    /// Pinned, Scratch Tabs, the quick terminal and each desktop widget.
     @Test
-    func status_with_no_active_project_omits_it() async {
-        let (handler, _, _) = makeHandler()
-        let response = await handler.handle(request("status"))
-        #expect(response.ok)
-        #expect(response.data?.status?.activeProject == nil)
-    }
-
-    // MARK: - project.list
-
-    @Test
-    func project_list_marks_active_and_counts_tabs_of_a_project_never_selected() async {
-        let (handler, appState, projectStore) = makeHandler()
-        let selected = seedProject(appState, projectStore, name: "one")
-        _ = seedProject(appState, projectStore, name: "two", select: false)
-        let response = await handler.handle(request("project.list"))
-        let projects = response.data?.projects
-        #expect(projects?.count == 2)
-        #expect(projects?.map(\.index) == [1, 2])
-        let one = projects?.first { $0.name == "one" }
-        let two = projects?.first { $0.name == "two" }
-        #expect(one?.active == true)
-        #expect(one?.id == selected.id.uuidString)
-        #expect(one?.tabCount == 1)
-        #expect(two?.active == false)
-        #expect(two?.tabCount == 1)
-    }
-
-    /// The hidden projects of the model (design/010 §11) are not rows of
-    /// `project list`: Pinned, Scratch Tabs, the quick terminal and each
-    /// desktop widget. Their tabs do not move the indexes of the rows.
-    @Test
-    func project_list_has_no_hidden_project() async throws {
+    func a_hidden_project_takes_no_index() async throws {
         let (handler, appState, projectStore) = makeHandler()
         appState.desktopScreens = { [DesktopScreen(name: "Test", visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 875))] }
         appState.nativeDesktopWidgetFrames = { [] }
@@ -148,22 +117,13 @@ struct ControlHandlerTests {
         appState.pinTab(tab.id, fromProject: api.id)
         _ = try #require(appState.createScratchTab(focus: false))
         _ = try #require(appState.quickTerminal.ensureTab())
-        let widget = appState.createDesktopWidget()
-        _ = seedProject(appState, projectStore, name: "web")
+        _ = appState.createDesktopWidget()
+        let web = seedProject(appState, projectStore, name: "web")
         #expect(appState.model.projects.count == 6)
 
-        let response = await handler.handle(request("project.list"))
-
-        let projects = try #require(response.data?.projects)
-        #expect(projects.map(\.name) == ["api", "web"])
-        #expect(projects.map(\.index) == [1, 2])
-        let hidden = try [
-            #require(appState.pinnedProjectID),
-            #require(appState.scratchProjectID),
-            #require(appState.model.project(alias: QuickTerminalService.alias)?.id),
-            widget.id,
-        ].map(\.uuidString)
-        #expect(!projects.contains { hidden.contains($0.id) })
+        let second = await handler.handle(request("project.select", args: ControlArgs(project: "project:2")))
+        #expect(second.data?.projects?.first?.id == web.id.uuidString)
+        #expect(second.data?.projects?.first?.index == 2)
     }
 
     /// `--project pinned`, `--project scratch` and `--project quick` find
@@ -175,19 +135,18 @@ struct ControlHandlerTests {
         let api = try #require(projectStore.projects.first)
         let tab = try #require(appState.liveTabs[api.id]?.tabs.first)
         appState.pinTab(tab.id, fromProject: api.id)
-        _ = try #require(appState.createScratchTab(focus: false))
+        let scratchTab = try #require(appState.createScratchTab(focus: false))
         let quickTab = try #require(appState.quickTerminal.ensureTab())
 
-        let pinned = await handler.handle(request("tab.list", args: ControlArgs(project: "pinned")))
+        let pinned = await firstTab(handler, project: "pinned")
         #expect(pinned.data?.tabs?.map(\.id) == [tab.id.uuidString])
-        let scratch = await handler.handle(request("tab.list", args: ControlArgs(project: "Scratch")))
-        #expect(scratch.ok)
-        #expect(scratch.data?.tabs?.count == 1)
-        let quick = await handler.handle(request("tab.list", args: ControlArgs(project: "quick")))
+        let scratch = await firstTab(handler, project: "Scratch")
+        #expect(scratch.data?.tabs?.map(\.id) == [scratchTab.uuidString])
+        let quick = await firstTab(handler, project: "quick")
         #expect(quick.data?.tabs?.map(\.id) == [quickTab.id.uuidString])
         let scratchID = try #require(appState.scratchProjectID)
-        let byID = await handler.handle(request("tab.list", args: ControlArgs(project: scratchID.uuidString)))
-        #expect(byID.data?.tabs?.count == 1)
+        let byID = await firstTab(handler, project: scratchID.uuidString)
+        #expect(byID.data?.tabs?.map(\.id) == [scratchTab.uuidString])
     }
 
     /// `--project scratch` makes the scratch project when it is not there
@@ -206,31 +165,30 @@ struct ControlHandlerTests {
         #expect(projectStore.projects.map(\.name) == ["api"])
     }
 
+    /// The sidebar order: first, Work, api inside Work, handlers inside
+    /// api, last. A parent takes an index too.
     @Test
-    func project_list_indexes_every_project_in_tree_order_and_names_its_parent() async {
+    func a_project_index_follows_tree_order_and_a_reply_names_the_parent() async {
         let (handler, appState, projectStore) = makeHandler()
-        _ = seedProject(appState, projectStore, name: "first")
+        let first = seedProject(appState, projectStore, name: "first")
         let work = seedProject(appState, projectStore, name: "Work", select: false)
-        _ = seedProject(appState, projectStore, name: "last", select: false)
+        let last = seedProject(appState, projectStore, name: "last", select: false)
         let api = seedProject(appState, projectStore, name: "api", select: false)
         let handlers = seedProject(appState, projectStore, name: "handlers", select: false)
         #expect(projectStore.move(api.id, into: work.id))
         #expect(projectStore.move(handlers.id, into: api.id))
 
-        let projects = await handler.handle(request("project.list")).data?.projects
-        // The sidebar order: first, Work, api inside Work, handlers inside
-        // api, last. A parent takes an index too.
-        #expect(projects?.map(\.name) == ["first", "Work", "api", "handlers", "last"])
-        #expect(projects?.map(\.index) == [1, 2, 3, 4, 5])
-        // The parent is its path of names (`SidebarTree.pathName`).
-        #expect(projects?.map(\.parent) == ["", "", "Work", "Work > api", ""])
-        #expect(projects?.map(\.parentID) == ["", "", work.id.uuidString, api.id.uuidString, ""])
-
+        for (index, project) in [first, work, api, handlers, last].enumerated() {
+            let selected = await handler.handle(request("project.select", args: ControlArgs(project: "project:\(index + 1)")))
+            #expect(selected.data?.projects?.first?.id == project.id.uuidString, "project:\(index + 1)")
+            #expect(selected.data?.projects?.first?.index == index + 1)
+        }
         let selected = await handler.handle(request("project.select", args: ControlArgs(project: "project:3")))
-        #expect(selected.data?.projects?.first?.id == api.id.uuidString)
         #expect(selected.data?.projects?.first?.parent == "Work")
+        #expect(selected.data?.projects?.first?.parentID == work.id.uuidString)
         let parent = await handler.handle(request("project.select", args: ControlArgs(project: "Work")))
         #expect(parent.data?.projects?.first?.id == work.id.uuidString)
+        #expect(parent.data?.projects?.first?.parent?.isEmpty == true)
     }
 
     @Test
@@ -242,7 +200,7 @@ struct ControlHandlerTests {
         let two = seedProject(appState, projectStore, name: "api", select: false)
         #expect(projectStore.move(one.id, into: work.id))
         #expect(projectStore.move(two.id, into: home.id))
-        let response = await handler.handle(request("tab.list", args: ControlArgs(project: "api")))
+        let response = await firstTab(handler, project: "api")
         #expect(response.error?.code == .ambiguous)
         // A path of names finds each one, with or without the spaces, and a
         // tab names its project by the path.
@@ -254,70 +212,31 @@ struct ControlHandlerTests {
         #expect(tabs.data?.tabs?.first?.parent == "Work > api")
     }
 
-    // MARK: - tab.list
-
     @Test
-    func tab_list_defaults_to_active_project() async {
-        let (handler, appState, projectStore) = makeHandler()
-        let project = seedProject(appState, projectStore)
-        appState.createTab(projectID: project.id, projectPath: project.path)
-        let response = await handler.handle(request("tab.list"))
-        let tabs = response.data?.tabs
-        #expect(tabs?.count == 2)
-        #expect(tabs?.map(\.index) == [1, 2])
-        // createTab selects the new tab.
-        #expect(tabs?.last?.active == true)
-        #expect(tabs?.allSatisfy { $0.paneCount == 1 } == true)
-    }
-
-    @Test
-    func tab_list_resolves_project_by_name_index_and_uuid() async {
+    func a_project_resolves_by_name_index_and_uuid() async throws {
         let (handler, appState, projectStore) = makeHandler()
         let first = seedProject(appState, projectStore, name: "first")
-        let second = seedProject(appState, projectStore, name: "second")
-        appState.createTab(projectID: second.id, projectPath: second.path)
+        _ = seedProject(appState, projectStore, name: "second")
+        let tab = try #require(appState.liveTabs[first.id]?.tabs.first)
 
         for selector in ["first", "project:1", "1", first.id.uuidString] {
-            let response = await handler.handle(request("tab.list", args: ControlArgs(project: selector)))
-            #expect(response.data?.tabs?.count == 1, "selector \(selector)")
+            let response = await firstTab(handler, project: selector)
+            #expect(response.data?.tabs?.map(\.id) == [tab.id.uuidString], "selector \(selector)")
         }
-        let response = await handler.handle(request("tab.list", args: ControlArgs(project: "second")))
-        #expect(response.data?.tabs?.count == 2)
     }
 
     @Test
-    func tab_list_unknown_project_is_not_found() async {
+    func an_unknown_project_is_not_found() async {
         let (handler, appState, projectStore) = makeHandler()
         _ = seedProject(appState, projectStore)
-        let response = await handler.handle(request("tab.list", args: ControlArgs(project: "ghost")))
+        let response = await firstTab(handler, project: "ghost")
         #expect(response.error?.code == .notFound)
-    }
-
-    @Test
-    func tab_list_lists_the_first_tab_of_a_project_never_selected() async {
-        let (handler, appState, projectStore) = makeHandler()
-        _ = seedProject(appState, projectStore, name: "open")
-        _ = seedProject(appState, projectStore, name: "cold", select: false)
-        let response = await handler.handle(request("tab.list", args: ControlArgs(project: "cold")))
-        #expect(response.ok)
-        #expect(response.data?.tabs?.count == 1)
-    }
-
-    @Test
-    func tab_list_of_a_project_with_no_folder_lists_no_tabs() async {
-        // A project with no folder holds tabs as any project does
-        // (design/010 §11): it has none until one is made, in home.
-        let (handler, _, projectStore) = makeHandler()
-        _ = projectStore.add(Project(name: "Work", path: ""))
-        let response = await handler.handle(request("tab.list", args: ControlArgs(project: "Work")))
-        #expect(response.error == nil)
-        #expect(response.data?.tabs?.isEmpty == true)
     }
 
     @Test
     func no_active_project_is_not_found() async {
         let (handler, _, _) = makeHandler()
-        let response = await handler.handle(request("tab.list"))
+        let response = await firstTab(handler)
         #expect(response.error?.code == .notFound)
     }
 
@@ -326,65 +245,8 @@ struct ControlHandlerTests {
         let (handler, appState, projectStore) = makeHandler()
         _ = seedProject(appState, projectStore, name: "twin")
         _ = seedProject(appState, projectStore, name: "twin", select: false)
-        let response = await handler.handle(request("tab.list", args: ControlArgs(project: "twin")))
+        let response = await firstTab(handler, project: "twin")
         #expect(response.error?.code == .ambiguous)
-    }
-
-    // MARK: - pane.list
-
-    @Test
-    func pane_list_walks_splits_and_marks_focus() async {
-        let (handler, appState, projectStore) = makeHandler()
-        let project = seedProject(appState, projectStore)
-        appState.splitPane(direction: .horizontal, projectID: project.id, projects: [project])
-        let response = await handler.handle(request("pane.list"))
-        let panes = response.data?.panes
-        #expect(panes?.count == 2)
-        #expect(panes?.map(\.index) == [1, 2])
-        #expect(panes?.allSatisfy { $0.tabIndex == 1 } == true)
-        // splitPane focuses the new (second) pane.
-        #expect(panes?.filter(\.focused).count == 1)
-        #expect(panes?.last?.focused == true)
-        #expect(panes?.allSatisfy { $0.session.hasPrefix("macterm-") } == true)
-        #expect(panes?.allSatisfy { $0.cwd == project.path } == true)
-        #expect(panes?.allSatisfy { $0.state == "idle" } == true)
-    }
-
-    @Test
-    func pane_list_reports_running_and_done_states() async throws {
-        let (handler, appState, projectStore) = makeHandler()
-        let project = seedProject(appState, projectStore)
-        appState.isAppActive = { false }
-        let pane = try #require(appState.liveTabs[project.id]?.activeTab?.splitRoot.allPanes().first)
-
-        pane.receiveSessionStatus(MactermProtocol.Status(state: .running))
-        var response = await handler.handle(request("pane.list"))
-        #expect(response.data?.panes?.first?.state == "running")
-
-        pane.receiveSessionStatus(MactermProtocol.Status(state: .done))
-        pane.receiveAttention(MactermProtocol.Attention(unseen: true))
-        response = await handler.handle(request("pane.list"))
-        #expect(response.data?.panes?.first?.state == "done")
-    }
-
-    @Test
-    func pane_list_scopes_to_a_tab_selector() async {
-        let (handler, appState, projectStore) = makeHandler()
-        let project = seedProject(appState, projectStore)
-        appState.createTab(projectID: project.id, projectPath: project.path)
-        appState.splitPane(direction: .vertical, projectID: project.id, projects: [project])
-
-        let all = await handler.handle(request("pane.list"))
-        #expect(all.data?.panes?.count == 3)
-
-        let scoped = await handler.handle(request("pane.list", args: ControlArgs(tab: "tab:2")))
-        #expect(scoped.data?.panes?.count == 2)
-
-        let first = await handler.handle(request("pane.list", args: ControlArgs(tab: "1")))
-        #expect(first.data?.panes?.count == 1)
-
-        let missing = await handler.handle(request("pane.list", args: ControlArgs(tab: "9")))
-        #expect(missing.error?.code == .notFound)
     }
 
     // MARK: - session.list / session.info
@@ -733,16 +595,6 @@ struct ControlHandlerTests {
     }
 
     @Test
-    func project_rename_reports_its_list_index() async {
-        let (handler, appState, projectStore) = makeHandler()
-        _ = seedProject(appState, projectStore, name: "api")
-        _ = seedProject(appState, projectStore, name: "tools", select: false)
-
-        let response = await handler.handle(request("project.rename", args: ControlArgs(project: "tools", name: "tooling")))
-        #expect(response.data?.projects?.map(\.index) == [2])
-    }
-
-    @Test
     func project_select_pinned_reports_no_index() async {
         // The pinned project is not a `project list` row, so any index
         // reported for it would name the project at that position instead.
@@ -755,143 +607,7 @@ struct ControlHandlerTests {
         #expect(response.data?.projects?.first?.index == nil)
     }
 
-    // MARK: - project.rename / project.remove
-
-    @Test
-    func project_rename_updates_name_and_persists() async {
-        let (handler, appState, projectStore) = makeHandler()
-        _ = seedProject(appState, projectStore, name: "alpha")
-
-        let response = await handler.handle(request("project.rename", args: ControlArgs(project: "alpha", name: "beta")))
-        #expect(response.ok)
-        #expect(response.data?.projects?.first?.name == "beta")
-        #expect(projectStore.projects.first?.name == "beta")
-    }
-
-    @Test
-    func project_rename_trims_whitespace() async {
-        let (handler, appState, projectStore) = makeHandler()
-        _ = seedProject(appState, projectStore, name: "alpha")
-
-        let response = await handler.handle(request("project.rename", args: ControlArgs(project: "alpha", name: "  trimmed  ")))
-        #expect(response.ok)
-        #expect(projectStore.projects.first?.name == "trimmed")
-    }
-
-    @Test
-    func project_rename_validates_arguments() async {
-        let (handler, appState, projectStore) = makeHandler()
-        _ = seedProject(appState, projectStore, name: "alpha")
-
-        // Missing project
-        let noProject = await handler.handle(request("project.rename", args: ControlArgs(name: "beta")))
-        #expect(noProject.error?.code == .badRequest)
-
-        // Missing name
-        let noName = await handler.handle(request("project.rename", args: ControlArgs(project: "alpha")))
-        #expect(noName.error?.code == .badRequest)
-
-        // Empty name
-        let empty = await handler.handle(request("project.rename", args: ControlArgs(project: "alpha", name: "   ")))
-        #expect(empty.error?.code == .badRequest)
-        #expect(empty.error?.message == "project name cannot be empty")
-
-        // Reject pinned sentinel
-        let pinned = await handler.handle(request("project.rename", args: ControlArgs(project: "pinned", name: "custom")))
-        #expect(pinned.error?.code == .badRequest)
-
-        // Refuse the sentinel's display name: `resolveProject` matches it
-        // before any user project, so allowing it would strand this project's
-        // name selector on the pinned project.
-        let reserved = await handler.handle(request("project.rename", args: ControlArgs(project: "alpha", name: "Pinned")))
-        #expect(reserved.error?.code == .badRequest)
-        #expect(reserved.error?.message == "\"Pinned\" is a reserved name for the pinned tabs")
-        let reservedCase = await handler.handle(request("project.rename", args: ControlArgs(project: "alpha", name: " pInNeD ")))
-        #expect(reservedCase.error?.code == .badRequest)
-        let separator = await handler.handle(request("project.rename", args: ControlArgs(project: "alpha", name: "Work>api")))
-        #expect(separator.error?.code == .badRequest)
-        #expect(separator.error?.message == "a project name cannot contain \">\"")
-        #expect(projectStore.projects.first?.name == "alpha")
-
-        // Unknown project
-        let unknown = await handler.handle(request("project.rename", args: ControlArgs(project: "nonexistent", name: "beta")))
-        #expect(unknown.error?.code == .notFound)
-    }
-
-    @Test
-    func project_remove_deletes_the_project_and_its_tabs() async {
-        let (handler, appState, projectStore) = makeHandler()
-        let project = seedProject(appState, projectStore, name: "alpha")
-        #expect(projectStore.projects.count == 1)
-        #expect(appState.liveTabs[project.id] != nil)
-
-        let response = await handler.handle(request("project.remove", args: ControlArgs(project: "alpha")))
-        #expect(response.ok)
-        #expect(projectStore.projects.isEmpty)
-        #expect(appState.liveTabs[project.id] == nil)
-    }
-
-    @Test
-    func project_remove_also_removes_the_projects_inside() async throws {
-        let (handler, appState, projectStore) = makeHandler()
-        let project = seedProject(appState, projectStore, name: "alpha")
-        let child = try #require(projectStore.create(name: "child", path: "/tmp/child", parent: project.id))
-        _ = projectStore.create(name: "grandchild", path: "/tmp/grandchild", parent: child.id)
-
-        let response = await handler.handle(request("project.remove", args: ControlArgs(project: "alpha")))
-        #expect(response.ok)
-        #expect(projectStore.projects.isEmpty)
-    }
-
-    @Test
-    func project_remove_refuses_when_a_project_inside_is_busy() async throws {
-        let (handler, appState, projectStore) = makeHandler()
-        let project = seedProject(appState, projectStore, name: "alpha", select: false)
-        let child = try #require(projectStore.create(name: "child", path: "/tmp/child", parent: project.id))
-        appState.selectProject(child)
-        appState.paneNeedsConfirmClose = { _ in true }
-
-        let refused = await handler.handle(request("project.remove", args: ControlArgs(project: "alpha")))
-        #expect(refused.error?.code == .busy)
-        #expect(projectStore.projects.count == 2)
-
-        let forced = await handler.handle(request("project.remove", args: ControlArgs(project: "alpha", force: true)))
-        #expect(forced.ok)
-        #expect(projectStore.projects.isEmpty)
-    }
-
-    @Test
-    func project_remove_of_a_project_never_selected_succeeds() async {
-        let (handler, appState, projectStore) = makeHandler()
-        _ = seedProject(appState, projectStore, name: "alpha", select: false)
-        #expect(projectStore.projects.count == 1)
-
-        let response = await handler.handle(request("project.remove", args: ControlArgs(project: "alpha")))
-        #expect(response.ok)
-        #expect(projectStore.projects.isEmpty)
-    }
-
-    @Test
-    func project_remove_rejects_pinned_project() async {
-        let (handler, _, _) = makeHandler()
-        let response = await handler.handle(request("project.remove", args: ControlArgs(project: "pinned")))
-        #expect(response.error?.code == .badRequest)
-    }
-
-    @Test
-    func project_remove_validates_arguments() async {
-        let (handler, _, _) = makeHandler()
-        let empty = await handler.handle(request("project.remove"))
-        #expect(empty.error?.code == .badRequest)
-
-        let blank = await handler.handle(request("project.remove", args: ControlArgs(project: "   ")))
-        #expect(blank.error?.code == .badRequest)
-
-        let unknown = await handler.handle(request("project.remove", args: ControlArgs(project: "nonexistent")))
-        #expect(unknown.error?.code == .notFound)
-    }
-
-    // MARK: - tab.new / tab.select / tab.close
+    // MARK: - tab.new / tab.select
 
     @Test
     func tab_new_creates_selects_and_reports() async throws {
@@ -1131,277 +847,19 @@ struct ControlHandlerTests {
         #expect(empty.error?.code == .badRequest)
     }
 
+    /// A tab reply names the tab's project with the fields that a project
+    /// reply names a parent with.
     @Test
-    func tab_close_removes_tab_and_kills_sessions() async throws {
-        let (handler, appState, projectStore) = makeHandler()
-        let project = seedProject(appState, projectStore)
-        appState.createTab(projectID: project.id, projectPath: project.path)
-        let projectTabs = try #require(appState.liveTabs[project.id])
-        #expect(projectTabs.tabs.count == 2)
-
-        let response = await handler.handle(request("tab.close", args: ControlArgs(tab: "tab:2")))
-        #expect(response.ok)
-        #expect(projectTabs.tabs.count == 1)
-
-        let empty = await handler.handle(request("tab.close"))
-        #expect(empty.error?.code == .badRequest)
-    }
-
-    // MARK: - tab.move (#224)
-
-    /// `slot` is the tab's FINAL position, in both directions — the toward-end
-    /// case is the one that would regress if the handler ever passed the slot
-    /// straight into `the server's `tab.move``'s pre-removal drop-offset coordinates
-    /// (the tab would land one slot short).
-    @Test
-    func tab_move_places_tab_at_final_slot_in_both_directions() async throws {
-        let (handler, appState, projectStore) = makeHandler()
-        let project = seedProject(appState, projectStore)
-        appState.createTab(projectID: project.id, projectPath: project.path)
-        appState.createTab(projectID: project.id, projectPath: project.path)
-        let projectTabs = try #require(appState.liveTabs[project.id])
-        let ids = projectTabs.tabs.map(\.id)
-        #expect(ids.count == 3)
-
-        // Toward the front: third tab to slot 1.
-        let front = await handler.handle(request("tab.move", args: ControlArgs(tab: "tab:3", slot: 1)))
-        #expect(front.ok)
-        #expect(front.data?.tabs?.first?.index == 1)
-        #expect(projectTabs.tabs.map(\.id) == [ids[2], ids[0], ids[1]])
-
-        // Toward the end: first tab (the just-moved one) to the last slot.
-        let back = await handler.handle(request("tab.move", args: ControlArgs(tab: "tab:1", slot: 3)))
-        #expect(back.ok)
-        #expect(back.data?.tabs?.first?.index == 3)
-        #expect(projectTabs.tabs.map(\.id) == ids)
-
-        // Selection keys on the tab's UUID, so it follows the tab, not the slot.
-        #expect(projectTabs.activeTabID == ids[2])
-    }
-
-    @Test
-    func tab_move_same_slot_is_an_ok_noop() async throws {
-        let (handler, appState, projectStore) = makeHandler()
-        let project = seedProject(appState, projectStore)
-        appState.createTab(projectID: project.id, projectPath: project.path)
-        let projectTabs = try #require(appState.liveTabs[project.id])
-        let before = projectTabs.tabs.map(\.id)
-
-        let response = await handler.handle(request("tab.move", args: ControlArgs(tab: "tab:2", slot: 2)))
-        #expect(response.ok)
-        #expect(response.data?.tabs?.first?.index == 2)
-        #expect(projectTabs.tabs.map(\.id) == before)
-    }
-
-    @Test
-    func tab_move_validates_selector_and_slot() async throws {
-        let (handler, appState, projectStore) = makeHandler()
-        let project = seedProject(appState, projectStore)
-        appState.createTab(projectID: project.id, projectPath: project.path)
-        let projectTabs = try #require(appState.liveTabs[project.id])
-        let before = projectTabs.tabs.map(\.id)
-
-        let noTab = await handler.handle(request("tab.move", args: ControlArgs(slot: 1)))
-        #expect(noTab.error?.code == .badRequest)
-
-        let noSlot = await handler.handle(request("tab.move", args: ControlArgs(tab: "tab:1")))
-        #expect(noSlot.error?.code == .badRequest)
-
-        // Out-of-range slots are rejected, never silently clamped.
-        for slot in [0, 3] {
-            let outOfRange = await handler.handle(request("tab.move", args: ControlArgs(tab: "tab:1", slot: slot)))
-            #expect(outOfRange.error?.code == .badRequest, "slot \(slot)")
-        }
-
-        let unknown = await handler.handle(request("tab.move", args: ControlArgs(tab: "tab:9", slot: 1)))
-        #expect(unknown.error?.code == .notFound)
-
-        #expect(projectTabs.tabs.map(\.id) == before)
-    }
-
-    /// `--to-project` is Move to Project: the tab goes to the end of the
-    /// tabs of the destination, with its panes; the old slot argument then
-    /// orders it there.
-    @Test
-    func tab_move_to_project_moves_the_tab_and_orders_it_with_a_slot() async throws {
-        let (handler, appState, projectStore) = makeHandler()
-        let source = seedProject(appState, projectStore, name: "api")
-        appState.createTab(projectID: source.id, projectPath: source.path)
-        let destination = seedProject(appState, projectStore, name: "web", select: false)
-        appState.createTab(projectID: destination.id, projectPath: destination.path)
-        let from = try #require(appState.liveTabs[source.id])
-        let to = try #require(appState.liveTabs[destination.id])
-        let moving = from.tabs[1].id
-        let pane = try #require(from.tabs[1].splitRoot.allPanes().first)
-        let before = to.tabs.map(\.id)
-        #expect(before.count == 2)
-
-        let moved = await handler.handle(request(
-            "tab.move", args: { var a = ControlArgs(project: "api", tab: "tab:2")
-                a.toProject = "web"
-                return a
-            }()
-        ))
-        #expect(moved.ok, "\(String(describing: moved.error))")
-        #expect(moved.data?.tabs?.first?.index == 3)
-        #expect(moved.data?.tabs?.first?.parentID == destination.id.uuidString)
-        #expect(to.tabs.map(\.id) == before + [moving])
-        #expect(!from.tabs.contains { $0.id == moving })
-        #expect(pane.projectID == destination.id)
-
-        // Back, to the first slot of the source.
-        let back = await handler.handle(request(
-            "tab.move",
-            args: { var a = ControlArgs(project: "web", tab: "tab:3", slot: 1)
-                a.toProject = "api"
-                return a
-            }()
-        ))
-        #expect(back.ok, "\(String(describing: back.error))")
-        #expect(back.data?.tabs?.first?.index == 1)
-        #expect(from.tabs.first?.id == moving)
-        #expect(to.tabs.map(\.id) == before)
-    }
-
-    /// The destination takes every project selector. Its own project with a
-    /// slot is a plain reorder.
-    @Test
-    func tab_move_to_project_takes_a_uuid_or_an_index_and_its_own_project_reorders() async throws {
-        let (handler, appState, projectStore) = makeHandler()
-        let source = seedProject(appState, projectStore, name: "api")
-        appState.createTab(projectID: source.id, projectPath: source.path)
-        let destination = seedProject(appState, projectStore, name: "web", select: false)
-        let from = try #require(appState.liveTabs[source.id])
-        let to = try #require(appState.liveTabs[destination.id])
-        let ids = from.tabs.map(\.id)
-
-        func move(_ tab: String, in project: String, to target: String, slot: Int? = nil) async -> ControlResponse {
-            var args = ControlArgs(project: project, tab: tab, slot: slot)
-            args.toProject = target
-            return await handler.handle(request("tab.move", args: args))
-        }
-        let byIndex = await move("tab:2", in: "api", to: "project:2")
-        #expect(byIndex.ok, "\(String(describing: byIndex.error))")
-        #expect(to.tabs.last?.id == ids[1])
-        let byID = await move("tab:2", in: "web", to: source.id.uuidString)
-        #expect(byID.ok, "\(String(describing: byID.error))")
-        #expect(from.tabs.map(\.id) == ids)
-
-        let reorder = await move("tab:2", in: "api", to: "api", slot: 1)
-        #expect(reorder.ok, "\(String(describing: reorder.error))")
-        #expect(from.tabs.map(\.id) == [ids[1], ids[0]])
-    }
-
-    /// The whole request is checked before the first change: a bad slot or
-    /// destination leaves the tab where it was.
-    @Test
-    func tab_move_to_project_refuses_a_bad_destination_or_slot_with_no_change() async throws {
-        let (handler, appState, projectStore) = makeHandler()
-        let source = seedProject(appState, projectStore, name: "api")
-        appState.createTab(projectID: source.id, projectPath: source.path)
-        _ = seedProject(appState, projectStore, name: "web", select: false)
-        let from = try #require(appState.liveTabs[source.id])
-        let before = from.tabs.map(\.id)
-
-        func move(to destination: String, slot: Int? = nil) async -> ControlResponse {
-            var args = ControlArgs(project: "api", tab: "tab:2", slot: slot)
-            args.toProject = destination
-            return await handler.handle(request("tab.move", args: args))
-        }
-        // "web" has one tab, so with the moved tab the slots are 1 and 2.
-        #expect(await move(to: "web", slot: 3).error?.code == .badRequest)
-        #expect(await move(to: "web", slot: 0).error?.code == .badRequest)
-        #expect(await move(to: "api").error?.code == .badRequest)
-        #expect(await move(to: "ghost").error?.code == .notFound)
-        // The pinned and the scratch tabs are not projects of the tree.
-        #expect(await move(to: "pinned").error?.code == .badRequest)
-        #expect(await move(to: "scratch").error?.code == .badRequest)
-        #expect(from.tabs.map(\.id) == before)
-    }
-
-    /// `tab list` names a tab's project with the fields that `project list`
-    /// names a parent with.
-    @Test
-    func tab_list_names_the_project_of_each_tab() async throws {
+    func a_tab_reply_names_the_project_of_the_tab() async throws {
         let (handler, appState, projectStore) = makeHandler()
         let project = seedProject(appState, projectStore, name: "api")
-        let response = await handler.handle(request("tab.list"))
+        let response = await firstTab(handler)
         let tab = try #require(response.data?.tabs?.first)
         #expect(tab.parent == "api")
         #expect(tab.parentID == project.id.uuidString)
     }
 
-    // MARK: - tab.rename
-
-    @Test
-    func tab_rename_sets_custom_title_and_persists() async throws {
-        let (handler, appState, projectStore) = makeHandler()
-        let project = seedProject(appState, projectStore)
-        let projectTabs = try #require(appState.liveTabs[project.id])
-        let tab = try #require(projectTabs.tabs.first)
-        #expect(tab.customTitle == nil)
-
-        let response = await handler.handle(request("tab.rename", args: ControlArgs(tab: "tab:1", title: "Auth Worker")))
-        #expect(response.ok)
-        #expect(response.data?.tabs?.first?.title == "Auth Worker")
-        #expect(tab.customTitle == "Auth Worker")
-        #expect(tab.sidebarTitle == "Auth Worker")
-    }
-
-    @Test
-    func tab_rename_reset_clears_custom_title_and_restores_auto_title() async throws {
-        let (handler, appState, projectStore) = makeHandler()
-        let project = seedProject(appState, projectStore)
-        let projectTabs = try #require(appState.liveTabs[project.id])
-        let tab = try #require(projectTabs.tabs.first)
-        appState.writer.tabSet(tab.id, title: "Custom Name")
-
-        let response = await handler.handle(request("tab.rename", args: ControlArgs(tab: "tab:1", reset: true)))
-        #expect(response.ok)
-        #expect(tab.customTitle == nil)
-        #expect(tab.sidebarTitle == tab.autoTitle)
-    }
-
-    @Test
-    func tab_rename_trims_whitespace() async throws {
-        let (handler, appState, projectStore) = makeHandler()
-        let project = seedProject(appState, projectStore)
-        let projectTabs = try #require(appState.liveTabs[project.id])
-        let tab = try #require(projectTabs.tabs.first)
-
-        let response = await handler.handle(request("tab.rename", args: ControlArgs(tab: "tab:1", title: "  Trimmed Title  ")))
-        #expect(response.ok)
-        #expect(tab.customTitle == "Trimmed Title")
-    }
-
-    @Test
-    func tab_rename_validates_arguments() async throws {
-        let (handler, appState, projectStore) = makeHandler()
-        let project = seedProject(appState, projectStore)
-        _ = try #require(appState.liveTabs[project.id])
-
-        // Missing tab selector
-        let noTab = await handler.handle(request("tab.rename", args: ControlArgs(title: "New Title")))
-        #expect(noTab.error?.code == .badRequest)
-
-        // Conflicting title and reset
-        let conflict = await handler.handle(request("tab.rename", args: ControlArgs(tab: "tab:1", title: "New Title", reset: true)))
-        #expect(conflict.error?.code == .badRequest)
-
-        // Empty title
-        let empty = await handler.handle(request("tab.rename", args: ControlArgs(tab: "tab:1", title: "   ")))
-        #expect(empty.error?.code == .badRequest)
-
-        // Missing both title and reset
-        let neither = await handler.handle(request("tab.rename", args: ControlArgs(tab: "tab:1")))
-        #expect(neither.error?.code == .badRequest)
-
-        // Unknown tab
-        let unknown = await handler.handle(request("tab.rename", args: ControlArgs(tab: "tab:99", title: "Valid Title")))
-        #expect(unknown.error?.code == .notFound)
-    }
-
-    // MARK: - pane.split / pane.focus / pane.close / pane.run
+    // MARK: - pane.split / pane.focus / pane.run
 
     @Test
     func pane_split_directions_and_command() async throws {
@@ -1500,12 +958,12 @@ struct ControlHandlerTests {
 
         // An explicit project still scopes the lookup to that project.
         let scoped = await handler.handle(request(
-            "pane.zoom", args: ControlArgs(project: "elsewhere", session: pane.sessionName)
+            "pane.focus", args: ControlArgs(project: "elsewhere", session: pane.sessionName)
         ))
         #expect(scoped.error?.code == .notFound)
 
         let unknown = await handler.handle(request(
-            "pane.zoom", args: ControlArgs(session: "macterm-nope-000000000000")
+            "pane.focus", args: ControlArgs(session: "macterm-nope-000000000000")
         ))
         #expect(unknown.error?.code == .notFound)
     }
@@ -1527,6 +985,22 @@ struct ControlHandlerTests {
         let newPane = try #require(tab.splitRoot.findPane(id: newID))
         #expect(newPane.projectPath == project.path)
         #expect(newPane.sessionSlug == source.sessionSlug)
+    }
+
+    /// A pane reply has the run state of the pane's session.
+    @Test
+    func a_pane_reply_reports_the_run_state() async throws {
+        let (handler, appState, projectStore) = makeHandler()
+        let project = seedProject(appState, projectStore)
+        let pane = try #require(appState.liveTabs[project.id]?.activeTab?.splitRoot.allPanes().first)
+        let focus = request("pane.focus", args: ControlArgs(pane: pane.id.uuidString))
+
+        #expect(await handler.handle(focus).data?.panes?.first?.state == "idle")
+        pane.receiveSessionStatus(MactermProtocol.Status(state: .running))
+        let running = await handler.handle(focus).data?.panes?.first
+        #expect(running?.state == "running")
+        #expect(running?.session == pane.sessionName)
+        #expect(running?.cwd == project.path)
     }
 
     @Test
@@ -1586,165 +1060,6 @@ struct ControlHandlerTests {
         // `auto` is split's vocabulary, not focus's.
         let bogus = await handler.handle(request("pane.focus", args: ControlArgs(direction: "auto")))
         #expect(bogus.error?.code == .badRequest)
-    }
-
-    @Test
-    func pane_close_requires_explicit_target() async throws {
-        let (handler, appState, projectStore) = makeHandler()
-        let project = seedProject(appState, projectStore)
-        let tab = try #require(appState.liveTabs[project.id]?.activeTab)
-        appState.splitPane(direction: .horizontal, projectID: project.id, projects: [project])
-        #expect(tab.splitRoot.allPanes().count == 2)
-
-        let bare = await handler.handle(request("pane.close"))
-        #expect(bare.error?.code == .badRequest)
-
-        let second = try #require(tab.splitRoot.allPanes().last)
-        let response = await handler.handle(request(
-            "pane.close", args: ControlArgs(pane: second.id.uuidString)
-        ))
-        #expect(response.ok)
-        #expect(tab.splitRoot.allPanes().count == 1)
-    }
-
-    // MARK: - A plain shell's host decides the CLI's busy refusal (0538)
-
-    /// A project with two panes whose surfaces read busy, as libghostty
-    /// reads a plain ssh shell with no OSC 133 marks. The second pane runs a
-    /// plain shell, and its host answers `answer`.
-    private func plainShellProject(answer: Bool?) throws
-        -> (handler: ControlHandler, state: AppState, project: Project, tab: TerminalTab, plain: Pane)
-    {
-        let (handler, appState, projectStore) = makeHandler()
-        let project = seedProject(appState, projectStore)
-        let tab = try #require(appState.liveTabs[project.id]?.activeTab)
-        appState.splitPane(direction: .horizontal, projectID: project.id, projects: [project])
-        let plain = try #require(tab.splitRoot.allPanes().last)
-        appState.paneNeedsConfirmClose = { $0.id == plain.id }
-        appState.paneRunsPlainShell = { $0.id == plain.id }
-        appState.askPlainShellNeedsConfirmClose = { pane, _ in pane.id == plain.id ? answer : nil }
-        appState.confirmCloseSurface = { .true }
-        return (handler, appState, project, tab, plain)
-    }
-
-    // MARK: - confirm-close-surface decides the CLI's busy refusal (0609)
-
-    /// The plain-shell project under `confirmClose`. The surface's reading
-    /// is libghostty's for the key: busy for `always`, idle for `false`.
-    /// The host would answer the opposite, and it must not be asked.
-    private func plainShellProject(confirmClose: ConfirmCloseSurface) throws
-        -> (handler: ControlHandler, state: AppState, project: Project, plain: Pane, asked: () -> Bool)
-    {
-        let surfaceBusy = confirmClose == .always
-        let fx = try plainShellProject(answer: !surfaceBusy)
-        var asked = false
-        fx.state.confirmCloseSurface = { confirmClose }
-        fx.state.paneNeedsConfirmClose = { _ in surfaceBusy }
-        fx.state.askPlainShellNeedsConfirmClose = { _, _ in
-            asked = true
-            return !surfaceBusy
-        }
-        return (fx.handler, fx.state, fx.project, fx.plain, { asked })
-    }
-
-    @Test
-    func pane_close_with_confirm_close_false_closes_a_busy_pane_and_asks_no_host() async throws {
-        let fx = try plainShellProject(confirmClose: .false)
-        let response = await fx.handler.handle(request(
-            "pane.close", args: ControlArgs(pane: fx.plain.id.uuidString)
-        ))
-        #expect(response.ok)
-        #expect(!fx.asked())
-    }
-
-    @Test
-    func project_remove_with_confirm_close_false_removes_the_project() async throws {
-        let fx = try plainShellProject(confirmClose: .false)
-        let response = await fx.handler.handle(request(
-            "project.remove", args: ControlArgs(project: fx.project.name)
-        ))
-        #expect(response.ok)
-        #expect(fx.state.liveTabs[fx.project.id] == nil)
-    }
-
-    @Test
-    func pane_close_with_confirm_close_always_refuses_an_idle_pane() async throws {
-        let fx = try plainShellProject(confirmClose: .always)
-        let response = await fx.handler.handle(request(
-            "pane.close", args: ControlArgs(pane: fx.plain.id.uuidString)
-        ))
-        #expect(response.error?.code == .busy)
-        #expect(!fx.asked())
-    }
-
-    @Test
-    func pane_close_closes_a_plain_shell_that_its_host_calls_idle() async throws {
-        let fx = try plainShellProject(answer: false)
-        let response = await fx.handler.handle(request(
-            "pane.close", args: ControlArgs(pane: fx.plain.id.uuidString)
-        ))
-        #expect(response.ok)
-        #expect(fx.tab.splitRoot.allPanes().count == 1)
-    }
-
-    @Test
-    func pane_close_refuses_a_plain_shell_that_its_host_calls_busy() async throws {
-        let fx = try plainShellProject(answer: true)
-        let response = await fx.handler.handle(request(
-            "pane.close", args: ControlArgs(pane: fx.plain.id.uuidString)
-        ))
-        #expect(response.error?.code == .busy)
-        #expect(fx.tab.splitRoot.allPanes().count == 2)
-    }
-
-    @Test
-    func pane_close_refuses_a_plain_shell_whose_host_does_not_answer() async throws {
-        let fx = try plainShellProject(answer: nil)
-        let response = await fx.handler.handle(request(
-            "pane.close", args: ControlArgs(pane: fx.plain.id.uuidString)
-        ))
-        #expect(response.error?.code == .busy)
-        #expect(fx.tab.splitRoot.allPanes().count == 2)
-    }
-
-    @Test
-    func tab_close_closes_a_tab_whose_plain_shell_its_host_calls_idle() async throws {
-        let fx = try plainShellProject(answer: false)
-        let response = await fx.handler.handle(request(
-            "tab.close", args: ControlArgs(project: fx.project.name, tab: "tab:1")
-        ))
-        #expect(response.ok)
-        #expect(fx.state.liveTabs[fx.project.id]?.tabs.contains { $0.id == fx.tab.id } != true)
-    }
-
-    @Test
-    func tab_close_refuses_a_tab_whose_plain_shell_its_host_calls_busy() async throws {
-        let fx = try plainShellProject(answer: true)
-        let response = await fx.handler.handle(request(
-            "tab.close", args: ControlArgs(project: fx.project.name, tab: "tab:1")
-        ))
-        #expect(response.error?.code == .busy)
-        #expect(fx.state.liveTabs[fx.project.id]?.tabs.contains { $0.id == fx.tab.id } == true)
-    }
-
-    @Test
-    func project_remove_refuses_a_plain_shell_that_its_host_calls_busy() async throws {
-        let fx = try plainShellProject(answer: true)
-        let response = await fx.handler.handle(request(
-            "project.remove", args: ControlArgs(project: fx.project.name)
-        ))
-        #expect(response.error?.code == .busy)
-        #expect(fx.state.liveTabs[fx.project.id] != nil)
-    }
-
-    @Test
-    func project_remove_removes_a_project_whose_plain_shell_its_host_calls_idle() async throws {
-        let fx = try plainShellProject(answer: false)
-        let response = await fx.handler.handle(request(
-            "project.remove", args: ControlArgs(project: fx.project.name)
-        ))
-        #expect(response.ok)
-        #expect(fx.state.liveTabs[fx.project.id] == nil)
     }
 
     @Test
@@ -1835,85 +1150,6 @@ struct ControlHandlerTests {
 
         let scrollback = await handler.handle(request("pane.dump", args: ControlArgs(scrollback: true)))
         #expect(scrollback.error?.code == .noSurface)
-    }
-
-    // MARK: - pane.zoom / pane.resize-split (#166)
-
-    @Test
-    func pane_zoom_toggles_tab_zoom_state() async throws {
-        let (handler, appState, projectStore) = makeHandler()
-        let project = seedProject(appState, projectStore)
-        let tab = try #require(appState.liveTabs[project.id]?.activeTab)
-        let pane = try #require(tab.splitRoot.allPanes().first)
-        #expect(tab.zoomedPaneID == nil)
-
-        let on = await handler.handle(request("pane.zoom", args: ControlArgs(pane: pane.id.uuidString)))
-        #expect(on.ok)
-        #expect(tab.zoomedPaneID == pane.id)
-
-        let off = await handler.handle(request("pane.zoom", args: ControlArgs(pane: pane.id.uuidString)))
-        #expect(off.ok)
-        #expect(tab.zoomedPaneID == nil)
-    }
-
-    @Test
-    func pane_resize_split_sets_absolute_ratio() async throws {
-        let (handler, appState, projectStore) = makeHandler()
-        let project = seedProject(appState, projectStore)
-        // A horizontal split gives a horizontal-axis branch at the root.
-        appState.splitPane(direction: .horizontal, projectID: project.id, projects: [project])
-        let tab = try #require(appState.liveTabs[project.id]?.activeTab)
-        let focused = try #require(tab.focusedPaneID)
-
-        let response = await handler.handle(request(
-            "pane.resize-split", args: ControlArgs(pane: focused.uuidString, axis: "horizontal", ratio: 0.3)
-        ))
-        #expect(response.ok)
-        guard case let .split(branch) = tab.splitRoot else {
-            Issue.record("root should be a split")
-            return
-        }
-        #expect(abs(branch.ratio - 0.3) < 0.0001)
-    }
-
-    @Test
-    func pane_resize_split_validates_axis_and_ratio() async throws {
-        let (handler, appState, projectStore) = makeHandler()
-        let project = seedProject(appState, projectStore)
-        appState.splitPane(direction: .horizontal, projectID: project.id, projects: [project])
-        let tab = try #require(appState.liveTabs[project.id]?.activeTab)
-        let focused = try #require(tab.focusedPaneID).uuidString
-
-        let badAxis = await handler.handle(request(
-            "pane.resize-split", args: ControlArgs(pane: focused, axis: "sideways", ratio: 0.3)
-        ))
-        #expect(badAxis.error?.code == .badRequest)
-
-        let missingRatio = await handler.handle(request(
-            "pane.resize-split", args: ControlArgs(pane: focused, axis: "horizontal")
-        ))
-        #expect(missingRatio.error?.code == .badRequest)
-
-        let tooBig = await handler.handle(request(
-            "pane.resize-split", args: ControlArgs(pane: focused, axis: "horizontal", ratio: 0.95)
-        ))
-        #expect(tooBig.error?.code == .badRequest)
-    }
-
-    @Test
-    func pane_resize_split_wrong_axis_is_not_found() async throws {
-        let (handler, appState, projectStore) = makeHandler()
-        let project = seedProject(appState, projectStore)
-        // Only a horizontal split exists; asking to resize a vertical split
-        // around the pane finds no matching branch.
-        appState.splitPane(direction: .horizontal, projectID: project.id, projects: [project])
-        let tab = try #require(appState.liveTabs[project.id]?.activeTab)
-        let focused = try #require(tab.focusedPaneID).uuidString
-
-        let response = await handler.handle(request(
-            "pane.resize-split", args: ControlArgs(pane: focused, axis: "vertical", ratio: 0.3)
-        ))
-        #expect(response.error?.code == .notFound)
     }
 
     // MARK: - pane.resize (debug-only, #167)

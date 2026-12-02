@@ -81,32 +81,20 @@ final class ControlHandler {
         let args = request.args ?? ControlArgs()
         // Frozen: `ControlCommandFreezeTests` pins this list (design/011).
         switch request.command {
-        case "status": return status()
-        case "project.list": return projectList()
         case "project.create": return try await projectCreate(args)
         case "project.select": return try projectSelect(args)
-        case "project.rename": return try projectRename(args)
-        case "project.remove": return try await projectRemove(args)
-        case "tab.list": return try tabList(args)
         case "tab.new": return try tabNew(args)
         case "tab.select": return try tabSelect(args)
-        case "tab.move": return try tabMove(args)
-        case "tab.rename": return try tabRename(args)
-        case "tab.close": return try await tabClose(args)
         case "window.list": return windowList()
         case "window.new": return windowNew()
         case "window.close": return try windowClose(args)
         case "window.focus": return try windowFocus(args)
-        case "pane.list": return try paneList(args)
         case "pane.inspect": return try await paneInspect(args)
         case "pane.dump": return try paneDump(args)
         case "pane.split": return try paneSplit(args)
         case "pane.focus": return try paneFocus(args)
-        case "pane.close": return try await paneClose(args)
         case "pane.run": return try paneRun(args)
         case "pane.key": return try paneKey(args)
-        case "pane.zoom": return try paneZoom(args)
-        case "pane.resize-split": return try paneResizeSplit(args)
         #if DEBUG
         case "pane.resize": return try paneResize(args)
         case "pane.move": return try paneMove(args)
@@ -146,17 +134,6 @@ final class ControlHandler {
 
     // MARK: - Queries
 
-    private func status() -> ControlData {
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.0"
-        let active = projectStore.projects.first { $0.id == appState.activeProjectID }
-        return ControlData(status: ControlStatusInfo(
-            version: version,
-            pid: getpid(),
-            activeProject: active?.name,
-            activeProjectID: active?.id.uuidString
-        ))
-    }
-
     /// Render a tutorial topic (`macterm tutor`). App-side because the text
     /// carries the user's LIVE keybindings — see `Tutorial`.
     private func tutorRender(_ args: ControlArgs) throws -> ControlData {
@@ -172,15 +149,6 @@ final class ControlHandler {
             topic: topic.rawValue,
             text: Tutorial.render(topic: topic, styled: args.styled ?? false)
         ))
-    }
-
-    private func projectList() -> ControlData {
-        ControlData(projects: projectStore.projects.map { projectInfo($0) })
-    }
-
-    private func tabList(_ args: ControlArgs) throws -> ControlData {
-        let (_, projectTabs) = try resolveProjectTabs(args)
-        return ControlData(tabs: tabInfos(in: projectTabs))
     }
 
     // MARK: - Palettes
@@ -414,21 +382,6 @@ final class ControlHandler {
         return ControlData()
     }
 
-    private func paneList(_ args: ControlArgs) throws -> ControlData {
-        let (_, projectTabs) = try resolveProjectTabs(args)
-        let tabs: [(Int, TerminalTab)]
-        if args.tab != nil {
-            let (index, tab) = try resolveTab(args, in: projectTabs)
-            tabs = [(index, tab)]
-        } else {
-            tabs = Array(zip(1..., projectTabs.tabs))
-        }
-        let infos = tabs.flatMap { _, tab in
-            tab.splitRoot.allPanes().map { paneInfo($0, in: tab, projectTabs: projectTabs) }
-        }
-        return ControlData(panes: infos)
-    }
-
     /// Read-only terminal-core snapshot for a single pane (#165). Needs a live
     /// surface: a never-shown pane has no dimensions to report, so it's the
     /// same `no_surface` contract `pane.run` uses.
@@ -538,9 +491,8 @@ final class ControlHandler {
     // MARK: - Project mutations
 
     /// Create a project for a local directory or a remote spec — always a new
-    /// one (see the `create` call). A `--name` is held to `project.rename`'s
-    /// rules: trimmed, then refused when empty or reserved by the pinned
-    /// project. Leaving the flag out takes the directory's own name, which
+    /// one (see the `create` call). A `--name` is trimmed, then refused
+    /// when empty or reserved (`checkName`). Leaving the flag out takes the directory's own name, which
     /// nobody typed, so that one is `ProjectStore.create`'s to disambiguate.
     /// A remote spec is created only when its folder is on the host
     /// (`RemoteHosts.checkFolder`, 0358), after the other checks, so a bad
@@ -576,7 +528,7 @@ final class ControlHandler {
             guard !name.isEmpty else { throw Self.emptyNameError }
             try Self.checkName(name)
         }
-        let parent = try args.parent.map { try resolveTreeProject($0, role: "parent") }
+        let parent = try args.parent.map { try resolveParent($0) }
         #if DEBUG
         // `--skip-folder-check`: the e2e suite's project on a host that never answers.
         let checksFolder = args.force != true
@@ -642,55 +594,11 @@ final class ControlHandler {
         return projectData(project)
     }
 
-    /// Rename a project — the same `ProjectStore.rename` the sidebar row's
-    /// inline edit calls, so both paths have identical reach: the server's
-    /// model only. Layout files are deliberately untouched (nothing but an explicit
-    /// Save Layout rewrites one), and a declaration matches on its `path:`
-    /// rather than its filename, so a rename doesn't orphan it. The name IS a
-    /// layout identity in one narrow case — the `ProjectSlug` tiebreaker that
-    /// picks a project's own file when several projects share a `path:` — so
-    /// renaming such a project changes which file it owns at the next save.
-    private func projectRename(_ args: ControlArgs) throws -> ControlData {
-        guard let selector = args.project, !selector.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw ControlError(
-                code: .badRequest,
-                message: "project.rename requires a project selector",
-                action: "run `macterm project list` for targets"
-            )
-        }
-        guard let rawName = args.name else {
-            throw ControlError(
-                code: .badRequest,
-                message: "project.rename requires a new name",
-                action: "pass the new name as the second argument"
-            )
-        }
-        let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { throw Self.emptyNameError }
-        let project = try resolveProject(selector)
-        // Unreachable through the app (no sidebar row edits the name of a
-        // hidden project) — but `resolveProject` accepts `pinned` and
-        // `scratch`, so the CLI is the one way in and has to say no here.
-        if !project.isTreeProject {
-            throw ControlError(code: .badRequest, message: "the \(project.name) section cannot be renamed")
-        }
-        // `resolveProject` matches an alias's display name BEFORE any user
-        // project's, so a project renamed to it becomes unreachable by name
-        // (UUID and index still work, but `--project Pinned` would silently
-        // target the pinned tabs instead). Refuse rather than strand it.
-        try Self.checkName(trimmed)
-        projectStore.rename(id: project.id, to: trimmed)
-        guard let updated = projectStore.projects.first(where: { $0.id == project.id }) else {
-            throw ControlError(code: .internalError, message: "project rename failed")
-        }
-        return projectData(updated)
-    }
-
-    /// What `project.create` and `project.rename` say to a name that is empty
+    /// What `project.create` says to a name that is empty
     /// once trimmed.
     private static let emptyNameError = ControlError(code: .badRequest, message: "project name cannot be empty")
 
-    /// What `project.create` and `project.rename` say to a name that
+    /// What `project.create` says to a name that
     /// `Project.nameRefusal` refuses — worded like the app's own refusal
     /// (`Project.separatorMessage`, `PinnedTabs.reservedNameMessage`,
     /// `ScratchTabs.reservedNameMessage`), in English and the CLI's quoting.
@@ -706,50 +614,6 @@ final class ControlHandler {
             return
         }
         throw ControlError(code: .badRequest, message: message, action: "select another name")
-    }
-
-    /// Remove a project and every project inside it: their tabs and
-    /// their `ProjectStore` rows, the same set that every removal in the app
-    /// removes (`AppState.removeProject(_:store:)`). Their panes' zmx
-    /// sessions end. Files on disk (the project directory, its layout
-    /// declaration) stay. The app asks before it removes a project that
-    /// holds anything; the CLI refuses with a typed `busy` error only when a
-    /// process runs (never a dialog the CLI cannot answer), and `--force`
-    /// removes anyway. Same contract as `tab.close`.
-    private func projectRemove(_ args: ControlArgs) async throws -> ControlData {
-        guard let selector = args.project, !selector.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw ControlError(
-                code: .badRequest,
-                message: "project.remove requires a project selector",
-                action: "run `macterm project list` for targets"
-            )
-        }
-        var project = try resolveProject(selector)
-        // See `projectRename` — a hidden project is reachable only through
-        // this selector, and its removal is never valid.
-        if !project.removable || !project.isTreeProject {
-            throw ControlError(code: .badRequest, message: "the \(project.name) section cannot be removed")
-        }
-
-        // The same verdict `AppState.requestRemoveProject` waits for before
-        // it decides to ask, so the CLI refuses exactly when the app would
-        // have asked about a running process.
-        if args.force != true {
-            let removed = appState.projectsRemoved(with: [project.id], store: projectStore)
-            let busy = await appState.judgeClose(removed.flatMap(appState.panes(inProject:)))
-            // The wait for a host can end after the project changed or went.
-            project = try resolveProject(project.id.uuidString)
-            if busy {
-                throw ControlError(
-                    code: .busy,
-                    message: "a pane in that project or in a project inside it has a running program (removing kills its sessions)",
-                    action: "re-run with --force to remove anyway"
-                )
-            }
-        }
-
-        appState.removeProject(project.id, store: projectStore)
-        return ControlData()
     }
 
     // MARK: - Tab mutations
@@ -783,126 +647,6 @@ final class ControlHandler {
             appState.selectTab(tab.id, projectID: project.id)
         }
         return ControlData(tabs: [tabInfo(tab, index: index, in: projectTabs)])
-    }
-
-    /// Move a tab to another project (`toProject`), to a slot (#224), or
-    /// both. The move to a project is Move to Project of the sidebar
-    /// (`AppState.moveNode`): the tab goes to the end of the tabs of that
-    /// project, and that project becomes active, as in the app. A
-    /// destination that is the tab's own project is a plain reorder.
-    ///
-    /// `slot` is the tab's FINAL 1-based position in the project that holds
-    /// it at the end: `tab move tab:4 2` makes it second. The server's `tab.move`
-    /// takes a drop offset in the pre-removal coordinate space instead, where
-    /// a drop past the origin lands one slot earlier. So a downward move
-    /// passes `slot`, and any other passes `slot - 1`.
-    private func tabMove(_ args: ControlArgs) throws -> ControlData {
-        guard args.tab != nil else {
-            throw ControlError(code: .badRequest, message: "tab.move requires a tab selector")
-        }
-        guard args.slot != nil || args.toProject != nil else {
-            throw ControlError(code: .badRequest, message: "tab.move requires a destination slot or project")
-        }
-        let (project, projectTabs) = try resolveProjectTabs(args)
-        let (_, tab) = try resolveTab(args, in: projectTabs)
-        let destination = try args.toProject.map { try resolveTreeProject($0, role: "destination") }
-        var holder = (project, projectTabs)
-        if let destination, destination.id != project.id {
-            // Check the slot before the move, so that a bad slot moves nothing.
-            let target = tabs(of: destination)
-            if let slot = args.slot { try Self.checkSlot(slot, count: target.tabs.count + 1) }
-            appState.moveNode(
-                .tab(projectID: project.id, tabID: tab.id),
-                to: destination.id,
-                store: projectStore,
-                in: appState.keyWindow
-            )
-            holder = (destination, target)
-        } else if args.slot == nil {
-            throw ControlError(code: .badRequest, message: "the tab is already in \"\(pathName(project))\"")
-        }
-        let (owner, ownerTabs) = holder
-        guard let fromIndex = ownerTabs.tabs.firstIndex(where: { $0.id == tab.id }).map({ $0 + 1 }) else {
-            throw ControlError(code: .internalError, message: "the server refused the move")
-        }
-        guard let slot = args.slot else {
-            return ControlData(tabs: [tabInfo(tab, index: fromIndex, in: ownerTabs)])
-        }
-        try Self.checkSlot(slot, count: ownerTabs.tabs.count)
-        appState.reorderTab(tab.id, inProject: owner.id, toIndex: slot > fromIndex ? slot : slot - 1)
-        return ControlData(tabs: [tabInfo(tab, index: slot, in: ownerTabs)])
-    }
-
-    /// Reject out-of-range slots up front so the caller isn't silently
-    /// clamped — same contract as pane.resize-split's ratio bounds.
-    private static func checkSlot(_ slot: Int, count: Int) throws {
-        guard slot >= 1, slot <= count else {
-            throw ControlError(
-                code: .badRequest,
-                message: "slot must be between 1 and \(count)",
-                action: "run `macterm tab list` for the current order"
-            )
-        }
-    }
-
-    private func tabRename(_ args: ControlArgs) throws -> ControlData {
-        guard args.tab != nil else {
-            throw ControlError(code: .badRequest, message: "tab.rename requires a tab selector")
-        }
-        if args.reset == true, args.title != nil {
-            throw ControlError(code: .badRequest, message: "cannot specify both a title and --reset")
-        }
-        let newTitle: String?
-        if args.reset == true {
-            newTitle = nil
-        } else if let rawTitle = args.title {
-            let trimmed = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else {
-                throw ControlError(
-                    code: .badRequest,
-                    message: "tab title cannot be empty",
-                    action: "pass --reset to restore automatic naming"
-                )
-            }
-            newTitle = trimmed
-        } else {
-            throw ControlError(
-                code: .badRequest,
-                message: "tab.rename requires a title or --reset",
-                action: "pass a title or --reset to restore automatic naming"
-            )
-        }
-
-        let (_, projectTabs) = try resolveProjectTabs(args)
-        let (index, tab) = try resolveTab(args, in: projectTabs)
-
-        appState.writer.tabSet(tab.id, title: newTitle)
-        appState.persistState()
-
-        return ControlData(tabs: [tabInfo(tab, index: index, in: projectTabs)])
-    }
-
-    private func tabClose(_ args: ControlArgs) async throws -> ControlData {
-        guard args.tab != nil else {
-            throw ControlError(code: .badRequest, message: "tab.close requires a tab selector")
-        }
-        let (project, projectTabs) = try resolveProjectTabs(args)
-        let (_, tab) = try resolveTab(args, in: projectTabs)
-        // Closing kills the panes' zmx sessions. (For a PINNED tab, close is
-        // an unload: sessions end but the record and its pinned.yaml entry
-        // stay, and the next launch starts it again — unpin in the app is the
-        // removal path.) The UI stages a confirmation dialog for busy tabs; a
-        // headless caller gets a typed `busy` error instead — never a dialog
-        // the CLI can't answer. Mirror-aware, like the app's own guard.
-        if args.force != true, await appState.judgeClose(tab.splitRoot.allPanes()) {
-            throw ControlError(
-                code: .busy,
-                message: "a pane in that tab has a running program (closing kills its session)",
-                action: "re-run with --force to close anyway"
-            )
-        }
-        appState.closeTab(tab.id, projectID: project.id)
-        return ControlData()
     }
 
     // MARK: - Pane mutations
@@ -983,24 +727,6 @@ final class ControlHandler {
         // restores first responder — everything "focus" means for a human.
         appState.navigateToPane(pane.id, projectID: project.id)
         return ControlData(panes: [paneInfo(pane, in: target.tab, projectTabs: projectTabs)])
-    }
-
-    private func paneClose(_ args: ControlArgs) async throws -> ControlData {
-        let (project, projectTabs) = try resolveProjectTabs(args)
-        guard args.pane != nil || args.session != nil else {
-            throw ControlError(code: .badRequest, message: "pane.close requires a pane or session selector")
-        }
-        let target = try resolvePane(args, in: projectTabs)
-        // The app's own verdict (AppState.judgeClose).
-        if args.force != true, await appState.judgeClose([target.pane]) {
-            throw ControlError(
-                code: .busy,
-                message: "that pane has a running program (closing kills its session)",
-                action: "re-run with --force to close anyway"
-            )
-        }
-        appState.closePane(target.pane.id, projectID: project.id)
-        return ControlData()
     }
 
     /// Paste a command line into a live pane's shell. The trailing newline is
@@ -1088,53 +814,6 @@ final class ControlHandler {
                 action: "select its tab one time to start its terminal, then try again"
             )
         }
-        return ControlData(panes: [paneInfo(target.pane, in: target.tab, projectTabs: projectTabs)])
-    }
-
-    /// Toggle zoom on the target pane (#166) — the same `ModelWriter.paneZoom`
-    /// the Cmd+Shift+Enter keybind drives. Purely a layout-state change, so it
-    /// needs no live surface; the pane just has to exist.
-    private func paneZoom(_ args: ControlArgs) throws -> ControlData {
-        let (_, projectTabs) = try resolveProjectTabs(args)
-        let target = try resolvePane(args, in: projectTabs)
-        appState.writer.paneZoom(tab: target.tab.id, pane: target.tab.zoomedPaneID == target.pane.id ? nil : target.pane.id)
-        appState.persistState()
-        return ControlData(panes: [paneInfo(target.pane, in: target.tab, projectTabs: projectTabs)])
-    }
-
-    /// Set an absolute split ratio around the target pane (#166): adjusts the
-    /// nearest ancestor branch whose direction matches `axis`. Deterministic
-    /// counterpart to the keybind's relative nudge — lets scripts reproduce an
-    /// exact geometry.
-    private func paneResizeSplit(_ args: ControlArgs) throws -> ControlData {
-        let axis: SplitDirection
-        switch args.axis {
-        case "horizontal",
-             "h": axis = .horizontal
-        case "vertical",
-             "v": axis = .vertical
-        default:
-            throw ControlError(code: .badRequest, message: "axis must be horizontal or vertical")
-        }
-        guard let ratio = args.ratio else {
-            throw ControlError(code: .badRequest, message: "pane.resize-split requires a ratio")
-        }
-        // The tree clamps to 0.15…0.85; reject wilder asks up front so the
-        // caller isn't silently corrected.
-        guard ratio >= 0.15, ratio <= 0.85 else {
-            throw ControlError(code: .badRequest, message: "ratio must be between 0.15 and 0.85")
-        }
-        let (_, projectTabs) = try resolveProjectTabs(args)
-        let target = try resolvePane(args, in: projectTabs)
-        guard let branch = target.tab.splitRoot.nearestBranch(of: target.pane.id, axis: axis) else {
-            throw ControlError(
-                code: .notFound,
-                message: "no \(axis.rawValue) split around that pane to resize",
-                action: "the pane must be inside a split on that axis"
-            )
-        }
-        appState.writer.splitRatio(branch.id, ratio: CGFloat(ratio))
-        appState.persistState()
         return ControlData(panes: [paneInfo(target.pane, in: target.tab, projectTabs: projectTabs)])
     }
 
@@ -1534,16 +1213,16 @@ final class ControlHandler {
         )
     }
 
-    /// A project of the tree that a project or a tab can go in: `project create
-    /// --parent` and `tab move --to-project`. The pinned, the scratch and
-    /// the quick terminal's projects are hidden, so they are refused, as the
-    /// list of Move to Project leaves them out (design 013 §2.3).
-    private func resolveTreeProject(_ selector: String, role: String) throws -> Project {
+    /// A project of the tree that a new project can go in (`project create
+    /// --parent`). The pinned, the scratch and the quick terminal's projects
+    /// are hidden, so they are refused, as the list of Move to Project leaves
+    /// them out (design 013 §2.3).
+    private func resolveParent(_ selector: String) throws -> Project {
         let project = try resolveProject(selector)
         guard project.isTreeProject else {
             throw ControlError(
                 code: .badRequest,
-                message: "\(pathName(project)) is not a project of the tree, so it cannot be the \(role)",
+                message: "\(pathName(project)) is not a project of the tree, so it cannot be the parent",
                 action: "pin a tab or move it to Scratch Tabs in the app"
             )
         }
@@ -1718,8 +1397,7 @@ final class ControlHandler {
         ControlData(projects: [projectInfo(project)])
     }
 
-    /// The one projection behind `project list` and every single-project
-    /// reply. `index` is looked up here, in the same `projectStore.projects`
+    /// The one projection behind every single-project reply. `index` is looked up here, in the same `projectStore.projects`
     /// order `resolveProject` resolves `project:N` against, so a reply's ref
     /// always selects the project it describes. nil for the pinned sentinel,
     /// which is not a store row.
@@ -1748,12 +1426,6 @@ final class ControlHandler {
             parent: project.map(pathName) ?? "",
             parentID: projectTabs.id.uuidString
         )
-    }
-
-    private func tabInfos(in projectTabs: ProjectTabs) -> [ControlTabInfo] {
-        zip(1..., projectTabs.tabs).map { index, tab in
-            tabInfo(tab, index: index, in: projectTabs)
-        }
     }
 
     private func paneInfo(_ pane: Pane, in tab: TerminalTab, projectTabs: ProjectTabs) -> ControlPaneInfo {
