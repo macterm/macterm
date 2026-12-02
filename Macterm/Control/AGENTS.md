@@ -6,7 +6,7 @@ This file loads when you work in `Macterm/Control/`. The root `AGENTS.md` has th
 
 The `macterm` CLI is the Zig binary of `server/` (`server/AGENTS.md`, "The macterm CLI"). The app ships it as `Contents/Resources/bin/macterm`, and every pane gets it in `PATH`, together with `MACTERM_SOCKET` and `MACTERM_SESSION`. The CLI talks to the server. The server relays the app actions to the app. The full grammar is in `80-cli.md` (in the docs of `macterm/website`).
 
-The app also keeps v1's `<App Support>/control.sock` (`ControlSocketServer`). The CLI does not use it. `macterm askpass` and scripts that speak v1's JSON with `nc -U` do.
+The app also keeps v1's `<App Support>/control.sock` (`ControlSocketServer`). The CLI does not use it. `macterm askpass` and scripts that speak v1's JSON with `nc -U` do. It does not answer the model verbs that the CLI sends to the server as model methods (`status`; `project.list`, `project.rename` and `project.remove`; `tab.list`, `tab.rename`, `tab.close` and `tab.move`; `pane.list`, `pane.close`, `pane.zoom` and `pane.resize-split`). It keeps the verbs that an app action runs, and the rest until issue 0239 removes the socket.
 
 **`control.sock` is frozen** (design/011). Do not add a command to it. A new verb goes into the server protocol as an app action that the server relays to the app. `ControlCommandFreezeTests` pins the list of commands.
 

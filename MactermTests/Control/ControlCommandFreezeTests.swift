@@ -7,13 +7,11 @@ import Testing
 /// `case` fails it, and so does a removed one.
 struct ControlCommandFreezeTests {
     private static let frozenCommands: Set = [
-        "status",
-        "project.list", "project.create", "project.select", "project.rename", "project.remove",
-        "project.memory",
-        "tab.list", "tab.new", "tab.select", "tab.move", "tab.rename", "tab.close", "tab.merge",
+        "project.create", "project.select", "project.memory",
+        "tab.new", "tab.select", "tab.merge",
         "window.list", "window.new", "window.close", "window.focus",
-        "pane.list", "pane.inspect", "pane.dump", "pane.split", "pane.focus",
-        "pane.close", "pane.run", "pane.key", "pane.zoom", "pane.resize-split", "pane.resize",
+        "pane.inspect", "pane.dump", "pane.split", "pane.focus",
+        "pane.run", "pane.key", "pane.resize",
         "pane.move", "pane.password", "pane.copy-mode", "pane.read-only", "pane.explain",
         "host.connect", "host.disconnect", "host.server",
         "ssh.askpass",

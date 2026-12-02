@@ -24,10 +24,9 @@ enum ControlProtocol {
     /// option.
     static let focusFieldVersion = 2
 
-    /// The version that introduced the fields that place a project or a tab in the tree
-    /// of projects (design 013): `parent` (`project.create`) and
-    /// `toProject` (`tab.move`). An older app ignores them, and then makes
-    /// a top-level project or reorders the tab in its own project.
+    /// The version that introduced the field that places a project in the tree
+    /// of projects (design 013): `parent` (`project.create`). An older app
+    /// ignores it, and then makes a top-level project.
     static let treeFieldVersion = 3
 
     /// Socket file inside the app-support directory (per build flavor:
@@ -58,7 +57,7 @@ struct ControlRequest: Codable {
     var v: Int
     /// Client-generated; echoed in the response.
     var id: String
-    /// Namespaced verb, e.g. `status`, `project.list`, `pane.list`.
+    /// Namespaced verb, e.g. `project.create`, `pane.split`.
     var command: String
     var args: ControlArgs?
 
@@ -106,8 +105,8 @@ struct ControlArgs: Codable, Equatable {
     /// axis), `left`/`down`/`up`/`right` for `pane.focus` (where it makes the
     /// resolved pane the origin and focuses its neighbour).
     var direction: String?
-    /// Skip the busy-confirmation and destructive-plan guards
-    /// (`project.remove`, `tab.close`, `pane.close`, `layout.apply`), and the
+    /// Skip the destructive-plan guard of `layout.apply`, the busy guard of
+    /// `widget.remove`, and the
     /// debug-only remote folder check of `project.create`.
     var force: Bool?
     /// Grid shape (`grid`); also the target grid for the debug-only
@@ -116,10 +115,6 @@ struct ControlArgs: Codable, Equatable {
     var cols: Int?
     /// Include the full scrollback, not just the viewport (`pane.dump`).
     var scrollback: Bool?
-    /// Split axis to resize (`pane.resize-split`): `horizontal` or `vertical`.
-    var axis: String?
-    /// Absolute split ratio in 0.15…0.85 (`pane.resize-split`).
-    var ratio: Double?
     /// Key chord to send (`pane.key`): a `HotkeyRegistry`-grammar string such as
     /// `ctrl+c`, `escape`, `up`, or `ctrl+\` — delivered through libghostty's
     /// key-encoding path, not the text-paste path `run` uses.
@@ -151,19 +146,9 @@ struct ControlArgs: Codable, Equatable {
     /// Destination pane selector for `pane.move` (same tab); nil = the
     /// tab edge (a root-level move).
     var dest: String?
-    /// Destination slot for `tab.move`: the tab's FINAL 1-based position in
-    /// `tab list` order, not a drag-and-drop insertion offset.
-    var slot: Int?
     /// The project that `project.create` puts the new project in (a project
     /// selector). Absent means the top level.
     var parent: String?
-    /// The project that `tab.move` moves the tab to (a project selector).
-    /// With `slot` too, the slot is in the tab list of that project.
-    var toProject: String?
-    /// Custom title for `tab.rename`.
-    var title: String?
-    /// Reset custom title back to automatic default (`tab.rename`).
-    var reset: Bool?
     /// Whether `pane.run` submits the text it pastes. ABSENT means submit —
     /// the only value a client ever sends is `false`, to leave the command on
     /// the prompt — so a caller that predates the flag keeps its behavior.
@@ -204,14 +189,9 @@ struct ControlArgs: Codable, Equatable {
         rows: Int? = nil,
         cols: Int? = nil,
         scrollback: Bool? = nil,
-        axis: String? = nil,
-        ratio: Double? = nil,
         key: String? = nil,
         zone: String? = nil,
         dest: String? = nil,
-        slot: Int? = nil,
-        title: String? = nil,
-        reset: Bool? = nil,
         submit: Bool? = nil,
         topic: String? = nil,
         styled: Bool? = nil,
@@ -231,15 +211,10 @@ struct ControlArgs: Codable, Equatable {
         self.rows = rows
         self.cols = cols
         self.scrollback = scrollback
-        self.axis = axis
-        self.ratio = ratio
         self.key = key
         self.zone = zone
         self.dest = dest
         self.answer = answer
-        self.slot = slot
-        self.title = title
-        self.reset = reset
         self.submit = submit
         self.topic = topic
         self.styled = styled
@@ -247,7 +222,7 @@ struct ControlArgs: Codable, Equatable {
 
     /// The oldest server version that honors every field these args may carry.
     var minimumProtocolVersion: Int {
-        if parent != nil || toProject != nil { return ControlProtocol.treeFieldVersion }
+        if parent != nil { return ControlProtocol.treeFieldVersion }
         return focus == nil
             ? ControlProtocol.minimumSupportedVersion
             : ControlProtocol.focusFieldVersion
@@ -309,7 +284,6 @@ enum ControlErrorCode: String, Codable {
 /// Zentty's `AgentIPCResponseResult`): each command populates exactly the
 /// fields it owns, and old clients ignore fields they don't know.
 struct ControlData: Codable {
-    var status: ControlStatusInfo?
     var projects: [ControlProjectInfo]?
     var tabs: [ControlTabInfo]?
     /// Open terminal windows (#345).
@@ -343,7 +317,6 @@ struct ControlData: Codable {
     var hostServer: ControlHostServerState?
 
     init(
-        status: ControlStatusInfo? = nil,
         projects: [ControlProjectInfo]? = nil,
         tabs: [ControlTabInfo]? = nil,
         windows: [ControlWindowInfo]? = nil,
@@ -362,7 +335,6 @@ struct ControlData: Codable {
         host: ControlHostState? = nil,
         hostServer: ControlHostServerState? = nil
     ) {
-        self.status = status
         self.projects = projects
         self.tabs = tabs
         self.windows = windows
@@ -477,13 +449,6 @@ struct ControlPasswordState: Codable, Equatable {
     var saved: Bool
     /// `autofill`, `rejected`, `save`, `update`, or nil for no bubble.
     var bubble: String?
-}
-
-struct ControlStatusInfo: Codable, Equatable {
-    var version: String
-    var pid: Int32
-    var activeProject: String?
-    var activeProjectID: String?
 }
 
 struct ControlProjectInfo: Codable, Equatable {

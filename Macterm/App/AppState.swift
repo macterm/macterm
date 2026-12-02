@@ -2097,8 +2097,8 @@ final class AppState {
         }
     }
 
-    /// The verdict of `judgeClose` for a caller that can wait: the CLI and
-    /// the Close Tab intent. It never stores a verdict: each call asks the
+    /// The verdict of `judgeClose` for a caller that can wait: the Close Tab
+    /// intent. It never stores a verdict: each call asks the
     /// hosts again.
     func judgeClose(_ closing: [Pane]) async -> Bool {
         let plain = plainShellsToAsk(closing)
