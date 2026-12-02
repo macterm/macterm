@@ -7,8 +7,7 @@ import AppKit
 /// The subtitle of a project in another project is the path of names of its
 /// parent ("Work > api" under "lib", `SidebarTree.pathName`), so the row
 /// reads as the full path with no name twice. The subtitle of a project at
-/// the top level is its folder (design 013). The search reads the path as it is
-/// shown, so `work>api`, `workapi` and `work api` find it too.
+/// the top level is its folder (design 013). The search reads the full path.
 @MainActor
 struct ProjectSource: PaletteSource {
     /// Wins a tie with a command: a project matched as well as a command is

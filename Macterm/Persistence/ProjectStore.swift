@@ -232,13 +232,13 @@ final class ProjectStore {
     }
 
     /// `name` changed so that `Project.nameRefusal` allows it. Each `>`
-    /// becomes a hyphen, and a slash stays. A name that a hidden project reserves becomes the
-    /// name a second one would get: `Pinned 2`, the suffix its layout file
-    /// already takes (`pinned_2.yaml`, see `ProjectFileStore.write`). The
-    /// case is kept; it is still the folder's name. Only the bare name is
-    /// reserved, so the suffixed one is always reachable, and a second project
-    /// from the same folder is a second `Pinned 2`, as a second `api` is a
-    /// second `api`.
+    /// becomes a hyphen, and a slash stays. A name that a hidden project
+    /// reserves becomes the name a second one would get: `Pinned 2`, the
+    /// suffix its layout file already takes (`pinned_2.yaml`, see
+    /// `ProjectFileStore.write`). The case is kept; it is still the folder's
+    /// name. Only the bare name is reserved, so the suffixed one is always
+    /// reachable, and a second project from the same folder is a second
+    /// `Pinned 2`, as a second `api` is a second `api`.
     static func allowedName(_ name: String) -> String {
         var name = name
         if Project.hasSeparator(name) {

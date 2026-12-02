@@ -1405,7 +1405,7 @@ private struct SidebarProjectHeader: View {
         // Left reachable by VoiceOver at all times: a pointer-only
         // affordance is no affordance for a keyboard or VoiceOver user, and
         // hit testing and accessibility are separate gates.
-        .accessibilityLabel("New Tab in \(project.name)")
+        .accessibilityLabel("New Tab in \(SidebarTree.pathName(of: project, in: projectStore))")
     }
 }
 

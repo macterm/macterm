@@ -66,9 +66,8 @@ macterm project create ~/dev/api --name api --select
 looks at. `--parent Work` puts the new project in the project `Work`, as its last project. In later
 commands, name projects by `name`, project path or `id` (`--project api`, `--project "Work>api"`: quote a
 path, because a shell reads `>`). If two projects have the same name, the answer is `ambiguous`, so pass
-the `id`. `macterm project remove <id>` removes a
-duplicate. It does not touch any file, but it kills the sessions of that project and of every project
-inside it.
+the `id`. `macterm project remove <id>` removes a duplicate. It does not touch any file, but it kills the
+sessions of that project and of every project inside it.
 
 ## 2. Open tabs, split panes
 
