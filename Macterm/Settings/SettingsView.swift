@@ -2533,9 +2533,12 @@ private struct UpdatesSettings: View {
                     }
                     .disabled(!updater.canCheckForUpdates)
                 } label: {
-                    Text("Automatic updates")
+                    // The description is the whole label: Ethan asked for a
+                    // description beside the button, with no title (0735).
+                    // With no title above it, it takes the description font
+                    // itself (`settingsSecondaryText`), not the title font.
                     Text("Macterm checks for updates each day. It downloads an update automatically and installs it when you quit Macterm.")
-                        .settingsDescription()
+                        .settingsSecondaryText()
                 }
             } header: {
                 Text("Channel")

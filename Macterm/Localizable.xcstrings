@@ -1665,22 +1665,6 @@
         }
       }
     },
-    "Automatic updates" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "자동 업데이트"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "自动更新"
-          }
-        }
-      }
-    },
     "Available" : {
       "localizations" : {
         "ko" : {
