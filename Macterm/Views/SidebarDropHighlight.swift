@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The drop highlight on the row of a project header while a drop on the
-/// header goes into that project. It is the emphasized selection of the row:
+/// The drop highlight on the row of a project header while a drop goes into
+/// that project: on the header, or at a slot among its rows. It is the emphasized selection of the row:
 /// the inset rounded pill in the accent color, of the same size and shape as
 /// a selected row, because the row view draws it.
 ///
@@ -21,7 +21,7 @@ import UniformTypeIdentifiers
 /// `NSTableRowView`, no highlight shows, and the drop works as before. The
 /// highlight has no animation.
 ///
-/// A drop between rows shows the insertion line, not this.
+/// A drop between rows also shows the insertion line.
 struct SidebarRowDropHighlight: NSViewRepresentable {
     let isOn: Bool
 

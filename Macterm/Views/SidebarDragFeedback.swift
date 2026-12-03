@@ -251,7 +251,10 @@ enum OutlineDropGuard {
     /// What the observer of an outline view learns about a drag on its rows.
     enum RowDrag {
         /// A validation: the drag is on the rows. The rows can take it or not.
-        case over(NSPasteboard)
+        /// `into` is the path of the project that a drop at the slot goes
+        /// into (`projectPath`), or nil: the slot is in no project, or the
+        /// rows refuse the drop.
+        case over(NSPasteboard, into: [Int]?)
         /// The drag left the rows.
         case exited
         /// The drag dropped on the rows, or the rows refused the drop.
@@ -336,6 +339,7 @@ enum OutlineDropGuard {
                     }
                     if index < NSOutlineViewDropOnItemIndex { return [] }
                     let operation: NSDragOperation
+                    var target: AnyObject? = item
                     let branches = OutlineDropGuard.branches(of: view)
                     if !branches.types.isEmpty,
                        info.draggingPasteboard.availableType(from: Array(branches.types)) != nil
@@ -351,6 +355,7 @@ enum OutlineDropGuard {
                            )
                         {
                             view.setDropItem(slot.item, dropChildIndex: slot.index)
+                            target = slot.item
                             operation = original(source, selector, view, info, slot.item, slot.index)
                         } else {
                             operation = []
@@ -358,7 +363,9 @@ enum OutlineDropGuard {
                     } else {
                         operation = original(source, selector, view, info, item, index)
                     }
-                    notify(.over(info.draggingPasteboard), on: view)
+                    let into = operation.isEmpty ? nil : topLevelSlots(of: view, branches: branches)
+                        .flatMap { projectPath(of: target, in: view, topLevel: $0) }
+                    notify(.over(info.draggingPasteboard, into: into), on: view)
                     return operation
                 }
             }
@@ -526,6 +533,27 @@ enum OutlineDropGuard {
             if location.y >= shifted.minY, location.y < shifted.maxY { return next }
         }
         return before
+    }
+
+    /// The path of `item`, the item of a drop slot, as the sidebar's tree
+    /// reads it (`SidebarTree.project(atPath:in:tabCount:)`): first the index
+    /// of its top-level row among the projects (`topLevel`), then the child
+    /// index of each item below it in its parent, down to `item`. Nil for the
+    /// top level (no item), and for a top-level row outside `topLevel` (a
+    /// pinned or a scratch row).
+    static func projectPath(of item: AnyObject?, in outline: NSOutlineView, topLevel: ClosedRange<Int>) -> [Int]? {
+        guard var current = item else { return nil }
+        var path: [Int] = []
+        while let parent = outline.parent(forItem: current) as AnyObject? {
+            let index = outline.childIndex(forItem: current)
+            guard index >= 0 else { return nil }
+            path.insert(index, at: 0)
+            current = parent
+        }
+        let index = outline.childIndex(forItem: current)
+        guard (topLevel.lowerBound ..< topLevel.upperBound).contains(index) else { return nil }
+        path.insert(index - topLevel.lowerBound, at: 0)
+        return path
     }
 
     /// The y below which a project drag goes to the end of the top level.

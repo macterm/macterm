@@ -546,6 +546,65 @@ struct SidebarDragFeedbackTests {
         #expect(log == ["tab A 1"])
     }
 
+    /// Each validation reports the project that a drop at its slot goes
+    /// into, as a path (`OutlineDropGuard.projectPath`): on a slot among a
+    /// project's tabs, among the projects inside it, and in a nested
+    /// project. A slot with no project, or a slot that the rows refuse,
+    /// reports none. The sidebar highlights the row of that project.
+    @Test
+    func a_validation_reports_the_project_of_its_slot() async throws {
+        let drops = DropLog()
+        let reports = DragPaths()
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 300, height: 400),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = NSHostingView(rootView: ProbeNestedList(drops: drops) { event in
+            if case let .over(_, path) = event { reports.values.append(path) }
+        })
+        window.layoutIfNeeded()
+        // Rows: 0 Outer, 1 O0, 2 O1, 3 Inner, 4 I0, 5 I1, 6 Next, 7 N0.
+        let outline = try #require(await poll {
+            window.contentView.flatMap { Self.outlines(in: $0).first }.flatMap {
+                OutlineDropGuard.isGuarded($0) && $0.numberOfRows == 8 ? $0 : nil
+            }
+        })
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("macterm-test-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        try pasteboard.setData(
+            JSONEncoder().encode(MovableTab(tabID: UUID(), sourceProjectID: UUID())),
+            forType: NSPasteboard.PasteboardType(UTType.mactermTab.identifier)
+        )
+        func path(row: Int, fraction: CGFloat, x: CGFloat? = nil) async -> [Int]?? {
+            reports.values = []
+            let rect = outline.rect(ofRow: row)
+            let location = outline.convert(NSPoint(x: x ?? rect.midX, y: rect.minY + rect.height * fraction), to: nil)
+            let drag = FakeDrag(location: location, pasteboard: pasteboard, window: window)
+            _ = outline.draggingEntered(drag)
+            let value = await poll { reports.values.last }
+            outline.draggingExited(drag)
+            return value
+        }
+        let tabIndent = outline.frameOfCell(atColumn: 0, row: 5).minX + 4
+        let innerIndent = outline.frameOfCell(atColumn: 0, row: 3).minX + 4
+        // Between O0 and O1: Outer.
+        #expect(await path(row: 1, fraction: 0.8) == .some([0]))
+        // Between I0 and I1: Inner, the third row of Outer.
+        #expect(await path(row: 4, fraction: 0.8) == .some([0, 2]))
+        // Below I1, by the indent: Inner, or Outer after its tabs.
+        #expect(await path(row: 5, fraction: 0.9, x: tabIndent) == .some([0, 2]))
+        #expect(await path(row: 5, fraction: 0.9, x: innerIndent) == .some([0]))
+        // Next's tab: Next.
+        #expect(await path(row: 7, fraction: 0.2) == .some([1]))
+        // The top edge of Next at the top level: the rows refuse the tab.
+        #expect(await path(row: 6, fraction: 0.1, x: outline.frameOfCell(atColumn: 0, row: 0).minX + 4) == .some(nil))
+    }
+
     /// Where a tab goes below the last tab of a nested project (Inner in
     /// Outer), by the indent of the pointer. The line starts at the indent of
     /// the project that takes the drop.
@@ -627,7 +686,7 @@ struct SidebarDragFeedbackTests {
             // The same handler as `SidebarContent`.
             SidebarDragFeedback(isGuarded: .constant(false)) { event in
                 switch event {
-                case let .over(pasteboard):
+                case let .over(pasteboard, _):
                     presence.set(.rows, holds: PinDragPresence.isPinnable(pasteboard))
                 case .exited:
                     presence.set(.rows, holds: false)
@@ -830,6 +889,7 @@ private final class ProbeExpansion {
 /// `ForEach` of the projects inside a project takes tabs after its last tab.
 private struct ProbeNestedList: View {
     let drops: DropLog
+    var onRowDrag: (OutlineDropGuard.RowDrag) -> Void = { _ in }
 
     var body: some View {
         List {
@@ -856,7 +916,15 @@ private struct ProbeNestedList: View {
             }
         }
         .listStyle(.sidebar)
-        .background { SidebarDragFeedback(isGuarded: .constant(false)) }
+        .background {
+            // Two top-level projects, no scratch rows: as the sidebar
+            // counts them for the guard.
+            SidebarDragFeedback(
+                branches: OutlineDropGuard.Branches(topLevelCount: 2),
+                isGuarded: .constant(false),
+                onRowDrag: onRowDrag
+            )
+        }
     }
 }
 
@@ -907,6 +975,11 @@ private final class GuardFlag {
 @MainActor
 private final class DragReports {
     var values: [String] = []
+}
+
+@MainActor
+private final class DragPaths {
+    var values: [[Int]?] = []
 }
 
 @MainActor

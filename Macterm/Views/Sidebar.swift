@@ -251,10 +251,21 @@ struct SidebarContent: View {
     /// while no tab is pinned (`PinTabDropZone`).
     @State
     private var pinDrag = PinDragPresence()
-    /// The project whose header holds a drag that a drop puts into it. Its
-    /// row shows the drop highlight (`SidebarRowDropHighlight`).
+    /// The project whose header holds a drag that a drop puts into it.
     @State
-    private var dropTargetProject: UUID?
+    private var headerDropTarget: UUID?
+    /// The project that a drop at the slot of a drag on the rows goes into
+    /// (`OutlineDropGuard.RowDrag.over`).
+    @State
+    private var rowDropTarget: UUID?
+    /// The project that a drop of the drag on the sidebar goes into, on its
+    /// header or at a slot among its rows. Its row shows the drop highlight
+    /// (`SidebarRowDropHighlight`). A header gets the drag from the rows'
+    /// drop view, so the two never hold one drag at the same time.
+    private var dropTargetProject: UUID? {
+        headerDropTarget ?? rowDropTarget
+    }
+
     private let isInteractive: Bool
     private let paintsFallbackFooterBackground: Bool
     private let forcesScrollEdgeEffects: Bool
@@ -514,17 +525,32 @@ struct SidebarContent: View {
                 isGuarded: $presentation.hasProjectDropSlots,
                 onRowDrag: { event in
                     switch event {
-                    case let .over(pasteboard):
+                    case let .over(pasteboard, path):
                         pinDrag.set(.rows, holds: PinDragPresence.isPinnable(pasteboard))
+                        rowDropTarget = rowDropTarget(of: pasteboard, at: path)
                     case .exited:
                         pinDrag.set(.rows, holds: false)
+                        rowDropTarget = nil
                     case .ended:
                         pinDrag.reset()
-                        dropTargetProject = nil
+                        headerDropTarget = nil
+                        rowDropTarget = nil
                     }
                 }
             )
         }
+    }
+
+    /// The project whose row shows the drop highlight for a drag on the rows
+    /// at the slot of `path` (`OutlineDropGuard.projectPath`): the project
+    /// that the drop goes into, when a drop on its header would highlight it
+    /// too (`SidebarDropTarget.highlights`).
+    private func rowDropTarget(of pasteboard: NSPasteboard, at path: [Int]?) -> UUID? {
+        guard let path,
+              let project = SidebarTree.project(atPath: path, in: projectStore, tabCount: { appState.model.tabs(of: $0).count }),
+              SidebarDropTarget.highlights(pasteboard, onto: project, in: projectStore)
+        else { return nil }
+        return project.id
     }
 
     /// Folders dropped on the sidebar: a project each, the last selected in
@@ -783,7 +809,8 @@ struct SidebarContent: View {
         // appear there.
         .dropDestination(for: SidebarDropItem.self) { items, _ in
             pinDrag.reset()
-            dropTargetProject = nil
+            headerDropTarget = nil
+            rowDropTarget = nil
             // False when the store refused every project of the drop (a
             // project into itself or into a project inside it).
             var accepted = false
@@ -812,10 +839,12 @@ struct SidebarContent: View {
                 windowState.expandedRows.insert(project.id)
             }
             if highlights {
-                dropTargetProject = project.id
-            } else if dropTargetProject == project.id {
-                dropTargetProject = nil
+                headerDropTarget = project.id
+            } else if headerDropTarget == project.id {
+                headerDropTarget = nil
             }
+            // The header took the drag from the rows.
+            if targeted { rowDropTarget = nil }
             pinDrag.set(
                 .header(project.id),
                 holds: targeted && PinDragPresence.isPinnable(drag)

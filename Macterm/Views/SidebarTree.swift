@@ -37,6 +37,26 @@ enum SidebarTree {
         }
     }
 
+    /// The project that a drop at a slot of the sidebar's rows goes into,
+    /// for the path of the slot's item (`OutlineDropGuard.projectPath`): the
+    /// first index picks a top-level project, and each next index a child
+    /// row of the project before it. A project's rows are its tabs first
+    /// (`tabCount`), then the projects inside it. Nil when an index does not
+    /// name a project, for example for a moment after a change of the rows.
+    static func project(atPath path: [Int], in store: ProjectStore, tabCount: (UUID) -> Int) -> Project? {
+        guard let first = path.first else { return nil }
+        let top = store.children(of: nil)
+        guard top.indices.contains(first) else { return nil }
+        var project = top[first]
+        for index in path.dropFirst() {
+            let children = store.children(of: project.id)
+            let child = index - tabCount(project.id)
+            guard children.indices.contains(child) else { return nil }
+            project = children[child]
+        }
+        return project
+    }
+
     /// The projects to open so that the row of `projectID` shows: every
     /// project above it. A selected project inside a closed parent stays
     /// selected, and its parents open.
