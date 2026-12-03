@@ -546,6 +546,152 @@ struct SidebarDragFeedbackTests {
         #expect(log == ["tab A 1"])
     }
 
+    /// Where a tab goes below the last tab of a nested project (Inner in
+    /// Outer), by the indent of the pointer. The line starts at the indent of
+    /// the project that takes the drop.
+    /// - At the indent of the tabs (straight below the last tab): into
+    ///   Inner, at its end.
+    /// - At the indent of Inner's header: into Outer, after its tabs. A tab
+    ///   always goes before the projects inside its project.
+    /// - Farther left: the top level takes no tab, so AppKit falls back to
+    ///   Inner. Over the next top-level project, no drop.
+    @Test
+    func a_tab_below_the_last_tab_of_a_nested_project_goes_by_the_indent() async throws {
+        let drops = DropLog()
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 300, height: 400),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = NSHostingView(rootView: ProbeNestedList(drops: drops))
+        window.layoutIfNeeded()
+        // Rows: 0 Outer, 1 O0, 2 O1, 3 Inner, 4 I0, 5 I1, 6 Next, 7 N0.
+        let outline = try #require(await poll {
+            window.contentView.flatMap { Self.outlines(in: $0).first }.flatMap {
+                OutlineDropGuard.isGuarded($0) && $0.numberOfRows == 8 ? $0 : nil
+            }
+        })
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("macterm-test-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        try pasteboard.setData(
+            JSONEncoder().encode(MovableTab(tabID: UUID(), sourceProjectID: UUID())),
+            forType: NSPasteboard.PasteboardType(UTType.mactermTab.identifier)
+        )
+        func drop(row: Int, fraction: CGFloat, x: CGFloat) async -> [String] {
+            drops.entries = []
+            let rect = outline.rect(ofRow: row)
+            let location = outline.convert(NSPoint(x: x, y: rect.minY + rect.height * fraction), to: nil)
+            let drag = FakeDrag(location: location, pasteboard: pasteboard, window: window)
+            _ = outline.draggingEntered(drag)
+            _ = outline.draggingUpdated(drag)
+            guard outline.prepareForDragOperation(drag), outline.performDragOperation(drag) else {
+                outline.draggingExited(drag)
+                return ["refused"]
+            }
+            outline.concludeDragOperation(drag)
+            return await poll { drops.entries.isEmpty ? nil : drops.entries } ?? ["none"]
+        }
+        func indent(_ row: Int) -> CGFloat {
+            outline.frameOfCell(atColumn: 0, row: row).minX
+        }
+        let tabIndent = indent(5) + 4
+        let innerIndent = indent(3) + 4
+        let outerIndent = indent(0) + 4
+        // The lower half of I1, and the top edge of Next below it.
+        for (row, fraction) in [(5, 0.9), (6, 0.1)] {
+            #expect(await drop(row: row, fraction: fraction, x: tabIndent) == ["tab Inner 2"])
+            #expect(await drop(row: row, fraction: fraction, x: innerIndent) == ["after the tabs of Outer"])
+        }
+        #expect(await drop(row: 5, fraction: 0.9, x: outerIndent) == ["tab Inner 2"])
+        #expect(await drop(row: 5, fraction: 0.9, x: 2) == ["tab Inner 2"])
+        #expect(await drop(row: 6, fraction: 0.1, x: outerIndent) == ["refused"])
+    }
+
+    /// The empty Pin Tab band, as the sidebar wires it: the row observer
+    /// opens it for a tab drag on the rows (no pinned tab), not for a project
+    /// drag, and it closes after the drop and after an exit.
+    @Test
+    func the_pin_band_opens_for_a_tab_drag_on_the_rows_and_closes_after_it() async throws {
+        let drops = DropLog()
+        let presence = PinDragPresence()
+        let tree = [ProbeNode(name: "A", tabs: ["A0", "A1"], children: [])]
+        let content = List {
+            ForEach(tree) { ProbeProjectRow(node: $0, drops: drops) }
+        }
+        .listStyle(.sidebar)
+        .background {
+            // The same handler as `SidebarContent`.
+            SidebarDragFeedback(isGuarded: .constant(false)) { event in
+                switch event {
+                case let .over(pasteboard):
+                    presence.set(.rows, holds: PinDragPresence.isPinnable(pasteboard))
+                case .exited:
+                    presence.set(.rows, holds: false)
+                case .ended:
+                    presence.reset()
+                }
+            }
+        }
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 240, height: 320),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = NSHostingView(rootView: content)
+        window.layoutIfNeeded()
+
+        // Rows: 0 A, 1 A0, 2 A1.
+        let outline = try #require(await poll {
+            window.contentView.flatMap { Self.outlines(in: $0).first }.flatMap {
+                OutlineDropGuard.isGuarded($0) && $0.numberOfRows == 3 ? $0 : nil
+            }
+        })
+        func band() -> Bool {
+            PinTabDropZone.isBandVisible(showsBand: true, isDragOnSidebar: presence.isActive, isTargeted: false)
+        }
+        let tabType = NSPasteboard.PasteboardType(UTType.mactermTab.identifier)
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("macterm-test-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        try pasteboard.setData(JSONEncoder().encode(MovableTab(tabID: UUID(), sourceProjectID: UUID())), forType: tabType)
+        let rect = outline.rect(ofRow: 1)
+        let drag = FakeDrag(
+            location: outline.convert(NSPoint(x: rect.midX, y: rect.minY + rect.height * 0.8), to: nil),
+            pasteboard: pasteboard,
+            window: window
+        )
+
+        // A drop on the rows.
+        _ = outline.draggingEntered(drag)
+        #expect(await poll { band() ? true : nil } == true)
+        #expect(outline.prepareForDragOperation(drag))
+        #expect(outline.performDragOperation(drag))
+        outline.concludeDragOperation(drag)
+        #expect(await poll { band() ? nil : true } == true)
+        // A drag that leaves.
+        _ = outline.draggingEntered(drag)
+        #expect(await poll { band() ? true : nil } == true)
+        outline.draggingExited(drag)
+        #expect(await poll { band() ? nil : true } == true)
+        // A project drag does not open it.
+        pasteboard.clearContents()
+        try pasteboard.setData(
+            JSONEncoder().encode(MovableProject(projectID: UUID())),
+            forType: NSPasteboard.PasteboardType(UTType.mactermProject.identifier)
+        )
+        _ = outline.draggingEntered(drag)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(!band())
+        outline.draggingExited(drag)
+    }
+
     /// The geometry of a header with a drop destination of the height of
     /// its label, as in the sidebar: over the middle of the row, the
     /// header's own drop view takes the drag. Near the top or bottom edge,
@@ -676,6 +822,41 @@ private final class ProbeExpansion {
     var open: Set<String>
     init(open: Set<String>) {
         self.open = open
+    }
+}
+
+/// Outer (O0, O1) with Inner (I0, I1) inside, then Next (N0) at the top
+/// level. As in the sidebar, the tab `ForEach` takes tabs at a slot, and the
+/// `ForEach` of the projects inside a project takes tabs after its last tab.
+private struct ProbeNestedList: View {
+    let drops: DropLog
+
+    var body: some View {
+        List {
+            ForEach(["Outer", "Next"], id: \.self) { name in
+                DisclosureGroup(isExpanded: .constant(true)) {
+                    ForEach(name == "Outer" ? ["O0", "O1"] : ["N0"], id: \.self) { Text($0) }
+                        .dropDestination(for: MovableTab.self) { _, offset in
+                            drops.entries.append("tab \(name) \(offset)")
+                        }
+                    if name == "Outer" {
+                        ForEach(["Inner"], id: \.self) { _ in
+                            DisclosureGroup(isExpanded: .constant(true)) {
+                                ForEach(["I0", "I1"], id: \.self) { Text($0) }
+                                    .dropDestination(for: MovableTab.self) { _, offset in
+                                        drops.entries.append("tab Inner \(offset)")
+                                    }
+                            } label: { Text("Inner") }
+                        }
+                        .dropDestination(for: MovableTab.self) { _, _ in
+                            drops.entries.append("after the tabs of Outer")
+                        }
+                    }
+                } label: { Text(name) }
+            }
+        }
+        .listStyle(.sidebar)
+        .background { SidebarDragFeedback(isGuarded: .constant(false)) }
     }
 }
 
