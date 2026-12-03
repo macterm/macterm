@@ -212,11 +212,11 @@ struct RenameInputsTests {
     }
 
     @Test
-    func project_name_with_a_slash_shows_the_reason_and_no_row() throws {
+    func project_name_with_a_separator_shows_the_reason_and_no_row() throws {
         let (state, store, project) = makeState()
         let screen = try scope(.renameProject(project.id, appState: state, store: store))
-        #expect(rows(screen, "work/api", state, store).isEmpty)
-        #expect(screen.failure?.title == Project.nameRefusal(for: "work/api"))
+        #expect(rows(screen, "work>api", state, store).isEmpty)
+        #expect(screen.failure?.title == Project.separatorMessage)
         #expect(store.projects.first { $0.id == project.id }?.name == "alpha")
     }
 

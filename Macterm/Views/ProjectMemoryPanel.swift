@@ -84,7 +84,7 @@ struct ProjectMemoryPanel: View {
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             projectIcon
-            Text(verbatim: project.name)
+            ProjectPathText.text(SidebarTree.names(of: project, in: projectStore))
                 .font(.title2.weight(.semibold))
                 .lineLimit(1)
                 .truncationMode(.middle)

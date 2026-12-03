@@ -192,6 +192,8 @@ struct CommandTargetTests {
         #expect(AppCommand.closeTab.action(in: f.ctx) != nil)
         #expect(AppCommand.removeProject.paletteSubtitle(in: f.ctx) == "a", "the project of the shown tab")
         #expect(AppCommand.closeTab.paletteSubtitle(in: f.ctx) != nil, "the row names the tab")
+        #expect(AppCommand.removeProject.paletteSubtitlePath(in: f.ctx) == ["a"], "the row draws the project path")
+        #expect(AppCommand.closeTab.paletteSubtitlePath(in: f.ctx) == nil, "a tab title is not a path")
 
         f.state.showProjectScreen(f.a, in: f.window)
         #expect(AppCommand.closeTab.action(in: f.ctx) == nil, "no hidden tab closes")

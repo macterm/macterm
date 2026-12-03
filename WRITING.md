@@ -32,6 +32,7 @@ Define a term only when it is Macterm-specific or when it is ambiguous. Do not d
 | Term | Meaning |
 |---|---|
 | **project** | A folder, a folder on a remote host, or a project with no folder, in the project tree of the sidebar. It holds tabs, and it can hold other projects ("inside" a project: New Project Inside, Move to Project). The pinned tabs, the scratch tabs, the quick terminal and each desktop widget are hidden projects: the sidebar does not show them as project rows. Write "hidden project" only in code and in design text. |
+| **project path** | The names of a project and of the projects above it, from the top level, joined with a space on each side of the separator. The GUI uses `›` (U+203A), in the dim color where a view draws it: `Work › api`. The CLI, the docs of the CLI and typed text use `>`: `Work > api`. Show a project as text with its project path. A project name cannot contain `>`, and it can contain a slash. A typed path can omit the spaces (`Work>api`). |
 | **tab** | One row under a project. It holds one or more panes. |
 | **Close Tab**, **Remove Project** | Two commands on one engine. A tab closes: its processes end. A project is removed with its tabs and the projects inside it. A set of rows is "Close N Tabs", "Remove N Projects" or "Remove N Items". A pinned tab only closes: its row stays. |
 | **node** | A tab or a project: a row of the project tree. Write "node" only in code and in design text. A user reads "tab" or "project". |

@@ -30,7 +30,7 @@ The verbs of the CLI:
 
 - `status`
 - `project list/create/select/rename/remove`. `project create --parent` is New Project Inside.
-- `tab list/new/select/move/rename/close/remove/merge` (`tab merge` only on `control.sock`: the Zig CLI does not have it). `tab move --to-project` is Move to Project (`AppState.moveNode`). `tab remove` is `tab close`. A tab and a project have the same fields that name their place in the tree: `id`, `parent` and `parentID`.
+- `tab list/new/select/move/rename/close/remove/merge` (`tab merge` only on `control.sock`: the Zig CLI does not have it). `tab move --to-project` is Move to Project (`AppState.moveNode`). `tab remove` is `tab close`. A tab and a project have the same fields that name their place in the tree: `id`, `parent` and `parentID`. `parent` is the path of names of the project that holds it (`Work > api`). A project selector can be a path of names (`Work>api` or `Work > api`, `SidebarTree.projects(atPath:in:)`); a shell needs it in quotes.
 - `pane list/inspect/dump/split/focus/close/run/key/zoom/resize-split`
 - `grid RxC`
 - `session list/info/kill`

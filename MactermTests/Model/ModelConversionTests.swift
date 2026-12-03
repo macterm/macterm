@@ -204,19 +204,6 @@ struct ModelConversionTests {
     // MARK: - v1's projects.json
 
     @Test
-    func names_with_a_slash_get_a_hyphen_and_a_taken_name_gets_2() {
-        let rows = [
-            Project(name: "work-api", path: "/a"),
-            Project(name: "work/api", path: "/b"),
-            Project(name: "a/b", path: "/c"),
-            Project(name: "plain", path: "/d"),
-        ]
-        let named = ModelConversion.namesWithoutSlash(rows)
-        #expect(named.map(\.name) == ["work-api", "work-api 2", "a-b", "plain"])
-        #expect(named.map(\.id) == rows.map(\.id))
-    }
-
-    @Test
     func readV1_normalizes_paths_and_reads_a_bad_parent_as_the_top_level() throws {
         let url = TestModel.folder("v1").appending(path: "projects.json")
         let a = UUID()
@@ -257,8 +244,8 @@ struct ModelConversionTests {
     /// A v1 `workspaces_v3.json` with a project tab, a pinned live tab, a
     /// pinned record with no live tab, the quick terminal's tab and a widget.
     private struct V1Files {
-        let project = Project(id: UUID(), name: "work/api", path: "/tmp/api")
-        let other = Project(id: UUID(), name: "work-api", path: "/tmp/other")
+        let project = Project(id: UUID(), name: "work>api", path: "/tmp/api")
+        let other = Project(id: UUID(), name: "work/api", path: "/tmp/other")
         let projectTab: TabSnapshot
         let pinnedTab: TabSnapshot
         let quickTab: TabSnapshot
@@ -309,7 +296,7 @@ struct ModelConversionTests {
     /// v1's `projects.json` from the user's folder, so the test gives the
     /// rows itself and makes the inputs as the import does.
     private func importModel(_ files: V1Files) -> MactermProtocol.ModelData {
-        let projects = ModelConversion.namesWithoutSlash([files.project, files.other])
+        let projects = [files.project, files.other]
         let loaded = V1TabsStore(fileURL: files.url).load()
         let clean = V1TabsSerializer.withoutRepeatedSessions(loaded, validIDs: Set(projects.map(\.id)))
         var inputs: [ModelConversion.ProjectTabsInput] = clean.workspaces.map {
@@ -337,10 +324,11 @@ struct ModelConversionTests {
         #expect(state.writer.modelImport(importModel(files), source: "test"))
         let model = state.model
 
-        // The projects of the tree, with v1's names made allowed.
+        // The projects of the tree. The server changes a ">" of a v1 name
+        // to "-" (`Model.allowOldNames`), and a slash stays.
         #expect(model.treeProjects.map(\.id) == [files.project.id, files.other.id])
-        #expect(model.project(files.project.id)?.name == "work-api 2")
-        #expect(model.project(files.other.id)?.name == "work-api")
+        #expect(model.project(files.project.id)?.name == "work-api")
+        #expect(model.project(files.other.id)?.name == "work/api")
         #expect(model.tabs(of: files.project.id).map(\.id) == [files.projectTab.id])
         #expect(model.activeTabID(of: files.project.id) == files.projectTab.id)
         #expect(model.data?.selection.activeProject == files.project.id.uuidString)

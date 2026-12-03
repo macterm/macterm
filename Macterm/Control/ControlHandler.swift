@@ -600,12 +600,12 @@ final class ControlHandler {
 
     /// What `project.create` says to a name that
     /// `Project.nameRefusal` refuses — worded like the app's own refusal
-    /// (`Project.slashMessage`, `PinnedTabs.reservedNameMessage`,
+    /// (`Project.separatorMessage`, `PinnedTabs.reservedNameMessage`,
     /// `ScratchTabs.reservedNameMessage`), in English and the CLI's quoting.
     private static func checkName(_ name: String) throws {
         let message: String
-        if Project.hasSlash(name) {
-            message = "a project name cannot contain a slash"
+        if Project.hasSeparator(name) {
+            message = "a project name cannot contain \">\""
         } else if PinnedTabs.reservesName(name) {
             message = "\"\(PinnedTabs.displayName)\" is a reserved name for the pinned tabs"
         } else if ScratchTabs.reservesName(name) {
@@ -1162,7 +1162,7 @@ final class ControlHandler {
         guard !project.hasFolder else { return }
         throw ControlError(
             code: .badRequest,
-            message: "\(verb) does not apply to \(project.name). It has no folder and no layout file",
+            message: "\(verb) does not apply to \(pathName(project)). It has no folder and no layout file",
             action: "pass --project with a project that has a folder"
         )
     }
@@ -1222,7 +1222,7 @@ final class ControlHandler {
         guard project.isTreeProject else {
             throw ControlError(
                 code: .badRequest,
-                message: "\(project.name) is not a project of the tree, so it cannot be the parent",
+                message: "\(pathName(project)) is not a project of the tree, so it cannot be the parent",
                 action: "pin a tab or move it to Scratch Tabs in the app"
             )
         }
@@ -1230,8 +1230,9 @@ final class ControlHandler {
     }
 
     /// A project by its selector: a UUID, an alias (`pinned`, `scratch`,
-    /// `quick`), or a project of the tree by name or 1-based index
-    /// (design/010 §11, §3). No selector is the active project.
+    /// `quick`), or a project of the tree by name, path of names
+    /// (`Work>api` or `Work > api`, `SidebarTree.projects(atPath:in:)`) or
+    /// 1-based index (design/010 §11, §3). No selector is the active project.
     private func resolveProject(_ selector: String?) throws -> Project {
         let model = appState.model
         guard let selector, !selector.isEmpty else {
@@ -1268,7 +1269,7 @@ final class ControlHandler {
         if let index = parseIndex(selector, prefix: "project"), projects.indices.contains(index - 1) {
             return projects[index - 1]
         }
-        let byName = projects.filter { $0.name == selector }
+        let byName = SidebarTree.projects(atPath: selector, in: projectStore)
         switch byName.count {
         case 1: return byName[0]
         case 0:
@@ -1385,6 +1386,13 @@ final class ControlHandler {
 
     // MARK: - Shared projections
 
+    /// The project as the CLI prints it: its path of names with `>`
+    /// (`Work > api`, `SidebarTree.typedPathName`), the form that a user
+    /// types back.
+    private func pathName(_ project: Project) -> String {
+        SidebarTree.typedPathName(of: project, in: projectStore)
+    }
+
     private func projectData(_ project: Project) -> ControlData {
         ControlData(projects: [projectInfo(project)])
     }
@@ -1402,7 +1410,7 @@ final class ControlHandler {
             path: project.path,
             active: project.id == appState.activeProjectID,
             tabCount: appState.model.tabs(of: project.id).count,
-            parent: parent?.name ?? "",
+            parent: parent.map(pathName) ?? "",
             parentID: parent?.id.uuidString ?? ""
         )
     }
@@ -1415,7 +1423,7 @@ final class ControlHandler {
             title: tab.sidebarTitle,
             active: tab.id == projectTabs.activeTabID,
             paneCount: tab.splitRoot.allPanes().count,
-            parent: project?.name ?? "",
+            parent: project.map(pathName) ?? "",
             parentID: projectTabs.id.uuidString
         )
     }

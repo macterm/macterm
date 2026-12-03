@@ -182,4 +182,14 @@ struct PaletteScopeTests {
         #expect(PaletteItem(title: "Pods", icon: "shippingbox", action: {}).icon == "shippingbox")
         #expect(PaletteItem(title: "Split Right", action: {}).icon == nil, "a thing to do has no glyph")
     }
+
+    @Test
+    func the_files_loading_message_keeps_the_names_of_its_project() {
+        // The notice draws the names with a chevron; the message is the
+        // plain form.
+        let loading = PaletteLoading.indexing(["Work", "api"])
+        #expect(loading.message == "Indexing Work \u{203A} api\u{2026}")
+        #expect(loading.indexedProject == ["Work", "api"])
+        #expect(PaletteLoading(message: "Listing folders\u{2026}").indexedProject == nil)
+    }
 }

@@ -988,6 +988,9 @@ struct StandAsideNotice: View {
 struct EmptyProjectView: View {
     let project: Project
 
+    @Environment(ProjectStore.self)
+    private var projectStore
+
     @State
     private var preferences = Preferences.shared
 
@@ -1011,7 +1014,9 @@ struct EmptyProjectView: View {
             Spacer()
 
             VStack(spacing: 6) {
-                Text(project.name)
+                // The full path of names, with a dim separator, as the
+                // palette names the project.
+                ProjectPathText.text(SidebarTree.names(of: project, in: projectStore))
                     .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(MactermTheme.fg)
                 // A project with no folder (Scratch Tabs) has no directory to

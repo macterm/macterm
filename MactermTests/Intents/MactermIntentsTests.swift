@@ -83,7 +83,7 @@ struct MactermIntentsTests {
         let before = projectStore.projects.count
 
         let intent = FocusMactermProjectIntent()
-        intent.project = MactermProjectEntity(projectStore.projects[0])
+        intent.project = MactermProjectEntity(projectStore.projects[0], store: projectStore)
 
         await #expect(throws: MactermIntentError.self) { try await intent.perform() }
         #expect(projectStore.projects.count == before)
@@ -161,20 +161,20 @@ struct MactermIntentsTests {
     }
 
     @Test
-    func new_project_refuses_a_typed_name_with_a_slash() async throws {
+    func new_project_refuses_a_typed_name_with_a_separator() async throws {
         let (appState, projectStore) = makeHost()
         defer { teardown() }
         let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("intent-slash-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("intent-separator-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
 
         let named = NewMactermProjectIntent()
         named.folder = IntentFile(fileURL: dir)
-        named.name = "Work/api"
+        named.name = "Work>api"
         let refusal = await #expect(throws: MactermIntentError.self) { try await named.perform() }
         if case let .badInput(detail)? = refusal {
-            #expect(detail == Project.slashMessage)
+            #expect(detail == Project.separatorMessage)
         } else {
             Issue.record("expected badInput, got \(String(describing: refusal))")
         }
@@ -202,7 +202,7 @@ struct MactermIntentsTests {
         let (appState, projectStore) = makeHost()
         defer { teardown() }
         let project = seedProject(appState, projectStore)
-        let entity = MactermProjectEntity(project)
+        let entity = MactermProjectEntity(project, store: projectStore)
         appState.removeProject(project.id)
 
         let intent = FocusMactermProjectIntent()
@@ -221,7 +221,7 @@ struct MactermIntentsTests {
         _ = seedProject(appState, projectStore, name: "second")
 
         let intent = OpenMactermProjectIntent()
-        intent.target = MactermProjectEntity(first)
+        intent.target = MactermProjectEntity(first, store: projectStore)
         _ = try await intent.perform()
 
         #expect(appState.activeProjectID == first.id)
@@ -236,19 +236,24 @@ struct MactermIntentsTests {
         IntentPermissionGate.shared.access = { .deny }
 
         let intent = OpenMactermProjectIntent()
-        intent.target = MactermProjectEntity(first)
+        intent.target = MactermProjectEntity(first, store: projectStore)
 
         await #expect(throws: MactermIntentError.self) { try await intent.perform() }
         #expect(appState.activeProjectID == second.id)
     }
 
     @Test
-    func a_project_is_indexed_under_its_name_and_its_folder() {
+    func a_project_is_indexed_under_its_path_and_its_folder() throws {
         guard #available(macOS 15.0, *) else { return }
-        let project = Project(name: "Website", path: "/Users/me/dev/acme-site", sortOrder: 0)
-        let set = MactermProjectEntity(project).attributeSet
+        let (_, projectStore) = makeHost()
+        defer { teardown() }
+        let work = try #require(projectStore.create(name: "Work", path: "/Users/me/dev/work"))
+        let project = try #require(projectStore.create(name: "Website", path: "/Users/me/dev/acme-site", parent: work.id))
+        let set = MactermProjectEntity(project, store: projectStore).attributeSet
 
-        #expect(set.title == "Website")
+        // The title is the project path, so two projects of one name read
+        // apart. The name and the folder's name are keywords.
+        #expect(set.title == "Work \u{203A} Website")
         #expect(set.contentDescription == "/Users/me/dev/acme-site")
         #expect(set.keywords == ["Website", "acme-site"])
     }
@@ -305,7 +310,7 @@ struct MactermIntentsTests {
         let before = appState.liveTabs[project.id]?.tabs.count ?? 0
 
         let intent = NewMactermTabIntent()
-        intent.project = MactermProjectEntity(project)
+        intent.project = MactermProjectEntity(project, store: projectStore)
         let result = try await intent.perform()
 
         let tabs = try #require(appState.liveTabs[project.id]?.tabs)
@@ -320,7 +325,7 @@ struct MactermIntentsTests {
         let project = seedProject(appState, projectStore)
 
         let intent = NewMactermTabIntent()
-        intent.project = MactermProjectEntity(project)
+        intent.project = MactermProjectEntity(project, store: projectStore)
         intent.command = "  npm run dev  "
         _ = try await intent.perform()
 
@@ -339,7 +344,7 @@ struct MactermIntentsTests {
         let project = seedProject(appState, projectStore)
 
         let intent = NewMactermTabIntent()
-        intent.project = MactermProjectEntity(project)
+        intent.project = MactermProjectEntity(project, store: projectStore)
         intent.command = "   "
         _ = try await intent.perform()
 
@@ -675,7 +680,7 @@ struct MactermIntentsTests {
         }
 
         let intent = GetMactermProjectMemoryIntent()
-        intent.project = MactermProjectEntity(project)
+        intent.project = MactermProjectEntity(project, store: projectStore)
 
         ProjectMemory.shared.modelReader = { .available }
         ProjectMemory.shared.refreshModelAvailability()
@@ -711,7 +716,7 @@ struct MactermIntentsTests {
         // The pinned project is not a project, so it has no memory.
         let pinned = GetMactermProjectMemoryIntent()
         let pinnedID = try #require(appState.ensurePinnedProject())
-        pinned.project = try MactermProjectEntity(#require(appState.model.project(pinnedID)))
+        pinned.project = try MactermProjectEntity(#require(appState.model.project(pinnedID)), store: projectStore)
         await #expect(throws: MactermIntentError.self) { try await pinned.perform() }
     }
 }

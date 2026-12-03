@@ -202,6 +202,12 @@ struct ControlHandlerTests {
         #expect(projectStore.move(two.id, into: home.id))
         let response = await firstTab(handler, project: "api")
         #expect(response.error?.code == .ambiguous)
+        // A path of names finds each one, with or without the spaces.
+        for (selector, id, parent) in [("Work>api", one.id, "Work"), ("Home > api", two.id, "Home")] {
+            let selected = await handler.handle(request("project.select", args: ControlArgs(project: selector)))
+            #expect(selected.data?.projects?.first?.id == id.uuidString, "\(selector)")
+            #expect(selected.data?.projects?.first?.parent == parent, "\(selector)")
+        }
     }
 
     @Test
@@ -452,19 +458,19 @@ struct ControlHandlerTests {
     }
 
     @Test
-    func project_create_refuses_a_name_with_a_slash() async throws {
+    func project_create_refuses_a_name_with_a_separator() async throws {
         let (handler, _, projectStore) = makeHandler()
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("macterm-create-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
 
-        for name in ["Work/api", "/", "api/"] {
+        for name in ["Work>api", ">", "api >"] {
             let response = await handler.handle(request(
                 "project.create", args: ControlArgs(path: dir.path, name: name)
             ))
             #expect(response.error?.code == .badRequest)
-            #expect(response.error?.message == "a project name cannot contain a slash")
+            #expect(response.error?.message == "a project name cannot contain \">\"")
         }
         #expect(projectStore.projects.isEmpty)
     }

@@ -551,6 +551,15 @@ extension AppCommand {
         return nil
     }
 
+    /// The names of the project path that `paletteSubtitle` is, or nil: the
+    /// project that a node command acts on. The row draws them with a dim
+    /// separator (`ProjectPathText`).
+    @MainActor
+    func paletteSubtitlePath(in ctx: AppCommandContext) -> [String]? {
+        guard actsOnNodes, case let .project(id) = singleNode(in: ctx), let project = ctx.projectStore.row(id) else { return nil }
+        return SidebarTree.names(of: project, in: ctx.projectStore)
+    }
+
     /// Secondary line for an *enabled* palette row. Only "Apply Layout" uses
     /// it: when several files that are *this project's own* (its slug owns the
     /// filename) declare its path, the lookup picks one — say which, so a

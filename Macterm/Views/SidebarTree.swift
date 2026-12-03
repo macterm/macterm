@@ -109,12 +109,36 @@ enum SidebarTree {
         return store.projects.filter { allowed.contains($0.id) }
     }
 
-    /// The path of names of a project (`Work/api`): the names of the
-    /// projects above it and its own, joined with "/" (Ethan, 2026-11-23).
-    /// A project name has no slash (`Project.nameRefusal`), so the path
-    /// reads one way.
+    /// The path of names of a project as a plain GUI string shows it
+    /// (`Work › api`, `Project.displayPathText`): an alert, a menu item, a
+    /// VoiceOver label, Spotlight and Shortcuts. A view draws `names(of:in:)`
+    /// with `ProjectPathText`, which draws the separator dim.
     static func pathName(of project: Project, in store: ProjectStore) -> String {
-        let names = store.ancestors(of: project.id).reversed().compactMap { store.row($0)?.name }
-        return (names + [project.name]).joined(separator: "/")
+        Project.displayPathText(names(of: project, in: store))
+    }
+
+    /// The path of names of a project as a user types it (`Work > api`,
+    /// `Project.pathText`). The CLI prints it. A project name has no `>`
+    /// (`Project.nameRefusal`), so the path reads one way.
+    static func typedPathName(of project: Project, in store: ProjectStore) -> String {
+        Project.pathText(names(of: project, in: store))
+    }
+
+    /// The projects that a typed path names (`Project.pathNames`): with
+    /// one name, every project of that name at any depth; with more, the
+    /// project whose names from the top level are those names. Each name
+    /// is matched exactly.
+    static func projects(atPath text: String, in store: ProjectStore) -> [Project] {
+        let wanted = Project.pathNames(in: text)
+        guard let last = wanted.last else { return [] }
+        return store.projects.filter { project in
+            guard project.name == last else { return false }
+            return wanted.count == 1 || names(of: project, in: store) == wanted
+        }
+    }
+
+    /// The names of `project` and the projects above it, top first.
+    static func names(of project: Project, in store: ProjectStore) -> [String] {
+        store.ancestors(of: project.id).reversed().compactMap { store.row($0)?.name } + [project.name]
     }
 }
