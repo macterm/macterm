@@ -58,6 +58,42 @@ struct MemoryEntry: Codable, Equatable, Identifiable {
         }
         return tail.isEmpty ? nil : tail
     }
+
+    /// The rows of the failure card's tail: the card stays this tall.
+    static let cardTailRows = 6
+    /// The characters on one row of the failure card's tail: the card's
+    /// text width (268 pt) over the advance of the caption's monospaced
+    /// font (6 pt), rounded down, so a line wraps no later than counted.
+    static let cardTailColumns = 42
+
+    /// The END of a failure tail, as the failure card shows it: git,
+    /// compilers and test runners print the error last. SwiftUI's
+    /// `lineLimit` cuts the end of a text whatever its `truncationMode`,
+    /// so the card gets text that already fits in `rows` rows. A line
+    /// takes one row for each `columns` characters. The last lines that fit
+    /// are kept, and a first row `…` marks the lines left out. A last line
+    /// that does not fit alone keeps its end, after a `…`.
+    static func cardTail(_ tail: String, rows: Int = cardTailRows, columns: Int = cardTailColumns) -> String {
+        // `\n` scalars: a CRLF line end is one `Character`.
+        let lines = tail.unicodeScalars.split(separator: "\n", omittingEmptySubsequences: false).map { String(Substring($0)) }
+        func rowCount(_ line: String) -> Int {
+            max(1, (line.count + columns - 1) / columns)
+        }
+        guard lines.map(rowCount).reduce(0, +) > rows else { return tail }
+        // One row is the marker.
+        var budget = rows - 1
+        var kept: [String] = []
+        for line in lines.reversed() {
+            let count = rowCount(line)
+            guard count <= budget else { break }
+            kept.insert(line, at: 0)
+            budget -= count
+        }
+        if kept.isEmpty, let last = lines.last {
+            return "…" + String(last.suffix(rows * columns - 1))
+        }
+        return (["…"] + kept).joined(separator: "\n")
+    }
 }
 
 /// A project's memory file: `<App Support>/Memory/<project id>.json`.

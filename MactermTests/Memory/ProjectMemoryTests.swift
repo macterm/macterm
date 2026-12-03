@@ -472,6 +472,47 @@ struct ProjectMemoryTests {
         #expect(MemoryEntry.tail(of: String(repeating: "x", count: 5000))?.utf8.count == MemoryEntry.failureTailBytes)
     }
 
+    @Test
+    func the_failure_card_shows_the_end_of_a_long_tail() {
+        // The `git pull` of feedback 2026-12-02: progress first, the error last.
+        let tail = """
+        remote: Enumerating objects: 15, done.
+        remote: Counting objects: 100% (15/15), done.
+        remote: Total 8 (delta 7), reused 8 (delta 7)
+        Unpacking objects: 100% (8/8), done.
+        From github.com:macterm/macterm
+         + 1a2b3c4...5d6e7f8 main -> origin/main
+         * [new tag]  v2.0.0-tip.5 -> v2.0.0-tip.5
+        Your configuration specifies to merge with the ref 'refs/heads/fix'
+        from the remote, but no such ref was fetched.
+        """
+        let shown = MemoryEntry.cardTail(tail)
+        let lines = shown.split(separator: "\n", omittingEmptySubsequences: false)
+        #expect(lines.first == "…")
+        #expect(lines.last == "from the remote, but no such ref was fetched.")
+        #expect(shown.contains("Your configuration specifies"))
+        #expect(!shown.contains("Enumerating"))
+        let rows = lines.map { max(1, ($0.count + MemoryEntry.cardTailColumns - 1) / MemoryEntry.cardTailColumns) }
+        #expect(rows.reduce(0, +) <= MemoryEntry.cardTailRows)
+    }
+
+    @Test
+    func the_failure_card_shows_a_short_tail_whole() {
+        let tail = "error: no such file\nexit 1"
+        #expect(MemoryEntry.cardTail(tail) == tail)
+        #expect(MemoryEntry.cardTail("").isEmpty)
+    }
+
+    @Test
+    func the_failure_card_keeps_the_end_of_a_long_last_line() {
+        let line = String(repeating: "x", count: 1000) + " error: the real reason"
+        let shown = MemoryEntry.cardTail("first line\n" + line)
+        #expect(shown.hasPrefix("…"))
+        #expect(shown.hasSuffix(" error: the real reason"))
+        #expect(shown.count == MemoryEntry.cardTailRows * MemoryEntry.cardTailColumns)
+        #expect(!shown.contains("first line"))
+    }
+
     // MARK: - Summary
 
     @Test

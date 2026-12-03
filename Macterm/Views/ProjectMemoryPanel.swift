@@ -257,11 +257,12 @@ struct ProjectMemoryPanel: View {
                     .foregroundStyle(MactermTheme.failure)
             }
             if let tail = entry.failureTail {
-                Text(verbatim: tail)
+                // The end of the tail: the error is the last line. The text
+                // already fits the card's rows (`MemoryEntry.cardTail`), so
+                // no `lineLimit` cuts the end of it.
+                Text(verbatim: MemoryEntry.cardTail(tail))
                     .font(.caption.monospaced())
                     .foregroundStyle(MactermTheme.fgMuted)
-                    .lineLimit(6)
-                    .truncationMode(.head)
                     .textSelection(.enabled)
             }
         }
