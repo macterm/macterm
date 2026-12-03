@@ -409,9 +409,14 @@ const Session = struct {
             try reactor.poll(s.pollTimeout());
 
             // Held events whose window ended, and a foreground that changed
-            // while the pty was quiet.
+            // while the pty was quiet. Output that waits in the pty came
+            // before the change: a run of a group that took the front starts
+            // after `readPty` parses it.
             s.watch.flush(s.nowMs());
-            if (s.watch.watchesForeground(s.nowMs())) s.observeForeground();
+            if (s.watch.watchesForeground(s.nowMs())) {
+                s.readForeground();
+                if (!s.ptyHasOutput()) s.watch.startMovedRun();
+            }
             s.checkForeground(null);
             s.checkTty(null);
             s.sendEvents();
@@ -873,6 +878,15 @@ const Session = struct {
     fn observeForeground(s: *Session) void {
         s.readForeground();
         s.watch.startMovedRun();
+    }
+
+    /// Output waits in the pty. A read of the foreground before this check
+    /// sees every byte that was written before the change.
+    fn ptyHasOutput(s: *Session) bool {
+        if (s.pty_closed) return false;
+        var fds = [_]lib_posix.pollfd{.{ .fd = s.pty_fd, .events = lib_posix.POLL.IN, .revents = 0 }};
+        const n = lib_posix.poll(&fds, 0) catch return false;
+        return n > 0 and fds[0].revents & lib_posix.POLL.IN != 0;
     }
 
     /// Reads the foreground for the watch (`Watch.readForeground`). A run of

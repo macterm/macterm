@@ -245,6 +245,9 @@ pub const Watch = struct {
         const was = w.fg;
         w.fg = next;
         if (next.idle) {
+            // The group took the front and left before the session parsed
+            // the output that waited: its run starts and ends here.
+            w.startMovedRun();
             w.agent_armed_at = null;
             // The program that took the submission ended: a prompt hook
             // that takes the foreground next is not its command.
@@ -277,7 +280,9 @@ pub const Watch = struct {
 
     /// Starts the run of a group that took the front after a submission
     /// (`readForeground`). A prompt mark since then disarmed it, and an
-    /// output mark since then started the run of the marks.
+    /// output mark since then started the run of the marks. The session
+    /// calls it after it parses the output that waited in the pty at the
+    /// read.
     pub fn startMovedRun(w: *Watch) void {
         if (!w.fg_moved) return;
         w.fg_moved = false;
