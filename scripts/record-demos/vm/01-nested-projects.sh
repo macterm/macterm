@@ -1,7 +1,7 @@
 #!/bin/bash
-# 01-nested-projects.sh: demo 1 of design 012 §5. Nested projects: the palette's
-# New Project Inside, then Move Project into Project, and the sidebar tree grows.
-# Keys only.
+# 01-nested-projects.sh: demo 1 of design 012 §5. Nested projects: one real
+# mouse drag of a project onto another project's header, and the sidebar tree
+# grows. The projects are set up before the take, off camera.
 #
 #   scripts/record-demos/vm/01-nested-projects.sh <path/to/Macterm Debug.app> <out folder>
 #
@@ -34,13 +34,15 @@ take_grant
 take_app "$APP"
 take_log "server: $(take_cli status | tr '\n' ' ')"
 
-# The seed: folders and two top-level projects, acme and notes. The sidebar of
+# The seed: acme with api inside it, and notes at the top level. The sidebar of
 # a fresh clone has only the home project.
 take_ssh 'mkdir -p ~/dev/acme/api ~/dev/notes'
 take_cli project create '~/dev/acme' --name acme >/dev/null
+take_cli project create '~/dev/acme/api' --name api --parent acme >/dev/null
 take_cli project create '~/dev/notes' --name notes >/dev/null
 until_listed ' acme '
 until_listed ' notes '
+until_listed ' api +acme '
 # The first launch of a clone shows a notification banner that stays on the
 # screen. A second launch shows none: quit and open again before the take.
 take_vm key cmd-q
@@ -53,45 +55,27 @@ take_cli tab select 1 --project acme >/dev/null # the shell, not the project scr
 take_wait_prompt
 sleep 3 # the window settles
 
-take_rec_start 40
-sleep 1.5 # a beat on the first picture: the clip starts here
-
-# 1. New Project Inside: the palette, then the folder panel (a column view
-# that opens in the folder of acme; Right selects api, Return opens it).
 take_vm steps <<'STEPS'
-key cmd-p
-wait 0.5
-type new project in
-wait 0.7
-key enter
-wait 1.2
-key right
-wait 0.8
-key enter
+move 200 298
 STEPS
-until_listed ' api +acme '
-sleep 1 # a beat on the tree with api inside acme
+take_rec_start 30
+sleep 2 # a beat on the first picture: the clip starts here
 
-# 2. Move Project into Project: switch to notes, then move it into acme.
+# One real drag with the mouse: notes is picked up from its row and dropped on
+# the header of acme (the blue pill shows where it goes). The camera sees the
+# drag and the tree that grows. Positions are points of the guest screen
+# (1440x900) for the clean clone: the row of notes, the header of acme.
 take_vm steps <<'STEPS'
-key cmd-p
-wait 0.5
-type notes
-wait 0.6
-key enter
-wait 0.6
-key cmd-p
-wait 0.5
-type move project into
+move 200 298
 wait 0.8
-key enter
-wait 0.6
-type acme
+mdown
+move 200 290 0.3
+move 200 205 1.2
 wait 0.8
-key enter
+mup
 STEPS
 until_listed ' notes +acme '
-sleep 2 # a beat on the finished tree
+sleep 1.5 # a beat on the finished tree
 ended=$((SECONDS - TAKE_REC_T0))
 take_log "clean picture from $(take_rec_offset) s, steps end at $ended s"
 take_log "$(take_cli project list | tr '\n' ';')"
@@ -104,7 +88,7 @@ take_end
 # records the whole screen (1440x900 points, 2x): the crop is
 # the window, with its corners (2404x1584 px at 238,56).
 start=$(take_rec_offset) # the first key comes about 0.5 s after it
-end=$((ended - 2)) # keep 1.5 s of the finished tree (the take holds it 2 s)
+end=$ended
 take_encode "$OUT/take.mov" "$OUT/clip.mp4" "$start" "$end" "${TAKE_CROP:-2404:1584:238:56}"
 dur=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$OUT/clip.mp4")
 # Six frames: five evenly spaced, and the last frame (the finished tree).

@@ -45,7 +45,7 @@ The script has these rules. We learned each one with the real app:
 
 ## Takes in the VM (`vm/`)
 
-`scripts/record-demos/vm/` records the clips of the What's New sheet in a clone of `macterm-base` (design 012 of the pm folder). A demo is one script that sources `vm/lib.sh`, which has the order of a take. `vm/00-stub.sh` tests `lib.sh` with `vm/stub-recorder.sh` in place of `screencapture`. `vm/01-nested-projects.sh` is demo 1 (New Project Inside, then Move Project into Project, keys only) and makes `clip.mp4` and `strip.png`.
+`scripts/record-demos/vm/` records the clips of the What's New sheet in a clone of `macterm-base` (design 012 of the pm folder). A demo is one script that sources `vm/lib.sh`, which has the order of a take. `vm/00-stub.sh` tests `lib.sh` with `vm/stub-recorder.sh` in place of `screencapture`. `vm/01-nested-projects.sh` is demo 1 (one mouse drag of a project onto another, through the mouse steps of `vnc.py`) and makes `clip.mp4` and `strip.png`.
 
 - **A take claims a slot only when the other slot stays free** (`vm fresh --spare`, from `take_begin`), so a user agent always finds one. `vm fresh --spare` makes the claim first and then looks at the other slot, so two claims at the same time cannot both pass. A refused claim exits with 3.
 - **`vm down` comes at once** after the copy of the `.mov` (`take_end`), and an EXIT trap does it on every other exit. When `vm fresh` did not end, the trap finds the slot by the owner of the claim (`VM_OWNER`).
