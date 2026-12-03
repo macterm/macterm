@@ -14,9 +14,11 @@ Shift character goes as Shift down, the key, Shift up. Command is vncdotool's
 
 STEPS: one step on each line. A blank line or a line that starts with `#` is
 skipped. Every key down stays down until its `up`, so a modifier can be held
-across steps (the tab switcher). A key that is still down when the list ends,
+across steps (the tab switcher). A `key` or `type` step does not release a
+modifier that the list holds. A key that is still down when the list ends,
 or when a step fails, is released.
-  down <key>            key down: cmd, shift, ctrl, or a key (tab, a, ...)
+  down <key>            key down: cmd, shift, ctrl, a name (tab, enter, ...) or
+                        one character
   up <key>              key up
   key <chord> ...       chords, as for `key` above
   type <text>           all text after `type `, as for `type` above
@@ -24,10 +26,11 @@ or when a step fails, is released.
   click <x> <y> [double]
   wait <seconds>        a pause between steps (a beat, not a wait for state)
   shot <out.png>        a screenshot, as for `shot` above (also while a key
-                        is held)
+                        is held); the file is all text after `shot `
 The whole list is parsed before the connection opens, so a bad line sends
 no key.
 """
+import math
 import sys
 import time
 import warnings
@@ -38,14 +41,22 @@ NAMES = {"return": "enter", "esc": "esc", "escape": "esc", "space": "space", "ta
          "delete": "bsp", "backspace": "bsp", "up": "up", "down": "down", "left": "left", "right": "right"}
 
 
-def press_char(client, char):
+def press_char(client, char, held=()):
     base = SHIFTED.get(char) or (char.lower() if char.isupper() else None)
     if base is None:
         client.keyPress("space" if char == " " else char)
         return
-    client.keyDown("shift")
-    client.keyPress(base)
-    client.keyUp("shift")
+    with_keys(client, ["shift"], base, held)
+
+
+def with_keys(client, mods, key, held):
+    """Press key with mods down. A modifier that a step list holds stays down."""
+    pressed = [m for m in mods if m not in held]
+    for m in pressed:
+        client.keyDown(m)
+    client.keyPress(key)
+    for m in reversed(pressed):
+        client.keyUp(m)
 
 
 def chord_keys(chord):
@@ -67,17 +78,15 @@ def chord_keys(chord):
     return mods, key
 
 
-def press_chord(client, chord):
+def press_chord(client, chord, held=()):
     mods, key = chord_keys(chord)
-    for m in mods:
-        client.keyDown(m)
-    client.keyPress(key)
-    for m in reversed(mods):
-        client.keyUp(m)
+    with_keys(client, mods, key, held)
 
 
 def key_name(name):
-    """The server's name for one key of a `down` or `up` step."""
+    """The server's name for one key of a `down` or `up` step: a modifier
+    (cmd, shift, ctrl), a name of NAMES, or one character. Raises ValueError,
+    so a misspelled key fails before the connection opens."""
     low = name.lower()
     if low in MODIFIERS:
         return MODIFIERS[low]
@@ -85,7 +94,7 @@ def key_name(name):
         return NAMES[low]
     if len(name) == 1:
         return SHIFTED.get(name) or low
-    return name
+    raise ValueError("unknown key %r (cmd, shift, ctrl, %s, or one character)" % (name, ", ".join(sorted(NAMES))))
 
 
 def points(x, y):
@@ -126,13 +135,13 @@ def parse_steps(lines):
                     raise ValueError("click takes x y [double]")
                 steps.append((verb, points(*words[:2]) + (len(words) == 3,)))
             elif verb == "wait":
-                if len(words) != 1 or float(words[0]) < 0:
+                if len(words) != 1 or not math.isfinite(float(words[0])) or float(words[0]) < 0:
                     raise ValueError("wait takes seconds")
                 steps.append((verb, (float(words[0]),)))
             elif verb == "shot":
-                if len(words) != 1:
-                    raise ValueError("shot takes one file")
-                steps.append((verb, (words[0],)))
+                if not rest.strip():
+                    raise ValueError("shot takes a file")
+                steps.append((verb, (rest.strip(),)))
             else:
                 raise ValueError("unknown step %r" % verb)
         except ValueError as e:
@@ -162,11 +171,11 @@ def run_steps(client, steps, sleep=time.sleep):
                     held.remove(args[0])
             elif verb == "key":
                 for chord in args:
-                    press_chord(client, chord)
+                    press_chord(client, chord, held)
                     sleep(0.05)
             elif verb == "type":
                 for char in args[0]:
-                    press_char(client, char)
+                    press_char(client, char, held)
             elif verb == "move":
                 client.mouseMove(*args)
             elif verb == "click":
@@ -176,8 +185,15 @@ def run_steps(client, steps, sleep=time.sleep):
             elif verb == "shot":
                 client.captureScreen(args[0])
     finally:
+        # Release each key, also when one release fails.
+        failed = None
         for key in reversed(held):
-            client.keyUp(key)
+            try:
+                client.keyUp(key)
+            except Exception as e:  # noqa: BLE001
+                failed = failed or e
+        if failed and sys.exc_info()[0] is None:
+            raise failed
 
 
 def main():

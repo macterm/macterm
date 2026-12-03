@@ -36,13 +36,17 @@ class ParseTests(unittest.TestCase):
     def test_type_keeps_the_rest_of_the_line(self):
         self.assertEqual(vnc.parse_steps(["type echo  'A b'\n"]), [("type", ("echo  'A b'",))])
 
+    def test_a_shot_file_can_have_spaces(self):
+        self.assertEqual(vnc.parse_steps(["shot /tmp/a b/held.png"]), [("shot", ("/tmp/a b/held.png",))])
+
     def test_coordinates_are_points(self):
         self.assertEqual(vnc.parse_steps(["move 10 20.5", "click 1 2 double"]),
                          [("move", (20, 41)), ("click", (2, 4, True))])
 
     def test_a_bad_line_names_its_number(self):
         for bad in ["jump 1 2", "down", "down cmd shift", "key", "key hyper-a", "type",
-                    "move 1", "click 1 2 triple", "wait", "wait -1", "wait soon", "shot", "shot a b"]:
+                    "move 1", "click 1 2 triple", "wait", "wait -1", "wait soon", "wait nan", "wait inf",
+                    "shot", "down ctr", "down alt", "up option"]:
             with self.assertRaises(ValueError) as e:
                 vnc.parse_steps(["key enter", bad])
             self.assertIn("line 2", str(e.exception), bad)
@@ -58,6 +62,13 @@ class RunTests(unittest.TestCase):
             ("keyPress", "tab"), ("sleep", 0.05),
             ("keyUp", "ctrl"),
         ])
+
+    def test_a_chord_does_not_release_a_held_modifier(self):
+        self.assertEqual(run("down cmd\nkey cmd-t\ntype A\nup cmd"), [
+            ("keyDown", "alt"),
+            ("keyPress", "t"), ("sleep", 0.05),
+            ("keyDown", "shift"), ("keyPress", "a"), ("keyUp", "shift"),
+            ("keyUp", "alt")])
 
     def test_a_chord_presses_and_releases_its_modifiers(self):
         self.assertEqual(run("key cmd-shift-p")[:5], [
@@ -76,6 +87,12 @@ class RunTests(unittest.TestCase):
         client = FakeClient(fail_on=("mouseMove", 2, 2))
         with self.assertRaises(RuntimeError):
             run("down cmd\nmove 1 1\nup cmd\n", client)
+        self.assertEqual(client.calls[-1], ("keyUp", "alt"))
+
+    def test_every_held_key_is_released_when_one_release_fails(self):
+        client = FakeClient(fail_on=("keyUp", "shift"))
+        with self.assertRaises(RuntimeError):
+            run("down cmd\ndown shift\n", client)
         self.assertEqual(client.calls[-1], ("keyUp", "alt"))
 
     def test_a_shot_while_a_key_is_held(self):

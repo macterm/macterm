@@ -1,9 +1,12 @@
 #!/bin/bash
+# shellcheck disable=SC2029 # the remote commands are built here on purpose (printf %q)
 # vm: the handle of the user agent and the demo recorder on the macterm VMs
 # (README.md in this folder).
 #
-#   vm fresh                 claim a free slot, clone macterm-base to
-#                            macterm-run-<slot>, start it; prints "slot <n> up <ip>"
+#   vm fresh [--spare]       claim a free slot, clone macterm-base to
+#                            macterm-run-<slot>, start it; prints "slot <n> up <ip>".
+#                            --spare: claim only when the other slots stay free
+#                            (a demo take: a user agent always finds a slot)
 #   vm -s <n> <cmd> ...      run a command on slot <n> (every command below)
 #   vm -s <n> up | down      start, or stop and delete the clone and free the slot
 #   vm -s <n> ssh <cmd...>   run a command in the VM as admin
@@ -28,8 +31,6 @@
 # ~/.local/share/macterm-vm: the ssh key, the venv, and run/ with the locks.
 # setup.sh makes it. The folder is fixed, because every copy of this script
 # must see the same locks: the clone names (macterm-run-<n>) are global.
-# The remote commands are built on this side on purpose (printf %q).
-# shellcheck disable=SC2029
 set -euo pipefail
 
 CODE_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
@@ -142,11 +143,24 @@ case "$cmd" in
         if mkdir "$(rundir "$n")/lock" 2>/dev/null; then slot=$n; break; fi
       done
       [ -n "$slot" ] || { echo "vm: both slots are in use (vm slots); wait for one to end" >&2; exit 3; }
+      if [ "${1:-}" = --spare ]; then
+        # The check comes after the claim, so two claims at the same time
+        # never both pass it.
+        for n in $(seq 1 "$SLOTS"); do
+          if [ "$n" != "$slot" ] && claimed "$n"; then
+            rmdir "$(rundir "$slot")/lock"
+            echo "vm: slot $n is in use; --spare claims only when the other slots are free" >&2
+            exit 3
+          fi
+        done
+      fi
     else
       pick_slot
       mkdir -p "$(rundir "$slot")/lock"
     fi
-    echo "${PWD}" >"$(rundir "$slot")/lock/owner"
+    # VM_OWNER names the claim, so that its owner can find the slot when
+    # this command does not end (vm slots prints it).
+    echo "${VM_OWNER:-$PWD}" >"$(rundir "$slot")/lock/owner"
     vm=$(vmname "$slot")
     if running_vm "$vm"; then "$TART" stop "$vm" >/dev/null 2>&1 || true; fi
     if exists_vm "$vm"; then "$TART" delete "$vm" >/dev/null 2>&1 || true; fi
@@ -187,5 +201,5 @@ case "$cmd" in
   key) pick_slot; vnc key "$@" ;;
   click) pick_slot; vnc click "$@" ;;
   steps) pick_slot; vnc steps "$@" ;;
-  *) sed -n '2,25p' "$0" >&2; exit 2 ;;
+  *) awk 'NR > 2 && !/^#/ {exit} NR > 2' "$0" >&2; exit 2 ;;
 esac

@@ -9,7 +9,8 @@ recordings never touch the host's screen, keyboard or defaults domain.
   agent uses. Two slots (macOS runs at most two macOS guests at once;
   2026-11-24). `vm fresh` claims a free slot (a lock in `run/slot-<n>/lock`),
   clones `macterm-base` to `macterm-run-<n>` with 2 vCPU, 6 GB and a random
-  MAC, and boots it. Every later command takes `-s <n>`. `vm -s <n> down`
+  MAC, and boots it. `vm fresh --spare` claims only when the other slot
+  stays free (a demo take). Every later command takes `-s <n>`. `vm -s <n> down`
   stops and deletes the clone and frees the slot. `vm slots` lists them. A
   lock whose VM is gone is reclaimed after 3 hours. `install`, `open`, `ssh`,
   `shot`, `type`, `key`, `click`, `steps`.
@@ -20,7 +21,8 @@ recordings never touch the host's screen, keyboard or defaults domain.
   is already there.
 - The machine state, in `~/.local/share/macterm-vm/`, not in git:
   - `id_ed25519`: the VM's own ssh key, in `admin`'s `authorized_keys`.
-  - `known_hosts`: not in `~/.ssh`.
+  - `known_hosts`: for an ssh by hand (below), not in `~/.ssh`. `vm` checks
+    no host key, because each clone has a new one.
   - `venv/`: Python 3.9 venv with `vncdotool` 1.4.2 (MIT).
   - `run/`: the slot locks, the VNC address and the log of each slot.
 - `~/.local/bin/tart` → `~/.local/share/tart/tart.app` (Tart 2.41.1, from
@@ -37,8 +39,9 @@ recordings never touch the host's screen, keyboard or defaults domain.
 1. Install Tart to `~/.local/share/tart/tart.app` and link
    `~/.local/bin/tart` to its binary.
 2. `scripts/vm/setup.sh`.
-3. `ln -sf "$PWD/scripts/vm/vm" ~/.local/bin/macterm-vm` from the checkout
-   that the agents use. `vm` finds `vnc.py` beside its real path.
+3. `ln -sf ~/dev/macterm/scripts/vm/vm ~/.local/bin/macterm-vm`. Use a
+   checkout that stays on `main`, not a worktree that can go away. `vm`
+   finds `vnc.py` beside its real path.
 4. Make `macterm-base` (below), or copy it from another Mac with
    `tart export` and `tart import`.
 
@@ -112,13 +115,13 @@ up ctrl
 
 | Step | Does |
 | --- | --- |
-| `down <key>`, `up <key>` | key down, key up: `cmd`, `shift`, `ctrl` or a key (`tab`, `a`) |
-| `key <chord> ...` | chords, as `vm key` |
+| `down <key>`, `up <key>` | key down, key up: `cmd`, `shift`, `ctrl`, a name (`tab`, `enter`) or one character |
+| `key <chord> ...` | chords, as `vm key`; a modifier that the list holds stays down |
 | `type <text>` | all text after `type `, as `vm type` |
 | `move <x> <y>` | pointer to x, y in points |
 | `click <x> <y> [double]` | as `vm click` |
 | `wait <seconds>` | a beat between steps; never a wait for state (poll `pane dump`) |
-| `shot <out.png>` | a screenshot, also while a key is down |
+| `shot <out.png>` | a screenshot, also while a key is down; the file is all text after `shot ` |
 
 `scripts/vm/test_vnc.py` tests the parser and the runner with a fake client:
 `python3 -m unittest discover -s scripts/vm`.

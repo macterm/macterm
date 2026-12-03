@@ -23,7 +23,6 @@ take_app "$APP"
 take_ssh 'cat > /tmp/stub.mov' <"$OUT/stub-source.mov"
 take_rec_start 600
 
-before=$(take_cli tab list)
 take_vm key cmd-t
 take_wait_prompt --tab 2
 take_vm key cmd-t
@@ -48,4 +47,3 @@ take_fetch "$OUT/take.mov"
 take_end
 take_encode "$OUT/take.mov" "$OUT/take.mp4" 1 4
 take_log "done: $OUT/take.mp4, $OUT/held.png"
-take_log "tabs before: $before"
