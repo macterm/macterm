@@ -5118,18 +5118,18 @@
         }
       }
     },
-    "Macterm checks for updates each day. It downloads an update automatically and installs it when you quit Macterm." : {
+    "Macterm checks for updates each day and downloads them automatically." : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Macterm은 매일 업데이트를 확인합니다. 업데이트를 자동으로 다운로드하고 Macterm을 종료할 때 설치합니다."
+            "value" : "Macterm은 매일 업데이트를 확인하고 자동으로 다운로드합니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Macterm 每天检查更新。它会自动下载更新，并在退出 Macterm 时安装。"
+            "value" : "Macterm 每天检查更新并自动下载。"
           }
         }
       }

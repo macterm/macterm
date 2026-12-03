@@ -2529,17 +2529,18 @@ private struct UpdatesSettings: View {
 
                 // This row has no title, so the description is the label.
                 // `settingsDescription()` would show it in the title font.
-                // `.disabled` is on the row, so the description dims with
-                // the button.
+                // `.disabled` is on the button only: a Debug build never
+                // starts the updater, and the description stays true while a
+                // check runs, so it must not dim.
                 LabeledContent {
                     Button("Check for Updates Now") {
                         updater.checkForUpdates()
                     }
+                    .disabled(!updater.canCheckForUpdates)
                 } label: {
-                    Text("Macterm checks for updates each day. It downloads an update automatically and installs it when you quit Macterm.")
+                    Text("Macterm checks for updates each day and downloads them automatically.")
                         .settingsSecondaryText()
                 }
-                .disabled(!updater.canCheckForUpdates)
             } header: {
                 Text("Channel")
             }
