@@ -409,9 +409,14 @@ const Session = struct {
             try reactor.poll(s.pollTimeout());
 
             // Held events whose window ended, and a foreground that changed
-            // while the pty was quiet.
+            // while the pty was quiet. Output that waits in the pty came
+            // before the change: a run of a group that took the front starts
+            // after `readPty` parses it.
             s.watch.flush(s.nowMs());
-            if (s.watch.watchesForeground(s.nowMs())) s.observeForeground();
+            if (s.watch.watchesForeground(s.nowMs())) {
+                s.readForeground();
+                s.settleForeground();
+            }
             s.checkForeground(null);
             s.checkTty(null);
             s.sendEvents();
@@ -556,8 +561,10 @@ const Session = struct {
         s.watch.answers_all = s.leader == null;
 
         // A foreground change goes before the output: a report that the
-        // shell is back lands before the shell's prompt (zmx 0010).
-        s.observeForeground();
+        // shell is back lands before the shell's prompt (zmx 0010). A run
+        // of a group that took the front starts after the output
+        // (`Watch.startMovedRun`).
+        s.readForeground();
         s.checkForeground(null);
         s.checkTty(null);
         s.sendEvents();
@@ -583,6 +590,8 @@ const Session = struct {
             s.sendEvents();
         }
         s.forwardOutput(data[sent..]);
+        s.settleForeground();
+        s.sendEvents();
     }
 
     /// Sends pane output, after the bytes that the last call held. A prompt
@@ -862,11 +871,38 @@ const Session = struct {
         s.noteShellProgram(pgrp, process.comm);
     }
 
-    /// Reads the foreground group and the line mode of the pty for the run
-    /// status (`Watch.foreground`), with no client. The session reads it at
-    /// each output, at each submission, and on a timer only while
-    /// `Watch.watchesForeground`, so an idle session does not wake.
+    /// Reads the foreground at a submission (`readForeground`). A run that
+    /// waits for output starts at once, also when output waits: the new
+    /// submission arms the rule again, and must not take the run of the
+    /// last one.
     fn observeForeground(s: *Session) void {
+        s.readForeground();
+        s.watch.startMovedRun();
+    }
+
+    /// Starts a run that a read of the foreground left (`Watch.startMovedRun`)
+    /// when no output waits in the pty. Output that waits was written before
+    /// the read, and a mark in it must come first: `readPty` calls this again
+    /// after it parses each chunk.
+    fn settleForeground(s: *Session) void {
+        if (!s.ptyHasOutput()) s.watch.startMovedRun();
+    }
+
+    /// Output waits in the pty. The caller reads the foreground first, so
+    /// that this check sees each byte written before the change.
+    fn ptyHasOutput(s: *Session) bool {
+        if (s.pty_closed) return false;
+        var fds = [_]lib_posix.pollfd{.{ .fd = s.pty_fd, .events = lib_posix.POLL.IN, .revents = 0 }};
+        const n = lib_posix.poll(&fds, 0) catch return false;
+        return n > 0 and fds[0].revents & lib_posix.POLL.IN != 0;
+    }
+
+    /// Reads the foreground group and the line mode of the pty for the run
+    /// status (`Watch.readForeground`), with no client. The session reads it
+    /// at each output, at each submission, and on a timer only while
+    /// `Watch.watchesForeground`, so an idle session does not wake. A run of
+    /// a group that took the front waits for `settleForeground`.
+    fn readForeground(s: *Session) void {
         if (s.pty_closed) return;
         var pgrp: lib_posix.pid_t = 0;
         if (cross.ioctl(s.pty_fd, cross.TIOCGPGRP, &pgrp) != 0 or pgrp <= 0) return;
@@ -874,7 +910,7 @@ const Session = struct {
         const raw = cross.tcgetattr(s.pty_fd, &t) == 0 and !ttyModeOf(t.c_lflag).canonical;
         const next: events.Foreground = .{ .idle = s.isShellGroup(pgrp), .raw = raw, .pgrp = pgrp };
         if (std.meta.eql(next, s.watch.fg)) return;
-        s.watch.foreground(next, s.nowMs());
+        s.watch.readForeground(next, s.nowMs());
     }
 
     fn attach(s: *Session, c: *Client, size: Resize, want: ?Resume) void {
