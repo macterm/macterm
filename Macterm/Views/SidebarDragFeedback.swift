@@ -363,6 +363,10 @@ enum OutlineDropGuard {
                     } else {
                         operation = original(source, selector, view, info, item, index)
                     }
+                    // A drop on a leaf row (a tab) goes into the item that holds it.
+                    if index == NSOutlineViewDropOnItemIndex, let leaf = target, !view.isExpandable(leaf) {
+                        target = view.parent(forItem: leaf) as AnyObject?
+                    }
                     let into = operation.isEmpty ? nil : topLevelSlots(of: view, branches: branches)
                         .flatMap { projectPath(of: target, in: view, topLevel: $0) }
                     notify(.over(info.draggingPasteboard, into: into), on: view)

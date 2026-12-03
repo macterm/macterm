@@ -124,6 +124,7 @@ struct SidebarDragFeedbackTests {
     @Test
     func a_project_drag_drops_at_the_slot_of_its_line() async throws {
         let drops = DropLog()
+        let paths = DragPaths()
         let tree = [
             ProbeNode(name: "A", tabs: ["A0", "A1"], children: []),
             ProbeNode(name: "B", tabs: ["B0"], children: [
@@ -149,7 +150,9 @@ struct SidebarDragFeedbackTests {
             SidebarDragFeedback(
                 branches: .init(types: [projectType], topLevelCount: tree.count, trailingCount: 2),
                 isGuarded: .constant(false)
-            )
+            ) { event in
+                if case let .over(_, path) = event { paths.values.append(path) }
+            }
         }
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 240, height: 600),
@@ -194,6 +197,29 @@ struct SidebarDragFeedbackTests {
             outline.concludeDragOperation(drag)
             return await poll { drops.entries.isEmpty ? nil : drops.entries } ?? []
         }
+        /// The project path that a validation at the point reports
+        /// (`OutlineDropGuard.projectPath`): the project of the line's slot.
+        func path(row: Int, fraction: CGFloat, x: CGFloat = 0.5) async -> [Int]?? {
+            paths.values = []
+            let rect = outline.rect(ofRow: row)
+            let location = outline.convert(
+                NSPoint(x: rect.minX + rect.width * x, y: rect.minY + rect.height * fraction),
+                to: nil
+            )
+            let drag = FakeDrag(location: location, pasteboard: pasteboard, window: window)
+            _ = outline.draggingEntered(drag)
+            let value = await poll { paths.values.last }
+            outline.draggingExited(drag)
+            return value
+        }
+
+        // The slot's project: B for a slot among the projects inside B, D
+        // for a slot inside D, and none for a slot at the top level.
+        #expect(await path(row: 4, fraction: 0.5) == .some([1]))
+        #expect(await path(row: 6, fraction: 0.5) == .some([1]))
+        #expect(await path(row: 11, fraction: 0.9) == .some([3]))
+        #expect(await path(row: 3, fraction: 0.1) == .some(nil))
+        #expect(await path(row: 12, fraction: 0.5, x: 0.02) == .some(nil))
 
         // On A's tabs (A has no projects inside): the nearer of the slots
         // before A and after A.
@@ -563,16 +589,19 @@ struct SidebarDragFeedbackTests {
         )
         window.isReleasedWhenClosed = false
         defer { window.close() }
-        window.contentView = NSHostingView(rootView: ProbeNestedList(drops: drops) { event in
+        // A leading row before the projects, as the pinned rows.
+        window.contentView = NSHostingView(rootView: ProbeNestedList(drops: drops, leadingRow: true) { event in
             if case let .over(_, path) = event { reports.values.append(path) }
         })
         window.layoutIfNeeded()
-        // Rows: 0 Outer, 1 O0, 2 O1, 3 Inner, 4 I0, 5 I1, 6 Next, 7 N0.
+        // Rows: the leading section, then 0 Outer, 1 O0, 2 O1, 3 Inner, 4 I0,
+        // 5 I1, 6 Next, 7 N0 after it. The section can add a row of its own.
         let outline = try #require(await poll {
             window.contentView.flatMap { Self.outlines(in: $0).first }.flatMap {
-                OutlineDropGuard.isGuarded($0) && $0.numberOfRows == 8 ? $0 : nil
+                OutlineDropGuard.isGuarded($0) && $0.numberOfRows > 8 ? $0 : nil
             }
         })
+        let first = outline.numberOfRows - 8
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("macterm-test-\(UUID().uuidString)"))
         defer { pasteboard.releaseGlobally() }
         pasteboard.clearContents()
@@ -580,9 +609,10 @@ struct SidebarDragFeedbackTests {
             JSONEncoder().encode(MovableTab(tabID: UUID(), sourceProjectID: UUID())),
             forType: NSPasteboard.PasteboardType(UTType.mactermTab.identifier)
         )
+        /// `row` counts from Outer. A negative row is in the leading section.
         func path(row: Int, fraction: CGFloat, x: CGFloat? = nil) async -> [Int]?? {
             reports.values = []
-            let rect = outline.rect(ofRow: row)
+            let rect = outline.rect(ofRow: first + row)
             let location = outline.convert(NSPoint(x: x ?? rect.midX, y: rect.minY + rect.height * fraction), to: nil)
             let drag = FakeDrag(location: location, pasteboard: pasteboard, window: window)
             _ = outline.draggingEntered(drag)
@@ -590,19 +620,27 @@ struct SidebarDragFeedbackTests {
             outline.draggingExited(drag)
             return value
         }
-        let tabIndent = outline.frameOfCell(atColumn: 0, row: 5).minX + 4
-        let innerIndent = outline.frameOfCell(atColumn: 0, row: 3).minX + 4
-        // Between O0 and O1: Outer.
+        func indent(_ row: Int) -> CGFloat {
+            outline.frameOfCell(atColumn: 0, row: first + row).minX + 4
+        }
+        let tabIndent = indent(5)
+        let innerIndent = indent(3)
+        // Between O0 and O1, and on the middle of O0: Outer.
         #expect(await path(row: 1, fraction: 0.8) == .some([0]))
-        // Between I0 and I1: Inner, the third row of Outer.
+        #expect(await path(row: 1, fraction: 0.5) == .some([0]))
+        // Between I0 and I1, and on the middle of I0: Inner, the third row
+        // of Outer.
         #expect(await path(row: 4, fraction: 0.8) == .some([0, 2]))
+        #expect(await path(row: 4, fraction: 0.5) == .some([0, 2]))
         // Below I1, by the indent: Inner, or Outer after its tabs.
         #expect(await path(row: 5, fraction: 0.9, x: tabIndent) == .some([0, 2]))
         #expect(await path(row: 5, fraction: 0.9, x: innerIndent) == .some([0]))
         // Next's tab: Next.
         #expect(await path(row: 7, fraction: 0.2) == .some([1]))
         // The top edge of Next at the top level: the rows refuse the tab.
-        #expect(await path(row: 6, fraction: 0.1, x: outline.frameOfCell(atColumn: 0, row: 0).minX + 4) == .some(nil))
+        #expect(await path(row: 6, fraction: 0.1, x: indent(0)) == .some(nil))
+        // The last row of the leading section is in no project.
+        #expect(await path(row: -1, fraction: 0.5) == .some(nil))
     }
 
     /// Where a tab goes below the last tab of a nested project (Inner in
@@ -889,10 +927,15 @@ private final class ProbeExpansion {
 /// `ForEach` of the projects inside a project takes tabs after its last tab.
 private struct ProbeNestedList: View {
     let drops: DropLog
+    /// A top-level row before the projects, as the pinned rows.
+    var leadingRow = false
     var onRowDrag: (OutlineDropGuard.RowDrag) -> Void = { _ in }
 
     var body: some View {
         List {
+            if leadingRow {
+                Section { Text("Pinned") }
+            }
             ForEach(["Outer", "Next"], id: \.self) { name in
                 DisclosureGroup(isExpanded: .constant(true)) {
                     ForEach(name == "Outer" ? ["O0", "O1"] : ["N0"], id: \.self) { Text($0) }

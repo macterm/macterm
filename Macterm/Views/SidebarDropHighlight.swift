@@ -3,9 +3,10 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// The drop highlight on the row of a project header while a drop goes into
-/// that project: on the header, or at a slot among its rows. It is the emphasized selection of the row:
-/// the inset rounded pill in the accent color, of the same size and shape as
-/// a selected row, because the row view draws it.
+/// that project: on the header, or at a slot among its rows. It is the
+/// emphasized selection of the row: the inset rounded pill in the accent
+/// color, of the same size and shape as a selected row, because the row view
+/// draws it.
 ///
 /// Not `NSTableRowView.isTargetForDropOperation`: in a SwiftUI sidebar, the
 /// row view then also draws a bar across the full width of the row. The

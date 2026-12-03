@@ -260,8 +260,8 @@ struct SidebarContent: View {
     private var rowDropTarget: UUID?
     /// The project that a drop of the drag on the sidebar goes into, on its
     /// header or at a slot among its rows. Its row shows the drop highlight
-    /// (`SidebarRowDropHighlight`). A header gets the drag from the rows'
-    /// drop view, so the two never hold one drag at the same time.
+    /// (`SidebarRowDropHighlight`). A drag is on a header or on the rows,
+    /// never on both.
     private var dropTargetProject: UUID? {
         headerDropTarget ?? rowDropTarget
     }
@@ -527,7 +527,7 @@ struct SidebarContent: View {
                     switch event {
                     case let .over(pasteboard, path):
                         pinDrag.set(.rows, holds: PinDragPresence.isPinnable(pasteboard))
-                        rowDropTarget = rowDropTarget(of: pasteboard, at: path)
+                        rowDropTarget = dropTargetOfRows(of: pasteboard, at: path)
                     case .exited:
                         pinDrag.set(.rows, holds: false)
                         rowDropTarget = nil
@@ -545,9 +545,10 @@ struct SidebarContent: View {
     /// at the slot of `path` (`OutlineDropGuard.projectPath`): the project
     /// that the drop goes into, when a drop on its header would highlight it
     /// too (`SidebarDropTarget.highlights`).
-    private func rowDropTarget(of pasteboard: NSPasteboard, at path: [Int]?) -> UUID? {
+    private func dropTargetOfRows(of pasteboard: NSPasteboard, at path: [Int]?) -> UUID? {
+        let tabCount = { (id: UUID) in appState.model.tabs(of: id).count }
         guard let path,
-              let project = SidebarTree.project(atPath: path, in: projectStore, tabCount: { appState.model.tabs(of: $0).count }),
+              let project = SidebarTree.project(atPath: path, in: projectStore, tabCount: tabCount),
               SidebarDropTarget.highlights(pasteboard, onto: project, in: projectStore)
         else { return nil }
         return project.id
