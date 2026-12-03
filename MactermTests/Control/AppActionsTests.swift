@@ -13,6 +13,7 @@ struct AppActionsTests {
         return AppActions(
             handler: ControlHandler(appState: appState, projectStore: projectStore) { _, _ in .unreachable },
             appState: appState,
+            projectStore: projectStore,
             optionAsAlt: { .left }
         )
     }
@@ -424,5 +425,117 @@ struct AppActionsTests {
         #expect(try widgets.result(of: Proto.WidgetList.self).widgets.isEmpty)
         let palettes = await actions.respond(to: Proto.Request(id: 6, method: Proto.PaletteList.self, args: .init()))
         #expect(throws: Never.self) { try palettes.result(of: Proto.PaletteList.self) }
+    }
+
+    // MARK: - close.judge: the CLI's busy refusal is the GUI's verdict (0727)
+
+    /// A project with two panes. The second runs a plain shell (a host with
+    /// no server), and its host answers `answer`. The surfaces read the
+    /// panes as `confirmClose` makes libghostty read them: busy for `true`
+    /// and `always` (a plain shell has no OSC 133 marks), idle for `false`.
+    private struct PlainShellProject {
+        let state: AppState
+        let actions: AppActions
+        let project: Project
+        let tab: TerminalTab
+        let plain: Pane
+        let asked: () -> Bool
+    }
+
+    private func plainShellProject(
+        answer: Bool?,
+        confirmClose: ConfirmCloseSurface = .true
+    ) throws -> PlainShellProject {
+        let state = TestModel.appState()
+        let project = TestModel.project(state)
+        state.splitPane(direction: .horizontal, projectID: project.id, projects: [project])
+        let tab = try #require(state.model.tabs(of: project.id).first)
+        let plain = try #require(tab.splitRoot.allPanes().last)
+        var asked = false
+        state.confirmCloseSurface = { confirmClose }
+        state.paneNeedsConfirmClose = { $0.id == plain.id && confirmClose != .false }
+        state.paneRunsPlainShell = { $0.id == plain.id }
+        state.askPlainShellNeedsConfirmClose = { pane, _ in
+            asked = true
+            return pane.id == plain.id ? answer : nil
+        }
+        return PlainShellProject(state: state, actions: makeActions(state), project: project, tab: tab, plain: plain, asked: { asked })
+    }
+
+    private func judge(_ fx: PlainShellProject, _ args: Proto.CloseJudge.Args) async throws -> Bool {
+        try await fx.actions.respond(to: Proto.Request(id: 20, method: Proto.CloseJudge.self, args: args))
+            .result(of: Proto.CloseJudge.self).ask
+    }
+
+    @Test
+    func close_judge_asks_for_a_plain_shell_that_its_host_calls_busy() async throws {
+        let fx = try plainShellProject(answer: true)
+        #expect(try await judge(fx, .init(pane: fx.plain.id.uuidString)))
+        #expect(try await judge(fx, .init(tab: fx.tab.id.uuidString)))
+        #expect(try await judge(fx, .init(project: fx.project.id.uuidString)))
+    }
+
+    @Test
+    func close_judge_does_not_ask_for_a_plain_shell_that_its_host_calls_idle() async throws {
+        let fx = try plainShellProject(answer: false)
+        #expect(try await !judge(fx, .init(pane: fx.plain.id.uuidString)))
+        #expect(try await !judge(fx, .init(tab: fx.tab.id.uuidString)))
+        #expect(try await !judge(fx, .init(project: fx.project.id.uuidString)))
+        #expect(fx.asked())
+    }
+
+    @Test
+    func close_judge_asks_for_a_plain_shell_whose_host_does_not_answer() async throws {
+        let fx = try plainShellProject(answer: nil)
+        #expect(try await judge(fx, .init(pane: fx.plain.id.uuidString)))
+    }
+
+    /// With `false`, the surface's reading is the verdict: a busy pane
+    /// closes, and no host is asked.
+    @Test
+    func close_judge_with_confirm_close_false_does_not_ask_and_asks_no_host() async throws {
+        let fx = try plainShellProject(answer: true, confirmClose: .false)
+        #expect(try await !judge(fx, .init(pane: fx.plain.id.uuidString)))
+        #expect(try await !judge(fx, .init(project: fx.project.id.uuidString)))
+        #expect(!fx.asked())
+    }
+
+    /// With `always`, libghostty reads every pane as busy, and no host is
+    /// asked: an idle plain shell asks too.
+    @Test
+    func close_judge_with_confirm_close_always_asks_for_an_idle_pane_and_asks_no_host() async throws {
+        let fx = try plainShellProject(answer: false, confirmClose: .always)
+        #expect(try await judge(fx, .init(pane: fx.plain.id.uuidString)))
+        #expect(!fx.asked())
+    }
+
+    /// A project remove judges the projects inside it, as Remove Project does.
+    @Test
+    func close_judge_of_a_project_reads_the_panes_of_the_projects_inside_it() async throws {
+        let state = TestModel.appState()
+        let parent = TestModel.project(state, name: "alpha", select: false)
+        let child = TestModel.project(state, name: "child", parent: parent.id)
+        let busy = try #require(state.panes(inProject: child.id).first)
+        state.paneNeedsConfirmClose = { $0.id == busy.id }
+        let ask = try await makeActions(state).respond(to: Proto.Request(
+            id: 21, method: Proto.CloseJudge.self, args: .init(project: parent.id.uuidString)
+        )).result(of: Proto.CloseJudge.self).ask
+        #expect(ask)
+    }
+
+    @Test
+    func close_judge_refuses_a_target_that_the_app_does_not_have_or_two_targets() async throws {
+        let fx = try plainShellProject(answer: false)
+        let unknown = await fx.actions.respond(to: Proto.Request(
+            id: 22, method: Proto.CloseJudge.self, args: .init(pane: UUID().uuidString)
+        ))
+        #expect(unknown.err?.code == "not_found")
+        let two = await fx.actions.respond(to: Proto.Request(
+            id: 23, method: Proto.CloseJudge.self,
+            args: .init(tab: fx.tab.id.uuidString, pane: fx.plain.id.uuidString)
+        ))
+        #expect(two.err?.code == "invalid_args")
+        let none = await fx.actions.respond(to: Proto.Request(id: 24, method: Proto.CloseJudge.self, args: .init()))
+        #expect(none.err?.code == "invalid_args")
     }
 }

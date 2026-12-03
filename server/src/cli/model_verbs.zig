@@ -5,10 +5,11 @@
 //! sends the model methods of design 010. After a change it reads the model
 //! again and prints what the server made, so the row is never a guess.
 //!
-//! A close and a remove refuse with v1's `busy` text when a pane runs a
-//! program (`session.inspect`), unless `--force` is given. A pane whose
-//! state the CLI cannot read counts as busy: a remote pane, or a session
-//! that does not answer.
+//! A close and a remove refuse with v1's `busy` text, unless `--force` is
+//! given, when the app's close of the same target would ask (`close.judge`,
+//! `AppState.judgeClose`). With no app, the server's reading decides: a pane
+//! runs a program (`session.inspect`), and a pane whose state the CLI cannot
+//! read counts as busy (a remote pane, or a session that does not answer).
 
 const std = @import("std");
 const cli = @import("cli.zig");
@@ -403,10 +404,26 @@ fn paneRefs(a: std.mem.Allocator, tab: *const model.Tab, out: *std.ArrayList(Pan
 
 const Busy = union(enum) { busy: bool, exit: u8 };
 
-/// v1's `judgeClose` from the server's state: a pane is busy when a program
-/// other than the shell holds its pty. A pane that the CLI cannot read is
-/// busy (fail closed). A local pane with no session has nothing to end.
-fn anyBusy(ctx: Context, conn: *client.Connection, refs: []const PaneRef) Error!Busy {
+/// The verdict on the close of `target`: the app's (`close.judge`), so that
+/// the CLI refuses when the app's close would ask. The app reads
+/// `confirm-close-surface` and asks the host of a plain shell. Only with no
+/// app does the server's reading of `refs` decide (`serverBusy`). Any other
+/// error of the app stops the verb.
+fn judgeClose(ctx: Context, conn: *client.Connection, target: m.CloseJudge.Args, refs: []const PaneRef) Error!Busy {
+    return switch (conn.request(m.CloseJudge, target) catch |err| return .{ .exit = try cli.requestFailed(ctx, conn.*, err) }) {
+        .ok => |r| .{ .busy = r.ask },
+        .err => |e| if (std.mem.eql(u8, e.code, @tagName(m.ErrorCode.no_app)))
+            try serverBusy(ctx, conn, refs)
+        else
+            .{ .exit = try cli.appError(ctx, e) },
+    };
+}
+
+/// The verdict with no app, from the server's state: a pane is busy when a
+/// program other than the shell holds its pty. A pane that the CLI cannot
+/// read is busy (fail closed). A local pane with no session has nothing to
+/// end.
+fn serverBusy(ctx: Context, conn: *client.Connection, refs: []const PaneRef) Error!Busy {
     for (refs) |r| {
         if (r.remote) return .{ .busy = true };
         switch (conn.request(m.SessionInspect, .{ .id = r.session }) catch |err| return .{ .exit = try cli.requestFailed(ctx, conn.*, err) }) {
@@ -554,7 +571,7 @@ fn projectRemove(ctx: Context, parsed: command.Parsed) Error!u8 {
         try ids.append(a, try a.dupe(u8, x.id.text));
         for (x.tabs) |*t| try paneRefs(a, t, &refs);
     }
-    if (!parsed.flag("--force")) switch (try anyBusy(ctx, &conn, refs.items)) {
+    if (!parsed.flag("--force")) switch (try judgeClose(ctx, &conn, .{ .project = p.id.text }, refs.items)) {
         .exit => |code| return code,
         .busy => |busy| if (busy) return refuse(ctx, .{
             .message = "a pane in that project or in a project inside it has a running program (removing kills its sessions)",
@@ -805,7 +822,7 @@ fn tabClose(ctx: Context, parsed: command.Parsed) Error!u8 {
     const id = try ctx.arena.dupe(u8, target.tab.id.text);
     var refs: std.ArrayList(PaneRef) = .empty;
     try paneRefs(ctx.arena, target.tab, &refs);
-    if (!parsed.flag("--force")) switch (try anyBusy(ctx, &conn, refs.items)) {
+    if (!parsed.flag("--force")) switch (try judgeClose(ctx, &conn, .{ .tab = id }, refs.items)) {
         .exit => |code| return code,
         .busy => |busy| if (busy) return refuse(ctx, .{
             .message = "a pane in that tab has a running program (closing kills its session)",
@@ -1034,7 +1051,7 @@ fn paneClose(ctx: Context, parsed: command.Parsed) Error!u8 {
     const f = (try resolvePane(ctx, &conn, &state, parsed)) orelse return 1;
     const id = try ctx.arena.dupe(u8, f.pane.id.text);
     const ref: PaneRef = .{ .session = try ctx.arena.dupe(u8, f.pane.session), .remote = f.pane.host != null };
-    if (!parsed.flag("--force")) switch (try anyBusy(ctx, &conn, &.{ref})) {
+    if (!parsed.flag("--force")) switch (try judgeClose(ctx, &conn, .{ .pane = id }, &.{ref})) {
         .exit => |code| return code,
         .busy => |busy| if (busy) return refuse(ctx, .{
             .message = "that pane has a running program (closing kills its session)",
