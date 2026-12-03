@@ -2,20 +2,15 @@ import Foundation
 @testable import Macterm
 import Testing
 
-/// The app actions that the server relays (`AppActions`): each one runs the
-/// v1 verb of `ControlHandler` and answers with the protocol's types.
+/// The app actions that the server relays (`AppActions`): each one answers
+/// with the protocol's types.
 @MainActor
 struct AppActionsTests {
     private typealias Proto = MactermProtocol
 
     private func makeActions(_ appState: AppState = TestModel.appState()) -> AppActions {
         let projectStore = TestModel.projectStore(appState)
-        return AppActions(
-            handler: ControlHandler(appState: appState, projectStore: projectStore) { _, _ in .unreachable },
-            appState: appState,
-            projectStore: projectStore,
-            optionAsAlt: { .left }
-        )
+        return AppActions(appState: appState, projectStore: projectStore, optionAsAlt: { .left }) { _, _ in .unreachable }
     }
 
     @Test
@@ -102,6 +97,23 @@ struct AppActionsTests {
 
         let readOnly = await actions.respond(to: Proto.Request(id: 4, method: Proto.PaneReadOnly.self, args: .init(id: pane.sessionName)))
         #expect(readOnly.err?.message == "that pane has no surface")
+    }
+
+    @Test
+    func pane_password_refuses_an_unknown_answer_and_an_answer_with_no_bubble() async throws {
+        let appState = TestModel.appState()
+        TestModel.project(appState)
+        let pane = try #require(appState.model.allTabs.first?.tab.splitRoot.allPanes().first)
+        let actions = makeActions(appState)
+
+        for answer in ["maybe", "accept"] {
+            let refused = await actions.respond(to: Proto.Request(
+                id: 1,
+                method: Proto.PanePassword.self,
+                args: .init(id: pane.sessionName, answer: answer)
+            ))
+            #expect(refused.err?.code == "invalid_args", "\(answer)")
+        }
     }
 
     /// `pane copy-mode key` and `pane type` act on the view of the pane. A

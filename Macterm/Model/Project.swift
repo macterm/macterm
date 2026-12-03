@@ -146,7 +146,7 @@ extension Project {
     /// Why a typed project name is refused, or nil when it is allowed. The
     /// one test every naming path applies. A name cannot contain a slash
     /// (`hasSlash`). A hidden project reserves its name, because
-    /// `ControlHandler` resolves it before any project
+    /// `AppActions.resolveProject` resolves it before any project
     /// (`PinnedTabs.reservesName`, `ScratchTabs.reservesName`).
     static func nameRefusal(for name: String) -> String? {
         if hasSlash(name) { return slashMessage }
@@ -169,6 +169,6 @@ extension Project {
     }
 
     /// Why a typed name with a slash was refused, as the app says it. The
-    /// CLI says the same in English (`ControlHandler.checkName`).
+    /// CLI says the same in English (`AppActions.createProject`).
     static let slashMessage = String(localized: "A project name cannot contain a slash.")
 }

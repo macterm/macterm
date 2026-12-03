@@ -28,7 +28,7 @@ enum ScratchTabs {
     static let iconSymbol = "scribble.variable"
 
     /// Whether `name` is this project's, which no project may carry.
-    /// `ControlHandler.resolveProject` reads both spellings as the scratch
+    /// `AppActions.resolveProject` reads both spellings as the scratch
     /// project before it looks at any project. Case-insensitive and blind
     /// to padding, as `PinnedTabs.reservesName`.
     static func reservesName(_ name: String) -> Bool {

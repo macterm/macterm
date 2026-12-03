@@ -205,7 +205,7 @@ struct AppStateTests {
         let session = FakeSessionLeads(state)
         let two = try paneInTwoWindows(state, session)
 
-        #expect(state.isMirrored(two.pane))
+        #expect(state.clients(of: two.pane.sessionName).count > 1)
         #expect(two.forB.isLeader)
         #expect(!state.isLeader(two.pane), "the reference surface is the first window's")
         #expect(state.nonLeaderPaneIDs(in: two.tab, window: two.a.id) == [two.pane.id])

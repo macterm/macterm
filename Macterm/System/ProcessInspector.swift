@@ -17,11 +17,6 @@ enum ProcessInspector {
     /// run). The surface's own pid is correct only for a plain shell (no
     /// bundled server, or a bypass), also when a palette command wraps it.
     @MainActor
-    static func resolvedForegroundPID(forPane pane: Pane) -> pid_t? {
-        foregroundPID(forPane: pane)
-    }
-
-    @MainActor
     private static func foregroundPID(forPane pane: Pane) -> pid_t? {
         // Remote panes (#104): the only local process is the ssh client. Every
         // pid-based API returns nil or false; `runningCommand` answers from

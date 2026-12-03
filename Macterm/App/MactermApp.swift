@@ -909,10 +909,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             appState.performWhenRestored { appState.extensionAutoUpdater.start() }
         }
         RemoteHosts.shared.pane = { [weak appState] in appState?.remotePane(session: $0) }
-        let handler = ControlHandler(appState: appState, projectStore: projectStore)
+        let handler = ControlHandler()
         controlHandler = handler
         controlServer.attach { raw, peer in await handler.handle(raw, peerPID: peer) }
-        let actions = AppActions(handler: handler, appState: appState, projectStore: projectStore)
+        let actions = AppActions(appState: appState, projectStore: projectStore)
         appState.modelConnection.serveAppActions { await actions.respond(to: $0) }
         // The sheets of a login, and the question before a server install.
         SSHConnections.shared.loginUI = SSHLoginPrompts.shared

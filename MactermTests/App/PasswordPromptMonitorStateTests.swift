@@ -72,7 +72,7 @@ struct PasswordPromptMonitorStateTests {
             view = SurfaceRegistry.shared.ensureView(of: pane)
         }
 
-        var state: ControlPasswordState { monitor.state(for: view) }
+        var state: MactermProtocol.PasswordState { monitor.state(for: view) }
 
         func advance(_ seconds: TimeInterval) {
             world.now = world.now.addingTimeInterval(seconds)

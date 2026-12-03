@@ -77,7 +77,7 @@ struct PinnedTabsTests {
 
     @Test
     func reserves_its_own_name_in_any_case_and_padding_only() {
-        // Every spelling `ControlHandler.resolveProject` reads as the pinned
+        // Every spelling `AppActions.resolveProject` reads as the pinned
         // project, plus the padded ones that would look like it in a row.
         for name in ["Pinned", "pinned", "PINNED", "pInNeD", " Pinned ", "\tpinned\n"] {
             #expect(PinnedTabs.reservesName(name), "\(name)")

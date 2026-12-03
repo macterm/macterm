@@ -1966,11 +1966,6 @@ final class AppState {
         allClients().filter { $0.pane.sessionName == sessionName }
     }
 
-    /// Whether another client of Macterm shows this pane's session.
-    func isMirrored(_ pane: Pane) -> Bool {
-        clients(of: pane.sessionName).count > 1
-    }
-
     /// Whether another window of Macterm leads `pane`'s session while this
     /// window's surface does not: the pane is in use there, at its size. A
     /// client outside Macterm does not count.

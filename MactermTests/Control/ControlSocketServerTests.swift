@@ -63,7 +63,7 @@ struct ControlSocketServerTests {
         server.start()
         defer { server.stop() }
 
-        var request = ControlRequest(command: "tutor.render")
+        var request = ControlRequest(command: "ssh.askpass")
         request.id = "early-bird"
         let raw = try #require(await awaitResponse(path: path, line: ControlProtocol.encode(request)))
         let response = try ControlProtocol.decodeResponse(raw)
@@ -82,16 +82,16 @@ struct ControlSocketServerTests {
             let request = (try? ControlProtocol.decodeRequest(raw))
             return ControlProtocol.encode(.success(
                 id: request?.id ?? "",
-                data: ControlData(tutorial: ControlTutorial(topic: "project", text: "test"))
+                data: ControlData(askpass: ControlAskpassReply(answer: "test"))
             ))
         }
 
-        let request = ControlRequest(command: "tutor.render")
+        let request = ControlRequest(command: "ssh.askpass")
         let raw = try #require(await awaitResponse(path: path, line: ControlProtocol.encode(request)))
         let response = try ControlProtocol.decodeResponse(raw)
         #expect(response.ok)
         #expect(response.id == request.id)
-        #expect(response.data?.tutorial?.text == "test")
+        #expect(response.data?.askpass?.answer == "test")
     }
 
     @Test
