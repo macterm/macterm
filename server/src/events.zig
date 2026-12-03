@@ -129,6 +129,9 @@ pub const Watch = struct {
     /// no marks, or a program (a nested shell) that the marks do not cover.
     fg_armed_at: ?i64 = null,
     fg_armed_pgrp: i32 = 0,
+    /// Another group took the front after the submission
+    /// (`readForeground`). The run waits for `startMovedRun`.
+    fg_moved: bool = false,
     /// The group that took the submission of a `.foreground` run: the run
     /// ends when it is in front again.
     fg_owner: i32 = 0,
@@ -216,7 +219,15 @@ pub const Watch = struct {
         if (!w.fg.idle and w.fg.raw) w.agent_armed_at = now;
     }
 
-    /// The session read the foreground at `now`.
+    /// The session read the foreground at `now`, with no output to parse
+    /// (`readForeground`, then `startMovedRun`).
+    pub fn foreground(w: *Watch, next: Foreground, now: i64) void {
+        w.readForeground(next, now);
+        w.startMovedRun();
+    }
+
+    /// The session read the foreground at `now`, before it parses the
+    /// output of the same read.
     ///
     /// - The shell's return ends a run that the foreground or an agent
     ///   started. The return of the group that took the submission ends a
@@ -224,8 +235,11 @@ pub const Watch = struct {
     /// - Another group that takes the foreground within `submit_window_ms`
     ///   of a submission starts a run. The session shell with marks does
     ///   not arm it (`submitted`): it sends 133;C for the command, and its
-    ///   prompt hooks take the foreground with no submission.
-    pub fn foreground(w: *Watch, next: Foreground, now: i64) void {
+    ///   prompt hooks take the foreground with no submission. That run
+    ///   starts in `startMovedRun`, after the output of the read: the
+    ///   shell wrote that output before it gave the front to the group,
+    ///   and a prompt mark or an output mark in it owns the command.
+    pub fn readForeground(w: *Watch, next: Foreground, now: i64) void {
         w.now_ms = now;
         defer w.refreshStatus();
         const was = w.fg;
@@ -249,12 +263,8 @@ pub const Watch = struct {
             if (moved) {
                 // The submission was a command: the output after it is not
                 // the reply of an agent.
-                w.fg_armed_at = null;
                 w.agent_armed_at = null;
-                if (now - at < submit_window_ms and w.status.state != .running) {
-                    w.startRun(.foreground);
-                    w.fg_owner = w.fg_armed_pgrp;
-                }
+                if (now - at < submit_window_ms) w.fg_moved = true else w.fg_armed_at = null;
             }
         }
         // The shell says that its command still runs, and the group in
@@ -263,6 +273,19 @@ pub const Watch = struct {
         if (w.in_command and w.status.state != .running and !next.raw and was.raw and !was.idle and next.pgrp != 0 and next.pgrp == was.pgrp)
             w.startRun(.mark);
         if (next.raw and !(was.raw and !was.idle)) w.quiet_from = @max(w.quiet_from, now);
+    }
+
+    /// Starts the run of a group that took the front after a submission
+    /// (`readForeground`). A prompt mark since then disarmed it, and an
+    /// output mark since then started the run of the marks.
+    pub fn startMovedRun(w: *Watch) void {
+        if (!w.fg_moved) return;
+        w.fg_moved = false;
+        if (w.fg_armed_at == null) return;
+        w.fg_armed_at = null;
+        if (w.status.state == .running) return;
+        w.startRun(.foreground);
+        w.fg_owner = w.fg_armed_pgrp;
     }
 
     /// The session must read the foreground on a timer: a program that
@@ -1793,6 +1816,46 @@ test "events: with no marks, a program that takes the foreground after a submiss
     try testing.expect(!f.w.watchesForeground(70_000 + submit_window_ms));
     f.w.foreground(.{ .idle = false }, 70_000 + submit_window_ms);
     try testing.expectEqual(.done, f.w.status.state);
+}
+
+test "events: the marks in the output of a read come before the group that the read found in front" {
+    var f: Fixture = undefined;
+    try f.init();
+    defer f.deinit();
+    // sh with no marks runs a line that prints 133;C and then runs
+    // `sleep`. One read finds sleep in front and holds the 133;C.
+    f.w.foreground(.{ .pgrp = 10 }, 0);
+    f.w.submitted(100);
+    f.w.readForeground(.{ .idle = false, .pgrp = 30 }, 150);
+    try testing.expectEqual(.idle, f.w.status.state);
+    f.feed("\x1b]133;C\x07", 150);
+    f.w.startMovedRun();
+    const statuses = try f.only(.status);
+    defer testing.allocator.free(statuses);
+    try testing.expectEqual(1, statuses.len);
+    try testing.expectEqual(m.Status{ .state = .running, .source = .mark }, statuses[0]);
+    // A prompt mark in the read disarms the rule: no run starts.
+    var g: Fixture = undefined;
+    try g.init();
+    defer g.deinit();
+    g.w.foreground(.{ .pgrp = 10 }, 0);
+    g.w.submitted(100);
+    g.w.readForeground(.{ .idle = false, .pgrp = 30 }, 150);
+    g.feed("\x1b]133;A\x07$ ", 150);
+    g.w.startMovedRun();
+    try testing.expectEqual(.idle, g.w.status.state);
+    // With no mark in the read, the group's run starts after its output.
+    var h: Fixture = undefined;
+    try h.init();
+    defer h.deinit();
+    h.w.foreground(.{ .pgrp = 10 }, 0);
+    h.w.submitted(100);
+    h.w.readForeground(.{ .idle = false, .pgrp = 30 }, 150);
+    h.feed("out\r\n", 150);
+    h.w.startMovedRun();
+    try testing.expectEqual(m.Status{ .state = .running, .source = .foreground }, h.w.status);
+    h.w.foreground(.{ .pgrp = 10 }, 400);
+    try testing.expectEqual(m.Status{ .state = .done, .source = .foreground }, h.w.status);
 }
 
 test "events: with marks, a submission at the shell arms no foreground run" {

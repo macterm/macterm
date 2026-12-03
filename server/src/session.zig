@@ -556,8 +556,10 @@ const Session = struct {
         s.watch.answers_all = s.leader == null;
 
         // A foreground change goes before the output: a report that the
-        // shell is back lands before the shell's prompt (zmx 0010).
-        s.observeForeground();
+        // shell is back lands before the shell's prompt (zmx 0010). A run
+        // of a group that took the front starts after the output
+        // (`Watch.startMovedRun`).
+        s.readForeground();
         s.checkForeground(null);
         s.checkTty(null);
         s.sendEvents();
@@ -583,6 +585,8 @@ const Session = struct {
             s.sendEvents();
         }
         s.forwardOutput(data[sent..]);
+        s.watch.startMovedRun();
+        s.sendEvents();
     }
 
     /// Sends pane output, after the bytes that the last call held. A prompt
@@ -867,6 +871,13 @@ const Session = struct {
     /// each output, at each submission, and on a timer only while
     /// `Watch.watchesForeground`, so an idle session does not wake.
     fn observeForeground(s: *Session) void {
+        s.readForeground();
+        s.watch.startMovedRun();
+    }
+
+    /// Reads the foreground for the watch (`Watch.readForeground`). A run of
+    /// a group that took the front waits for `Watch.startMovedRun`.
+    fn readForeground(s: *Session) void {
         if (s.pty_closed) return;
         var pgrp: lib_posix.pid_t = 0;
         if (cross.ioctl(s.pty_fd, cross.TIOCGPGRP, &pgrp) != 0 or pgrp <= 0) return;
@@ -874,7 +885,7 @@ const Session = struct {
         const raw = cross.tcgetattr(s.pty_fd, &t) == 0 and !ttyModeOf(t.c_lflag).canonical;
         const next: events.Foreground = .{ .idle = s.isShellGroup(pgrp), .raw = raw, .pgrp = pgrp };
         if (std.meta.eql(next, s.watch.fg)) return;
-        s.watch.foreground(next, s.nowMs());
+        s.watch.readForeground(next, s.nowMs());
     }
 
     fn attach(s: *Session, c: *Client, size: Resize, want: ?Resume) void {
