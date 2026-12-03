@@ -470,7 +470,7 @@ struct SidebarDragFeedbackTests {
     /// The sidebar opens its pin band while a tab drag is on the rows
     /// (`PinTabDropZone`). The probe reports each validation, the exit and
     /// the drop, after the AppKit call: a state change inside a validation
-    /// lost a tab drop between rows (design 015). A row update during the
+    /// lost a tab drop between rows. A row update during the
     /// drag is not an exit.
     @Test
     func the_probe_reports_a_row_drag_until_it_exits_or_drops() async throws {

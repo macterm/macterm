@@ -8,7 +8,8 @@ private let logger = Logger(subsystem: appBundleID, category: "SidebarDragFeedba
 /// Puts `OutlineDropGuard` on the sidebar's outline view. The outline view
 /// keeps AppKit's insertion line (`.sourceList`, the default of a `.sidebar`
 /// List). The line starts at the indent of the children of the project that
-/// takes the drop.
+/// takes the drop. Where two levels meet, AppKit picks the level by the
+/// pointer's x: farther left is an outer level.
 ///
 /// SwiftUI gives no access to the outline view of a List. This view is a
 /// `.background` of the List, so it has the frame of the List. It finds the
@@ -182,14 +183,13 @@ struct SidebarDragFeedback: NSViewRepresentable {
 ///    SwiftUI.
 /// 3. **The observer** (`observeRowDrag`) gets each validation, the exit and
 ///    the end of the drop, on a later turn of the run loop. A change of
-///    SwiftUI state inside a validation lost a tab drop between rows (design
-///    015).
+///    SwiftUI state inside a validation lost a tab drop between rows.
 ///
 /// The guard does not use the gap style (`.gap`). In that style, AppKit
 /// moves the gap inside a row update and raises "Setting the gap row while
 /// updating". SwiftUI updates the rows from a run loop observer inside the
 /// drag's event loop, with no `beginUpdates`, so no guard can close the gap
-/// first (issue 0728, design 015). The insertion line has no gap row.
+/// first (issue 0728). The insertion line has no gap row.
 ///
 /// `SidebarDragFeedbackTests` drives a fake drag on a hosted List. Without
 /// the guard, a project drag drops at the wrong slots.
@@ -199,7 +199,7 @@ enum OutlineDropGuard {
         AnyObject, Selector, NSOutlineView, NSDraggingInfo, AnyObject?, Int
     ) -> NSDragOperation
     private typealias DragStep = @convention(c) (NSOutlineView, Selector, NSDraggingInfo?) -> Void
-    private typealias PrepareDrag = @convention(c) (NSOutlineView, Selector, NSDraggingInfo) -> Bool
+    private typealias DropStep = @convention(c) (NSOutlineView, Selector, NSDraggingInfo) -> Bool
 
     enum Result {
         case installed
@@ -368,18 +368,18 @@ enum OutlineDropGuard {
     }
 
     /// Replaces `draggingExited`, `prepareForDragOperation` and
-    /// `concludeDragOperation` of the outline view class, to tell the
-    /// observer of the exit and of the end of the drop. False when the class
-    /// lacks one of the methods.
+    /// `performDragOperation` of the outline view class, to tell the
+    /// observer of the exit and of the end of the drop, also of a refused
+    /// drop. False when the class lacks one of the methods.
     private static func installDragSteps(on outlineClass: AnyClass) -> Bool {
         let key = ObjectIdentifier(outlineClass)
         if guardedClasses.contains(key) { return true }
         let exited = #selector(NSOutlineView.draggingExited(_:))
         let prepare = #selector(NSOutlineView.prepareForDragOperation(_:))
-        let conclude = #selector(NSOutlineView.concludeDragOperation(_:))
+        let perform = #selector(NSOutlineView.performDragOperation(_:))
         guard let exitedMethod = class_getInstanceMethod(outlineClass, exited),
               let prepareMethod = class_getInstanceMethod(outlineClass, prepare),
-              let concludeMethod = class_getInstanceMethod(outlineClass, conclude)
+              let performMethod = class_getInstanceMethod(outlineClass, perform)
         else { return false }
 
         let exitedOriginal = unsafeBitCast(method_getImplementation(exitedMethod), to: DragStep.self)
@@ -389,8 +389,8 @@ enum OutlineDropGuard {
                 if isGuarded(view) { notify(.exited, on: view) }
             }
         }
-        // A refused drop gets no conclusion.
-        let prepareOriginal = unsafeBitCast(method_getImplementation(prepareMethod), to: PrepareDrag.self)
+        // AppKit does not call the perform after a refused prepare.
+        let prepareOriginal = unsafeBitCast(method_getImplementation(prepareMethod), to: DropStep.self)
         let prepareReplacement: @convention(block) (NSOutlineView, NSDraggingInfo) -> Bool = { view, info in
             let accepted = prepareOriginal(view, prepare, info)
             MainActor.assumeIsolated {
@@ -398,26 +398,25 @@ enum OutlineDropGuard {
             }
             return accepted
         }
-        let concludeOriginal = unsafeBitCast(method_getImplementation(concludeMethod), to: DragStep.self)
-        let concludeReplacement: @convention(block) (NSOutlineView, NSDraggingInfo?) -> Void = { view, info in
-            concludeOriginal(view, conclude, info)
+        let performOriginal = unsafeBitCast(method_getImplementation(performMethod), to: DropStep.self)
+        let performReplacement: @convention(block) (NSOutlineView, NSDraggingInfo) -> Bool = { view, info in
+            let accepted = performOriginal(view, perform, info)
             MainActor.assumeIsolated {
                 if isGuarded(view) { notify(.ended, on: view) }
             }
+            return accepted
         }
         replace(exitedMethod, of: outlineClass, with: exitedReplacement)
         replace(prepareMethod, of: outlineClass, with: prepareReplacement)
-        replace(concludeMethod, of: outlineClass, with: concludeReplacement)
+        replace(performMethod, of: outlineClass, with: performReplacement)
         guardedClasses.insert(key)
         return true
     }
 
-    /// The deepest view in `outline` (with `outline` itself) that is under
-    /// `point` (window coordinates) and takes drags. A row with its own drop
-    /// destination (a project header) takes the drag from the outline view.
-    /// The view that takes a drag at `point`: the deepest view that takes
-    /// drags. A project header's drop view takes the drag from the outline
-    /// view where it covers the row.
+    /// The view that takes a drag at `point` (window coordinates): the
+    /// deepest view in `outline` (with `outline` itself) that takes drags. A
+    /// project header's drop view takes the drag from the outline view where
+    /// it covers the row.
     static func dropView(at point: NSPoint, in outline: NSOutlineView) -> NSView? {
         deepestDropView(in: outline) { $0.convert($0.bounds, to: nil).contains(point) }
     }

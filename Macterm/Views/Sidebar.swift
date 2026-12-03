@@ -1658,10 +1658,12 @@ struct PinTabDropZone: View {
 /// drop anywhere in the sidebar clears all of them (`reset`).
 ///
 /// A drag that goes from one drop view to the next leaves the first view
-/// before it enters the second. Thus the band closes one turn of the run
+/// before it enters the second. Thus the band closes two turns of the run
 /// loop after the last view lets go, and only if no view took the drag.
 /// If the band closed at once, the rows would move up under the pointer.
-/// The rows would then take the drag, and the band would open again.
+/// The rows would then take the drag, and the band would open again. Two
+/// turns, because the rows tell of a drag one turn after AppKit's
+/// validation (`OutlineDropGuard.observeRowDrag`).
 @MainActor @Observable
 final class PinDragPresence {
     enum Holder: Hashable {
@@ -1681,8 +1683,12 @@ final class PinDragPresence {
             if !isActive { isActive = true }
         } else if holders.remove(holder) != nil, holders.isEmpty {
             DispatchQueue.main.async { [weak self] in
-                guard let self, holders.isEmpty, isActive else { return }
-                isActive = false
+                DispatchQueue.main.async { [weak self] in
+                    MainActor.assumeIsolated {
+                        guard let self, self.holders.isEmpty, self.isActive else { return }
+                        self.isActive = false
+                    }
+                }
             }
         }
     }
