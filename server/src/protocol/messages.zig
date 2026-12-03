@@ -396,8 +396,9 @@ pub const Session = struct {
         .unseen = "The pane has output that no one saw.",
         .failed = "The last command of the pane failed.",
         .bell = "The pane rang the bell.",
+        .output = "A program printed in the pane, and no one saw it.",
     };
-    pub const field_since = .{ .build_key = 3 };
+    pub const field_since = .{ .build_key = 3, .output = 3 };
 
     id: []const u8,
     state: SessionState,
@@ -418,6 +419,7 @@ pub const Session = struct {
     unseen: bool = false,
     failed: bool = false,
     bell: bool = false,
+    output: bool = false,
 };
 
 pub const SessionState = enum {

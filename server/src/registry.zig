@@ -160,6 +160,7 @@ pub const Entry = struct {
         out.unseen = e.attention.unseen;
         out.failed = e.attention.failed;
         out.bell = e.attention.bell;
+        out.output = e.attention.output;
         if (e.exit) |x| {
             out.code = x.code;
             out.signal = x.signal;

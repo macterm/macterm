@@ -941,6 +941,7 @@ const Session = struct {
         }
         resizeTerm(s.gpa, &s.watch.term, size) catch |err|
             std.log.warn("session {s}: resize failed: {s}", .{ s.name, @errorName(err) });
+        s.watch.resized();
     }
 
     fn setLeader(s: *Session, c: *Client) void {

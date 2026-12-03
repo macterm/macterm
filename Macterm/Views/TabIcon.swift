@@ -55,7 +55,8 @@ struct TabGlyph: View {
 ///
 /// The badge is `ProgramBadge`: the spinner while a run goes on (on an agent
 /// logo too: no setting hides it), a check when a run ended unseen, a cross
-/// when it failed, and a symbol for each way a program waits for the user.
+/// when it failed, a symbol for each way a program waits for the user, and
+/// one mark for output that the user did not see.
 /// A narrow glyph (`chevron.right`) loses most of its shape to the ring; the
 /// approved mock accepts that. No progress percentage is ever drawn.
 ///

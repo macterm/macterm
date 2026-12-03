@@ -212,6 +212,9 @@ pub const Watch = struct {
         if (w.countsOutput()) {
             w.markOutput(now);
         } else if (w.term.screens.active_key == .primary) {
+            // Output that counted and waits for its compare came before
+            // this output: compare it now, not against this output.
+            if (w.output_held) w.compareOutput(now);
             w.output_base = w.primaryCells();
         }
         if (w.activity_at) |at| if (now - at < m.activity_ms) return;
@@ -452,24 +455,26 @@ pub const Watch = struct {
         w.push(.{ .status = w.status });
     }
 
-    /// Output that marks the pane (`attention.output`): a program prints,
-    /// and the terminal shows the primary screen. The output must change a
-    /// cell (`markOutput`).
+    /// Output that can mark the pane (`attention.output`). It must also
+    /// change a cell (`markOutput`).
     ///
-    /// - The shell at its prompt is not a program: a prompt that the shell
-    ///   draws again (after a resize, or at its start) marks nothing. A
-    ///   program is in front (`fg`), or the shell's marks say that its
-    ///   command runs (`in_command`).
-    /// - A full-screen program on the alternate screen (btop, top, hx, vim,
-    ///   less) draws all the time: a clock, a graph, or a cursor redraw
-    ///   that changes no cell (an idle hx sends 20 bytes each second). Its
-    ///   output says nothing new, so it marks nothing. Its run end and its
-    ///   reports still mark it.
-    /// - A program on the primary screen that redraws in place (a progress
-    ///   bar) marks the pane again after each look, while it prints.
+    /// - The terminal shows the primary screen. A program on the alternate
+    ///   screen (btop, top, hx, vim, less) draws all the time, so its
+    ///   output says nothing new. Its run end and its reports still mark.
+    /// - A program prints, not the shell at its prompt. With marks, the
+    ///   marks say it (`in_command`): a prompt hook in front (starship) is
+    ///   not a command. With no marks, a program is in front (`fg`).
     fn countsOutput(w: *const Watch) bool {
         if (w.term.screens.active_key == .alternate) return false;
-        return w.in_command or !w.fg.idle;
+        if (w.in_command) return true;
+        return !w.has_marks and !w.fg.idle;
+    }
+
+    /// The terminal changed its size. The new layout of the cells is not
+    /// output.
+    pub fn resized(w: *Watch) void {
+        if (w.output_held) w.compareOutput(w.now_ms);
+        w.output_base = w.primaryCells();
     }
 
     /// Sets `attention.output` when the cells of the primary screen are
@@ -486,8 +491,14 @@ pub const Watch = struct {
             w.output_held = true;
             return;
         };
+        w.compareOutput(now);
+    }
+
+    /// Sets `attention.output` when the cells are not `output_base`.
+    fn compareOutput(w: *Watch, now: i64) void {
         w.output_held = false;
         w.output_at = now;
+        if (w.attention.output) return;
         const cells = w.primaryCells();
         if (cells == w.output_base) return;
         w.output_base = cells;
@@ -1786,6 +1797,39 @@ test "events: a cursor redraw on the primary screen marks nothing, and a change 
     try testing.expect(!f.w.attention.output);
     f.feed("\x1b[1;1Hdone   ", 3000);
     try testing.expect(f.w.attention.output);
+}
+
+test "events: held output is compared before the prompt that follows it" {
+    var f: Fixture = undefined;
+    try f.init();
+    defer f.deinit();
+    f.feed("\x1b]133;A\x07$ \x1b]133;B\x07", 0);
+    f.feed("\x1b]133;C\x07", 10);
+    f.feed("hello\r\n", 20);
+    try testing.expect(!f.w.attention.output);
+    f.feed("\x1b]133;D;0\x07\x1b]133;A\x07$ \x1b]133;B\x07", 30);
+    try testing.expect(f.w.attention.output);
+}
+
+test "events: a resize is not output, and a prompt hook in front of a shell with marks is not a program" {
+    var f: Fixture = undefined;
+    try f.init();
+    defer f.deinit();
+    f.feed("\x1b]133;A\x07$ \x1b]133;B\x07", 0);
+    // starship runs as the prompt hook and holds the foreground.
+    f.w.foreground(.{ .idle = false, .pgrp = 50 }, 100);
+    f.feed("\r\x1b[K\x1b]133;A\x07~/src $ \x1b]133;B\x07", 1000);
+    try testing.expect(!f.w.attention.output);
+    f.w.foreground(.{}, 1100);
+    // A command prints a line, the user sees it, the pane gets narrower.
+    f.feed("\x1b]133;C\x07", 2000);
+    f.feed("a line that is longer than twenty cells\r\n", 3000);
+    f.w.seen();
+    try f.w.term.resize(testing.allocator, .{ .cols = 20, .rows = 8 });
+    f.w.resized();
+    // The program draws its cursor again.
+    f.feed("\x1b[m\x1b[?25h", 4000);
+    try testing.expect(!f.w.attention.output);
 }
 
 test "events: a done or error record is unseen until seen, which sends the records again" {

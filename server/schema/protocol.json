@@ -2089,6 +2089,14 @@
           "default": "false",
           "since": 1,
           "doc": "The pane rang the bell."
+        },
+        {
+          "name": "output",
+          "type": "bool",
+          "optional": false,
+          "default": "false",
+          "since": 3,
+          "doc": "A program printed in the pane, and no one saw it."
         }
       ],
       "cases": [],

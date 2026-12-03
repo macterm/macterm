@@ -107,7 +107,7 @@ final class TerminalTab: Identifiable {
 
     /// The badge of the tab icon: the most urgent badge of its panes
     /// (`Pane.programBadge`). Blocked wins over working, working over
-    /// failed, and failed over done. When the focused pane has the badge of
+    /// failed, failed over done, and done over new output. When the focused pane has the badge of
     /// that order, its badge wins (the kind of a blocked badge).
     var programBadge: ProgramBadge? {
         let panes = splitRoot.allPanes()
