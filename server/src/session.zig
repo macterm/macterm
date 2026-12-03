@@ -415,7 +415,7 @@ const Session = struct {
             s.watch.flush(s.nowMs());
             if (s.watch.watchesForeground(s.nowMs())) {
                 s.readForeground();
-                if (!s.ptyHasOutput()) s.watch.startMovedRun();
+                s.settleForeground();
             }
             s.checkForeground(null);
             s.checkTty(null);
@@ -590,7 +590,7 @@ const Session = struct {
             s.sendEvents();
         }
         s.forwardOutput(data[sent..]);
-        s.watch.startMovedRun();
+        s.settleForeground();
         s.sendEvents();
     }
 
@@ -871,17 +871,25 @@ const Session = struct {
         s.noteShellProgram(pgrp, process.comm);
     }
 
-    /// Reads the foreground group and the line mode of the pty for the run
-    /// status (`Watch.foreground`), with no client. The session reads it at
-    /// each output, at each submission, and on a timer only while
-    /// `Watch.watchesForeground`, so an idle session does not wake.
+    /// Reads the foreground at a submission (`readForeground`). A run that
+    /// waits for output starts at once, also when output waits: the new
+    /// submission arms the rule again, and must not take the run of the
+    /// last one.
     fn observeForeground(s: *Session) void {
         s.readForeground();
         s.watch.startMovedRun();
     }
 
-    /// Output waits in the pty. A read of the foreground before this check
-    /// sees every byte that was written before the change.
+    /// Starts a run that a read of the foreground left (`Watch.startMovedRun`)
+    /// when no output waits in the pty. Output that waits was written before
+    /// the read, and a mark in it must come first: `readPty` calls this again
+    /// after it parses each chunk.
+    fn settleForeground(s: *Session) void {
+        if (!s.ptyHasOutput()) s.watch.startMovedRun();
+    }
+
+    /// Output waits in the pty. The caller reads the foreground first, so
+    /// that this check sees each byte written before the change.
     fn ptyHasOutput(s: *Session) bool {
         if (s.pty_closed) return false;
         var fds = [_]lib_posix.pollfd{.{ .fd = s.pty_fd, .events = lib_posix.POLL.IN, .revents = 0 }};
@@ -889,8 +897,11 @@ const Session = struct {
         return n > 0 and fds[0].revents & lib_posix.POLL.IN != 0;
     }
 
-    /// Reads the foreground for the watch (`Watch.readForeground`). A run of
-    /// a group that took the front waits for `Watch.startMovedRun`.
+    /// Reads the foreground group and the line mode of the pty for the run
+    /// status (`Watch.readForeground`), with no client. The session reads it
+    /// at each output, at each submission, and on a timer only while
+    /// `Watch.watchesForeground`, so an idle session does not wake. A run of
+    /// a group that took the front waits for `settleForeground`.
     fn readForeground(s: *Session) void {
         if (s.pty_closed) return;
         var pgrp: lib_posix.pid_t = 0;
