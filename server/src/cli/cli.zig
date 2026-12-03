@@ -3013,7 +3013,7 @@ test "pane inspect prints the verdict of the close: the app's, else the server's
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const a = arena_state.allocator();
-    const idle: m.TerminalState = .{ .cols = 80, .rows = 24, .busy = false };
+    const idle: m.TerminalState = .{ .cols = 80, .rows = 24, .scrollback_total = 24, .scrollback_offset = 0, .scrollback_len = 24, .alt_screen = false, .busy = false };
     // The app would ask (a shell with no integration): the server's idle
     // reading does not decide.
     var asks = try withState(a, try okStub(a, m.SessionInspect, .{ .terminal = idle }), try testModel(a), &.{});
@@ -3026,7 +3026,7 @@ test "pane inspect prints the verdict of the close: the app's, else the server's
     try testing.expect(args.tab == null and args.project == null);
 
     // The app would not ask, also when the server reads a program.
-    var closes = try withState(a, try okStub(a, m.SessionInspect, .{ .terminal = .{ .cols = 80, .rows = 24, .busy = true } }), try testModel(a), &.{});
+    var closes = try withState(a, try okStub(a, m.SessionInspect, .{ .terminal = .{ .cols = 80, .rows = 24, .scrollback_total = 24, .scrollback_offset = 0, .scrollback_len = 24, .alt_screen = false, .busy = true } }), try testModel(a), &.{});
     closes.judge = false;
     const free = try runStub(a, closes, &.{ "pane", "inspect", "--json", "--tab", "1" }, &.{});
     try testing.expect(std.mem.indexOf(u8, free.out, "\"needsConfirmQuit\" : false,") != null);
