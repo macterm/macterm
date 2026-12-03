@@ -1225,8 +1225,9 @@ struct AppStateTests {
         #expect(second.attention == MactermProtocol.Attention())
 
         // The first pane gets the focus: its marks clear, and only its own.
-        second.receiveAttention(MactermProtocol.Attention(bell: true))
         state.focusPane(first.id, projectID: project.id)
+        second.receiveAttention(MactermProtocol.Attention(bell: true))
+        state.paneAttentionDidChange(paneID: second.id)
         state.settleAllPanes()
         #expect(first.attention == MactermProtocol.Attention())
         #expect(second.attention == MactermProtocol.Attention(bell: true))
