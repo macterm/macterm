@@ -33,4 +33,5 @@ Rules:
   - `AppState.createTab` and `splitPane` incubate only children that no window renders (this includes panes that zoom hides). Visible splits then start at their real size.
   - Every warm goes through `warmPane`: project selection, the restore of pinned tabs and the creation by the CLI. The `incubatePane` that you can inject supplies the surface. One exit closure reads `pane.projectID` at the time of the exit, so that moving a tab cannot strand it.
   - A background split starts only the new pane. The other panes of a project that no window showed yet start when the project is selected.
+  - The view slot is not observed, so the warm stays synchronous with the structural redraw. A window that is ordered out still mounts new children (E2E pins this). Children that zoom hides do need incubation.
   - The start is asynchronous. It is not a promise that the shell prompt is ready when the CLI returns.

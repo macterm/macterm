@@ -174,7 +174,7 @@ const pane_scroll_command: Command = .{
     .options = &([_]Option{.{ .names = &.{"--pixels"}, .value = "dy", .abstract = "The vertical delta in whole points, as a trackpad reports it. The app rounds a fraction. Positive scrolls back. Write a negative value as --pixels=-20." }} ++ target_and_connection),
 };
 
-/// A debug verb (`pane.explain`): the v1 verb of the same name, with where
+/// A debug verb (`pane.explain`): v1's debug verb of the same name, with where
 /// the popover points.
 const pane_explain_command: Command = .{
     .name = "explain",

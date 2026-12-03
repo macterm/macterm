@@ -368,7 +368,7 @@ struct AppActionsTests {
         #expect(throws: Never.self) { try shown.result(of: Proto.WindowSelect.self) }
         #expect(appState.activeProjectID == project.id)
 
-        // A v1 error keeps its text: `--window` names no window.
+        // An error keeps its text: `--window` names no window.
         let noWindow = await actions.respond(to: Proto.Request(
             id: 13,
             method: Proto.WindowSelect.self,

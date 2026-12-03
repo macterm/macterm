@@ -1,6 +1,6 @@
 import AppIntents
 
-/// Every way an intent can refuse. Mirrors `ControlError`'s job for the CLI —
+/// Every way an intent can refuse. Mirrors `AppActions.Failure`'s job for the CLI —
 /// a typed failure with a message a person can act on — but in the shape
 /// Shortcuts renders: `CustomLocalizedStringResourceConvertible` is what puts
 /// the text in the shortcut's own error banner instead of a generic

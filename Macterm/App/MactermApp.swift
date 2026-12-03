@@ -755,7 +755,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Window", or a Dock click to re-front — activating the app afterwards
     /// does NOT make AppKit reconsider — so the user has to quit and relaunch.
     /// It also means `MainWindow.onAppear` never runs, so the app has no
-    /// responders and its control socket answers `starting` forever.
+    /// responders and serves no app action.
     ///
     /// The repair is the same call AppKit itself makes on a foreground launch,
     /// which was the one candidate that actually produced a window in that
@@ -805,8 +805,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     ///
     /// Accessory mode is deliberately narrower here than in Ghostty.app, which
     /// creates no window at all in it: Macterm still builds its window, because
-    /// `MainWindow.onAppear` is what installs the responders and attaches the
-    /// control-socket handler. A windowless Macterm is #241's dead end, and an
+    /// `MainWindow.onAppear` is what installs the responders and serves the
+    /// app actions. A windowless Macterm is #241's dead end, and an
     /// accessory app has no Dock click left to escape it with — the quick
     /// terminal's hotkey would be the only way in, and the CLI would answer
     /// `starting` forever.

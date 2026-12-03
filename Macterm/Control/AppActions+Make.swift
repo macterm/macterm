@@ -186,10 +186,9 @@ extension AppActions {
     /// the model. `--window` acts on that window, else on the key window.
     func select(_ args: MactermProtocol.WindowSelect.Args) throws {
         let project = try resolveProject(appState.model.uuid(args.project).uuidString)
-        let window = try resolveWindow(args.window)
         if let tabID = args.tab {
             let tab = try resolveTab(appState.model.uuid(tabID).uuidString, in: ProjectTabs(id: project.id, model: appState.model))
-            if let window {
+            if let window = try resolveWindow(args.window) {
                 appState.selectTab(tab.id, projectID: project.id, in: window)
             } else {
                 appState.selectTab(tab.id, projectID: project.id)
@@ -204,9 +203,9 @@ extension AppActions {
             // its own selection path.
             appState.selectPinnedProject()
         } else if !project.isTreeProject {
-            appState.selectProject(project, in: window)
+            try appState.selectProject(project, in: resolveWindow(args.window))
         } else {
-            appState.showProjectScreen(project, in: window)
+            try appState.showProjectScreen(project, in: resolveWindow(args.window))
         }
     }
 

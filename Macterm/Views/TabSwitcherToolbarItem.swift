@@ -74,7 +74,7 @@ struct TabSwitcherToolbarItem: View {
             // the last segment, shrinking leaves the track too wide for the
             // segments stretched across it. Paths that happen to end in an
             // independent AppKit layout pass mask it, which is why the same
-            // edit through the menu bar or the control socket looks correct
+            // edit through the menu bar or the CLI looks correct
             // and only the keybinds show the bug.
             //
             // Keyed on the labels rather than `windowTabs.count`: a digit

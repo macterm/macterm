@@ -146,10 +146,12 @@ pub fn forward(s: *Server, p: *Peer, req: m.Request, wait_ms: i64) void {
 /// `ssh.askpass` (design/006 §4). The app gives the answer only to a process
 /// under one of its ssh connections, so the server puts the pid of the
 /// client's process, from its socket, in place of what the client sent. With
-/// no pid, the app refuses.
+/// no pid, the app refuses. A peer that the server made itself (a roaming
+/// link is one end of a socket pair) reads as the server's own pid, which
+/// is never an askpass: it goes as no pid.
 pub fn forwardAskpass(s: *Server, p: *Peer, re: u64, args: m.SshAskpass.Args) void {
     var asked = args;
-    asked.pid = if (runtime.peerPid(p.conn.fd)) |pid| @as(i64, pid) else null;
+    asked.pid = if (runtime.peerPid(p.conn.fd)) |pid| (if (pid == std.c.getpid()) null else @as(i64, pid)) else null;
     const bytes = msgpack.encodeAlloc(s.gpa, asked) catch
         return peers.replyError(s, p.id, re, .unavailable, "The server is out of memory.");
     defer s.gpa.free(bytes);
