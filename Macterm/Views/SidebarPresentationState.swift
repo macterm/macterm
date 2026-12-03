@@ -45,7 +45,7 @@ final class SidebarPresentationState {
     /// tracking single-selection is what keeps the two in step.
     var selectionAnchor: SidebarItem?
 
-    /// True while `OutlineGapDropGuard` is on the outline view of this
+    /// True while `OutlineDropGuard` is on the outline view of this
     /// sidebar (`SidebarDragFeedback`). The project `ForEach`s take project
     /// drops only then.
     var hasProjectDropSlots = false

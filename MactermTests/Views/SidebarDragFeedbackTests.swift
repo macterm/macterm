@@ -7,10 +7,10 @@ import UniformTypeIdentifiers
 @MainActor
 struct SidebarDragFeedbackTests {
     /// Two sidebar Lists in one window, as the native sidebar and the overlay
-    /// sidebar are. Only the List with the probe gets the gap. The other List
-    /// keeps the default insertion line.
+    /// sidebar are. Only the List with the probe gets the guard. Both keep
+    /// AppKit's insertion line.
     @Test
-    func only_the_list_with_the_probe_gets_the_gap_feedback() async throws {
+    func only_the_list_with_the_probe_gets_the_guard() async throws {
         let guarded = GuardFlag()
         let content = HStack(spacing: 0) {
             sidebarList().background {
@@ -36,9 +36,10 @@ struct SidebarDragFeedbackTests {
         let sorted = outlines.sorted {
             $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX
         }
-        let probed = await poll { sorted[0].draggingDestinationFeedbackStyle == .gap ? true : nil }
+        let probed = await poll { OutlineDropGuard.isGuarded(sorted[0]) ? true : nil }
         #expect(probed == true)
-        #expect(sorted[1].draggingDestinationFeedbackStyle == .sourceList)
+        #expect(!OutlineDropGuard.isGuarded(sorted[1]))
+        #expect(sorted.allSatisfy { $0.draggingDestinationFeedbackStyle == .sourceList })
         // The List adds the project drop slots only when it knows that the
         // guard is on.
         #expect(await poll { guarded.value ? true : nil } == true)
@@ -52,10 +53,9 @@ struct SidebarDragFeedbackTests {
     }
 
     /// A drag across a section, out of the outline view (as onto a project
-    /// header with its own drop destination), back in, and a drop. Without
-    /// `OutlineGapDropGuard`, the exit crashes the test process in SwiftUI.
+    /// header with its own drop destination), back in, and a drop.
     @Test
-    func a_drag_that_leaves_the_gap_outline_and_comes_back_drops_at_its_slot() async throws {
+    func a_drag_that_leaves_the_outline_and_comes_back_drops_at_its_slot() async throws {
         let drops = DropLog()
         let content = List {
             ForEach(["A", "B"], id: \.self) { key in
@@ -84,7 +84,7 @@ struct SidebarDragFeedbackTests {
 
         let outline = try #require(await poll {
             window.contentView.flatMap { Self.outlines(in: $0).first }.flatMap {
-                $0.draggingDestinationFeedbackStyle == .gap && $0.numberOfRows == 6 ? $0 : nil
+                OutlineDropGuard.isGuarded($0) && $0.numberOfRows == 6 ? $0 : nil
             }
         })
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("macterm-test-\(UUID().uuidString)"))
@@ -114,15 +114,15 @@ struct SidebarDragFeedbackTests {
         #expect(log == ["A [\"A1\"] 1"])
     }
 
-    /// A project drag opens its gap at the project slot nearest to the
+    /// A project drag shows its line at the project slot nearest to the
     /// pointer, and the drop lands at that slot. The rows: A (A0, A1),
     /// B (B0, B.x (Bx0), B.y), C, D (D0, D.e), and scratch rows S0 and S1, as
     /// the sidebar has them. B.y, C and D.e have no rows. The scratch
-    /// `ForEach` takes a project at its first slot, as with the gap guard in
+    /// `ForEach` takes a project at its first slot, as with the drop guard in
     /// the app. The test calls the outline view, so the header rows
     /// do not take the drag here as their own drop views do in the app.
     @Test
-    func a_project_drag_drops_at_the_slot_of_its_gap() async throws {
+    func a_project_drag_drops_at_the_slot_of_its_line() async throws {
         let drops = DropLog()
         let tree = [
             ProbeNode(name: "A", tabs: ["A0", "A1"], children: []),
@@ -166,7 +166,7 @@ struct SidebarDragFeedbackTests {
         // 10 D0, 11 D.e, 12 S0, 13 S1.
         let outline = try #require(await poll {
             window.contentView.flatMap { Self.outlines(in: $0).first }.flatMap {
-                $0.draggingDestinationFeedbackStyle == .gap && $0.numberOfRows == 14 ? $0 : nil
+                OutlineDropGuard.isGuarded($0) && $0.numberOfRows == 14 ? $0 : nil
             }
         })
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("macterm-test-\(UUID().uuidString)"))
@@ -174,10 +174,16 @@ struct SidebarDragFeedbackTests {
         pasteboard.clearContents()
         try pasteboard.setData(JSONEncoder().encode(MovableProject(projectID: UUID())), forType: projectType)
 
-        func drop(row: Int, fraction: CGFloat) async -> [String] {
+        /// `x` is a fraction of the width: AppKit puts the line at the
+        /// level of the pointer, so a pointer at the left edge takes the top
+        /// level.
+        func drop(row: Int, fraction: CGFloat, x: CGFloat = 0.5) async -> [String] {
             drops.entries = []
             let rect = outline.rect(ofRow: row)
-            let location = outline.convert(NSPoint(x: rect.midX, y: rect.minY + rect.height * fraction), to: nil)
+            let location = outline.convert(
+                NSPoint(x: rect.minX + rect.width * x, y: rect.minY + rect.height * fraction),
+                to: nil
+            )
             let drag = FakeDrag(location: location, pasteboard: pasteboard, window: window)
             _ = outline.draggingEntered(drag)
             _ = outline.draggingUpdated(drag)
@@ -200,17 +206,21 @@ struct SidebarDragFeedbackTests {
         #expect(await drop(row: 4, fraction: 0.5) == ["into B 0"])
         // On the tab of B.x: after B.x, inside B.
         #expect(await drop(row: 6, fraction: 0.5) == ["into B 1"])
-        // On the upper half of C's row: before C.
-        #expect(await drop(row: 8, fraction: 0.1) == ["top 2"])
+        // On the upper half of C's row, at the left edge: before C. Farther
+        // right, the line is at the level of B's projects: after B.y.
+        #expect(await drop(row: 8, fraction: 0.1, x: 0.02) == ["top 2"])
+        #expect(await drop(row: 8, fraction: 0.1) == ["into B 2"])
         // Below B.y and below C, which have no rows (no crash): after them.
         #expect(await drop(row: 7, fraction: 0.9) == ["into B 2"])
         #expect(await drop(row: 8, fraction: 0.9) == ["top 3"])
         // On D's tab, where the only project inside has no rows: inside D.
         #expect(await drop(row: 10, fraction: 0.5) == ["into D 0"])
         #expect(await drop(row: 11, fraction: 0.9) == ["into D 1"])
-        // On the scratch rows: the slot after the last project, which is
-        // the first slot of the scratch rows.
-        #expect(await drop(row: 12, fraction: 0.5) == ["scratch 0"])
+        // On the scratch rows, at the left edge: the slot after the last
+        // project, which is the first slot of the scratch rows. Farther
+        // right on the first scratch row, the line is inside D: after D.e.
+        #expect(await drop(row: 12, fraction: 0.5, x: 0.02) == ["scratch 0"])
+        #expect(await drop(row: 12, fraction: 0.5) == ["into D 1"])
         #expect(await drop(row: 13, fraction: 0.9) == ["scratch 0"])
     }
 
@@ -254,7 +264,7 @@ struct SidebarDragFeedbackTests {
         // Rows: 0 A, 1 A0, 2 D, 3 D0, 4 D.e, 5 De0.
         let outline = try #require(await poll {
             window.contentView.flatMap { Self.outlines(in: $0).first }.flatMap {
-                $0.draggingDestinationFeedbackStyle == .gap && $0.numberOfRows == 6 ? $0 : nil
+                OutlineDropGuard.isGuarded($0) && $0.numberOfRows == 6 ? $0 : nil
             }
         })
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("macterm-test-\(UUID().uuidString)"))
@@ -293,32 +303,16 @@ struct SidebarDragFeedbackTests {
         #expect(await drop(row: 3, fraction: 0.5) == ["into D 0"])
     }
 
-    /// The last project is closed, so its header is the last row. The gap
-    /// before it moves the header down. A pointer in the lower half of that
-    /// gap stays at the slot before the project: only the space below the
-    /// header goes to the end of the top level.
+    /// Issue 0728 and ui-reviews 0738 and 0749: a tab of Inner held over
+    /// the tabs of Outer, its parent, while the CLI adds a tab to Outer,
+    /// closes one, and adds one to Inner. In the gap style, AppKit raised
+    /// "Setting the gap row while updating" in the row updates: the app
+    /// crashed, or the List drew no change again and the drop was lost. With
+    /// the insertion line, the rows change under the held drag, the drag
+    /// validates again, and the drop lands.
     @Test
-    func a_project_drag_in_the_gap_before_a_closed_last_project_keeps_its_slot() async throws {
-        let drops = DropLog()
-        let expansion = ProbeExpansion(open: ["A"])
-        let tree = [
-            ProbeNode(name: "A", tabs: ["A0"], children: []),
-            ProbeNode(name: "D", tabs: ["D0"], children: []),
-        ]
-        let projectType = NSPasteboard.PasteboardType(UTType.mactermProject.identifier)
-        let content = List {
-            ForEach(tree) { ProbeProjectRow(node: $0, drops: drops, expansion: expansion) }
-                .dropDestination(for: MovableProject.self) { _, offset in
-                    drops.entries.append("top \(offset)")
-                }
-        }
-        .listStyle(.sidebar)
-        .background {
-            SidebarDragFeedback(
-                branches: .init(types: [projectType], topLevelCount: tree.count),
-                isGuarded: .constant(false)
-            )
-        }
+    func a_held_drag_over_rows_that_the_cli_changes_drops_at_its_slot() async throws {
+        let tabs = ProbeTabs(outer: ["O0", "O1", "O2", "O3"], inner: ["I0", "I1", "I2"])
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 240, height: 400),
             styleMask: [.titled],
@@ -327,136 +321,59 @@ struct SidebarDragFeedbackTests {
         )
         window.isReleasedWhenClosed = false
         defer { window.close() }
-        window.contentView = NSHostingView(rootView: content)
+        window.contentView = NSHostingView(rootView: ProbeTabsList(tabs: tabs))
         window.layoutIfNeeded()
 
-        // Rows: 0 A, 1 A0, 2 D (closed).
+        // Rows: 0 Outer, 1-4 O0-O3, 5 Inner, 6-8 I0-I2.
         let outline = try #require(await poll {
             window.contentView.flatMap { Self.outlines(in: $0).first }.flatMap {
-                $0.draggingDestinationFeedbackStyle == .gap && $0.numberOfRows == 3 ? $0 : nil
+                OutlineDropGuard.isGuarded($0) && $0.numberOfRows == 9 ? $0 : nil
             }
         })
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("macterm-test-\(UUID().uuidString)"))
         defer { pasteboard.releaseGlobally() }
         pasteboard.clearContents()
-        try pasteboard.setData(JSONEncoder().encode(MovableProject(projectID: UUID())), forType: projectType)
-
-        func drop(at y: CGFloat) async -> [String] {
-            drops.entries = []
-            let first = outline.rect(ofRow: 1)
-            // Open the gap before D first, from the lower half of A0.
-            let drag = FakeDrag(
-                location: outline.convert(NSPoint(x: first.midX, y: first.minY + first.height * 0.8), to: nil),
-                pasteboard: pasteboard,
-                window: window
-            )
-            _ = outline.draggingEntered(drag)
-            drag.location = outline.convert(NSPoint(x: first.midX, y: y), to: nil)
-            _ = outline.draggingUpdated(drag)
-            guard outline.prepareForDragOperation(drag), outline.performDragOperation(drag) else {
-                outline.draggingExited(drag)
-                return []
-            }
-            outline.concludeDragOperation(drag)
-            return await poll { drops.entries.isEmpty ? nil : drops.entries } ?? []
-        }
-
-        let header = outline.rect(ofRow: 2)
-        // The lower half of the gap, which is the upper half of D's header
-        // row with no gap: the slot before D.
-        #expect(await drop(at: header.minY + header.height * 0.75) == ["top 1"])
-        // Below D's header: the end of the top level.
-        #expect(await drop(at: header.maxY + header.height * 1.5) == ["top 2"])
-    }
-
-    /// A held drag opens a closed project while the gap is open (the
-    /// spring-open of a project header), and closes it again. SwiftUI then
-    /// adds and removes rows in the middle of the drag, and the drop changes
-    /// rows too. Without the row-update part of `OutlineGapDropGuard`, AppKit
-    /// raises "Setting the gap row (index -1) while updating" and the test
-    /// process stops.
-    @Test
-    func a_project_that_opens_during_a_drag_keeps_the_gap_and_the_drop() async throws {
-        let drops = DropLog()
-        let expansion = ProbeExpansion(open: ["B"])
-        let tree = [
-            ProbeNode(name: "A", tabs: ["A0"], children: []),
-            ProbeNode(name: "B", tabs: ["B0", "B1"], children: [
-                ProbeNode(name: "B.x", tabs: ["Bx0"], children: []),
-                ProbeNode(name: "B.y", tabs: [], children: []),
-            ]),
-            ProbeNode(name: "C", tabs: ["C0"], children: []),
-        ]
-        let projectType = NSPasteboard.PasteboardType(UTType.mactermProject.identifier)
-        let content = List {
-            ForEach(tree) { ProbeProjectRow(node: $0, drops: drops, expansion: expansion) }
-                .dropDestination(for: MovableProject.self) { _, offset in
-                    drops.entries.append("top \(offset)")
-                }
-        }
-        .listStyle(.sidebar)
-        .background {
-            SidebarDragFeedback(
-                branches: .init(types: [projectType], topLevelCount: tree.count),
-                isGuarded: .constant(false)
-            )
-        }
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 240, height: 480),
-            styleMask: [.titled],
-            backing: .buffered,
-            defer: false
+        try pasteboard.setData(
+            JSONEncoder().encode(MovableTab(tabID: UUID(), sourceProjectID: UUID())),
+            forType: NSPasteboard.PasteboardType(UTType.mactermTab.identifier)
         )
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
-        window.contentView = NSHostingView(rootView: content)
-        window.layoutIfNeeded()
-
-        // Rows: 0 A, 1 B, 2 B0, 3 B1, 4 B.x (closed), 5 B.y, 6 C.
-        let outline = try #require(await poll {
-            window.contentView.flatMap { Self.outlines(in: $0).first }.flatMap {
-                $0.draggingDestinationFeedbackStyle == .gap && $0.numberOfRows == 7 ? $0 : nil
-            }
-        })
-        let pasteboard = NSPasteboard(name: NSPasteboard.Name("macterm-test-\(UUID().uuidString)"))
-        defer { pasteboard.releaseGlobally() }
-        pasteboard.clearContents()
-        try pasteboard.setData(JSONEncoder().encode(MovableProject(projectID: UUID())), forType: projectType)
         func point(row: Int, fraction: CGFloat) -> NSPoint {
             let rect = outline.rect(ofRow: row)
             return outline.convert(NSPoint(x: rect.midX, y: rect.minY + rect.height * fraction), to: nil)
         }
-
-        // On the line between B.x and B.y: the gap opens after B.x.
-        let drag = FakeDrag(location: point(row: 4, fraction: 0.9), pasteboard: pasteboard, window: window)
+        let drag = FakeDrag(location: point(row: 2, fraction: 0.8), pasteboard: pasteboard, window: window)
+        drag.source = outline
         #expect(!outline.draggingEntered(drag).isEmpty)
-        // B.x opens under the held drag: rows are added.
-        expansion.open.insert("B.x")
-        #expect(await poll { outline.numberOfRows == 8 ? true : nil } == true)
-        // The next drag update opens the gap again, after B.x and its tab.
-        // A pointer that does not move keeps it there.
-        drag.location = point(row: 5, fraction: 0.9)
+
+        // `tab new --project Outer`, a small move, `tab close`, `tab new
+        // --project Inner`, a move: each change in a turn of its own.
+        tabs.outer.append("O4")
+        #expect(await poll { outline.numberOfRows == 10 ? true : nil } == true)
+        drag.location = point(row: 2, fraction: 0.75)
         #expect(!outline.draggingUpdated(drag).isEmpty)
+        tabs.outer.remove(at: 2)
+        #expect(await poll { outline.numberOfRows == 9 ? true : nil } == true)
+        tabs.inner.append("I3")
+        #expect(await poll { outline.numberOfRows == 10 ? true : nil } == true)
+        // Rows: 0 Outer, 1 O0, 2 O1, 3 O3, 4 O4, 5 Inner, 6-9 I0-I3. The
+        // lower half of O1: the slot after it.
+        drag.location = point(row: 2, fraction: 0.8)
         #expect(!outline.draggingUpdated(drag).isEmpty)
-        // B.x closes under the held drag: rows are removed. The pointer is
-        // held still, and the guard opens the gap again after the update.
-        drag.location = point(row: 4, fraction: 0.9)
-        expansion.open.remove("B.x")
-        #expect(await poll { outline.numberOfRows == 7 ? true : nil } == true)
-        #expect(await poll { outline.draggingUpdated(drag).isEmpty ? nil : true } == true)
-        // The drop changes rows at once: B.x opens again.
-        drops.afterDrop = { expansion.open.insert("B.x") }
         #expect(outline.prepareForDragOperation(drag))
         #expect(outline.performDragOperation(drag))
         outline.concludeDragOperation(drag)
-        let log = await poll { drops.entries.isEmpty ? nil : drops.entries }
-        #expect(log == ["into B 1"])
-        #expect(await poll { outline.numberOfRows == 8 ? true : nil } == true)
-        // After the drop, a row update does not run the drag again.
-        let reads = drag.locationReads
-        expansion.open.remove("B")
-        #expect(await poll { outline.numberOfRows == 3 ? true : nil } == true)
-        #expect(drag.locationReads == reads)
+        #expect(await poll { tabs.drops.isEmpty ? nil : tabs.drops } == ["Outer 2"])
+
+        // The List still follows the model, and the next drag drops.
+        tabs.outer.append("O5")
+        #expect(await poll { outline.numberOfRows == 11 ? true : nil } == true)
+        tabs.drops = []
+        drag.location = point(row: 1, fraction: 0.2)
+        #expect(!outline.draggingEntered(drag).isEmpty)
+        #expect(outline.prepareForDragOperation(drag))
+        #expect(outline.performDragOperation(drag))
+        outline.concludeDragOperation(drag)
+        #expect(await poll { tabs.drops.isEmpty ? nil : tabs.drops } == ["Outer 0"])
     }
 
     /// Pinned rows above the projects, and headers with their own drop
@@ -507,7 +424,7 @@ struct SidebarDragFeedbackTests {
         // Rows: (the section), W0, W1, P, T0, T1, T2, Q, Q0.
         let outline = try #require(await poll {
             window.contentView.flatMap { Self.outlines(in: $0).first }.flatMap {
-                $0.draggingDestinationFeedbackStyle == .gap && $0.numberOfRows >= 8 ? $0 : nil
+                OutlineDropGuard.isGuarded($0) && $0.numberOfRows >= 8 ? $0 : nil
             }
         })
         let base = outline.numberOfRows - 8
@@ -552,8 +469,9 @@ struct SidebarDragFeedbackTests {
 
     /// The sidebar opens its pin band while a tab drag is on the rows
     /// (`PinTabDropZone`). The probe reports each validation, the exit and
-    /// the drop. A row update during the drag closes and opens the gap again
-    /// (`OutlineGapDropGuard`), and the probe reports no exit there.
+    /// the drop, after the AppKit call: a state change inside a validation
+    /// lost a tab drop between rows (design 015). A row update during the
+    /// drag is not an exit.
     @Test
     func the_probe_reports_a_row_drag_until_it_exits_or_drops() async throws {
         let drops = DropLog()
@@ -590,7 +508,7 @@ struct SidebarDragFeedbackTests {
         // Rows: 0 A, 1 A0, 2 A1, 3 B (closed).
         let outline = try #require(await poll {
             window.contentView.flatMap { Self.outlines(in: $0).first }.flatMap {
-                $0.draggingDestinationFeedbackStyle == .gap && $0.numberOfRows == 4 ? $0 : nil
+                OutlineDropGuard.isGuarded($0) && $0.numberOfRows == 4 ? $0 : nil
             }
         })
         let pasteboard = NSPasteboard(name: NSPasteboard.Name("macterm-test-\(UUID().uuidString)"))
@@ -607,37 +525,33 @@ struct SidebarDragFeedbackTests {
 
         let drag = FakeDrag(location: point(row: 1, fraction: 0.8), pasteboard: pasteboard, window: window)
         #expect(!outline.draggingEntered(drag).isEmpty)
-        #expect(reports.values.last == "over")
-        // B opens under the held drag. The guard closes the gap for the row
-        // update and opens it again: no exit is reported.
-        let beforeUpdate = reports.values.count
+        // Not inside the validation: on a later turn of the run loop.
+        #expect(reports.values.isEmpty)
+        #expect(await poll { reports.values.last == "over" ? true : nil } == true)
+        // B opens under the held drag: no exit.
         expansion.open.insert("B")
         #expect(await poll { outline.numberOfRows == 5 ? true : nil } == true)
-        #expect(await poll { reports.values.count > beforeUpdate ? true : nil } == true)
-        #expect(reports.values[beforeUpdate...].allSatisfy { $0 == "over" })
+        #expect(!reports.values.contains("exited"))
         outline.draggingExited(drag)
-        #expect(reports.values.last == "exited")
-        // Back in, and a drop.
+        #expect(await poll { reports.values.last == "exited" ? true : nil } == true)
+        // Back in, and a drop between A0 and A1.
+        drag.location = point(row: 1, fraction: 0.8)
         #expect(!outline.draggingEntered(drag).isEmpty)
-        #expect(reports.values.last == "over")
+        #expect(await poll { reports.values.last == "over" ? true : nil } == true)
         #expect(outline.prepareForDragOperation(drag))
-        #expect(reports.values.last == "ended")
         #expect(outline.performDragOperation(drag))
         outline.concludeDragOperation(drag)
-        // The drop lands in A's tabs. Its slot is not the subject here: the
-        // open gap moves the rows, and other tests check the slot.
+        #expect(await poll { reports.values.last == "ended" ? true : nil } == true)
         let log = await poll { drops.entries.isEmpty ? nil : drops.entries }
-        #expect(log?.count == 1)
-        #expect(log?.first?.hasPrefix("tab A ") == true)
+        #expect(log == ["tab A 1"])
     }
 
     /// The geometry of a header with a drop destination of the height of
     /// its label, as in the sidebar: over the middle of the row, the
     /// header's own drop view takes the drag. Near the top or bottom edge,
-    /// the outline view takes it. Then a project drag on the rows does not
-    /// show again a row that the drag hid.
+    /// the outline view takes it.
     @Test
-    func the_middle_of_a_header_takes_the_drop_and_its_edges_open_the_gap() async throws {
+    func the_middle_of_a_header_takes_the_drop_and_its_edges_do_not() async throws {
         let drops = DropLog()
         let tree = [
             ProbeNode(name: "A", tabs: ["A0"], children: []),
@@ -662,13 +576,13 @@ struct SidebarDragFeedbackTests {
         // Rows: 0 A, 1 A0, 2 B, 3 B0.
         let outline = try #require(await poll {
             window.contentView.flatMap { Self.outlines(in: $0).first }.flatMap {
-                $0.draggingDestinationFeedbackStyle == .gap && $0.numberOfRows == 4 ? $0 : nil
+                OutlineDropGuard.isGuarded($0) && $0.numberOfRows == 4 ? $0 : nil
             }
         })
         func taker(row: Int, fraction: CGFloat) -> NSView? {
             let rect = outline.rect(ofRow: row)
             let point = outline.convert(NSPoint(x: rect.midX, y: rect.minY + rect.height * fraction), to: nil)
-            return OutlineGapDropGuard.dropView(at: point, in: outline)
+            return OutlineDropGuard.dropView(at: point, in: outline)
         }
         for row in [0, 2] {
             let middle = try #require(taker(row: row, fraction: 0.5))
@@ -677,36 +591,6 @@ struct SidebarDragFeedbackTests {
             #expect(taker(row: row, fraction: 0.03) === outline)
             #expect(taker(row: row, fraction: 0.97) === outline)
         }
-
-        // AppKit's private step hides the dragged row as a real drag does. A
-        // unit test cannot start a real drag session.
-        let begin = NSSelectorFromString("_beginGapFeedbackDragIfNeededForRows:startRow:")
-        try #require(outline.responds(to: begin))
-        let imp: IMP? = outline.method(for: begin)
-        let beginDrag = try unsafeBitCast(
-            #require(imp),
-            to: (@convention(c) (AnyObject, Selector, NSIndexSet, Int) -> Void).self
-        )
-        beginDrag(outline, begin, IndexSet(integer: 2) as NSIndexSet, 2)
-        #expect(outline.hiddenRowIndexes == IndexSet(integer: 2))
-        let pasteboard = NSPasteboard(name: NSPasteboard.Name("macterm-test-\(UUID().uuidString)"))
-        defer { pasteboard.releaseGlobally() }
-        pasteboard.clearContents()
-        try pasteboard.setData(
-            JSONEncoder().encode(MovableProject(projectID: UUID())),
-            forType: NSPasteboard.PasteboardType(UTType.mactermProject.identifier)
-        )
-        let rect = outline.rect(ofRow: 1)
-        let drag = FakeDrag(
-            location: outline.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil),
-            pasteboard: pasteboard,
-            window: window
-        )
-        _ = outline.draggingEntered(drag)
-        try await Task.sleep(for: .milliseconds(200))
-        #expect(outline.hiddenRowIndexes == IndexSet(integer: 2))
-        outline.draggingExited(drag)
-        outline.unhideRows(at: outline.hiddenRowIndexes, withAnimation: [])
     }
 
     private func sidebarList() -> some View {
@@ -795,6 +679,45 @@ private final class ProbeExpansion {
     }
 }
 
+/// The tabs of two projects that a test changes, as the CLI does.
+@MainActor @Observable
+private final class ProbeTabs {
+    var outer: [String]
+    var inner: [String]
+    var drops: [String] = []
+    init(outer: [String], inner: [String]) {
+        self.outer = outer
+        self.inner = inner
+    }
+}
+
+/// Outer with its tabs, then Inner inside it with its tabs. A view, so
+/// that SwiftUI follows the changes of `tabs`.
+private struct ProbeTabsList: View {
+    let tabs: ProbeTabs
+
+    var body: some View {
+        List {
+            DisclosureGroup(isExpanded: .constant(true)) {
+                ForEach(tabs.outer, id: \.self) { Text($0) }
+                    .dropDestination(for: MovableTab.self) { _, offset in
+                        tabs.drops.append("Outer \(offset)")
+                    }
+                ForEach(["Inner"], id: \.self) { _ in
+                    DisclosureGroup(isExpanded: .constant(true)) {
+                        ForEach(tabs.inner, id: \.self) { Text($0) }
+                            .dropDestination(for: MovableTab.self) { _, offset in
+                                tabs.drops.append("Inner \(offset)")
+                            }
+                    } label: { Text("Inner") }
+                }
+            } label: { Text("Outer") }
+        }
+        .listStyle(.sidebar)
+        .background { SidebarDragFeedback(isGuarded: .constant(false)) }
+    }
+}
+
 @MainActor
 private final class GuardFlag {
     var value = false
@@ -838,7 +761,9 @@ private final class FakeDrag: NSObject, NSDraggingInfo {
     var draggedImageLocation: NSPoint { location }
     var draggedImage: NSImage? { nil }
     var draggingPasteboard: NSPasteboard { pasteboard }
-    var draggingSource: Any? { nil }
+    /// The outline view for a drag of one of its rows, as AppKit gives it.
+    weak var source: AnyObject?
+    var draggingSource: Any? { source }
     var draggingSequenceNumber: Int { 1 }
     var draggingFormation: NSDraggingFormation = .none
     var animatesToDestination = false

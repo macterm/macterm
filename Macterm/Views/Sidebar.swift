@@ -208,7 +208,7 @@ enum TabSlotDropItem: Transferable {
 }
 
 /// The union that the `ForEach` of the projects inside a project accepts
-/// while the gap guard is on (`SidebarPresentationState.hasProjectDropSlots`):
+/// while the drop guard is on (`SidebarPresentationState.hasProjectDropSlots`):
 /// a project goes to the drop slot, and a tab or a pane goes after the last
 /// tab of that project. Without the guard, that `ForEach` takes
 /// `TabSlotDropItem`, which refuses projects. Keep the two in step.
@@ -307,7 +307,7 @@ struct SidebarContent: View {
             // The project tree (design 013): each project is a disclosure
             // of its tabs and then of the projects inside it. A project
             // dropped among the top-level rows goes to that slot. Only with
-            // the gap guard: see the notes at the end of this body.
+            // the drop guard: see the notes at the end of this body.
             let nodes = SidebarTree.nodes(in: projectStore)
             if presentation.hasProjectDropSlots, !nodes.isEmpty {
                 ForEach(nodes) { node in
@@ -333,8 +333,8 @@ struct SidebarContent: View {
             // its rows are flat, not the DisclosureGroups that crash the
             // project ForEach's accept (see the notes below).
             //
-            // With the gap guard, the slot above the first scratch row is the
-            // slot after the last top-level project (`OutlineGapDropGuard`
+            // With the drop guard, the slot above the first scratch row is the
+            // slot after the last top-level project (`OutlineDropGuard`
             // gives a project drag no other scratch slot). A project dropped
             // there goes to the end of the top level.
             if let bottom = bottomProject, showsBottomRows, presentation.hasProjectDropSlots {
@@ -359,8 +359,8 @@ struct SidebarContent: View {
             }
             // A project drag lands in one of two places: on a header, inside
             // that project (see `projectHeader`), or in a drop slot among
-            // projects, the gap (the project `ForEach`s). The slots exist only
-            // while `OutlineGapDropGuard` is on the outline view
+            // projects, at the line (the project `ForEach`s). The slots exist
+            // only while `OutlineDropGuard` is on the outline view
             // (`hasProjectDropSlots`). AppKit proposes the slots between tab
             // rows for a project drag; the guard moves each proposal to the
             // nearest project slot and never proposes a slot that SwiftUI
@@ -408,7 +408,8 @@ struct SidebarContent: View {
         // outline view's drop hazards (see the notes inside the List body),
         // and it exists even with zero pinned rows, so the FIRST pin can be a
         // drag too. It draws its "Pin Tab" band only in that case, during a
-        // tab or pane drag. With a pinned row, the drop gap shows the slot.
+        // tab or pane drag. With a pinned row, the insertion line shows the
+        // slot.
         .safeAreaInset(edge: .top, spacing: 0) {
             // Same handlers as the drop slot, fixed at the first slot
             // — the strip and the line are one operation, so a routing fix
@@ -499,14 +500,13 @@ struct SidebarContent: View {
                 openDroppedFolders(paths)
             }
         }
-        // A drag over the rows opens a gap at the drop slot, as in the
-        // Finder sidebar, in place of the insertion line. A project drag
-        // opens it only at the slots of projects.
+        // A drag over the rows shows AppKit's insertion line at the drop
+        // slot. A project drag shows it only at the slots of projects.
         .background {
             // The top-level rows: the pinned rows, the projects, then the
             // scratch rows. A project drag has no slot among the pinned rows.
             SidebarDragFeedback(
-                branches: OutlineGapDropGuard.Branches(
+                branches: OutlineDropGuard.Branches(
                     types: [NSPasteboard.PasteboardType(UTType.mactermProject.identifier)],
                     topLevelCount: projectStore.children(of: nil).count,
                     trailingCount: showsBottomRows ? bottomProject.map { appState.model.tabs(of: $0.id).count } ?? 0 : 0
@@ -514,8 +514,8 @@ struct SidebarContent: View {
                 isGuarded: $presentation.hasProjectDropSlots,
                 onRowDrag: { event in
                     switch event {
-                    case let .over(info):
-                        pinDrag.set(.rows, holds: PinDragPresence.isPinnable(info.draggingPasteboard))
+                    case let .over(pasteboard):
+                        pinDrag.set(.rows, holds: PinDragPresence.isPinnable(pasteboard))
                     case .exited:
                         pinDrag.set(.rows, holds: false)
                     case .ended:
@@ -665,7 +665,7 @@ struct SidebarContent: View {
                         // the first project inside to this `ForEach`, not to
                         // the tab `ForEach` (ui-review 0522). A tab or a pane
                         // dropped among these rows goes after the last tab.
-                        // Tabs and panes only: without the gap guard, a
+                        // Tabs and panes only: without the drop guard, a
                         // project drop on a `ForEach` of disclosures crashes
                         // (see the notes in `body`).
                         .dropDestination(for: TabSlotDropItem.self) { items, _ in
@@ -707,7 +707,7 @@ struct SidebarContent: View {
     }
 
     /// A project dropped in a drop slot among the projects of `parent` (nil:
-    /// the top level) goes to that slot, where the gap of the drag showed.
+    /// the top level) goes to that slot, where the line of the drag showed.
     /// A project drag carries one project (`projectHeader`).
     private func receiveProjectSlotDrop(_ items: [MovableProject], into parent: UUID?, at offset: Int) {
         guard let item = items.first else { return }
@@ -758,7 +758,7 @@ struct SidebarContent: View {
         // it (SwiftUI routes a drag to the topmost target by geometry with no
         // type fall-through), which kills the native drop feedback and broke
         // tab reordering outright when tried. A PROJECT drag over these rows
-        // lands in the nearest project drop slot (`OutlineGapDropGuard`).
+        // lands in the nearest project drop slot (`OutlineDropGuard`).
     }
 
     private func projectHeader(project: Project) -> some View {
@@ -1589,7 +1589,7 @@ private struct SidebarTabRow: View {
 
 /// The pin drop zone at the top of the sidebar: a strip that pins a dropped
 /// tab or pane at the first slot. With pinned rows it draws nothing: the
-/// drop gap above the first pinned row marks the same slot. With no pinned
+/// insertion line above the first pinned row marks the same slot. With no pinned
 /// rows (`showsBand`), the List has no pinned slot. Then the strip opens a
 /// "Pin Tab" band while a tab or pane drag is on the sidebar
 /// (`isDragOnSidebar`), so that the user can see the target. With no drag,
@@ -1653,7 +1653,7 @@ struct PinTabDropZone: View {
 
 /// Whether a drag that can pin (a tab or a pane) is on the sidebar. Each
 /// drop view of the sidebar tells when it holds such a drag or lets it go:
-/// the rows (`OutlineGapDropGuard.observeRowDrag`), a project header and the
+/// the rows (`OutlineDropGuard.observeRowDrag`), a project header and the
 /// pin strip. The pin band stays open while one of them holds the drag. A
 /// drop anywhere in the sidebar clears all of them (`reset`).
 ///
