@@ -18,7 +18,9 @@ struct ReleaseNotesTests {
         ("0.0.0", "0.0.0"),
         ("", ""),
         ("1.33.2", ""),
-        ("not a version", "not a version.9999.1"),
+        ("not a version", "not a version.9999"),
+        ("foo", "foo.9999"),
+        ("1.33.2+5", "1.33.2+5.9999"),
     ])
     func other_builds_open_the_page(marketing: String, bundle: String) {
         #expect(ReleaseNotes.url(marketingVersion: marketing, bundleVersion: bundle) == ReleaseNotes.changelog)
@@ -46,7 +48,7 @@ struct ReleaseNotesTests {
             .appendingPathComponent("scripts/_lib.sh").path
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/bash")
-        process.arguments = ["-c", "source \(lib); sparkle_comparison_version \(version)"]
+        process.arguments = ["-c", "source \"$1\"; sparkle_comparison_version \"$2\"", "_", lib, version]
         let pipe = Pipe()
         process.standardOutput = pipe
         try process.run()

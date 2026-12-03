@@ -24,9 +24,14 @@ enum ReleaseNotes {
     /// A build is stable when its `CFBundleVersion` is the stable comparison
     /// version that `sparkle_comparison_version` (`scripts/_lib.sh`) wrote for
     /// it: the marketing version and `.9999`. The app keeps no second parse of
-    /// the version name that can drift from the script.
+    /// the version name that can drift from the script. A name that is not
+    /// three numbers gets the page, so no anchor is a guess.
     static func url(marketingVersion: String, bundleVersion: String) -> URL {
-        guard !marketingVersion.isEmpty, bundleVersion == "\(marketingVersion).9999" else { return changelog }
+        let parts = marketingVersion.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 3,
+              parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isASCII) && $0.allSatisfy(\.isNumber) }),
+              bundleVersion == "\(marketingVersion).9999"
+        else { return changelog }
         let anchor = "v" + marketingVersion.replacingOccurrences(of: ".", with: "-")
         var components = URLComponents(url: changelog, resolvingAgainstBaseURL: false)
         components?.fragment = anchor
