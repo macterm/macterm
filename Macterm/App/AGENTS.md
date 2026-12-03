@@ -188,7 +188,7 @@ Sparkle shows no window. `Updater` drives Sparkle with its own user driver (`Upd
 - **A major upgrade installs as any other update.** Sparkle hands it to the user driver instead of downloading it by itself, and the driver replies install. Macterm dismisses only what it cannot install: an information-only item, and an appcast that failed its signing check (`UpdateFound.untrusted`). A check that the user started then says that the version is on the website.
 - **A background download that waits is sticky** (`UpdateMachine.installsOnQuit`). Sparkle installs it when the app quits, whatever a later check or error says. Sparkle asks nothing at quit. After a quit that the app cancelled, the install button sends Sparkle's quit event again.
 - **The app menu item is the fallback with no window open.** While an update waits, Check for Updates… is Restart to Update (`CheckForUpdatesMenuItem`). An accessory app (`macos-hidden = always`) has no menu bar: its update installs at quit.
-- Release notes are not shown in the app. The changelog of the website has them.
+- Release notes are not shown in the app. The changelog of the website has them. The Release notes row of Settings → Updates opens the changelog in the browser (`ReleaseNotes.url`): at the anchor of a stable version (`#v1-33-2`), else at the top of the page. A build is stable when its `CFBundleVersion` is the marketing version and `.9999` (`sparkle_comparison_version`), so the app does not parse the version name again.
 
 ## Pinned Tabs
 

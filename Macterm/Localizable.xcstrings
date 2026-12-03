@@ -8450,6 +8450,22 @@
         }
       }
     },
+    "Release notes" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "릴리스 노트"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "发行说明"
+          }
+        }
+      }
+    },
     "Reload" : {
       "localizations" : {
         "ko" : {

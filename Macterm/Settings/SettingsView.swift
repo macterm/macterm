@@ -2547,6 +2547,7 @@ private struct UpdatesSettings: View {
 
             Section("Version") {
                 LabeledContent("Current version", value: Self.bundleVersionString)
+                Link("Release notes", destination: ReleaseNotes.current)
             }
         }
         .formStyle(.grouped)
