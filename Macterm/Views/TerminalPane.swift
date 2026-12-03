@@ -264,7 +264,7 @@ struct RemoteLinkPill: View {
 /// The status of the program in a pane (`Pane.pillBadge`), as a pill with
 /// the symbol of the tab's badge. A pane with no badge has no pill. A plain
 /// command that runs gives no pill: only a `working` or `blocked` OSC 7501
-/// record, an OSC 9;4 report or an unseen result does.
+/// record, an OSC 9;4 report, an unseen result or new output does.
 ///
 /// The title is the program's message, with its progress, from the record
 /// that gives the badge (`PaneProgramStatus`). With no message, the title is
@@ -367,8 +367,11 @@ struct ProgramStatusPill: View {
              .blocked(nil):
             String(localized: "Needs Input", comment: "The pill of a pane whose program waits for the user")
         case .output:
-            // No pill shows it (`ProgramBadge.pillBadge`).
-            badge.help
+            String(
+                localized: "pane.programStatus.output",
+                defaultValue: "New Output",
+                comment: "The pill of a pane whose program printed while the user did not look at it. A state"
+            )
         }
     }
 }

@@ -105,6 +105,32 @@ struct TerminalTabTests {
         #expect(tab.hasUnseenBell)
     }
 
+    /// Ethan, feedback 2026-12-03: the pill of a pane and the tab's badge
+    /// show the same state. A result or new output in the unfocused pane is
+    /// in that pane's pill and on the tab until the pane gets the focus.
+    @Test(arguments: [
+        (MactermProtocol.Attention(unseen: true), ProgramBadge.done),
+        (MactermProtocol.Attention(unseen: true, failed: true), ProgramBadge.failed),
+        (MactermProtocol.Attention(output: true), ProgramBadge.output),
+    ])
+    func a_mark_in_an_unfocused_pane_is_in_its_pill_and_on_the_tab(
+        attention: MactermProtocol.Attention,
+        expected: ProgramBadge
+    ) throws {
+        let (tab, ids) = makeTab(H(pane("a"), pane("b")), focused: "a")
+        let a = try paneNamed("a", in: tab, ids)
+        let b = try paneNamed("b", in: tab, ids)
+        b.receiveAttention(attention)
+        tab.markFocusedPaneSeen()
+        #expect(a.pillBadge == nil)
+        #expect(b.pillBadge == expected)
+        #expect(tab.programBadge == expected)
+        // A focus change into b marks it seen (`TerminalPane`).
+        b.markSeen()
+        #expect(b.pillBadge == nil)
+        #expect(tab.programBadge == nil)
+    }
+
     // MARK: - focusedPane
 
     @Test

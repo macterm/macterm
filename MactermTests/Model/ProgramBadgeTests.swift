@@ -70,8 +70,9 @@ struct ProgramBadgeTests {
     }
 
     /// Ethan's choice (ui-review 0683): a plain command that runs shows its
-    /// spinner on the tab only. The pill shows for a program report and for
-    /// an unseen result.
+    /// spinner on the tab only. Every other badge of the pane is its pill
+    /// (feedback 2026-12-03): a program report, an unseen result and new
+    /// output.
     @Test
     func the_pill_shows_no_spinner_for_a_plain_run() {
         func pill(
@@ -92,7 +93,7 @@ struct ProgramBadgeTests {
         #expect(pill(.blocked, commandRuns: true) == .blocked(nil))
         #expect(pill(attention: .init(unseen: true)) == .done)
         #expect(pill(attention: .init(unseen: true, failed: true)) == .failed)
-        #expect(pill(attention: .init(output: true)) == nil)
+        #expect(pill(attention: .init(output: true)) == .output)
         #expect(pill() == nil)
     }
 
