@@ -10,7 +10,12 @@ struct AppActionsTests {
 
     private func makeActions(_ appState: AppState = TestModel.appState()) -> AppActions {
         let projectStore = TestModel.projectStore(appState)
-        return AppActions(appState: appState, projectStore: projectStore, optionAsAlt: { .left }) { _, _ in .unreachable }
+        return AppActions(
+            appState: appState,
+            projectStore: projectStore,
+            optionAsAlt: { .left },
+            checkRemoteFolder: { _, _ in .unreachable }
+        )
     }
 
     @Test

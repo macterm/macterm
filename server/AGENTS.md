@@ -49,7 +49,7 @@ The CLI is in `src/cli/`. One binary is the server and the CLI: the app ships it
   2. If there is no `--socket`, `MACTERM_RUNTIME_DIR` gives its `.server`.
   3. If there is no `MACTERM_RUNTIME_DIR`, the CLI tries the folder of each build flavor: `macterm`, then `macterm-debug`. `LocalServer.runtimeDirectory` makes the same folders.
 
-  The CLI does not read `MACTERM_SOCKET`, because that variable names the app's `control.sock`.
+  The CLI does not read `MACTERM_SOCKET`: v1's variable named the app's `control.sock`, and the app does not set it now.
 - The CLI sends `hello` with the role `cli`. A server of another build refuses it. The CLI then exits with 1 and shows the two builds. The server's pid comes from the socket (`runtime.peerPid`), not from the server.
 - **The pane verbs act on one session.** `--session` names it. With no `--session`, `MACTERM_SESSION` names it, but not when `--tab` or `--pane` is given (v1's rule).
   - Each pane verb and `session list` and `info` first read `state.subscribe`, with `status_read: false`: the CLI shows no exit status, so its read ends no exited session, and `pane dump` still reads a pane whose shell exited. `src/cli/panes.zig` finds the pane with v1's rules and texts (`AppActions.resolvePane`): `--project`, else the active project; `--pane` as a UUID or an index, else `--tab`, else the active tab, and its focused pane. A project index counts the tree projects in sidebar order (`model.treeOrder`).
