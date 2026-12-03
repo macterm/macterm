@@ -633,8 +633,21 @@ struct SidebarDragFeedbackTests {
         #expect(!outline.prepareForDragOperation(drag))
         #expect(reports.values.last == "ended")
         #expect(tabs.drops.isEmpty)
-        // The next drag over the same rows: the gap opens, and the drop lands.
+        // The next drag over the same rows: the gap opens. A row update
+        // closes it, and the drag leaves with the gap closed: the observer
+        // gets the exit, and a row update after it does not read the drag.
         drag.location = point(row: 2, fraction: 0.8)
+        #expect(!outline.draggingEntered(drag).isEmpty)
+        tabs.outer.append("O5")
+        #expect(await poll { outline.numberOfRows == 11 ? true : nil } == true)
+        outline.draggingExited(drag)
+        #expect(reports.values.last == "exited")
+        let readsAfterExit = drag.locationReads
+        tabs.outer.removeLast()
+        #expect(await poll { outline.numberOfRows == 10 ? true : nil } == true)
+        #expect(drag.locationReads == readsAfterExit)
+        #expect(reports.values.last == "exited")
+        // Back on the rows: the gap opens, and the drop lands.
         #expect(!outline.draggingEntered(drag).isEmpty)
         #expect(outline.prepareForDragOperation(drag))
         #expect(outline.performDragOperation(drag))
