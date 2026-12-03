@@ -12,9 +12,8 @@ enum UpdateStatus: Equatable {
     case downloading(received: UInt64, expected: UInt64?)
     case extracting
     /// The update waits. It installs when the app quits, or at once when the
-    /// user clicks the button. `version` is Sparkle's display version of the
-    /// update, or nil when no callback named it.
-    case readyToRestart(version: String?)
+    /// user clicks the button.
+    case readyToRestart
 
     /// The fraction for a determinate ring, or nil for an indeterminate one.
     var fraction: Double? {
@@ -22,24 +21,13 @@ enum UpdateStatus: Equatable {
         return min(Double(received) / Double(expected), 1)
     }
 
-    var isReadyToRestart: Bool {
-        if case .readyToRestart = self { return true }
-        return false
-    }
-
-    /// The title of the button that installs the waiting update: Update to
-    /// v2.1.0. A Tip build shows its whole version (2.1.0-tip.57). That is
-    /// the only name of the build. With no version, the title does not guess
-    /// one.
-    var installTitle: String {
-        guard case let .readyToRestart(version?) = self, !version.isEmpty else {
-            return String(localized: "Restart to Update")
-        }
-        return String(
-            localized: "Update to v\(version)",
-            comment: "Toolbar button that installs the downloaded update and relaunches. The value is a version number, for example 2.1.0."
-        )
-    }
+    /// The title of the toolbar button that installs the waiting update.
+    /// It names no version: Ethan asked for Relaunch to Update (2026-12-02).
+    /// The app menu item keeps Restart to Update.
+    static let installTitle = String(
+        localized: "Relaunch to Update",
+        comment: "Toolbar button that installs the downloaded update and relaunches the app."
+    )
 
     var isBusy: Bool {
         switch self {
@@ -69,10 +57,8 @@ enum UpdateEvent: Equatable {
     case extractionStarted
     /// The update waits to install. `onQuit` is true for a background
     /// download that Sparkle installs when the app quits
-    /// (`willInstallUpdateOnQuit`). `version` is the update's display
-    /// version when the callback names it. The user driver's ready callback
-    /// does not, and the machine then uses the version of the found update.
-    case readyToInstall(onQuit: Bool, version: String?)
+    /// (`willInstallUpdateOnQuit`).
+    case readyToInstall(onQuit: Bool)
     /// Sparkle ends the update session (`dismissUpdateInstallation`).
     case sessionEnded
     /// The user clicked the button that installs the waiting update.
@@ -136,9 +122,6 @@ struct UpdateMachine: Equatable {
     /// The session is a check that the user started. Only such a session
     /// shows the ring and toasts.
     private(set) var userSession = false
-    /// The display version of the update that this session found. The user
-    /// driver's ready callback does not name its update.
-    private(set) var foundVersion: String?
     /// The user clicked the install button while Macterm had no reply to send.
     /// The next found update at the installing stage then installs at once.
     private(set) var restartPending = false
@@ -164,10 +147,10 @@ struct UpdateMachine: Equatable {
             if userSession { result.toast = status.isBusy ? .downloadFailed : .checkFailed }
             // An error after the user driver's ready ends that install. A
             // background download that waits still installs on quit.
-            if status.isReadyToRestart, !installsOnQuit { status = .idle }
+            if status == .readyToRestart, !installsOnQuit { status = .idle }
             settle()
         case .downloadStarted:
-            if userSession, !status.isReadyToRestart { status = .downloading(received: 0, expected: nil) }
+            if userSession, status != .readyToRestart { status = .downloading(received: 0, expected: nil) }
         case let .expectedLength(length):
             if case let .downloading(received, _) = status {
                 status = .downloading(received: received, expected: length)
@@ -177,10 +160,10 @@ struct UpdateMachine: Equatable {
                 status = .downloading(received: received + length, expected: expected)
             }
         case .extractionStarted:
-            if userSession, !status.isReadyToRestart { status = .extracting }
-        case let .readyToInstall(onQuit, version):
+            if userSession, status != .readyToRestart { status = .extracting }
+        case let .readyToInstall(onQuit):
             if onQuit { installsOnQuit = true }
-            status = .readyToRestart(version: version ?? foundVersion)
+            status = .readyToRestart
         case .sessionEnded:
             settle()
         case .restartRequested:
@@ -201,8 +184,7 @@ struct UpdateMachine: Equatable {
             // The update waits for the app to quit. A check that the user
             // started finds it again: show the install button, and install at
             // once only if the user already clicked it.
-            foundVersion = found.version
-            status = .readyToRestart(version: found.version)
+            status = .readyToRestart
             if restartPending {
                 restartPending = false
                 return Result(reply: .install)
@@ -210,7 +192,6 @@ struct UpdateMachine: Equatable {
             return Result(reply: .holdForRestart)
         case .notDownloaded,
              .downloaded:
-            foundVersion = found.version
             return Result(reply: .install)
         }
     }
@@ -219,7 +200,6 @@ struct UpdateMachine: Equatable {
     private mutating func settle() {
         restartPending = false
         userSession = false
-        foundVersion = nil
-        if !status.isReadyToRestart { status = .idle }
+        if status != .readyToRestart { status = .idle }
     }
 }

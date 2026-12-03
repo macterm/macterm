@@ -15,7 +15,7 @@ enum UpdaterAvailability {
 /// Updates are always automatic: Sparkle checks the appcast daily
 /// (`SUScheduledCheckInterval`), downloads a found update in the background
 /// and installs it when the app quits. The toolbar then offers
-/// Update to vA.B.C.
+/// Relaunch to Update.
 ///
 /// Sparkle keeps both values in the user's defaults (`SUEnableAutomaticChecks`,
 /// `SUAutomaticallyUpdate`), and they win over `Info.plist`. A user who turned
@@ -33,8 +33,8 @@ enum UpdatePolicy {
 
 /// The updater and its own user interface. Macterm drives Sparkle with its own
 /// user driver (`UpdateUserDriver`), so Sparkle shows no dialog. The toolbar
-/// shows the exception: Downloading… with a progress ring, then Update to
-/// vA.B.C. A check that the user started ends in a toast. Release notes are
+/// shows the exception: Downloading… with a progress ring, then Relaunch to
+/// Update. A check that the user started ends in a toast. Release notes are
 /// not shown in the app: they are on the changelog of the website, and
 /// Settings → Updates links to them (`ReleaseNotes`).
 ///
@@ -73,7 +73,7 @@ final class Updater {
     /// `true` once an update waits to install. Sparkle installs it when the
     /// app quits; the install button installs it at once. Never cleared: the
     /// update installs when the app quits, whatever a later check says.
-    var updateReadyToInstall: Bool { machine.status.isReadyToRestart }
+    var updateReadyToInstall: Bool { machine.status == .readyToRestart }
 
     /// Shows a toast in the windows. `MactermApp` sets it. With no window
     /// open, the toast has nowhere to show, and the menu item is the
@@ -131,13 +131,13 @@ final class Updater {
         userDriver.onFound = { [weak self] found, reply in self?.handleFound(found, reply: reply) }
         userDriver.onReadyToInstall = { [weak self] reply in
             self?.heldInstallReply = reply
-            self?.handle(.readyToInstall(onQuit: false, version: nil))
+            self?.handle(.readyToInstall(onQuit: false))
         }
         userDriver.onInstalling = { [weak self] retry in self?.retryTermination = retry }
         updaterDelegate.onEvent = { [weak self] event in self?.handle(event) }
-        updaterDelegate.onReadyToInstall = { [weak self] version, handler in
+        updaterDelegate.onReadyToInstall = { [weak self] handler in
             self?.installOnQuitHandler = handler
-            self?.handle(.readyToInstall(onQuit: true, version: version))
+            self?.handle(.readyToInstall(onQuit: true))
         }
         updaterDelegate.onWillScheduleCheck = { [sparkle] in
             UpdatePolicy.enforce(on: sparkle)
@@ -242,7 +242,7 @@ let tipUpdateChannel = UpdateChannel.tip.rawValue
 /// background download that is ready to install on quit.
 private final class UpdaterDelegate: NSObject, SPUUpdaterDelegate {
     var onEvent: ((UpdateEvent) -> Void)?
-    var onReadyToInstall: ((String, @escaping () -> Void) -> Void)?
+    var onReadyToInstall: ((@escaping () -> Void) -> Void)?
     var onWillScheduleCheck: (() -> Void)?
 
     /// Gates the prerelease channels on the user's selection. Sparkle calls
@@ -286,10 +286,10 @@ private final class UpdaterDelegate: NSObject, SPUUpdaterDelegate {
     /// handler again after a cancelled termination.
     func updater(
         _: SPUUpdater,
-        willInstallUpdateOnQuit item: SUAppcastItem,
+        willInstallUpdateOnQuit _: SUAppcastItem,
         immediateInstallationBlock immediateInstallHandler: @escaping () -> Void
     ) -> Bool {
-        onReadyToInstall?(item.displayVersionString, immediateInstallHandler)
+        onReadyToInstall?(immediateInstallHandler)
         return true
     }
 }
@@ -412,7 +412,7 @@ struct CheckForUpdatesMenuItem: View {
 
 /// The update button of the main window's toolbar. It shows only for the
 /// exception: Downloading… with a progress ring (determinate when Sparkle
-/// knows the size), then Update to vA.B.C, which installs and relaunches.
+/// knows the size), then Relaunch to Update, which installs and relaunches.
 /// The app menu item keeps the title Restart to Update.
 /// No button while idle.
 ///
@@ -459,7 +459,7 @@ struct UpdateToolbarButton: View {
             Button {
                 updater.installAndRelaunch()
             } label: {
-                inset(Label(updater.status.installTitle, systemImage: Self.installSymbol))
+                inset(Label(UpdateStatus.installTitle, systemImage: Self.installSymbol))
             }
         }
     }
