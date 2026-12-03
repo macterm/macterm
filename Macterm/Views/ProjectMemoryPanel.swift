@@ -17,6 +17,22 @@ struct ProjectMemoryPanel: View {
     private var projectStore
 
     static let width: CGFloat = 320
+    /// The panel's padding, and the failure card's.
+    static let panelPadding: CGFloat = 16
+    static let cardPadding: CGFloat = 10
+    /// The rows of the failure card's tail: the card stays this tall.
+    static let failureTailRows = 6
+    /// The cells on one row of the failure card's tail: the card's text
+    /// width over the advance of the font that `.caption.monospaced()`
+    /// resolves to, measured.
+    static let failureTailColumns: Int = {
+        let size = NSFont.preferredFont(forTextStyle: .caption1).pointSize
+        let font = NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
+        let advance = ("0" as NSString).size(withAttributes: [.font: font]).width
+        let textWidth = width - 2 * panelPadding - 2 * cardPadding
+        return max(1, Int(textWidth / advance))
+    }()
+
     /// The failure card's corner: the rows are cards like it.
     static let rowCornerRadius: CGFloat = 12
     static let recentLimit = 8
@@ -36,7 +52,7 @@ struct ProjectMemoryPanel: View {
                 header
                 content
             }
-            .padding(16)
+            .padding(Self.panelPadding)
         }
         .scrollIndicators(.never)
         .frame(width: Self.width)
@@ -260,13 +276,13 @@ struct ProjectMemoryPanel: View {
                 // The end of the tail: the error is the last line. The text
                 // already fits the card's rows (`MemoryEntry.cardTail`), so
                 // no `lineLimit` cuts the end of it.
-                Text(verbatim: MemoryEntry.cardTail(tail))
+                Text(verbatim: MemoryEntry.cardTail(tail, rows: Self.failureTailRows, columns: Self.failureTailColumns))
                     .font(.caption.monospaced())
                     .foregroundStyle(MactermTheme.fgMuted)
                     .textSelection(.enabled)
             }
         }
-        .padding(10)
+        .padding(Self.cardPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(MactermTheme.failure.opacity(0.12), in: .rect(cornerRadius: 12))
     }
