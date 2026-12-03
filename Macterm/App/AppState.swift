@@ -2257,7 +2257,7 @@ final class AppState {
     }
 
     /// Rename a project from its sidebar row (the inline edit). A name that
-    /// `Project.nameRefusal` refuses (a slash, a reserved name) gets a notice
+    /// `Project.nameRefusal` refuses (a `>`, a reserved name) gets a notice
     /// and the old name stays, as `project rename` refuses it with a
     /// `bad_request`. The field has closed by the time the name arrives, so
     /// the notice is the one place left to say why.
@@ -2378,7 +2378,7 @@ final class AppState {
             }
             present(PendingDialog(
                 kind: .removeProject(projectID),
-                title: String(localized: "Remove the project “\(project.name)”?"),
+                title: String(localized: "Remove the project “\(SidebarTree.pathName(of: project, in: store))”?"),
                 message: message,
                 confirmTitle: String(localized: "Remove"),
                 host: host,

@@ -73,7 +73,7 @@ extension AppActions {
         guard project.isTreeProject else {
             throw Failure(
                 code: "invalid_args",
-                message: "\(project.name) is not a project of the tree, so it cannot be the parent",
+                message: "\(pathName(project)) is not a project of the tree, so it cannot be the parent",
                 hint: "pin a tab or move it to Scratch Tabs in the app"
             )
         }
@@ -81,7 +81,8 @@ extension AppActions {
     }
 
     /// A project by its selector: a UUID, an alias (`pinned`, `scratch`,
-    /// `quick`), or a project of the tree by name or index from 1
+    /// `quick`), or a project of the tree by name, path of names (`Work>api`
+    /// or `Work > api`, `SidebarTree.projects(atPath:in:)`) or index from 1
     /// (design/010 §11, §3). No selector is the active project.
     func resolveProject(_ selector: String?) throws -> Project {
         let model = appState.model
@@ -112,7 +113,7 @@ extension AppActions {
         if let index = Self.parseIndex(selector, prefix: "project"), projects.indices.contains(index - 1) {
             return projects[index - 1]
         }
-        let byName = projects.filter { $0.name == selector }
+        let byName = SidebarTree.projects(atPath: selector, in: projectStore)
         switch byName.count {
         case 1: return byName[0]
         case 0:
@@ -226,6 +227,13 @@ extension AppActions {
             return (index, widgets[index - 1])
         }
         throw Failure(code: "not_found", message: "no widget matches \"\(selector)\"", hint: "run `macterm widget list`")
+    }
+
+    /// The project as the CLI prints it: its path of names with `>`
+    /// (`Work > api`, `SidebarTree.typedPathName`), the form that a user
+    /// types back.
+    func pathName(_ project: Project) -> String {
+        SidebarTree.typedPathName(of: project, in: projectStore)
     }
 
     /// `3` or `prefix:3` (the ref form that the CLI prints).

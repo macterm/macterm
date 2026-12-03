@@ -144,12 +144,12 @@ extension Project {
     var isSelectable: Bool { sidebar != .none }
 
     /// Why a typed project name is refused, or nil when it is allowed. The
-    /// one test every naming path applies. A name cannot contain a slash
-    /// (`hasSlash`). A hidden project reserves its name, because
-    /// `AppActions.resolveProject` resolves it before any project
-    /// (`PinnedTabs.reservesName`, `ScratchTabs.reservesName`).
+    /// one test every naming path applies. A name cannot contain `>`
+    /// (`hasSeparator`), and it can contain a slash. A hidden project
+    /// reserves its name, because `AppActions.resolveProject` resolves it
+    /// before any project (`PinnedTabs.reservesName`, `ScratchTabs.reservesName`).
     static func nameRefusal(for name: String) -> String? {
-        if hasSlash(name) { return slashMessage }
+        if hasSeparator(name) { return separatorMessage }
         if PinnedTabs.reservesName(name) { return PinnedTabs.reservedNameMessage }
         if ScratchTabs.reservesName(name) { return ScratchTabs.reservedNameMessage }
         return nil
@@ -160,15 +160,59 @@ extension Project {
         PinnedTabs.reservesName(name) || ScratchTabs.reservesName(name)
     }
 
-    /// Whether `name` contains a slash. A nested project is named by the
-    /// path of names from the top level ("Work/api/lib": the palette and
-    /// Move to Project), so a slash in one name makes that path ambiguous.
-    /// Names that got a slash before this rule still load.
-    static func hasSlash(_ name: String) -> Bool {
-        name.contains("/")
+    /// The character between the names of a project path (`Work > api`).
+    /// The server refuses it in a name too (`Model.nameAllowed`), so the
+    /// split of a path is never ambiguous.
+    static let pathSeparator: Character = ">"
+
+    /// Whether `name` contains `pathSeparator`.
+    static func hasSeparator(_ name: String) -> Bool {
+        name.contains(pathSeparator)
     }
 
-    /// Why a typed name with a slash was refused, as the app says it. The
-    /// CLI says the same in English (`AppActions.createProject`).
-    static let slashMessage = String(localized: "A project name cannot contain a slash.")
+    /// Why a typed name with `>` was refused, as the app says it. The CLI
+    /// says the same in English (`AppActions.createProject`).
+    static let separatorMessage = String(localized: "A project name cannot contain \">\".")
+
+    /// The character between the names of a project path in a plain GUI
+    /// string and in a view (`Work › api`, U+203A). Ethan picked it from a
+    /// comparison of separators (issue 0688): the system font has it, so it
+    /// matches the text. A view draws it in the dim color (`ProjectPathText`).
+    /// The stored and typed separator stays `pathSeparator`.
+    static let displaySeparator: Character = "\u{203A}"
+
+    /// The other characters that a user can type for a separator in a
+    /// search: `>` and `〉` (U+3009, the shown separator of ui-review 0719).
+    private static let typedSeparators: [Character] = [pathSeparator, "\u{3009}"]
+
+    /// A project path as a user types it: `names` from the top level, with a
+    /// space on each side of `>` (Ethan, 2026-11-30). The CLI prints this
+    /// form, and a search matches it, so a query `work>api` finds a project.
+    static func pathText(_ names: [String]) -> String {
+        names.joined(separator: " \(pathSeparator) ")
+    }
+
+    /// A project path as a plain GUI string shows it: `names` from the top
+    /// level, with a space on each side of `displaySeparator`. The one join
+    /// of the shown path. A view draws this text with a dim separator
+    /// (`ProjectPathText`), so a palette highlight lines up with it.
+    static func displayPathText(_ names: [String]) -> String {
+        names.joined(separator: " \(displaySeparator) ")
+    }
+
+    /// A search query for the shown path: each typed `>` or `〉` becomes
+    /// `displaySeparator`, so `work>api` finds and highlights `Work › api`.
+    /// A name and a folder have no `>`, so the other fields match as before.
+    static func displayQuery(_ text: String) -> String {
+        String(text.map { typedSeparators.contains($0) ? displaySeparator : $0 })
+    }
+
+    /// The names of a typed project path, top first: `Work>api` and
+    /// `Work > api` are the same path, and each name is trimmed. Text with
+    /// no `>` is one name, as it is typed (a name can contain a slash).
+    static func pathNames(in text: String) -> [String] {
+        guard hasSeparator(text) else { return [text] }
+        return text.split(separator: pathSeparator, omittingEmptySubsequences: false)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+    }
 }

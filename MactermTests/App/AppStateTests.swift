@@ -366,16 +366,16 @@ struct AppStateTests {
     }
 
     @Test
-    func sidebar_rename_refuses_a_slash_with_a_notice() throws {
+    func sidebar_rename_refuses_a_separator_with_a_notice() throws {
         let state = makeAppState()
         let store = makeProjectStore(state)
         let project = try #require(store.create(name: "alpha", path: "/tmp"))
 
-        state.renameProject(project.id, to: "Work/api", store: store)
+        state.renameProject(project.id, to: "Work>api", store: store)
         #expect(store.projects.first?.name == "alpha")
         let notice = try #require(state.pendingDialog)
         #expect(notice.kind == .refusedProjectName)
-        #expect(notice.message == Project.slashMessage)
+        #expect(notice.message == Project.separatorMessage)
     }
 
     @Test

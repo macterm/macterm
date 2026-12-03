@@ -23,7 +23,9 @@ extension AppState {
             )
             return
         }
-        let projects = ModelConversion.namesWithoutSlash(rows)
+        // The server changes each ">" of a v1 name to "-" when it reads
+        // the import (`Model.allowOldNames`). A slash stays.
+        let projects = rows
         // One pane is one session, across every section.
         let valid = Set(projects.map(\.id)).union([ModelConversion.V1.scratchID])
         let clean = V1TabsSerializer.withoutRepeatedSessions(loaded, validIDs: valid)

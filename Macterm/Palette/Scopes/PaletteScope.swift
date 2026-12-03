@@ -115,6 +115,19 @@ struct PalettePill: Hashable {
 /// trailing edge while it refreshes rows already up.
 struct PaletteLoading: Equatable {
     let message: String
+    /// The names of the project that the Files screen indexes, or nil. The
+    /// notice then draws the message with a chevron between the names
+    /// (`ProjectPathText`); `message` keeps the plain form.
+    var indexedProject: [String]?
+
+    /// The message of the Files screen while it indexes the project of
+    /// `names`.
+    static func indexing(_ names: [String]) -> PaletteLoading {
+        PaletteLoading(
+            message: String(localized: "Indexing \(Project.displayPathText(names))…"),
+            indexedProject: names
+        )
+    }
 }
 
 /// A listing that failed — a command not found, exiting non-zero, or

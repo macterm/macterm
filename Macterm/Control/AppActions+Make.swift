@@ -78,13 +78,13 @@ extension AppActions {
     }
 
     /// What `project create` says to a name that `Project.nameRefusal`
-    /// refuses: the app's own refusal (`Project.slashMessage`,
+    /// refuses: the app's own refusal (`Project.separatorMessage`,
     /// `PinnedTabs.reservedNameMessage`, `ScratchTabs.reservedNameMessage`),
     /// in English and the CLI's quotes.
     private static func checkName(_ name: String) throws {
         let message: String
-        if Project.hasSlash(name) {
-            message = "a project name cannot contain a slash"
+        if Project.hasSeparator(name) {
+            message = "a project name cannot contain \">\""
         } else if PinnedTabs.reservesName(name) {
             message = "\"\(PinnedTabs.displayName)\" is a reserved name for the pinned tabs"
         } else if ScratchTabs.reservesName(name) {

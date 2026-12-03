@@ -139,7 +139,7 @@ struct AppActionsMakeTests {
     }
 
     @Test
-    func one_name_in_two_parents_is_still_ambiguous() async {
+    func one_name_in_two_parents_is_still_ambiguous() async throws {
         let (actions, appState, projectStore) = makeActions()
         let work = seedProject(appState, projectStore, name: "Work")
         let home = seedProject(appState, projectStore, name: "Home", select: false)
@@ -150,6 +150,10 @@ struct AppActionsMakeTests {
         let refused = await failure { try actions.resolveProject("api") }
         #expect(refused?.code == "invalid_args")
         #expect(refused?.message == "2 projects are named \"api\"")
+        // A path of names finds each one, with or without the spaces.
+        for (selector, id) in [("Work>api", one.id), ("Home > api", two.id)] {
+            #expect(try actions.resolveProject(selector).id == id, "\(selector)")
+        }
     }
 
     @Test
@@ -279,15 +283,15 @@ struct AppActionsMakeTests {
     }
 
     @Test
-    func project_new_refuses_a_name_with_a_slash() async throws {
+    func project_new_refuses_a_name_with_a_separator() async throws {
         let (actions, _, projectStore) = makeActions()
         let dir = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: dir) }
 
-        for name in ["Work/api", "/", "api/"] {
+        for name in ["Work>api", ">", "api >"] {
             let refused = await failure { try await actions.createProject(.init(path: dir.path, name: name)) }
             #expect(refused?.code == "invalid_args")
-            #expect(refused?.message == "a project name cannot contain a slash")
+            #expect(refused?.message == "a project name cannot contain \">\"")
         }
         #expect(projectStore.projects.isEmpty)
     }

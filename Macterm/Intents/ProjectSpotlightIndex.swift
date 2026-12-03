@@ -39,13 +39,16 @@ final class ProjectSpotlightIndex {
     /// yet indexes nothing: an empty list would delete the user's items.
     func attach(projectStore: ProjectStore) {
         guard !Self.isHermetic else { return }
-        projectStore.onSave = { [weak self] projects in self?.update(projects) }
-        if !projectStore.loadFailed { update(projectStore.projects) }
+        projectStore.onSave = { [weak self, weak projectStore] projects in
+            guard let projectStore else { return }
+            self?.update(projects, store: projectStore)
+        }
+        if !projectStore.loadFailed { update(projectStore.projects, store: projectStore) }
     }
 
-    private func update(_ projects: [Project]) {
+    private func update(_ projects: [Project], store: ProjectStore) {
         guard #available(macOS 15.0, *) else { return }
-        let entities = projects.map(MactermProjectEntity.init)
+        let entities = projects.map { MactermProjectEntity($0, store: store) }
         pending?.cancel()
         pending = Task {
             try? await Task.sleep(for: Self.debounce)

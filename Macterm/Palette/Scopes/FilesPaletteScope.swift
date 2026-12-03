@@ -359,7 +359,7 @@ final class FilesPaletteScope: PaletteScope {
             return
         }
         self.root = root
-        loading = PaletteLoading(message: String(localized: "Indexing \(project.name)…"))
+        loading = .indexing(SidebarTree.names(of: project, in: context.projectStore))
         onChange?()
         let scan = scan
         task = Task { @MainActor [weak self] in

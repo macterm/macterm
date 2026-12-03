@@ -164,7 +164,7 @@ extension AppActions {
     /// away and the action answers `busy`: no person is there to click it.
     func layoutApply(_ args: MactermProtocol.LayoutApply.Args) throws {
         let project = try resolveProject(args.project)
-        try Self.requireFolder(project, verb: "layout apply")
+        try requireFolder(project, verb: "layout apply")
         if let error = appState.applyLayout(project: project) {
             throw Failure(code: "not_found", message: EnglishErrorText.describe(error))
         }
@@ -189,7 +189,7 @@ extension AppActions {
 
     func layoutSave(_ args: MactermProtocol.LayoutSave.Args) throws {
         let project = try resolveProject(args.project)
-        try Self.requireFolder(project, verb: "layout save")
+        try requireFolder(project, verb: "layout save")
         if let error = appState.saveLayout(project: project, siblingProjects: projectStore.projects) {
             throw Failure(code: "unavailable", message: EnglishErrorText.describe(error))
         }
@@ -199,11 +199,11 @@ extension AppActions {
     /// would write a file for the home folder, which an apply on any project
     /// in the home folder then reads, and an apply with `force` would replace
     /// the pinned tabs.
-    private static func requireFolder(_ project: Project, verb: String) throws {
+    private func requireFolder(_ project: Project, verb: String) throws {
         guard !project.hasFolder else { return }
         throw Failure(
             code: "invalid_args",
-            message: "\(verb) does not apply to \(project.name). It has no folder and no layout file",
+            message: "\(verb) does not apply to \(pathName(project)). It has no folder and no layout file",
             hint: "pass --project with a project that has a folder"
         )
     }

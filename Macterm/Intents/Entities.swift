@@ -20,6 +20,11 @@ struct MactermProjectEntity: AppEntity {
     @Property(title: "Path")
     var path: String
 
+    /// The title of a result: the path of names (`Work › api`,
+    /// `SidebarTree.pathName`), so two projects of one name inside
+    /// different projects read apart. `name` stays the project's own name.
+    let pathName: String
+
     static var typeDisplayRepresentation: TypeDisplayRepresentation {
         TypeDisplayRepresentation(name: "Project")
     }
@@ -27,12 +32,15 @@ struct MactermProjectEntity: AppEntity {
     static let defaultQuery = MactermProjectQuery()
 
     var displayRepresentation: DisplayRepresentation {
-        DisplayRepresentation(title: "\(name)", subtitle: "\(path)")
+        DisplayRepresentation(title: "\(pathName)", subtitle: "\(path)")
     }
 
     @MainActor
-    init(_ project: Project) {
+    init(_ project: Project, store: ProjectStore) {
+        // Set before the `@Property` values, which need every stored
+        // value set first.
         id = project.id
+        pathName = SidebarTree.pathName(of: project, in: store)
         name = project.name
         path = project.path
     }
@@ -44,8 +52,8 @@ struct MactermProjectEntity: AppEntity {
 extension MactermProjectEntity: IndexedEntity {
     var attributeSet: CSSearchableItemAttributeSet {
         let set = defaultAttributeSet
-        set.title = name
-        set.displayName = name
+        set.title = pathName
+        set.displayName = pathName
         set.contentDescription = path
         // The folder's own name finds a project that the user renamed.
         set.keywords = [name, (path as NSString).lastPathComponent]
@@ -60,7 +68,8 @@ struct MactermProjectQuery: EntityStringQuery, EnumerableEntityQuery {
         // The Shortcuts rule of design/010 §11, §2: a project that a window
         // can show, of the tree or with a tab. Pinned and Scratch Tabs are
         // offered once they hold something to address.
-        return IntentTargets.orderedProjectIDs(in: ctx).compactMap(ctx.appState.model.project).map(MactermProjectEntity.init)
+        return IntentTargets.orderedProjectIDs(in: ctx).compactMap(ctx.appState.model.project)
+            .map { MactermProjectEntity($0, store: ctx.projectStore) }
     }
 
     @MainActor
@@ -71,7 +80,7 @@ struct MactermProjectQuery: EntityStringQuery, EnumerableEntityQuery {
     @MainActor
     func entities(matching string: String) async throws -> [MactermProjectEntity] {
         // The app's one search (`Macterm/Search/`), ranked, as the palette's.
-        try await Search.rank(all(), by: string) { [$0.name] }
+        try await Search.rank(all(), by: Project.displayQuery(string)) { [$0.name, $0.pathName] }
     }
 
     @MainActor
