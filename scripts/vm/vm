@@ -1,5 +1,6 @@
 #!/bin/bash
-# vm: the user agent's handle on the macterm VMs (README.md beside this folder).
+# vm: the handle of the user agent and the demo recorder on the macterm VMs
+# (README.md in this folder).
 #
 #   vm fresh                 claim a free slot, clone macterm-base to
 #                            macterm-run-<slot>, start it; prints "slot <n> up <ip>"
@@ -12,6 +13,8 @@
 #   vm -s <n> type <text> [--enter]
 #   vm -s <n> key <chord...> enter, escape, cmd-n, cmd-shift-p, ctrl-c ...
 #   vm -s <n> click <x> <y> [double]   in points (1440x900)
+#   vm -s <n> steps [<file>] a list of steps on one VNC connection (stdin when
+#                            there is no file; vnc.py has the step names)
 #   vm -s <n> ip | status
 #   vm slots                 list the slots and who holds them
 #
@@ -20,8 +23,16 @@
 # two user agents never touch each other's VM. Without -s, a command uses the
 # only claimed slot, and refuses when two are claimed. Every run starts from
 # a fresh clone of macterm-base; macterm-base itself is never run.
+#
+# The code is in the repository (scripts/vm). The machine state is in
+# ~/.local/share/macterm-vm: the ssh key, the venv, and run/ with the locks.
+# setup.sh makes it. The folder is fixed, because every copy of this script
+# must see the same locks: the clone names (macterm-run-<n>) are global.
+# The remote commands are built on this side on purpose (printf %q).
+# shellcheck disable=SC2029
 set -euo pipefail
 
+CODE_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 HOME_DIR="$HOME/.local/share/macterm-vm"
 TART="$HOME/.local/bin/tart"
 BASE=macterm-base
@@ -72,7 +83,12 @@ vnc() {
   local d; d="$(rundir "$slot")"
   [ -f "$d/vnc" ] || { echo "vm: slot $slot not running (vm -s $slot up)" >&2; exit 1; }
   local port; port=$(sed -n 2p "$d/vnc")
-  "$PY" "$HOME_DIR/vnc.py" "$port" "$d/vnc" "$@" 2>/dev/null
+  if [ "$1" = steps ]; then
+    # stderr stays: it names the bad line of a step list.
+    "$PY" "$CODE_DIR/vnc.py" "$port" "$d/vnc" "$@"
+  else
+    "$PY" "$CODE_DIR/vnc.py" "$port" "$d/vnc" "$@" 2>/dev/null
+  fi
 }
 
 ip() { "$TART" ip "$(vmname "$slot")" 2>/dev/null; }
@@ -85,8 +101,8 @@ up() {
     nohup "$TART" run "$vm" --no-graphics --vnc-experimental >"$d/log" 2>&1 &
     disown
   fi
-  local url="" i
-  for i in $(seq 1 90); do
+  local url=""
+  for _ in $(seq 1 90); do
     url=$(grep -o 'vnc://[^ ]*' "$d/log" 2>/dev/null | head -1 || true)
     [ -n "$url" ] && break
     sleep 2
@@ -95,7 +111,7 @@ up() {
   ( umask 077
     printf '%s\n%s\n' "$(echo "$url" | sed -E 's#vnc://:([^@]*)@.*#\1#')" "$(echo "$url" | sed -E 's#.*:([0-9]+)$#\1#')" >"$d/vnc" )
   local addr=""
-  for i in $(seq 1 90); do
+  for _ in $(seq 1 90); do
     addr=$(ip || true)
     if [ -n "$addr" ] && ssh "${SSH_OPTS[@]}" "admin@$addr" true 2>/dev/null; then
       echo "slot $slot up $addr"
@@ -170,5 +186,6 @@ case "$cmd" in
   type) pick_slot; vnc type "$@" ;;
   key) pick_slot; vnc key "$@" ;;
   click) pick_slot; vnc click "$@" ;;
-  *) sed -n '2,20p' "$0" >&2; exit 2 ;;
+  steps) pick_slot; vnc steps "$@" ;;
+  *) sed -n '2,25p' "$0" >&2; exit 2 ;;
 esac

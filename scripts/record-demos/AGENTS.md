@@ -42,3 +42,14 @@ The script has these rules. We learned each one with the real app:
   - The ssh-terminfo wrapper of Macterm would open a second password prompt, off screen. The recorder therefore installs the entry over the key, and it lists the host in `~/Library/Caches/macterm/ssh-terminfo` for the take.
   - Autofill wants Touch ID one time for each unlock. `pw_rehearse` spends it off camera on the prompt of a local script. Someone must be at the keyboard.
   - Macterm keeps its list of saved passwords in memory. A retake therefore first opens Settings → Password Manager (`vault_reload`), which reads the keychain again. The script removes the keychain entries of the demo afterwards.
+
+## Takes in the VM (`vm/`)
+
+`scripts/record-demos/vm/` records the clips of the What's New sheet in a clone of `macterm-base` (design 012 of the pm folder). A demo is one script that sources `vm/lib.sh`, which has the order of a take. The guest has no grant to record yet (issue 0755). Until then, only `vm/00-stub.sh` runs, with `vm/stub-recorder.sh` in place of `screencapture`.
+
+- **A take claims a slot only when both slots are free** (`take_begin`), so a user agent always finds one. When a user agent takes the other slot during the claim, the take gives its slot back and exits with 3.
+- **`vm down` comes at once** after the copy of the `.mov` (`take_end`), and an EXIT trap does it on every other exit. Nothing keeps a clone between takes.
+- **A take has 45 minutes** (`TAKE_LIMIT`). Sourcing `lib.sh` runs the script again under `timeout`. At the limit the script exits with 124 and the trap stops the clone.
+- **The recorder runs from Terminal.app**, not over ssh: sshd has no Screen Recording grant. `take_rec_start` writes a `.command` file that records its pid, opens it with Terminal, waits until the `.mov` has bytes, and brings the app to the front again. `take_rec_stop` sends SIGINT to that pid and waits until it is gone. That the `.mov` has bytes while `screencapture -v` still records is not measured (issue 0755).
+- **Wait for a prompt, never for a delay**, here too (`take_wait_prompt`, `pane dump` through the guest's own `macterm`). A wait that ends with no prompt stops the take; it does not type anyway.
+- **The encode is fixed** (`take_encode`): H.264 MP4, 1120 px wide, 30 fps, CRF 28, no audio, `faststart`. A clip that is too large is cut shorter, not encoded harder.
