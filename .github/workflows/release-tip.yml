@@ -277,13 +277,17 @@ jobs:
       # The tag moves LAST, so a run that dies at the tag push (run 36758971974:
       # `! [remote rejected] tip -> tip (failed)`) has already shipped: DMG on
       # the release, item in the appcast. Re-running that commit derives the
-      # same version while no release tag is added in between (it counts all
-      # the commits of HEAD, and main is linear, so a version names exactly one
-      # commit), rebuilds a DMG whose
+      # same comparison version (it counts all the commits of HEAD, and main is
+      # linear, so a version names exactly one commit), rebuilds a DMG whose
       # bytes differ (new signature, new image), and `--clobber`s the published
       # asset of the same name — while publish-appcast.sh refuses to republish
       # an equal version and keeps the OLD edSignature and length. Every tip
       # follower's update then fails Sparkle's signature check.
+      #
+      # A release tag added between the two runs gives a higher comparison
+      # version for the same name. That run builds and publishes in full: the
+      # new DMG replaces the old one, and the new item, with its own signature,
+      # replaces the old item.
       #
       # Read from the macterm/appcast repository (public), not the served feed: that is what
       # publish-appcast.sh itself reads and writes, and the CDNs in front of the

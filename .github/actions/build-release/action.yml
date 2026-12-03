@@ -93,8 +93,19 @@ runs:
 
     - name: Check the Bundle
       shell: bash
+      env:
+        BUILD_NUMBER: ${{ inputs.build-number }}
       run: |
         APP=build/export/Macterm.app
+        # The appcast's sparkle:version is BUILD_NUMBER. A bundle with another
+        # CFBundleVersion never gets an update, and nothing would say so.
+        if [[ -n "$BUILD_NUMBER" ]]; then
+          ACTUAL=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Contents/Info.plist")
+          if [[ "$ACTUAL" != "$BUILD_NUMBER" ]]; then
+            echo "error: CFBundleVersion is $ACTUAL, not $BUILD_NUMBER" >&2
+            exit 1
+          fi
+        fi
         codesign --verify --deep --strict "$APP"
         lipo -info "$APP/Contents/MacOS/Macterm"
         lipo -info "$APP/Contents/Helpers/macterm-icon-renderer"

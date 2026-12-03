@@ -273,7 +273,21 @@ struct UpdaterChannelTests {
     /// `macterm_tip_version`.
     @Test(arguments: ["1.34.0-tip.1177", "1.24.2-tip.7"])
     func comparison_version_refuses_a_tip_name(input: String) throws {
-        #expect(try runComparisonHelper(input).isEmpty)
+        let lib = repoRoot().appendingPathComponent("scripts/_lib.sh").path
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/bash")
+        process.arguments = ["-c", "source \(lib) && sparkle_comparison_version \(input)"]
+        let output = Pipe()
+        let errors = Pipe()
+        process.standardOutput = output
+        process.standardError = errors
+        try process.run()
+        let printed = output.fileHandleForReading.readDataToEndOfFile()
+        let errorText = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        process.waitUntilExit()
+        #expect(process.terminationStatus == 1)
+        #expect(printed.isEmpty)
+        #expect(errorText.contains("is a tip"))
     }
 
     /// The ordering the whole scheme exists to produce, asserted through
@@ -335,8 +349,8 @@ struct UpdaterChannelTests {
         ])
         #expect(tips.map(\.comparison) == [
             "1.33.2.9999.3",
-            "1.34.0.5000.4",
-            "1.34.0.5000.5",
+            "1.34.0.2.4",
+            "1.34.0.2.5",
             "1.34.0.9999.6",
             "1.34.1.9999.7",
         ])
@@ -355,11 +369,12 @@ struct UpdaterChannelTests {
         let tips = try tipScenario().map(\.comparison)
         let ordered = try [
             runComparisonHelper("1.33.2"),
+            tips[0],
             "1.33.2.9999.360",
             runComparisonHelper("1.34.0-beta.2"),
-            runComparisonHelper("1.34.0-beta.3"),
             tips[1],
             tips[2],
+            runComparisonHelper("1.34.0-beta.3"),
             runComparisonHelper("1.34.0"),
             tips[3],
             runComparisonHelper("1.34.1"),
@@ -375,14 +390,36 @@ struct UpdaterChannelTests {
         }
     }
 
-    /// A user on a tip built on a beta who goes back to the Stable channel
-    /// must be offered the stable release of that X.Y.Z.
+    /// A user on a tip built on a beta who goes back to the Stable or the
+    /// Beta channel must be offered the next release of that channel.
     @Test
-    func a_tip_on_a_beta_sorts_below_its_stable_release() throws {
+    func a_tip_on_a_beta_sorts_below_the_next_beta_and_its_stable() throws {
         let tipOnBeta = try tipScenario()[2].comparison
-        let stable = try runComparisonHelper("1.34.0")
         let cmp = SUStandardVersionComparator()
-        #expect(cmp.compareVersion(tipOnBeta, toVersion: stable) == .orderedAscending)
+        for next in ["1.34.0-beta.3", "1.34.0"] {
+            #expect(try cmp.compareVersion(tipOnBeta, toVersion: runComparisonHelper(next)) == .orderedAscending)
+        }
+    }
+
+    /// The comparison version of a tip reaches the bundle and the appcast from
+    /// the one call in each workflow, never from the name.
+    @Test
+    func the_tip_comparison_version_reaches_the_bundle_and_the_appcast() throws {
+        func read(_ path: String) throws -> String {
+            try String(contentsOf: repoRoot().appendingPathComponent(path), encoding: .utf8)
+        }
+        let tipWorkflow = try read(".github/workflows/release-tip.yml")
+        let testWorkflow = try read(".github/workflows/test.yml")
+        for workflow in [tipWorkflow, testWorkflow] {
+            #expect(workflow.contains(#"TIP="$(macterm_tip_version)""#))
+            #expect(workflow.contains(#"read -r VERSION COMPARISON <<< "$TIP""#))
+            #expect(workflow.contains("build-number: ${{ steps.version.outputs.comparison }}"))
+        }
+        #expect(tipWorkflow.contains("COMPARISON_VERSION: ${{ steps.version.outputs.comparison }}"))
+        let recipe = try read(".github/actions/build-release/action.yml")
+        #expect(recipe.contains("BUILD_NUMBER: ${{ inputs.build-number }}"))
+        #expect(try read("scripts/build.sh").contains(#"CURRENT_PROJECT_VERSION="$BUILD_NUMBER""#))
+        #expect(try read("scripts/publish-appcast.sh").contains("<sparkle:version>${COMPARISON_VERSION}</sparkle:version>"))
     }
 
     private struct TipVersion {

@@ -53,10 +53,12 @@ The release notes come from the generator of GitHub (`.github/release.yml`). A p
   - Stable `1.8.0` becomes `1.8.0.9999`.
   - `build.sh` and `publish-appcast.sh` must both use it.
   - It refuses a tip name. A tip's comparison version comes from `macterm_tip_version`.
-- **The tip version** (`macterm_tip_version` in `_lib.sh`) gives the name and the comparison version of a tip on one line. `release-tip.yml` and `Test / Release Build` pass the comparison version to `build.sh` (`BUILD_NUMBER`, through the `build-number` input of `build-release`) and to `publish-appcast.sh` (`COMPARISON_VERSION`).
+- **The tip version** (`macterm_tip_version` in `_lib.sh`) gives the name and the comparison version of a tip on one line.
+  - `release-tip.yml` and `Test / Release Build` pass the comparison version to `build.sh` as `BUILD_NUMBER`, through the `build-number` input of `build-release`. That action checks that `CFBundleVersion` is the same value.
+  - `release-tip.yml` also passes it to `publish-appcast.sh` as `COMPARISON_VERSION`.
   - The base is the newest release tag of any kind (`vX.Y.Z` or `vX.Y.Z-beta.N`). A tip that has the commits of a beta must sort above that beta. Otherwise a beta user who selects Tip gets no update (2026-12-02).
   - The name is X.Y.Z of the base, then `-tip.` and `git rev-list --count HEAD`: `1.34.0-tip.1177`. It has no beta in it (Ethan, 2026-12-02).
-  - A tip on a beta of X.Y.Z sorts as `X.Y.Z.5000.N`: above every beta of X.Y.Z, below the stable X.Y.Z. A tip on the stable X.Y.Z sorts as `X.Y.Z.9999.N`.
+  - The comparison version is the comparison version of the base, then N: `1.34.0.2.1177` on `v1.34.0-beta.2`, `1.34.0.9999.1190` on `v1.34.0`. A tip sorts above its base and below the next release, so a tip user who selects Stable or Beta gets the next release of that channel.
   - N is the count of all commits, not the count since the base. It never restarts, so the tip never goes down at a beta tag or at the stable cut.
   - The tags are ordered by their comparison versions. The rolling `tip` tag breaks `git describe`. Git's version sort puts `v1.34.0-beta.2` above `v1.34.0`.
 - **Tip channel** (`release-tip.yml`).

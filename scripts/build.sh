@@ -23,8 +23,8 @@ GIT_COMMIT=$(git -C "$PROJECT_ROOT" rev-parse --short HEAD 2>/dev/null || echo "
 # Baked into Info.plist as MactermUpdateChannel and used as the DEFAULT update
 # channel when the user has never picked one (Preferences.init). A tip DMG
 # installed by hand would otherwise sit on the stable channel and, because a tip
-# on the newest stable release outranks every stable release, see "You're up
-# to date" until the next one. See macterm_update_channel in _lib.sh for why beta needs no
+# outranks every stable release whose code it has, see "You're up to date"
+# until the next one. See macterm_update_channel in _lib.sh for why beta needs no
 # such treatment.
 MACTERM_UPDATE_CHANNEL="$(macterm_update_channel "$VERSION")"
 SPARKLE_ED_PUBLIC_KEY="${SPARKLE_ED_PUBLIC_KEY:-SPARKLE_ED_PUBLIC_KEY_PLACEHOLDER}"

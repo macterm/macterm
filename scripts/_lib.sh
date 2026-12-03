@@ -103,47 +103,37 @@ macterm_update_channel() {
 }
 
 # The marketing version and the comparison version of a tip build of the
-# current checkout, on one line: `1.34.0-tip.1177 1.34.0.5000.1177`.
-#
-# The name is X.Y.Z of the newest release tag (stable or beta), then `-tip.`
-# and `git rev-list --count HEAD`. It has no beta in it (Ethan, 2026-12-02), so
-# the comparison version cannot be read back from it: it comes from the same
-# tag state, here, once. A caller passes both on (build.sh's BUILD_NUMBER,
-# publish-appcast.sh's COMPARISON_VERSION) and never derives one from the other.
+# current checkout, on one line: `1.34.0-tip.1177 1.34.0.2.1177`.
 #
 #   newest release      name              comparison version
-#   v1.34.0-beta.2      1.34.0-tip.1177   1.34.0.5000.1177
+#   v1.34.0-beta.2      1.34.0-tip.1177   1.34.0.2.1177
 #   v1.34.0             1.34.0-tip.1190   1.34.0.9999.1190
 #
-# A tip must rank above every release whose code it has, and it must never go
-# down on main:
+# The name is X.Y.Z of the newest release tag, then `-tip.` and N. It has no
+# beta in it (Ethan, 2026-12-02). Thus the comparison version cannot be read
+# back from the name. It comes from the same tag state, here, once. A caller
+# passes it on (build.sh's BUILD_NUMBER, publish-appcast.sh's
+# COMPARISON_VERSION).
 #
-# - The base is the newest release of ANY kind, by comparison version. A tip
-#   built after `v1.34.0-beta.2` has the beta's commits, so it must rank above
-#   the beta. A stable-only base gave `1.33.2.9999.N`, below `1.34.0.2`, and a
-#   beta user who picked Tip got no update (2026-12-02).
-# - A tip on a beta of X.Y.Z is `X.Y.Z.5000.N`: above every beta of X.Y.Z (a
-#   beta number below 5000) and below the stable X.Y.Z (`X.Y.Z.9999`). Thus a
-#   tip user who goes back to Stable still gets the stable X.Y.Z. A tip on the
-#   stable X.Y.Z is `X.Y.Z.9999.N`, above that stable release.
-# - The base is chosen among all tags, not only the ones HEAD contains. Thus a
-#   hotfix tag off a side branch raises the base too, and the tip stays above
-#   every release that a tip follower can see.
-# - N is `git rev-list --count HEAD`, not the count since the base. It goes up
-#   by one for each commit on main and never restarts, so a version still
-#   names exactly one commit (release-tip.yml's duplicate guard relies on
-#   that). The base only goes up as tags are added (5000 to 9999 at the stable
-#   cut, a higher X.Y.Z at a bump), so the tip is monotonic across a beta tag,
-#   the stable cut and a base bump.
+# The comparison version is the comparison version of the newest release,
+# then N. A tip therefore sorts above the release it is built on and below
+# the next release: `1.34.0.2 < 1.34.0.2.1177 < 1.34.0.3 < 1.34.0.9999`.
+# - A beta user who selects Tip gets the tip. A stable-only base gave
+#   `1.33.2.9999.N`, below `1.34.0.2` (2026-12-02).
+# - A tip user who selects Stable or Beta gets the next stable or beta.
+# - The base is the newest tag of all, not of HEAD's history. Thus a hotfix
+#   tag off a side branch raises the base too.
+# - N is `git rev-list --count HEAD`. It never restarts, so a version names
+#   one commit (release-tip.yml's duplicate check needs this). The base only
+#   goes up as tags are added, so the tip is monotonic on main.
 #
-# Only `vX.Y.Z` and `vX.Y.Z-beta.N` tags are eligible as the base. `git describe`
-# is not used: it would return the rolling `tip` tag itself (which
-# release-tip.yml force-moves onto HEAD, so it is ALWAYS the closest tag). The
-# order is not git's version sort either: by default it ranks `v1.34.0-beta.2`
-# ABOVE `v1.34.0`. The tags are ordered by their comparison versions.
+# Only `vX.Y.Z` and `vX.Y.Z-beta.N` tags count. `git describe` would return
+# the rolling `tip` tag (release-tip.yml force-moves it onto HEAD). Git's
+# version sort ranks `v1.34.0-beta.2` above `v1.34.0`, so the tags are ordered
+# by their comparison versions.
 #
-# Requires full history and tags — the caller must check out with
-# `fetch-depth: 0`. A shallow clone is refused: its count is wrong.
+# Requires full history and tags (`fetch-depth: 0`). A shallow clone is
+# refused, because its count is wrong.
 macterm_tip_version() {
   local base count
   if [[ "$(git rev-parse --is-shallow-repository)" == "true" ]]; then
@@ -160,14 +150,10 @@ macterm_tip_version() {
     echo "error: no vX.Y.Z or vX.Y.Z-beta.N tag found; cannot derive a tip version" >&2
     return 1
   fi
-  count=$(git rev-list --count HEAD)
-  if [[ "$base" =~ ^([0-9]+\.[0-9]+\.[0-9]+)-beta\.([0-9]+)$ ]]; then
-    if (( BASH_REMATCH[2] >= 5000 )); then
-      echo "error: beta number ${BASH_REMATCH[2]} is not below 5000; a tip on it cannot sort above it" >&2
-      return 1
-    fi
-    printf '%s-tip.%s %s.5000.%s\n' "${BASH_REMATCH[1]}" "$count" "${BASH_REMATCH[1]}" "$count"
-  else
-    printf '%s-tip.%s %s.9999.%s\n' "$base" "$count" "$base" "$count"
+  count=$(git rev-list --count HEAD) || return 1
+  if [[ ! "$count" =~ ^[0-9]+$ ]]; then
+    echo "error: cannot count the commits of HEAD" >&2
+    return 1
   fi
+  printf '%s-tip.%s %s.%s\n' "${base%%-*}" "$count" "$(sparkle_comparison_version "$base")" "$count"
 }
