@@ -51,9 +51,16 @@ The release notes come from the generator of GitHub (`.github/release.yml`). A p
 - **Version ordering** (`sparkle_comparison_version` in `_lib.sh`):
   - `0.9.0-beta.1` becomes `0.9.0.1`.
   - Stable `1.8.0` becomes `1.8.0.9999`.
-  - Tip `1.24.2-tip.7` becomes `1.24.2.9999.7`.
   - `build.sh` and `publish-appcast.sh` must both use it.
-  - `macterm_tip_version` filters tags to `^v[0-9]+\.[0-9]+\.[0-9]+$`, because the rolling `tip` tag breaks `git describe`.
+  - It refuses a tip name. A tip's comparison version comes from `macterm_tip_version`.
+- **The tip version** (`macterm_tip_version` in `_lib.sh`) gives the name and the comparison version of a tip on one line.
+  - `release-tip.yml` and `Test / Release Build` pass the comparison version to `build.sh` as `BUILD_NUMBER`, through the `build-number` input of `build-release`. That action checks that `CFBundleVersion` is the same value.
+  - `release-tip.yml` also passes it to `publish-appcast.sh` as `COMPARISON_VERSION`.
+  - The base is the newest release tag of any kind (`vX.Y.Z` or `vX.Y.Z-beta.N`). A tip that has the commits of a beta must sort above that beta. Otherwise a beta user who selects Tip gets no update (2026-12-02).
+  - The name is X.Y.Z of the base, then `-tip.` and `git rev-list --count HEAD`: `1.34.0-tip.1177`. It has no beta in it (Ethan, 2026-12-02).
+  - The comparison version is the comparison version of the base, then N: `1.34.0.2.1177` on `v1.34.0-beta.2`, `1.34.0.9999.1190` on `v1.34.0`. A tip sorts above its base and below the next release, so a tip user who selects Stable or Beta gets the next release of that channel.
+  - N is the count of all commits, not the count since the base. It never restarts, so the tip never goes down at a beta tag or at the stable cut.
+  - The tags are ordered by their comparison versions. The rolling `tip` tag breaks `git describe`. Git's version sort puts `v1.34.0-beta.2` above `v1.34.0`.
 - **Tip channel** (`release-tip.yml`).
   - `test.yml`, `checks.yml` and `server.yml` group a push by its ref, with `cancel-in-progress: true`. A push to main therefore cancels the runs of older main commits, as on a pull request.
   - A commit gets a tip build when its Test run passed and its Checks run passed (Checks polled). An older commit gets one only when its Test run passed before the next push. A cancelled Checks run skips the commit.

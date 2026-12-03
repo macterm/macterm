@@ -2621,6 +2621,35 @@ pub const ProjectView = struct {
     };
 };
 
+/// The app's verdict on a close (`AppState.judgeClose`): the question that
+/// the GUI's close of the same pane, tab or project would ask. The CLI's
+/// `pane close`, `tab close` and `project remove` refuse when it is true.
+/// It reads `confirm-close-surface`, the views of the panes,
+/// and, for a plain shell on a host with no server, the host's answer.
+pub const CloseJudge = struct {
+    pub const name = "close.judge";
+    pub const doc = "Tells if the app would ask before it closes a pane or a tab, or removes a project and the projects in it, because a program runs there. It reads confirm-close-surface as a close in the app does.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .project = "The id of a project to remove, with the projects in it. Give one of project, tab and pane.",
+            .tab = "The id of a tab to close. Give one of project, tab and pane.",
+            .pane = "The id of a pane to close. Give one of project, tab and pane.",
+        };
+
+        project: ?[]const u8 = null,
+        tab: ?[]const u8 = null,
+        pane: ?[]const u8 = null,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .ask = "True when the app would ask before the close." };
+
+        ask: bool,
+    };
+};
+
 /// What a window shows: a project, or a tab of a project (`macterm project
 /// select`, `tab select`). The model has no selection for each window, so
 /// the app does it (design/011, Decision).
@@ -2818,7 +2847,7 @@ pub const app_actions = .{
     PaneSurface,    ProjectView,  PanePinch,    WindowSelect,  PaneReveal,  ProjectNew,  TabNew,
     PaneNew,        Grid,         PaneCapture,  PaneHit,       PaneScroll,  PaneExplain, PaneQuickLook,
     PanePassword,   PaneCopyMode, PaneReadOnly, ProjectMemory, PaneResize,  HostConnect, HostServer,
-    HostDisconnect, PaneType,
+    HostDisconnect, PaneType,     CloseJudge,
 };
 
 pub fn isAppAction(comptime M: type) bool {
@@ -2840,7 +2869,7 @@ pub const methods = .{
     PaneSurface,    ProjectView,    PanePinch,     WindowSelect,  PaneReveal,    ProjectNew,     TabNew,
     PaneNew,        Grid,           PaneCapture,   PaneHit,       PaneScroll,    PaneExplain,    PaneQuickLook,
     PanePassword,   PaneCopyMode,   PaneReadOnly,  ProjectMemory, PaneResize,    HostConnect,    HostServer,
-    HostDisconnect, AppInfo,        PaneType,
+    HostDisconnect, AppInfo,        PaneType,       CloseJudge,
 };
 
 /// The methods that change the model. The server answers one of them sent
@@ -3626,12 +3655,31 @@ pub const RunState = enum {
     unknown,
 };
 
+/// What started a run (`Status.source`).
+pub const RunSource = enum {
+    /// OSC 133;C: the shell says that a command runs.
+    mark,
+    /// An OSC 9;4 report of work.
+    progress,
+    /// A new group in front after a Return to a shell with no marks or to
+    /// a program (a nested shell).
+    foreground,
+    /// Output after a Return to a program in raw mode (an agent).
+    agent,
+    unknown,
+};
+
 /// The pane's run (`events.Watch`): `running` from OSC 133;C, a progress
 /// report that sets work, a new group in front after a Return to a shell
 /// with no marks or to a program (a nested shell), or output after a Return
 /// to a program in raw mode (an agent). `done` from OSC 133;D, a report that
 /// ends it, the shell or the group that took the Return back in front, or
 /// 3 s with no output while a program in raw mode is in front.
+///
+/// The session sends it again during a run when `source` or `raw` changes.
+/// A client shows a run as work only when the shell's mark started it and
+/// no program in raw mode is in front (`ProgramBadge`): the other sources
+/// are inferred, and a full-screen program draws all the time.
 pub const Status = struct {
     pub const name = "status";
     pub const since = 1;
@@ -3641,10 +3689,22 @@ pub const Status = struct {
     /// v1's red dot. The exit code does not count: it judges the command,
     /// not the run.
     failed: bool = false,
+    /// What started the run. With `idle`, the default; with `done`, the
+    /// source of the run that ended.
+    source: RunSource = .mark,
+    /// With `running`: a full-screen program or an agent is in front. The
+    /// terminal shows the alternate screen, or the program in front reads
+    /// each key (the pty is not in canonical mode). False in every other
+    /// state.
+    raw: bool = false,
+
+    pub const field_since = .{ .source = 3, .raw = 3 };
 
     pub const field_doc = .{
         .state = "The run state of the pane: idle (no command ran yet), running or done.",
         .failed = "True with done: a progress report said error.",
+        .source = "What started the run: mark (OSC 133;C), progress (OSC 9;4), foreground (a new group in front after a Return) or agent (output after a Return to a program in raw mode).",
+        .raw = "True with running: the terminal shows the alternate screen, or the program in front reads each key, as a full-screen program or an agent does.",
     };
 };
 

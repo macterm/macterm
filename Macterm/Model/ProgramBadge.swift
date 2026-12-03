@@ -2,10 +2,12 @@ import SwiftUI
 
 /// The status badge of a pane. The tab icon and the pane pill both draw it.
 ///
-/// The rule (`badge(program:running:attention:)`). The first match wins:
+/// The rule (`badge(program:commandRuns:attention:)`). The first match wins:
 /// 1. The program is `blocked`. Its kind selects the symbol.
-/// 2. A run goes on (the session's status), or the program is `working`.
-///    The badge is the spinner.
+/// 2. The program asks for the spinner: it is `working` (an OSC 7501 record,
+///    or an OSC 9;4 report, `PaneProgramStatus`). Or the shell says that a
+///    command runs and no full-screen program is in front
+///    (`commandRuns(_:)`). The badge is the spinner.
 /// 3. A result is unseen: a record (`PaneProgramStatus.unseenResult`) or a
 ///    run that ended (the session's `unseen` flag). The badge is `failed`
 ///    when an unseen record is an `error` or the unseen run failed. Else it
@@ -25,18 +27,30 @@ enum ProgramBadge: Equatable {
 
     static func badge(
         program: PaneProgramStatus?,
-        running: Bool,
+        commandRuns: Bool,
         attention: MactermProtocol.Attention
     ) -> ProgramBadge? {
         if program?.state == .blocked {
             return .blocked(program?.kind)
         }
-        if running || program?.state == .working {
+        if commandRuns || program?.state == .working {
             return .working
         }
         let record = program?.unseenResult
         guard record != nil || attention.unseen else { return nil }
         return record == .error || (attention.unseen && attention.failed) ? .failed : .done
+    }
+
+    /// Whether the session's run draws the spinner: the shell's output mark
+    /// (OSC 133;C) started it, and no full-screen program or agent is in
+    /// front (`status.raw`: the alternate screen, or a pty in raw mode). A
+    /// full-screen program (top, btop, hx, vim, less) or an agent draws all
+    /// the time, so its output says nothing about work: it gets the spinner
+    /// only when it asks. The runs that the session infers (`foreground`,
+    /// `agent`) draw none. A run that a report started draws the spinner
+    /// through the report (`PaneProgramStatus`).
+    static func commandRuns(_ status: MactermProtocol.Status) -> Bool {
+        status.state == .running && status.source == .mark && !status.raw
     }
 
     /// The order of the tab's badge (`TerminalTab.programBadge`): the
@@ -81,14 +95,14 @@ enum ProgramBadge: Equatable {
     }
 
     /// The badge of the pane pill. It is the tab's badge, with one
-    /// difference: a run with no program report (a plain command, from the
-    /// session's status only) gives no pill. The tab keeps the spinner.
+    /// difference: a command with no program report (from the session's
+    /// status only) gives no pill. The tab keeps the spinner.
     static func pillBadge(
         program: PaneProgramStatus?,
-        running: Bool,
+        commandRuns: Bool,
         attention: MactermProtocol.Attention
     ) -> ProgramBadge? {
-        let badge = badge(program: program, running: running, attention: attention)
+        let badge = badge(program: program, commandRuns: commandRuns, attention: attention)
         if badge == .working, program?.state != .working { return nil }
         return badge
     }

@@ -1080,6 +1080,18 @@
       "result": "PaneType.Result",
       "doc": "Debug builds only. Types text into the pane that shows a session through its surface, as the keyboard does.",
       "debug_only": true
+    },
+    {
+      "name": "close.judge",
+      "type": "CloseJudge",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "CloseJudge.Args",
+      "result": "CloseJudge.Result",
+      "doc": "Tells if the app would ask before it closes a pane or a tab, or removes a project and the projects in it, because a program runs there. It reads confirm-close-surface as a close in the app does.",
+      "debug_only": false
     }
   ],
   "events": [
@@ -6502,6 +6514,50 @@
       "variants": []
     },
     {
+      "name": "CloseJudge.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "project",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The id of a project to remove, with the projects in it. Give one of project, tab and pane."
+        },
+        {
+          "name": "tab",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The id of a tab to close. Give one of project, tab and pane."
+        },
+        {
+          "name": "pane",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The id of a pane to close. Give one of project, tab and pane."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "CloseJudge.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "ask",
+          "type": "bool",
+          "optional": false,
+          "since": 3,
+          "doc": "True when the app would ask before the close."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
       "name": "SessionExit",
       "kind": "struct",
       "fields": [
@@ -7265,6 +7321,22 @@
           "default": "false",
           "since": 1,
           "doc": "True with done: a progress report said error."
+        },
+        {
+          "name": "source",
+          "type": "RunSource",
+          "optional": false,
+          "default": "mark",
+          "since": 3,
+          "doc": "What started the run: mark (OSC 133;C), progress (OSC 9;4), foreground (a new group in front after a Return) or agent (output after a Return to a program in raw mode)."
+        },
+        {
+          "name": "raw",
+          "type": "bool",
+          "optional": false,
+          "default": "false",
+          "since": 3,
+          "doc": "True with running: the terminal shows the alternate screen, or the program in front reads each key, as a full-screen program or an agent does."
         }
       ],
       "cases": [],
@@ -7278,6 +7350,19 @@
         "idle",
         "running",
         "done",
+        "unknown"
+      ],
+      "variants": []
+    },
+    {
+      "name": "RunSource",
+      "kind": "enum",
+      "fields": [],
+      "cases": [
+        "mark",
+        "progress",
+        "foreground",
+        "agent",
         "unknown"
       ],
       "variants": []

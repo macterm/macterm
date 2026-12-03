@@ -713,6 +713,14 @@ extension MactermProtocol {
 }
 
 extension MactermProtocol {
+    enum CloseJudge: ProtocolMethod {
+        static let name = "close.judge"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
     /// The app actions that only a Debug build of the app does (`debug_only`
     /// on the method). The app refuses each one in a Release build, and a
     /// Debug build switches over every case (`AppActions`).
@@ -8142,6 +8150,80 @@ extension MactermProtocol.PaneType.Result: ProtocolValue {
     }
 }
 
+extension MactermProtocol.CloseJudge {
+    struct Args: Equatable {
+        var project: String?
+        var tab: String?
+        var pane: String?
+    }
+}
+
+extension MactermProtocol.CloseJudge.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var project: String?
+        var tab: String?
+        var pane: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "project": project = try reader.readOptional(String.self)
+            case "tab": tab = try reader.readOptional(String.self)
+            case "pane": pane = try reader.readOptional(String.self)
+            default: return false
+            }
+            return true
+        }
+        self.project = project
+        self.tab = tab
+        self.pane = pane
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 0
+        if project != nil { keyCount += 1 }
+        if tab != nil { keyCount += 1 }
+        if pane != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        if let project {
+            writer.writeString("project")
+            project.encode(to: &writer)
+        }
+        if let tab {
+            writer.writeString("tab")
+            tab.encode(to: &writer)
+        }
+        if let pane {
+            writer.writeString("pane")
+            pane.encode(to: &writer)
+        }
+    }
+}
+
+extension MactermProtocol.CloseJudge {
+    struct Result: Equatable {
+        var ask: Bool
+    }
+}
+
+extension MactermProtocol.CloseJudge.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var ask: Bool?
+        try reader.readMap { key, reader in
+            switch key {
+            case "ask": ask = try Bool(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.ask = try MessagePackReader.required(ask, "ask")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("ask")
+        ask.encode(to: &writer)
+    }
+}
+
 extension MactermProtocol {
     struct SessionExit: Equatable {
         var id: String
@@ -9218,6 +9300,8 @@ extension MactermProtocol {
     struct Status: Equatable {
         var state: MactermProtocol.RunState
         var failed: Bool = false
+        var source: MactermProtocol.RunSource = .mark
+        var raw: Bool = false
     }
 }
 
@@ -9225,24 +9309,34 @@ extension MactermProtocol.Status: ProtocolValue {
     init(from reader: inout MessagePackReader) throws {
         var state: MactermProtocol.RunState?
         var failed: Bool?
+        var source: MactermProtocol.RunSource?
+        var raw: Bool?
         try reader.readMap { key, reader in
             switch key {
             case "state": state = try MactermProtocol.RunState(from: &reader)
             case "failed": failed = try Bool(from: &reader)
+            case "source": source = try MactermProtocol.RunSource(from: &reader)
+            case "raw": raw = try Bool(from: &reader)
             default: return false
             }
             return true
         }
         self.state = try MessagePackReader.required(state, "state")
         self.failed = failed ?? false
+        self.source = source ?? .mark
+        self.raw = raw ?? false
     }
 
     func encode(to writer: inout MessagePackWriter) {
-        writer.writeMapHeader(2)
+        writer.writeMapHeader(4)
         writer.writeString("state")
         state.encode(to: &writer)
         writer.writeString("failed")
         failed.encode(to: &writer)
+        writer.writeString("source")
+        source.encode(to: &writer)
+        writer.writeString("raw")
+        raw.encode(to: &writer)
     }
 }
 
@@ -9256,6 +9350,27 @@ extension MactermProtocol {
 }
 
 extension MactermProtocol.RunState: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        let tag = try reader.readString()
+        self = Self(rawValue: tag) ?? .unknown
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeString(rawValue)
+    }
+}
+
+extension MactermProtocol {
+    enum RunSource: String, Equatable {
+        case mark
+        case progress
+        case foreground
+        case agent
+        case unknown
+    }
+}
+
+extension MactermProtocol.RunSource: ProtocolValue {
     init(from reader: inout MessagePackReader) throws {
         let tag = try reader.readString()
         self = Self(rawValue: tag) ?? .unknown

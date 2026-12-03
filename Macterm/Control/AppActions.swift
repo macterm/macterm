@@ -13,23 +13,27 @@ private let logger = Logger(subsystem: appBundleID, category: "AppActions")
 /// Each action runs the code of the v1 verb of the same name in
 /// `ControlHandler`, so the two ways in cannot disagree while `control.sock`
 /// is still there. `pane.surface` has no v1 verb: the server asks it before
-/// it types into a session or inspects one. `window.select` runs v1's
+/// it types into a session or inspects one. `close.judge` has no v1 verb
+/// either: it runs `AppState.judgeClose`. `window.select` runs v1's
 /// `project.select` or `tab.select`, and `pane.reveal` runs v1's
 /// `pane.focus`: the model's `tab.select` and `pane.focus` have those names.
 @MainActor
 final class AppActions {
     private let handler: ControlHandler
     private let appState: AppState
+    private let projectStore: ProjectStore
     /// The `macos-option-as-alt` that libghostty uses now.
     private let optionAsAlt: () -> MactermProtocol.OptionAsAlt
 
     init(
         handler: ControlHandler,
         appState: AppState,
+        projectStore: ProjectStore,
         optionAsAlt: @escaping () -> MactermProtocol.OptionAsAlt = { GhosttyApp.shared.optionAsAlt }
     ) {
         self.handler = handler
         self.appState = appState
+        self.projectStore = projectStore
         self.optionAsAlt = optionAsAlt
     }
 
@@ -125,6 +129,9 @@ final class AppActions {
                 throw Failure(code: "not_found", message: "No project of the app has this id.")
             }
             return reply(request, Proto.ProjectView.self, projectView(id))
+        case Proto.CloseJudge.name:
+            let args = try decode(request, Proto.CloseJudge.self)
+            return try await reply(request, Proto.CloseJudge.self, .init(ask: appState.judgeClose(closing(args))))
         case Proto.ProjectNew.name:
             let args = try decode(request, Proto.ProjectNew.self)
             var control = ControlArgs(path: args.path, name: args.name, select: args.select, force: args.skipFolderCheck ? true : nil)
@@ -169,6 +176,32 @@ final class AppActions {
             return try await reply(request, Proto.PaneReveal.self, .init(id: reveal(args)))
         default:
             throw Self.unknownMethod(request)
+        }
+    }
+
+    /// The panes that the close of `args` ends, as the GUI's close of the
+    /// same target counts them: a project with every project inside it
+    /// (`AppState.projectsRemoved`), every pane of a tab, or one pane.
+    private func closing(_ args: MactermProtocol.CloseJudge.Args) throws -> [Pane] {
+        switch (args.project, args.tab, args.pane) {
+        case let (project?, nil, nil):
+            let id = appState.model.uuid(project)
+            guard projectStore.row(id) != nil else {
+                throw Failure(code: "not_found", message: "No project of the app has this id.")
+            }
+            return appState.projectsRemoved(with: [id], store: projectStore).flatMap(appState.panes(inProject:))
+        case let (nil, tab?, nil):
+            guard let tab = appState.model.tab(appState.model.uuid(tab)) else {
+                throw Failure(code: "not_found", message: "No tab of the app has this id.")
+            }
+            return tab.splitRoot.allPanes()
+        case let (nil, nil, pane?):
+            guard let pane = appState.model.pane(appState.model.uuid(pane)) else {
+                throw Failure(code: "not_found", message: "No pane of the app has this id.")
+            }
+            return [pane]
+        default:
+            throw Failure(code: "invalid_args", message: "Give one of project, tab and pane.")
         }
     }
 

@@ -21,12 +21,12 @@ struct ControlProtocolTests {
     func response_roundtrips_success_and_failure() throws {
         let success = ControlResponse.success(
             id: "abc",
-            data: ControlData(status: ControlStatusInfo(version: "1.0", pid: 42, activeProject: "p", activeProjectID: nil))
+            data: ControlData(tutorial: ControlTutorial(topic: "project", text: "42"))
         )
         let decodedSuccess = try ControlProtocol.decodeResponse(ControlProtocol.encode(success))
         #expect(decodedSuccess.ok)
         #expect(decodedSuccess.id == "abc")
-        #expect(decodedSuccess.data?.status?.pid == 42)
+        #expect(decodedSuccess.data?.tutorial?.text == "42")
         #expect(decodedSuccess.error == nil)
 
         let failure = ControlResponse.failure(
@@ -53,9 +53,9 @@ struct ControlProtocolTests {
     /// against an older app).
     @Test
     func unknown_args_fields_are_ignored() throws {
-        let json = #"{"v":1,"id":"x2","command":"status","args":{"future_flag":"yes"}}"#
+        let json = #"{"v":1,"id":"x2","command":"tab.new","args":{"future_flag":"yes"}}"#
         let decoded = try ControlProtocol.decodeRequest(Data((json + "\n").utf8))
-        #expect(decoded.command == "status")
+        #expect(decoded.command == "tab.new")
         #expect(decoded.args == ControlArgs())
     }
 
@@ -87,19 +87,15 @@ struct ControlProtocolTests {
         #expect(explicit.v == ControlProtocol.focusFieldVersion)
     }
 
-    /// `parent` and `toProject` need v3: an older app would ignore them and
-    /// make a top-level project, or reorder the tab in its own project.
+    /// `parent` needs v3: an older app would ignore it and make a top-level
+    /// project.
     @Test
     func tree_fields_need_the_tree_version() {
         var create = ControlArgs(path: "/tmp")
         create.parent = "Work"
         #expect(ControlRequest(command: "project.create", args: create).v == ControlProtocol.treeFieldVersion)
 
-        var move = ControlArgs(tab: "tab:1", slot: 1)
-        move.toProject = "web"
-        #expect(ControlRequest(command: "tab.move", args: move).v == ControlProtocol.treeFieldVersion)
-
-        #expect(ControlRequest(command: "tab.move", args: ControlArgs(tab: "tab:1", slot: 1)).v
+        #expect(ControlRequest(command: "project.create", args: ControlArgs(path: "/tmp")).v
             == ControlProtocol.minimumSupportedVersion)
     }
 
@@ -133,9 +129,9 @@ struct ControlProtocolTests {
 
     @Test
     func decode_tolerates_trailing_whitespace_and_crlf() throws {
-        let json = #"{"v":1,"id":"x3","command":"status"}"#
+        let json = #"{"v":1,"id":"x3","command":"tab.new"}"#
         let decoded = try ControlProtocol.decodeRequest(Data((json + "\r\n").utf8))
-        #expect(decoded.command == "status")
+        #expect(decoded.command == "tab.new")
     }
 
     @Test
@@ -189,12 +185,11 @@ struct ControlProtocolTests {
 
     @Test
     func request_roundtrips_new_args_fields() throws {
-        let args = ControlArgs(pane: "pane:2", scrollback: true, axis: "vertical", ratio: 0.42)
-        let request = ControlRequest(command: "pane.resize-split", args: args)
+        let args = ControlArgs(pane: "pane:2", scrollback: true, key: "ctrl+c")
+        let request = ControlRequest(command: "pane.dump", args: args)
         let decoded = try ControlProtocol.decodeRequest(ControlProtocol.encode(request))
         #expect(decoded.args?.scrollback == true)
-        #expect(decoded.args?.axis == "vertical")
-        #expect(decoded.args?.ratio == 0.42)
+        #expect(decoded.args?.key == "ctrl+c")
         #expect(decoded.args == args)
     }
 

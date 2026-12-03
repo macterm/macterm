@@ -14,13 +14,17 @@ source "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
 # string can't be used, and why a commit count can't either: it can stay equal
 # across two tags built from the same commit and trip "You're up to date").
 # CFBundleShortVersionString keeps the human-readable $VERSION for display.
-BUILD_NUMBER="$(sparkle_comparison_version "$VERSION")"
+# A tip passes BUILD_NUMBER from macterm_tip_version: its name does not say if
+# it is built on a beta, and sparkle_comparison_version refuses it.
+if [[ -z "${BUILD_NUMBER:-}" ]]; then
+  BUILD_NUMBER="$(sparkle_comparison_version "$VERSION")"
+fi
 GIT_COMMIT=$(git -C "$PROJECT_ROOT" rev-parse --short HEAD 2>/dev/null || echo "unknown")
 # Baked into Info.plist as MactermUpdateChannel and used as the DEFAULT update
 # channel when the user has never picked one (Preferences.init). A tip DMG
 # installed by hand would otherwise sit on the stable channel and, because a tip
-# version outranks every stable release of the same base, see "You're up to
-# date" forever. See macterm_update_channel in _lib.sh for why beta needs no
+# outranks every stable release whose code it has, see "You're up to date"
+# until the next one. See macterm_update_channel in _lib.sh for why beta needs no
 # such treatment.
 MACTERM_UPDATE_CHANNEL="$(macterm_update_channel "$VERSION")"
 SPARKLE_ED_PUBLIC_KEY="${SPARKLE_ED_PUBLIC_KEY:-SPARKLE_ED_PUBLIC_KEY_PLACEHOLDER}"
