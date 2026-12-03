@@ -27,6 +27,7 @@ jobs:
       actions: read
     outputs:
       style: ${{ steps.changes.outputs.style }}
+      vm: ${{ steps.changes.outputs.vm }}
     steps:
       - uses: useblacksmith/checkout@v1
         with:
@@ -78,3 +79,14 @@ jobs:
       - name: Check Words
         if: success() || failure()
         run: python3 scripts/check-words.py
+
+  # The unit tests of the VM tool (scripts/vm). They need no VM.
+  vm:
+    name: VM Tool
+    needs: changes
+    if: needs.changes.outputs.vm == 'true'
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    steps:
+      - uses: useblacksmith/checkout@v1
+      - name: Test
+        run: python3 -m unittest discover -s scripts/vm
