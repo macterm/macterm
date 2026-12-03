@@ -68,6 +68,28 @@ assert cli.call("ping") == {}
 PY
 }
 
+@test "ssh askpass: the app gets the pid of the client's process from the socket, not the pid that the client sent" {
+  "$ZMX" server
+  python3 - <<'PY'
+import os
+from v2client import ServerClient, CONTROL
+app = ServerClient(level=3)
+assert app.call("app.serve") == {}
+cli = ServerClient(level=3)
+cli.send_msg(CONTROL, {"id": 50, "m": "ssh.askpass", "a": {"prompt": "Password: ", "pid": 1}})
+reqs = lambda: [v for v in app.control() if isinstance(v, dict) and v.get("m") == "ssh.askpass"]
+app.wait(reqs, what="the relayed askpass")
+req = reqs()[0]
+# The client runs in this process.
+assert req["a"]["pid"] == os.getpid(), req
+assert req["a"]["prompt"] == "Password: ", req
+app.send_msg(CONTROL, {"re": req["id"], "ok": {"answer": "s3cret"}})
+found = lambda: [v for v in cli.control() if isinstance(v, dict) and v.get("re") == 50]
+cli.wait(found, what="the answer")
+assert found()[0]["ok"] == {"answer": "s3cret"}, found()
+PY
+}
+
 @test "app actions: the end of the app's connection fails the actions that wait, and only then can another connection be the app" {
   "$ZMX" server
   python3 - <<'PY'

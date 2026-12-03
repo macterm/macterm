@@ -19,7 +19,7 @@ This file is the map: the build, the architecture, the folders and the conventio
 | `Macterm/Remote/` | remote projects, a host's server, the roaming link's app part, one ssh connection for each host |
 | `Macterm/System/` | system helpers |
 | `Macterm/Protocol/` | the v2 protocol and its generated code |
-| `Macterm/Control/` | the app's side of the CLI: the app actions and `control.sock` |
+| `Macterm/Control/` | the app's side of the CLI: the app actions |
 | `Macterm/Intents/` | App Intents, Shortcuts, Spotlight |
 | `Macterm/Palette/` | the palette, its screens, and extensions |
 | `Macterm/Config/` | the ghostty config pipeline |

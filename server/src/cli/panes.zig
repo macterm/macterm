@@ -1,5 +1,5 @@
 //! The pane that a pane verb names, read from the server's model (design
-//! 010), with v1's rules and texts (`ControlHandler.resolvePane`):
+//! 010), with v1's rules and texts (`AppActions.resolvePane`):
 //!
 //! - `--session` with no `--project`: the pane of that session, in the active
 //!   project first, then in every project.

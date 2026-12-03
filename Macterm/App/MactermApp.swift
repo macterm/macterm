@@ -378,14 +378,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var networkMonitor: NWPathMonitor?
     private var mainAppResponder: MainAppResponder?
     private var hasInstalledResponders = false
-    /// Exists from delegate init — NOT created in applicationDidFinishLaunching
-    /// — because SwiftUI can run the window's onAppear (which calls
-    /// `installResponders`, attaching the request handler) BEFORE
-    /// applicationDidFinishLaunching on some launches. Attaching to a
-    /// not-yet-started server is fine; the reverse order lost the handler and
-    /// left the socket answering `starting` forever.
-    private let controlServer = ControlSocketServer(socketPath: ControlSocketServer.defaultSocketPath())
-    private var controlHandler: ControlHandler?
     /// Finder's Services menu ("New Macterm Project Here"); registered as
     /// `NSApp.servicesProvider` at launch and handed its targets in
     /// `installResponders`. Requests in between are queued by the provider.
@@ -458,14 +450,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
             return
         }
-        // MACTERM_SOCKET, PATH, and the zmx-session scrub moved to
-        // EnvironmentSetup (run from MactermApp.init): environ must not be
-        // mutated after ghostty_init captures it, and SwiftUI can trigger
-        // GhosttyApp.shared before this method runs. Binding the socket
-        // itself can stay here — only the env var needed to move. Requests
-        // get a `starting` error until installResponders attaches the
-        // handler.
-        controlServer.start()
+        // PATH and the zmx-session scrub are in EnvironmentSetup (run from
+        // MactermApp.init): environ must not change after ghostty_init
+        // reads it, and SwiftUI can make GhosttyApp.shared before this
+        // method runs.
         // Connect to the session server early: this replaces a server that
         // an older build left running (design/002) before most panes ask it
         // for their sessions. A pane's `zmx connect` starts the server too,
@@ -909,9 +897,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             appState.performWhenRestored { appState.extensionAutoUpdater.start() }
         }
         RemoteHosts.shared.pane = { [weak appState] in appState?.remotePane(session: $0) }
-        let handler = ControlHandler()
-        controlHandler = handler
-        controlServer.attach { raw, peer in await handler.handle(raw, peerPID: peer) }
         let actions = AppActions(appState: appState, projectStore: projectStore)
         appState.modelConnection.serveAppActions { await actions.respond(to: $0) }
         // The sheets of a login, and the question before a server install.
@@ -967,7 +952,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_: Notification) {
-        controlServer.stop()
         // A master that logged in stays for the next launch.
         SSHConnections.shared.endLogins()
         onTerminate?()

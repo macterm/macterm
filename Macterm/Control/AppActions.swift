@@ -124,6 +124,8 @@ final class AppActions {
         case Proto.WindowSelect.name:
             try select(decode(request, Proto.WindowSelect.self))
             return reply(request, Proto.WindowSelect.self, .init())
+        case Proto.SshAskpass.name:
+            return try await reply(request, Proto.SshAskpass.self, .init(answer: askpass(decode(request, Proto.SshAskpass.self))))
         case Proto.PaneReveal.name:
             return try reply(request, Proto.PaneReveal.self, .init(id: reveal(decode(request, Proto.PaneReveal.self))))
         default:

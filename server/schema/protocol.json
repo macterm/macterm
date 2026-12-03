@@ -1092,6 +1092,18 @@
       "result": "CloseJudge.Result",
       "doc": "Tells if the app would ask before it closes a pane or a tab, or removes a project and the projects in it, because a program runs there. It reads confirm-close-surface as a close in the app does.",
       "debug_only": false
+    },
+    {
+      "name": "ssh.askpass",
+      "type": "SshAskpass",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "SshAskpass.Args",
+      "result": "SshAskpass.Result",
+      "doc": "Asks the user the question of a login of an ssh of Macterm, and gives the answer. Only a process that an ssh of Macterm started gets an answer.",
+      "debug_only": false
     }
   ],
   "events": [
@@ -6552,6 +6564,51 @@
           "optional": false,
           "since": 3,
           "doc": "True when the app would ask before the close."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "SshAskpass.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "prompt",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The text that ssh gave its askpass."
+        },
+        {
+          "name": "confirm",
+          "type": "bool",
+          "optional": false,
+          "default": "false",
+          "since": 3,
+          "doc": "True: a yes or no question (SSH_ASKPASS_PROMPT=confirm). The answer of a yes is empty."
+        },
+        {
+          "name": "pid",
+          "type": "i64",
+          "optional": true,
+          "since": 3,
+          "doc": "The process that asks. The server sets it from its socket, in place of what the client sent."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "SshAskpass.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "answer",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The line that askpass prints. Empty for a yes."
         }
       ],
       "cases": [],

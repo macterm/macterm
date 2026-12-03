@@ -425,6 +425,23 @@ struct AppActionsTests {
         #expect(noWindow.err?.hint == "run `macterm window list` for open windows")
     }
 
+    /// `ssh.askpass` answers only a process under an ssh of Macterm
+    /// (design/006 §4). The server gives the pid; a request with none, or
+    /// with a process that no ssh of Macterm started, gets no answer.
+    @Test
+    func ssh_askpass_refuses_a_process_that_no_ssh_of_macterm_started() async {
+        let actions = makeActions()
+        for pid in [nil, Int64(getpid())] {
+            let refused = await actions.respond(to: Proto.Request(
+                id: 1,
+                method: Proto.SshAskpass.self,
+                args: .init(prompt: "Password: ", pid: pid)
+            ))
+            #expect(refused.err?.code == "forbidden", "\(String(describing: pid))")
+            #expect(refused.err?.message == "this askpass was not started by an ssh of Macterm")
+        }
+    }
+
     @Test
     func a_request_that_does_not_decode_or_that_no_action_has_fails() async {
         let actions = makeActions()

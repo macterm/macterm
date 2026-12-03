@@ -2680,6 +2680,95 @@ fn runStubWith(arena: std.mem.Allocator, init: Stub, words: []const []const u8, 
     return .{ .exit = exit, .out = out.written(), .err = err.written(), .method = try arena.dupe(u8, stub.method), .args = try arena.dupe(u8, stub.args), .path = path, .view_project = try arena.dupe(u8, stub.view_project), .judge_args = if (stub.judge_args) |j| try arena.dupe(u8, j) else null };
 }
 
+/// Runs `macterm askpass <prompt>` with `MACTERM_ASKPASS_SOCKET` set to a
+/// stand-in that answers as `init` says, and `SSH_ASKPASS_PROMPT` as `mode`.
+fn runAskpass(arena: std.mem.Allocator, init: Stub, prompt: []const u8, mode: ?[]const u8) !StubRun {
+    const path = try std.fmt.allocPrint(arena, "/tmp/macterm-askpass-test-{d}.sock", .{std.c.getpid()});
+    const path_z = try arena.dupeSentinel(u8, path, 0);
+    _ = std.c.unlink(path_z);
+    const listen_fd = try socket.createSocket(path);
+    defer {
+        lib_posix.close(listen_fd);
+        _ = std.c.unlink(path_z);
+    }
+    var stub = init;
+    stub.listen_fd = listen_fd;
+    stub.arena = .init(std.heap.page_allocator);
+    defer stub.arena.deinit();
+    const thread = try std.Thread.spawn(.{}, Stub.serve, .{&stub});
+
+    var env: std.process.Environ.Map = .init(arena);
+    try env.put(askpass.socket_variable, path);
+    if (mode) |v| try env.put("SSH_ASKPASS_PROMPT", v);
+    var out: std.Io.Writer.Allocating = .init(arena);
+    var err: std.Io.Writer.Allocating = .init(arena);
+    const exit = try askpass.run(arena, &env, &out.writer, &err.writer, prompt);
+    thread.join();
+    return .{ .exit = exit, .out = out.written(), .err = err.written(), .method = try arena.dupe(u8, stub.method), .args = try arena.dupe(u8, stub.args), .path = path };
+}
+
+test "askpass sends ssh.askpass to the server of MACTERM_ASKPASS_SOCKET and prints the answer" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+
+    const password = try runAskpass(a, try okStub(a, m.SshAskpass, .{ .answer = "s3cret" }), "alice@prod's password: ", null);
+    try testing.expectEqual(0, password.exit);
+    try testing.expectEqualStrings("s3cret\n", password.out);
+    try testing.expectEqualStrings("", password.err);
+    const args = try decodedArgs(a, m.SshAskpass, password);
+    try testing.expectEqualStrings("alice@prod's password: ", args.prompt);
+    try testing.expect(!args.confirm);
+    // The server sets the pid, not the client.
+    try testing.expectEqual(null, args.pid);
+
+    // A yes is the exit status: askpass prints nothing.
+    const yes = try runAskpass(a, try okStub(a, m.SshAskpass, .{ .answer = "" }), "Allow use of key?", "confirm");
+    try testing.expectEqual(0, yes.exit);
+    try testing.expectEqualStrings("", yes.out);
+    try testing.expect((try decodedArgs(a, m.SshAskpass, yes)).confirm);
+}
+
+test "askpass exits 1 with the app's message when the user cancels or the app refuses" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    for ([_][]const u8{ "refused", "forbidden", "no_app" }) |code| {
+        const r = try runAskpass(a, .{ .listen_fd = -1, .build = build_options.version, .reply = .err, .err_code = code }, "Password: ", null);
+        try testing.expectEqual(1, r.exit);
+        try testing.expectEqualStrings("", r.out);
+        try testing.expectEqualStrings("macterm: the stand-in refused\n", r.err);
+    }
+}
+
+test "askpass answers a security key with nothing, and refuses with no socket" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    var env: std.process.Environ.Map = .init(a);
+    var out: std.Io.Writer.Allocating = .init(a);
+    var err: std.Io.Writer.Allocating = .init(a);
+    try testing.expectEqual(1, try askpass.run(a, &env, &out.writer, &err.writer, "Password: "));
+    try testing.expectEqualStrings("macterm: macterm askpass runs only for an ssh that Macterm started\n", err.written());
+
+    // "none": ssh ends the prompt itself (touch the key). No socket is needed.
+    try env.put("SSH_ASKPASS_PROMPT", "none");
+    try testing.expectEqual(0, try askpass.run(a, &env, &out.writer, &err.writer, "Confirm user presence"));
+    try testing.expectEqualStrings("", out.written());
+}
+
+test "askpass exits 1 when no server answers at the socket" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    var env: std.process.Environ.Map = .init(a);
+    try env.put(askpass.socket_variable, "/nonexistent/.server");
+    var out: std.Io.Writer.Allocating = .init(a);
+    var err: std.Io.Writer.Allocating = .init(a);
+    try testing.expectEqual(1, try askpass.run(a, &env, &out.writer, &err.writer, "Password: "));
+    try testing.expectEqualStrings("macterm: could not reach the Macterm server:\n  /nonexistent/.server: no socket file\n", err.written());
+}
+
 test "status prints the app's version and pid, then the server's build and the pid of its socket" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();

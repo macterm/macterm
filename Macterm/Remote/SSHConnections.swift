@@ -66,14 +66,15 @@ final class SSHConnections {
             Configuration(
                 controlDirectory: FileStorage.appSupportDirectory().appendingPathComponent("cm", isDirectory: true),
                 askpass: Bundle.main.resourceURL?.appendingPathComponent("ssh-bridge/macterm-askpass").path,
-                environment: [SSHConnections.askpassSocketVariable: ControlSocketServer.defaultSocketPath()],
+                environment: LocalServer.bundled.map { [SSHConnections.askpassSocketVariable: $0.socketPath] } ?? [:],
                 // The shim execs the bundled CLI, so the peer runs it.
                 askpassExecutable: LocalServer.bundledExecutable?.resolvingSymlinksInPath().path
             )
         }
     }
 
-    /// Tells `macterm askpass` which app to ask: the one that started its ssh.
+    /// Tells `macterm askpass` which server to ask: the local server of the
+    /// app that started its ssh, which relays `ssh.askpass` to that app.
     nonisolated static let askpassSocketVariable = "MACTERM_ASKPASS_SOCKET"
 
     /// How a host is reached.

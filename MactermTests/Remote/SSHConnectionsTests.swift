@@ -220,13 +220,7 @@ struct SSHConnectionsTests {
     }
 
     @Test
-    func the_socket_names_the_peer_and_its_parent() {
-        var fds: [Int32] = [0, 0]
-        #expect(socketpair(AF_UNIX, SOCK_STREAM, 0, &fds) == 0)
-        defer { close(fds[0])
-            close(fds[1])
-        }
-        #expect(ControlSocketServer.peerPID(fds[0]) == getpid())
+    func the_parent_of_a_process_is_its_ppid() {
         #expect(ProcessInspector.parentPID(of: getpid()) == getppid())
     }
 
