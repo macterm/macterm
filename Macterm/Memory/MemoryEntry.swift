@@ -63,7 +63,7 @@ struct MemoryEntry: Codable, Equatable, Identifiable {
     /// compilers and test runners print the error last. SwiftUI's
     /// `lineLimit` cuts the end of a text whatever its `truncationMode`,
     /// so the card gets text that already fits in `rows` rows of `columns`
-    /// cells (`ProjectMemoryPanel.failureTailColumns`). The last lines that
+    /// cells (`ProjectMemoryFailureCard.tailColumns`). The last lines that
     /// fit are kept, after a first row `…` when lines are left out. A last
     /// line that does not fit alone keeps its end, after a `…`.
     static func cardTail(_ tail: String, rows: Int, columns: Int) -> String {
