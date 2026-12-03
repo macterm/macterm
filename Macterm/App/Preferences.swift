@@ -85,8 +85,9 @@ enum TabSwitcherVisibility: String, CaseIterable, Identifiable {
 /// Sparkle always admits the default channel on top of whatever
 /// `allowedChannels` returns, so a beta or tip follower still sees stable items.
 /// That is harmless because the comparison versions can't collide: a beta sorts
-/// below the stable release of the same `X.Y.Z` and a tip sorts above it (see
-/// `sparkle_comparison_version` in scripts/_lib.sh).
+/// below the stable release of the same `X.Y.Z`. A tip sorts above the release
+/// it is built on and below the next release (see `macterm_tip_version` in
+/// scripts/_lib.sh).
 /// When Autofill asks the user to authenticate (Settings → Password Manager). The raw
 /// values are persisted; the case order is the picker's.
 enum PasswordAutofillAuthentication: String, CaseIterable, Identifiable {
@@ -140,9 +141,9 @@ enum UpdateChannel: String, CaseIterable, Identifiable {
     /// the user has never chosen a channel.
     ///
     /// This exists for tip specifically. A tip DMG downloaded by hand from the
-    /// rolling `tip` release would otherwise sit on `stable`, and because a tip
-    /// version outranks every stable release of the same base, Sparkle would
-    /// report "You're up to date" forever — a silent dead end. A beta needs no
+    /// rolling `tip` release would otherwise sit on `stable`. A tip outranks
+    /// every stable release whose code it has, so Sparkle would report
+    /// "You're up to date" until the next one: a silent dead end. A beta needs no
     /// such treatment (it sorts *below* its stable, so the stable release still
     /// reaches it), which is why `macterm_update_channel` in scripts/_lib.sh
     /// only ever stamps `tip` or `stable`.

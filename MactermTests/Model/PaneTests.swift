@@ -278,6 +278,31 @@ struct PaneTests {
         #expect(p.programBadge == .working)
     }
 
+    /// Ethan, 2026-12-02: a full-screen program has no spinner unless it
+    /// asks. The run state stays for `pane list` and the Done mark.
+    @Test
+    func a_raw_mode_program_has_no_spinner_unless_it_sends_a_report() {
+        let p = Pane(projectPath: "/", projectID: UUID())
+        p.receiveSessionStatus(MactermProtocol.Status(state: .running))
+        #expect(p.programBadge == .working)
+        p.receiveSessionStatus(MactermProtocol.Status(state: .running, raw: true))
+        #expect(p.programBadge == nil)
+        #expect(p.executionState == .running)
+        p.receiveLinkEvent(.progress(MactermProtocol.Progress(state: .indeterminate)))
+        #expect(p.programBadge == .working)
+        p.receiveLinkEvent(.progress(nil))
+        #expect(p.programBadge == nil)
+        // It leaves raw mode while the command runs: the spinner returns.
+        p.receiveSessionStatus(MactermProtocol.Status(state: .running))
+        #expect(p.programBadge == .working)
+        // An agent's reply ends: no spinner while it runs, Done after.
+        p.receiveSessionStatus(MactermProtocol.Status(state: .running, source: .agent, raw: true))
+        #expect(p.programBadge == nil)
+        p.receiveSessionStatus(MactermProtocol.Status(state: .done, source: .agent))
+        p.receiveAttention(MactermProtocol.Attention(unseen: true))
+        #expect(p.programBadge == .done)
+    }
+
     /// A program that stops with no `remove` leaves its report behind. The
     /// end of the run ends the status, so no spinner stays.
     @Test

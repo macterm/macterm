@@ -64,9 +64,47 @@ assert end == {"kind": "end", "command": b"make test", "exit_code": 3, "output_t
 # The command's last output comes before its end mark, also in one write.
 end_at = next(i for i, (ch, kind, v) in enumerate(c.frames) if kind == 0 and ch == 1 and v["t"] == "mark" and v["a"]["kind"] == "end")
 assert b"tail-9" in b"".join(v for ch, kind, v in c.frames[:end_at] if kind == 1)
-assert c.wait_msg("status", count=1)["state"] == "running"
-# A nonzero exit code is not a failed run.
-assert c.wait_msg("status", count=2) == {"state": "done", "failed": False}
+assert c.wait_msg("status", count=1) == {"state": "running", "failed": False, "source": "mark", "raw": False}
+# A nonzero exit code is not a failed run. The end keeps the source of the run.
+assert c.wait_msg("status", count=2) == {"state": "done", "failed": False, "source": "mark", "raw": False}
+PY
+}
+
+@test "events: a command on the alternate screen is a full-screen run, and a report of work comes and goes" {
+  "$ZMX" __create-session s1 -- /bin/sh
+  python3 - <<'PY'
+from v2client import Client
+c = Client("s1")
+c.attach()
+c.wait_msg("state")
+# A script in canonical mode, as top's screen or a shell script with smcup.
+c.type("printf '\\033]133;C\\007'; printf '\\033[?1049h\\033]9;4;3\\007'; sleep 1; printf '\\033]9;4;0\\007'; sleep 1; printf '\\033[?1049l'; sleep 1; printf '\\033]133;D;0\\007'\r")
+c.wait(lambda: any(m["a"] == {"state": "remove"} for m in c.messages("progress")), what="the removal of the report")
+assert c.messages("progress")[0]["a"] == {"state": "indeterminate"}
+c.wait(lambda: c.messages("status")[-1]["a"]["state"] == "done", timeout=8, what="the end mark")
+states = [(m["a"]["state"], m["a"]["source"], m["a"]["raw"]) for m in c.messages("status")]
+# The report does not take the run from the mark. The run is full screen
+# from smcup to rmcup, also after the report went, and a plain command after.
+assert states == [("running", "mark", False), ("running", "mark", True), ("running", "mark", False), ("done", "mark", False)], states
+PY
+}
+
+@test "events: top is a full-screen run of its mark" {
+  "$ZMX" __create-session s1 -- /bin/sh
+  python3 - <<'PY'
+import time
+from v2client import Client
+c = Client("s1")
+c.attach()
+c.wait_msg("state")
+# top redraws each second, so it is never quiet: only the full-screen
+# test keeps its run from the spinner (`raw`, the app's `commandRuns`).
+c.type("printf '\\033]133;C\\007'; TERM=xterm-256color top\r")
+c.wait(lambda: any(m["a"]["raw"] for m in c.messages("status")), timeout=5, what="the full-screen run")
+time.sleep(4)
+assert c.messages("status")[-1]["a"] == {"state": "running", "failed": False, "source": "mark", "raw": True}, c.messages("status")
+c.type("q")
+c.wait(lambda: not c.messages("status")[-1]["a"]["raw"], timeout=5, what="the end of top")
 PY
 }
 

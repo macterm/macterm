@@ -44,19 +44,7 @@ pub const Event = union(enum) {
 /// The values that coalesce.
 const Key = enum { title, cwd, progress, program, bell };
 
-/// What started the run that runs now.
-const RunSource = enum {
-    /// OSC 133;C. 133;D or the next prompt ends it.
-    mark,
-    /// An OSC 9;4 report. Its end ends it.
-    progress,
-    /// A process group that took the foreground after a submission to a
-    /// shell with no marks or to a program (a nested shell). The return of
-    /// the shell, or of the group that took the submission, ends it.
-    foreground,
-    /// A submission to a program in raw mode, with output after it.
-    agent,
-};
+const RunSource = m.RunSource;
 
 /// Input that submits a line: a plain Return, as CR, as LF (`pane run`
 /// submits with LF) or as a key press of the kitty keyboard protocol
@@ -128,7 +116,11 @@ pub const Watch = struct {
     /// What the user did not see yet. A run that ends and the bell set it,
     /// a new run clears `unseen` and `failed`, and `seen` clears it all.
     attention: m.Attention = .{},
+    /// What started the run that runs now (`m.RunSource`).
     run_by: RunSource = .mark,
+    /// The shell's output mark came and no end mark or prompt since: the
+    /// shell says that its command runs.
+    in_command: bool = false,
     /// A primary prompt mark came: the marks own the runs of the shell's
     /// commands, and a submission to the shell arms no foreground run.
     has_marks: bool = false,
@@ -202,6 +194,8 @@ pub const Watch = struct {
         w.now_ms = now;
         stream.nextSlice(data);
         if (data.len == 0) return;
+        // The output can switch to the alternate screen or back.
+        w.refreshStatus();
         w.quiet_from = @max(w.quiet_from, now);
         w.agentOutput(now);
         if (w.activity_at) |at| if (now - at < m.activity_ms) return;
@@ -233,6 +227,7 @@ pub const Watch = struct {
     ///   prompt hooks take the foreground with no submission.
     pub fn foreground(w: *Watch, next: Foreground, now: i64) void {
         w.now_ms = now;
+        defer w.refreshStatus();
         const was = w.fg;
         w.fg = next;
         if (next.idle) {
@@ -262,6 +257,11 @@ pub const Watch = struct {
                 }
             }
         }
+        // The shell says that its command still runs, and the group in
+        // front left raw mode: a run that quiet output ended runs again.
+        // Another group, or a group that is not known, is not that program.
+        if (w.in_command and w.status.state != .running and !next.raw and was.raw and !was.idle and next.pgrp != 0 and next.pgrp == was.pgrp)
+            w.startRun(.mark);
         if (next.raw and !(was.raw and !was.idle)) w.quiet_from = @max(w.quiet_from, now);
     }
 
@@ -282,6 +282,7 @@ pub const Watch = struct {
         w.now_ms = now;
         if (w.status.state != .running or w.run_by != .mark) return;
         w.has_marks = false;
+        w.in_command = false;
         w.at_input = false;
         w.setCommand(null);
         w.setOutputStart(false);
@@ -302,9 +303,11 @@ pub const Watch = struct {
     }
 
     /// When a run with a raw program in front ends for quiet output, or
-    /// null. A run that progress started ends at its report.
+    /// null. A run that progress started ends at its report. A report of
+    /// work keeps any run: the program asked for it.
     fn quietDeadline(w: *const Watch) ?i64 {
         if (w.status.state != .running or w.run_by == .progress) return null;
+        if (w.progress) |p| if (p.state == .set or p.state == .indeterminate) return null;
         if (w.fg.idle or !w.fg.raw) return null;
         return w.quiet_from + quiet_ms;
     }
@@ -397,7 +400,7 @@ pub const Watch = struct {
 
     fn setStatus(w: *Watch, state: m.RunState, failed: bool) void {
         if (w.status.state == state and w.status.failed == failed) return;
-        w.status = .{ .state = state, .failed = failed };
+        w.status = .{ .state = state, .failed = failed, .source = w.run_by, .raw = state == .running and w.rawInFront() };
         w.push(.{ .status = w.status });
         switch (state) {
             .done => w.setAttention(.{ .unseen = true, .failed = failed, .bell = w.attention.bell }),
@@ -409,6 +412,26 @@ pub const Watch = struct {
             },
             else => {},
         }
+    }
+
+    /// A full-screen program or an agent is in front: the terminal shows
+    /// the alternate screen, or a program that reads each key holds the
+    /// pty. `top` and a script that sends smcup and runs in canonical mode
+    /// show the alternate screen.
+    fn rawInFront(w: *const Watch) bool {
+        return w.term.screens.active_key == .alternate or (!w.fg.idle and w.fg.raw);
+    }
+
+    /// Sends the status again when the source of a run changed, or when a
+    /// full-screen program came to the front or left it (`rawInFront`).
+    /// Only a run carries them (`m.Status`).
+    fn refreshStatus(w: *Watch) void {
+        if (w.status.state != .running) return;
+        const raw = w.rawInFront();
+        if (w.status.source == w.run_by and w.status.raw == raw) return;
+        w.status.source = w.run_by;
+        w.status.raw = raw;
+        w.push(.{ .status = w.status });
     }
 
     fn setAttention(w: *Watch, next: m.Attention) void {
@@ -451,6 +474,7 @@ pub const Watch = struct {
                 w.has_marks = true;
                 w.fg_armed_at = null;
                 w.at_input = false;
+                w.in_command = false;
                 w.endPromptRecords();
                 // A new prompt ends the command, also when the shell sent no
                 // 133;D (after a full reset, for one).
@@ -478,13 +502,16 @@ pub const Watch = struct {
                 w.setCommand(command);
                 w.setOutputStart(true);
                 w.push(.{ .mark = .{ .kind = .output, .command = w.dupeCommand() } });
+                w.in_command = true;
                 w.startRun(.mark);
                 // The command owns the run now: a progress report that
                 // started it does not end it.
                 w.run_by = .mark;
+                w.refreshStatus();
             },
             .command_end => {
                 w.at_input = false;
+                w.in_command = false;
                 // Only a failure carries its output: the app keeps the tail
                 // of a failed command, and nothing else reads it.
                 const failed = if (e.exit_code) |code| code != 0 else false;
@@ -1170,7 +1197,7 @@ test "events: progress error ends the run as failed, and remove keeps it red" {
     defer testing.allocator.free(statuses);
     try testing.expectEqual(2, statuses.len);
     try testing.expectEqual(.running, statuses[0].state);
-    try testing.expectEqual(m.Status{ .state = .done, .failed = true }, statuses[1]);
+    try testing.expectEqual(m.Status{ .state = .done, .source = .progress, .failed = true }, statuses[1]);
     const reports = try f.only(.progress);
     defer testing.allocator.free(reports);
     try testing.expectEqual(3, reports.len);
@@ -1195,7 +1222,7 @@ test "events: progress remove ends only a run that a report started" {
     f.feed("\x1b]9;4;1;5\x07", 400);
     try testing.expectEqual(.running, f.w.status.state);
     f.feed("\x1b]9;4;0\x07", 500);
-    try testing.expectEqual(m.Status{ .state = .done }, f.w.status);
+    try testing.expectEqual(m.Status{ .state = .done, .source = .progress }, f.w.status);
 }
 
 test "events: a new client gets the current state" {
@@ -1704,7 +1731,7 @@ test "events: a submission to a raw program with output after it is a run, and q
     f.w.flush(4000 + quiet_ms - 1);
     try testing.expectEqual(.running, f.w.status.state);
     f.w.flush(4000 + quiet_ms);
-    try testing.expectEqual(m.Status{ .state = .done }, f.w.status);
+    try testing.expectEqual(m.Status{ .state = .done, .source = .agent }, f.w.status);
     try testing.expectEqual(m.Attention{ .unseen = true }, f.w.attention);
     // The next submission is the next reply.
     f.w.submitted(9000);
@@ -1755,7 +1782,7 @@ test "events: with no marks, a program that takes the foreground after a submiss
     f.w.flush(300 + quiet_ms * 10);
     try testing.expectEqual(.running, f.w.status.state);
     f.w.foreground(.{}, 60_000);
-    try testing.expectEqual(m.Status{ .state = .done }, f.w.status);
+    try testing.expectEqual(m.Status{ .state = .done, .source = .foreground }, f.w.status);
     try testing.expectEqual(m.Attention{ .unseen = true }, f.w.attention);
     // A program in front with no submission (a prompt hook) is no run.
     f.w.foreground(.{ .idle = false }, 61_000);
@@ -1799,7 +1826,7 @@ test "events: with marks, a program that a nested shell starts runs until that s
     // sh is back: the run ends, and sh's prompt is not the reply of an
     // agent.
     f.w.foreground(sh, 13_050);
-    try testing.expectEqual(m.Status{ .state = .done }, f.w.status);
+    try testing.expectEqual(m.Status{ .state = .done, .source = .foreground }, f.w.status);
     try testing.expectEqual(m.Attention{ .unseen = true }, f.w.attention);
     f.feed("sh$ ", 13_100);
     try testing.expectEqual(.done, f.w.status.state);
@@ -1891,15 +1918,20 @@ test "events: a submission to a program that ends arms nothing for the prompt ho
     try testing.expectEqual(.idle, f.w.status.state);
 }
 
-test "events: a command that becomes a raw program ends for quiet output, and progress does not" {
+test "events: a command that becomes a raw program is a raw run, ends for quiet output, and progress does not" {
     var f: Fixture = undefined;
     try f.init();
     defer f.deinit();
     f.feed("\x1b]133;A\x07$ \x1b]133;C\x07", 0);
-    try testing.expectEqual(.running, f.w.status.state);
-    // The program switches to raw mode some time after its start.
+    try testing.expectEqual(m.Status{ .state = .running, .source = .mark }, f.w.status);
+    // The program switches to raw mode some time after its start: the
+    // session sends the status again, with `raw`.
     f.w.foreground(.{ .idle = false }, 10);
+    f.w.clearReady();
     f.w.foreground(raw_program, 5000);
+    const statuses = try f.only(.status);
+    defer testing.allocator.free(statuses);
+    try testing.expectEqual(m.Status{ .state = .running, .source = .mark, .raw = true }, statuses[0]);
     try testing.expectEqual(5000 + quiet_ms, f.w.deadline().?);
     f.w.flush(5000 + quiet_ms);
     try testing.expectEqual(m.Status{ .state = .done }, f.w.status);
@@ -1909,9 +1941,142 @@ test "events: a command that becomes a raw program ends for quiet output, and pr
     try testing.expectEqual(.done, f.w.status.state);
 
     f.feed("\x1b]9;4;3\x07", 10_000);
-    try testing.expectEqual(.running, f.w.status.state);
+    try testing.expectEqual(m.Status{ .state = .running, .source = .progress }, f.w.status);
     f.w.foreground(raw_program, 10_000);
+    try testing.expectEqual(m.Status{ .state = .running, .source = .progress, .raw = true }, f.w.status);
     try testing.expectEqual(null, f.w.deadline());
     f.w.flush(10_000 + quiet_ms * 10);
     try testing.expectEqual(.running, f.w.status.state);
+}
+
+test "events: a full-screen program that redraws stays a raw run of its mark until its end mark" {
+    var f: Fixture = undefined;
+    try f.init();
+    defer f.deinit();
+    // btop: 133;C, raw mode, a redraw each second. hx sends a cursor redraw
+    // each second, which is output too.
+    f.feed("\x1b]133;A\x07$ \x1b]133;C\x07", 0);
+    f.w.foreground(raw_program, 50);
+    var t: i64 = 1000;
+    while (t <= 10_000) : (t += 1000) {
+        f.feed("\x1b[m\x1b[1;8H\x1b[?25h\x1b[0 q", t);
+        f.w.flush(t);
+    }
+    try testing.expectEqual(m.Status{ .state = .running, .source = .mark, .raw = true }, f.w.status);
+    f.w.foreground(.{}, 11_000);
+    try testing.expectEqual(m.Status{ .state = .running, .source = .mark }, f.w.status);
+    f.feed("\x1b]133;D;0\x07", 11_000);
+    try testing.expectEqual(.done, f.w.status.state);
+}
+
+test "events: a command that is not in raw mode is a run of its mark until its end mark" {
+    var f: Fixture = undefined;
+    try f.init();
+    defer f.deinit();
+    // make: canonical mode, quiet for a long time.
+    f.feed("\x1b]133;A\x07$ \x1b]133;C\x07", 0);
+    f.w.foreground(.{ .idle = false }, 10);
+    try testing.expectEqual(null, f.w.deadline());
+    f.w.flush(quiet_ms * 10);
+    try testing.expectEqual(m.Status{ .state = .running, .source = .mark }, f.w.status);
+    f.feed("\x1b]133;D;0\x07", quiet_ms * 10);
+    try testing.expectEqual(.done, f.w.status.state);
+}
+
+test "events: a command on the alternate screen is a full-screen run, also in canonical mode" {
+    var f: Fixture = undefined;
+    try f.init();
+    defer f.deinit();
+    // A script in canonical mode that sends smcup, then a report of work,
+    // then removes the report.
+    f.feed("\x1b]133;A\x07$ \x1b]133;C\x07", 0);
+    f.w.foreground(.{ .idle = false, .pgrp = 20 }, 10);
+    try testing.expectEqual(m.Status{ .state = .running, .source = .mark }, f.w.status);
+    f.feed("\x1b[?1049hscreen", 20);
+    try testing.expectEqual(m.Status{ .state = .running, .source = .mark, .raw = true }, f.w.status);
+    f.feed("\x1b]9;4;3\x07", 1000);
+    f.feed("\x1b]9;4;0\x07", 5000);
+    f.w.flush(5000 + m.coalesce_ms);
+    const reports = try f.only(.progress);
+    defer testing.allocator.free(reports);
+    try testing.expectEqual(m.Progress{ .state = .indeterminate }, reports[0]);
+    try testing.expectEqual(m.Progress{ .state = .remove }, reports[reports.len - 1]);
+    // The report does not take the run from the mark, and its removal
+    // leaves a full-screen run: no spinner.
+    try testing.expectEqual(m.Status{ .state = .running, .source = .mark, .raw = true }, f.w.status);
+    // rmcup: a plain command again.
+    f.feed("\x1b[?1049l", 6000);
+    try testing.expectEqual(m.Status{ .state = .running, .source = .mark }, f.w.status);
+    f.feed("\x1b]133;D;0\x07", 7000);
+    try testing.expectEqual(.done, f.w.status.state);
+    // Each change went to the clients.
+    const statuses = try f.only(.status);
+    defer testing.allocator.free(statuses);
+    try testing.expectEqual(m.Status{ .state = .running, .source = .mark, .raw = true }, statuses[1]);
+}
+
+test "events: a command that leaves raw mode while it runs is a run of its mark again" {
+    var f: Fixture = undefined;
+    try f.init();
+    defer f.deinit();
+    const raw: Foreground = .{ .idle = false, .raw = true, .pgrp = 20 };
+    const cooked: Foreground = .{ .idle = false, .pgrp = 20 };
+    f.feed("\x1b]133;A\x07$ \x1b]133;C\x07", 0);
+    f.w.foreground(raw, 10);
+    f.w.foreground(cooked, 1000);
+    try testing.expectEqual(m.Status{ .state = .running, .source = .mark }, f.w.status);
+    // Raw and quiet: the run ends. It leaves raw mode and the shell sent no
+    // end mark: the command still runs.
+    f.w.foreground(raw, 2000);
+    f.w.flush(2000 + quiet_ms);
+    try testing.expectEqual(.done, f.w.status.state);
+    f.w.foreground(cooked, 9000);
+    try testing.expectEqual(m.Status{ .state = .running, .source = .mark }, f.w.status);
+    // Another group, or a group that is not known, is not that program.
+    f.w.foreground(raw, 9100);
+    f.w.flush(9100 + quiet_ms);
+    f.w.foreground(.{ .idle = false, .pgrp = 30 }, 13_000);
+    try testing.expectEqual(.done, f.w.status.state);
+    f.w.foreground(raw, 13_100);
+    f.w.foreground(.{ .idle = false }, 13_200);
+    try testing.expectEqual(.done, f.w.status.state);
+    f.w.foreground(raw, 13_300);
+    f.w.foreground(cooked, 13_400);
+    try testing.expectEqual(.running, f.w.status.state);
+    f.feed("\x1b]133;D;0\x07", 13_500);
+    try testing.expectEqual(.done, f.w.status.state);
+    // After the end mark, a raw program that leaves raw mode starts nothing.
+    f.w.foreground(raw, 14_000);
+    f.w.foreground(cooked, 14_100);
+    try testing.expectEqual(.done, f.w.status.state);
+}
+
+test "events: a report of work keeps a raw run of the mark from its quiet end" {
+    var f: Fixture = undefined;
+    try f.init();
+    defer f.deinit();
+    f.feed("\x1b]133;A\x07$ \x1b]133;C\x07", 0);
+    f.w.foreground(raw_program, 10);
+    f.feed("\x1b]9;4;3\x07", 100);
+    try testing.expectEqual(null, f.w.deadline());
+    f.w.flush(100 + quiet_ms * 10);
+    try testing.expectEqual(m.Status{ .state = .running, .source = .mark, .raw = true }, f.w.status);
+    // The report ends: the quiet rule counts again.
+    f.feed("\x1b]9;4;0\x07", 40_000);
+    try testing.expectEqual(.running, f.w.status.state);
+    f.w.flush(40_000 + quiet_ms);
+    try testing.expectEqual(.done, f.w.status.state);
+}
+
+test "events: an agent's reply is a raw run of its own, and its end leaves the unseen flag" {
+    var f: Fixture = undefined;
+    try f.init();
+    defer f.deinit();
+    f.w.foreground(raw_program, 0);
+    f.w.submitted(1000);
+    f.feed("reply", 1500);
+    try testing.expectEqual(m.Status{ .state = .running, .source = .agent, .raw = true }, f.w.status);
+    f.w.flush(1500 + quiet_ms);
+    try testing.expectEqual(m.Status{ .state = .done, .source = .agent }, f.w.status);
+    try testing.expect(f.w.attention.unseen);
 }

@@ -32,6 +32,10 @@
 #                            is the historical behaviour; release-tip.yml passes
 #                            "tip". Only updaters whose allowedChannels includes
 #                            the name (Settings → Updates → Channel) see them.
+#   COMPARISON_VERSION     — the <sparkle:version> of the items. Default:
+#                            sparkle_comparison_version of VERSION. Required
+#                            for a tip (release-tip.yml passes the one from
+#                            macterm_tip_version).
 #   ROLLING                — "true" to REPLACE the channel's items instead of
 #                            appending: every existing item carrying $CHANNEL is
 #                            removed before the new one is inserted, so a
@@ -76,8 +80,11 @@ if [[ "$ROLLING" == "true" && -z "$CHANNEL" ]]; then
   exit 1
 fi
 # MUST match the app's CFBundleVersion, which build.sh derives with the same
-# helper — Sparkle orders updates by this, not by the display string.
-COMPARISON_VERSION="$(sparkle_comparison_version "$VERSION")"
+# helper — Sparkle orders updates by this, not by the display string. A tip
+# passes COMPARISON_VERSION from macterm_tip_version, as build.sh's BUILD_NUMBER.
+if [[ -z "${COMPARISON_VERSION:-}" ]]; then
+  COMPARISON_VERSION="$(sparkle_comparison_version "$VERSION")"
+fi
 PUB_DATE=$(date -u "+%a, %d %b %Y %H:%M:%S +0000")
 REPO_URL="https://github.com/${GITHUB_REPOSITORY}"
 # Where a Sparkle client is told to FETCH these files from. Keep it in step with

@@ -188,6 +188,7 @@ struct UpdaterChannelTests {
         ("1.24.2", "stable"),
         ("1.24.2-beta.3", "stable"),
         ("1.24.2-tip.7", "tip"),
+        ("1.34.0-tip.1177", "tip"),
         ("0.0.0", "stable"),
     ])
     func bundle_channel_stamp_is_tip_only_for_tip_builds(version: String, expected: String) throws {
@@ -262,13 +263,31 @@ struct UpdaterChannelTests {
         ("0.9.0-beta.1", "0.9.0.1"),
         ("0.9.0-beta.10", "0.9.0.10"),
         ("0.0.0", "0.0.0.9999"),
-        // Tip keeps the stable sentinel and appends the commit count, so it
-        // sorts ABOVE the stable release it was built on top of.
-        ("1.24.2-tip.1", "1.24.2.9999.1"),
-        ("1.24.2-tip.42", "1.24.2.9999.42"),
     ])
     func comparison_version_mapping(input: String, expected: String) throws {
         #expect(try runComparisonHelper(input) == expected)
+    }
+
+    /// A tip name does not say if the tip is built on a beta, so the helper
+    /// refuses it (no output): a tip's comparison version comes only from
+    /// `macterm_tip_version`.
+    @Test(arguments: ["1.34.0-tip.1177", "1.24.2-tip.7"])
+    func comparison_version_refuses_a_tip_name(input: String) throws {
+        let lib = repoRoot().appendingPathComponent("scripts/_lib.sh").path
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/bash")
+        process.arguments = ["-c", "source \(lib) && sparkle_comparison_version \(input)"]
+        let output = Pipe()
+        let errors = Pipe()
+        process.standardOutput = output
+        process.standardError = errors
+        try process.run()
+        let printed = output.fileHandleForReading.readDataToEndOfFile()
+        let errorText = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        process.waitUntilExit()
+        #expect(process.terminationStatus == 1)
+        #expect(printed.isEmpty)
+        #expect(errorText.contains("is a tip"))
     }
 
     /// The ordering the whole scheme exists to produce, asserted through
@@ -307,28 +326,62 @@ struct UpdaterChannelTests {
         #expect(cmp.compareVersion(highestBeta, toVersion: stable) == .orderedAscending)
     }
 
-    /// The ordering the tip channel depends on, asserted through Sparkle's own
-    /// comparator rather than by eyeballing the strings.
-    ///
-    /// A tip build must rank ABOVE the stable release it sits on top of (it is
-    /// strictly newer code), and BELOW the next stable — otherwise a tip
-    /// follower is offered a downgrade to older code, or never leaves tip.
-    @Test
-    func tip_sorts_above_its_base_stable_and_below_the_next() throws {
-        let cmp = SUStandardVersionComparator()
-        func version(_ v: String) throws -> String {
-            try runComparisonHelper(v)
-        }
+    // MARK: - Tip version derivation
 
-        // stable 1.24.2 < tip.1 < tip.2 < tip.10 < stable 1.25.0 < its tip.1
+    /// `macterm_tip_version` against the tag states of real releases, built
+    /// one commit at a time in a scratch repository. Each line is the name and
+    /// the comparison version of HEAD at that point.
+    ///
+    /// The base is the newest release of ANY kind by comparison version: the
+    /// tags it must not pick are the rolling `tip` tag (release-tip.yml
+    /// force-moves it onto HEAD, so `git describe` returns it), `v1.9.0`
+    /// (lexically above `v1.33.2`) and `v1.34.0-beta.2` once `v1.34.0` exists
+    /// (git's version sort ranks a `-beta` suffix above the bare version).
+    @Test
+    func tip_version_follows_the_newest_release_of_any_kind() throws {
+        let tips = try tipScenario()
+        #expect(tips.map(\.name) == [
+            "1.33.2-tip.3",
+            "1.34.0-tip.4",
+            "1.34.0-tip.5",
+            "1.34.0-tip.6",
+            "1.34.1-tip.7",
+        ])
+        #expect(tips.map(\.comparison) == [
+            "1.33.2.9999.3",
+            "1.34.0.2.4",
+            "1.34.0.2.5",
+            "1.34.0.9999.6",
+            "1.34.1.9999.7",
+        ])
+        for tip in tips {
+            #expect(try runLibHelper("macterm_update_channel", tip.name) == "tip")
+        }
+    }
+
+    /// The order across those tag states, through Sparkle's own comparator,
+    /// with the real comparison versions of the tips. Each tip is above every
+    /// release whose code it has, and the tips never go down on main.
+    /// `1.33.2.9999.360` is the tip that was installed when the base was the
+    /// newest stable release only: it must update to the first tip on the beta.
+    @Test
+    func tips_stay_monotonic_across_a_beta_the_stable_cut_and_a_hotfix() throws {
+        let tips = try tipScenario().map(\.comparison)
         let ordered = try [
-            version("1.24.2"),
-            version("1.24.2-tip.1"),
-            version("1.24.2-tip.2"),
-            version("1.24.2-tip.10"),
-            version("1.25.0"),
-            version("1.25.0-tip.1"),
+            runComparisonHelper("1.33.2"),
+            tips[0],
+            "1.33.2.9999.360",
+            runComparisonHelper("1.34.0-beta.2"),
+            tips[1],
+            tips[2],
+            runComparisonHelper("1.34.0-beta.3"),
+            runComparisonHelper("1.34.0"),
+            tips[3],
+            runComparisonHelper("1.34.1"),
+            tips[4],
+            runComparisonHelper("1.35.0-beta.1"),
         ]
+        let cmp = SUStandardVersionComparator()
         for (lower, higher) in zip(ordered, ordered.dropFirst()) {
             #expect(
                 cmp.compareVersion(lower, toVersion: higher) == .orderedAscending,
@@ -337,28 +390,80 @@ struct UpdaterChannelTests {
         }
     }
 
-    /// The base-bump case, called out separately because it is the one that
-    /// makes the whole scheme monotonic: the commit count RESTARTS at 1 under a
-    /// higher base, and that restarted count must still outrank a large count
-    /// under the previous base. It holds only because X.Y.Z is compared first.
+    /// A user on a tip built on a beta who goes back to the Stable or the
+    /// Beta channel must be offered the next release of that channel.
     @Test
-    func a_restarted_tip_count_still_outranks_the_previous_base() throws {
+    func a_tip_on_a_beta_sorts_below_the_next_beta_and_its_stable() throws {
+        let tipOnBeta = try tipScenario()[2].comparison
         let cmp = SUStandardVersionComparator()
-        let old = try runComparisonHelper("1.24.2-tip.9998")
-        let new = try runComparisonHelper("1.25.0-tip.1")
-        #expect(cmp.compareVersion(old, toVersion: new) == .orderedAscending)
+        for next in ["1.34.0-beta.3", "1.34.0"] {
+            #expect(try cmp.compareVersion(tipOnBeta, toVersion: runComparisonHelper(next)) == .orderedAscending)
+        }
     }
 
-    // MARK: - Tip version derivation
-
-    /// `macterm_tip_version` must pick the newest `vX.Y.Z` tag as its base — and
-    /// the two tags it MUST ignore are exactly the ones a naive `git describe`
-    /// or `--sort=-v:refname` would hand back: the rolling `tip` tag (which
-    /// release-tip.yml force-moves onto HEAD, so it is always the *closest* tag)
-    /// and a `vX.Y.Z-beta.N` prerelease. Either would make the version
-    /// unparseable by `sparkle_comparison_version` or non-monotonic.
+    /// The comparison version of a tip reaches the bundle and the appcast from
+    /// the one call in each workflow, never from the name.
     @Test
-    func tip_version_ignores_the_tip_tag_and_beta_tags() throws {
+    func the_tip_comparison_version_reaches_the_bundle_and_the_appcast() throws {
+        func read(_ path: String) throws -> String {
+            try String(contentsOf: repoRoot().appendingPathComponent(path), encoding: .utf8)
+        }
+        let tipWorkflow = try read(".github/workflows/release-tip.yml")
+        let testWorkflow = try read(".github/workflows/test.yml")
+        for workflow in [tipWorkflow, testWorkflow] {
+            #expect(workflow.contains(#"TIP="$(macterm_tip_version)""#))
+            #expect(workflow.contains(#"read -r VERSION COMPARISON <<< "$TIP""#))
+            #expect(workflow.contains("build-number: ${{ steps.version.outputs.comparison }}"))
+        }
+        #expect(tipWorkflow.contains("COMPARISON_VERSION: ${{ steps.version.outputs.comparison }}"))
+        let recipe = try read(".github/actions/build-release/action.yml")
+        #expect(recipe.contains("BUILD_NUMBER: ${{ inputs.build-number }}"))
+        #expect(try read("scripts/build.sh").contains(#"CURRENT_PROJECT_VERSION="$BUILD_NUMBER""#))
+        #expect(try read("scripts/publish-appcast.sh").contains("<sparkle:version>${COMPARISON_VERSION}</sparkle:version>"))
+    }
+
+    private struct TipVersion {
+        let name: String
+        let comparison: String
+    }
+
+    /// A beta of a newer minor, the stable cut of that minor, and a hotfix tag
+    /// off a side branch, with the tip version after each.
+    private func tipScenario() throws -> [TipVersion] {
+        try runTipVersionScenario("""
+        git commit -q --allow-empty -m 1
+        git tag v1.9.0
+        git commit -q --allow-empty -m 2
+        git tag v1.33.2
+        git commit -q --allow-empty -m 3
+        macterm_tip_version
+        # A beta of a newer minor.
+        git commit -q --allow-empty -m 4
+        git tag v1.34.0-beta.2
+        git tag -f tip >/dev/null
+        macterm_tip_version
+        git commit -q --allow-empty -m 5
+        macterm_tip_version
+        # The stable cut of that minor.
+        git commit -q --allow-empty -m 6
+        git tag v1.34.0
+        macterm_tip_version
+        # A hotfix tag off a side branch: main does not contain it.
+        git checkout -q -b hotfix v1.34.0
+        git commit -q --allow-empty -m hotfix
+        git tag v1.34.1
+        git checkout -q main
+        git commit -q --allow-empty -m 7
+        macterm_tip_version
+        """).map { line in
+            let parts = line.split(separator: " ").map(String.init)
+            return TipVersion(name: parts.first ?? "", comparison: parts.count == 2 ? parts[1] : "")
+        }
+    }
+
+    /// Runs `script` with the real scripts/_lib.sh sourced, in a new git
+    /// repository, and returns its output lines.
+    private func runTipVersionScenario(_ scenario: String) throws -> [String] {
         let dir = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("macterm-tip-version-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -378,17 +483,8 @@ struct UpdaterChannelTests {
         export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t
         export GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
         git init -q -b main .
-        git commit -q --allow-empty -m one
-        git tag v1.9.0
-        git commit -q --allow-empty -m two
-        git tag v1.10.0
-        git commit -q --allow-empty -m three
-        git commit -q --allow-empty -m four
-        # Both of these are newer and closer than v1.10.0, and both must lose.
-        git tag v1.11.0-beta.1
-        git tag -f tip
         source \(lib)
-        macterm_tip_version
+        \(scenario)
         """
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/bash")
@@ -402,19 +498,15 @@ struct UpdaterChannelTests {
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         let errorText = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         process.waitUntilExit()
-        let version = String(decoding: data, as: UTF8.self)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
 
         // A thrown error reaches the CI log in full, where a comment on
         // #expect does not.
         if process.terminationStatus != 0 {
             throw ScriptFailure(text: "exit \(process.terminationStatus): \(errorText)")
         }
-        // v1.10.0 (not v1.9.0 — version sort, not lexical) plus the two commits
-        // on top of it.
-        #expect(version == "1.10.0-tip.2")
-        // And the result must round-trip through the comparison mapping.
-        #expect(try runComparisonHelper(version) == "1.10.0.9999.2")
+        return String(decoding: data, as: UTF8.self)
+            .split(separator: "\n")
+            .map(String.init)
     }
 
     private struct ScriptFailure: Error, CustomStringConvertible {

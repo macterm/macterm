@@ -226,12 +226,12 @@ final class Pane: Identifiable {
 
     /// The status badge of the pane's tab (`ProgramBadge`).
     var programBadge: ProgramBadge? {
-        ProgramBadge.badge(program: programStatus, running: isSessionRunning, attention: attention)
+        ProgramBadge.badge(program: programStatus, commandRuns: commandRuns, attention: attention)
     }
 
     /// The badge of the pane's pill (`ProgramBadge.pillBadge`).
     var pillBadge: ProgramBadge? {
-        ProgramBadge.pillBadge(program: programStatus, running: isSessionRunning, attention: attention)
+        ProgramBadge.pillBadge(program: programStatus, commandRuns: commandRuns, attention: attention)
     }
 
     /// The pane's run state, from its session only (design/004 §2): the
@@ -244,16 +244,15 @@ final class Pane: Identifiable {
         return attention.unseen ? .done : .idle
     }
 
-    /// Whether the session's `status` message says that a run goes on. The
-    /// session ends a run at OSC 133;D, at a new prompt, at the end of a
-    /// progress report, and for a program with no marks (`events.zig`). The
-    /// pane's link gives it the status of one channel
-    /// (`PaneLink.readsMessages(from:)`). When that channel ends,
-    /// `PaneSession.channelEnded` sends `idle`: at an attach, the session
-    /// sends its status only when it is not idle.
-    private var isSessionRunning = false {
+    /// The session's last `status` message. The session ends a run at OSC
+    /// 133;D, at a new prompt, at the end of a progress report, and for a
+    /// program with no marks (`events.zig`). The pane's link gives it the
+    /// status of one channel (`PaneLink.readsMessages(from:)`). When that
+    /// channel ends, `PaneSession.channelEnded` sends `idle`: at an attach,
+    /// the session sends its status only when it is not idle.
+    private var sessionStatus = MactermProtocol.Status(state: .idle) {
         didSet {
-            guard isSessionRunning != oldValue else { return }
+            guard isSessionRunning != (oldValue.state == .running) else { return }
             // A program's OSC title expires when its command ends (see
             // `receiveReportedTitle`). An agent that finishes a turn ends its
             // run and keeps the foreground, so the title stays while the
@@ -267,9 +266,19 @@ final class Pane: Identifiable {
         }
     }
 
+    /// The session says that a run goes on.
+    private var isSessionRunning: Bool {
+        sessionStatus.state == .running
+    }
+
+    /// The session's run draws the spinner (`ProgramBadge.commandRuns`).
+    private var commandRuns: Bool {
+        ProgramBadge.commandRuns(sessionStatus)
+    }
+
     /// The session's `status` message, once for the pane.
     func receiveSessionStatus(_ status: MactermProtocol.Status) {
-        isSessionRunning = status.state == .running
+        sessionStatus = status
     }
 
     /// When the running command started: the session's `output` mark (OSC
@@ -620,7 +629,7 @@ final class Pane: Identifiable {
         lastAppliedForeground = nil
         sessionShell = nil
         hostShellPID = nil
-        isSessionRunning = false
+        sessionStatus = MactermProtocol.Status(state: .idle)
         isShellAtPrompt = false
         // A notification whose pane no longer exists routes nowhere on tap, so
         // drop any still sitting in Notification Center. Ghostty does the same
