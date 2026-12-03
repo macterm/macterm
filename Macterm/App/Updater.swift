@@ -388,7 +388,7 @@ private final class UpdateUserDriver: NSObject, SPUUserDriver {
     }
 }
 
-/// The app menu's update item. While an update waits, it is Restart to Update,
+/// The app menu's update item. While an update waits, it is Relaunch to Update,
 /// the fallback when no window, and so no toolbar, is open.
 /// Otherwise it is Check for Updates…, disabled while a check runs.
 struct CheckForUpdatesMenuItem: View {
@@ -398,7 +398,7 @@ struct CheckForUpdatesMenuItem: View {
 
     var body: some View {
         if updater.updateReadyToInstall {
-            Button("Restart to Update") {
+            Button(UpdateStatus.installTitle) {
                 updater.installAndRelaunch()
             }
         } else {
@@ -413,7 +413,7 @@ struct CheckForUpdatesMenuItem: View {
 /// The update button of the main window's toolbar. It shows only for the
 /// exception: Downloading… with a progress ring (determinate when Sparkle
 /// knows the size), then Relaunch to Update, which installs and relaunches.
-/// The app menu item keeps the title Restart to Update.
+/// The app menu item has the same title.
 /// No button while idle.
 ///
 /// Both states are toolbar buttons, so the toolbar gives each one the same

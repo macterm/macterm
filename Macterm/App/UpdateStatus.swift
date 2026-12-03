@@ -21,9 +21,9 @@ enum UpdateStatus: Equatable {
         return min(Double(received) / Double(expected), 1)
     }
 
-    /// The title of the toolbar button that installs the waiting update.
-    /// It names no version: Ethan asked for Relaunch to Update (2026-12-02).
-    /// The app menu item keeps Restart to Update.
+    /// The title of the toolbar button and of the app menu item that install
+    /// the waiting update. One action has one name. It names no version:
+    /// Ethan asked for Relaunch to Update (2026-12-02).
     static let installTitle = String(
         localized: "Relaunch to Update",
         comment: "Toolbar button that installs the downloaded update and relaunches the app."

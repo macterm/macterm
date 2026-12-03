@@ -9045,22 +9045,6 @@
         }
       }
     },
-    "Restart to Update" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "재시작하여 업데이트"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "重新启动以更新"
-          }
-        }
-      }
-    },
     "Restore Pane" : {
       "localizations" : {
         "ko" : {
