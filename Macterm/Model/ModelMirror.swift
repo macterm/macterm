@@ -127,12 +127,13 @@ final class TerminalTab: Identifiable {
         splitRoot.allPanes().contains(where: \.attention.bell)
     }
 
-    /// Looking at the tab marks every pane seen, not only the focused pane.
-    /// Otherwise a split pane next to the focused one keeps its dot.
-    func markSeen() {
-        for pane in splitRoot.allPanes() {
-            pane.markSeen()
-        }
+    /// Looking at the tab marks its focused pane seen, and only that pane
+    /// (Ethan, UI review 0751: "mark should be cleared when user looks at
+    /// the pane, not the tab"). A split pane next to the focused one keeps
+    /// its marks until it gets the focus (`TerminalPane`), so the tab's
+    /// badge falls pane by pane.
+    func markFocusedPaneSeen() {
+        focusedPane?.markSeen()
     }
 }
 
