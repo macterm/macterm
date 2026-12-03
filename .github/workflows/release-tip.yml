@@ -261,10 +261,15 @@ jobs:
         id: version
         run: |
           source scripts/_lib.sh
-          VERSION="$(macterm_tip_version)"
+          # The name and the comparison version come from one call: the name
+          # does not say if the tip is built on a beta, so the comparison
+          # version cannot be read back from it.
+          TIP="$(macterm_tip_version)"
+          read -r VERSION COMPARISON <<< "$TIP"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "comparison=$COMPARISON" >> "$GITHUB_OUTPUT"
           echo "commit=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
-          echo "Tip version: $VERSION  ($(sparkle_comparison_version "$VERSION"))"
+          echo "Tip version: $VERSION  ($COMPARISON)"
 
       # Is this exact build already in the feed? Then publishing it again
       # would break it, so only the tag move below runs.
@@ -289,9 +294,8 @@ jobs:
         id: published
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          COMPARISON: ${{ steps.version.outputs.comparison }}
         run: |
-          source scripts/_lib.sh
-          COMPARISON="$(sparkle_comparison_version "$VERSION")"
           if ! git fetch --depth=1 https://github.com/macterm/appcast.git main; then
             echo "published=false" >> "$GITHUB_OUTPUT"
             echo "No appcast to read; building."
@@ -315,6 +319,7 @@ jobs:
         uses: ./.github/actions/build-release
         with:
           version: ${{ steps.version.outputs.version }}
+          build-number: ${{ steps.version.outputs.comparison }}
           certificate-p12: ${{ secrets.MACTERM_SIGNING_CERT_P12 }}
           certificate-password: ${{ secrets.MACTERM_SIGNING_CERT_PASSWORD }}
           sparkle-public-key: ${{ secrets.SPARKLE_ED_PUBLIC_KEY }}
@@ -459,6 +464,7 @@ jobs:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
           VERSION: ${{ steps.version.outputs.version }}
+          COMPARISON_VERSION: ${{ steps.version.outputs.comparison }}
           PRERELEASE: "true"
           CHANNEL: tip
           ROLLING: "true"

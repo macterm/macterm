@@ -23,6 +23,11 @@ inputs:
   version:
     description: The version that the bundle and the DMG carry.
     required: true
+  build-number:
+    description: >-
+      The comparison version (CFBundleVersion) of a tip build, from
+      macterm_tip_version. Empty: build.sh derives it from the version.
+    default: ""
   distribute:
     description: >-
       "true" for a build that ships: it requires the certificate and the
@@ -70,6 +75,7 @@ runs:
       shell: bash
       env:
         VERSION: ${{ inputs.version }}
+        BUILD_NUMBER: ${{ inputs.build-number }}
         DISTRIBUTE: ${{ inputs.distribute }}
         SPARKLE_ED_PUBLIC_KEY: ${{ inputs.sparkle-public-key }}
       run: |

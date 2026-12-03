@@ -271,12 +271,16 @@ jobs:
         id: version
         run: |
           source scripts/_lib.sh
-          echo "version=$(macterm_tip_version)" >> "$GITHUB_OUTPUT"
+          TIP="$(macterm_tip_version)"
+          read -r VERSION COMPARISON <<< "$TIP"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "comparison=$COMPARISON" >> "$GITHUB_OUTPUT"
 
       - name: Build
         uses: ./.github/actions/build-release
         with:
           version: ${{ steps.version.outputs.version }}
+          build-number: ${{ steps.version.outputs.comparison }}
           distribute: "false"
 
       # ditto keeps the bundle's symlinks and signature, which a plain zip of

@@ -85,9 +85,9 @@ enum TabSwitcherVisibility: String, CaseIterable, Identifiable {
 /// Sparkle always admits the default channel on top of whatever
 /// `allowedChannels` returns, so a beta or tip follower still sees stable items.
 /// That is harmless because the comparison versions can't collide: a beta sorts
-/// below the stable release of the same `X.Y.Z`, and a tip sorts above the
-/// release it is built on and below the next one (see
-/// `sparkle_comparison_version` in scripts/_lib.sh).
+/// below the stable release of the same `X.Y.Z`. A tip sorts above every
+/// release whose code it has, and a tip built on a beta sorts below the stable
+/// release of that `X.Y.Z` (see `macterm_tip_version` in scripts/_lib.sh).
 /// When Autofill asks the user to authenticate (Settings → Password Manager). The raw
 /// values are persisted; the case order is the picker's.
 enum PasswordAutofillAuthentication: String, CaseIterable, Identifiable {

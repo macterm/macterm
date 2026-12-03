@@ -188,7 +188,7 @@ struct UpdaterChannelTests {
         ("1.24.2", "stable"),
         ("1.24.2-beta.3", "stable"),
         ("1.24.2-tip.7", "tip"),
-        ("1.34.0-beta.2-tip.1700", "tip"),
+        ("1.34.0-tip.1177", "tip"),
         ("0.0.0", "stable"),
     ])
     func bundle_channel_stamp_is_tip_only_for_tip_builds(version: String, expected: String) throws {
@@ -263,14 +263,17 @@ struct UpdaterChannelTests {
         ("0.9.0-beta.1", "0.9.0.1"),
         ("0.9.0-beta.10", "0.9.0.10"),
         ("0.0.0", "0.0.0.9999"),
-        // A tip is its base release's comparison version plus the commit
-        // number, so it sorts ABOVE the release it was built on top of.
-        ("1.24.2-tip.1", "1.24.2.9999.1"),
-        ("1.24.2-tip.42", "1.24.2.9999.42"),
-        ("1.34.0-beta.2-tip.1700", "1.34.0.2.1700"),
     ])
     func comparison_version_mapping(input: String, expected: String) throws {
         #expect(try runComparisonHelper(input) == expected)
+    }
+
+    /// A tip name does not say if the tip is built on a beta, so the helper
+    /// refuses it (no output): a tip's comparison version comes only from
+    /// `macterm_tip_version`.
+    @Test(arguments: ["1.34.0-tip.1177", "1.24.2-tip.7"])
+    func comparison_version_refuses_a_tip_name(input: String) throws {
+        #expect(try runComparisonHelper(input).isEmpty)
     }
 
     /// The ordering the whole scheme exists to produce, asserted through
@@ -309,53 +312,11 @@ struct UpdaterChannelTests {
         #expect(cmp.compareVersion(highestBeta, toVersion: stable) == .orderedAscending)
     }
 
-    /// The ordering the tip channel depends on, asserted through Sparkle's own
-    /// comparator rather than by eyeballing the strings.
-    ///
-    /// A tip build must rank ABOVE the stable release it sits on top of (it is
-    /// strictly newer code), and BELOW the next stable — otherwise a tip
-    /// follower is offered a downgrade to older code, or never leaves tip.
-    @Test
-    func tip_sorts_above_its_base_stable_and_below_the_next() throws {
-        let cmp = SUStandardVersionComparator()
-        func version(_ v: String) throws -> String {
-            try runComparisonHelper(v)
-        }
-
-        // stable 1.24.2 < tip.1 < tip.2 < tip.10 < stable 1.25.0 < its tip.1
-        let ordered = try [
-            version("1.24.2"),
-            version("1.24.2-tip.1"),
-            version("1.24.2-tip.2"),
-            version("1.24.2-tip.10"),
-            version("1.25.0"),
-            version("1.25.0-tip.1"),
-        ]
-        for (lower, higher) in zip(ordered, ordered.dropFirst()) {
-            #expect(
-                cmp.compareVersion(lower, toVersion: higher) == .orderedAscending,
-                "\(lower) should sort below \(higher)"
-            )
-        }
-    }
-
-    /// The base-bump case, called out separately because it is the one that
-    /// makes the whole scheme monotonic: the commit count RESTARTS at 1 under a
-    /// higher base, and that restarted count must still outrank a large count
-    /// under the previous base. It holds only because X.Y.Z is compared first.
-    @Test
-    func a_restarted_tip_count_still_outranks_the_previous_base() throws {
-        let cmp = SUStandardVersionComparator()
-        let old = try runComparisonHelper("1.24.2-tip.9998")
-        let new = try runComparisonHelper("1.25.0-tip.1")
-        #expect(cmp.compareVersion(old, toVersion: new) == .orderedAscending)
-    }
-
     // MARK: - Tip version derivation
 
     /// `macterm_tip_version` against the tag states of real releases, built
-    /// one commit at a time in a scratch repository. Each line is the tip
-    /// version of HEAD at that point.
+    /// one commit at a time in a scratch repository. Each line is the name and
+    /// the comparison version of HEAD at that point.
     ///
     /// The base is the newest release of ANY kind by comparison version: the
     /// tags it must not pick are the rolling `tip` tag (release-tip.yml
@@ -364,7 +325,75 @@ struct UpdaterChannelTests {
     /// (git's version sort ranks a `-beta` suffix above the bare version).
     @Test
     func tip_version_follows_the_newest_release_of_any_kind() throws {
-        let versions = try runTipVersionScenario("""
+        let tips = try tipScenario()
+        #expect(tips.map(\.name) == [
+            "1.33.2-tip.3",
+            "1.34.0-tip.4",
+            "1.34.0-tip.5",
+            "1.34.0-tip.6",
+            "1.34.1-tip.7",
+        ])
+        #expect(tips.map(\.comparison) == [
+            "1.33.2.9999.3",
+            "1.34.0.5000.4",
+            "1.34.0.5000.5",
+            "1.34.0.9999.6",
+            "1.34.1.9999.7",
+        ])
+        for tip in tips {
+            #expect(try runLibHelper("macterm_update_channel", tip.name) == "tip")
+        }
+    }
+
+    /// The order across those tag states, through Sparkle's own comparator,
+    /// with the real comparison versions of the tips. Each tip is above every
+    /// release whose code it has, and the tips never go down on main.
+    /// `1.33.2.9999.360` is the tip that was installed when the base was the
+    /// newest stable release only: it must update to the first tip on the beta.
+    @Test
+    func tips_stay_monotonic_across_a_beta_the_stable_cut_and_a_hotfix() throws {
+        let tips = try tipScenario().map(\.comparison)
+        let ordered = try [
+            runComparisonHelper("1.33.2"),
+            "1.33.2.9999.360",
+            runComparisonHelper("1.34.0-beta.2"),
+            runComparisonHelper("1.34.0-beta.3"),
+            tips[1],
+            tips[2],
+            runComparisonHelper("1.34.0"),
+            tips[3],
+            runComparisonHelper("1.34.1"),
+            tips[4],
+            runComparisonHelper("1.35.0-beta.1"),
+        ]
+        let cmp = SUStandardVersionComparator()
+        for (lower, higher) in zip(ordered, ordered.dropFirst()) {
+            #expect(
+                cmp.compareVersion(lower, toVersion: higher) == .orderedAscending,
+                "\(lower) should sort below \(higher)"
+            )
+        }
+    }
+
+    /// A user on a tip built on a beta who goes back to the Stable channel
+    /// must be offered the stable release of that X.Y.Z.
+    @Test
+    func a_tip_on_a_beta_sorts_below_its_stable_release() throws {
+        let tipOnBeta = try tipScenario()[2].comparison
+        let stable = try runComparisonHelper("1.34.0")
+        let cmp = SUStandardVersionComparator()
+        #expect(cmp.compareVersion(tipOnBeta, toVersion: stable) == .orderedAscending)
+    }
+
+    private struct TipVersion {
+        let name: String
+        let comparison: String
+    }
+
+    /// A beta of a newer minor, the stable cut of that minor, and a hotfix tag
+    /// off a side branch, with the tip version after each.
+    private func tipScenario() throws -> [TipVersion] {
+        try runTipVersionScenario("""
         git commit -q --allow-empty -m 1
         git tag v1.9.0
         git commit -q --allow-empty -m 2
@@ -374,7 +403,7 @@ struct UpdaterChannelTests {
         # A beta of a newer minor.
         git commit -q --allow-empty -m 4
         git tag v1.34.0-beta.2
-        git tag -f tip
+        git tag -f tip >/dev/null
         macterm_tip_version
         git commit -q --allow-empty -m 5
         macterm_tip_version
@@ -389,53 +418,9 @@ struct UpdaterChannelTests {
         git checkout -q main
         git commit -q --allow-empty -m 7
         macterm_tip_version
-        """)
-        #expect(versions == [
-            "1.33.2-tip.3",
-            "1.34.0-beta.2-tip.4",
-            "1.34.0-beta.2-tip.5",
-            "1.34.0-tip.6",
-            "1.34.1-tip.7",
-        ])
-        // The real output, through Sparkle's comparator: each tip is above the
-        // last, and above the tip that the stable-only base gave a beta user.
-        let cmp = SUStandardVersionComparator()
-        let ordered = try (["1.33.2-tip.360"] + versions.dropFirst()).map(runComparisonHelper)
-        for (lower, higher) in zip(ordered, ordered.dropFirst()) {
-            #expect(
-                cmp.compareVersion(lower, toVersion: higher) == .orderedAscending,
-                "\(lower) should sort below \(higher)"
-            )
-        }
-    }
-
-    /// The order that a tip follower sees across those tag states, through
-    /// Sparkle's own comparator: each tip is above every release whose code it
-    /// has, and the tips never go down on main. `1.33.2-tip.360` is the tip
-    /// that was installed when a stable base was the only kind: it must update
-    /// to the first tip on the beta.
-    @Test
-    func tips_stay_monotonic_across_a_beta_the_stable_cut_and_a_hotfix() throws {
-        let cmp = SUStandardVersionComparator()
-        let ordered = try [
-            "1.33.2",
-            "1.33.2-tip.360",
-            "1.34.0-beta.2",
-            "1.34.0-beta.2-tip.1700",
-            "1.34.0-beta.2-tip.1701",
-            "1.34.0-beta.3",
-            "1.34.0-beta.3-tip.1702",
-            "1.34.0",
-            "1.34.0-tip.1703",
-            "1.34.1",
-            "1.34.1-tip.1704",
-            "1.35.0-beta.1",
-        ].map(runComparisonHelper)
-        for (lower, higher) in zip(ordered, ordered.dropFirst()) {
-            #expect(
-                cmp.compareVersion(lower, toVersion: higher) == .orderedAscending,
-                "\(lower) should sort below \(higher)"
-            )
+        """).map { line in
+            let parts = line.split(separator: " ").map(String.init)
+            return TipVersion(name: parts.first ?? "", comparison: parts.count == 2 ? parts[1] : "")
         }
     }
 
