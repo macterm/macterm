@@ -502,6 +502,8 @@ final class AppState {
         // The tab mirror hands over the same way: the project's active tab
         // becomes the one THIS window shows.
         alignKeyWindowTab()
+        // The user now looks at the focused pane of this window's tab.
+        markActiveTabSeenOnActivation()
     }
 
     /// Point a window at a project, and the app with it when that window is
@@ -3754,21 +3756,24 @@ final class AppState {
 
     private func markActiveTabSeen(projectID: UUID) {
         guard projectID == activeProjectID else { return }
-        model.activeTab(of: projectID)?.markSeen()
+        model.activeTab(of: projectID)?.markFocusedPaneSeen()
     }
 
-    /// Marks the active tab seen when it holds `paneID`, the app is active,
-    /// and the key window draws the pane (`paneIsInKeyWindow`). Reads
+    /// Marks `paneID` seen when it is the focused pane of the active tab,
+    /// the app is active, and the key window draws the pane
+    /// (`paneIsInKeyWindow`). The other panes of the tab keep their marks
+    /// until they get the focus (`TerminalTab.markFocusedPaneSeen`). Reads
     /// `isAppActive`, not `NSApp.isActive`: NSApp is nil during init
     /// (`pollNow`) and in tests.
     func markSeenIfActive(paneID: UUID, projectID: UUID) {
         guard isAppActive(),
               projectID == activeProjectID,
               let tab = model.activeTab(of: projectID),
-              let pane = tab.splitRoot.findPane(id: paneID),
+              tab.focusedPaneID == paneID,
+              let pane = tab.focusedPane,
               paneIsInKeyWindow(pane)
         else { return }
-        tab.markSeen()
+        pane.markSeen()
     }
 
     /// A project that was just added gets its first tab at once, so that

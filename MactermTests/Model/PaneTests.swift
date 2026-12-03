@@ -209,6 +209,19 @@ struct PaneTests {
         #expect(p.executionState == .idle)
     }
 
+    /// New output marks the pane's badge until the user looks at it.
+    @Test
+    func newOutput_marksTheBadgeUntilSeen() {
+        let p = Pane(projectPath: "/", projectID: UUID())
+        p.receiveAttention(MactermProtocol.Attention(output: true))
+        #expect(p.programBadge == .output)
+        #expect(p.pillBadge == nil)
+        #expect(p.executionState == .idle)
+        p.markSeen()
+        #expect(p.attention == MactermProtocol.Attention())
+        #expect(p.programBadge == nil)
+    }
+
     @Test
     func interaction_marksThePaneSeen() {
         let p = Pane(projectPath: "/", projectID: UUID())

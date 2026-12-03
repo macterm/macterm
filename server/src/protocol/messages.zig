@@ -396,8 +396,9 @@ pub const Session = struct {
         .unseen = "The pane has output that no one saw.",
         .failed = "The last command of the pane failed.",
         .bell = "The pane rang the bell.",
+        .output = "A program printed in the pane, and no one saw it.",
     };
-    pub const field_since = .{ .build_key = 3 };
+    pub const field_since = .{ .build_key = 3, .output = 3 };
 
     id: []const u8,
     state: SessionState,
@@ -418,6 +419,7 @@ pub const Session = struct {
     unseen: bool = false,
     failed: bool = false,
     bell: bool = false,
+    output: bool = false,
 };
 
 pub const SessionState = enum {
@@ -2950,13 +2952,16 @@ pub const PaneAttention = struct {
     unseen: bool,
     failed: bool,
     bell: bool,
+    output: bool = false,
 
     pub const field_doc = .{
         .id = "The id of the session of the pane.",
         .unseen = "True: a run ended, or the bell rang, and no client showed the pane since.",
         .failed = "True with unseen: the run that ended failed.",
         .bell = "True: the bell rang and no client showed the pane since.",
+        .output = "True: a program printed on the primary screen and no client showed the pane since.",
     };
+    pub const field_since = .{ .output = 3 };
 };
 
 /// Every event type. A new event goes here. Each one declares `name`,
@@ -3750,8 +3755,9 @@ pub const Status = struct {
 /// later, with the app quit in between, gets it with the current state.
 /// `unseen` is set when a run ends (`status` goes to `done`) and when the
 /// bell rings; `failed` says that the run that ended failed. A new run
-/// clears `unseen` and `failed`. `Seen` clears all three. A client sends it
-/// when it shows the pane in the active app.
+/// clears `unseen` and `failed`. `output` is set when a program prints on
+/// the primary screen (`Watch.countsOutput`). `Seen` clears all of them. A
+/// client sends it when it shows the pane in the active app.
 pub const Attention = struct {
     pub const name = "attention";
     pub const since = 1;
@@ -3760,12 +3766,15 @@ pub const Attention = struct {
     unseen: bool = false,
     failed: bool = false,
     bell: bool = false,
+    output: bool = false,
 
     pub const field_doc = .{
         .unseen = "True: a run ended, or the bell rang, and no client showed the pane since.",
         .failed = "True with unseen: the run that ended failed.",
         .bell = "True: the bell rang and no client showed the pane since.",
+        .output = "True: a program printed on the primary screen and no client showed the pane since.",
     };
+    pub const field_since = .{ .output = 3 };
 };
 
 /// A client showed the pane to the user: clear the attention flags and the

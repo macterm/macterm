@@ -309,7 +309,8 @@ struct ProgramStatusPill: View {
         case .blocked: status?.state == .blocked ? status : nil
         case .working: status?.state == .working ? status : nil
         case .done,
-             .failed: nil
+             .failed,
+             .output: nil
         }
     }
 
@@ -365,6 +366,9 @@ struct ProgramStatusPill: View {
         case .blocked(.unknown),
              .blocked(nil):
             String(localized: "Needs Input", comment: "The pill of a pane whose program waits for the user")
+        case .output:
+            // No pill shows it (`ProgramBadge.pillBadge`).
+            badge.help
         }
     }
 }
