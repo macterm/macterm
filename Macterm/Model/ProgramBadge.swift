@@ -109,9 +109,9 @@ enum ProgramBadge: Equatable {
     /// The badge of the pane pill. It is the pane's share of the tab's
     /// badge (`TerminalTab.programBadge`), so a result or a new-output mark
     /// in a pane that is not focused shows in its pill and on the tab until
-    /// the pane gets the focus (Ethan, feedback 2026-12-03). One exception:
-    /// a command with no program report (from the session's status only)
-    /// gives no pill (Ethan, ui-review 0683). The tab keeps that spinner.
+    /// the pane gets the focus. One exception: a command with no program
+    /// report (from the session's status only) gives no pill. The tab keeps
+    /// that spinner.
     static func pillBadge(
         program: PaneProgramStatus?,
         commandRuns: Bool,

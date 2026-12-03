@@ -17,6 +17,7 @@ struct ProgramStatusPillTests {
         #expect(title(.working) == "Running")
         #expect(title(.done) == "Done")
         #expect(title(.failed) == "Failed")
+        #expect(title(.output) == "New Output")
         #expect(title(.blocked(.permission)) == "Needs Permission")
         #expect(title(.blocked(.question)) == "Needs Answer")
         #expect(title(.blocked(.auth)) == "Needs Sign-In")

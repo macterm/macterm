@@ -105,9 +105,10 @@ struct TerminalTabTests {
         #expect(tab.hasUnseenBell)
     }
 
-    /// Ethan, feedback 2026-12-03: the pill of a pane and the tab's badge
-    /// show the same state. A result or new output in the unfocused pane is
-    /// in that pane's pill and on the tab until the pane gets the focus.
+    /// The pill of a pane and the tab's badge show the same state. A result
+    /// or new output in an unfocused pane is in that pane's pill and on the
+    /// tab until the pane gets the focus. Then the tab falls to the next
+    /// pane's badge.
     @Test(arguments: [
         (MactermProtocol.Attention(unseen: true), ProgramBadge.done),
         (MactermProtocol.Attention(unseen: true, failed: true), ProgramBadge.failed),
@@ -117,10 +118,12 @@ struct TerminalTabTests {
         attention: MactermProtocol.Attention,
         expected: ProgramBadge
     ) throws {
-        let (tab, ids) = makeTab(H(pane("a"), pane("b")), focused: "a")
+        let (tab, ids) = makeTab(H(pane("a"), V(pane("b"), pane("c"))), focused: "a")
         let a = try paneNamed("a", in: tab, ids)
         let b = try paneNamed("b", in: tab, ids)
+        let c = try paneNamed("c", in: tab, ids)
         b.receiveAttention(attention)
+        c.receiveAttention(MactermProtocol.Attention(output: true))
         tab.markFocusedPaneSeen()
         #expect(a.pillBadge == nil)
         #expect(b.pillBadge == expected)
@@ -128,6 +131,9 @@ struct TerminalTabTests {
         // A focus change into b marks it seen (`TerminalPane`).
         b.markSeen()
         #expect(b.pillBadge == nil)
+        #expect(c.pillBadge == .output)
+        #expect(tab.programBadge == .output)
+        c.markSeen()
         #expect(tab.programBadge == nil)
     }
 

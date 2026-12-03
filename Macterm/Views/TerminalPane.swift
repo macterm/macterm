@@ -262,9 +262,9 @@ struct RemoteLinkPill: View {
 }
 
 /// The status of the program in a pane (`Pane.pillBadge`), as a pill with
-/// the symbol of the tab's badge. A pane with no badge has no pill. A plain
-/// command that runs gives no pill: only a `working` or `blocked` OSC 7501
-/// record, an OSC 9;4 report, an unseen result or new output does.
+/// the symbol of the tab's badge. The pill shows a `working` or `blocked`
+/// OSC 7501 record, an OSC 9;4 report, an unseen result or new output. A
+/// plain command that runs gives none.
 ///
 /// The title is the program's message, with its progress, from the record
 /// that gives the badge (`PaneProgramStatus`). With no message, the title is

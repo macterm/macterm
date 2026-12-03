@@ -70,9 +70,8 @@ struct ProgramBadgeTests {
     }
 
     /// Ethan's choice (ui-review 0683): a plain command that runs shows its
-    /// spinner on the tab only. Every other badge of the pane is its pill
-    /// (feedback 2026-12-03): a program report, an unseen result and new
-    /// output.
+    /// spinner on the tab only. Every other badge of the pane is its pill: a
+    /// program report, an unseen result and new output.
     @Test
     func the_pill_shows_no_spinner_for_a_plain_run() {
         func pill(
