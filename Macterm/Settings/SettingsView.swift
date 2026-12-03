@@ -2527,19 +2527,19 @@ private struct UpdatesSettings: View {
                     updater.updateChannel = UpdateChannel(rawValue: v) ?? .stable
                 }
 
+                // This row has no title, so the description is the label.
+                // `settingsDescription()` would show it in the title font.
+                // `.disabled` is on the row, so the description dims with
+                // the button.
                 LabeledContent {
                     Button("Check for Updates Now") {
                         updater.checkForUpdates()
                     }
-                    .disabled(!updater.canCheckForUpdates)
                 } label: {
-                    // The description is the whole label: Ethan asked for a
-                    // description beside the button, with no title (0735).
-                    // With no title above it, it takes the description font
-                    // itself (`settingsSecondaryText`), not the title font.
                     Text("Macterm checks for updates each day. It downloads an update automatically and installs it when you quit Macterm.")
                         .settingsSecondaryText()
                 }
+                .disabled(!updater.canCheckForUpdates)
             } header: {
                 Text("Channel")
             }
