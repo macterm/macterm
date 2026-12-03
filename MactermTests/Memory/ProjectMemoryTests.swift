@@ -472,6 +472,68 @@ struct ProjectMemoryTests {
         #expect(MemoryEntry.tail(of: String(repeating: "x", count: 5000))?.utf8.count == MemoryEntry.failureTailBytes)
     }
 
+    @Test
+    func the_failure_card_shows_the_end_of_a_long_tail() {
+        // The `git pull` of feedback 2026-12-02: progress first, the error last.
+        let tail = """
+        remote: Enumerating objects: 15, done.
+        remote: Counting objects: 100% (15/15), done.
+        remote: Total 8 (delta 7), reused 8 (delta 7)
+        Unpacking objects: 100% (8/8), done.
+        From github.com:macterm/macterm
+         + 1a2b3c4...5d6e7f8 main -> origin/main
+         * [new tag]  v2.0.0-tip.5 -> v2.0.0-tip.5
+        Your configuration specifies to merge with the ref 'refs/heads/fix/dialog-body-grow'
+        from the remote, but no such ref was fetched.
+        """
+        let shown = MemoryEntry.cardTail(tail, rows: 6, columns: 42)
+        let lines = shown.split(separator: "\n", omittingEmptySubsequences: false)
+        // The error takes 2 + 2 rows, the tag line 1, the marker 1.
+        #expect(lines == [
+            "…",
+            " * [new tag]  v2.0.0-tip.5 -> v2.0.0-tip.5",
+            "Your configuration specifies to merge with the ref 'refs/heads/fix/dialog-body-grow'",
+            "from the remote, but no such ref was fetched.",
+        ])
+    }
+
+    @Test
+    func the_failure_card_shows_a_tail_that_fits_whole() {
+        let tail = "error: no such file\nexit 1"
+        #expect(MemoryEntry.cardTail(tail, rows: 6, columns: 42) == tail)
+        #expect(MemoryEntry.cardTail("", rows: 6, columns: 42).isEmpty)
+        let six = (1 ... 6).map { "line \($0)" }.joined(separator: "\n")
+        #expect(MemoryEntry.cardTail(six, rows: 6, columns: 42) == six)
+        let seven = (1 ... 7).map { "line \($0)" }.joined(separator: "\n")
+        #expect(MemoryEntry.cardTail(seven, rows: 6, columns: 42) == "…\nline 3\nline 4\nline 5\nline 6\nline 7")
+    }
+
+    @Test
+    func the_failure_card_keeps_the_end_of_a_long_last_line() {
+        let line = String(repeating: "x", count: 1000) + " error: the real reason"
+        let shown = MemoryEntry.cardTail("first line\n" + line, rows: 6, columns: 42)
+        #expect(shown.hasPrefix("…"))
+        #expect(shown.hasSuffix(" error: the real reason"))
+        #expect(!shown.contains("first line"))
+        #expect(MemoryEntry.wrappedRows(shown, columns: 42) <= 6)
+    }
+
+    @Test
+    func the_failure_card_drops_carriage_returns() {
+        #expect(MemoryEntry.cardTail("a\r\nb\r\n", rows: 6, columns: 42) == "a\nb\n")
+    }
+
+    @Test
+    func a_tail_line_wraps_at_words_and_counts_wide_characters_twice() {
+        #expect(MemoryEntry.wrappedRows("", columns: 10) == 1)
+        #expect(MemoryEntry.wrappedRows("0123456789", columns: 10) == 1)
+        #expect(MemoryEntry.wrappedRows("01234567890", columns: 10) == 2)
+        // A word that does not fit moves to the next row whole.
+        #expect(MemoryEntry.wrappedRows("aaaaaa bbbbbb cccccc", columns: 10) == 3)
+        #expect(MemoryEntry.wrappedRows("一二三四五", columns: 10) == 1)
+        #expect(MemoryEntry.wrappedRows("一二三四五六", columns: 10) == 2)
+    }
+
     // MARK: - Summary
 
     @Test

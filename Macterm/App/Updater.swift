@@ -35,7 +35,8 @@ enum UpdatePolicy {
 /// user driver (`UpdateUserDriver`), so Sparkle shows no dialog. The toolbar
 /// shows the exception: Downloading… with a progress ring, then Update to
 /// vA.B.C. A check that the user started ends in a toast. Release notes are
-/// not shown in the app: they are on the changelog of the website.
+/// not shown in the app: they are on the changelog of the website, and
+/// Settings → Updates links to them (`ReleaseNotes`).
 ///
 /// We ship Sparkle with an EdDSA public key baked into `Info.plist`; updates
 /// are verified against that key regardless of macOS code-signing state, so
@@ -271,7 +272,8 @@ private final class UpdaterDelegate: NSObject, SPUUpdaterDelegate {
         onWillScheduleCheck?()
     }
 
-    /// Macterm shows no release notes, so Sparkle fetches none.
+    /// Macterm shows no release notes, so Sparkle fetches none. Settings →
+    /// Updates links to the changelog of the website (`ReleaseNotes`).
     func updater(_: SPUUpdater, shouldDownloadReleaseNotesForUpdate _: SUAppcastItem) -> Bool {
         false
     }
@@ -330,7 +332,8 @@ private final class UpdateUserDriver: NSObject, SPUUserDriver {
         onFound?(found, reply)
     }
 
-    /// Release notes are not shown in the app.
+    /// Release notes are not shown in the app. Settings → Updates links to
+    /// the changelog of the website (`ReleaseNotes`).
     func showUpdateReleaseNotes(with _: SPUDownloadData) {}
 
     func showUpdateReleaseNotesFailedToDownloadWithError(_: Error) {}
