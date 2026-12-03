@@ -1338,7 +1338,10 @@ struct PanePill<Icon: View>: View {
         .allowsHitTesting(action != nil)
         .focusable(action != nil)
         .accessibilityRemoveTraits(action == nil ? .isButton : [])
-        .background(RowHoverTracker(isHovered: revealBinding))
+        .background {
+            // A pill that always shows its title has no hover.
+            if !showsTitle { RowHoverTracker(isHovered: revealBinding) }
+        }
     }
 
     private var label: some View {
@@ -1441,8 +1444,8 @@ struct PanePillLabel<Icon: View>: View {
 /// Puts its first subview (the icon) at the leading edge and its second (the
 /// title) after it. Its width is the icon plus `reveal` of the title, and
 /// not more than the proposed width (a narrow pane cuts the title with an
-/// ellipsis). It is never less than the icon. `Layout` is `Animatable`: `reveal` interpolates
-/// frame by frame.
+/// ellipsis). It is never less than the icon. `Layout` is `Animatable`:
+/// `reveal` interpolates frame by frame.
 private struct RevealLayout: Layout {
     var reveal: CGFloat
     var spacing: CGFloat = 4
@@ -1457,7 +1460,10 @@ private struct RevealLayout: Layout {
         let icon = subviews[0].sizeThatFits(.unspecified)
         let title = titleSize(proposal: proposal, icon: icon, subviews: subviews)
         let width = icon.width + (spacing + title.width) * reveal
-        return CGSize(width: max(icon.width, width), height: max(icon.height, title.height))
+        return CGSize(
+            width: min(width, max(icon.width, proposal.width ?? .infinity)),
+            height: max(icon.height, title.height)
+        )
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) {

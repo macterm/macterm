@@ -184,6 +184,11 @@ struct TerminalPane: View {
                 .animation(reduceMotion ? nil : PaletteMotion.animation, value: pane.remoteLinkBadge)
                 .animation(reduceMotion ? nil : PaletteMotion.animation, value: surface.copyModeLabel)
                 .animation(reduceMotion ? nil : PaletteMotion.animation, value: pane.pillBadge)
+                // A new message or progress changes the width of the program
+                // status pill, which always shows its title.
+                .animation(reduceMotion ? nil : PaletteMotion.animation, value: pane.pillBadge.map {
+                    ProgramStatusPill.title(badge: $0, status: pane.programStatus)
+                })
             }
         }
         .background {
