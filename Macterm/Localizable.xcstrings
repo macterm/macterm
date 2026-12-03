@@ -13790,6 +13790,30 @@
         }
       }
     },
+    "pane.programStatus.output" : {
+      "comment" : "The pill of a pane whose program printed while the user did not look at it. A state",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "New Output"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새 출력"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新输出"
+          }
+        }
+      }
+    },
     "pane.programStatus.progress" : {
       "comment" : "The title of a pane's program status pill: the program's message, then its progress as a percent",
       "extractionState" : "extracted_with_value",
