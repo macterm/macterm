@@ -387,7 +387,7 @@ final class ControlHandler {
     /// same `no_surface` contract `pane.run` uses.
     private func paneInspect(_ args: ControlArgs) async throws -> ControlData {
         let pane = try widgetTarget(args)?.pane ?? resolvePane(args, in: resolveProjectTabs(args).1).pane
-        let needsConfirmQuit = await !appState.panesThatNeedConfirmClose([pane]).isEmpty
+        let needsConfirmQuit = await appState.judgeClose([pane])
         guard let view = SurfaceRegistry.shared.view(of: pane), let size = view.surfaceSize else {
             throw ControlError(
                 code: .noSurface,
