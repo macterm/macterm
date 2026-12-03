@@ -266,11 +266,10 @@ struct RemoteLinkPill: View {
 /// OSC 7501 record, an OSC 9;4 report, an unseen result or new output. A
 /// plain command that runs gives none.
 ///
-/// The title is the program's message, with its progress, from the record
-/// that gives the badge (`PaneProgramStatus`). With no message, the title is
-/// the name of the state. A new state or message opens the pill for a short
-/// time. A new progress does not. A program that waits for the user also
-/// opens the pill when it appears.
+/// The pill always shows its title (Ethan, ui-review 0766): the program's
+/// message, with its progress, from the record that gives the badge
+/// (`PaneProgramStatus`). With no message, the title is the name of the
+/// state.
 struct ProgramStatusPill: View {
     let badge: ProgramBadge
     let status: PaneProgramStatus?
@@ -278,9 +277,7 @@ struct ProgramStatusPill: View {
     var body: some View {
         StatusPill(
             title: Self.title(badge: badge, status: status),
-            peeksOnChange: true,
-            peekKey: Self.peekKey(badge: badge, status: status),
-            peeksOnAppear: Self.peeksOnAppear(badge),
+            showsTitle: true,
             accessibilityLabel: Self.accessibilityLabel(badge: badge, status: status)
         ) {
             if let symbol = badge.symbolName {
@@ -289,17 +286,6 @@ struct ProgramStatusPill: View {
                 ProgressView().controlSize(.mini)
             }
         }
-    }
-
-    /// The state and the message, not the progress.
-    static func peekKey(badge: ProgramBadge, status: PaneProgramStatus?) -> String {
-        let message = record(badge: badge, status: status)?.message ?? ""
-        return "\(stateTitle(badge))\n\(message)"
-    }
-
-    static func peeksOnAppear(_ badge: ProgramBadge) -> Bool {
-        if case .blocked = badge { return true }
-        return false
     }
 
     /// The record that gives the badge. A `done` or `failed` badge comes

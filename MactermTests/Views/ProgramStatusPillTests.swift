@@ -53,31 +53,6 @@ struct ProgramStatusPillTests {
         #expect(ProgramStatusPill.record(badge: .working, status: working) == working)
     }
 
-    /// A new state or message opens the pill. A new progress does not, so
-    /// that a build that reports its progress does not keep the pill open.
-    @Test
-    func the_peek_key_changes_with_the_state_and_the_message_only() {
-        func key(_ badge: ProgramBadge, _ message: String?, _ progress: UInt8?) -> String {
-            ProgramStatusPill.peekKey(
-                badge: badge,
-                status: PaneProgramStatus(state: .working, message: message, progress: progress)
-            )
-        }
-        #expect(key(.working, "Compiling", 10) == key(.working, "Compiling", 90))
-        #expect(key(.working, "Compiling", 10) != key(.working, "Linking", 10))
-        #expect(key(.working, nil, nil) != key(.done, nil, nil))
-    }
-
-    /// A program that waits for the user opens the pill when it appears.
-    @Test
-    func only_a_blocked_pill_opens_when_it_appears() {
-        #expect(ProgramStatusPill.peeksOnAppear(.blocked(.question)))
-        #expect(ProgramStatusPill.peeksOnAppear(.blocked(nil)))
-        #expect(!ProgramStatusPill.peeksOnAppear(.working))
-        #expect(!ProgramStatusPill.peeksOnAppear(.done))
-        #expect(!ProgramStatusPill.peeksOnAppear(.failed))
-    }
-
     @Test
     func the_accessibility_label_has_the_state_and_the_message() {
         let allow = PaneProgramStatus(state: .blocked, kind: .permission, message: "Allow this command?")
