@@ -15,22 +15,30 @@ Shift character goes as Shift down, the key, Shift up. Command is vncdotool's
 STEPS: one step on each line. A blank line or a line that starts with `#` is
 skipped. Every key down stays down until its `up`, so a modifier can be held
 across steps (the tab switcher). A `key` or `type` step does not release a
-modifier that the list holds. A key that is still down when the list ends,
-or when a step fails, is released.
+modifier that the list holds. A key or the mouse button that is still down
+when the list ends, or when a step fails, is released.
   down <key>            key down: cmd, shift, ctrl, a name (tab, enter, ...) or
                         one character
   up <key>              key up
   key <chord> ...       chords, as for `key` above
   type <text>           all text after `type `, as for `type` above
-  move <x> <y>          pointer to x, y in POINTS
+  move <x> <y> [<s>]    pointer to x, y in POINTS; with <s> seconds, it goes
+                        along a line in 50 ms steps from the last pointer
+                        position (an earlier move or click sets it)
+  mdown, mup            left button down, up at the pointer (an earlier move
+                        or click sets it); a move while it is down is a drag
   click <x> <y> [double]
   wait <seconds>        a pause between steps (a beat, not a wait for state)
   shot <out.png>        a screenshot, as for `shot` above (also while a key
                         is held); the file is all text after `shot `
+  run <command>         a shell command on the host (e.g. `macterm-vm -s 1
+                        ssh ...`), while keys and the button stay down; a
+                        command that fails stops the list
 The whole list is parsed before the connection opens, so a bad line sends
 no key.
 """
 import math
+import subprocess
 import sys
 import time
 import warnings
@@ -101,10 +109,21 @@ def points(x, y):
     return int(float(x) * 2), int(float(y) * 2)
 
 
+GLIDE_STEP = 0.05
+
+
+def seconds(word, what):
+    value = float(word)
+    if not math.isfinite(value) or value < 0:
+        raise ValueError("%s takes seconds" % what)
+    return value
+
+
 def parse_steps(lines):
     """Turn step lines into a list of (verb, args). Raises ValueError with the
     line number for the first bad line."""
     steps = []
+    pointer = None
     for number, raw in enumerate(lines, 1):
         line = raw.rstrip("\r\n")
         if not line.strip() or line.lstrip().startswith("#"):
@@ -127,17 +146,37 @@ def parse_steps(lines):
                     raise ValueError("type takes text")
                 steps.append((verb, (rest,)))
             elif verb == "move":
-                if len(words) != 2:
-                    raise ValueError("move takes x y")
-                steps.append((verb, points(*words)))
+                if len(words) not in (2, 3):
+                    raise ValueError("move takes x y [seconds]")
+                target = points(*words[:2])
+                if len(words) == 2:
+                    steps.append((verb, target))
+                else:
+                    if pointer is None:
+                        raise ValueError("move with seconds needs an earlier move or click")
+                    count = max(1, round(seconds(words[2], "move") / GLIDE_STEP))
+                    steps.append(("glide", (pointer, target, count)))
+                pointer = target
             elif verb == "click":
                 if len(words) not in (2, 3) or words[2:] not in ([], ["double"]):
                     raise ValueError("click takes x y [double]")
-                steps.append((verb, points(*words[:2]) + (len(words) == 3,)))
+                pointer = points(*words[:2])
+                steps.append((verb, pointer + (len(words) == 3,)))
+            elif verb in ("mdown", "mup"):
+                if words:
+                    raise ValueError("%s takes nothing" % verb)
+                if pointer is None:
+                    # A new connection's pointer is at 0, 0: the Apple menu.
+                    raise ValueError("%s needs an earlier move or click" % verb)
+                steps.append((verb, ()))
             elif verb == "wait":
-                if len(words) != 1 or not math.isfinite(float(words[0])) or float(words[0]) < 0:
+                if len(words) != 1:
                     raise ValueError("wait takes seconds")
-                steps.append((verb, (float(words[0]),)))
+                steps.append((verb, (seconds(words[0], "wait"),)))
+            elif verb == "run":
+                if not rest.strip():
+                    raise ValueError("run takes a command")
+                steps.append((verb, (rest.strip(),)))
             elif verb == "shot":
                 if not rest.strip():
                     raise ValueError("shot takes a file")
@@ -157,8 +196,17 @@ def click(client, x, y, double):
         client.mousePress(1)
 
 
-def run_steps(client, steps, sleep=time.sleep):
+def glide(client, start, end, count, sleep):
+    """Move from start to end in count steps of GLIDE_STEP seconds."""
+    for i in range(1, count + 1):
+        sleep(GLIDE_STEP)
+        client.mouseMove(*(round(a + (b - a) * i / count) for a, b in zip(start, end)))
+
+
+def run_steps(client, steps, sleep=time.sleep, shell=None):
+    shell = shell or (lambda command: subprocess.run(command, shell=True, check=True))
     held = []
+    button = False
     try:
         for verb, args in steps:
             if verb == "down":
@@ -178,15 +226,30 @@ def run_steps(client, steps, sleep=time.sleep):
                     press_char(client, char, held)
             elif verb == "move":
                 client.mouseMove(*args)
+            elif verb == "glide":
+                glide(client, *args, sleep)
             elif verb == "click":
                 click(client, *args)
+            elif verb == "mdown":
+                client.mouseDown(1)
+                button = True
+            elif verb == "mup":
+                client.mouseUp(1)
+                button = False
             elif verb == "wait":
                 sleep(args[0])
             elif verb == "shot":
                 client.captureScreen(args[0])
+            elif verb == "run":
+                shell(args[0])
     finally:
-        # Release each key, also when one release fails.
+        # Release the button and each key, also when one release fails.
         failed = None
+        if button:
+            try:
+                client.mouseUp(1)
+            except Exception as e:  # noqa: BLE001
+                failed = e
         for key in reversed(held):
             try:
                 client.keyUp(key)

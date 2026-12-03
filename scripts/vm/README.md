@@ -100,8 +100,8 @@ a connect. `vm -s <n> steps [<file>]`
 runs a list of steps on one connection (stdin when there is no file), so a
 modifier can stay down across steps (the tab switcher). The whole list is
 parsed before the connection opens: a bad line sends no key and names its
-line number. A key that is still down at the end, or after a failure, is
-released.
+line number. A key or the mouse button that is still down at the end, or
+after a failure, is released.
 
 ```text
 # hold Control, press Tab two times, take a screenshot, release
@@ -118,10 +118,26 @@ up ctrl
 | `down <key>`, `up <key>` | key down, key up: `cmd`, `shift`, `ctrl`, a name (`tab`, `enter`) or one character |
 | `key <chord> ...` | chords, as `vm key`; a modifier that the list holds stays down |
 | `type <text>` | all text after `type `, as `vm type` |
-| `move <x> <y>` | pointer to x, y in points |
+| `move <x> <y> [<seconds>]` | pointer to x, y in points; with seconds, along a line in 50 ms steps from the last pointer position (an earlier `move` or `click` sets it) |
 | `click <x> <y> [double]` | as `vm click` |
+| `mdown`, `mup` | left button down, up at the pointer (an earlier `move` or `click` sets it); a `move` while it is down is a drag |
 | `wait <seconds>` | a beat between steps; never a wait for state (poll `pane dump`) |
 | `shot <out.png>` | a screenshot, also while a key is down; the file is all text after `shot ` |
+| `run <command>` | a shell command on the host, while keys and the button stay down; a command that fails stops the list |
+
+A drag that AppKit sees as a real drag: press, small moves, a hold, a
+release. A `run` step changes the app in the middle of the drag.
+
+```text
+move 120 300
+mdown
+move 130 300 0.2
+move 120 420 1
+run macterm-vm -s 1 ssh '~/Applications/"Macterm Debug.app"/Contents/Resources/bin/macterm tab new --no-focus'
+move 120 430 0.3
+shot over.png
+mup
+```
 
 `scripts/vm/test_vnc.py` tests the parser and the runner with a fake client:
 `python3 -m unittest discover -s scripts/vm`.
