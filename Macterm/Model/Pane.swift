@@ -153,7 +153,8 @@ final class Pane: Identifiable {
 
     /// The session's attention flags (design/004 §6). `unseen`: a run ended
     /// and no client showed the pane since. `failed`: that run failed.
-    /// `bell`: the bell rang. The session keeps them, also while the app is
+    /// `bell`: the bell rang. `output`: a program printed (`ProgramBadge.output`).
+    /// The session keeps them, also while the app is
     /// quit. It sends them on the pane's channel (`receiveAttention`). The
     /// badges and the Dock badge read them. Each change posts
     /// `.paneAttentionDidChange`.
@@ -166,7 +167,7 @@ final class Pane: Identifiable {
 
     func receiveAttention(_ flags: MactermProtocol.Attention) {
         guard flags != attention else { return }
-        let text = "unseen=\(flags.unseen) failed=\(flags.failed) bell=\(flags.bell)"
+        let text = "unseen=\(flags.unseen) failed=\(flags.failed) bell=\(flags.bell) output=\(flags.output)"
         logger.info("pane \(self.id, privacy: .public) attention: \(text, privacy: .public)")
         attention = flags
     }

@@ -8193,6 +8193,7 @@ extension MactermProtocol {
         var unseen: Bool
         var failed: Bool
         var bell: Bool
+        var output: Bool = false
     }
 }
 
@@ -8202,12 +8203,14 @@ extension MactermProtocol.PaneAttention: ProtocolValue {
         var unseen: Bool?
         var failed: Bool?
         var bell: Bool?
+        var output: Bool?
         try reader.readMap { key, reader in
             switch key {
             case "id": id = try String(from: &reader)
             case "unseen": unseen = try Bool(from: &reader)
             case "failed": failed = try Bool(from: &reader)
             case "bell": bell = try Bool(from: &reader)
+            case "output": output = try Bool(from: &reader)
             default: return false
             }
             return true
@@ -8216,10 +8219,11 @@ extension MactermProtocol.PaneAttention: ProtocolValue {
         self.unseen = try MessagePackReader.required(unseen, "unseen")
         self.failed = try MessagePackReader.required(failed, "failed")
         self.bell = try MessagePackReader.required(bell, "bell")
+        self.output = output ?? false
     }
 
     func encode(to writer: inout MessagePackWriter) {
-        writer.writeMapHeader(4)
+        writer.writeMapHeader(5)
         writer.writeString("id")
         id.encode(to: &writer)
         writer.writeString("unseen")
@@ -8228,6 +8232,8 @@ extension MactermProtocol.PaneAttention: ProtocolValue {
         failed.encode(to: &writer)
         writer.writeString("bell")
         bell.encode(to: &writer)
+        writer.writeString("output")
+        output.encode(to: &writer)
     }
 }
 
@@ -9456,6 +9462,7 @@ extension MactermProtocol {
         var unseen: Bool = false
         var failed: Bool = false
         var bell: Bool = false
+        var output: Bool = false
     }
 }
 
@@ -9464,11 +9471,13 @@ extension MactermProtocol.Attention: ProtocolValue {
         var unseen: Bool?
         var failed: Bool?
         var bell: Bool?
+        var output: Bool?
         try reader.readMap { key, reader in
             switch key {
             case "unseen": unseen = try Bool(from: &reader)
             case "failed": failed = try Bool(from: &reader)
             case "bell": bell = try Bool(from: &reader)
+            case "output": output = try Bool(from: &reader)
             default: return false
             }
             return true
@@ -9476,16 +9485,19 @@ extension MactermProtocol.Attention: ProtocolValue {
         self.unseen = unseen ?? false
         self.failed = failed ?? false
         self.bell = bell ?? false
+        self.output = output ?? false
     }
 
     func encode(to writer: inout MessagePackWriter) {
-        writer.writeMapHeader(3)
+        writer.writeMapHeader(4)
         writer.writeString("unseen")
         unseen.encode(to: &writer)
         writer.writeString("failed")
         failed.encode(to: &writer)
         writer.writeString("bell")
         bell.encode(to: &writer)
+        writer.writeString("output")
+        output.encode(to: &writer)
     }
 }
 

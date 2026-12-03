@@ -6561,6 +6561,14 @@
           "optional": false,
           "since": 1,
           "doc": "True: the bell rang and no client showed the pane since."
+        },
+        {
+          "name": "output",
+          "type": "bool",
+          "optional": false,
+          "default": "false",
+          "since": 3,
+          "doc": "True: a program printed on the primary screen and no client showed the pane since."
         }
       ],
       "cases": [],
@@ -7445,6 +7453,14 @@
           "default": "false",
           "since": 1,
           "doc": "True: the bell rang and no client showed the pane since."
+        },
+        {
+          "name": "output",
+          "type": "bool",
+          "optional": false,
+          "default": "false",
+          "since": 3,
+          "doc": "True: a program printed on the primary screen and no client showed the pane since."
         }
       ],
       "cases": [],

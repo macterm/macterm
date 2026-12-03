@@ -6250,6 +6250,23 @@
         }
       }
     },
+    "New output" : {
+      "comment" : "Tooltip of a tab whose program printed while the user did not look at it",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새 출력"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新输出"
+          }
+        }
+      }
+    },
     "New project" : {
       "localizations" : {
         "ko" : {
