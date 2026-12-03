@@ -22,18 +22,20 @@ when the list ends, or when a step fails, is released.
   up <key>              key up
   key <chord> ...       chords, as for `key` above
   type <text>           all text after `type `, as for `type` above
-  move <x> <y> [<s>]    pointer to x, y in POINTS; with <s> seconds, it goes
-                        along a line in 50 ms steps from the last pointer
-                        position (an earlier move or click sets it)
-  mdown, mup            left button down, up at the pointer (an earlier move
-                        or click sets it); a move while it is down is a drag
+  move <x> <y> [<s>]    pointer to x, y in POINTS; with <s> seconds (at most
+                        600), along a line in 50 ms steps
+  mdown, mup            left button down, up at the pointer; a move while it
+                        is down is a drag
+A new connection's pointer is at 0, 0 (the Apple menu), so `mdown`, `mup`
+and a `move` with seconds need an earlier `move` or `click` in the list.
   click <x> <y> [double]
   wait <seconds>        a pause between steps (a beat, not a wait for state)
   shot <out.png>        a screenshot, as for `shot` above (also while a key
                         is held); the file is all text after `shot `
   run <command>         a shell command on the host (e.g. `macterm-vm -s 1
                         ssh ...`), while keys and the button stay down; a
-                        command that fails stops the list
+                        command that fails or runs for more than 120 s stops
+                        the list
 The whole list is parsed before the connection opens, so a bad line sends
 no key.
 """
@@ -110,13 +112,19 @@ def points(x, y):
 
 
 GLIDE_STEP = 0.05
+MAX_SECONDS = 600
+RUN_TIMEOUT = 120
 
 
 def seconds(word, what):
     value = float(word)
-    if not math.isfinite(value) or value < 0:
-        raise ValueError("%s takes seconds" % what)
+    if not math.isfinite(value) or not 0 <= value <= MAX_SECONDS:
+        raise ValueError("%s takes seconds, 0 to %d" % (what, MAX_SECONDS))
     return value
+
+
+def run_on_host(command):
+    subprocess.run(command, shell=True, check=True, stdin=subprocess.DEVNULL, timeout=RUN_TIMEOUT)
 
 
 def parse_steps(lines):
@@ -124,6 +132,7 @@ def parse_steps(lines):
     line number for the first bad line."""
     steps = []
     pointer = None
+    button = False
     for number, raw in enumerate(lines, 1):
         line = raw.rstrip("\r\n")
         if not line.strip() or line.lstrip().startswith("#"):
@@ -168,6 +177,9 @@ def parse_steps(lines):
                 if pointer is None:
                     # A new connection's pointer is at 0, 0: the Apple menu.
                     raise ValueError("%s needs an earlier move or click" % verb)
+                if button == (verb == "mdown"):
+                    raise ValueError("the button is already %s" % ("down" if button else "up"))
+                button = verb == "mdown"
                 steps.append((verb, ()))
             elif verb == "wait":
                 if len(words) != 1:
@@ -204,7 +216,7 @@ def glide(client, start, end, count, sleep):
 
 
 def run_steps(client, steps, sleep=time.sleep, shell=None):
-    shell = shell or (lambda command: subprocess.run(command, shell=True, check=True))
+    shell = shell or run_on_host
     held = []
     button = False
     try:
@@ -287,7 +299,10 @@ def main():
         elif command == "click":
             click(client, *points(args[0], args[1]), args[2:3] == ["double"])
         elif command == "steps":
-            run_steps(client, steps)
+            try:
+                run_steps(client, steps)
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
+                raise SystemExit("vnc.py steps: %s" % e)
         else:
             raise SystemExit("unknown command %s" % command)
     finally:

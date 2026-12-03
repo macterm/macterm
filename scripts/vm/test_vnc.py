@@ -47,7 +47,9 @@ class ParseTests(unittest.TestCase):
         for bad in ["jump 1 2", "down", "down cmd shift", "key", "key hyper-a", "type",
                     "move 1", "click 1 2 triple", "wait", "wait -1", "wait soon", "wait nan", "wait inf",
                     "shot", "down ctr", "down alt", "up option", "move 1 2 soon", "move 1 2 -1",
-                    "move 1 2 3 4", "mdown", "mup", "move 1 2\nmdown now", "run", "run   "]:
+                    "move 1 2 3 4", "mdown", "mup", "move 1 2\nmdown now", "run", "run   ",
+                    "move 1 1\nmove 1 2 1e308", "move 1 1\nmove 1 2 601", "move 1 1\nmup",
+                    "move 1 1\nmdown\nmdown"]:
             with self.assertRaises(ValueError) as e:
                 vnc.parse_steps(["key enter"] + bad.split("\n"))
             self.assertIn("line %d" % (1 + len(bad.split("\n"))), str(e.exception), bad)
@@ -139,12 +141,21 @@ class RunTests(unittest.TestCase):
             vnc.run_steps(client, steps, shell=fail)
         self.assertEqual(client.calls[-2:], [("mouseUp", 1), ("keyUp", "alt")])
 
+    def test_a_failure_in_a_glide_releases_the_button(self):
+        client = FakeClient(fail_on=("mouseMove", 4, 2))
+        with self.assertRaises(RuntimeError):
+            run("move 1 1\nmdown\nmove 3 1 0.1\nmup\n", client)
+        self.assertEqual(client.calls[-1], ("mouseUp", 1))
+
+    def test_a_glide_of_zero_seconds_is_one_move(self):
+        self.assertEqual(run("move 1 1\nmove 5 5 0"), [("mouseMove", 2, 2), ("sleep", 0.05), ("mouseMove", 10, 10)])
+
     def test_a_button_still_down_at_the_end_is_released(self):
         self.assertEqual(run("move 1 1\nmdown\n")[-1], ("mouseUp", 1))
 
     def test_the_default_run_uses_the_host_shell(self):
         vnc.run_steps(FakeClient(), vnc.parse_steps(["run true"]))
-        with self.assertRaises(Exception):
+        with self.assertRaises(vnc.subprocess.CalledProcessError):
             vnc.run_steps(FakeClient(), vnc.parse_steps(["run false"]))
 
     def test_click(self):

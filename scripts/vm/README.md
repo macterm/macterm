@@ -118,15 +118,18 @@ up ctrl
 | `down <key>`, `up <key>` | key down, key up: `cmd`, `shift`, `ctrl`, a name (`tab`, `enter`) or one character |
 | `key <chord> ...` | chords, as `vm key`; a modifier that the list holds stays down |
 | `type <text>` | all text after `type `, as `vm type` |
-| `move <x> <y> [<seconds>]` | pointer to x, y in points; with seconds, along a line in 50 ms steps from the last pointer position (an earlier `move` or `click` sets it) |
+| `move <x> <y> [<seconds>]` | pointer to x, y in points; with seconds (at most 600), along a line in 50 ms steps |
 | `click <x> <y> [double]` | as `vm click` |
-| `mdown`, `mup` | left button down, up at the pointer (an earlier `move` or `click` sets it); a `move` while it is down is a drag |
+| `mdown`, `mup` | left button down, up at the pointer; a `move` while it is down is a drag |
 | `wait <seconds>` | a beat between steps; never a wait for state (poll `pane dump`) |
 | `shot <out.png>` | a screenshot, also while a key is down; the file is all text after `shot ` |
-| `run <command>` | a shell command on the host, while keys and the button stay down; a command that fails stops the list |
+| `run <command>` | a shell command on the host, while keys and the button stay down; a command that fails or runs for more than 120 s stops the list |
 
-A drag that AppKit sees as a real drag: press, small moves, a hold, a
-release. A `run` step changes the app in the middle of the drag.
+A new connection's pointer is at 0, 0 (the Apple menu), so `mdown`, `mup`
+and a `move` with seconds need an earlier `move` or `click` in the list.
+
+To drag: `mdown`, a `move` with seconds, `wait`, `mup`. A `run` step can
+change the app while the button is down (here, a CLI command in the VM):
 
 ```text
 move 120 300
