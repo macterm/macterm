@@ -160,6 +160,7 @@ pub const Entry = struct {
         out.unseen = e.attention.unseen;
         out.failed = e.attention.failed;
         out.bell = e.attention.bell;
+        out.output = e.attention.output;
         if (e.exit) |x| {
             out.code = x.code;
             out.signal = x.signal;
@@ -284,12 +285,12 @@ pub fn handleEntryFrame(s: *Server, e: *Entry, f: frame.Frame, arena: std.mem.Al
         const a = m.decodePane(m.Attention, arena, msg) catch return brokenEntry(s, e, "a bad attention");
         const changed = !std.meta.eql(e.attention, a);
         e.attention = a;
-        if (changed) peers.emit(s, m.PaneAttention, .{ .id = e.id, .unseen = a.unseen, .failed = a.failed, .bell = a.bell });
+        if (changed) peers.emit(s, m.PaneAttention, .{ .id = e.id, .unseen = a.unseen, .failed = a.failed, .bell = a.bell, .output = a.output });
         // Only `Watch.seen` sends all flags clear after a change, so this
         // is the answer to `Seen`: the event is out, and the requests
         // that wait for it get their replies. A flag that was already on
         // its way does not answer them.
-        if (a.unseen or a.failed or a.bell) return;
+        if (a.unseen or a.failed or a.bell or a.output) return;
         var i: usize = 0;
         while (i < e.waiters.items.len) {
             const w = e.waiters.items[i];

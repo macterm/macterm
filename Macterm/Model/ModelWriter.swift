@@ -207,14 +207,15 @@ final class ModelWriter {
         ) != nil
     }
 
-    /// `tab.select`. Looking at the tab marks its panes seen.
+    /// `tab.select`. Selecting the tab marks its focused pane seen
+    /// (`TerminalTab.markFocusedPaneSeen`).
     func tabSelect(_ id: UUID, in projectID: UUID) {
         guard mirror.activeTabID(of: projectID) != id else {
-            mirror.tab(id)?.markSeen()
+            mirror.tab(id)?.markFocusedPaneSeen()
             return
         }
         send(MactermProtocol.TabSelect.self, .init(project: w(projectID), id: w(id)))
-        mirror.tab(id)?.markSeen()
+        mirror.tab(id)?.markFocusedPaneSeen()
     }
 
     /// The Ctrl+Tab cycle: the active tab changes, but the tab history of
