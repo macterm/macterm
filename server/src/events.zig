@@ -2165,6 +2165,38 @@ test "events: a command that becomes a raw program is a raw run, ends for quiet 
     try testing.expectEqual(.running, f.w.status.state);
 }
 
+test "events: a raw program on the primary screen that prints in the background marks output with no spinner" {
+    var f: Fixture = undefined;
+    try f.init();
+    defer f.deinit();
+    // sh -c 'stty -icanon -echo; while :; do date; sleep 2; done', or an
+    // agent: raw mode, the primary screen, output each 2 s.
+    f.feed("\x1b]133;A\x07$ ", 0);
+    f.feed("\x1b]133;C\x07", 100);
+    f.w.foreground(raw_program, 150);
+    f.feed("Wed Dec  2 23:40:00 UTC 2026\r\n", 200);
+    // The mark's compare was at 100: the line waits for the window's end.
+    f.w.flush(100 + m.activity_ms);
+    // A raw run: the app draws no spinner for it (`ProgramBadge.commandRuns`).
+    try testing.expectEqual(m.Status{ .state = .running, .source = .mark, .raw = true }, f.w.status);
+    try testing.expectEqual(m.Attention{ .output = true }, f.w.attention);
+    // The user looks. The next line marks the pane again, and no Done
+    // mark covers it while the program prints in less than `quiet_ms`.
+    f.w.seen();
+    f.feed("Wed Dec  2 23:40:02 UTC 2026\r\n", 2200);
+    f.w.flush(2200);
+    try testing.expectEqual(m.Attention{ .output = true }, f.w.attention);
+    try testing.expect(f.w.status.raw);
+    // After a quiet period the raw run ends with Done. Seen clears it, and
+    // later output gives the output mark alone.
+    f.w.flush(2200 + quiet_ms);
+    try testing.expectEqual(m.Attention{ .unseen = true, .output = true }, f.w.attention);
+    f.w.seen();
+    f.feed("Wed Dec  2 23:40:09 UTC 2026\r\n", 9000);
+    try testing.expectEqual(m.Attention{ .output = true }, f.w.attention);
+    try testing.expectEqual(.done, f.w.status.state);
+}
+
 test "events: a full-screen program that redraws stays a raw run of its mark until its end mark" {
     var f: Fixture = undefined;
     try f.init();

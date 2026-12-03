@@ -200,4 +200,13 @@ struct ProgramBadgeTests {
         // A seen record does not hide it.
         #expect(badge(.done, attention: .init(output: true)) == .output)
     }
+
+    /// The case that shows the mark: a program in raw mode on the primary
+    /// screen (an agent, a REPL, `stty -icanon`) prints in a background tab.
+    /// Its run draws no spinner, so the mark is the badge.
+    @Test
+    func a_raw_program_that_prints_shows_the_mark_with_no_spinner() {
+        let runs = ProgramBadge.commandRuns(status(source: .mark, raw: true))
+        #expect(badge(commandRuns: runs, attention: .init(output: true)) == .output)
+    }
 }
