@@ -128,10 +128,10 @@ final class TerminalTab: Identifiable {
     }
 
     /// Looking at the tab marks its focused pane seen, and only that pane
-    /// (Ethan, UI review 0751: "mark should be cleared when user looks at
-    /// the pane, not the tab"). A split pane next to the focused one keeps
-    /// its marks until it gets the focus (`TerminalPane`), so the tab's
-    /// badge falls pane by pane.
+    /// (UI review 0751). A split pane next to the focused one keeps its
+    /// marks until it gets the focus (`TerminalPane`). The tab's badge is
+    /// the most urgent badge of its panes, so it changes as the user focuses
+    /// each pane.
     func markFocusedPaneSeen() {
         focusedPane?.markSeen()
     }

@@ -502,6 +502,8 @@ final class AppState {
         // The tab mirror hands over the same way: the project's active tab
         // becomes the one THIS window shows.
         alignKeyWindowTab()
+        // The user now looks at the focused pane of this window's tab.
+        markActiveTabSeenOnActivation()
     }
 
     /// Point a window at a project, and the app with it when that window is
