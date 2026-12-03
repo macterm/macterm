@@ -713,6 +713,14 @@ extension MactermProtocol {
 }
 
 extension MactermProtocol {
+    enum CloseJudge: ProtocolMethod {
+        static let name = "close.judge"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
     /// The app actions that only a Debug build of the app does (`debug_only`
     /// on the method). The app refuses each one in a Release build, and a
     /// Debug build switches over every case (`AppActions`).
@@ -8145,6 +8153,80 @@ extension MactermProtocol.PaneType.Result: ProtocolValue {
 
     func encode(to writer: inout MessagePackWriter) {
         writer.writeMapHeader(0)
+    }
+}
+
+extension MactermProtocol.CloseJudge {
+    struct Args: Equatable {
+        var project: String?
+        var tab: String?
+        var pane: String?
+    }
+}
+
+extension MactermProtocol.CloseJudge.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var project: String?
+        var tab: String?
+        var pane: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "project": project = try reader.readOptional(String.self)
+            case "tab": tab = try reader.readOptional(String.self)
+            case "pane": pane = try reader.readOptional(String.self)
+            default: return false
+            }
+            return true
+        }
+        self.project = project
+        self.tab = tab
+        self.pane = pane
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 0
+        if project != nil { keyCount += 1 }
+        if tab != nil { keyCount += 1 }
+        if pane != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        if let project {
+            writer.writeString("project")
+            project.encode(to: &writer)
+        }
+        if let tab {
+            writer.writeString("tab")
+            tab.encode(to: &writer)
+        }
+        if let pane {
+            writer.writeString("pane")
+            pane.encode(to: &writer)
+        }
+    }
+}
+
+extension MactermProtocol.CloseJudge {
+    struct Result: Equatable {
+        var ask: Bool
+    }
+}
+
+extension MactermProtocol.CloseJudge.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var ask: Bool?
+        try reader.readMap { key, reader in
+            switch key {
+            case "ask": ask = try Bool(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.ask = try MessagePackReader.required(ask, "ask")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("ask")
+        ask.encode(to: &writer)
     }
 }
 

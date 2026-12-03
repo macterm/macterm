@@ -2526,6 +2526,11 @@ const Stub = struct {
     view: ?[]const u8 = null,
     view_err: []const u8 = "no_app",
     view_project: []const u8 = "",
+    /// The app's answer to `close.judge`, and the encoded arguments that the
+    /// CLI sent. Null: `judge_err`, `no_app` by default, as with no app.
+    judge: ?bool = null,
+    judge_err: []const u8 = "no_app",
+    judge_args: ?[]const u8 = null,
 
     fn serve(s: *Stub) void {
         const a = s.arena.allocator();
@@ -2556,6 +2561,13 @@ const Stub = struct {
                 if (s.view) |view| {
                     sendMessage(a, fd, struct { re: u64, ok: msgpack.Raw }{ .re = req.id, .ok = .{ .bytes = view } });
                 } else sendMessage(a, fd, struct { re: u64, err: m.ErrorInfo }{ .re = req.id, .err = .{ .code = s.view_err, .message = "the stand-in app refused" } });
+                continue;
+            }
+            if (std.mem.eql(u8, req.m, m.CloseJudge.name)) {
+                s.judge_args = if (req.a) |args| args.bytes else &.{0x80};
+                if (s.judge) |ask| {
+                    sendMessage(a, fd, struct { re: u64, ok: m.CloseJudge.Result }{ .re = req.id, .ok = .{ .ask = ask } });
+                } else sendMessage(a, fd, struct { re: u64, err: m.ErrorInfo }{ .re = req.id, .err = .{ .code = s.judge_err, .message = "the stand-in app refused" } });
                 continue;
             }
             s.method = req.m;
@@ -2619,7 +2631,7 @@ const Stub = struct {
     }
 };
 
-const StubRun = struct { exit: u8, out: []const u8, err: []const u8, method: []const u8, args: []const u8, path: []const u8, view_project: []const u8 = "" };
+const StubRun = struct { exit: u8, out: []const u8, err: []const u8, method: []const u8, args: []const u8, path: []const u8, view_project: []const u8 = "", judge_args: ?[]const u8 = null };
 
 fn runAgainstStub(arena: std.mem.Allocator, build: []const u8, reply: @FieldType(Stub, "reply"), json: bool) !StubRun {
     const words: []const []const u8 = if (json) &.{ "status", "--json" } else &.{"status"};
@@ -2665,7 +2677,7 @@ fn runStubWith(arena: std.mem.Allocator, init: Stub, words: []const []const u8, 
     } else words.len;
     const exit = try run(ctx, try std.mem.concat(arena, []const u8, &.{ words[0..at], &.{ "--socket", path }, words[at..] }));
     thread.join();
-    return .{ .exit = exit, .out = out.written(), .err = err.written(), .method = try arena.dupe(u8, stub.method), .args = try arena.dupe(u8, stub.args), .path = path, .view_project = try arena.dupe(u8, stub.view_project) };
+    return .{ .exit = exit, .out = out.written(), .err = err.written(), .method = try arena.dupe(u8, stub.method), .args = try arena.dupe(u8, stub.args), .path = path, .view_project = try arena.dupe(u8, stub.view_project), .judge_args = if (stub.judge_args) |j| try arena.dupe(u8, j) else null };
 }
 
 test "status prints the app's version and pid, then the server's build and the pid of its socket" {
@@ -3095,6 +3107,66 @@ test "project remove and tab close refuse a busy pane without --force" {
     // pane close names its pane: the focused pane is not a default.
     const none = try runOffline(a, &.{ "pane", "close" }, &.{});
     try testing.expectEqualStrings("macterm: pane.close requires a pane or session selector\n", none.err);
+}
+
+test "a close asks the app for its verdict and refuses when the app would ask" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    // The app would ask: nothing is closed, and the CLI reads no session.
+    var asks = try withState(a, try okStub(a, m.TabClose, .{}), try testModel(a), &.{});
+    asks.judge = true;
+    const tab = try runStub(a, asks, &.{ "tab", "close", "2" }, &.{});
+    try testing.expectEqual(1, tab.exit);
+    try testing.expectEqualStrings("", tab.method);
+    try testing.expectEqualStrings("macterm: a pane in that tab has a running program (closing kills its session)\n  hint: re-run with --force to close anyway\n", tab.err);
+    const tab_args = try msgpack.decodeSlice(m.CloseJudge.Args, a, tab.judge_args.?);
+    try testing.expectEqualStrings("T2", tab_args.tab.?);
+    try testing.expect(tab_args.project == null and tab_args.pane == null);
+    const project = try runStub(a, asks, &.{ "project", "remove", "api" }, &.{});
+    try testing.expectEqual(1, project.exit);
+    try testing.expectEqualStrings("", project.method);
+    try testing.expectEqualStrings("P1", (try msgpack.decodeSlice(m.CloseJudge.Args, a, project.judge_args.?)).project.?);
+    const pane = try runStub(a, asks, &.{ "pane", "close", "--session", "macterm-x" }, &.{});
+    try testing.expectEqual(1, pane.exit);
+    try testing.expectEqualStrings("", pane.method);
+    try testing.expect((try msgpack.decodeSlice(m.CloseJudge.Args, a, pane.judge_args.?)).pane != null);
+    // --force asks nothing.
+    const forced = try runStub(a, asks, &.{ "tab", "close", "2", "--force" }, &.{});
+    try testing.expectEqual(0, forced.exit);
+    try testing.expect(forced.judge_args == null);
+    const forced_pane = try runStub(a, asks, &.{ "pane", "close", "--session", "macterm-x", "--force" }, &.{});
+    try testing.expectEqualStrings("pane.close", forced_pane.method);
+    try testing.expect(forced_pane.judge_args == null);
+    const forced_project = try runStub(a, asks, &.{ "project", "remove", "api", "--force" }, &.{});
+    try testing.expectEqualStrings("project.remove", forced_project.method);
+    try testing.expect(forced_project.judge_args == null);
+
+    // The app would not ask: the close goes, also for a pane that the
+    // server would read as busy (confirm-close-surface = false, or a plain
+    // shell that its host calls idle).
+    var closes = try withState(a, try okStub(a, m.TabClose, .{}), try testModel(a), &.{});
+    closes.judge = false;
+    const closed = try runStub(a, closes, &.{ "tab", "close", "2" }, &.{});
+    try testing.expectEqual(0, closed.exit);
+    try testing.expectEqualStrings("T2", (try decodedArgs(a, m.TabClose, closed)).id.text);
+    const removed = try runStub(a, closes, &.{ "project", "remove", "api" }, &.{});
+    try testing.expectEqual(0, removed.exit);
+    try testing.expectEqualStrings("project.remove", removed.method);
+    const pane_closed = try runStub(a, closes, &.{ "pane", "close", "--session", "macterm-x" }, &.{});
+    try testing.expectEqual(0, pane_closed.exit);
+    try testing.expectEqualStrings("pane.close", pane_closed.method);
+
+    // Another error of the app stops the verb: no guess, no close.
+    var slow = try withState(a, try okStub(a, m.TabClose, .{}), try testModel(a), &.{});
+    slow.judge_err = "timeout";
+    const timed_out = try runStub(a, slow, &.{ "tab", "close", "2" }, &.{});
+    try testing.expectEqual(2, timed_out.exit);
+    try testing.expectEqualStrings("", timed_out.method);
+    slow.judge_err = "unknown_method";
+    const unknown = try runStub(a, slow, &.{ "pane", "close", "--session", "macterm-x" }, &.{});
+    try testing.expectEqual(1, unknown.exit);
+    try testing.expectEqualStrings("", unknown.method);
 }
 
 test "tab move sends a reorder in its project and checks the slot" {

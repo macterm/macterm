@@ -22,6 +22,8 @@ Each rectangle is in points from the top left of the view (`topLeftRect`).
 
 `window.select` and `pane.reveal` change what a window shows (`project select`, `tab select`, `pane focus`): the model has no selection for each window, so the app does them. They run v1's `project.select`, `tab.select` and `pane.focus` with the ids that the CLI found in the model. Their names are not v1's, because the model's `tab.select` and `pane.focus` have those names. `pane.reveal` gives the wire id of the pane that got the focus.
 
+`close.judge` has no v1 verb either. The CLI asks it before `pane close`, `tab close` and `project remove`. It runs `AppState.judgeClose` on the panes that the GUI's close of the same target ends (a project with the projects inside it, a tab, a pane) and answers if the GUI would ask.
+
 `project.view` has no v1 verb either. It gives the CLI what v1's pane row and `--tab` read from the app: the tab's `sidebarTitle`, and the pane's `displayTitle`, `foregroundProcessName`, run state, mirror and `isLeader`. It walks the clients one time for the whole project (`AppState.sessionAttachments`).
 
 The verbs of the CLI:
