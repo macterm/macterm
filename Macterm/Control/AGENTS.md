@@ -6,7 +6,7 @@ This file loads when you work in `Macterm/Control/`. The root `AGENTS.md` has th
 
 The `macterm` CLI is the Zig binary of `server/` (`server/AGENTS.md`, "The macterm CLI"). The app ships it as `Contents/Resources/bin/macterm`, and every pane gets it in `PATH`, together with `MACTERM_SOCKET` and `MACTERM_SESSION`. The CLI talks to the server. The server relays the app actions to the app. The full grammar is in `80-cli.md` (in the docs of `macterm/website`).
 
-The app also keeps v1's `<App Support>/control.sock` (`ControlSocketServer`). The CLI does not use it. `macterm askpass` and scripts that speak v1's JSON with `nc -U` do.
+The app also keeps v1's `<App Support>/control.sock` (`ControlSocketServer`). The CLI does not use it. `macterm askpass` and scripts that speak v1's JSON with `nc -U` do. `ControlCommandFreezeTests` has the list of the verbs that it answers. The model verbs of the CLI are model methods of the server, not verbs of `control.sock`.
 
 **`control.sock` is frozen** (design/011). Do not add a command to it. A new verb goes into the server protocol as an app action that the server relays to the app. `ControlCommandFreezeTests` pins the list of commands.
 
@@ -24,7 +24,7 @@ Each rectangle is in points from the top left of the view (`topLeftRect`).
 
 `project.view` has no v1 verb either. It gives the CLI what v1's pane row and `--tab` read from the app: the tab's `sidebarTitle`, and the pane's `displayTitle`, `foregroundProcessName`, run state, mirror and `isLeader`. It walks the clients one time for the whole project (`AppState.sessionAttachments`).
 
-The verbs:
+The verbs of the CLI:
 
 - `status`
 - `project list/create/select/rename/remove`. `project create --parent` is New Project Inside.
@@ -44,9 +44,9 @@ Rules:
 
 - **Wire protocol of `control.sock`** (`ControlProtocol.swift`). One request is one JSON line that ends with a newline, for each connection: `{v, id, command, args}`, with `noun.verb` commands. The responses are `{ok, data}` or `{ok:false, error:{code, message, action?}}`. The codes are in snake_case (`not_found`, `busy`, `no_surface`, `starting`, `ambiguous`).
   - The `v` of a request is the minimum version of the server that it needs. Ordinary requests stay at v1. `focus` needs v2. The handler rejects newer versions before dispatch.
-  - `parent` and `toProject` need v3 (`ControlProtocol.treeFieldVersion`): an older app ignores them and makes a top-level project or reorders the tab in its own project.
+  - `parent` needs v3 (`ControlProtocol.treeFieldVersion`): an older app ignores it and makes a top-level project.
 - **Server** (`ControlSocketServer`). A dedicated thread polls a non-blocking listen fd. The dispatch of each connection hops to `@MainActor`. The server starts in `applicationDidFinishLaunching`. The handler attaches in `installResponders` (early requests get `starting`). The socket has mode 0600 in a directory with mode 0700, for the same user only.
-- **Handler** (`ControlHandler`). It translates and delegates only. It resolves selectors (name, UUID, index from 1). It calls the same `AppState`, `ProjectStore` and `SessionClient` methods that the UI uses. Close verbs return a typed `busy` error, and they do not stage dialogs. A session selector with no `--project` resolves in the project that holds the session (`MACTERM_SESSION` arrives in the same way). A pane in the background can therefore still reach itself while the user looks at another project.
+- **Handler** (`ControlHandler`). It translates and delegates only. It resolves selectors (name, UUID, index from 1). It calls the same `AppState`, `ProjectStore` and `SessionClient` methods that the UI uses. `widget.remove` and `layout.apply` return a typed `busy` error, and they do not stage dialogs. A session selector with no `--project` resolves in the project that holds the session (`MACTERM_SESSION` arrives in the same way). A pane in the background can therefore still reach itself while the user looks at another project.
 - **`tab new --no-focus` and `pane split --no-focus`** come as the optional `ControlArgs.focus = false` (absent means true).
   - Creation skips the selection at the mutation of the model. It never selects and then restores. The history of tabs and panes and the selections of windows stay untouched. A split with no focus keeps the zoom. An empty project adopts its first tab with no history, because there is no selection to keep.
   - `AppState.createTab` and `splitPane` incubate only children that no window renders (this includes panes that zoom hides). Visible splits then start at their real size.
