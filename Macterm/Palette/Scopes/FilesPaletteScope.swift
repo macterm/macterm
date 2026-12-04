@@ -425,16 +425,24 @@ final class FilesPaletteScope: PaletteScope {
 /// on a text file. Any other file opens with its default app.
 @MainActor
 enum FilesPaletteActions {
-    /// Whether Return opens the file with its default app, not in the editor:
-    /// a file whose type is not eligible text (`TextFileDefaults.isEligible`,
-    /// the test of "text files open in Macterm"). The type comes from the
-    /// name. A name with no extension (`Makefile`, `.env`) has no type, so it
-    /// is text, as a dynamic type is. A directory, a package and a link to a
-    /// directory open as a shell, so they are never this case.
-    nonisolated static func opensWithDefaultApp(_ url: URL, isDirectory: Bool) -> Bool {
+    /// Whether Return opens the file with its default app, not in the editor.
+    /// A file is text when Info.plist claims its extension as source text
+    /// (`TextFileDefaults.declaredExtensions`: `ts`, which macOS types as
+    /// video) or its type is eligible text (`TextFileDefaults.isEligible`,
+    /// the test of "text files open in Macterm"). A name with no extension
+    /// (`Makefile`, `.env`) has no type, so it is text, as a dynamic type is.
+    /// A directory, a package and a link to a directory open as a shell, so
+    /// they are never this case.
+    nonisolated static func opensWithDefaultApp(
+        _ url: URL,
+        isDirectory: Bool,
+        info: [String: Any]? = Bundle.main.infoDictionary
+    ) -> Bool {
         guard !isDirectory else { return false }
-        let ext = url.pathExtension
-        guard !ext.isEmpty, let type = UTType(filenameExtension: ext) else { return false }
+        let ext = url.pathExtension.lowercased()
+        guard !ext.isEmpty, !TextFileDefaults.declaredExtensions(in: info).contains(ext),
+              let type = UTType(filenameExtension: ext)
+        else { return false }
         return !TextFileDefaults.isEligible(type)
     }
 

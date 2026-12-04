@@ -400,12 +400,15 @@ struct FilesPaletteScopeTests {
 
     /// Return opens eligible text in the editor and any other file with its
     /// default app: the test of "text files open in Macterm", by the name.
+    /// `ts` is MPEG-2 video to macOS, and Info.plist claims it as text.
     @Test(arguments: [
         ("clip.mp4", false, true),
         ("shot.png", false, true),
         ("paper.pdf", false, true),
         ("page.html", false, true),
         ("main.swift", false, false),
+        ("index.ts", false, false),
+        ("main.go", false, false),
         ("README.md", false, false),
         ("notes.txt", false, false),
         ("data.json", false, false),
