@@ -13,6 +13,7 @@
 const std = @import("std");
 const terminal = @import("terminal.zig");
 const util = @import("util.zig");
+const lib_posix = @import("posix.zig");
 const protocol = @import("protocol/protocol.zig");
 const ghostty_vt = terminal.ghostty_vt;
 const m = protocol.messages;
@@ -448,6 +449,14 @@ pub const Watch = struct {
         w.push(@unionInit(Event, @tagName(tag), copy));
     }
 
+    /// A shell's end mark says the run failed when its exit code is not 0,
+    /// except when the user stopped the command with a key of the terminal
+    /// (`stoppedByKey`). An OSC 9;4 error also fails a run.
+    fn exitFailed(code: ?i32) bool {
+        const c = code orelse return false;
+        return c != 0 and !stoppedByKey(c, lib_posix.SIG);
+    }
+
     fn setStatus(w: *Watch, state: m.RunState, failed: bool) void {
         if (w.status.state == state and w.status.failed == failed) return;
         w.status = .{ .state = state, .failed = failed, .source = w.run_by, .raw = state == .running and w.rawInFront() };
@@ -635,18 +644,18 @@ pub const Watch = struct {
             .command_end => {
                 w.at_input = false;
                 w.in_command = false;
-                // Only a failure carries its output: the app keeps the tail
-                // of a failed command, and nothing else reads it.
-                const failed = if (e.exit_code) |code| code != 0 else false;
+                // Only a nonzero exit carries its output: the app keeps the
+                // tail of a failed command, and nothing else reads it.
+                const nonzero = if (e.exit_code) |code| code != 0 else false;
                 w.push(.{ .mark = .{
                     .kind = .end,
                     .command = w.dupeCommand(),
                     .exit_code = e.exit_code,
-                    .output_tail = if (failed) w.outputTail() else null,
+                    .output_tail = if (nonzero) w.outputTail() else null,
                 } });
                 w.setOutputStart(false);
                 w.setCommand(null);
-                if (w.status.state == .running) w.setStatus(.done, false);
+                if (w.status.state == .running) w.setStatus(.done, exitFailed(e.exit_code));
             },
             else => {},
         }
@@ -1099,6 +1108,21 @@ const Fixture = struct {
     }
 };
 
+/// The shell reports a command that a signal ended or stopped as 128 plus
+/// the signal. The signals of the terminal's keys are the user's own act,
+/// not a failure: SIGINT (Ctrl-C), SIGQUIT (Ctrl-\) and SIGTSTP (Ctrl-Z, a
+/// suspended job). `SIG` is the signal set of the OS where the shell runs,
+/// because the numbers differ: SIGTSTP is 18 on macOS and 20 on Linux. A
+/// kill by another process (SIGTERM, SIGKILL) stays a failure.
+fn stoppedByKey(code: i32, comptime SIG: type) bool {
+    if (code <= 128) return false;
+    const sig = code - 128;
+    inline for (.{ SIG.INT, SIG.QUIT, SIG.TSTP }) |key| {
+        if (sig == @backingInt(key)) return true;
+    }
+    return false;
+}
+
 test "events: a title, a cwd and a bell go out at once" {
     var f: Fixture = undefined;
     try f.init();
@@ -1205,8 +1229,58 @@ test "events: marks carry the command and the exit code, and the status follows"
     defer testing.allocator.free(statuses);
     try testing.expectEqual(2, statuses.len);
     try testing.expectEqual(.running, statuses[0].state);
-    // A nonzero exit is not a failed run.
-    try testing.expectEqual(m.Status{ .state = .done }, statuses[1]);
+    // A nonzero exit is a failed run.
+    try testing.expectEqual(m.Status{ .state = .done, .failed = true }, statuses[1]);
+}
+
+test "events: an exit of 0, a key of the terminal or no code is not a failed run, any other code is" {
+    const builtin = @import("builtin");
+    // The host's numbers: SIGTSTP is 18 on macOS and 20 on Linux.
+    const tstp: i32 = if (builtin.os.tag == .macos) 146 else 148;
+    const cases = [_]struct { code: ?i32, failed: bool }{
+        .{ .code = 0, .failed = false },
+        .{ .code = null, .failed = false },
+        // Ctrl-C, Ctrl-\ and Ctrl-Z: the user stopped the command.
+        .{ .code = 130, .failed = false },
+        .{ .code = 131, .failed = false },
+        .{ .code = tstp, .failed = false },
+        .{ .code = 1, .failed = true },
+        .{ .code = 3, .failed = true },
+        // A kill by another process: SIGTERM and SIGKILL.
+        .{ .code = 143, .failed = true },
+        .{ .code = 137, .failed = true },
+    };
+    for (cases) |c| {
+        var f: Fixture = undefined;
+        try f.init();
+        defer f.deinit();
+        f.feed("\x1b]133;A\x07$ \x1b]133;B\x07false\r\n\x1b]133;C\x07", 0);
+        var buf: [32]u8 = undefined;
+        f.feed(if (c.code) |code| try std.fmt.bufPrint(&buf, "\x1b]133;D;{d}\x07", .{code}) else "\x1b]133;D\x07", 1);
+        try testing.expectEqual(m.Status{ .state = .done, .failed = c.failed }, f.w.status);
+        try testing.expect(f.w.attention.unseen);
+        try testing.expectEqual(c.failed, f.w.attention.failed);
+    }
+}
+
+test "events: the keys of the terminal have the signal numbers of the host's OS" {
+    // A remote pane's shell runs on a Linux host, whose server reads Linux's numbers.
+    const linux = std.os.linux.SIG;
+    try testing.expect(stoppedByKey(130, linux));
+    try testing.expect(stoppedByKey(131, linux));
+    try testing.expect(stoppedByKey(148, linux));
+    try testing.expect(!stoppedByKey(146, linux));
+    try testing.expect(!stoppedByKey(143, linux));
+    try testing.expect(!stoppedByKey(137, linux));
+    try testing.expect(!stoppedByKey(2, linux));
+    if (@import("builtin").os.tag == .macos) {
+        const darwin = lib_posix.SIG;
+        try testing.expect(stoppedByKey(130, darwin));
+        try testing.expect(stoppedByKey(131, darwin));
+        try testing.expect(stoppedByKey(146, darwin));
+        try testing.expect(!stoppedByKey(148, darwin));
+        try testing.expect(!stoppedByKey(143, darwin));
+    }
 }
 
 test "events: a failed command's end carries the end of its output" {
@@ -1935,7 +2009,7 @@ test "events: a new client gets the flags only when one is set" {
     defer out.deinit(testing.allocator);
     try f.w.current(&out);
     for (out.items) |e| try testing.expect(e != .attention);
-    f.feed("\x1b]133;C\x07\x1b]133;D;1\x07", 0);
+    f.feed("\x1b]133;C\x07\x1b]133;D;0\x07", 0);
     out.clearRetainingCapacity();
     try f.w.current(&out);
     var found = false;

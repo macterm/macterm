@@ -65,8 +65,8 @@ assert end == {"kind": "end", "command": b"make test", "exit_code": 3, "output_t
 end_at = next(i for i, (ch, kind, v) in enumerate(c.frames) if kind == 0 and ch == 1 and v["t"] == "mark" and v["a"]["kind"] == "end")
 assert b"tail-9" in b"".join(v for ch, kind, v in c.frames[:end_at] if kind == 1)
 assert c.wait_msg("status", count=1) == {"state": "running", "failed": False, "source": "mark", "raw": False}
-# A nonzero exit code is not a failed run. The end keeps the source of the run.
-assert c.wait_msg("status", count=2) == {"state": "done", "failed": False, "source": "mark", "raw": False}
+# A nonzero exit code that no key of the terminal caused is a failed run. The end keeps the source of the run.
+assert c.wait_msg("status", count=2) == {"state": "done", "failed": True, "source": "mark", "raw": False}
 PY
 }
 

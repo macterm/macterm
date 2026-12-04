@@ -7393,7 +7393,7 @@
           "optional": false,
           "default": "false",
           "since": 1,
-          "doc": "True with done: a progress report said error."
+          "doc": "True with done: the command exited with a code other than 0 that Ctrl-C, Ctrl-\\ or Ctrl-Z did not cause, or a progress report said error."
         },
         {
           "name": "source",
