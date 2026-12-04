@@ -12,6 +12,8 @@ import uuid
 
 from _harness import wait_for
 
+SEQ_LINES = 300
+
 
 def _scroll(app, session, pixels=None):
     args = ["pane", "scroll", "--session", session, "--json"]
@@ -24,7 +26,7 @@ def _scroll(app, session, pixels=None):
 def _fill_scrollback(app, pane):
     """Print more lines than the screen has rows, and wait for the last."""
     nonce = uuid.uuid4().hex[:8]
-    app.pane_run(f'/bin/sh -c "seq 1 300; echo done-{nonce}"', pane=pane["id"])
+    app.pane_run(f'/bin/sh -c "seq 1 {SEQ_LINES}; echo done-{nonce}"', pane=pane["id"])
     wait_for(
         lambda: f"done-{nonce}" in (app.pane_text(pane=pane["id"]) or ""),
         timeout=60,
@@ -32,18 +34,35 @@ def _fill_scrollback(app, pane):
     )
 
 
+def _settled_scrollbar(app, session):
+    """The scrollbar report after all of the `seq` output reached the surface.
+
+    `pane dump` reads the server's copy of the screen, and the app's surface
+    gets the same output later. So when `done-<nonce>` is in the dump, the
+    surface can still be parsing it, and its scrollbar report grows. Wait for
+    a report at the bottom, with at least the 300 `seq` rows and the `done`
+    row, whose rows did not change since the previous read."""
+    previous = None
+
+    def settled():
+        nonlocal previous
+        s = _scroll(app, session)
+        total, visible, offset = s.get("total"), s.get("visible"), s.get("offset")
+        rows = (total, visible, offset)
+        same = rows == previous
+        previous = rows
+        if not total or total < SEQ_LINES + 1 or offset != total - visible:
+            return None
+        return same and s
+
+    return wait_for(settled, timeout=30, message="a settled scrollbar report at the bottom")
+
+
 def test_a_precise_scroll_keeps_a_sub_row_remainder_and_moves_rows(app, live_pane):
     session = live_pane["session"]
     _fill_scrollback(app, live_pane)
 
-    # The rows come from libghostty's scrollbar report: wait for one that
-    # has scrollback, at the bottom.
-    start = wait_for(
-        lambda: (s := _scroll(app, session)).get("total") and s["total"] > s["visible"] and s,
-        timeout=30,
-        message="a scrollbar report with scrollback",
-    )
-    assert start["offset"] == start["total"] - start["visible"]
+    start = _settled_scrollbar(app, session)
     cell = start["cell_height"]
     assert cell > 0
 
