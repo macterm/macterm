@@ -62,9 +62,9 @@ enum SidebarOutlineDiff {
             rows.remove(item, from: parent, at: index)
         }
 
-        // 2. Put each new row in its place, from the top down. A row that is
-        // in the rows moves there; a row that is not comes in with the rows
-        // under it.
+        /// 2. Put each new row in its place, from the top down. A row that is
+        /// in the rows moves there; a row that is not comes in with the rows
+        /// under it.
         func place(_ nodes: [SidebarOutlineNode], in parent: SidebarItem?) -> Bool {
             for (index, node) in nodes.enumerated() {
                 let siblings = rows.children[parent] ?? []
@@ -76,7 +76,7 @@ enum SidebarOutlineDiff {
                     if let parent, parent == node.item || rows.isAncestor(node.item, of: parent) { return false }
                     guard let fromIndex = rows.children[from]?.firstIndex(of: node.item) else { return false }
                     changes.append(.move(fromParent: from, fromIndex: fromIndex, toParent: parent, toIndex: index))
-                    rows.remove(node.item, from: from, at: fromIndex)
+                    rows.children[from]?.remove(at: fromIndex)
                     rows.insert(node.item, into: parent, at: index)
                 } else {
                     // A new row brings the rows under it. None of them may
@@ -129,10 +129,10 @@ enum SidebarOutlineDiff {
         }
 
         func isAncestor(_ item: SidebarItem, of other: SidebarItem) -> Bool {
-            var current = parent[other] ?? nil
+            var current = parent[other].flatMap(\.self)
             while let row = current {
                 if row == item { return true }
-                current = parent[row] ?? nil
+                current = parent[row].flatMap(\.self)
             }
             return false
         }
@@ -146,7 +146,8 @@ enum SidebarOutlineDiff {
             children[item] = nil
         }
 
-        /// Moves a row and keeps the rows under it.
+        /// Puts a row that left its parent in its new place, with the rows
+        /// under it.
         mutating func insert(_ item: SidebarItem, into parentItem: SidebarItem?, at index: Int) {
             children[parentItem, default: []].insert(item, at: index)
             parent[item] = .some(parentItem)

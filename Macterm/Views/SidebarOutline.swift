@@ -308,7 +308,7 @@ final class SidebarHostingCell: NSTableCellView {
     static let identifier = NSUserInterfaceItemIdentifier("SidebarHostingCell")
 
     private(set) var item: SidebarItem?
-    private let state = SidebarCellState()
+    let state = SidebarCellState()
     private let host: NSHostingView<SidebarCellRoot>
     private var passesMouse: ((SidebarItem, NSPoint, NSRect) -> Bool)?
 

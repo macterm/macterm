@@ -391,20 +391,20 @@ struct SidebarContent: View {
             // must never find our own outline view.
             if !usesOutline {
                 SidebarDragFeedback(
-                branches: OutlineDropGuard.Branches(
-                    types: [NSPasteboard.PasteboardType(UTType.mactermProject.identifier)],
-                    topLevelCount: projectStore.children(of: nil).count,
-                    trailingCount: showsBottomRows ? bottomProject.map { appState.model.tabs(of: $0.id).count } ?? 0 : 0
-                ),
-                isGuarded: $presentation.hasProjectDropSlots,
-                onRowDrag: { event in
-                    switch event {
-                    case let .over(pasteboard):
-                        pinDrag.set(.rows, holds: PinDragPresence.isPinnable(pasteboard))
-                    case .exited:
-                        pinDrag.set(.rows, holds: false)
-                    case .ended:
-                        pinDrag.reset()
+                    branches: OutlineDropGuard.Branches(
+                        types: [NSPasteboard.PasteboardType(UTType.mactermProject.identifier)],
+                        topLevelCount: projectStore.children(of: nil).count,
+                        trailingCount: showsBottomRows ? bottomProject.map { appState.model.tabs(of: $0.id).count } ?? 0 : 0
+                    ),
+                    isGuarded: $presentation.hasProjectDropSlots,
+                    onRowDrag: { event in
+                        switch event {
+                        case let .over(pasteboard):
+                            pinDrag.set(.rows, holds: PinDragPresence.isPinnable(pasteboard))
+                        case .exited:
+                            pinDrag.set(.rows, holds: false)
+                        case .ended:
+                            pinDrag.reset()
                             dropTargetProject = nil
                         }
                     }
@@ -603,7 +603,7 @@ struct SidebarContent: View {
     /// `List`'s row, with the model in its environment (a hosting view has
     /// no environment of its own).
     private func outlineRow(_ item: SidebarItem) -> AnyView {
-        let content: AnyView = switch item {
+        let content = switch item {
         case let .project(id):
             if let project = projectStore.row(id) {
                 AnyView(projectHeaderLabel(project: project))
@@ -887,57 +887,57 @@ struct SidebarContent: View {
 
     private func projectHeader(project: Project) -> some View {
         projectHeaderLabel(project: project)
-        .tag(SidebarItem.project(project.id))
-        .background { SidebarRowDropHighlight(isOn: dropTargetProject == project.id) }
-        // ONE drop destination for every payload (see `SidebarDropItem` for
-        // why stacking two is a landmine). A TAB dropped here appends to this
-        // project — the only drop path for a collapsed or empty project,
-        // whose tab ForEach renders no rows to target — and a PANE dropped
-        // here appends its new tab the same way. A PROJECT dropped on the
-        // header goes inside this project, at the end (design 013). The
-        // seams BETWEEN rows deliberately stay uncovered (label-height
-        // target, no taller band) so the tab ForEach's drop slot can
-        // appear there.
-        .dropDestination(for: SidebarDropItem.self) { items, _ in
-            pinDrag.reset()
-            dropTargetProject = nil
-            // False when the store refused every project of the drop (a
-            // project into itself or into a project inside it).
-            var accepted = false
-            for item in items {
-                switch item {
-                case let .tab(tab):
-                    receiveTabDrop([tab], into: project, at: nil)
-                    accepted = true
-                case let .project(dragged):
-                    if SidebarTree.drop(dragged.projectID, onto: project, in: projectStore) { accepted = true }
-                case let .pane(pane):
-                    receivePaneDrop([pane], into: project, at: nil)
-                    accepted = true
-                }
-            }
-            return accepted
-        } isTargeted: { targeted in
-            // A closed project opens under the drag, and the row shows the
-            // drop highlight while a drop here goes into the project
-            // (`SidebarDropTarget`). The header does not move when it opens.
-            let drag = NSPasteboard(name: .drag)
-            let highlights = targeted && SidebarDropTarget.highlights(drag, onto: project, in: projectStore)
-            let id = project.id.uuidString
-            logger.debug("header drag \(id, privacy: .public): on \(targeted, privacy: .public), pill \(highlights, privacy: .public)")
-            if targeted, !SidebarDropTarget.refuses(drag, onto: project, in: projectStore) {
-                windowState.expandedRows.insert(project.id)
-            }
-            if highlights {
-                dropTargetProject = project.id
-            } else if dropTargetProject == project.id {
+            .tag(SidebarItem.project(project.id))
+            .background { SidebarRowDropHighlight(isOn: dropTargetProject == project.id) }
+            // ONE drop destination for every payload (see `SidebarDropItem` for
+            // why stacking two is a landmine). A TAB dropped here appends to this
+            // project — the only drop path for a collapsed or empty project,
+            // whose tab ForEach renders no rows to target — and a PANE dropped
+            // here appends its new tab the same way. A PROJECT dropped on the
+            // header goes inside this project, at the end (design 013). The
+            // seams BETWEEN rows deliberately stay uncovered (label-height
+            // target, no taller band) so the tab ForEach's drop slot can
+            // appear there.
+            .dropDestination(for: SidebarDropItem.self) { items, _ in
+                pinDrag.reset()
                 dropTargetProject = nil
+                // False when the store refused every project of the drop (a
+                // project into itself or into a project inside it).
+                var accepted = false
+                for item in items {
+                    switch item {
+                    case let .tab(tab):
+                        receiveTabDrop([tab], into: project, at: nil)
+                        accepted = true
+                    case let .project(dragged):
+                        if SidebarTree.drop(dragged.projectID, onto: project, in: projectStore) { accepted = true }
+                    case let .pane(pane):
+                        receivePaneDrop([pane], into: project, at: nil)
+                        accepted = true
+                    }
+                }
+                return accepted
+            } isTargeted: { targeted in
+                // A closed project opens under the drag, and the row shows the
+                // drop highlight while a drop here goes into the project
+                // (`SidebarDropTarget`). The header does not move when it opens.
+                let drag = NSPasteboard(name: .drag)
+                let highlights = targeted && SidebarDropTarget.highlights(drag, onto: project, in: projectStore)
+                let id = project.id.uuidString
+                logger.debug("header drag \(id, privacy: .public): on \(targeted, privacy: .public), pill \(highlights, privacy: .public)")
+                if targeted, !SidebarDropTarget.refuses(drag, onto: project, in: projectStore) {
+                    windowState.expandedRows.insert(project.id)
+                }
+                if highlights {
+                    dropTargetProject = project.id
+                } else if dropTargetProject == project.id {
+                    dropTargetProject = nil
+                }
+                pinDrag.set(
+                    .header(project.id),
+                    holds: targeted && PinDragPresence.isPinnable(drag)
+                )
             }
-            pinDrag.set(
-                .header(project.id),
-                holds: targeted && PinDragPresence.isPinnable(drag)
-            )
-        }
     }
 
     /// Every visible row that can be selected, in visual order, mirroring
