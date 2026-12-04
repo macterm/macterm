@@ -13,6 +13,7 @@
 const std = @import("std");
 const terminal = @import("terminal.zig");
 const util = @import("util.zig");
+const lib_posix = @import("posix.zig");
 const protocol = @import("protocol/protocol.zig");
 const ghostty_vt = terminal.ghostty_vt;
 const m = protocol.messages;
@@ -449,11 +450,11 @@ pub const Watch = struct {
     }
 
     /// A shell's end mark says the run failed when its exit code is not 0,
-    /// except 130: the user stopped the command with Ctrl-C (SIGINT). An
-    /// OSC 9;4 error also fails a run.
+    /// except when the user stopped the command with a key of the terminal
+    /// (`stoppedByKey`). An OSC 9;4 error also fails a run.
     fn exitFailed(code: ?i32) bool {
         const c = code orelse return false;
-        return c != 0 and c != 130;
+        return c != 0 and !stoppedByKey(c, lib_posix.SIG);
     }
 
     fn setStatus(w: *Watch, state: m.RunState, failed: bool) void {
@@ -1107,6 +1108,21 @@ const Fixture = struct {
     }
 };
 
+/// The shell reports a command that a signal ended or stopped as 128 plus
+/// the signal. The signals of the terminal's keys are the user's own act,
+/// not a failure: SIGINT (Ctrl-C), SIGQUIT (Ctrl-\) and SIGTSTP (Ctrl-Z, a
+/// suspended job). `SIG` is the signal set of the OS where the shell runs,
+/// because the numbers differ: SIGTSTP is 18 on macOS and 20 on Linux. A
+/// kill by another process (SIGTERM, SIGKILL) stays a failure.
+fn stoppedByKey(code: i32, comptime SIG: type) bool {
+    if (code <= 128) return false;
+    const sig = code - 128;
+    inline for (.{ SIG.INT, SIG.QUIT, SIG.TSTP }) |key| {
+        if (sig == @backingInt(key)) return true;
+    }
+    return false;
+}
+
 test "events: a title, a cwd and a bell go out at once" {
     var f: Fixture = undefined;
     try f.init();
@@ -1217,26 +1233,53 @@ test "events: marks carry the command and the exit code, and the status follows"
     try testing.expectEqual(m.Status{ .state = .done, .failed = true }, statuses[1]);
 }
 
-test "events: an exit of 0, 130 or no code is not a failed run, any other code is" {
-    const cases = [_]struct { end: []const u8, failed: bool }{
-        .{ .end = "\x1b]133;D;0\x07", .failed = false },
-        .{ .end = "\x1b]133;D\x07", .failed = false },
-        // Ctrl-C: the user stopped the command.
-        .{ .end = "\x1b]133;D;130\x07", .failed = false },
-        .{ .end = "\x1b]133;D;1\x07", .failed = true },
-        .{ .end = "\x1b]133;D;3\x07", .failed = true },
-        // SIGTERM is not the user's Ctrl-C.
-        .{ .end = "\x1b]133;D;143\x07", .failed = true },
+test "events: an exit of 0, a key of the terminal or no code is not a failed run, any other code is" {
+    const builtin = @import("builtin");
+    // The host's numbers: SIGTSTP is 18 on macOS and 20 on Linux.
+    const tstp: i32 = if (builtin.os.tag == .macos) 146 else 148;
+    const cases = [_]struct { code: ?i32, failed: bool }{
+        .{ .code = 0, .failed = false },
+        .{ .code = null, .failed = false },
+        // Ctrl-C, Ctrl-\ and Ctrl-Z: the user stopped the command.
+        .{ .code = 130, .failed = false },
+        .{ .code = 131, .failed = false },
+        .{ .code = tstp, .failed = false },
+        .{ .code = 1, .failed = true },
+        .{ .code = 3, .failed = true },
+        // A kill by another process: SIGTERM and SIGKILL.
+        .{ .code = 143, .failed = true },
+        .{ .code = 137, .failed = true },
     };
     for (cases) |c| {
         var f: Fixture = undefined;
         try f.init();
         defer f.deinit();
         f.feed("\x1b]133;A\x07$ \x1b]133;B\x07false\r\n\x1b]133;C\x07", 0);
-        f.feed(c.end, 1);
+        var buf: [32]u8 = undefined;
+        f.feed(if (c.code) |code| try std.fmt.bufPrint(&buf, "\x1b]133;D;{d}\x07", .{code}) else "\x1b]133;D\x07", 1);
         try testing.expectEqual(m.Status{ .state = .done, .failed = c.failed }, f.w.status);
         try testing.expect(f.w.attention.unseen);
         try testing.expectEqual(c.failed, f.w.attention.failed);
+    }
+}
+
+test "events: the keys of the terminal have the signal numbers of the host's OS" {
+    // A remote pane's shell runs on a Linux host, whose server reads Linux's numbers.
+    const linux = std.os.linux.SIG;
+    try testing.expect(stoppedByKey(130, linux));
+    try testing.expect(stoppedByKey(131, linux));
+    try testing.expect(stoppedByKey(148, linux));
+    try testing.expect(!stoppedByKey(146, linux));
+    try testing.expect(!stoppedByKey(143, linux));
+    try testing.expect(!stoppedByKey(137, linux));
+    try testing.expect(!stoppedByKey(2, linux));
+    if (@import("builtin").os.tag == .macos) {
+        const darwin = lib_posix.SIG;
+        try testing.expect(stoppedByKey(130, darwin));
+        try testing.expect(stoppedByKey(131, darwin));
+        try testing.expect(stoppedByKey(146, darwin));
+        try testing.expect(!stoppedByKey(148, darwin));
+        try testing.expect(!stoppedByKey(143, darwin));
     }
 }
 
