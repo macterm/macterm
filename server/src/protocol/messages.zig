@@ -2652,7 +2652,7 @@ pub const CloseJudge = struct {
     };
 };
 
-/// `macterm askpass` (design/006 §4): the question of a login of an ssh of
+/// `macterm _internal askpass` (design/006 §4): the question of a login of an ssh of
 /// Macterm. The server relays it to the app, as an app action, and puts the
 /// process of the client in `pid` in place of what the client sent
 /// (`app_relay.forwardAskpass`). The app answers only a process under one of

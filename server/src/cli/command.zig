@@ -7,6 +7,13 @@
 
 const std = @import("std");
 
+/// The hidden group of the commands that Macterm, ssh or the server runs and
+/// a person does not: `macterm _internal <name>` (design 011, issue 0746). No
+/// help lists the group or its commands. A new helper goes here. The server's
+/// own verbs (`session`, `create-session`, `server`, `connect`, `proxy`) are
+/// in it too: `main.zig` runs them before the CLI.
+pub const internal_group = "_internal";
+
 pub const Option = struct {
     /// With the dashes, the long name last: `-h`, `--help`.
     names: []const []const u8,
@@ -42,7 +49,7 @@ pub const Argument = struct {
     /// `.captureForPassthrough`): `ssh` hands them on as they are.
     passthrough: bool = false,
     /// With `passthrough`: a help flag is a word too, so the command never
-    /// prints help (`palette exec`, which reads its words itself).
+    /// prints help (`_internal palette-exec`, which reads its words itself).
     raw: bool = false,
 };
 
@@ -344,7 +351,11 @@ pub fn writeHelp(w: *std.Io.Writer, path: []const *const Command) std.Io.Writer.
     try writeOption(w, help_option);
     try w.writeByte('\n');
 
-    if (c.subcommands.len > 0) {
+    // A group whose commands are all hidden (`_internal`) shows none.
+    const shown = for (c.subcommands) |sub| {
+        if (!sub.hidden) break true;
+    } else false;
+    if (shown) {
         try w.writeAll("SUBCOMMANDS:\n");
         for (c.subcommands) |sub| {
             if (sub.hidden) continue;

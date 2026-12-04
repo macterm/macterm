@@ -208,7 +208,7 @@ enum ZmxBypass: Equatable {
 /// Socket-path budget against macOS' `sockaddr_un.sun_path` limit. If
 /// `<runtime dir>/<session-name>` would overflow, no session can listen, and
 /// we bypass wrapping (no persistence) rather than hand ghostty a command
-/// that dies in `zmx connect`.
+/// that dies in `zmx _internal connect`.
 enum ZmxSocketBudget {
     static let sunPathLimit = 104
     static let safetyMargin = 2

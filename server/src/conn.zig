@@ -250,7 +250,7 @@ pub const FrameQueue = struct {
 
 /// One connection that carries frames: a client of the session or the
 /// server, the server's connection to a session, a relay channel, or the
-/// socket of `zmx connect` (`attach.zig`).
+/// socket of `zmx _internal connect` (`attach.zig`).
 pub const FrameConn = struct {
     /// -1 after `close`.
     fd: i32,

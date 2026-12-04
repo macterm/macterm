@@ -35,7 +35,7 @@ responsible process, which is fixed at spawn. A session that outlived the app
 that started it belonged to nothing, and its programs got `EHOSTUNREACH` on
 the local network with no prompt (macterm#419).
 
-- Since issue 0269, the server spawns `zmx __session` with one `posix_spawn`
+- Since issue 0269, the server spawns `zmx _internal session` with one `posix_spawn`
   that has `responsibility_spawnattrs_setdisclaim`. Before, the session
   started itself again with `POSIX_SPAWN_SETEXEC`, and its state rode
   `ZMX_DAEMON_*` variables.
@@ -86,7 +86,7 @@ few seconds, and the answer was a round trip old (macterm#695).
 
 - v2 sends the report as a `foreground` message on the pane channel, to a
   client that attached with `foreground: true` (`src/session.zig`). The rest
-  of this section is the v1 form, which `zmx connect` still writes.
+  of this section is the v1 form, which `zmx _internal connect` still writes.
 - A client started with `ZMX_FOREGROUND_EVENTS` subscribes. The daemon reads
   the pty's foreground process group before it forwards each chunk of output,
   and every 500 ms, and sends a `Foreground` message (tag 193) when it changes.
@@ -95,7 +95,7 @@ few seconds, and the answer was a round trip old (macterm#695).
 - The report is `zmx;foreground;<idle>;<shell>;<comm>;<args>`. The variable
   and the prefix are a wire contract with Macterm.
 - The daemon removes the variable in the child that execs the shell, so a
-  nested `zmx connect` does not subscribe.
+  nested `zmx _internal connect` does not subscribe.
 - Code: `src/foreground.zig`, `src/session.zig`, `src/attach.zig`,
   `src/pty.zig`.
 - Tests: `src/foreground.zig`, `src/test.zig`.

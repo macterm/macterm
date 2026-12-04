@@ -6,5 +6,5 @@
 #
 # It must exec: the app answers only a process whose parent is its ssh (the
 # local server reads LOCAL_PEERPID), and exec keeps this pid for
-# `macterm askpass`.
-exec "$(dirname "$0")/../bin/macterm" askpass "$@"
+# `macterm _internal askpass`.
+exec "$(dirname "$0")/../bin/macterm" _internal askpass "$@"

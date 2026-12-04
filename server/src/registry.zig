@@ -11,6 +11,7 @@ const signal = @import("signal.zig");
 const socket = @import("socket.zig");
 const runtime = @import("runtime.zig");
 const session = @import("session.zig");
+const cli_command = @import("cli/command.zig");
 const conn = @import("conn.zig");
 const FrameConn = conn.FrameConn;
 const protocol = @import("protocol/protocol.zig");
@@ -462,7 +463,7 @@ pub fn sendEntryPane(s: *Server, e: *Entry, comptime M: type, value: M) void {
     e.conn.sendPane(s.gpa, M, value) catch entryGone(s, e);
 }
 
-/// Starts this binary as `__session <id>` with one `posix_spawn`: the
+/// Starts this binary as `_internal session <id>` with one `posix_spawn`: the
 /// leader of a new session (`SETSID`), and on macOS its own responsible
 /// process (the disclaim, server/AGENTS.md) that gets only the fds of
 /// the file actions (`CLOEXEC_DEFAULT`). On Linux every fd of the server
@@ -477,7 +478,7 @@ pub fn spawn(s: *Server, id: []const u8, args: m.SessionCreate.Args) !*Spawn {
     const arena = arena_state.allocator();
 
     const id_z = try arena.dupeSentinel(u8, id, 0);
-    const argv = [_:null]?[*:0]const u8{ s.exe.ptr, session.command_name, id_z.ptr };
+    const argv = [_:null]?[*:0]const u8{ s.exe.ptr, cli_command.internal_group, session.command_name, id_z.ptr };
     const envp = try sessionEnv(s, arena, args.env);
     var spec_args = args;
     spec_args.cols = @min(args.cols, session.max_cells);

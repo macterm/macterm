@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# `zmx connect` (src/attach.zig): the pane's client of a v2 session. It runs
+# `zmx _internal connect` (src/attach.zig): the pane's client of a v2 session. It runs
 # on a pty here (test/ptyrun.py); test/v2client.py is a second client.
 
 load test_helper
@@ -9,7 +9,7 @@ setup_file() {
 }
 
 @test "connect: attach and type, the size reaches the pty, and Ctrl-\\ detaches" {
-  "$ZMX" __create-session s1 -- /bin/sh
+  "$ZMX" _internal create-session s1 -- /bin/sh
   python3 - <<'PY'
 from ptyrun import connect
 from v2client import Client
@@ -26,7 +26,7 @@ PY
 }
 
 @test "connect: a new size of the terminal reaches the pty" {
-  "$ZMX" __create-session s1 -- /bin/sh
+  "$ZMX" _internal create-session s1 -- /bin/sh
   python3 - <<'PY'
 from ptyrun import connect
 p = connect("s1", cols=80, rows=24)
@@ -47,7 +47,7 @@ PY
 }
 
 @test "connect: Ctrl-\\ detaches while the session floods output" {
-  "$ZMX" __create-session s1 -- /bin/sh
+  "$ZMX" _internal create-session s1 -- /bin/sh
   python3 - <<'PY'
 from ptyrun import connect
 p = connect("s1")
@@ -59,7 +59,7 @@ PY
 }
 
 @test "connect: a session that ends with no exit status is an error" {
-  "$ZMX" __create-session s1 -- /bin/sh
+  "$ZMX" _internal create-session s1 -- /bin/sh
   pid=$(python3 "$BATS_TEST_DIRNAME/v2client.py" pid s1)
   python3 - "$pid" <<'PY'
 import os, signal, sys
@@ -74,7 +74,7 @@ PY
 }
 
 @test "connect: a reattach shows the snapshot" {
-  "$ZMX" __create-session s1 -- /bin/sh
+  "$ZMX" _internal create-session s1 -- /bin/sh
   python3 - <<'PY'
 from ptyrun import connect
 p = connect("s1")
@@ -91,7 +91,7 @@ PY
 }
 
 @test "connect: the shell's exit status is the exit code" {
-  "$ZMX" __create-session s1 -- /bin/sh -c 'exit 7'
+  "$ZMX" _internal create-session s1 -- /bin/sh -c 'exit 7'
   python3 - <<'PY'
 from ptyrun import connect
 assert connect("s1").wait_exit() == 7
@@ -127,24 +127,24 @@ PY
 
 @test "connect: a session that needs a newer level refuses with a message" {
   fake_session s1 9 9 9
-  run "$ZMX" connect s1 </dev/null
+  run "$ZMX" _internal connect s1 </dev/null
   [ "$status" -eq 1 ]
   [[ "$output" == *'session "s1" needs protocol level 9 or later, and this build speaks level 3'* ]]
 }
 
 @test "connect: a session of a level under ours is refused with a message" {
   fake_session s1 0 0
-  run "$ZMX" connect s1 </dev/null
+  run "$ZMX" _internal connect s1 </dev/null
   [ "$status" -eq 1 ]
   [[ "$output" == *'session "s1" speaks protocol level 0, and this build needs level 1 or later'* ]]
 }
 
 @test "connect: no session, and a bad name, are errors" {
   mkdir -p -m 700 "$MACTERM_RUNTIME_DIR"
-  run "$ZMX" connect nothing </dev/null
+  run "$ZMX" _internal connect nothing </dev/null
   [ "$status" -eq 1 ]
   [[ "$output" == *'no session "nothing"'* ]]
-  run "$ZMX" connect ../x </dev/null
+  run "$ZMX" _internal connect ../x </dev/null
   [ "$status" -eq 1 ]
   [[ "$output" == *'invalid session name'* ]]
 }
@@ -161,13 +161,13 @@ zmx = sys.argv[1]
 restore = b"\x1bc\x1b]110\x1b\\\x1b]111\x1b\\\x1b]112\x1b\\"
 for i, sig in enumerate((signal.SIGTERM, signal.SIGHUP, signal.SIGINT, signal.SIGWINCH, None)):
     name = "sig%d" % i
-    subprocess.run([zmx, "__create-session", name, "--", "/bin/sh", "-c", "printf '%s\\n' READY; exec cat"],
+    subprocess.run([zmx, "_internal", "create-session", name, "--", "/bin/sh", "-c", "printf '%s\\n' READY; exec cat"],
                    check=True, timeout=10)
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 0, 0))
     original = termios.tcgetattr(slave)
     # The slave stays open here, to read its settings after the client exits.
-    proc = subprocess.Popen([zmx, "connect", name], stdin=slave, stdout=slave, stderr=slave)
+    proc = subprocess.Popen([zmx, "_internal", "connect", name], stdin=slave, stdout=slave, stderr=slave)
     output = bytearray()
     try:
         deadline = time.monotonic() + 10

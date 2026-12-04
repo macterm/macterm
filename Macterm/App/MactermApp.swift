@@ -456,7 +456,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // method runs.
         // Connect to the session server early: this replaces a server that
         // an older build left running (design/002) before most panes ask it
-        // for their sessions. A pane's `zmx connect` starts the server too,
+        // for their sessions. A pane's `zmx _internal connect` starts the server too,
         // so nothing waits for this.
         if SessionClient.liveBypass == nil {
             Task { await LocalSessions.shared.prepare() }
