@@ -448,6 +448,14 @@ pub const Watch = struct {
         w.push(@unionInit(Event, @tagName(tag), copy));
     }
 
+    /// A shell's end mark says the run failed when its exit code is not 0,
+    /// except 130: the user stopped the command with Ctrl-C (SIGINT). An
+    /// OSC 9;4 error also fails a run.
+    fn exitFailed(code: ?i32) bool {
+        const c = code orelse return false;
+        return c != 0 and c != 130;
+    }
+
     fn setStatus(w: *Watch, state: m.RunState, failed: bool) void {
         if (w.status.state == state and w.status.failed == failed) return;
         w.status = .{ .state = state, .failed = failed, .source = w.run_by, .raw = state == .running and w.rawInFront() };
@@ -635,18 +643,18 @@ pub const Watch = struct {
             .command_end => {
                 w.at_input = false;
                 w.in_command = false;
-                // Only a failure carries its output: the app keeps the tail
-                // of a failed command, and nothing else reads it.
-                const failed = if (e.exit_code) |code| code != 0 else false;
+                // Only a nonzero exit carries its output: the app keeps the
+                // tail of a failed command, and nothing else reads it.
+                const nonzero = if (e.exit_code) |code| code != 0 else false;
                 w.push(.{ .mark = .{
                     .kind = .end,
                     .command = w.dupeCommand(),
                     .exit_code = e.exit_code,
-                    .output_tail = if (failed) w.outputTail() else null,
+                    .output_tail = if (nonzero) w.outputTail() else null,
                 } });
                 w.setOutputStart(false);
                 w.setCommand(null);
-                if (w.status.state == .running) w.setStatus(.done, false);
+                if (w.status.state == .running) w.setStatus(.done, exitFailed(e.exit_code));
             },
             else => {},
         }
@@ -1205,8 +1213,30 @@ test "events: marks carry the command and the exit code, and the status follows"
     defer testing.allocator.free(statuses);
     try testing.expectEqual(2, statuses.len);
     try testing.expectEqual(.running, statuses[0].state);
-    // A nonzero exit is not a failed run.
-    try testing.expectEqual(m.Status{ .state = .done }, statuses[1]);
+    // A nonzero exit is a failed run.
+    try testing.expectEqual(m.Status{ .state = .done, .failed = true }, statuses[1]);
+}
+
+test "events: an exit of 0, 130 or no code is not a failed run, any other code is" {
+    const cases = [_]struct { end: []const u8, failed: bool }{
+        .{ .end = "\x1b]133;D;0\x07", .failed = false },
+        .{ .end = "\x1b]133;D\x07", .failed = false },
+        // Ctrl-C: the user stopped the command.
+        .{ .end = "\x1b]133;D;130\x07", .failed = false },
+        .{ .end = "\x1b]133;D;1\x07", .failed = true },
+        .{ .end = "\x1b]133;D;3\x07", .failed = true },
+        // SIGTERM is not the user's Ctrl-C.
+        .{ .end = "\x1b]133;D;143\x07", .failed = true },
+    };
+    for (cases) |c| {
+        var f: Fixture = undefined;
+        try f.init();
+        defer f.deinit();
+        f.feed("\x1b]133;A\x07$ \x1b]133;B\x07false\r\n\x1b]133;C\x07", 0);
+        f.feed(c.end, 1);
+        try testing.expectEqual(m.Status{ .state = .done, .failed = c.failed }, f.w.status);
+        try testing.expectEqual(m.Attention{ .unseen = true, .failed = c.failed }, f.w.attention);
+    }
 }
 
 test "events: a failed command's end carries the end of its output" {

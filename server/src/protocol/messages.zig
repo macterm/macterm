@@ -3691,8 +3691,8 @@ pub const Status = struct {
     pub const senders = from_session;
 
     state: RunState,
-    /// v1's red dot. The exit code does not count: it judges the command,
-    /// not the run.
+    /// The red mark: the shell's end mark had an exit code other than 0
+    /// and 130 (Ctrl-C), or a progress report said error.
     failed: bool = false,
     /// What started the run. With `idle`, the default; with `done`, the
     /// source of the run that ended.
@@ -3707,7 +3707,7 @@ pub const Status = struct {
 
     pub const field_doc = .{
         .state = "The run state of the pane: idle (no command ran yet), running or done.",
-        .failed = "True with done: a progress report said error.",
+        .failed = "True with done: the command exited with a code other than 0 and 130 (Ctrl-C), or a progress report said error.",
         .source = "What started the run: mark (OSC 133;C), progress (OSC 9;4), foreground (a new group in front after a Return) or agent (output after a Return to a program in raw mode).",
         .raw = "True with running: the terminal shows the alternate screen, or the program in front reads each key, as a full-screen program or an agent does.",
     };
