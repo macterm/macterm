@@ -8,7 +8,7 @@
 const std = @import("std");
 
 /// The hidden group of the commands that Macterm, ssh or the server runs and
-/// a person does not: `macterm _internal <name>` (design 011, issue 0746). No
+/// a person does not: `macterm _internal <name>` (design 011). No
 /// help lists the group or its commands. A new helper goes here. The server's
 /// own verbs (`session`, `create-session`, `server`, `connect`, `proxy`) are
 /// in it too: `main.zig` runs them before the CLI.

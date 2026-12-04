@@ -105,7 +105,7 @@ and sends each one as one line, `sh -c '<script>' macterm <arguments>`, so
 they have no single quote and no two backslashes in a row, and each line
 ends where a join is valid. `plain.sh` starts a login shell in a folder on
 a host with no server; it gets the folder hex-encoded. `attach.sh` prints
-`macterm-host proxy` and execs `macterm-<key> proxy`, or exits 3 when that
+`macterm-host proxy` and execs `macterm-<key> _internal proxy`, or exits 3 when that
 build is not there. `install.sh` reads the gzip build on stdin, checks its SHA-256 and
 moves it into place. `test/host_install.bats` runs both over a real sshd.
 

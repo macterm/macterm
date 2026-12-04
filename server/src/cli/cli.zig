@@ -451,7 +451,7 @@ fn sshRun(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFailed 
     return 1;
 }
 
-// ── _internal (issue 0746) ──────────────────────────────────────────────────
+// ── _internal ──────────────────────────────────────────────────────────────
 
 /// `_internal askpass`: the `SSH_ASKPASS` of an ssh master of the app, through
 /// the `macterm-askpass` shim (`askpass.zig`).
@@ -2740,7 +2740,7 @@ test "no help names an internal command, and each one parses under _internal" {
         var err: std.Io.Writer.Allocating = .init(a);
         try testing.expectEqual(0, try run(.{ .arena = a, .io = testing.io, .env = &env, .out = &out.writer, .err = &err.writer }, words));
         for (internal_command.subcommands) |c| try testing.expect(std.mem.indexOf(u8, out.written(), c.name) == null);
-        try testing.expect(std.mem.indexOf(u8, out.written(), "SUBCOMMANDS") == null or words.len == 1);
+        if (words.len > 1) try testing.expect(std.mem.indexOf(u8, out.written(), "SUBCOMMANDS") == null);
         try testing.expect(words.len > 1 or std.mem.indexOf(u8, out.written(), command.internal_group) == null);
     }
     for (internal_command.subcommands) |c| try testing.expect(c.hidden);
