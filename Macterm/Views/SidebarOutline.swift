@@ -1,0 +1,352 @@
+import AppKit
+import os
+import SwiftUI
+
+private let logger = Logger(subsystem: appBundleID, category: "SidebarOutline")
+
+/// The sidebar's rows in our own `NSOutlineView` (design 016, step 1), in
+/// place of the `List` while `Preferences.sidebarOutline` is on.
+///
+/// We own the data source, so no row changes unless this view tells the
+/// outline view. A change of the model goes to the outline view as a diff
+/// (`SidebarOutlineDiff`): inserts, removes and moves. When the diff is not
+/// safe, the outline view reloads. Each row is a SwiftUI view in an
+/// `NSHostingView` cell (`SidebarHostingCell`). The column, the toolbar, the
+/// pin strip and the footer stay SwiftUI's, so the window chrome and the
+/// glass do not change.
+struct SidebarOutline: NSViewRepresentable {
+    let roots: [SidebarOutlineNode]
+    let selection: Set<SidebarItem>
+    /// The open projects of this window (`WindowState.expandedRows`).
+    let expanded: Set<UUID>
+    /// The space at the top and the bottom that the toolbar, the pin strip
+    /// and the footer take. The rows scroll under them, as the `List`'s do.
+    let insets: EdgeInsets
+    /// The content of one row.
+    let row: (SidebarItem) -> AnyView
+    /// True when a press at `point` (in the cell's bounds `rect`) goes to
+    /// the row's SwiftUI content and not to the outline view.
+    let passesMouse: (SidebarItem, NSPoint, NSRect) -> Bool
+    let onSelect: (Set<SidebarItem>) -> Void
+    let onExpand: (UUID, Bool) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        context.coordinator.makeScrollView()
+    }
+
+    func updateNSView(_: NSScrollView, context: Context) {
+        context.coordinator.update(self)
+    }
+
+    /// The outline view's item for one row. `NSOutlineView` keeps items by
+    /// identity, so each row keeps one object while it is in the tree.
+    final class Entry: NSObject {
+        let item: SidebarItem
+
+        init(_ item: SidebarItem) {
+            self.item = item
+        }
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, NSOutlineViewDataSource, NSOutlineViewDelegate {
+        let outline = NSOutlineView()
+        private let scroll = NSScrollView()
+        private var config: SidebarOutline?
+        private var roots: [SidebarOutlineNode] = []
+        private var children: [SidebarItem: [SidebarItem]] = [:]
+        private var entries: [SidebarItem: Entry] = [:]
+        /// True while this view changes the outline view's rows, selection
+        /// or expansion. The outline view's callbacks then do not write the
+        /// model back: no feedback loop.
+        private var isSyncing = false
+
+        func makeScrollView() -> NSScrollView {
+            let column = NSTableColumn(identifier: .init("row"))
+            column.resizingMask = .autoresizingMask
+            outline.addTableColumn(column)
+            outline.outlineTableColumn = column
+            outline.headerView = nil
+            outline.style = .sourceList
+            // The pitch of the `List`'s rows (design 016 §3).
+            outline.rowSizeStyle = .medium
+            outline.rowHeight = 32
+            outline.intercellSpacing = NSSize(width: 0, height: 0)
+            outline.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
+            outline.allowsMultipleSelection = true
+            outline.allowsEmptySelection = true
+            outline.floatsGroupRows = false
+            outline.autosaveExpandedItems = false
+            outline.backgroundColor = .clear
+            outline.dataSource = self
+            outline.delegate = self
+            scroll.documentView = outline
+            scroll.hasVerticalScroller = true
+            scroll.drawsBackground = false
+            scroll.automaticallyAdjustsContentInsets = false
+            return scroll
+        }
+
+        func update(_ config: SidebarOutline) {
+            self.config = config
+            let insets = NSEdgeInsets(top: config.insets.top, left: 0, bottom: config.insets.bottom, right: 0)
+            if scroll.contentInsets.top != insets.top || scroll.contentInsets.bottom != insets.bottom {
+                scroll.contentInsets = insets
+            }
+            isSyncing = true
+            defer { isSyncing = false }
+            if config.roots != roots { apply(config.roots) }
+            refreshVisibleCells()
+            syncExpansion(config.roots, expanded: config.expanded)
+            syncSelection(config.selection)
+        }
+
+        // MARK: Rows
+
+        private func apply(_ new: [SidebarOutlineNode]) {
+            let changes = SidebarOutlineDiff.changes(from: roots, to: new)
+            setRows(new)
+            guard let changes else {
+                logger.debug("rows changed in a way that the diff does not take: reload")
+                outline.reloadData()
+                return
+            }
+            outline.beginUpdates()
+            for change in changes {
+                switch change {
+                case let .remove(parent, index):
+                    outline.removeItems(at: [index], inParent: parent.map(entry), withAnimation: [])
+                case let .insert(parent, index):
+                    outline.insertItems(at: [index], inParent: parent.map(entry), withAnimation: [])
+                case let .move(fromParent, fromIndex, toParent, toIndex):
+                    outline.moveItem(
+                        at: fromIndex,
+                        inParent: fromParent.map(entry),
+                        to: toIndex,
+                        inParent: toParent.map(entry)
+                    )
+                }
+            }
+            outline.endUpdates()
+        }
+
+        private func setRows(_ new: [SidebarOutlineNode]) {
+            roots = new
+            children = [:]
+            var kept: [SidebarItem: Entry] = [:]
+            func add(_ nodes: [SidebarOutlineNode]) {
+                for node in nodes {
+                    kept[node.item] = entries[node.item] ?? Entry(node.item)
+                    if !node.children.isEmpty { children[node.item] = node.children.map(\.item) }
+                    add(node.children)
+                }
+            }
+            add(new)
+            entries = kept
+        }
+
+        private func entry(_ item: SidebarItem) -> Entry {
+            if let entry = entries[item] { return entry }
+            let entry = Entry(item)
+            entries[item] = entry
+            return entry
+        }
+
+        /// A hosted row reads the model by itself, but the values that the
+        /// sidebar passes in (a tab's index, the window's interactivity) are
+        /// fixed in its root view. Each update gives the visible rows a new
+        /// root view.
+        private func refreshVisibleCells() {
+            guard let config else { return }
+            outline.enumerateAvailableRowViews { rowView, _ in
+                guard let cell = rowView.view(atColumn: 0) as? SidebarHostingCell, let item = cell.item else { return }
+                cell.configure(item: item, content: config.row(item), passesMouse: config.passesMouse)
+            }
+        }
+
+        // MARK: Expansion and selection
+
+        /// Opens and closes the visible project rows from the top down, as
+        /// the model says. A row under a closed project waits until the
+        /// project opens.
+        private func syncExpansion(_ nodes: [SidebarOutlineNode], expanded: Set<UUID>) {
+            for node in nodes {
+                guard case let .project(id) = node.item, let entry = entries[node.item] else { continue }
+                let open = expanded.contains(id)
+                if open != outline.isItemExpanded(entry) {
+                    if open { outline.expandItem(entry) } else { outline.collapseItem(entry) }
+                }
+                if open { syncExpansion(node.children, expanded: expanded) }
+            }
+        }
+
+        private func syncSelection(_ selection: Set<SidebarItem>) {
+            let rows = IndexSet(selection.compactMap { item in
+                entries[item].map { outline.row(forItem: $0) }
+            }.filter { $0 >= 0 })
+            if rows != outline.selectedRowIndexes {
+                outline.selectRowIndexes(rows, byExtendingSelection: false)
+            }
+        }
+
+        // MARK: Data source
+
+        func outlineView(_: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
+            guard let entry = item as? Entry else { return roots.count }
+            return children[entry.item]?.count ?? 0
+        }
+
+        func outlineView(_: NSOutlineView, child index: Int, ofItem item: Any?) -> Any {
+            guard let entry = item as? Entry else { return self.entry(roots[index].item) }
+            return self.entry(children[entry.item]?[index] ?? entry.item)
+        }
+
+        func outlineView(_: NSOutlineView, isItemExpandable item: Any) -> Bool {
+            guard let entry = item as? Entry, case .project = entry.item else { return false }
+            return true
+        }
+
+        // MARK: Delegate
+
+        func outlineView(_: NSOutlineView, rowViewForItem _: Any) -> NSTableRowView? {
+            SidebarOutlineRowView()
+        }
+
+        func outlineView(_ outlineView: NSOutlineView, viewFor _: NSTableColumn?, item: Any) -> NSView? {
+            guard let entry = item as? Entry, let config else { return nil }
+            let cell = outlineView.makeView(withIdentifier: SidebarHostingCell.identifier, owner: nil) as? SidebarHostingCell
+                ?? SidebarHostingCell()
+            cell.configure(item: entry.item, content: config.row(entry.item), passesMouse: config.passesMouse)
+            return cell
+        }
+
+        func outlineViewSelectionDidChange(_: Notification) {
+            guard !isSyncing, let config else { return }
+            let picked = outline.selectedRowIndexes.compactMap { (outline.item(atRow: $0) as? Entry)?.item }
+            // A selected row under a project that the user closes stays
+            // selected, as in the `List`.
+            let hidden = config.selection.filter { item in entries[item].map { outline.row(forItem: $0) < 0 } ?? false }
+            config.onSelect(Set(picked).union(hidden))
+        }
+
+        func outlineViewItemDidExpand(_ notification: Notification) {
+            report(notification, expanded: true)
+        }
+
+        func outlineViewItemDidCollapse(_ notification: Notification) {
+            report(notification, expanded: false)
+        }
+
+        private func report(_ notification: Notification, expanded: Bool) {
+            guard !isSyncing, let config,
+                  let entry = notification.userInfo?["NSObject"] as? Entry,
+                  case let .project(id) = entry.item
+            else { return }
+            config.onExpand(id, expanded)
+        }
+    }
+}
+
+/// The row view of the sidebar's outline view. AppKit draws the selection
+/// pill. The row tells its cell when it is selected, so the cell's title is
+/// bold on a selected row (`SidebarHostingCell`).
+final class SidebarOutlineRowView: NSTableRowView {
+    override var isSelected: Bool {
+        didSet { updateCells() }
+    }
+
+    override var isEmphasized: Bool {
+        didSet { updateCells() }
+    }
+
+    override func didAddSubview(_ subview: NSView) {
+        super.didAddSubview(subview)
+        updateCells()
+    }
+
+    private func updateCells() {
+        for case let cell as SidebarHostingCell in subviews {
+            cell.setRowState(isSelected: isSelected, isEmphasized: isEmphasized)
+        }
+    }
+}
+
+/// The state of a cell's row that its SwiftUI content draws from.
+@MainActor @Observable
+final class SidebarCellState {
+    var isSelected = false
+    var isEmphasized = false
+}
+
+/// The root view of a hosted row: the row's content, with the title bold on
+/// a selected row (Ethan, issue 0776: the one style that the outline view
+/// keeps from the `List`), and `.increased` prominence on a selected row of
+/// a focused outline view, as the `List` gives it (`remoteMark` reads it).
+struct SidebarCellRoot: View {
+    let content: AnyView
+    let state: SidebarCellState
+
+    var body: some View {
+        content
+            .fontWeight(state.isSelected ? .semibold : nil)
+            .environment(\.backgroundProminence, state.isSelected && state.isEmphasized ? .increased : .standard)
+    }
+}
+
+/// One cell of the sidebar's outline view: a SwiftUI row in an
+/// `NSHostingView`.
+///
+/// `NSHostingView` takes every press over it, so the cell passes a press to
+/// the outline view (selection, and later the drag) unless the row says
+/// that its SwiftUI content takes it: the new-tab action of a project row,
+/// and the field of a rename (`SidebarOutline.passesMouse`).
+final class SidebarHostingCell: NSTableCellView {
+    static let identifier = NSUserInterfaceItemIdentifier("SidebarHostingCell")
+
+    private(set) var item: SidebarItem?
+    private let state = SidebarCellState()
+    private let host: NSHostingView<SidebarCellRoot>
+    private var passesMouse: ((SidebarItem, NSPoint, NSRect) -> Bool)?
+
+    init() {
+        host = NSHostingView(rootView: SidebarCellRoot(content: AnyView(EmptyView()), state: state))
+        super.init(frame: .zero)
+        identifier = Self.identifier
+        // The row has the outline view's height; the content does not size it.
+        host.sizingOptions = []
+        host.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(host)
+        NSLayoutConstraint.activate([
+            host.leadingAnchor.constraint(equalTo: leadingAnchor),
+            host.trailingAnchor.constraint(equalTo: trailingAnchor),
+            host.topAnchor.constraint(equalTo: topAnchor),
+            host.bottomAnchor.constraint(equalTo: bottomAnchor),
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    func configure(item: SidebarItem, content: AnyView, passesMouse: @escaping (SidebarItem, NSPoint, NSRect) -> Bool) {
+        self.item = item
+        self.passesMouse = passesMouse
+        host.rootView = SidebarCellRoot(content: content, state: state)
+    }
+
+    func setRowState(isSelected: Bool, isEmphasized: Bool) {
+        if state.isSelected != isSelected { state.isSelected = isSelected }
+        if state.isEmphasized != isEmphasized { state.isEmphasized = isEmphasized }
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let hit = super.hitTest(point), let item, let passesMouse else { return nil }
+        let local = convert(point, from: superview)
+        return passesMouse(item, local, bounds) ? hit : nil
+    }
+}
