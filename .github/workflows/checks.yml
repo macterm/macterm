@@ -1,7 +1,8 @@
 name: Checks
 
-# Style gates only — the test suites live in test.yml (named so checks group
-# as "Test / Unit" and "Test / End-to-End" in the PR UI).
+# Style gates, the Agents Map and the VM tool tests. The app test suites are in
+# test.yml (named so checks group as "Test / Unit" and "Test / End-to-End" in
+# the PR UI).
 
 on:
   push:
@@ -27,6 +28,7 @@ jobs:
       actions: read
     outputs:
       style: ${{ steps.changes.outputs.style }}
+      vm: ${{ steps.changes.outputs.vm }}
     steps:
       - uses: useblacksmith/checkout@v1
         with:
@@ -78,3 +80,14 @@ jobs:
       - name: Check Words
         if: success() || failure()
         run: python3 scripts/check-words.py
+
+  # The unit tests of the VM tool (scripts/vm). They need no VM.
+  vm:
+    name: VM Tool
+    needs: changes
+    if: needs.changes.outputs.vm == 'true'
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    steps:
+      - uses: useblacksmith/checkout@v1
+      - name: Test
+        run: python3 -m unittest discover -s scripts/vm

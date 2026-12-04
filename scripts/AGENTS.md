@@ -62,4 +62,4 @@ The script stops only the process that it started, and it kills its own sessions
 - **The code is in git, the machine state is not.** The ssh key, `known_hosts`, the venv and the slot locks are in `~/.local/share/macterm-vm/` (`scripts/vm/setup.sh` makes them). That folder is fixed, because each copy of `vm` must see the same locks: the clone names are global.
 - **Two slots, and never a slot of another session.** macOS runs at most two macOS guests. A test of the tool uses its own `tart clone` or a slot that it claimed with `vm fresh`, never `macterm-base` and never a slot that another session holds.
 - **A held key needs one connection** (`vm steps`). Each `vm key`, `type` and `click` opens its own VNC connection, so a modifier does not stay down from one call to the next.
-- `python3 -m unittest discover -s scripts/vm` tests the step parser and runner with no VM. Check the shell files with `shellcheck -x`.
+- `python3 -m unittest discover -s scripts/vm` tests the step parser and runner with no VM. `Checks / VM Tool` runs it on a change in `scripts/vm/` (the `vm` area of `.github/path-areas`). Check the shell files with `shellcheck -x`.
