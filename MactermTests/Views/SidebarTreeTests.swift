@@ -54,6 +54,38 @@ struct SidebarTreeTests {
         #expect(names(SidebarTree.nodes(in: f.store)) == ["a", "g(b,inner(c))", "d"])
     }
 
+    /// The project of a drop slot's path: a top-level index, then child
+    /// rows, where a project's tabs come before the projects inside it.
+    @Test
+    func a_slot_path_names_the_project_that_takes_the_drop() {
+        let f = makeFixture()
+        // g has two tabs, inner has one.
+        let tabCount: (UUID) -> Int = { id in
+            switch id {
+            case f.g.id: 2
+            case f.inner.id: 1
+            default: 0
+            }
+        }
+        func project(_ path: [Int]) -> String? {
+            SidebarTree.project(atPath: path, in: f.store, tabCount: tabCount)?.name
+        }
+        #expect(project([0]) == "a")
+        #expect(project([1]) == "g")
+        #expect(project([2]) == "d")
+        // g's rows: 0, 1 its tabs, 2 b, 3 inner.
+        #expect(project([1, 2]) == "b")
+        #expect(project([1, 3]) == "inner")
+        // inner's rows: 0 its tab, 1 c.
+        #expect(project([1, 3, 1]) == "c")
+        // A tab row, or an index past the rows, names no project.
+        #expect(project([1, 0]) == nil)
+        #expect(project([1, 3, 0]) == nil)
+        #expect(project([1, 4]) == nil)
+        #expect(project([3]) == nil)
+        #expect(project([]) == nil)
+    }
+
     @Test
     func a_project_with_a_folder_holds_its_children() {
         let f = makeFixture()
