@@ -360,12 +360,14 @@ enum OutlineDropGuard {
                         } else {
                             operation = []
                         }
+                    } else if index == NSOutlineViewDropOnItemIndex, let leaf = item, !view.isExpandable(leaf),
+                              let slot = slot(besideLeaf: leaf, in: view, location: view.convert(info.draggingLocation, from: nil))
+                    {
+                        view.setDropItem(slot.item, dropChildIndex: slot.index)
+                        target = slot.item
+                        operation = original(source, selector, view, info, slot.item, slot.index)
                     } else {
                         operation = original(source, selector, view, info, item, index)
-                    }
-                    // A drop on a leaf row (a tab) goes into the item that holds it.
-                    if index == NSOutlineViewDropOnItemIndex, let leaf = target, !view.isExpandable(leaf) {
-                        target = view.parent(forItem: leaf) as AnyObject?
                     }
                     let into = operation.isEmpty ? nil : topLevelSlots(of: view, branches: branches)
                         .flatMap { projectPath(of: target, in: view, topLevel: $0) }
@@ -558,6 +560,22 @@ enum OutlineDropGuard {
         guard (topLevel.lowerBound ..< topLevel.upperBound).contains(index) else { return nil }
         path.insert(index - topLevel.lowerBound, at: 0)
         return path
+    }
+
+    /// The insertion slot for AppKit's proposal of a drop on the leaf row
+    /// `leaf` (a tab): before the row on its upper half, after it on its
+    /// lower half. AppKit proposes a drop on a leaf when the slot at the
+    /// pointer's indent refuses the drop, for example at the far left below
+    /// the last tab of a nested project. SwiftUI puts the drop into the
+    /// leaf's item, but AppKit draws no line for a drop on a row. At the
+    /// slot, AppKit draws its line where the drop lands. Nil when the row
+    /// is not in the outline view.
+    static func slot(besideLeaf leaf: AnyObject, in outline: NSOutlineView, location: NSPoint) -> Slot? {
+        let row = outline.row(forItem: leaf)
+        let position = outline.childIndex(forItem: leaf)
+        guard row >= 0, position >= 0 else { return nil }
+        let after = location.y >= outline.rect(ofRow: row).midY
+        return Slot(item: outline.parent(forItem: leaf) as AnyObject?, index: position + (after ? 1 : 0))
     }
 
     /// The y below which a project drag goes to the end of the top level.

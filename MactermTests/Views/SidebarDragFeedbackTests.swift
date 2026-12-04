@@ -641,6 +641,58 @@ struct SidebarDragFeedbackTests {
         #expect(await path(row: 6, fraction: 0.1, x: indent(0)) == .some(nil))
         // The last row of the leading section is in no project.
         #expect(await path(row: -1, fraction: 0.5) == .some(nil))
+
+        // A drag held below I1 that moves to the far left (ui-review 0770).
+        // There, the top level refuses the tab, and AppKit proposes a drop
+        // on I1. The guard gives AppKit the slot after I1 (`slot(besideLeaf:)`),
+        // so the line shows at the slot. The reported project is the one
+        // that takes the drop. On the top edge of Next, nothing takes it.
+        for x in [CGFloat(2), 10, 20] {
+            for (row, fraction, project, drop) in [(5, 0.9, [0, 2], "tab Inner 2"), (6, 0.1, nil, "refused")] {
+                reports.values = []
+                drops.entries = []
+                let start = outline.rect(ofRow: first + 5)
+                let drag = FakeDrag(
+                    location: outline.convert(NSPoint(x: tabIndent, y: start.minY + start.height * 0.9), to: nil),
+                    pasteboard: pasteboard,
+                    window: window
+                )
+                _ = outline.draggingEntered(drag)
+                #expect(await poll { reports.values.last } == .some([0, 2]))
+                reports.values = []
+                let rect = outline.rect(ofRow: first + row)
+                drag.location = outline.convert(NSPoint(x: x, y: rect.minY + rect.height * fraction), to: nil)
+                _ = outline.draggingUpdated(drag)
+                #expect(await poll { reports.values.last } == .some(project))
+                var result = "refused"
+                if outline.prepareForDragOperation(drag), outline.performDragOperation(drag) {
+                    outline.concludeDragOperation(drag)
+                    result = await poll { drops.entries.isEmpty ? nil : drops.entries.joined() } ?? "none"
+                } else {
+                    outline.draggingExited(drag)
+                }
+                #expect(result == drop)
+            }
+        }
+
+        // The slot beside a leaf row: before it on its upper half, after it
+        // on its lower half, in the item that holds it.
+        let lastTab = try #require(outline.item(atRow: first + 5) as AnyObject?)
+        let tabRect = outline.rect(ofRow: first + 5)
+        let after = try #require(OutlineDropGuard.slot(
+            besideLeaf: lastTab,
+            in: outline,
+            location: NSPoint(x: 2, y: tabRect.minY + tabRect.height * 0.9)
+        ))
+        let before = try #require(OutlineDropGuard.slot(
+            besideLeaf: lastTab,
+            in: outline,
+            location: NSPoint(x: 2, y: tabRect.minY + tabRect.height * 0.1)
+        ))
+        #expect(after.item === outline.item(atRow: first + 3) as AnyObject?)
+        #expect(after.index == 2)
+        #expect(before.item === after.item)
+        #expect(before.index == 1)
     }
 
     /// Where a tab goes below the last tab of a nested project (Inner in
