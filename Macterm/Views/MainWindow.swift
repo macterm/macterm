@@ -209,7 +209,8 @@ struct MainWindow: View {
                 }
                 // macOS 26 puts adjacent plain buttons in one glass capsule.
                 // A fixed spacer keeps the update button apart from the
-                // Project Insights button, as the downloading state is.
+                // Project Insights button. The spacer reads `updateAvailable`,
+                // not `status`, so a download does not rebuild the toolbar.
                 if #available(macOS 26.0, *), Updater.shared.updateAvailable, showsProjectInsightsButton {
                     ToolbarSpacer(.fixed, placement: .primaryAction)
                 }
