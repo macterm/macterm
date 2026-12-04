@@ -117,14 +117,16 @@ struct SidebarOutlineTreeTests {
         #expect(try check(old, new) == [.move(fromParent: nil, fromIndex: 1, toParent: .project(Self.ids[0]), toIndex: 1)])
     }
 
-    /// A tab keeps its row when it moves to another project: the model
-    /// gives it a new `SidebarItem` (its project is in the item), so it is
-    /// a remove and an insert.
+    /// A tab that moves to another project gets a new `SidebarItem` (its
+    /// project is in the item), so its row goes and a new row comes.
     @Test
     func a_tab_that_changes_project_is_a_remove_and_an_insert() throws {
         let old = [project(0, [tab(1, in: 0)]), project(2)]
         let new = [project(0), project(2, [tab(1, in: 2)])]
-        _ = try check(old, new)
+        #expect(try check(old, new) == [
+            .remove(parent: .project(Self.ids[0]), index: 0),
+            .insert(parent: .project(Self.ids[2]), index: 0),
+        ])
     }
 
     @Test
@@ -144,14 +146,12 @@ struct SidebarOutlineTreeTests {
         _ = try check(old, new)
     }
 
-    /// Two projects that swap which holds the other: no move of AppKit
-    /// does that in a valid order here, so the outline view reloads.
+    /// Two projects that swap which holds the other: two moves.
     @Test
-    func a_swap_of_parent_and_child_reloads() {
+    func a_swap_of_parent_and_child_is_two_moves() throws {
         let old = [project(0, [project(1)])]
         let new = [project(1, [project(0)])]
-        let changes = SidebarOutlineDiff.changes(from: old, to: new)
-        if let changes { #expect(applied(changes, to: old, new: new) == new) }
+        #expect(try check(old, new).count == 2)
     }
 
     @Test

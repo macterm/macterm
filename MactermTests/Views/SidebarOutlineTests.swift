@@ -127,16 +127,53 @@ struct SidebarOutlineTests {
     }
 
     /// A selected row under a project that the user closes stays in the
-    /// selection, as in the `List`.
+    /// selection. The next click replaces the whole selection.
     @Test
-    func a_hidden_selected_row_stays_selected() {
+    func a_hidden_selected_row_stays_selected_until_a_click() async throws {
         let log = Log()
         let (coordinator, window) = makeOutline()
         defer { window.close() }
         let tab3: SidebarItem = .tab(projectID: b, tabID: t3)
         coordinator.update(config(tree([t1]), selection: [tab3], expanded: [a, b], log: log))
-        coordinator.outline.collapseItem(coordinator.outline.parent(forItem: coordinator.outline.item(atRow: 3)))
+        // Rows: a, t1, b, t3, c.
+        coordinator.outline.collapseItem(coordinator.outline.item(atRow: 2))
         #expect(log.selections.allSatisfy { $0 == [tab3] })
+        coordinator.update(config(tree([t1]), selection: [tab3], expanded: [a], log: log))
+        // The close ends on the next turn of the run loop; the click is later.
+        try await Task.sleep(for: .milliseconds(50))
+        // Rows: a, t1, b, c. The user clicks c.
+        coordinator.outline.selectRowIndexes([3], byExtendingSelection: false)
+        #expect(log.selections.last == [.project(c)])
+    }
+
+    /// Many changes in one update of the real outline view: a removed
+    /// project with its rows, a new project with rows, a move of a project
+    /// into another, and a reorder.
+    @Test
+    func many_changes_in_one_update_match_the_model() {
+        let log = Log()
+        let (coordinator, window) = makeOutline()
+        defer { window.close() }
+        let d = UUID(), t4 = UUID()
+        func node(_ item: SidebarItem, _ children: [SidebarOutlineNode] = []) -> SidebarOutlineNode {
+            SidebarOutlineNode(item: item, children: children)
+        }
+        let old = [
+            node(.project(a), [node(.tab(projectID: a, tabID: t1)), node(.tab(projectID: a, tabID: t2))]),
+            node(.project(b), [node(.tab(projectID: b, tabID: t3))]),
+            node(.project(c)),
+        ]
+        let new = [
+            node(.project(c), [node(.project(a), [node(.tab(projectID: a, tabID: t2)), node(.tab(projectID: a, tabID: t1))])]),
+            node(.project(d), [node(.tab(projectID: d, tabID: t4))]),
+        ]
+        coordinator.update(config(old, expanded: [a, b, c, d], log: log))
+        coordinator.update(config(new, expanded: [a, b, c, d], log: log))
+        #expect(rows(coordinator.outline) == [
+            .project(c), .project(a), .tab(projectID: a, tabID: t2), .tab(projectID: a, tabID: t1),
+            .project(d), .tab(projectID: d, tabID: t4),
+        ])
+        #expect(log.selections.isEmpty)
     }
 
     @Test

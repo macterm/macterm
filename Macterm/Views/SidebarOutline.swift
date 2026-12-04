@@ -64,6 +64,10 @@ struct SidebarOutline: NSViewRepresentable {
         /// or expansion. The outline view's callbacks then do not write the
         /// model back: no feedback loop.
         private var isSyncing = false
+        /// True from the start of a close of a project to the next turn of
+        /// the run loop. AppKit then takes the selection off the rows that
+        /// the project hides, in the close or just after it.
+        private var isCollapsing = false
 
         func makeScrollView() -> NSScrollView {
             let column = NSTableColumn(identifier: .init("row"))
@@ -212,8 +216,13 @@ struct SidebarOutline: NSViewRepresentable {
 
         // MARK: Delegate
 
-        func outlineView(_: NSOutlineView, rowViewForItem _: Any) -> NSTableRowView? {
-            SidebarOutlineRowView()
+        func outlineView(_ outlineView: NSOutlineView, rowViewForItem _: Any) -> NSTableRowView? {
+            if let reused = outlineView.makeView(withIdentifier: SidebarOutlineRowView.identifier, owner: nil) as? SidebarOutlineRowView {
+                return reused
+            }
+            let row = SidebarOutlineRowView()
+            row.identifier = SidebarOutlineRowView.identifier
+            return row
         }
 
         func outlineView(_ outlineView: NSOutlineView, viewFor _: NSTableColumn?, item: Any) -> NSView? {
@@ -228,9 +237,18 @@ struct SidebarOutline: NSViewRepresentable {
             guard !isSyncing, let config else { return }
             let picked = outline.selectedRowIndexes.compactMap { (outline.item(atRow: $0) as? Entry)?.item }
             // A selected row under a project that the user closes stays
-            // selected, as in the `List`.
-            let hidden = config.selection.filter { item in entries[item].map { outline.row(forItem: $0) < 0 } ?? false }
+            // selected. A click replaces the whole selection.
+            let hidden = isCollapsing
+                ? config.selection.filter { item in entries[item].map { outline.row(forItem: $0) < 0 } ?? false }
+                : []
             config.onSelect(Set(picked).union(hidden))
+        }
+
+        func outlineViewItemWillCollapse(_: Notification) {
+            isCollapsing = true
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated { self?.isCollapsing = false }
+            }
         }
 
         func outlineViewItemDidExpand(_ notification: Notification) {
@@ -255,6 +273,8 @@ struct SidebarOutline: NSViewRepresentable {
 /// pill. The row tells its cell when it is selected, so the cell's title is
 /// bold on a selected row (`SidebarHostingCell`).
 final class SidebarOutlineRowView: NSTableRowView {
+    static let identifier = NSUserInterfaceItemIdentifier("SidebarOutlineRowView")
+
     override var isSelected: Bool {
         didSet { updateCells() }
     }

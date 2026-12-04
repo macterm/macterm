@@ -41,10 +41,10 @@ enum SidebarOutlineChange: Equatable {
 }
 
 /// The changes that turn the rows of the outline view into the rows of the
-/// model. The outline view raises when the changes and its data source
-/// disagree, so the function applies its own changes to a copy of the old
-/// rows and returns nil unless the copy is then the same as the new rows.
-/// On nil the outline view reloads (fail closed).
+/// model. The outline view raises when the changes and its data source do
+/// not agree. Thus the function applies its changes to a copy of the old
+/// rows. It returns nil when the copy is not the same as the new rows, and
+/// the outline view then reloads (fail closed).
 enum SidebarOutlineDiff {
     static func changes(from old: [SidebarOutlineNode], to new: [SidebarOutlineNode]) -> [SidebarOutlineChange]? {
         var rows = Rows(old)
