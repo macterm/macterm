@@ -24,36 +24,41 @@ def _scroll(app, session, pixels=None):
 
 
 def _fill_scrollback(app, pane):
-    """Print more lines than the screen has rows, and wait for the last."""
+    """Print more lines than the screen has rows, and wait for the prompt after them.
+
+    The marker is assembled at run time, so the typed command does not
+    contain it: only the output line `done-<nonce>` matches."""
     nonce = uuid.uuid4().hex[:8]
-    app.pane_run(f'/bin/sh -c "seq 1 {SEQ_LINES}; echo done-{nonce}"', pane=pane["id"])
-    wait_for(
-        lambda: f"done-{nonce}" in (app.pane_text(pane=pane["id"]) or ""),
-        timeout=60,
-        message="the end of the seq output",
-    )
+    app.pane_run(f'/bin/sh -c "seq 1 {SEQ_LINES}; printf done-%s {nonce}; echo"', pane=pane["id"])
+
+    def prompt_after_marker():
+        lines = (app.pane_text(pane=pane["id"]) or "").splitlines()
+        if f"done-{nonce}" not in lines:
+            return False
+        after = lines[lines.index(f"done-{nonce}") + 1 :]
+        return any(line.strip() for line in after)
+
+    wait_for(prompt_after_marker, timeout=60, message="the prompt after the seq output")
 
 
 def _settled_scrollbar(app, session):
-    """The scrollbar report after all of the `seq` output reached the surface.
+    """The scrollbar report after all of the output reached the surface.
 
     `pane dump` reads the server's copy of the screen, and the app's surface
-    gets the same output later. So when `done-<nonce>` is in the dump, the
-    surface can still be parsing it, and its scrollbar report grows. Wait for
-    a report at the bottom, with at least the 300 `seq` rows and the `done`
-    row, whose rows did not change since the previous read."""
-    previous = None
+    gets the same output later. So when the dump shows the prompt, the
+    surface can still be parsing the output, and its scrollbar report grows.
+    Wait for a report at the bottom that has the row of the command, the
+    `seq` rows, the marker row and the prompt row, and that is the same in
+    three reads in a row."""
+    reads = []
 
     def settled():
-        nonlocal previous
         s = _scroll(app, session)
         total, visible, offset = s.get("total"), s.get("visible"), s.get("offset")
-        rows = (total, visible, offset)
-        same = rows == previous
-        previous = rows
-        if not total or total < SEQ_LINES + 1 or offset != total - visible:
+        reads.append((total, visible, offset))
+        if not total or total < SEQ_LINES + 3 or offset != total - visible:
             return None
-        return same and s
+        return len(reads) >= 3 and len(set(reads[-3:])) == 1 and s
 
     return wait_for(settled, timeout=30, message="a settled scrollbar report at the bottom")
 
