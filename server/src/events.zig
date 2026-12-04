@@ -1235,7 +1235,8 @@ test "events: an exit of 0, 130 or no code is not a failed run, any other code i
         f.feed("\x1b]133;A\x07$ \x1b]133;B\x07false\r\n\x1b]133;C\x07", 0);
         f.feed(c.end, 1);
         try testing.expectEqual(m.Status{ .state = .done, .failed = c.failed }, f.w.status);
-        try testing.expectEqual(m.Attention{ .unseen = true, .failed = c.failed }, f.w.attention);
+        try testing.expect(f.w.attention.unseen);
+        try testing.expectEqual(c.failed, f.w.attention.failed);
     }
 }
 
@@ -1965,7 +1966,7 @@ test "events: a new client gets the flags only when one is set" {
     defer out.deinit(testing.allocator);
     try f.w.current(&out);
     for (out.items) |e| try testing.expect(e != .attention);
-    f.feed("\x1b]133;C\x07\x1b]133;D;1\x07", 0);
+    f.feed("\x1b]133;C\x07\x1b]133;D;0\x07", 0);
     out.clearRetainingCapacity();
     try f.w.current(&out);
     var found = false;
