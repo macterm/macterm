@@ -151,7 +151,7 @@ struct SidebarDragFeedbackTests {
                 branches: .init(types: [projectType], topLevelCount: tree.count, trailingCount: 2),
                 isGuarded: .constant(false)
             ) { event in
-                if case let .over(_, path) = event { paths.values.append(path) }
+                if case let .over(_, path, _) = event { paths.values.append(path) }
             }
         }
         let window = NSWindow(
@@ -591,7 +591,7 @@ struct SidebarDragFeedbackTests {
         defer { window.close() }
         // A leading row before the projects, as the pinned rows.
         window.contentView = NSHostingView(rootView: ProbeNestedList(drops: drops, leadingRow: true) { event in
-            if case let .over(_, path) = event { reports.values.append(path) }
+            if case let .over(_, path, _) = event { reports.values.append(path) }
         })
         window.layoutIfNeeded()
         // Rows: the leading section, then 0 Outer, 1 O0, 2 O1, 3 Inner, 4 I0,
@@ -625,12 +625,14 @@ struct SidebarDragFeedbackTests {
         }
         let tabIndent = indent(5)
         let innerIndent = indent(3)
-        // Between O0 and O1, and on the middle of O0: Outer.
+        // Between O0 and O1: Outer.
         #expect(await path(row: 1, fraction: 0.8) == .some([0]))
-        #expect(await path(row: 1, fraction: 0.5) == .some([0]))
-        // Between I0 and I1, and on the middle of I0: Inner, the third row
-        // of Outer.
+        // Between I0 and I1: Inner, the third row of Outer.
         #expect(await path(row: 4, fraction: 0.8) == .some([0, 2]))
+        // On the middle of a tab row, AppKit proposes a drop on the row.
+        // SwiftUI gives AppKit a slot beside the row (`setDropItem`), and the
+        // line and the project are those of that slot.
+        #expect(await path(row: 1, fraction: 0.5) == .some([0]))
         #expect(await path(row: 4, fraction: 0.5) == .some([0, 2]))
         // Below I1, by the indent: Inner, or Outer after its tabs.
         #expect(await path(row: 5, fraction: 0.9, x: tabIndent) == .some([0, 2]))
@@ -641,58 +643,134 @@ struct SidebarDragFeedbackTests {
         #expect(await path(row: 6, fraction: 0.1, x: indent(0)) == .some(nil))
         // The last row of the leading section is in no project.
         #expect(await path(row: -1, fraction: 0.5) == .some(nil))
+    }
 
-        // A drag held below I1 that moves to the far left (ui-review 0770).
-        // There, the top level refuses the tab, and AppKit proposes a drop
-        // on I1. The guard gives AppKit the slot after I1 (`slot(besideLeaf:)`),
-        // so the line shows at the slot. The reported project is the one
-        // that takes the drop. On the top edge of Next, nothing takes it.
-        for x in [CGFloat(2), 10, 20] {
-            for (row, fraction, project, drop) in [(5, 0.9, [0, 2], "tab Inner 2"), (6, 0.1, nil, "refused")] {
-                reports.values = []
+    /// The project row that shows the pill is the project that a drop at the
+    /// pointer puts the tab in, over the whole height of the last tab of a
+    /// nested project and the top edge of the next project, at several
+    /// indents (ui-reviews 0770, 0784). Each case glides in from a point
+    /// that shows a pill, so a pill that a later validation does not replace
+    /// fails. Every drop that lands has a line. A pill shows only with a
+    /// line, and a drop there goes into that project.
+    @Test
+    func the_pill_names_the_project_that_takes_the_drop_across_the_last_tab_row() async throws {
+        let drops = DropLog()
+        let reports = DragPaths()
+        let lines = DragLines()
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 300, height: 400),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = NSHostingView(rootView: ProbeDeepList(drops: drops) { event in
+            switch event {
+            case let .over(_, path, line):
+                reports.values.append(path)
+                lines.values.append(line)
+            case .exited,
+                 .ended: reports.values.append(nil)
+            }
+        })
+        window.layoutIfNeeded()
+        // After the leading section: 0 Outer, 1 O0, 2 Inner, 3 I0, 4 Deep,
+        // 5 D0, 6 D1, 7 Next, 8 N0.
+        let outline = try #require(await poll {
+            window.contentView.flatMap { Self.outlines(in: $0).first }.flatMap {
+                OutlineDropGuard.isGuarded($0) && $0.numberOfRows > 9 ? $0 : nil
+            }
+        })
+        let first = outline.numberOfRows - 9
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("macterm-test-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        try pasteboard.setData(
+            JSONEncoder().encode(MovableTab(tabID: UUID(), sourceProjectID: UUID())),
+            forType: NSPasteboard.PasteboardType(UTType.mactermTab.identifier)
+        )
+        func point(row: Int, fraction: CGFloat, x: CGFloat) -> NSPoint {
+            let rect = outline.rect(ofRow: first + row)
+            return outline.convert(NSPoint(x: x, y: rect.minY + rect.height * fraction), to: nil)
+        }
+        /// The project path of the place where a drop landed.
+        func project(of landing: String) -> [Int]? {
+            if landing.hasPrefix("tab Deep") { return [0, 1, 1] }
+            if landing.hasPrefix("tab Inner") || landing == "after the tabs of Inner" { return [0, 1] }
+            if landing.hasPrefix("tab Outer") || landing == "after the tabs of Outer" { return [0] }
+            if landing.hasPrefix("tab Next") { return [1] }
+            return nil
+        }
+        func indent(_ row: Int) -> CGFloat {
+            outline.frameOfCell(atColumn: 0, row: first + row).minX + 4
+        }
+        let tabIndent = indent(6)
+        let cases: [(row: Int, fraction: CGFloat)] =
+            stride(from: 0.05, through: 0.95, by: 0.075).map { (6, CGFloat($0)) }
+                + [(6, 0.99), (7, 0.01), (7, 0.05), (7, 0.15), (7, 0.3)]
+        var failures: [String] = []
+        var pills = 0
+        for x in [CGFloat(2), 10, 20, indent(0), indent(2), indent(4), tabIndent] {
+            for (row, fraction) in cases {
                 drops.entries = []
-                let start = outline.rect(ofRow: first + 5)
-                let drag = FakeDrag(
-                    location: outline.convert(NSPoint(x: tabIndent, y: start.minY + start.height * 0.9), to: nil),
-                    pasteboard: pasteboard,
-                    window: window
-                )
-                _ = outline.draggingEntered(drag)
-                #expect(await poll { reports.values.last } == .some([0, 2]))
                 reports.values = []
-                let rect = outline.rect(ofRow: first + row)
-                drag.location = outline.convert(NSPoint(x: x, y: rect.minY + rect.height * fraction), to: nil)
+                // Start where Deep shows the pill: the line between D0 and D1.
+                let drag = FakeDrag(location: point(row: 6, fraction: 0.05, x: tabIndent), pasteboard: pasteboard, window: window)
+                _ = outline.draggingEntered(drag)
+                guard await poll({ reports.values.last.flatMap(\.self) }) == [0, 1, 1] else {
+                    failures.append("no start pill")
+                    outline.draggingExited(drag)
+                    continue
+                }
+                drag.location = point(row: row, fraction: fraction, x: x)
                 _ = outline.draggingUpdated(drag)
-                #expect(await poll { reports.values.last } == .some(project))
-                var result = "refused"
+                try await Task.sleep(for: .milliseconds(40))
+                let pill = reports.values.last.flatMap(\.self)
+                let line = lines.values.last ?? false
+                var landing = "refused"
                 if outline.prepareForDragOperation(drag), outline.performDragOperation(drag) {
                     outline.concludeDragOperation(drag)
-                    result = await poll { drops.entries.isEmpty ? nil : drops.entries.joined() } ?? "none"
+                    landing = await poll { drops.entries.isEmpty ? nil : drops.entries.joined() } ?? "none"
                 } else {
                     outline.draggingExited(drag)
                 }
-                #expect(result == drop)
+                // Every drop that lands has a line. A pill means a line and
+                // a drop into its project.
+                if landing != "refused", !line {
+                    failures.append("x \(Int(x)) row \(row) at \(fraction): no line, drop \(landing)")
+                }
+                if let pill {
+                    if !line { failures.append("x \(Int(x)) row \(row) at \(fraction): pill \(pill) with no line") }
+                    pills += 1
+                    if pill != project(of: landing) {
+                        failures.append("x \(Int(x)) row \(row) at \(fraction): pill \(pill), drop \(landing)")
+                    }
+                }
             }
         }
+        #expect(failures.isEmpty, "\(failures)")
+        // The seams between rows show a pill.
+        #expect(pills > 0)
 
-        // The slot beside a leaf row: before it on its upper half, after it
-        // on its lower half, in the item that holds it.
-        let lastTab = try #require(outline.item(atRow: first + 5) as AnyObject?)
-        let tabRect = outline.rect(ofRow: first + 5)
-        let after = try #require(OutlineDropGuard.slot(
-            besideLeaf: lastTab,
-            in: outline,
-            location: NSPoint(x: 2, y: tabRect.minY + tabRect.height * 0.9)
-        ))
-        let before = try #require(OutlineDropGuard.slot(
-            besideLeaf: lastTab,
-            in: outline,
-            location: NSPoint(x: 2, y: tabRect.minY + tabRect.height * 0.1)
-        ))
-        #expect(after.item === outline.item(atRow: first + 3) as AnyObject?)
-        #expect(after.index == 2)
-        #expect(before.item === after.item)
-        #expect(before.index == 1)
+        // The one rule of the pill, for the slot that AppKit keeps: a line
+        // (an index of 0 or more) and an operation, or no pill.
+        let deep = outline.item(atRow: first + 4) as AnyObject?
+        let branches = OutlineDropGuard.Branches(topLevelCount: 2)
+        func pill(_ item: AnyObject?, _ index: Int, _ operation: NSDragOperation) -> [Int]? {
+            OutlineDropGuard.highlightPath(
+                of: OutlineDropGuard.Slot(item: item, index: index),
+                operation: operation,
+                in: outline,
+                branches: branches
+            )
+        }
+        #expect(pill(deep, 2, .move) == [0, 1, 1])
+        #expect(pill(deep, 0, .move) == [0, 1, 1])
+        #expect(pill(deep, 2, []) == nil)
+        #expect(pill(deep, NSOutlineViewDropOnItemIndex, .move) == nil)
+        #expect(pill(deep, -2, .move) == nil)
+        #expect(pill(nil, 1, .move) == nil)
     }
 
     /// Where a tab goes below the last tab of a nested project (Inner in
@@ -776,7 +854,7 @@ struct SidebarDragFeedbackTests {
             // The same handler as `SidebarContent`.
             SidebarDragFeedback(isGuarded: .constant(false)) { event in
                 switch event {
-                case let .over(pasteboard, _):
+                case let .over(pasteboard, _, _):
                     presence.set(.rows, holds: PinDragPresence.isPinnable(pasteboard))
                 case .exited:
                     presence.set(.rows, holds: false)
@@ -1023,6 +1101,59 @@ private struct ProbeNestedList: View {
     }
 }
 
+/// Outer (O0) with Inner (I0) inside, with Deep (D0, D1) inside Inner, then
+/// Next (N0) at the top level, after a leading section. As in the sidebar
+/// with the drop guard on, the `ForEach` of the projects inside a project
+/// also takes tabs, after the project's last tab.
+private struct ProbeDeepList: View {
+    let drops: DropLog
+    var onRowDrag: (OutlineDropGuard.RowDrag) -> Void = { _ in }
+
+    var body: some View {
+        List {
+            Section { Text("Pinned") }
+            ForEach(["Outer", "Next"], id: \.self) { name in
+                DisclosureGroup(isExpanded: .constant(true)) {
+                    tabs(name == "Outer" ? ["O0"] : ["N0"], of: name)
+                    if name == "Outer" {
+                        ForEach(["Inner"], id: \.self) { _ in
+                            DisclosureGroup(isExpanded: .constant(true)) {
+                                tabs(["I0"], of: "Inner")
+                                ForEach(["Deep"], id: \.self) { _ in
+                                    DisclosureGroup(isExpanded: .constant(true)) {
+                                        tabs(["D0", "D1"], of: "Deep")
+                                    } label: { Text("Deep") }
+                                }
+                                .dropDestination(for: MovableTab.self) { _, _ in
+                                    drops.entries.append("after the tabs of Inner")
+                                }
+                            } label: { Text("Inner") }
+                        }
+                        .dropDestination(for: MovableTab.self) { _, _ in
+                            drops.entries.append("after the tabs of Outer")
+                        }
+                    }
+                } label: { Text(name) }
+            }
+        }
+        .listStyle(.sidebar)
+        .background {
+            SidebarDragFeedback(
+                branches: OutlineDropGuard.Branches(topLevelCount: 2),
+                isGuarded: .constant(false),
+                onRowDrag: onRowDrag
+            )
+        }
+    }
+
+    private func tabs(_ names: [String], of project: String) -> some View {
+        ForEach(names, id: \.self) { Text($0) }
+            .dropDestination(for: MovableTab.self) { _, offset in
+                drops.entries.append("tab \(project) \(offset)")
+            }
+    }
+}
+
 /// The tabs of two projects that a test changes, as the CLI does.
 @MainActor @Observable
 private final class ProbeTabs {
@@ -1070,6 +1201,11 @@ private final class GuardFlag {
 @MainActor
 private final class DragReports {
     var values: [String] = []
+}
+
+@MainActor
+private final class DragLines {
+    var values: [Bool] = []
 }
 
 @MainActor

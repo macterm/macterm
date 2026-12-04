@@ -183,7 +183,10 @@ struct SidebarDragFeedback: NSViewRepresentable {
 ///    SwiftUI.
 /// 3. **The observer** (`observeRowDrag`) gets each validation, the exit and
 ///    the end of the drop, on a later turn of the run loop. A change of
-///    SwiftUI state inside a validation lost a tab drop between rows.
+///    SwiftUI state inside a validation lost a tab drop between rows. Each
+///    validation, also a refused one, tells the project of the slot that
+///    AppKit keeps (`highlightPath`): the last slot that `setDropItem` got
+///    in the validation, from the guard or from the data source.
 ///
 /// The guard does not use the gap style (`.gap`). In that style, AppKit
 /// moves the gap inside a row update and raises "Setting the gap row while
@@ -200,6 +203,7 @@ enum OutlineDropGuard {
     ) -> NSDragOperation
     private typealias DragStep = @convention(c) (NSOutlineView, Selector, NSDraggingInfo?) -> Void
     private typealias DropStep = @convention(c) (NSOutlineView, Selector, NSDraggingInfo) -> Bool
+    private typealias SetDropItem = @convention(c) (NSOutlineView, Selector, AnyObject?, Int) -> Void
 
     enum Result {
         case installed
@@ -218,6 +222,10 @@ enum OutlineDropGuard {
 
     /// The classes that have the guard.
     private static var guardedClasses: Set<ObjectIdentifier> = []
+    /// The outline view in a validation of the guard, and the last slot that
+    /// a call of `setDropItem` gave it in that validation.
+    private static var validating: ObjectIdentifier?
+    private static var keptSlot: Slot?
 
     /// The drags that only the `ForEach`s of expandable rows take, and the
     /// top-level rows that take them.
@@ -253,8 +261,9 @@ enum OutlineDropGuard {
         /// A validation: the drag is on the rows. The rows can take it or not.
         /// `into` is the path of the project that a drop at the slot goes
         /// into (`projectPath`), or nil: the slot is in no project, or the
-        /// rows refuse the drop.
-        case over(NSPasteboard, into: [Int]?)
+        /// rows refuse the drop. `line` is true when AppKit draws its
+        /// insertion line for the slot (`hasLine`).
+        case over(NSPasteboard, into: [Int]?, line: Bool)
         /// The drag left the rows.
         case exited
         /// The drag dropped on the rows, or the rows refused the drop.
@@ -337,41 +346,40 @@ enum OutlineDropGuard {
                     guard isGuarded(view) else {
                         return original(source, selector, view, info, item, index)
                     }
-                    if index < NSOutlineViewDropOnItemIndex { return [] }
-                    let operation: NSDragOperation
-                    var target: AnyObject? = item
                     let branches = OutlineDropGuard.branches(of: view)
-                    if !branches.types.isEmpty,
-                       info.draggingPasteboard.availableType(from: Array(branches.types)) != nil
+                    let location = view.convert(info.draggingLocation, from: nil)
+                    // Every slot that the guard or the data source gives AppKit
+                    // in this validation (`setDropItem`): the last one is the
+                    // slot that AppKit keeps, draws and drops at.
+                    validating = ObjectIdentifier(view)
+                    keptSlot = nil
+                    defer { validating = nil }
+                    // The slot that the guard gives AppKit in place of its
+                    // proposal, if any.
+                    var moved: Slot?
+                    var refused = index < NSOutlineViewDropOnItemIndex
+                    if refused {
+                        // The index -2: no drop.
+                    } else if !branches.types.isEmpty,
+                              info.draggingPasteboard.availableType(from: Array(branches.types)) != nil
                     {
-                        let location = view.convert(info.draggingLocation, from: nil)
-                        if let topLevel = topLevelSlots(of: view, branches: branches),
-                           let slot = branchSlot(
-                               in: view,
-                               item: item,
-                               index: index,
-                               location: location,
-                               topLevel: topLevel
-                           )
-                        {
-                            view.setDropItem(slot.item, dropChildIndex: slot.index)
-                            target = slot.item
-                            operation = original(source, selector, view, info, slot.item, slot.index)
-                        } else {
-                            operation = []
+                        moved = topLevelSlots(of: view, branches: branches).flatMap {
+                            branchSlot(in: view, item: item, index: index, location: location, topLevel: $0)
                         }
-                    } else if index == NSOutlineViewDropOnItemIndex, let leaf = item, !view.isExpandable(leaf),
-                              let slot = slot(besideLeaf: leaf, in: view, location: view.convert(info.draggingLocation, from: nil))
-                    {
-                        view.setDropItem(slot.item, dropChildIndex: slot.index)
-                        target = slot.item
-                        operation = original(source, selector, view, info, slot.item, slot.index)
+                        refused = moved == nil
+                    }
+                    let operation: NSDragOperation
+                    if refused {
+                        operation = []
+                    } else if let moved {
+                        view.setDropItem(moved.item, dropChildIndex: moved.index)
+                        operation = original(source, selector, view, info, moved.item, moved.index)
                     } else {
                         operation = original(source, selector, view, info, item, index)
                     }
-                    let into = operation.isEmpty ? nil : topLevelSlots(of: view, branches: branches)
-                        .flatMap { projectPath(of: target, in: view, topLevel: $0) }
-                    notify(.over(info.draggingPasteboard, into: into), on: view)
+                    let kept = keptSlot ?? Slot(item: item, index: index)
+                    let into = highlightPath(of: kept, operation: operation, in: view, branches: branches)
+                    notify(.over(info.draggingPasteboard, into: into, line: hasLine(kept, operation: operation)), on: view)
                     return operation
                 }
             }
@@ -390,10 +398,20 @@ enum OutlineDropGuard {
         let exited = #selector(NSOutlineView.draggingExited(_:))
         let prepare = #selector(NSOutlineView.prepareForDragOperation(_:))
         let perform = #selector(NSOutlineView.performDragOperation(_:))
+        let setDrop = #selector(NSOutlineView.setDropItem(_:dropChildIndex:))
         guard let exitedMethod = class_getInstanceMethod(outlineClass, exited),
               let prepareMethod = class_getInstanceMethod(outlineClass, prepare),
-              let performMethod = class_getInstanceMethod(outlineClass, perform)
+              let performMethod = class_getInstanceMethod(outlineClass, perform),
+              let setDropMethod = class_getInstanceMethod(outlineClass, setDrop)
         else { return false }
+
+        let setDropOriginal = unsafeBitCast(method_getImplementation(setDropMethod), to: SetDropItem.self)
+        let setDropReplacement: @convention(block) (NSOutlineView, AnyObject?, Int) -> Void = { view, item, index in
+            setDropOriginal(view, setDrop, item, index)
+            MainActor.assumeIsolated {
+                if validating == ObjectIdentifier(view) { keptSlot = Slot(item: item, index: index) }
+            }
+        }
 
         let exitedOriginal = unsafeBitCast(method_getImplementation(exitedMethod), to: DragStep.self)
         let exitedReplacement: @convention(block) (NSOutlineView, NSDraggingInfo?) -> Void = { view, info in
@@ -419,6 +437,7 @@ enum OutlineDropGuard {
             }
             return accepted
         }
+        replace(setDropMethod, of: outlineClass, with: setDropReplacement)
         replace(exitedMethod, of: outlineClass, with: exitedReplacement)
         replace(prepareMethod, of: outlineClass, with: prepareReplacement)
         replace(performMethod, of: outlineClass, with: performReplacement)
@@ -541,6 +560,26 @@ enum OutlineDropGuard {
         return before
     }
 
+    /// The project path that the drop highlight shows for the slot that
+    /// AppKit keeps after a validation (`kept`) and the operation that the
+    /// validation returned (`projectPath`). It is the one source of the
+    /// highlight on the rows. Nil when the validation refuses the drop, and
+    /// for a drop on an item (index -1) or the index -2: AppKit draws no line
+    /// for those, so a highlight would show a target that the user cannot
+    /// read.
+    static func highlightPath(of kept: Slot, operation: NSDragOperation, in outline: NSOutlineView, branches: Branches) -> [Int]? {
+        guard hasLine(kept, operation: operation), let topLevel = topLevelSlots(of: outline, branches: branches) else {
+            return nil
+        }
+        return projectPath(of: kept.item, in: outline, topLevel: topLevel)
+    }
+
+    /// True when AppKit draws its insertion line for the slot that it keeps:
+    /// the validation took the drop, at a child index (not on an item).
+    static func hasLine(_ kept: Slot, operation: NSDragOperation) -> Bool {
+        !operation.isEmpty && kept.index >= 0
+    }
+
     /// The path of `item`, the item of a drop slot, as the sidebar's tree
     /// reads it (`SidebarTree.project(atPath:in:tabCount:)`): first the index
     /// of its top-level row among the projects (`topLevel`), then the child
@@ -560,22 +599,6 @@ enum OutlineDropGuard {
         guard (topLevel.lowerBound ..< topLevel.upperBound).contains(index) else { return nil }
         path.insert(index - topLevel.lowerBound, at: 0)
         return path
-    }
-
-    /// The insertion slot for AppKit's proposal of a drop on the leaf row
-    /// `leaf` (a tab): before the row on its upper half, after it on its
-    /// lower half. AppKit proposes a drop on a leaf when the slot at the
-    /// pointer's indent refuses the drop, for example at the far left below
-    /// the last tab of a nested project. SwiftUI puts the drop into the
-    /// leaf's item, but AppKit draws no line for a drop on a row. At the
-    /// slot, AppKit draws its line where the drop lands. Nil when the row
-    /// is not in the outline view.
-    static func slot(besideLeaf leaf: AnyObject, in outline: NSOutlineView, location: NSPoint) -> Slot? {
-        let row = outline.row(forItem: leaf)
-        let position = outline.childIndex(forItem: leaf)
-        guard row >= 0, position >= 0 else { return nil }
-        let after = location.y >= outline.rect(ofRow: row).midY
-        return Slot(item: outline.parent(forItem: leaf) as AnyObject?, index: position + (after ? 1 : 0))
     }
 
     /// The y below which a project drag goes to the end of the top level.

@@ -525,7 +525,7 @@ struct SidebarContent: View {
                 isGuarded: $presentation.hasProjectDropSlots,
                 onRowDrag: { event in
                     switch event {
-                    case let .over(pasteboard, path):
+                    case let .over(pasteboard, path, _):
                         pinDrag.set(.rows, holds: PinDragPresence.isPinnable(pasteboard))
                         rowDropTarget = dropTargetOfRows(of: pasteboard, at: path)
                     case .exited:
