@@ -1,0 +1,174 @@
+# macterm VM
+
+A macOS 27.2 guest for the user agent and the demo recorder, so UI checks and
+recordings never touch the host's screen, keyboard or defaults domain.
+
+## Parts
+
+- `vm` (this folder, on PATH as `macterm-vm`): the one command that the user
+  agent uses. Two slots (macOS runs at most two macOS guests at once;
+  2026-11-24). `vm fresh` claims a free slot (a lock in `run/slot-<n>/lock`),
+  clones `macterm-base` to `macterm-run-<n>` with 2 vCPU, 6 GB and a random
+  MAC, and boots it. `vm fresh --spare` claims only when the other slot
+  stays free (a demo take). Every later command takes `-s <n>`. `vm -s <n> down`
+  stops and deletes the clone and frees the slot. `vm slots` lists them. A
+  lock whose VM is gone is reclaimed after 3 hours. `install`, `open`, `ssh`,
+  `shot`, `type`, `key`, `click`, `steps`.
+- `vnc.py` (this folder): screenshots, typing (explicit Shift), key chords
+  (`cmd-` = the `alt` key name), clicks in points, and `steps`: a list of
+  steps on one connection (below).
+- `setup.sh` (this folder): makes the machine state. It changes nothing that
+  is already there.
+- The machine state, in `~/.local/share/macterm-vm/`, not in git:
+  - `id_ed25519`: the VM's own ssh key, in `admin`'s `authorized_keys`.
+  - `known_hosts`: for an ssh by hand (below), not in `~/.ssh`. `vm` checks
+    no host key, because each clone has a new one.
+  - `venv/`: Python 3.9 venv with `vncdotool` 1.4.2 (MIT).
+  - `run/`: the slot locks, the VNC address and the log of each slot.
+- `~/.local/bin/tart` → `~/.local/share/tart/tart.app` (Tart 2.41.1, from
+  `github.com/openai/tart` releases, which `cirruslabs/tart` redirects to;
+  Developer ID "Cirrus Labs, Inc. (9M2P8L4D89)", notarized; FSL-1.1-ALv2).
+- VM `macterm-base` in `~/.tart/vms` (below).
+- Verified 2026-11-07: a Debug build installs with `vm install`, starts with
+  `vm open "Macterm Debug"`, runs its zmx shells, takes `vm key cmd-t`, and
+  its own CLI answers over `vm ssh`
+  (`~/Applications/Macterm Debug.app/Contents/Resources/bin/macterm tab list`).
+
+## Set up a Mac
+
+1. Install Tart to `~/.local/share/tart/tart.app` and link
+   `~/.local/bin/tart` to its binary.
+2. `scripts/vm/setup.sh`.
+3. `ln -sf ~/dev/macterm/scripts/vm/vm ~/.local/bin/macterm-vm`. Use a
+   checkout that stays on `main`, not a worktree that can go away. `vm`
+   finds `vnc.py` beside its real path.
+4. Make `macterm-base` (below), or copy it from another Mac with
+   `tart export` and `tart import`.
+
+## The base image
+
+`macterm-base` is cloned from
+`ghcr.io/cirruslabs/macos-golden-gate-vanilla:27.2` (macOS 27 = "golden
+gate"). The image cache was pruned; `tart clone` it again to get a clean copy.
+
+- 4 CPU, 8 GB, 50 GB disk, display 1440x900 (`tart set`). `vm fresh` gives
+  each clone 2 CPU and 6 GB.
+- User `admin`, auto-login, ssh on.
+- `/Users/admin/.ssh/authorized_keys` has `id_ed25519.pub` of the state
+  folder.
+- Screen Recording for Terminal, for the demo recorder (issue 0755). To
+  grant it: `tart run macterm-base --vnc-experimental`, open Terminal, run
+  `screencapture -v -V 1 /tmp/x.mov`, turn on Terminal in System Settings →
+  Privacy & Security → Screen & System Audio Recording (it asks for the
+  admin password), and stop the VM. Every clone has the grant.
+- A change to the base is the only time that `macterm-base` itself runs.
+  Stop it before an agent runs `vm fresh`.
+
+## Use
+
+```sh
+vm fresh                                     # prints "slot 1 up 192.168.64.x"
+vm -s 1 install "<path>/Macterm Debug.app"
+vm -s 1 open "Macterm Debug"
+vm -s 1 key cmd-t
+vm -s 1 type "ls -la" --enter
+vm -s 1 click 640 300                        # points, 1440x900
+vm -s 1 shot shot.png                        # 2880x1800 pixels
+vm -s 1 down
+```
+
+By hand, with no `vm`:
+
+```sh
+tart run <clone> --no-graphics --vnc-experimental   # in the background
+# prints vnc://:<password>@127.0.0.1:<port>; the password changes per run
+tart ip <clone>                                     # e.g. 192.168.64.4
+ssh -i ~/.local/share/macterm-vm/id_ed25519 -o IdentitiesOnly=yes \
+    -o UserKnownHostsFile=~/.local/share/macterm-vm/known_hosts admin@<ip>
+~/.local/share/macterm-vm/venv/bin/vncdo -s 127.0.0.1::<port> -p <password> capture shot.png
+tart stop <clone>
+```
+
+For a throwaway run: `tart clone macterm-base run-1`, run it,
+`tart delete run-1`. Never run `macterm-base` for a test.
+
+## Steps on one connection
+
+Each `vm key`, `type` or `click` opens its own VNC connection, so a
+modifier does not stay down from one call to the next, and each call costs
+a connect. `vm -s <n> steps [<file>]`
+runs a list of steps on one connection (stdin when there is no file), so a
+modifier can stay down across steps (the tab switcher). The whole list is
+parsed before the connection opens: a bad line sends no key and names its
+line number. A key or the mouse button that is still down at the end, or
+after a failure, is released.
+
+```text
+# hold Control, press Tab two times, take a screenshot, release
+down ctrl
+key tab
+wait 0.4
+key tab
+shot held.png
+up ctrl
+```
+
+| Step | Does |
+| --- | --- |
+| `down <key>`, `up <key>` | key down, key up: `cmd`, `shift`, `ctrl`, a name (`tab`, `enter`) or one character |
+| `key <chord> ...` | chords, as `vm key`; a modifier that the list holds stays down |
+| `type <text>` | all text after `type `, as `vm type` |
+| `move <x> <y> [<seconds>]` | pointer to x, y in points; with seconds (at most 600), along a line in 50 ms steps |
+| `click <x> <y> [double]` | as `vm click` |
+| `mdown`, `mup` | left button down, up at the pointer; a `move` while it is down is a drag |
+| `wait <seconds>` | a beat between steps; never a wait for state (poll `pane dump`) |
+| `shot <out.png>` | a screenshot, also while a key is down; the file is all text after `shot ` |
+| `run <command>` | a shell command on the host, while keys and the button stay down; a command that fails or runs for more than 120 s stops the list |
+
+A new connection's pointer is at 0, 0 (the Apple menu), so `mdown`, `mup`
+and a `move` with seconds need an earlier `move` or `click` in the list.
+
+To drag: `mdown`, a `move` with seconds, `wait`, `mup`. A `run` step can
+change the app while the button is down (here, a CLI command in the VM):
+
+```text
+move 120 300
+mdown
+move 130 300 0.2
+move 120 420 1
+run macterm-vm -s 1 ssh '~/Applications/"Macterm Debug.app"/Contents/Resources/bin/macterm tab new --no-focus'
+move 120 430 0.3
+shot over.png
+mup
+```
+
+`scripts/vm/test_vnc.py` tests the parser and the runner with a fake client:
+`python3 -m unittest discover -s scripts/vm`.
+
+## Traps
+
+- **Shift is dropped.** Tart's VNC server maps each keysym to a key code and
+  takes modifiers from the keys that are down, so `vncdo type "A~&"` types
+  `a`&7`. Send Shift explicitly (`vnc.py`).
+- **Command is the `alt` key name.** `super`, `lsuper`, `rsuper`, `meta`,
+  `lmeta` and `hyper` do nothing; `keyDown("alt")` + `n` opened a Terminal
+  window.
+- **`screencapture` over ssh fails** ("could not create image from display"):
+  sshd has no Screen Recording grant. Take screenshots over VNC. A recording
+  runs from Terminal.app (`scripts/record-demos/vm/lib.sh`).
+- **ssh right after boot can say "No route to host"** until the guest's
+  network is up. Retry after `nc -z <ip> 22` succeeds.
+- **No `tart exec`:** the vanilla image has no Tart guest agent.
+- Coordinates for `vncdo move` are framebuffer pixels (2x the 1440x900
+  points). `vm click` and the `move` and `click` steps take points and
+  double them.
+- **The state folder is fixed.** Every copy of `vm` must see the same locks,
+  because the clone names (`macterm-run-<n>`) are global. `MACTERM_VM_HOME`
+  moves only what `setup.sh` makes, for a test of `setup.sh`.
+
+## Not done yet
+
+- Install the Debug signing identity (`Configs/Local.xcconfig`) and grant
+  Macterm Debug its permissions in the guest, then keep that as the base.
+- Check whether Apple Intelligence (Explain Output, Insights summaries) runs
+  in the guest.

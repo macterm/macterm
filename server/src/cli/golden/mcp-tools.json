@@ -109,6 +109,11 @@
                 "type": "boolean",
                 "description": "The pane rang the bell.",
                 "default": false
+              },
+              "output": {
+                "type": "boolean",
+                "description": "A program printed in the pane, and no one saw it.",
+                "default": false
               }
             },
             "required": [
@@ -249,6 +254,11 @@
               "bell": {
                 "type": "boolean",
                 "description": "The pane rang the bell.",
+                "default": false
+              },
+              "output": {
+                "type": "boolean",
+                "description": "A program printed in the pane, and no one saw it.",
                 "default": false
               }
             },
@@ -1026,6 +1036,11 @@
                 "type": "boolean",
                 "description": "The pane rang the bell.",
                 "default": false
+              },
+              "output": {
+                "type": "boolean",
+                "description": "A program printed in the pane, and no one saw it.",
+                "default": false
               }
             },
             "required": [
@@ -1290,6 +1305,11 @@
               "bell": {
                 "type": "boolean",
                 "description": "The pane rang the bell.",
+                "default": false
+              },
+              "output": {
+                "type": "boolean",
+                "description": "A program printed in the pane, and no one saw it.",
                 "default": false
               }
             },

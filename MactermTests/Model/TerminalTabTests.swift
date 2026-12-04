@@ -89,17 +89,20 @@ struct TerminalTabTests {
         #expect(tab.programBadge == .working)
     }
 
+    /// Ethan, UI review 0751: a look at the tab clears the marks of its
+    /// focused pane only. The tab's badge falls to the next pane's badge.
     @Test
-    func markSeen_clears_every_pane_of_the_tab() throws {
+    func markFocusedPaneSeen_clears_the_focused_pane_only() throws {
         let (tab, ids) = makeTab(H(pane("a"), pane("b")), focused: "a")
         let a = try paneNamed("a", in: tab, ids)
         let b = try paneNamed("b", in: tab, ids)
         a.receiveAttention(MactermProtocol.Attention(unseen: true, failed: true))
-        b.receiveAttention(MactermProtocol.Attention(bell: true))
+        b.receiveAttention(MactermProtocol.Attention(bell: true, output: true))
+        #expect(tab.programBadge == .failed)
+        tab.markFocusedPaneSeen()
+        #expect(a.attention == MactermProtocol.Attention())
+        #expect(tab.programBadge == .output)
         #expect(tab.hasUnseenBell)
-        tab.markSeen()
-        #expect(tab.programBadge == nil)
-        #expect(!tab.hasUnseenBell)
     }
 
     // MARK: - focusedPane

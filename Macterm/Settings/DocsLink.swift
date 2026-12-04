@@ -23,7 +23,6 @@ enum DocsSection: String, CaseIterable {
     case desktopWidgets = "desktop-widgets"
     case passwords
     case savedPasswords = "passwords#settings-password-manager"
-    case extensionsSettings = "command-palette#settings-extensions"
     case extensions
     case projectInsights = "project-insights"
 

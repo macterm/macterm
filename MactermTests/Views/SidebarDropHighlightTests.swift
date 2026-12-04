@@ -104,8 +104,7 @@ struct SidebarDropHighlightTests {
         #expect(try Self.coverage(of: row(2)) == plain)
 
         // Why not the drop target property of the row view: it also draws a
-        // bar across the full width, in the gap style of the sidebar too.
-        outline.draggingDestinationFeedbackStyle = .gap
+        // bar across the full width.
         let other = try row(1)
         other.isTargetForDropOperation = true
         let bar = Self.coverage(of: other)

@@ -1,0 +1,205 @@
+#!/bin/bash
+# shellcheck disable=SC2029 # the remote commands are built here on purpose (printf %q)
+# vm: the handle of the user agent and the demo recorder on the macterm VMs
+# (README.md in this folder).
+#
+#   vm fresh [--spare]       claim a free slot, clone macterm-base to
+#                            macterm-run-<slot>, start it; prints "slot <n> up <ip>".
+#                            --spare: claim only when the other slots stay free
+#                            (a demo take: a user agent always finds a slot)
+#   vm -s <n> <cmd> ...      run a command on slot <n> (every command below)
+#   vm -s <n> up | down      start, or stop and delete the clone and free the slot
+#   vm -s <n> ssh <cmd...>   run a command in the VM as admin
+#   vm -s <n> install <app>  copy a .app bundle into the VM's ~/Applications
+#   vm -s <n> open <name>    open an app in the VM (e.g. "Macterm Debug")
+#   vm -s <n> shot <out.png> screenshot over VNC (2880x1800 pixels = 2x points)
+#   vm -s <n> type <text> [--enter]
+#   vm -s <n> key <chord...> enter, escape, cmd-n, cmd-shift-p, ctrl-c ...
+#   vm -s <n> click <x> <y> [double]   in points (1440x900)
+#   vm -s <n> steps [<file>] a list of steps on one VNC connection (stdin when
+#                            there is no file; vnc.py has the step names)
+#   vm -s <n> ip | status
+#   vm slots                 list the slots and who holds them
+#
+# Two slots: macOS runs at most two macOS guests at once (Ethan, 2026-11-24:
+# max_user_agents=2). Each slot has its own clone, VNC address and lock, so
+# two user agents never touch each other's VM. Without -s, a command uses the
+# only claimed slot, and refuses when two are claimed. Every run starts from
+# a fresh clone of macterm-base; macterm-base itself is never run.
+#
+# The code is in the repository (scripts/vm). The machine state is in
+# ~/.local/share/macterm-vm: the ssh key, the venv, and run/ with the locks.
+# setup.sh makes it. The folder is fixed, because every copy of this script
+# must see the same locks: the clone names (macterm-run-<n>) are global.
+set -euo pipefail
+
+CODE_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+HOME_DIR="$HOME/.local/share/macterm-vm"
+TART="$HOME/.local/bin/tart"
+BASE=macterm-base
+SLOTS=2
+MEMORY_MB=6144   # 2 vCPU and 6 GB each (Ethan, 2026-11-24): two guests and the host's own builds share 10 cores and 24 GB
+CPUS=2
+PY="$HOME_DIR/venv/bin/python"
+KEY="$HOME_DIR/id_ed25519"
+SSH_OPTS=(-i "$KEY" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=5
+  -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR)
+mkdir -p "$HOME_DIR/run"
+chmod 700 "$HOME_DIR/run"
+
+slot=""
+if [ "${1:-}" = "-s" ]; then slot="${2:?vm -s <n> <cmd>}"; shift 2; fi
+
+vmname() { echo "macterm-run-$1"; }
+rundir() { echo "$HOME_DIR/run/slot-$1"; }
+claimed() { [ -d "$(rundir "$1")/lock" ]; }
+running_vm() { "$TART" list --source local 2>/dev/null | awk -v n="$1" '$2==n && $NF=="running"{f=1} END{exit !f}'; }
+exists_vm() { "$TART" list --source local 2>/dev/null | awk -v n="$1" '$2==n{f=1} END{exit !f}'; }
+
+# A lock whose VM is gone and that is older than 3 hours is stale: its
+# session ended without `down`.
+reclaim_stale() {
+  local n=$1 d; d="$(rundir "$n")"
+  if claimed "$n" && ! exists_vm "$(vmname "$n")" \
+     && [ -n "$(find "$d/lock" -maxdepth 0 -mmin +180 2>/dev/null)" ]; then
+    rm -rf "$d"
+  fi
+}
+
+pick_slot() {
+  if [ -n "$slot" ]; then
+    [[ "$slot" =~ ^[1-9]$ ]] && [ "$slot" -le "$SLOTS" ] || { echo "vm: slot is 1..$SLOTS" >&2; exit 2; }
+    return
+  fi
+  local n held=()
+  for n in $(seq 1 "$SLOTS"); do claimed "$n" && held+=("$n"); done
+  case ${#held[@]} in
+    1) slot=${held[0]} ;;
+    0) echo "vm: no slot claimed (vm fresh)" >&2; exit 1 ;;
+    *) echo "vm: ${#held[@]} slots claimed; name yours with -s <n> (vm slots)" >&2; exit 2 ;;
+  esac
+}
+
+vnc() {
+  local d; d="$(rundir "$slot")"
+  [ -f "$d/vnc" ] || { echo "vm: slot $slot not running (vm -s $slot up)" >&2; exit 1; }
+  local port; port=$(sed -n 2p "$d/vnc")
+  if [ "$1" = steps ]; then
+    # stderr stays: it names the bad line of a step list.
+    "$PY" "$CODE_DIR/vnc.py" "$port" "$d/vnc" "$@"
+  else
+    "$PY" "$CODE_DIR/vnc.py" "$port" "$d/vnc" "$@" 2>/dev/null
+  fi
+}
+
+ip() { "$TART" ip "$(vmname "$slot")" 2>/dev/null; }
+
+up() {
+  local vm d; vm=$(vmname "$slot"); d=$(rundir "$slot")
+  exists_vm "$vm" || { echo "vm: no $vm (vm fresh)" >&2; exit 1; }
+  if ! running_vm "$vm"; then
+    rm -f "$d/vnc" "$d/log"
+    nohup "$TART" run "$vm" --no-graphics --vnc-experimental >"$d/log" 2>&1 &
+    disown
+  fi
+  local url=""
+  for _ in $(seq 1 90); do
+    url=$(grep -o 'vnc://[^ ]*' "$d/log" 2>/dev/null | head -1 || true)
+    [ -n "$url" ] && break
+    sleep 2
+  done
+  [ -n "$url" ] || { echo "vm: no VNC address; see $d/log" >&2; exit 1; }
+  ( umask 077
+    printf '%s\n%s\n' "$(echo "$url" | sed -E 's#vnc://:([^@]*)@.*#\1#')" "$(echo "$url" | sed -E 's#.*:([0-9]+)$#\1#')" >"$d/vnc" )
+  local addr=""
+  for _ in $(seq 1 90); do
+    addr=$(ip || true)
+    if [ -n "$addr" ] && ssh "${SSH_OPTS[@]}" "admin@$addr" true 2>/dev/null; then
+      echo "slot $slot up $addr"
+      return
+    fi
+    sleep 2
+  done
+  echo "vm: ssh did not answer" >&2
+  exit 1
+}
+
+down() {
+  local vm; vm=$(vmname "$slot")
+  if running_vm "$vm"; then "$TART" stop "$vm" >/dev/null 2>&1 || true; fi
+  if exists_vm "$vm"; then "$TART" delete "$vm" >/dev/null 2>&1 || true; fi
+  rm -rf "$(rundir "$slot")"
+  echo "slot $slot down"
+}
+
+cmd=${1:-status}
+shift || true
+case "$cmd" in
+  fresh)
+    if [ -z "$slot" ]; then
+      for n in $(seq 1 "$SLOTS"); do
+        reclaim_stale "$n"
+        mkdir -p "$(rundir "$n")"
+        if mkdir "$(rundir "$n")/lock" 2>/dev/null; then slot=$n; break; fi
+      done
+      [ -n "$slot" ] || { echo "vm: both slots are in use (vm slots); wait for one to end" >&2; exit 3; }
+      if [ "${1:-}" = --spare ]; then
+        # The check comes after the claim, so two claims at the same time
+        # never both pass it.
+        for n in $(seq 1 "$SLOTS"); do
+          if [ "$n" != "$slot" ] && claimed "$n"; then
+            rmdir "$(rundir "$slot")/lock"
+            echo "vm: slot $n is in use; --spare claims only when the other slots are free" >&2
+            exit 3
+          fi
+        done
+      fi
+    else
+      pick_slot
+      mkdir -p "$(rundir "$slot")/lock"
+    fi
+    # VM_OWNER names the claim, so that its owner can find the slot when
+    # this command does not end (vm slots prints it).
+    echo "${VM_OWNER:-$PWD}" >"$(rundir "$slot")/lock/owner"
+    vm=$(vmname "$slot")
+    if running_vm "$vm"; then "$TART" stop "$vm" >/dev/null 2>&1 || true; fi
+    if exists_vm "$vm"; then "$TART" delete "$vm" >/dev/null 2>&1 || true; fi
+    "$TART" clone "$BASE" "$vm"
+    "$TART" set "$vm" --cpu "$CPUS" --memory "$MEMORY_MB" --random-mac >/dev/null
+    up
+    ;;
+  slots)
+    for n in $(seq 1 "$SLOTS"); do
+      if claimed "$n"; then
+        state=stopped; running_vm "$(vmname "$n")" && state=running
+        echo "slot $n claimed $state since $(stat -f %Sm -t '%H:%M' "$(rundir "$n")/lock") by $(cat "$(rundir "$n")/lock/owner" 2>/dev/null || echo '?')"
+      else
+        echo "slot $n free"
+      fi
+    done
+    ;;
+  up) pick_slot; up ;;
+  down) pick_slot; down ;;
+  ip) pick_slot; ip ;;
+  status) pick_slot; vm=$(vmname "$slot"); if running_vm "$vm"; then echo "slot $slot running $(ip)"; elif exists_vm "$vm"; then echo "slot $slot stopped"; else echo "slot $slot none"; fi ;;
+  ssh) pick_slot; ssh "${SSH_OPTS[@]}" "admin@$(ip)" "$@" ;;
+  install)
+    pick_slot
+    app="${1:?vm install <path/to/Some.app>}"
+    name=$(basename "$app")
+    ssh "${SSH_OPTS[@]}" "admin@$(ip)" "mkdir -p ~/Applications && rm -rf ~/Applications/$(printf %q "$name")"
+    scp -q -r "${SSH_OPTS[@]}" "$app" "admin@$(ip):Applications/"
+    ssh "${SSH_OPTS[@]}" "admin@$(ip)" "xattr -cr ~/Applications/$(printf %q "$name") && echo installed ~/Applications/$(printf %q "$name")"
+    ;;
+  open)
+    pick_slot
+    name="${1:?vm open <app name>}"
+    ssh "${SSH_OPTS[@]}" "admin@$(ip)" "open -n ~/Applications/$(printf %q "$name").app"
+    ;;
+  shot) pick_slot; vnc shot "${1:?vm shot <out.png>}" && echo "$1" ;;
+  type) pick_slot; vnc type "$@" ;;
+  key) pick_slot; vnc key "$@" ;;
+  click) pick_slot; vnc click "$@" ;;
+  steps) pick_slot; vnc steps "$@" ;;
+  *) awk 'NR > 2 && !/^#/ {exit} NR > 2' "$0" >&2; exit 2 ;;
+esac

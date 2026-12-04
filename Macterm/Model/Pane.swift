@@ -153,7 +153,8 @@ final class Pane: Identifiable {
 
     /// The session's attention flags (design/004 §6). `unseen`: a run ended
     /// and no client showed the pane since. `failed`: that run failed.
-    /// `bell`: the bell rang. The session keeps them, also while the app is
+    /// `bell`: the bell rang. `output`: a program printed (`ProgramBadge.output`).
+    /// The session keeps them, also while the app is
     /// quit. It sends them on the pane's channel (`receiveAttention`). The
     /// badges and the Dock badge read them. Each change posts
     /// `.paneAttentionDidChange`.
@@ -164,10 +165,22 @@ final class Pane: Identifiable {
         }
     }
 
+    private static func onlyOutputDiffers(_ a: MactermProtocol.Attention, _ b: MactermProtocol.Attention) -> Bool {
+        var a = a
+        a.output = b.output
+        return a == b
+    }
+
     func receiveAttention(_ flags: MactermProtocol.Attention) {
         guard flags != attention else { return }
-        let text = "unseen=\(flags.unseen) failed=\(flags.failed) bell=\(flags.bell)"
-        logger.info("pane \(self.id, privacy: .public) attention: \(text, privacy: .public)")
+        let text = "unseen=\(flags.unseen) failed=\(flags.failed) bell=\(flags.bell) output=\(flags.output)"
+        // A pane that the user sees gets and clears `output` up to twice a
+        // second while its program prints.
+        if Self.onlyOutputDiffers(flags, attention) {
+            logger.debug("pane \(self.id, privacy: .public) attention: \(text, privacy: .public)")
+        } else {
+            logger.info("pane \(self.id, privacy: .public) attention: \(text, privacy: .public)")
+        }
         attention = flags
     }
 
@@ -178,7 +191,11 @@ final class Pane: Identifiable {
     func markSeen() {
         let unseenRecords = programRecords.contains(where: \.unseen)
         guard attention != MactermProtocol.Attention() || unseenRecords else { return }
-        logger.info("pane \(self.id, privacy: .public) seen")
+        if unseenRecords || !Self.onlyOutputDiffers(attention, MactermProtocol.Attention()) {
+            logger.info("pane \(self.id, privacy: .public) seen")
+        } else {
+            logger.debug("pane \(self.id, privacy: .public) seen")
+        }
         // The records first: the change of the flags posts a notice.
         if unseenRecords {
             programRecords = programRecords.map { record in

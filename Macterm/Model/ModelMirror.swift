@@ -107,7 +107,7 @@ final class TerminalTab: Identifiable {
 
     /// The badge of the tab icon: the most urgent badge of its panes
     /// (`Pane.programBadge`). Blocked wins over working, working over
-    /// failed, and failed over done. When the focused pane has the badge of
+    /// failed, failed over done, and done over new output. When the focused pane has the badge of
     /// that order, its badge wins (the kind of a blocked badge).
     var programBadge: ProgramBadge? {
         let panes = splitRoot.allPanes()
@@ -127,12 +127,13 @@ final class TerminalTab: Identifiable {
         splitRoot.allPanes().contains(where: \.attention.bell)
     }
 
-    /// Looking at the tab marks every pane seen, not only the focused pane.
-    /// Otherwise a split pane next to the focused one keeps its dot.
-    func markSeen() {
-        for pane in splitRoot.allPanes() {
-            pane.markSeen()
-        }
+    /// Looking at the tab marks its focused pane seen, and only that pane
+    /// (UI review 0751). A split pane next to the focused one keeps its
+    /// marks until it gets the focus (`TerminalPane`). The tab's badge is
+    /// the most urgent badge of its panes, so it changes as the user focuses
+    /// each pane.
+    func markFocusedPaneSeen() {
+        focusedPane?.markSeen()
     }
 }
 

@@ -12,6 +12,11 @@ import SwiftUI
 ///    run that ended (the session's `unseen` flag). The badge is `failed`
 ///    when an unseen record is an `error` or the unseen run failed. Else it
 ///    is `done`.
+/// 4. A program printed on the primary screen and nobody looked at the pane
+///    since (the session's `output` flag, `Watch.countsOutput` in
+///    `server/src/events.zig`): `output`, one mark, as the "new output" mark
+///    of iTerm2 and kitty. It is not the spinner: a full-screen program on
+///    the alternate screen and a cursor redraw do not set it.
 ///
 /// The session keeps a `done` or `error` record until the program clears
 /// it. It also keeps the `unseen` flag of each record. `seen` and a new run
@@ -24,6 +29,8 @@ enum ProgramBadge: Equatable {
     case failed
     /// The program waits for the user. nil: it gave no kind.
     case blocked(MactermProtocol.ProgramNeed?)
+    /// A program printed while nobody looked at the pane.
+    case output
 
     static func badge(
         program: PaneProgramStatus?,
@@ -37,7 +44,7 @@ enum ProgramBadge: Equatable {
             return .working
         }
         let record = program?.unseenResult
-        guard record != nil || attention.unseen else { return nil }
+        guard record != nil || attention.unseen else { return attention.output ? .output : nil }
         return record == .error || (attention.unseen && attention.failed) ? .failed : .done
     }
 
@@ -61,6 +68,7 @@ enum ProgramBadge: Equatable {
         case .working: 1
         case .failed: 2
         case .done: 3
+        case .output: 4
         }
     }
 
@@ -74,6 +82,10 @@ enum ProgramBadge: Equatable {
                 comment: "Tooltip of a tab whose command finished. A state, not a button"
             )
         case .failed: String(localized: "Failed", comment: "Tooltip of a tab whose command failed")
+        case .output: String(
+                localized: "New output",
+                comment: "Tooltip of a tab whose program printed while the user did not look at it"
+            )
         case .blocked(.permission): String(
                 localized: "Waits for permission",
                 comment: "Tooltip of a tab whose program waits for the user to allow an action"
@@ -94,9 +106,10 @@ enum ProgramBadge: Equatable {
         }
     }
 
-    /// The badge of the pane pill. It is the tab's badge, with one
-    /// difference: a command with no program report (from the session's
-    /// status only) gives no pill. The tab keeps the spinner.
+    /// The badge of the pane pill. It is the tab's badge, with two
+    /// differences: a command with no program report (from the session's
+    /// status only) gives no pill, and new output gives no pill. The tab
+    /// keeps the spinner and the mark.
     static func pillBadge(
         program: PaneProgramStatus?,
         commandRuns: Bool,
@@ -104,6 +117,7 @@ enum ProgramBadge: Equatable {
     ) -> ProgramBadge? {
         let badge = badge(program: program, commandRuns: commandRuns, attention: attention)
         if badge == .working, program?.state != .working { return nil }
+        if badge == .output { return nil }
         return badge
     }
 
@@ -113,6 +127,7 @@ enum ProgramBadge: Equatable {
         case .working: nil
         case .done: "checkmark.circle.fill"
         case .failed: "xmark.circle.fill"
+        case .output: "ellipsis.circle.fill"
         case .blocked(.permission): "hand.raised.circle.fill"
         case .blocked(.question): "questionmark.circle.fill"
         case .blocked(.auth): "lock.circle.fill"
@@ -130,6 +145,7 @@ enum ProgramBadge: Equatable {
         case .done: MactermTheme.doneDot
         case .failed: MactermTheme.failure
         case .blocked: MactermTheme.blocked
+        case .output: MactermTheme.accent
         }
     }
 }

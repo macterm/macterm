@@ -18,6 +18,28 @@ struct PinDragPresenceTests {
         #expect(presence.isActive)
     }
 
+    /// A drag from a header onto the rows. The rows tell of the drag one
+    /// turn after AppKit's validation, after the header let go in the same
+    /// turn. The band stays open and does not close for one turn.
+    @Test
+    func a_drag_from_a_header_onto_the_rows_keeps_the_band_open() async {
+        let presence = PinDragPresence()
+        let header = UUID()
+        presence.set(.header(header), holds: true)
+        let changes = ChangeCount()
+        func track() {
+            withObservationTracking { _ = presence.isActive } onChange: {
+                Task { @MainActor in changes.value += 1 }
+            }
+        }
+        track()
+        presence.set(.header(header), holds: false)
+        DispatchQueue.main.async { presence.set(.rows, holds: true) }
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(presence.isActive)
+        #expect(changes.value == 0)
+    }
+
     @Test
     func the_band_closes_after_the_last_view_lets_go() async {
         let presence = PinDragPresence()
@@ -101,4 +123,9 @@ struct PinDragPresenceTests {
         }
         return nil
     }
+}
+
+@MainActor
+private final class ChangeCount {
+    var value = 0
 }
