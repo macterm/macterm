@@ -8467,6 +8467,23 @@
         }
       }
     },
+    "Relaunch to Update" : {
+      "comment" : "Toolbar button that installs the downloaded update and relaunches the app.",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다시 실행하여 업데이트"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新打开以更新"
+          }
+        }
+      }
+    },
     "Release notes" : {
       "localizations" : {
         "ko" : {
@@ -9041,22 +9058,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "要重启正在运行的进程吗？"
-          }
-        }
-      }
-    },
-    "Restart to Update" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "재시작하여 업데이트"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "重新启动以更新"
           }
         }
       }
@@ -12957,23 +12958,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "更新到 Macterm 仓库中的版本"
-          }
-        }
-      }
-    },
-    "Update to v%@" : {
-      "comment" : "Toolbar button that installs the downloaded update and relaunches. The value is a version number, for example 2.1.0.",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "v%@(으)로 업데이트"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "更新到 v%@"
           }
         }
       }

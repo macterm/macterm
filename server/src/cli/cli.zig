@@ -1373,7 +1373,10 @@ pub const Inspect = struct {
     foregroundPID: ?i64 = null,
     foregroundArgv: ?[]const []const u8 = null,
     processExited: bool,
-    /// Null when the session cannot read the foreground.
+    /// The verdict of `pane close` without `--force`: the app's
+    /// (`close.judge`) for a pane of the model. With no app, or for a
+    /// session that no pane shows, the server's reading. Null when the app
+    /// gives another error, or when the session cannot read the foreground.
     needsConfirmQuit: ?bool = null,
     readOnly: ?bool = null,
 };
@@ -1391,7 +1394,13 @@ fn paneInspect(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFa
         .err => |e| return serverError(ctx, e, id),
     };
     var inspect = try inspectOf(ctx.arena, id, r.terminal, r.surface);
-    if (target.row) |row| inspect.id = row.id;
+    if (target.row) |row| {
+        inspect.id = row.id;
+        inspect.needsConfirmQuit = switch (conn.request(m.CloseJudge, .{ .pane = row.id }) catch |err| return requestFailed(ctx, conn, err)) {
+            .ok => |j| j.ask,
+            .err => |e| if (std.mem.eql(u8, e.code, @tagName(m.ErrorCode.no_app))) inspect.needsConfirmQuit else null,
+        };
+    }
     try writeInspect(ctx, inspect, parsed.flag("--json"));
     return 0;
 }
@@ -3087,6 +3096,42 @@ test "pane inspect prints the session's state and - for the GUI's fields" {
     try testing.expectEqualStrings("macterm-x", (try decodedArgs(a, m.SessionInspect, r)).id);
     const j = try runStub(a, stub, &.{ "pane", "inspect", "--json", "--tab", "1" }, &.{});
     try testing.expect(std.mem.indexOf(u8, j.out, "\"id\" : \"A1\",") != null);
+}
+
+test "pane inspect prints the verdict of the close: the app's, else the server's" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const idle: m.TerminalState = .{ .cols = 80, .rows = 24, .scrollback_total = 24, .scrollback_offset = 0, .scrollback_len = 24, .alt_screen = false, .busy = false };
+    // The app would ask (a shell with no integration): the server's idle
+    // reading does not decide.
+    var asks = try withState(a, try okStub(a, m.SessionInspect, .{ .terminal = idle }), try testModel(a), &.{});
+    asks.judge = true;
+    const r = try runStub(a, asks, &.{ "pane", "inspect", "--session", "macterm-x" }, &.{});
+    try testing.expectEqual(0, r.exit);
+    try testing.expect(std.mem.indexOf(u8, r.out, "needs confirm quit  true\n") != null);
+    const args = try msgpack.decodeSlice(m.CloseJudge.Args, a, r.judge_args.?);
+    try testing.expectEqualStrings("A1", args.pane.?);
+    try testing.expect(args.tab == null and args.project == null);
+
+    // The app would not ask, also when the server reads a program.
+    var closes = try withState(a, try okStub(a, m.SessionInspect, .{ .terminal = .{ .cols = 80, .rows = 24, .scrollback_total = 24, .scrollback_offset = 0, .scrollback_len = 24, .alt_screen = false, .busy = true } }), try testModel(a), &.{});
+    closes.judge = false;
+    const free = try runStub(a, closes, &.{ "pane", "inspect", "--json", "--tab", "1" }, &.{});
+    try testing.expect(std.mem.indexOf(u8, free.out, "\"needsConfirmQuit\" : false,") != null);
+
+    // Another error of the app: no guess.
+    var slow = try withState(a, try okStub(a, m.SessionInspect, .{ .terminal = idle }), try testModel(a), &.{});
+    slow.judge_err = "timeout";
+    const unknown = try runStub(a, slow, &.{ "pane", "inspect", "--session", "macterm-x" }, &.{});
+    try testing.expectEqual(0, unknown.exit);
+    try testing.expect(std.mem.indexOf(u8, unknown.out, "needs confirm quit  -\n") != null);
+
+    // A session that no pane shows: the app is not asked.
+    const bare = try runStub(a, asks, &.{ "pane", "inspect", "--session", "macterm-other" }, &.{});
+    try testing.expectEqual(0, bare.exit);
+    try testing.expect(bare.judge_args == null);
+    try testing.expect(std.mem.indexOf(u8, bare.out, "needs confirm quit  false\n") != null);
 }
 
 test "pane inspect prints the app's view of the pane, and pane run prints a read-only refusal with its hint" {
