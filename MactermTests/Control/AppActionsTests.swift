@@ -2,8 +2,8 @@ import Foundation
 @testable import Macterm
 import Testing
 
-/// The app actions that the server relays (`AppActions`): each one runs the
-/// v1 verb of `ControlHandler` and answers with the protocol's types.
+/// The app actions that the server relays (`AppActions`): each one answers
+/// with the protocol's types.
 @MainActor
 struct AppActionsTests {
     private typealias Proto = MactermProtocol
@@ -11,10 +11,10 @@ struct AppActionsTests {
     private func makeActions(_ appState: AppState = TestModel.appState()) -> AppActions {
         let projectStore = TestModel.projectStore(appState)
         return AppActions(
-            handler: ControlHandler(appState: appState, projectStore: projectStore) { _, _ in .unreachable },
             appState: appState,
             projectStore: projectStore,
-            optionAsAlt: { .left }
+            optionAsAlt: { .left },
+            checkRemoteFolder: { _, _ in .unreachable }
         )
     }
 
@@ -102,6 +102,23 @@ struct AppActionsTests {
 
         let readOnly = await actions.respond(to: Proto.Request(id: 4, method: Proto.PaneReadOnly.self, args: .init(id: pane.sessionName)))
         #expect(readOnly.err?.message == "that pane has no surface")
+    }
+
+    @Test
+    func pane_password_refuses_an_unknown_answer_and_an_answer_with_no_bubble() async throws {
+        let appState = TestModel.appState()
+        TestModel.project(appState)
+        let pane = try #require(appState.model.allTabs.first?.tab.splitRoot.allPanes().first)
+        let actions = makeActions(appState)
+
+        for answer in ["maybe", "accept"] {
+            let refused = await actions.respond(to: Proto.Request(
+                id: 1,
+                method: Proto.PanePassword.self,
+                args: .init(id: pane.sessionName, answer: answer)
+            ))
+            #expect(refused.err?.code == "invalid_args", "\(answer)")
+        }
     }
 
     /// `pane copy-mode key` and `pane type` act on the view of the pane. A
@@ -351,7 +368,7 @@ struct AppActionsTests {
         #expect(throws: Never.self) { try shown.result(of: Proto.WindowSelect.self) }
         #expect(appState.activeProjectID == project.id)
 
-        // A v1 error keeps its text: `--window` names no window.
+        // An error keeps its text: `--window` names no window.
         let noWindow = await actions.respond(to: Proto.Request(
             id: 13,
             method: Proto.WindowSelect.self,
@@ -406,6 +423,23 @@ struct AppActionsTests {
         #expect(noWindow.err?.code == "not_found")
         #expect(noWindow.err?.message == "no window \"9\"")
         #expect(noWindow.err?.hint == "run `macterm window list` for open windows")
+    }
+
+    /// `ssh.askpass` answers only a process under an ssh of Macterm
+    /// (design/006 §4). The server gives the pid; a request with none, or
+    /// with a process that no ssh of Macterm started, gets no answer.
+    @Test
+    func ssh_askpass_refuses_a_process_that_no_ssh_of_macterm_started() async {
+        let actions = makeActions()
+        for pid in [nil, Int64(getpid())] {
+            let refused = await actions.respond(to: Proto.Request(
+                id: 1,
+                method: Proto.SshAskpass.self,
+                args: .init(prompt: "Password: ", pid: pid)
+            ))
+            #expect(refused.err?.code == "forbidden", "\(String(describing: pid))")
+            #expect(refused.err?.message == "this askpass was not started by an ssh of Macterm")
+        }
     }
 
     @Test

@@ -425,7 +425,7 @@ final class SurfaceRegistry {
         // Our value wins over a layout-declared duplicate: this is identity,
         // not configuration.
         var mergedEnv = pane.env ?? [:]
-        mergedEnv[ControlProtocol.sessionEnvVar] = pane.sessionName
+        mergedEnv["MACTERM_SESSION"] = pane.sessionName
         let view = GhosttyTerminalNSView(
             paneID: pane.id,
             workingDirectory: pane.projectPath,

@@ -174,7 +174,7 @@ const pane_scroll_command: Command = .{
     .options = &([_]Option{.{ .names = &.{"--pixels"}, .value = "dy", .abstract = "The vertical delta in whole points, as a trackpad reports it. The app rounds a fraction. Positive scrolls back. Write a negative value as --pixels=-20." }} ++ target_and_connection),
 };
 
-/// A debug verb (`pane.explain`): the v1 verb of the same name, with where
+/// A debug verb (`pane.explain`): v1's debug verb of the same name, with where
 /// the popover points.
 const pane_explain_command: Command = .{
     .name = "explain",
@@ -1373,7 +1373,10 @@ pub const Inspect = struct {
     foregroundPID: ?i64 = null,
     foregroundArgv: ?[]const []const u8 = null,
     processExited: bool,
-    /// Null when the session cannot read the foreground.
+    /// The verdict of `pane close` without `--force`: the app's
+    /// (`close.judge`) for a pane of the model. With no app, or for a
+    /// session that no pane shows, the server's reading. Null when the app
+    /// gives another error, or when the session cannot read the foreground.
     needsConfirmQuit: ?bool = null,
     readOnly: ?bool = null,
 };
@@ -1391,7 +1394,13 @@ fn paneInspect(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFa
         .err => |e| return serverError(ctx, e, id),
     };
     var inspect = try inspectOf(ctx.arena, id, r.terminal, r.surface);
-    if (target.row) |row| inspect.id = row.id;
+    if (target.row) |row| {
+        inspect.id = row.id;
+        inspect.needsConfirmQuit = switch (conn.request(m.CloseJudge, .{ .pane = row.id }) catch |err| return requestFailed(ctx, conn, err)) {
+            .ok => |j| j.ask,
+            .err => |e| if (std.mem.eql(u8, e.code, @tagName(m.ErrorCode.no_app))) inspect.needsConfirmQuit else null,
+        };
+    }
     try writeInspect(ctx, inspect, parsed.flag("--json"));
     return 0;
 }
@@ -2680,6 +2689,95 @@ fn runStubWith(arena: std.mem.Allocator, init: Stub, words: []const []const u8, 
     return .{ .exit = exit, .out = out.written(), .err = err.written(), .method = try arena.dupe(u8, stub.method), .args = try arena.dupe(u8, stub.args), .path = path, .view_project = try arena.dupe(u8, stub.view_project), .judge_args = if (stub.judge_args) |j| try arena.dupe(u8, j) else null };
 }
 
+/// Runs `macterm askpass <prompt>` with `MACTERM_ASKPASS_SOCKET` set to a
+/// stand-in that answers as `init` says, and `SSH_ASKPASS_PROMPT` as `mode`.
+fn runAskpass(arena: std.mem.Allocator, init: Stub, prompt: []const u8, mode: ?[]const u8) !StubRun {
+    const path = try std.fmt.allocPrint(arena, "/tmp/macterm-askpass-test-{d}.sock", .{std.c.getpid()});
+    const path_z = try arena.dupeSentinel(u8, path, 0);
+    _ = std.c.unlink(path_z);
+    const listen_fd = try socket.createSocket(path);
+    defer {
+        lib_posix.close(listen_fd);
+        _ = std.c.unlink(path_z);
+    }
+    var stub = init;
+    stub.listen_fd = listen_fd;
+    stub.arena = .init(std.heap.page_allocator);
+    defer stub.arena.deinit();
+    const thread = try std.Thread.spawn(.{}, Stub.serve, .{&stub});
+
+    var env: std.process.Environ.Map = .init(arena);
+    try env.put(askpass.socket_variable, path);
+    if (mode) |v| try env.put("SSH_ASKPASS_PROMPT", v);
+    var out: std.Io.Writer.Allocating = .init(arena);
+    var err: std.Io.Writer.Allocating = .init(arena);
+    const exit = try askpass.run(arena, &env, &out.writer, &err.writer, prompt);
+    thread.join();
+    return .{ .exit = exit, .out = out.written(), .err = err.written(), .method = try arena.dupe(u8, stub.method), .args = try arena.dupe(u8, stub.args), .path = path };
+}
+
+test "askpass sends ssh.askpass to the server of MACTERM_ASKPASS_SOCKET and prints the answer" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+
+    const password = try runAskpass(a, try okStub(a, m.SshAskpass, .{ .answer = "s3cret" }), "alice@prod's password: ", null);
+    try testing.expectEqual(0, password.exit);
+    try testing.expectEqualStrings("s3cret\n", password.out);
+    try testing.expectEqualStrings("", password.err);
+    const args = try decodedArgs(a, m.SshAskpass, password);
+    try testing.expectEqualStrings("alice@prod's password: ", args.prompt);
+    try testing.expect(!args.confirm);
+    // The server sets the pid, not the client.
+    try testing.expectEqual(null, args.pid);
+
+    // A yes is the exit status: askpass prints nothing.
+    const yes = try runAskpass(a, try okStub(a, m.SshAskpass, .{ .answer = "" }), "Allow use of key?", "confirm");
+    try testing.expectEqual(0, yes.exit);
+    try testing.expectEqualStrings("", yes.out);
+    try testing.expect((try decodedArgs(a, m.SshAskpass, yes)).confirm);
+}
+
+test "askpass exits 1 with the app's message when the user cancels or the app refuses" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    for ([_][]const u8{ "refused", "forbidden", "no_app" }) |code| {
+        const r = try runAskpass(a, .{ .listen_fd = -1, .build = build_options.version, .reply = .err, .err_code = code }, "Password: ", null);
+        try testing.expectEqual(1, r.exit);
+        try testing.expectEqualStrings("", r.out);
+        try testing.expectEqualStrings("macterm: the stand-in refused\n", r.err);
+    }
+}
+
+test "askpass answers a security key with nothing, and refuses with no socket" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    var env: std.process.Environ.Map = .init(a);
+    var out: std.Io.Writer.Allocating = .init(a);
+    var err: std.Io.Writer.Allocating = .init(a);
+    try testing.expectEqual(1, try askpass.run(a, &env, &out.writer, &err.writer, "Password: "));
+    try testing.expectEqualStrings("macterm: macterm askpass runs only for an ssh that Macterm started\n", err.written());
+
+    // "none": ssh ends the prompt itself (touch the key). No socket is needed.
+    try env.put("SSH_ASKPASS_PROMPT", "none");
+    try testing.expectEqual(0, try askpass.run(a, &env, &out.writer, &err.writer, "Confirm user presence"));
+    try testing.expectEqualStrings("", out.written());
+}
+
+test "askpass exits 1 when no server answers at the socket" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    var env: std.process.Environ.Map = .init(a);
+    try env.put(askpass.socket_variable, "/nonexistent/.server");
+    var out: std.Io.Writer.Allocating = .init(a);
+    var err: std.Io.Writer.Allocating = .init(a);
+    try testing.expectEqual(1, try askpass.run(a, &env, &out.writer, &err.writer, "Password: "));
+    try testing.expectEqualStrings("macterm: could not reach the Macterm server:\n  /nonexistent/.server: no socket file\n", err.written());
+}
+
 test "status prints the app's version and pid, then the server's build and the pid of its socket" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
@@ -2998,6 +3096,42 @@ test "pane inspect prints the session's state and - for the GUI's fields" {
     try testing.expectEqualStrings("macterm-x", (try decodedArgs(a, m.SessionInspect, r)).id);
     const j = try runStub(a, stub, &.{ "pane", "inspect", "--json", "--tab", "1" }, &.{});
     try testing.expect(std.mem.indexOf(u8, j.out, "\"id\" : \"A1\",") != null);
+}
+
+test "pane inspect prints the verdict of the close: the app's, else the server's" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const idle: m.TerminalState = .{ .cols = 80, .rows = 24, .scrollback_total = 24, .scrollback_offset = 0, .scrollback_len = 24, .alt_screen = false, .busy = false };
+    // The app would ask (a shell with no integration): the server's idle
+    // reading does not decide.
+    var asks = try withState(a, try okStub(a, m.SessionInspect, .{ .terminal = idle }), try testModel(a), &.{});
+    asks.judge = true;
+    const r = try runStub(a, asks, &.{ "pane", "inspect", "--session", "macterm-x" }, &.{});
+    try testing.expectEqual(0, r.exit);
+    try testing.expect(std.mem.indexOf(u8, r.out, "needs confirm quit  true\n") != null);
+    const args = try msgpack.decodeSlice(m.CloseJudge.Args, a, r.judge_args.?);
+    try testing.expectEqualStrings("A1", args.pane.?);
+    try testing.expect(args.tab == null and args.project == null);
+
+    // The app would not ask, also when the server reads a program.
+    var closes = try withState(a, try okStub(a, m.SessionInspect, .{ .terminal = .{ .cols = 80, .rows = 24, .scrollback_total = 24, .scrollback_offset = 0, .scrollback_len = 24, .alt_screen = false, .busy = true } }), try testModel(a), &.{});
+    closes.judge = false;
+    const free = try runStub(a, closes, &.{ "pane", "inspect", "--json", "--tab", "1" }, &.{});
+    try testing.expect(std.mem.indexOf(u8, free.out, "\"needsConfirmQuit\" : false,") != null);
+
+    // Another error of the app: no guess.
+    var slow = try withState(a, try okStub(a, m.SessionInspect, .{ .terminal = idle }), try testModel(a), &.{});
+    slow.judge_err = "timeout";
+    const unknown = try runStub(a, slow, &.{ "pane", "inspect", "--session", "macterm-x" }, &.{});
+    try testing.expectEqual(0, unknown.exit);
+    try testing.expect(std.mem.indexOf(u8, unknown.out, "needs confirm quit  -\n") != null);
+
+    // A session that no pane shows: the app is not asked.
+    const bare = try runStub(a, asks, &.{ "pane", "inspect", "--session", "macterm-other" }, &.{});
+    try testing.expectEqual(0, bare.exit);
+    try testing.expect(bare.judge_args == null);
+    try testing.expect(std.mem.indexOf(u8, bare.out, "needs confirm quit  false\n") != null);
 }
 
 test "pane inspect prints the app's view of the pane, and pane run prints a read-only refusal with its hint" {

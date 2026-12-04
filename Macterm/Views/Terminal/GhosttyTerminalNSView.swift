@@ -2080,21 +2080,6 @@ extension GhosttyTerminalNSView {
         return true
     }
 
-    /// Whether `sendKey` would give this chord to the program in the pane.
-    /// It does not when copy mode takes the key (every key but a ⌘ chord)
-    /// or when the chord is a keybind of the surface. libghostty still runs
-    /// keybinds on a read-only surface (`toggle_readonly` itself, search),
-    /// so the control CLI refuses only a key that this answers true for.
-    func keyReachesProgram(keyCode: UInt16, mods flags: NSEvent.ModifierFlags) -> Bool {
-        guard let surface else { return false }
-        if copyMode.isActive, !flags.contains(.command) { return false }
-        var isBinding = false
-        Self.withChordEvent(keyCode: keyCode, mods: flags, action: GHOSTTY_ACTION_PRESS) { ke in
-            isBinding = ghostty_surface_key_is_binding(surface, ke, nil)
-        }
-        return !isBinding
-    }
-
     /// Build the libghostty key event for a CLI chord (`sendKey`) and pass it
     /// to `body`. The event's text pointer is valid only inside `body`.
     private static func withChordEvent(
@@ -2232,13 +2217,6 @@ extension GhosttyTerminalNSView {
 
     /// See `textOnlyKeyEvent`.
     private static let unidentifiedKeycode: UInt32 = 0xFFFF
-
-    /// Whether libghostty considers the child process exited.
-    var processExited: Bool {
-        guard let surface else { return false }
-        if sessionEnded { return true }
-        return ghostty_surface_process_exited(surface)
-    }
 
     #if DEBUG
     /// DEBUG-ONLY: drive `ghostty_surface_set_size` once, directly, bypassing

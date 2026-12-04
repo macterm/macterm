@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 /// The intents' `perform()` paths, driven against injected stores the way
-/// `ControlHandlerTests` drives the CLI's handler.
+/// `AppActionsMakeTests` drives the app actions.
 ///
 /// Serialized as a suite: `MactermIntentHost.shared` and
 /// `IntentPermissionGate.shared` are singletons (App Intents are instantiated

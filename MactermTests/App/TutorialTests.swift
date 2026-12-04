@@ -5,7 +5,7 @@ import Testing
 /// The tutorial renderer. The property worth pinning is that the chord
 /// columns come from the user's LIVE bindings — printing a stale `⌘T` at
 /// someone who rebound it is the whole reason `macterm tutor` is a
-/// control-socket verb instead of an offline one.
+/// app action instead of an offline verb.
 @MainActor
 struct TutorialTests {
     @Test

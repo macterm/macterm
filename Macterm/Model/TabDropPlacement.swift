@@ -4,8 +4,7 @@ import Foundation
 /// Where a drag over the tab area would land (#227): a resolved drop target
 /// plus the tab-normalized rect it would occupy.
 struct TabDropResolution: Equatable {
-    /// The placement grammar shared by pane drags, sidebar-tab merges, and
-    /// the headless debug verbs (`pane move`, `tab merge`). Drags resolve
+    /// The placement grammar shared by pane drags and sidebar-tab merges. Drags resolve
     /// only to `.pane` — `TabDropPlacer` mirrors Ghostty's pane-local
     /// algorithm — while `.rootEdge` and `.divider` stay expressible for the
     /// CLI and `ModelWriter.tabMerge`.

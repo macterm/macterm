@@ -215,11 +215,12 @@ struct PaneTests {
         let p = Pane(projectPath: "/", projectID: UUID())
         p.receiveAttention(MactermProtocol.Attention(output: true))
         #expect(p.programBadge == .output)
-        #expect(p.pillBadge == nil)
+        #expect(p.pillBadge == .output)
         #expect(p.executionState == .idle)
         p.markSeen()
         #expect(p.attention == MactermProtocol.Attention())
         #expect(p.programBadge == nil)
+        #expect(p.pillBadge == nil)
     }
 
     @Test

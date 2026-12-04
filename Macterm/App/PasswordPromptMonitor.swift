@@ -473,12 +473,12 @@ final class PasswordPromptMonitor {
         }
     }
 
-    /// The monitor's view of a pane, for the debug control verb.
-    func state(for view: GhosttyTerminalNSView?) -> ControlPasswordState {
+    /// The monitor's view of a pane, for the debug action `pane.password`.
+    func state(for view: GhosttyTerminalNSView?) -> MactermProtocol.PasswordState {
         guard let view, let tracker = trackers[ObjectIdentifier(view)] else {
-            return ControlPasswordState(phase: "idle", saved: false)
+            return MactermProtocol.PasswordState(phase: "idle", saved: false)
         }
-        var state = ControlPasswordState(phase: tracker.phase.name, saved: false)
+        var state = MactermProtocol.PasswordState(phase: tracker.phase.name, saved: false)
         if case let .prompting(prompt) = tracker.phase {
             state.prompt = prompt.id.prompt
             state.command = prompt.id.command

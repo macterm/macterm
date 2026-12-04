@@ -184,6 +184,11 @@ struct TerminalPane: View {
                 .animation(reduceMotion ? nil : PaletteMotion.animation, value: pane.remoteLinkBadge)
                 .animation(reduceMotion ? nil : PaletteMotion.animation, value: surface.copyModeLabel)
                 .animation(reduceMotion ? nil : PaletteMotion.animation, value: pane.pillBadge)
+                // A new message or progress changes the width of the program
+                // status pill, which always shows its title.
+                .animation(reduceMotion ? nil : PaletteMotion.animation, value: pane.pillBadge.map {
+                    ProgramStatusPill.title(badge: $0, status: pane.programStatus)
+                })
             }
         }
         .background {
@@ -262,15 +267,14 @@ struct RemoteLinkPill: View {
 }
 
 /// The status of the program in a pane (`Pane.pillBadge`), as a pill with
-/// the symbol of the tab's badge. A pane with no badge has no pill. A plain
-/// command that runs gives no pill: only a `working` or `blocked` OSC 7501
-/// record, an OSC 9;4 report or an unseen result does.
+/// the symbol of the tab's badge. The pill shows a `working` or `blocked`
+/// OSC 7501 record, an OSC 9;4 report, an unseen result or new output. A
+/// plain command that runs gives none.
 ///
-/// The title is the program's message, with its progress, from the record
-/// that gives the badge (`PaneProgramStatus`). With no message, the title is
-/// the name of the state. A new state or message opens the pill for a short
-/// time. A new progress does not. A program that waits for the user also
-/// opens the pill when it appears.
+/// The pill always shows its title (Ethan, ui-review 0766): the program's
+/// message, with its progress, from the record that gives the badge
+/// (`PaneProgramStatus`). With no message, the title is the name of the
+/// state.
 struct ProgramStatusPill: View {
     let badge: ProgramBadge
     let status: PaneProgramStatus?
@@ -278,9 +282,7 @@ struct ProgramStatusPill: View {
     var body: some View {
         StatusPill(
             title: Self.title(badge: badge, status: status),
-            peeksOnChange: true,
-            peekKey: Self.peekKey(badge: badge, status: status),
-            peeksOnAppear: Self.peeksOnAppear(badge),
+            showsTitle: true,
             accessibilityLabel: Self.accessibilityLabel(badge: badge, status: status)
         ) {
             if let symbol = badge.symbolName {
@@ -289,17 +291,6 @@ struct ProgramStatusPill: View {
                 ProgressView().controlSize(.mini)
             }
         }
-    }
-
-    /// The state and the message, not the progress.
-    static func peekKey(badge: ProgramBadge, status: PaneProgramStatus?) -> String {
-        let message = record(badge: badge, status: status)?.message ?? ""
-        return "\(stateTitle(badge))\n\(message)"
-    }
-
-    static func peeksOnAppear(_ badge: ProgramBadge) -> Bool {
-        if case .blocked = badge { return true }
-        return false
     }
 
     /// The record that gives the badge. A `done` or `failed` badge comes
@@ -367,8 +358,11 @@ struct ProgramStatusPill: View {
              .blocked(nil):
             String(localized: "Needs Input", comment: "The pill of a pane whose program waits for the user")
         case .output:
-            // No pill shows it (`ProgramBadge.pillBadge`).
-            badge.help
+            String(
+                localized: "pane.programStatus.output",
+                defaultValue: "New Output",
+                comment: "The pill of a pane whose program printed while the user did not look at it. A state"
+            )
         }
     }
 }
