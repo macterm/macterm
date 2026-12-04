@@ -174,7 +174,7 @@ const pane_scroll_command: Command = .{
     .options = &([_]Option{.{ .names = &.{"--pixels"}, .value = "dy", .abstract = "The vertical delta in whole points, as a trackpad reports it. The app rounds a fraction. Positive scrolls back. Write a negative value as --pixels=-20." }} ++ target_and_connection),
 };
 
-/// A debug verb (`pane.explain`): the v1 verb of the same name, with where
+/// A debug verb (`pane.explain`): v1's debug verb of the same name, with where
 /// the popover points.
 const pane_explain_command: Command = .{
     .name = "explain",
@@ -323,19 +323,10 @@ const palette_list_command: Command = .{
     .options = &connection_options,
 };
 
-/// The runner of a palette `run:` action (`palette_exec.zig`). It needs no
-/// server.
-const palette_exec_command: Command = .{
-    .name = "exec",
-    .abstract = "Run the command of a palette action, then the shell of the pane. Macterm uses this command.",
-    .hidden = true,
-    .arguments = &.{.{ .name = "arguments", .abstract = "", .optional = true, .repeating = true, .passthrough = true, .raw = true }},
-};
-
 const palette_command: Command = .{
     .name = "palette",
     .abstract = "List the palettes of the installed extensions and show if Macterm can read each one.",
-    .subcommands = &.{ &palette_list_command, &palette_exec_command },
+    .subcommands = &.{&palette_list_command},
     .default = &palette_list_command,
 };
 
@@ -460,11 +451,34 @@ fn sshRun(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFailed 
     return 1;
 }
 
+// ── _internal ──────────────────────────────────────────────────────────────
+
+/// `_internal askpass`: the `SSH_ASKPASS` of an ssh master of the app, through
+/// the `macterm-askpass` shim (`askpass.zig`).
 const askpass_command: Command = .{
     .name = "askpass",
     .abstract = "Ask Macterm what an ssh login asks. ssh runs it; you do not.",
     .hidden = true,
     .arguments = &.{.{ .name = "prompt", .abstract = "The prompt that ssh gives.", .optional = true }},
+};
+
+/// `_internal palette-exec`: the runner of a palette `run:` action
+/// (`palette_exec.zig`). It needs no server.
+const palette_exec_command: Command = .{
+    .name = "palette-exec",
+    .abstract = "Run the command of a palette action, then the shell of the pane. Macterm uses this command.",
+    .hidden = true,
+    .arguments = &.{.{ .name = "arguments", .abstract = "", .optional = true, .repeating = true, .passthrough = true, .raw = true }},
+};
+
+/// The commands that Macterm, ssh or the server runs and a person does not
+/// (`command.internal_group`). The group and each command in it are hidden,
+/// so no help lists them. `main.zig` runs the server's own verbs of the group.
+const internal_command: Command = .{
+    .name = command.internal_group,
+    .abstract = "Commands that Macterm runs. You do not.",
+    .hidden = true,
+    .subcommands = &.{ &askpass_command, &palette_exec_command },
 };
 
 // ── api (design 011 §4) ─────────────────────────────────────────────────────
@@ -606,7 +620,7 @@ fn mcpRun(ctx: Context, parsed: command.Parsed) error{ OutOfMemory, WriteFailed 
 pub const root: Command = .{
     .name = "macterm",
     .abstract = "Control a running Macterm: projects, tabs, panes, zmx sessions.",
-    .subcommands = &.{ &status_command, &model_verbs.project_command, &model_verbs.tab_command, &window_command, &widget_command, &palette_command, &pane_command, &make_verbs.grid_command, &session_command, &layout_command, &tutor_command, &ssh_command, &skills_command, &askpass_command, &debug_verbs.host_command, &api_command, &mcp_command, &help_command },
+    .subcommands = &.{ &status_command, &model_verbs.project_command, &model_verbs.tab_command, &window_command, &widget_command, &palette_command, &pane_command, &make_verbs.grid_command, &session_command, &layout_command, &tutor_command, &ssh_command, &skills_command, &internal_command, &debug_verbs.host_command, &api_command, &mcp_command, &help_command },
 };
 
 /// Runs one argument line (without the program name) and returns the exit
@@ -1937,7 +1951,7 @@ const golden_help = .{
     .{ [_]*const Command{ &session_command, &session_info_command }, @embedFile("golden/help/session-info.txt") },
     .{ [_]*const Command{ &session_command, &session_kill_command }, @embedFile("golden/help/session-kill.txt") },
     .{ [_]*const Command{&ssh_command}, @embedFile("golden/help/ssh.txt") },
-    .{ [_]*const Command{&askpass_command}, @embedFile("golden/help/askpass.txt") },
+    .{ [_]*const Command{ &internal_command, &askpass_command }, @embedFile("golden/help/_internal-askpass.txt") },
     .{ [_]*const Command{&window_command}, @embedFile("golden/help/window.txt") },
     .{ [_]*const Command{ &window_command, &window_list_command }, @embedFile("golden/help/window-list.txt") },
     .{ [_]*const Command{ &window_command, &window_new_command }, @embedFile("golden/help/window-new.txt") },
@@ -2002,7 +2016,7 @@ fn expectCommandMatchesContract(arena: std.mem.Allocator, spec: contract.Contrac
     } else try testing.expectEqual(golden.hidden, c.hidden);
     if (c == &help_command) return;
 
-    // The contract has no usage line for `palette exec`: it has no help.
+    // The contract has no usage line for `_internal palette-exec`: it has no help.
     if (c == &palette_exec_command) {
         try testing.expect(golden.usage == null);
     } else {
@@ -2171,7 +2185,7 @@ test "status and usage errors print the golden output" {
             // A word that is not a command: the other verbs are not ported yet.
             // A usage error of a ported verb (its line has a method) too.
             .usage_error => if (spec.find(input.arguments[0..1]) == null or input.method != null) try run(ctx, input.arguments) else continue,
-            // `palette exec` with no launch: it fails before it runs anything.
+            // `_internal palette-exec` with no launch: it fails before it runs anything.
             .run => |parsed| if (parsed.command() == &palette_exec_command) exit: {
                 try testing.expect(palette_exec.parse(parsed.positionals) == null);
                 break :exit try run(ctx, input.arguments);
@@ -2197,7 +2211,7 @@ test "status and usage errors print the golden output" {
     // Five status lines, the unknown verb, the 16 lines of the session verbs,
     // the stray flag of `pane run`, the 20 lines of the app verbs, the 34
     // lines of the model verbs, the 11 lines of the verbs that make panes,
-    // the line of `palette exec` and the 15 lines of the debug verbs.
+    // the line of `_internal palette-exec` and the 15 lines of the debug verbs.
     try testing.expectEqual(104, checked);
 }
 
@@ -2687,6 +2701,123 @@ fn runStubWith(arena: std.mem.Allocator, init: Stub, words: []const []const u8, 
     const exit = try run(ctx, try std.mem.concat(arena, []const u8, &.{ words[0..at], &.{ "--socket", path }, words[at..] }));
     thread.join();
     return .{ .exit = exit, .out = out.written(), .err = err.written(), .method = try arena.dupe(u8, stub.method), .args = try arena.dupe(u8, stub.args), .path = path, .view_project = try arena.dupe(u8, stub.view_project), .judge_args = if (stub.judge_args) |j| try arena.dupe(u8, j) else null };
+}
+
+/// Runs `macterm _internal askpass <prompt>` with `MACTERM_ASKPASS_SOCKET` set to a
+/// stand-in that answers as `init` says, and `SSH_ASKPASS_PROMPT` as `mode`.
+fn runAskpass(arena: std.mem.Allocator, init: Stub, prompt: []const u8, mode: ?[]const u8) !StubRun {
+    const path = try std.fmt.allocPrint(arena, "/tmp/macterm-askpass-test-{d}.sock", .{std.c.getpid()});
+    const path_z = try arena.dupeSentinel(u8, path, 0);
+    _ = std.c.unlink(path_z);
+    const listen_fd = try socket.createSocket(path);
+    defer {
+        lib_posix.close(listen_fd);
+        _ = std.c.unlink(path_z);
+    }
+    var stub = init;
+    stub.listen_fd = listen_fd;
+    stub.arena = .init(std.heap.page_allocator);
+    defer stub.arena.deinit();
+    const thread = try std.Thread.spawn(.{}, Stub.serve, .{&stub});
+
+    var env: std.process.Environ.Map = .init(arena);
+    try env.put(askpass.socket_variable, path);
+    if (mode) |v| try env.put("SSH_ASKPASS_PROMPT", v);
+    var out: std.Io.Writer.Allocating = .init(arena);
+    var err: std.Io.Writer.Allocating = .init(arena);
+    const exit = try askpass.run(arena, &env, &out.writer, &err.writer, prompt);
+    thread.join();
+    return .{ .exit = exit, .out = out.written(), .err = err.written(), .method = try arena.dupe(u8, stub.method), .args = try arena.dupe(u8, stub.args), .path = path };
+}
+
+test "no help names an internal command, and each one parses under _internal" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    var env: std.process.Environ.Map = .init(a);
+    for ([_][]const []const u8{ &.{"--help"}, &.{ "_internal", "--help" }, &.{ "help", "_internal" } }) |words| {
+        var out: std.Io.Writer.Allocating = .init(a);
+        var err: std.Io.Writer.Allocating = .init(a);
+        try testing.expectEqual(0, try run(.{ .arena = a, .io = testing.io, .env = &env, .out = &out.writer, .err = &err.writer }, words));
+        for (internal_command.subcommands) |c| try testing.expect(std.mem.indexOf(u8, out.written(), c.name) == null);
+        if (words.len > 1) try testing.expect(std.mem.indexOf(u8, out.written(), "SUBCOMMANDS") == null);
+        try testing.expect(words.len > 1 or std.mem.indexOf(u8, out.written(), command.internal_group) == null);
+    }
+    for (internal_command.subcommands) |c| try testing.expect(c.hidden);
+    try testing.expect(internal_command.hidden);
+    // The old names are gone.
+    for ([_][]const []const u8{ &.{ "askpass", "x" }, &.{ "palette", "exec", "/bin/sh", "--", "x" } }) |words|
+        try testing.expect(try command.parse(a, &root, words) == .usage_error);
+    switch (try command.parse(a, &root, &.{ "_internal", "palette-exec", "/bin/sh", "-c", "--", "/bin/echo" })) {
+        .run => |parsed| try testing.expect(parsed.command() == &palette_exec_command),
+        else => return error.TestUnexpectedResult,
+    }
+    switch (try command.parse(a, &root, &.{ "_internal", "askpass", "Password: " })) {
+        .run => |parsed| try testing.expect(parsed.command() == &askpass_command),
+        else => return error.TestUnexpectedResult,
+    }
+}
+
+test "askpass sends ssh.askpass to the server of MACTERM_ASKPASS_SOCKET and prints the answer" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+
+    const password = try runAskpass(a, try okStub(a, m.SshAskpass, .{ .answer = "s3cret" }), "alice@prod's password: ", null);
+    try testing.expectEqual(0, password.exit);
+    try testing.expectEqualStrings("s3cret\n", password.out);
+    try testing.expectEqualStrings("", password.err);
+    const args = try decodedArgs(a, m.SshAskpass, password);
+    try testing.expectEqualStrings("alice@prod's password: ", args.prompt);
+    try testing.expect(!args.confirm);
+    // The server sets the pid, not the client.
+    try testing.expectEqual(null, args.pid);
+
+    // A yes is the exit status: askpass prints nothing.
+    const yes = try runAskpass(a, try okStub(a, m.SshAskpass, .{ .answer = "" }), "Allow use of key?", "confirm");
+    try testing.expectEqual(0, yes.exit);
+    try testing.expectEqualStrings("", yes.out);
+    try testing.expect((try decodedArgs(a, m.SshAskpass, yes)).confirm);
+}
+
+test "askpass exits 1 with the app's message when the user cancels or the app refuses" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    for ([_][]const u8{ "refused", "forbidden", "no_app" }) |code| {
+        const r = try runAskpass(a, .{ .listen_fd = -1, .build = build_options.version, .reply = .err, .err_code = code }, "Password: ", null);
+        try testing.expectEqual(1, r.exit);
+        try testing.expectEqualStrings("", r.out);
+        try testing.expectEqualStrings("macterm: the stand-in refused\n", r.err);
+    }
+}
+
+test "askpass answers a security key with nothing, and refuses with no socket" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    var env: std.process.Environ.Map = .init(a);
+    var out: std.Io.Writer.Allocating = .init(a);
+    var err: std.Io.Writer.Allocating = .init(a);
+    try testing.expectEqual(1, try askpass.run(a, &env, &out.writer, &err.writer, "Password: "));
+    try testing.expectEqualStrings("macterm: macterm _internal askpass runs only for an ssh that Macterm started\n", err.written());
+
+    // "none": ssh ends the prompt itself (touch the key). No socket is needed.
+    try env.put("SSH_ASKPASS_PROMPT", "none");
+    try testing.expectEqual(0, try askpass.run(a, &env, &out.writer, &err.writer, "Confirm user presence"));
+    try testing.expectEqualStrings("", out.written());
+}
+
+test "askpass exits 1 when no server answers at the socket" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    var env: std.process.Environ.Map = .init(a);
+    try env.put(askpass.socket_variable, "/nonexistent/.server");
+    var out: std.Io.Writer.Allocating = .init(a);
+    var err: std.Io.Writer.Allocating = .init(a);
+    try testing.expectEqual(1, try askpass.run(a, &env, &out.writer, &err.writer, "Password: "));
+    try testing.expectEqualStrings("macterm: could not reach the Macterm server:\n  /nonexistent/.server: no socket file\n", err.written());
 }
 
 test "status prints the app's version and pid, then the server's build and the pid of its socket" {

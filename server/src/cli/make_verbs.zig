@@ -3,7 +3,7 @@
 //! the app has: its session name, its environment, the start of its
 //! command, and for a remote project the check of the folder over the app's
 //! ssh. So each verb is an app action (`project.new`, `tab.new`, `pane.new`,
-//! `grid`) that the server relays to the app, which runs the v1 verb. The
+//! `grid`) that the server relays to the app, which makes the panes. The
 //! app answers the new ids, and the CLI reads the model and prints the rows
 //! as the other model verbs do.
 

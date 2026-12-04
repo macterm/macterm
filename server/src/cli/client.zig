@@ -12,8 +12,8 @@
 //!   3. If there is no `MACTERM_RUNTIME_DIR`, the CLI tries the folder of
 //!      each build flavor, Release first, as `LocalServer.runtimeDirectory`
 //!      makes it.
-//!   The CLI does not read `MACTERM_SOCKET`. That variable names the app's v1
-//!   `control.sock`, and this CLI does not speak that protocol.
+//!   The CLI does not read `MACTERM_SOCKET`, v1's variable for the app's
+//!   `control.sock`, which is gone.
 //! - **The first server that answers is the target.** When that server
 //!   refuses the CLI, the CLI stops. It does not try the next socket.
 

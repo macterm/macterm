@@ -1,5 +1,5 @@
 """Runs a command on a pty, as a terminal does, for the tests of
-`zmx connect` (src/attach.zig)."""
+`zmx _internal connect` (src/attach.zig)."""
 
 import fcntl
 import os
@@ -75,7 +75,7 @@ class Pty:
 
 
 def connect(name, **kw):
-    return Pty([os.environ["ZMX"], "connect", name], **kw)
+    return Pty([os.environ["ZMX"], "_internal", "connect", name], **kw)
 
 
 if __name__ == "__main__":

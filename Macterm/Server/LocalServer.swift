@@ -3,7 +3,7 @@ import os
 
 private let logger = Logger(subsystem: appBundleID, category: "LocalServer")
 
-/// The app's way to the local `macterm server` (design/001, A): it connects
+/// The app's way to the local `macterm _internal server` (design/001, A): it connects
 /// to the server's socket, and starts the bundled server when nothing
 /// answers. It replaces a server that an older app started (design/002, "The
 /// update, step by step").
@@ -28,7 +28,7 @@ struct LocalServer {
     static let directoryVariable = "MACTERM_RUNTIME_DIR"
     /// The variable that names the model's folder (`model_ipc.zig`).
     static let stateDirectoryVariable = "MACTERM_STATE_DIR"
-    /// How long `macterm server` may take to listen.
+    /// How long `macterm _internal server` may take to listen.
     static let startTimeout: DispatchTimeInterval = .seconds(10)
 
     /// The bundled server: `Contents/Resources/bin/macterm`, the binary that
@@ -59,7 +59,7 @@ struct LocalServer {
     /// app and the Release app never share a server, and a Release pane's
     /// session never runs from the Debug binary (whose signature is not the
     /// app's). The app gives the directory to the server and to every
-    /// `zmx connect` in `MACTERM_RUNTIME_DIR`, so the server's own default
+    /// `zmx _internal connect` in `MACTERM_RUNTIME_DIR`, so the server's own default
     /// never decides.
     static func runtimeDirectory(
         environment: [String: String],
@@ -163,7 +163,7 @@ struct LocalServer {
         return ServerReplacement(key: buildTag, ownsServer: owns).replaces(hello)
     }
 
-    /// Runs `<executable> server`. It returns when the server listens, or at
+    /// Runs `<executable> _internal server`. It returns when the server listens, or at
     /// once when a server answers.
     func start() async throws {
         let result = await withCheckedContinuation { continuation in
@@ -177,7 +177,7 @@ struct LocalServer {
     private func runServerCommand() -> Result<Void, ServerClientError> {
         let process = Process()
         process.executableURL = executable
-        process.arguments = ["server"]
+        process.arguments = ["_internal", "server"]
         var environment = ProcessInfo.processInfo.environment
         environment[Self.directoryVariable] = directory.path
         environment[Self.stateDirectoryVariable] = stateDirectory?.path

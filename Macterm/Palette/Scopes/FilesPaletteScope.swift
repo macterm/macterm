@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import UniformTypeIdentifiers
 
 /// One entry of a project's file index: a file or directory under the
 /// project root, by its path relative to it.
@@ -276,9 +277,10 @@ enum FileIndex {
 /// project, indexed once when the screen opens (`FileIndex.scan`, off the
 /// main actor, with `loading` meanwhile) and searched by partial path.
 /// Enter opens the pick in a split beside the focused pane (a new tab when
-/// the project has none) — a directory as a shell in it, a file in the
-/// terminal editor (`TextFileEditor`, as a ⌘-clicked path opens); ⌥↩ opens
-/// it with its default app instead.
+/// the project has none) — a directory as a shell in it, a text file in the
+/// terminal editor (`TextFileEditor`, as a ⌘-clicked path opens). Any other
+/// file opens with its default app. ⌥↩ opens a directory or a text file with
+/// its default app instead.
 @MainActor
 final class FilesPaletteScope: PaletteScope {
     /// Rows shown at once: the palette draws every row it is given, and a
@@ -403,21 +405,55 @@ final class FilesPaletteScope: PaletteScope {
             subtitle: entry.parent.isEmpty ? nil : entry.parent,
             score: -Int(match.score),
             icon: entry.isDirectory ? "folder" : "doc",
-            alt: PaletteAltAction(title: String(localized: "Open with Default App")) {
-                NSWorkspace.shared.open(url)
-            },
+            // Return already opens such a file with its default app.
+            alt: FilesPaletteActions.opensWithDefaultApp(url, isDirectory: entry.isDirectory) ? nil : defaultAppAlt(url),
             highlights: match.highlights
         ) {
-            FilesPaletteActions.openInSplit(url, isDirectory: entry.isDirectory, project: project, appState: appState, projects: projects)
+            FilesPaletteActions.open(url, isDirectory: entry.isDirectory, project: project, appState: appState, projects: projects)
+        }
+    }
+
+    private func defaultAppAlt(_ url: URL) -> PaletteAltAction {
+        PaletteAltAction(title: String(localized: "Open with Default App")) {
+            NSWorkspace.shared.open(url)
         }
     }
 }
 
-/// Opening a Files pick in Macterm: a split beside the project's focused
-/// pane — a new tab when it has none — as a shell in the directory or the
-/// terminal editor on the file.
+/// Opening a Files pick: a split beside the project's focused pane (a new
+/// tab when it has none), as a shell in the directory or the terminal editor
+/// on a text file. Any other file opens with its default app.
 @MainActor
 enum FilesPaletteActions {
+    /// Whether Return opens the file with its default app, not in the editor.
+    /// A file is text when Info.plist claims its extension as source text
+    /// (`TextFileDefaults.declaredExtensions`: `ts`, which macOS types as
+    /// video) or its type is eligible text (`TextFileDefaults.isEligible`,
+    /// the test of "text files open in Macterm"). A name with no extension
+    /// (`Makefile`, `.env`) has no type, so it is text, as a dynamic type is.
+    /// A directory, a package and a link to a directory open as a shell, so
+    /// they are never this case.
+    nonisolated static func opensWithDefaultApp(
+        _ url: URL,
+        isDirectory: Bool,
+        info: [String: Any]? = Bundle.main.infoDictionary
+    ) -> Bool {
+        guard !isDirectory else { return false }
+        let ext = url.pathExtension.lowercased()
+        guard !ext.isEmpty, !TextFileDefaults.declaredExtensions(in: info).contains(ext),
+              let type = UTType(filenameExtension: ext)
+        else { return false }
+        return !TextFileDefaults.isEligible(type)
+    }
+
+    static func open(_ url: URL, isDirectory: Bool, project: Project, appState: AppState, projects: [Project]) {
+        if opensWithDefaultApp(url, isDirectory: isDirectory) {
+            NSWorkspace.shared.open(url)
+        } else {
+            openInSplit(url, isDirectory: isDirectory, project: project, appState: appState, projects: projects)
+        }
+    }
+
     static func openInSplit(_ url: URL, isDirectory: Bool, project: Project, appState: AppState, projects: [Project]) {
         // A directory URL's path ends in `/`; stored as every project path
         // is, without it (a trailing slash in `$PWD` is fatal to nushell).

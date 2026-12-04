@@ -53,7 +53,7 @@ teardown() {
 # The local server, with the stub first on PATH, and a model with a remote
 # pane of the session s1 on the host `$1` (default `box`).
 start_local() {
-  PATH="$T/bin:$PATH" "$ZMX" server
+  PATH="$T/bin:$PATH" "$ZMX" _internal server
   REMOTE_HOST="${1:-box}" python3 - <<'PY'
 import os
 from v2client import ServerClient
@@ -68,7 +68,7 @@ PY
 # input (`cat -v`).
 start_host() {
   cp "$ZMX" "$HOST_BIN"
-  env -u MACTERM_STATE_DIR HOME="$HOST_HOME" MACTERM_RUNTIME_DIR="$HOST_RT" "$HOST_BIN" __create-session s1 -- /bin/sh -c 'exec cat -v'
+  env -u MACTERM_STATE_DIR HOME="$HOST_HOME" MACTERM_RUNTIME_DIR="$HOST_RT" "$HOST_BIN" _internal create-session s1 -- /bin/sh -c 'exec cat -v'
 }
 
 # Waits until the host's session s1 shows `$1`.
@@ -124,7 +124,7 @@ print(sys.argv[1] + "/cm/" + hashlib.sha256(e.encode()).digest()[:8].hex())' "$M
   # The check reads no config. The channel is a channel on the master that
   # never logs in, and runs the proxy of this build.
   grep -qF -- "-F /dev/null -O check -S $STUB_CONTROLPATH -- box" "$T/ssh.log"
-  grep -qF -- "-F /dev/null -S $STUB_CONTROLPATH -o ControlMaster=no -o BatchMode=yes -o ProxyCommand=/usr/bin/false -o RemoteCommand=none -T -- box sh -c 'echo macterm-host proxy; exec \"\$HOME/.local/share/macterm/bin/macterm-$KEY\" proxy'" "$T/ssh.log"
+  grep -qF -- "-F /dev/null -S $STUB_CONTROLPATH -o ControlMaster=no -o BatchMode=yes -o ProxyCommand=/usr/bin/false -o RemoteCommand=none -T -- box sh -c 'echo macterm-host proxy; exec \"\$HOME/.local/share/macterm/bin/macterm-$KEY\" _internal proxy'" "$T/ssh.log"
   ! grep -q -- 'attach.sh\|install' "$T/ssh.log"
 }
 

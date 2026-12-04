@@ -721,6 +721,14 @@ extension MactermProtocol {
 }
 
 extension MactermProtocol {
+    enum SshAskpass: ProtocolMethod {
+        static let name = "ssh.askpass"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
     /// The app actions that only a Debug build of the app does (`debug_only`
     /// on the method). The app refuses each one in a Release build, and a
     /// Debug build switches over every case (`AppActions`).
@@ -8227,6 +8235,74 @@ extension MactermProtocol.CloseJudge.Result: ProtocolValue {
         writer.writeMapHeader(1)
         writer.writeString("ask")
         ask.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.SshAskpass {
+    struct Args: Equatable {
+        var prompt: String
+        var confirm: Bool = false
+        var pid: Int64?
+    }
+}
+
+extension MactermProtocol.SshAskpass.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var prompt: String?
+        var confirm: Bool?
+        var pid: Int64?
+        try reader.readMap { key, reader in
+            switch key {
+            case "prompt": prompt = try String(from: &reader)
+            case "confirm": confirm = try Bool(from: &reader)
+            case "pid": pid = try reader.readOptional(Int64.self)
+            default: return false
+            }
+            return true
+        }
+        self.prompt = try MessagePackReader.required(prompt, "prompt")
+        self.confirm = confirm ?? false
+        self.pid = pid
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 2
+        if pid != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        writer.writeString("prompt")
+        prompt.encode(to: &writer)
+        writer.writeString("confirm")
+        confirm.encode(to: &writer)
+        if let pid {
+            writer.writeString("pid")
+            pid.encode(to: &writer)
+        }
+    }
+}
+
+extension MactermProtocol.SshAskpass {
+    struct Result: Equatable {
+        var answer: String
+    }
+}
+
+extension MactermProtocol.SshAskpass.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var answer: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "answer": answer = try String(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.answer = try MessagePackReader.required(answer, "answer")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("answer")
+        answer.encode(to: &writer)
     }
 }
 

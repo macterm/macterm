@@ -1,6 +1,6 @@
 //! The server's relay of session channels over one client stream
 //! (design/003 §1, §6). On a host, the app reaches every pane through one
-//! ssh stream: `macterm proxy` joins it to the server's socket, and the
+//! ssh stream: `macterm _internal proxy` joins it to the server's socket, and the
 //! server joins each channel to a connection of its own to the session.
 //!
 //! The order of the stream: channel 0 first, then the pane channels in turn,

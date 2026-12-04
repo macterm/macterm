@@ -64,6 +64,24 @@ struct PanePillTests {
         #expect(shown.width > rest.width + 40)
     }
 
+    /// A long title ends in an ellipsis at `maxTitleWidth`.
+    @Test
+    func a_long_title_is_cut_to_its_width() {
+        let long = String(repeating: "Building the release ", count: 15)
+        let icon = Self.size(PanePillLabel(title: long, reveal: 0) { Image(systemName: "hammer") }).width
+        let full = Self.size(PanePillLabel(title: long, reveal: 1) { Image(systemName: "hammer") }).width
+        #expect(full <= icon + 4 + PanePill<EmptyView>.maxTitleWidth + 0.5, "\(full)")
+        #expect(full > icon + 4 + PanePill<EmptyView>.maxTitleWidth - 1, "\(full)")
+    }
+
+    /// The program status pill shows its title at rest.
+    @Test
+    func the_program_status_pill_shows_its_title() {
+        let program = Self.size(ProgramStatusPill(badge: .done, status: nil)).width
+        let icon = Self.size(StatusPill(title: "Done") { Image(systemName: "checkmark.circle.fill") }).width
+        #expect(program > icon + 20, "\(program) \(icon)")
+    }
+
     /// An open pill is as wide as its own title, with no room for another
     /// title: the open `Reconnecting` pill is narrower than the open
     /// `Connection Lost` pill.

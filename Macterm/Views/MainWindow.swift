@@ -1226,19 +1226,15 @@ struct ModePill: View {
 /// corner as `ModePill`. It takes no clicks.
 struct StatusPill<Icon: View>: View {
     let title: String
-    /// See `PanePill`.
-    var peeksOnChange = false
-    var peekKey: String?
-    var peeksOnAppear = false
+    /// See `PanePill.showsTitle`.
+    var showsTitle = false
     var accessibilityLabel: String?
     @ViewBuilder let icon: () -> Icon
 
     var body: some View {
         PanePill(
             title: title,
-            peeksOnChange: peeksOnChange,
-            peekKey: peekKey,
-            peeksOnAppear: peeksOnAppear,
+            showsTitle: showsTitle,
             accessibilityLabel: accessibilityLabel,
             icon: icon
         )
@@ -1261,6 +1257,10 @@ struct StatusPill<Icon: View>: View {
 /// that a pill that shows its icon only also shows the change. The first
 /// title of a pill is not a change.
 ///
+/// With `showsTitle`, the pill is always open: the program status pill.
+/// A title longer than `maxTitleWidth`, or than the room in the pane, ends
+/// in an ellipsis.
+///
 /// An open pill does not get narrower (`heldTitles`). The row is aligned to
 /// the trailing edge, so a narrower pill moves out from under the pointer,
 /// and then the pill closes.
@@ -1271,18 +1271,18 @@ struct PanePill<Icon: View>: View {
     /// pill.
     static var contentHeight: CGFloat { 15 }
 
+    /// The widest that a title gets. A longer program message ends in an
+    /// ellipsis.
+    static var maxTitleWidth: CGFloat { 280 }
+
     let title: String
+    /// The pill always shows its title (the program status pill, Ethan,
+    /// ui-review 0766). It does not open or close.
+    var showsTitle = false
     /// A new title opens the pill for `peekDuration` (the copy mode pill).
     /// The remote-link pill does not peek: its title changes two times at
     /// each try while a host is down.
     var peeksOnChange = false
-    /// With `peeksOnChange`, a change of this key opens the pill in place of
-    /// a change of the title. The program status pill keys on its state and
-    /// message, so that a new progress does not open it.
-    var peekKey: String?
-    /// With `peeksOnChange`, the pill also opens when it appears (the
-    /// program status pill of a program that waits for the user).
-    var peeksOnAppear = false
     /// What VoiceOver reads. nil: the title.
     var accessibilityLabel: String?
     var action: (() -> Void)?
@@ -1327,14 +1327,9 @@ struct PanePill<Icon: View>: View {
         }
         // `onChange` does not run for the first title of the pill.
         .onChange(of: title) { old, _ in
-            if isRevealed, !heldTitles.contains(old) { heldTitles.append(old) }
-            if peeksOnChange, peekKey == nil { peek() }
-        }
-        .onChange(of: peekKey) {
+            // A pill that never closes would hold its widest title for good.
+            if isRevealed, !showsTitle, !heldTitles.contains(old) { heldTitles.append(old) }
             if peeksOnChange { peek() }
-        }
-        .onAppear {
-            if peeksOnChange, peeksOnAppear { peek() }
         }
         .onDisappear {
             peekTask?.cancel()
@@ -1343,7 +1338,10 @@ struct PanePill<Icon: View>: View {
         .allowsHitTesting(action != nil)
         .focusable(action != nil)
         .accessibilityRemoveTraits(action == nil ? .isButton : [])
-        .background(RowHoverTracker(isHovered: revealBinding))
+        .background {
+            // A pill that always shows its title has no hover.
+            if !showsTitle { RowHoverTracker(isHovered: revealBinding) }
+        }
     }
 
     private var label: some View {
@@ -1358,7 +1356,7 @@ struct PanePill<Icon: View>: View {
     }
 
     private var isRevealed: Bool {
-        isHovered || isPeeking
+        showsTitle || isHovered || isPeeking
     }
 
     private func peek() {
@@ -1431,7 +1429,10 @@ struct PanePillLabel<Icon: View>: View {
                 Text(title).contentTransition(.interpolate)
             }
             .lineLimit(1)
-            .fixedSize()
+            .truncationMode(.tail)
+            // The layout gives the title its room when it places it, so a
+            // long title ends in an ellipsis.
+            .frame(maxWidth: PanePill<Icon>.maxTitleWidth, alignment: .leading)
             .opacity(reveal)
         }
         .clipped()
@@ -1442,9 +1443,9 @@ struct PanePillLabel<Icon: View>: View {
 
 /// Puts its first subview (the icon) at the leading edge and its second (the
 /// title) after it. Its width is the icon plus `reveal` of the title, and
-/// not more than the proposed width (a narrow pane clips the title). It is
-/// never less than the icon. `Layout` is `Animatable`: `reveal` interpolates
-/// frame by frame.
+/// not more than the proposed width (a narrow pane cuts the title with an
+/// ellipsis). It is never less than the icon. `Layout` is `Animatable`:
+/// `reveal` interpolates frame by frame.
 private struct RevealLayout: Layout {
     var reveal: CGFloat
     var spacing: CGFloat = 4
@@ -1457,7 +1458,7 @@ private struct RevealLayout: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
         guard subviews.count == 2 else { return .zero }
         let icon = subviews[0].sizeThatFits(.unspecified)
-        let title = subviews[1].sizeThatFits(.unspecified)
+        let title = titleSize(proposal: proposal, icon: icon, subviews: subviews)
         let width = icon.width + (spacing + title.width) * reveal
         return CGSize(
             width: min(width, max(icon.width, proposal.width ?? .infinity)),
@@ -1465,10 +1466,10 @@ private struct RevealLayout: Layout {
         )
     }
 
-    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
         guard subviews.count == 2 else { return }
         let icon = subviews[0].sizeThatFits(.unspecified)
-        let title = subviews[1].sizeThatFits(.unspecified)
+        let title = titleSize(proposal: proposal, icon: icon, subviews: subviews)
         subviews[0].place(
             at: CGPoint(x: bounds.minX, y: bounds.midY),
             anchor: .leading,
@@ -1479,6 +1480,14 @@ private struct RevealLayout: Layout {
             anchor: .leading,
             proposal: ProposedViewSize(title)
         )
+    }
+
+    /// The title's own width, or the room after the icon when that is less.
+    private func titleSize(proposal: ProposedViewSize, icon: CGSize, subviews: Subviews) -> CGSize {
+        let ideal = subviews[1].sizeThatFits(.unspecified)
+        guard let width = proposal.width else { return ideal }
+        let room = max(0, width - icon.width - spacing)
+        return CGSize(width: min(ideal.width, room), height: ideal.height)
     }
 }
 
