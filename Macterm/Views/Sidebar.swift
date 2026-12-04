@@ -1454,6 +1454,19 @@ private struct SidebarProjectRow: View {
     /// `.increased` on a selected row of a focused list (`remoteMark`).
     @Environment(\.backgroundProminence)
     private var backgroundProminence
+    @Environment(\.isSidebarOutlineRow)
+    private var isOutlineRow
+    @Environment(\.controlActiveState)
+    private var activeState
+
+    /// The untagged folder in the outline view, as the `List` draws the icon
+    /// of a sidebar `Label`: the system accent color (System Settings →
+    /// Appearance) while the window is active, dim while it is not, and the
+    /// row's own color on a selected row of a focused outline view.
+    private var outlineFolderStyle: AnyShapeStyle {
+        if backgroundProminence == .increased { return AnyShapeStyle(.primary) }
+        return activeState == .inactive ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tint)
+    }
 
     private var renameTarget: SidebarRenameTarget { .project(project.id) }
 
@@ -1547,6 +1560,9 @@ private struct SidebarProjectRow: View {
             if let color = project.color {
                 TabRowIcon(symbol: "folder", index: 1)
                     .foregroundStyle(MactermTheme.color(for: color))
+            } else if isOutlineRow {
+                TabRowIcon(symbol: "folder", index: 1)
+                    .foregroundStyle(outlineFolderStyle)
             } else {
                 TabRowIcon(symbol: "folder", index: 1)
             }

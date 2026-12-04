@@ -90,6 +90,9 @@ struct SidebarOutline: NSViewRepresentable {
             outline.delegate = self
             scroll.documentView = outline
             scroll.hasVerticalScroller = true
+            // The scroller shows only when the rows do not fit, as the
+            // `List`'s does. Its style follows the system setting.
+            scroll.autohidesScrollers = true
             scroll.drawsBackground = false
             scroll.automaticallyAdjustsContentInsets = false
             return scroll
@@ -306,15 +309,30 @@ final class SidebarCellState {
 /// a selected row (Ethan, issue 0776: the one style that the outline view
 /// keeps from the `List`), and `.increased` prominence on a selected row of
 /// a focused outline view, as the `List` gives it (`remoteMark` reads it).
+///
+/// A row of an inactive window draws its content one level dimmer, as the
+/// `List`'s rows do (ui-review 0786). The level comes from the window's own
+/// state (`controlActiveState`), which the hosting view reads from its window.
 struct SidebarCellRoot: View {
     let content: AnyView
     let state: SidebarCellState
+    @Environment(\.controlActiveState)
+    private var activeState
 
     var body: some View {
         content
+            .foregroundStyle(activeState == .inactive ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
             .fontWeight(state.isSelected ? .semibold : nil)
             .environment(\.backgroundProminence, state.isSelected && state.isEmphasized ? .increased : .standard)
+            .environment(\.isSidebarOutlineRow, true)
     }
+}
+
+extension EnvironmentValues {
+    /// True in a row of the sidebar's outline view (`SidebarCellRoot`). A
+    /// row there draws the styles that the `List` gives a sidebar row by
+    /// itself (`SidebarProjectRow`).
+    @Entry var isSidebarOutlineRow = false
 }
 
 /// One cell of the sidebar's outline view: a SwiftUI row in an
