@@ -207,9 +207,13 @@ struct MainWindow: View {
                         UpdateToolbarButton()
                     }
                 }
-                // Only while Project Insights is on (Settings → Intelligence)
-                // and the button is not hidden (Settings → Appearance → Toolbar).
-                if ProjectMemory.isEnabled, preferences.showProjectInsightsButton {
+                // macOS 26 puts adjacent plain buttons in one glass capsule.
+                // A fixed spacer keeps the update button apart from the
+                // Project Insights button, as the downloading state is.
+                if #available(macOS 26.0, *), Updater.shared.updateAvailable, showsProjectInsightsButton {
+                    ToolbarSpacer(.fixed, placement: .primaryAction)
+                }
+                if showsProjectInsightsButton {
                     ToolbarItem(placement: .primaryAction) {
                         // Filled while the panel is up, as a toggle's state.
                         Button(
@@ -885,6 +889,12 @@ struct MainWindow: View {
     /// which show `EmptyProjectView`.
     private func showsTab(of project: Project) -> Bool {
         appState.selectedTab(for: project.id, in: windowState) != nil
+    }
+
+    /// Project Insights is on (Settings → Intelligence) and its button is not
+    /// hidden (Settings → Appearance → Toolbar).
+    private var showsProjectInsightsButton: Bool {
+        ProjectMemory.isEnabled && preferences.showProjectInsightsButton
     }
 
     private var activeTabTitle: String {
