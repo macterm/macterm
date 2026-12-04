@@ -1,4 +1,4 @@
-//! `macterm server` (design/001, design/002, design/003 §4, design/006 §1).
+//! `macterm _internal server` (design/001, design/002, design/003 §4, design/006 §1).
 //!
 //! One for each user and machine. It holds the registry of sessions and
 //! serves channel 0 to the GUI and the CLI: `session.create`, `list`,
