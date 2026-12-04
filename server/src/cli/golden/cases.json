@@ -1645,14 +1645,14 @@
   },
   {
     "arguments" : [
-      "palette",
-      "exec"
+      "_internal",
+      "palette-exec"
     ],
     "exit" : 2,
     "requests" : [
 
     ],
-    "stderr" : "macterm: palette exec: expected <shell> <flags…> -- <command…>\n",
+    "stderr" : "macterm: _internal palette-exec: expected <shell> <flags…> -- <command…>\n",
     "stdout" : ""
   },
   {

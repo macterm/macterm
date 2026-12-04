@@ -574,7 +574,7 @@ fn openChannel(s: *Server, f: *Forward, path: []const u8) !void {
     _ = try lib_posix.fcntl(pair[0], lib_posix.F.SETFL, flags | lib_posix.O_NONBLOCK);
 
     var key_buf: [128]u8 = undefined;
-    const command = try std.fmt.bufPrint(&key_buf, "sh -c 'echo macterm-host proxy; exec \"$HOME/.local/share/macterm/bin/macterm-{s}\" proxy'", .{build_options.key.?});
+    const command = try std.fmt.bufPrint(&key_buf, "sh -c 'echo macterm-host proxy; exec \"$HOME/.local/share/macterm/bin/macterm-{s}\" _internal proxy'", .{build_options.key.?});
     // `-F /dev/null`: the user's config adds nothing to a channel on a
     // master (no forwards, no `Match exec`). The other options are the
     // app's (`SSHConnections.commandArguments`).

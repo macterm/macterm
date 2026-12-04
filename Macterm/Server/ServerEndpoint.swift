@@ -61,7 +61,7 @@ extension ServerLink {
 /// A session as a server lists it, local or on a host.
 struct SessionInfo: Equatable {
     var name: String
-    /// The session process (`__session`), the responsible process of every
+    /// The session process (`_internal session`), the responsible process of every
     /// program in the session (server/AGENTS.md, "Session daemons and
     /// macOS attribution").
     var pid: pid_t?

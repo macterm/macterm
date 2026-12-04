@@ -65,7 +65,7 @@ final class ServerConnection: @unchecked Sendable {
 
     /// Does the handshake as the GUI on `fd`, a connected stream socket: the
     /// local server's socket, or one end of a socket pair whose other end is
-    /// the stdio of a host's `macterm proxy` (`RemoteServers`). The
+    /// the stdio of a host's `macterm _internal proxy` (`RemoteServers`). The
     /// connection owns `fd` from here, and closes it on a failure too.
     /// `peerPID` is the server's pid, when the kernel names it. `buffered`
     /// holds bytes of the stream that the caller read already. It blocks:
@@ -490,7 +490,7 @@ enum ServerEvent: Equatable {
 enum ServerClientError: Error, Equatable {
     /// Nothing listens on the socket.
     case noAnswer
-    /// `macterm server` did not start. The text is its error output.
+    /// `macterm _internal server` did not start. The text is its error output.
     case startFailed(String)
     /// The server refuses this build: its level is under the server's
     /// lowest. Update Macterm.

@@ -23,7 +23,7 @@ d=$HOME/.local/share/macterm;
 b=$d/bin/macterm-$v;
 if [ -n "$v" ] && [ -x "$b" ]; then
   echo "macterm-host proxy";
-  exec "$b" proxy;
+  exec "$b" _internal proxy;
 fi;
 s=$(uname -s);
 m=$(uname -m);

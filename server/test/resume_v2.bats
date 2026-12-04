@@ -10,7 +10,7 @@ setup_file() {
 }
 
 @test "resume: a drop of a moment gets the missing bytes, no snapshot and no lost byte" {
-  "$ZMX" __create-session r1 -- /bin/cat
+  "$ZMX" _internal create-session r1 -- /bin/cat
   python3 - <<'PY'
 from v2client import Client
 a = Client("r1"); a.attach(); a.wait_msg("state")
@@ -42,7 +42,7 @@ PY
 }
 
 @test "resume: an offset that the session cannot serve gets a snapshot with its offset" {
-  "$ZMX" __create-session r2 -- /bin/sh -c 'head -c 700000 /dev/zero | tr "\\0" a; echo done-marker; exec cat'
+  "$ZMX" _internal create-session r2 -- /bin/sh -c 'head -c 700000 /dev/zero | tr "\\0" a; echo done-marker; exec cat'
   python3 - <<'PY'
 from v2client import Client
 first = Client("r2"); first.attach(); first.wait_msg("state")
@@ -83,7 +83,7 @@ PY
 }
 
 @test "resume: a snapshot says the offset that its screen shows, and the output after it counts from there" {
-  "$ZMX" __create-session r3 -- /bin/cat
+  "$ZMX" _internal create-session r3 -- /bin/cat
   python3 - <<'PY'
 from v2client import Client
 a = Client("r3"); a.attach(); a.wait_msg("state")
@@ -97,7 +97,7 @@ PY
 }
 
 @test "resume: the server sends the batches after the last seq, or says that it cannot" {
-  "$ZMX" server
+  "$ZMX" _internal server
   python3 - <<'PY'
 from v2client import ServerClient
 c = ServerClient()
@@ -131,7 +131,7 @@ PY
 }
 
 @test "resume: a server that restarted has a new epoch, and the sessions keep their offsets" {
-  "$ZMX" server
+  "$ZMX" _internal server
   python3 - <<'PY'
 import os, signal, subprocess
 from v2client import Client, ServerClient
@@ -146,7 +146,7 @@ a.close()
 # The server restarts; the session does not.
 os.kill(c.peer_pid(), signal.SIGKILL)
 c.wait_closed()
-subprocess.check_call([os.environ["ZMX"], "server"])
+subprocess.check_call([os.environ["ZMX"], "_internal", "server"])
 d = ServerClient()
 assert d.epoch() != epoch
 res = d.call("control.resume", epoch=epoch, seq=0)

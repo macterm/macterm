@@ -344,7 +344,7 @@ enum ProcessInspector {
     /// iTerm2's.
     ///
     /// Read from the same tty `terminalInputIsRaw` reads, for the same reason:
-    /// libghostty's own check sees the `zmx connect` client's pty, which is
+    /// libghostty's own check sees the `zmx _internal connect` client's pty, which is
     /// permanently raw, so under zmx it never fires. A remote project's pane
     /// has no local zmx, so its surface pty is where its ssh asks.
     @MainActor

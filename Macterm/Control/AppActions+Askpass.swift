@@ -3,7 +3,7 @@ import os
 
 private let logger = Logger(subsystem: appBundleID, category: "AppActions+Askpass")
 
-/// `ssh.askpass`: `macterm askpass` asks the user what an ssh master's login
+/// `ssh.askpass`: `macterm _internal askpass` asks the user what an ssh master's login
 /// asks, through the local server.
 extension AppActions {
     /// The answer goes only to a process under the ssh of a login of Macterm

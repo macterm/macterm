@@ -20,7 +20,7 @@ setup() {
 }
 
 @test "app actions: with no app, an action fails with no_app" {
-  "$ZMX" server
+  "$ZMX" _internal server
   python3 - <<'PY'
 from v2client import ServerClient
 c = ServerClient(level=3)
@@ -34,7 +34,7 @@ PY
 }
 
 @test "app actions: the app gets the request with its arguments, and its answer goes back with the client's id" {
-  "$ZMX" server
+  "$ZMX" _internal server
   python3 - <<'PY'
 from v2client import ServerClient, CONTROL
 app = ServerClient(level=3)
@@ -69,7 +69,7 @@ PY
 }
 
 @test "ssh askpass: the app gets the pid of the client's process from the socket, not the pid that the client sent" {
-  "$ZMX" server
+  "$ZMX" _internal server
   python3 - <<'PY'
 import os
 from v2client import ServerClient, CONTROL
@@ -91,7 +91,7 @@ PY
 }
 
 @test "app actions: the end of the app's connection fails the actions that wait, and only then can another connection be the app" {
-  "$ZMX" server
+  "$ZMX" _internal server
   python3 - <<'PY'
 from v2client import ServerClient, CONTROL
 app = ServerClient(level=3)
@@ -122,7 +122,7 @@ PY
 }
 
 @test "app info: the version that the app gave and its process, and no_app with no app" {
-  "$ZMX" server
+  "$ZMX" _internal server
   python3 - <<'PY'
 import os
 from v2client import ServerClient
@@ -146,8 +146,8 @@ PY
 # types into a session or inspects one (issue 0445). test/pane_surface.py
 # holds the steps that the two tests share.
 @test "pane surface: a read-only pane refuses input, a writable one takes it, and the view goes into session.inspect" {
-  "$ZMX" server
-  "$ZMX" __create-session s1 -- /bin/sh
+  "$ZMX" _internal server
+  "$ZMX" _internal create-session s1 -- /bin/sh
   python3 - <<'PY'
 from v2client import ServerClient, CONTROL
 from pane_surface import Steps
@@ -177,8 +177,8 @@ PY
 }
 
 @test "pane surface: pane key follows the app's macos-option-as-alt, and a pane that the app does not know takes input" {
-  "$ZMX" server
-  "$ZMX" __create-session s1 -- /bin/sh -c 'exec cat -v'
+  "$ZMX" _internal server
+  "$ZMX" _internal create-session s1 -- /bin/sh -c 'exec cat -v'
   python3 - <<'PY'
 from v2client import ServerClient, CONTROL
 from pane_surface import Steps
@@ -216,8 +216,8 @@ PY
 }
 
 @test "pane surface: an app that does not answer refuses the input (fail closed), and an app that leaves lets it go" {
-  "$ZMX" server
-  "$ZMX" __create-session s1 -- /bin/sh
+  "$ZMX" _internal server
+  "$ZMX" _internal create-session s1 -- /bin/sh
   python3 - <<'PY'
 import time
 from v2client import ServerClient, CONTROL
@@ -244,8 +244,8 @@ PY
 }
 
 @test "pane surface: the app's own request does not wait for the app" {
-  "$ZMX" server
-  "$ZMX" __create-session s1 -- /bin/sh
+  "$ZMX" _internal server
+  "$ZMX" _internal create-session s1 -- /bin/sh
   python3 - <<'PY'
 from v2client import ServerClient, CONTROL
 from pane_surface import Steps

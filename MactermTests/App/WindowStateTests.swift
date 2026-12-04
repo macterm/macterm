@@ -1148,7 +1148,7 @@ struct WindowStateTests {
         #expect(forB.isLeader)
     }
 
-    /// A client that the model does not know of (a `zmx connect` from
+    /// A client that the model does not know of (a `zmx _internal connect` from
     /// another terminal) can lead. The session says so, and the key window's
     /// pane claims on its next size or key change.
     @Test

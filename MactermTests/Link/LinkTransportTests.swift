@@ -4,7 +4,7 @@ import Foundation
 import Testing
 
 /// The roaming link against the bundled server: the app's transport over UDP
-/// to a real `macterm server`, as a link that `RoamingLink` opens.
+/// to a real `macterm _internal server`, as a link that `RoamingLink` opens.
 @Suite(.serialized, .timeLimit(.minutes(1)))
 struct LinkTransportTests {
     @Test

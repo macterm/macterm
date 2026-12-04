@@ -1,4 +1,4 @@
-//! `macterm askpass <prompt>` (design 011 §2): the `SSH_ASKPASS` of an ssh
+//! `macterm _internal askpass <prompt>` (design 011 §2): the `SSH_ASKPASS` of an ssh
 //! master of the app (design/005 step 2), through the `macterm-askpass` shim.
 //! It sends ssh's prompt as `ssh.askpass` to the local server that
 //! `MACTERM_ASKPASS_SOCKET` names, and prints the answer for ssh. The server
@@ -26,7 +26,7 @@ pub fn run(arena: std.mem.Allocator, env: *const std.process.Environ.Map, out: *
     const confirm = std.mem.eql(u8, mode, "confirm");
     const path = env.get(socket_variable) orelse "";
     if (path.len == 0) {
-        try output.writeError(err, "macterm askpass runs only for an ssh that Macterm started", null);
+        try output.writeError(err, "macterm _internal askpass runs only for an ssh that Macterm started", null);
         return 1;
     }
     var conn = switch (try client.connect(arena, &.{path})) {

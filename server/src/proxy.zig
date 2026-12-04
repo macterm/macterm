@@ -1,4 +1,4 @@
-//! `macterm proxy` (design/005, step 3): joins its stdin and stdout to the
+//! `macterm _internal proxy` (design/005, step 3): joins its stdin and stdout to the
 //! server's socket. The app runs it on a host through ssh. It reads no frame:
 //! the app says `hello` to the server through it, so the version check is
 //! the handshake itself.

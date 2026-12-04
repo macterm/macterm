@@ -283,12 +283,12 @@ class ServerClient(Client):
 
 
 class RelayClient:
-    """A GUI that reaches the server through `zmx proxy` on its stdio, as the
+    """A GUI that reaches the server through `zmx _internal proxy` on its stdio, as the
     app reaches a host's server through ssh. Each pane is a channel of the
     one stream (src/relay.zig)."""
 
     def __init__(self, zmx=None, argv=None, skip_to=None):
-        """`argv` runs in place of `<zmx> proxy`: an ssh command that execs
+        """`argv` runs in place of `<zmx> _internal proxy`: an ssh command that execs
         the proxy on a host (test/host_install.bats). The bytes up to and
         with `skip_to` are dropped, as the app drops the text before the
         line of host/attach.sh."""
@@ -299,7 +299,7 @@ class RelayClient:
         # server's queues grow soon.
         theirs.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 4096)
         ours.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
-        self.proc = subprocess.Popen(argv or [zmx or os.environ["ZMX"], "proxy"], stdin=theirs, stdout=theirs)
+        self.proc = subprocess.Popen(argv or [zmx or os.environ["ZMX"], "_internal", "proxy"], stdin=theirs, stdout=theirs)
         theirs.close()
         self.sock = ours
         self.buf = bytearray()

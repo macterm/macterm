@@ -38,15 +38,15 @@ PY
 # macOS starts a local shell under login(1) (ghostty's launch), which puts
 # the shell in a process group of its own: that group is the shell's.
 @test "events: a shell under login(1) is idle at its prompt" {
-  "$ZMX" __create-session s1 -- /usr/bin/login -flpq "$(id -un)" /bin/sh
+  "$ZMX" _internal create-session s1 -- /usr/bin/login -flpq "$(id -un)" /bin/sh
   check_idle
 }
 
-# A palette command with a wrapper starts `macterm palette exec … -- login …`.
+# A palette command with a wrapper starts `macterm _internal palette-exec … -- login …`.
 # The wrapper first runs a command in a process group of its own, then runs
 # login(1) with exec. The session reads the program that runs, not the
 # command that it started.
 @test "events: a wrapper that runs login(1) with exec gives a shell that is idle at its prompt" {
-  "$ZMX" __create-session s1 -- /bin/sh -c 'set -m; sleep 0.3; set +m; exec /usr/bin/login -flpq "$(id -un)" /bin/sh'
+  "$ZMX" _internal create-session s1 -- /bin/sh -c 'set -m; sleep 0.3; set +m; exec /usr/bin/login -flpq "$(id -un)" /bin/sh'
   check_idle
 }

@@ -73,7 +73,7 @@ call() {
   wait_lines 1
   first=$(sed -n 1p "$RT/out")
   [ "$(printf '%s\n' "$first" | jq_py 'r["result"]["isError"]')" = "True" ]
-  "$ZMX" __create-session mcp0 -- /bin/sh
+  "$ZMX" _internal create-session mcp0 -- /bin/sh
   printf '%s\n' "$(call session_list '{}')" >&7
   wait_lines 2
   exec 7>&-
@@ -84,7 +84,7 @@ call() {
 }
 
 @test "tools/call types into a session and reads its text" {
-  "$ZMX" __create-session mcp1 -- /bin/sh
+  "$ZMX" _internal create-session mcp1 -- /bin/sh
   run mcp "$(call session_send '{"id":"mcp1","text":"echo via-$((6*7))"}')"
   [ "$status" -eq 0 ]
   [ "$(printf '%s\n' "$output" | jq_py 'r["result"]["isError"]')" = "False" ]
@@ -100,7 +100,7 @@ call() {
 }
 
 @test "the server's error and bad arguments are tool errors; an unknown tool is a protocol error" {
-  "$ZMX" __create-session mcp2 -- /bin/sh
+  "$ZMX" _internal create-session mcp2 -- /bin/sh
   run mcp "$(call session_info '{"id":"nope"}')"
   [ "$(printf '%s\n' "$output" | jq_py 'r["result"]["isError"]')" = "True" ]
   [[ "$(printf '%s\n' "$output" | jq_py 'r["result"]["content"][0]["text"]')" == *"(not_found)" ]] || false
@@ -113,7 +113,7 @@ call() {
 }
 
 @test "an mcp client may not type into a pane that reads a password; the CLI may" {
-  "$ZMX" __create-session mcp3 -- /bin/sh
+  "$ZMX" _internal create-session mcp3 -- /bin/sh
   run mcp "$(call session_send '{"id":"mcp3","text":"stty -echo; echo rea''dy; read x; stty echo; echo x=$x"}')"
   [ "$(printf '%s\n' "$output" | jq_py 'r["result"]["isError"]')" = "False" ]
   # `ready` shows after `stty -echo`: the pty reads a password.

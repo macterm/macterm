@@ -1,4 +1,4 @@
-//! `macterm palette exec <shell> <flags…> -- <argv…>`: the runner of a
+//! `macterm _internal palette-exec <shell> <flags…> -- <argv…>`: the runner of a
 //! palette `run:` action (`CustomPaletteLaunch` in the app). The app puts it
 //! in front of the launch of a new pane, with the command in
 //! `MACTERM_PALETTE_COMMAND`. It runs the command through the user's shell
@@ -42,7 +42,7 @@ pub fn parse(arguments: []const []const u8) ?Launch {
 /// when it cannot do that, with the exit code.
 pub fn run(arena: std.mem.Allocator, err: *std.Io.Writer, arguments: []const []const u8) error{ OutOfMemory, WriteFailed }!u8 {
     const launch = parse(arguments) orelse {
-        try output.writeError(err, "palette exec: expected <shell> <flags…> -- <command…>", null);
+        try output.writeError(err, "_internal palette-exec: expected <shell> <flags…> -- <command…>", null);
         return 2;
     };
     // The server ignores SIGPIPE (`main.zig`), and an ignored signal stays
@@ -61,7 +61,7 @@ pub fn run(arena: std.mem.Allocator, err: *std.Io.Writer, arguments: []const []c
 
     try err.flush();
     const reason = try ssh.exec(arena, launch.exec);
-    const text = try std.fmt.allocPrint(arena, "palette exec: could not run {s}: {s}", .{ launch.exec[0], reason });
+    const text = try std.fmt.allocPrint(arena, "_internal palette-exec: could not run {s}: {s}", .{ launch.exec[0], reason });
     try output.writeError(err, text, null);
     return 127;
 }
@@ -94,7 +94,7 @@ fn runToCompletion(arena: std.mem.Allocator, err: *std.Io.Writer, argv: []const 
             _ = execv(argv_z[0].?, argv_z.ptr);
             // The child has the parent's copy of `err`: write past it.
             var buf: [512]u8 = undefined;
-            const text = std.fmt.bufPrint(&buf, "macterm: palette exec: could not start {s}: {s}\n", .{ argv[0], std.mem.span(strerror(std.c._errno().*)) }) catch buf[0..0];
+            const text = std.fmt.bufPrint(&buf, "macterm: _internal palette-exec: could not start {s}: {s}\n", .{ argv[0], std.mem.span(strerror(std.c._errno().*)) }) catch buf[0..0];
             _ = std.c.write(2, text.ptr, text.len);
             std.c._exit(127);
         }
@@ -112,7 +112,7 @@ fn runToCompletion(arena: std.mem.Allocator, err: *std.Io.Writer, argv: []const 
             _ = std.c.kill(if (foreground > 0) -foreground else pid, std.c.SIG.CONT);
         }
     } else |e| {
-        const text = try std.fmt.allocPrint(arena, "palette exec: could not start {s}: {s}", .{ argv[0], @errorName(e) });
+        const text = try std.fmt.allocPrint(arena, "_internal palette-exec: could not start {s}: {s}", .{ argv[0], @errorName(e) });
         try output.writeError(err, text, null);
         try err.flush();
     }

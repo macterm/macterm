@@ -9,7 +9,7 @@ private let logger = Logger(subsystem: appBundleID, category: "V1Sessions")
 /// v1.33.2 ships zmx 0.8.1, and the bundled zmx 1.0.1 cannot talk to a
 /// daemon from before 1.0: `zmx kill` hangs until its timeout. So Macterm
 /// finds each v1 daemon by its argv (`zmx __daemon <name> …`) and signals
-/// it and the programs of its pane. A v2 session is `zmx __session <id>`,
+/// it and the programs of its pane. A v2 session is `zmx _internal session <id>`,
 /// so it never matches.
 ///
 /// Migration code, with `ZmxSocketBudget.v1SocketDir`. Remove both one
