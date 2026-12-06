@@ -14,13 +14,13 @@ nodes:
     placeholder: Search devices...
     items:
       - title: Connect
-        icon: power
+        icon: power.circle.fill
         action: { run: '"$MACTERM_EXTENSION_DIR/bin/tailscale" up' }
         when:
           run: '[ "$("$MACTERM_EXTENSION_DIR/bin/tailscale" status --json | jq -r .BackendState)" != Running ]'
           unavailable: Connected
       - title: Disconnect
-        icon: poweroff
+        icon: power.circle
         action: { run: '"$MACTERM_EXTENSION_DIR/bin/tailscale" down' }
         when:
           run: '[ "$("$MACTERM_EXTENSION_DIR/bin/tailscale" status --json | jq -r .BackendState)" = Running ]'

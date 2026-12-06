@@ -22,3 +22,11 @@ The extension finds the CLI itself (`bin/tailscale`). It uses the first of these
 A shell alias for `tailscale` does not work, because the palette runs its commands in `sh`.
 
 **Switch Account** needs Tailscale 1.96 or later (`tailscale switch --list --json`).
+
+## Screenshots
+
+The screenshot shows a stub CLI with sample accounts, not a real tailnet.
+
+### Switch Account
+
+![Switch Account](screenshots/switch-account.png)
