@@ -5750,6 +5750,22 @@
         }
       }
     },
+    "Move into Project" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프로젝트 안으로 이동"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移入项目"
+          }
+        }
+      }
+    },
     "Move Out of Project" : {
       "localizations" : {
         "ko" : {
@@ -5858,22 +5874,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "上移项目"
-          }
-        }
-      }
-    },
-    "Move Project into Project" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "프로젝트를 프로젝트 안으로 이동"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "将项目移入项目"
           }
         }
       }

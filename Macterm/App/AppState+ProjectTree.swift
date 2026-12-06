@@ -160,7 +160,7 @@ extension AppState {
         return SidebarTree.moveDestinations(for: items, in: store).isEmpty ? [] : items
     }
 
-    /// The projects that Move Project into Project moves (`projectTarget`),
+    /// The projects that Move into Project moves (`projectTarget`),
     /// when some project can take all of them.
     func moveProjectToProjectTarget(store: ProjectStore) -> [SidebarItem] {
         let items = projectTarget(store: store)
