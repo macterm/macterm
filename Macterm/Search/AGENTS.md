@@ -4,7 +4,7 @@ This file loads when you work in `Macterm/Search/`. The root `AGENTS.md` has the
 
 ## Search (`Macterm/Search/`)
 
-**Every search in the app goes through one engine**. This covers the palette and its screens. It covers the lists in Settings (Keymaps, saved passwords). It also covers the path mode of the palette. The path mode completes and does not search, but it uses the engine in the same way. Do not add a matcher of your own. The palette of a plugin must use the engine too.
+**Every search in the app goes through one engine**. This covers the palette and its screens, also the tab rows of the root palette (`TabSource`). It covers the lists in Settings (Keymaps, saved passwords). It also covers the path mode of the palette. The path mode completes and does not search, but it uses the engine in the same way. Do not add a matcher of your own. The palette of a plugin must use the engine too.
 
 - **The ranking is the ranking of fzf** (`SearchScoring`, its `FuzzyMatchV2` and its constants).
   - The letters of a query must be a subsequence. The score has bonuses for word starts, path components and camelCase humps (Macterm reads them from the unfolded text). Consecutive runs carry the bonus of their first character. Gaps have penalties.

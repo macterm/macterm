@@ -176,7 +176,7 @@ struct CommandPalettePanel: View {
     private var engine: PaletteEngine {
         let context = PaletteContext(appState: appState, projectStore: projectStore)
         return PaletteEngine(
-            sources: [ProjectSource(), CommandSource(unavailablePalettes: availability.unavailable)],
+            sources: [ProjectSource(), TabSource(), CommandSource(unavailablePalettes: availability.unavailable)],
             context: context,
             pathSource: DirectorySource()
         )

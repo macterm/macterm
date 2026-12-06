@@ -472,13 +472,11 @@ struct SidebarContent: View {
             case let .project(projectID):
                 guard let project = projectStore.projects.first(where: { $0.id == projectID }) else { return }
                 appState.showProjectScreen(project, in: windowState)
-            case let .tab(_, tabID) where appState.pinnedRecord(tabID) != nil:
-                // Loaded → select; unloaded → restore from declaration.
-                appState.selectPinnedTab(tabID)
             case let .tab(projectID, tabID):
-                if let project = appState.model.project(projectID), project.isSelectable {
-                    appState.selectProject(project, in: windowState)
-                    appState.selectTab(tabID, projectID: projectID, in: windowState)
+                // A pinned row: loaded → select; unloaded → restore from
+                // its declaration.
+                if let project = appState.model.project(projectID) {
+                    appState.showTab(tabID, of: project, in: windowState)
                 }
             }
         }
