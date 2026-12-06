@@ -551,7 +551,9 @@ struct SidebarContent: View {
 
     /// The rows in our own outline view (design 016, step 1). The same rows
     /// as the `List`, with no drags and no menus yet. The rows scroll under
-    /// the toolbar, the pin strip and the footer, as the `List`'s do.
+    /// the toolbar, the pin strip and the footer, as the `List`'s do. The
+    /// first row starts at the safe area, with no `topContentMargin`: with it
+    /// the rows were 3.5 pt lower than the `List`'s (ui-review 0793).
     private var outlineRows: some View {
         GeometryReader { proxy in
             SidebarOutline(
@@ -559,7 +561,7 @@ struct SidebarContent: View {
                 selection: presentation.selection,
                 expanded: windowState.expandedRows,
                 insets: EdgeInsets(
-                    top: proxy.safeAreaInsets.top + SidebarLayoutMetrics.topContentMargin,
+                    top: proxy.safeAreaInsets.top,
                     leading: 0,
                     bottom: proxy.safeAreaInsets.bottom,
                     trailing: 0

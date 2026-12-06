@@ -60,6 +60,11 @@ struct SidebarOutline: NSViewRepresentable {
         private var roots: [SidebarOutlineNode] = []
         private var children: [SidebarItem: [SidebarItem]] = [:]
         private var entries: [SidebarItem: Entry] = [:]
+        /// How far above the first row the scroller starts. The `List`'s
+        /// scroller starts 4.5 pt above its first row (measured, ui-review
+        /// 0793); a scroller at the content inset started that much lower.
+        private static let scrollerRaise: CGFloat = 4.5
+
         /// True while this view changes the outline view's rows, selection
         /// or expansion. The outline view's callbacks then do not write the
         /// model back: no feedback loop.
@@ -103,6 +108,7 @@ struct SidebarOutline: NSViewRepresentable {
             let insets = NSEdgeInsets(top: config.insets.top, left: 0, bottom: config.insets.bottom, right: 0)
             if scroll.contentInsets.top != insets.top || scroll.contentInsets.bottom != insets.bottom {
                 scroll.contentInsets = insets
+                scroll.scrollerInsets = NSEdgeInsets(top: -Self.scrollerRaise, left: 0, bottom: 0, right: 0)
             }
             isSyncing = true
             defer { isSyncing = false }
@@ -345,6 +351,14 @@ extension EnvironmentValues {
 final class SidebarHostingCell: NSTableCellView {
     static let identifier = NSUserInterfaceItemIdentifier("SidebarHostingCell")
 
+    /// The space between the cell's leading edge and the row's content. Ethan
+    /// asked for the gap between a project's chevron and its folder icon to
+    /// be the `List`'s (ui-review 0793). Without it the folder was 4 pt
+    /// nearer to the chevron (measured in the VM, light and dark). One inset
+    /// for every row, so the rows keep one leading edge; it is not a copy of
+    /// the `List`'s icon column.
+    static let leadingInset: CGFloat = 4
+
     private(set) var item: SidebarItem?
     let state = SidebarCellState()
     private let host: NSHostingView<SidebarCellRoot>
@@ -359,7 +373,7 @@ final class SidebarHostingCell: NSTableCellView {
         host.translatesAutoresizingMaskIntoConstraints = false
         addSubview(host)
         NSLayoutConstraint.activate([
-            host.leadingAnchor.constraint(equalTo: leadingAnchor),
+            host.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.leadingInset),
             host.trailingAnchor.constraint(equalTo: trailingAnchor),
             host.topAnchor.constraint(equalTo: topAnchor),
             host.bottomAnchor.constraint(equalTo: bottomAnchor),
