@@ -592,12 +592,12 @@ final class AppState {
         claimLeadershipForKeyWindow()
     }
 
-    /// Show the tab `tabID` of `project` in `window`: what a click on the
-    /// tab's sidebar row and a palette tab row do. A pinned row goes through
-    /// `selectPinnedTab`, which rebuilds an unloaded record. Any other tab
-    /// selects its project in the window and then the tab. A tab that
-    /// another window shows is selected here too: this window draws the
-    /// same panes (`selectTab(_:projectID:in:)`).
+    /// Show the tab `tabID` of `project`: what a click on the tab's sidebar
+    /// row and a palette tab row do. A pinned row goes through
+    /// `selectPinnedTab`, which acts on the key window and rebuilds an
+    /// unloaded record. Any other tab selects its project in `window` and
+    /// then the tab. A tab that another window shows is selected here too:
+    /// this window draws the same panes (`selectTab(_:projectID:in:)`).
     func showTab(_ tabID: UUID, of project: Project, in window: WindowState) {
         if pinnedRecord(tabID) != nil {
             selectPinnedTab(tabID)

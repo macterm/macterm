@@ -175,10 +175,45 @@ struct TabSourceTests {
         let tabIndex = try #require(rows.firstIndex { $0.id.hasPrefix("tab:") })
         #expect(projectIndex < tabIndex)
 
-        // The same match: a tab gets the boost of a project over a command.
-        let tab = try #require(fx.items("zsh").first)
-        let bare = try #require(Search.match("zsh", fields: ["zsh"]))
-        #expect(tab.score == -Int(bare.score) - 1)
+        // A tab named as a command, so both match alike: the tab is first.
+        let command = try #require(CommandSource().emptyItems(context: fx.context)?
+            .first { $0.isEnabled && $0.category != AppCommand.Category.palettes.title })
+        let tab = try firstTab(fx.state, of: api)
+        fx.state.setTabTitle(tab, title: command.title)
+        let tied = engine.search(command.title).flatMap(\.items)
+        let tabRow = try #require(tied.firstIndex { $0.id == "tab:\(tab.id.uuidString)" })
+        let commandRow = try #require(tied.firstIndex { $0.title == command.title && !$0.id.hasPrefix("tab:") })
+        #expect(tabRow < commandRow)
+    }
+
+    @Test
+    func a_tab_of_four_panes_shows_the_title_of_its_sidebar_row_and_is_found_by_its_panes() throws {
+        let fx = makeFixture()
+        let api = TestModel.project(fx.state, name: "api", path: "/tmp/api")
+        let tab = try firstTab(fx.state, of: api, program: "hx")
+        for program in ["btop", "lazygit", "logs"] {
+            let target = try #require(tab.splitRoot.allPanes().first)
+            let pane = Pane(projectPath: "/tmp/api", projectID: api.id)
+            pane.applyForeground(SessionForeground(comm: program, command: program))
+            #expect(fx.state.writer.paneSplit(tab: tab.id, target: target.id, new: pane, direction: .horizontal) != nil)
+        }
+        let live = try #require(fx.state.model.tab(tab.id))
+        #expect(live.splitRoot.allPanes().count == 4)
+
+        let item = try #require(fx.items("lazygit").first)
+        #expect(item.title == live.sidebarRowTitle)
+        #expect(item.title != live.autoTitle)
+    }
+
+    @Test
+    func a_renamed_pinned_tab_is_found_by_the_program_title() throws {
+        let fx = makeFixture()
+        let api = TestModel.project(fx.state, name: "api", path: "/tmp/api")
+        let tab = try addTab(fx.state, in: api, program: "pinnedprog")
+        fx.state.setTabTitle(tab, title: "server")
+        fx.state.pinTab(tab.id, fromProject: api.id)
+
+        #expect(fx.items("pinnedprog").map(\.title) == ["server"])
     }
 
     @Test
@@ -237,6 +272,46 @@ struct TabSourceTests {
         #expect(window.activeProjectID == api.id)
         #expect(!window.showsProjectScreen)
         #expect(fx.state.selectedTab(for: api.id, in: window) === target)
+    }
+
+    @Test
+    func return_selects_a_tab_that_another_window_shows_in_the_key_window_too() throws {
+        let fx = makeFixture()
+        let api = TestModel.project(fx.state, name: "api", path: "/tmp/api")
+        let target = try addTab(fx.state, in: api, program: "targetprog")
+        let first = WindowState(activeProjectID: api.id)
+        fx.state.registerWindow(first)
+        fx.state.noteKeyWindow(first)
+        fx.state.selectTab(target.id, projectID: api.id, in: first)
+        let other = TestModel.project(fx.state, name: "other", path: "/tmp/other", select: false)
+        let second = WindowState(activeProjectID: other.id)
+        fx.state.registerWindow(second)
+        fx.state.noteKeyWindow(second)
+
+        try #require(fx.items("targetprog").first).action()
+
+        #expect(second.activeProjectID == api.id)
+        #expect(fx.state.selectedTab(for: api.id, in: second) === target)
+        #expect(fx.state.selectedTab(for: api.id, in: first) === target, "the other window keeps the tab")
+    }
+
+    @Test
+    func return_shows_a_scratch_tab() throws {
+        let fx = makeFixture()
+        let api = TestModel.project(fx.state, name: "api", path: "/tmp/api")
+        let window = WindowState(activeProjectID: api.id)
+        fx.state.registerWindow(window)
+        fx.state.noteKeyWindow(window)
+        let scratchID = try #require(fx.state.createScratchTab())
+        let scratchProject = try #require(fx.state.scratchProjectID)
+        try #require(fx.state.model.tab(scratchID)?.splitRoot.allPanes().first)
+            .applyForeground(SessionForeground(comm: "scratchprog", command: "scratchprog"))
+        fx.state.selectProject(api, in: window)
+
+        try #require(fx.items("scratchprog").first).action()
+
+        #expect(window.activeProjectID == scratchProject)
+        #expect(fx.state.selectedTab(for: scratchProject, in: window)?.id == scratchID)
     }
 
     @Test
