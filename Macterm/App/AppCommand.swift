@@ -193,7 +193,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .moveProjectUp: "Move Project Up"
         case .moveProjectDown: "Move Project Down"
         case .moveToProject: "Move Tab to Project"
-        case .moveProjectToProject: "Move Project into Project"
+        case .moveProjectToProject: "Move into Project"
         case .moveOutOfProject: "Move Out of Project"
         case .toggleSidebar: "Toggle Sidebar"
         case .toggleProjectMemory: "Toggle Project Insights"

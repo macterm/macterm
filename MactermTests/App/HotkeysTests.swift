@@ -460,7 +460,8 @@ struct HotkeysTests {
         }
         #expect(HotkeyAction.moveProjectToProject.rawValue == "move_project_to_project")
         #expect(HotkeyAction.moveToProject.title == "Move Tab to Project")
-        #expect(HotkeyAction.moveProjectToProject.title == "Move Project into Project")
+        #expect(HotkeyAction.moveProjectToProject.title == "Move into Project")
+        #expect(Search.matches("move project", in: [AppCommand.moveProjectToProject.englishTitle]))
         #expect(AppCommand.moveProjectUp.category == .projects)
     }
 

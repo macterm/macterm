@@ -6,7 +6,7 @@ struct SidebarMenuRow: Equatable {
     enum Kind: Equatable {
         /// An action of `AppCommand`, drawn with the command's title.
         case command(AppCommand)
-        /// Move Tab to Project or Move Project into Project: a submenu of
+        /// Move Tab to Project or Move into Project: a submenu of
         /// these destinations, each by its path of names. With none, a
         /// disabled item (a context menu drops `.disabled` on a submenu).
         case move(AppCommand, destinations: [UUID])

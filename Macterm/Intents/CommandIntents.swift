@@ -162,7 +162,7 @@ enum MactermKeybind: String, AppEnum {
         .files: "Files",
         .newProjectInside: "New Project Inside",
         .moveToProject: "Move Tab to Project",
-        .moveProjectToProject: "Move Project into Project",
+        .moveProjectToProject: "Move into Project",
         .moveProjectUp: "Move Project Up",
         .moveProjectDown: "Move Project Down",
         .moveOutOfProject: "Move Out of Project",
