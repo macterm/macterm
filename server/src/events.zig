@@ -1115,7 +1115,7 @@ const Fixture = struct {
 /// SIGQUIT (Ctrl-\) and SIGTSTP (Ctrl-Z, a suspended job). `SIG` is the
 /// signal set of the OS where the shell runs, because the numbers differ:
 /// SIGTSTP is 18 on macOS and 20 on Linux. A kill by another process
-/// (SIGTERM, SIGKILL) stays a failure, in the two forms.
+/// (SIGTERM, SIGKILL) stays a failure, in both forms.
 fn stoppedByKey(code: i32, comptime SIG: type) bool {
     const sig: i32 = if (code > 128) code - 128 else if (code < 0 and code > -128) -code else return false;
     inline for (.{ SIG.INT, SIG.QUIT, SIG.TSTP }) |key| {
