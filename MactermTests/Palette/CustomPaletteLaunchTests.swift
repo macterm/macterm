@@ -39,10 +39,10 @@ struct CustomPaletteLaunchTests {
     @Test
     func the_runner_reads_back_the_shell_it_was_given_and_the_argv_ghostty_appended() throws {
         let wrapper = CustomPaletteLaunch.wrapperArgv(cli: "/App/bin/macterm", shell: "/opt/homebrew/bin/nu")
-        #expect(wrapper == ["/App/bin/macterm", "palette", "exec", "/opt/homebrew/bin/nu", "-i", "-l", "-c", "--"])
+        #expect(wrapper == ["/App/bin/macterm", "_internal", "palette-exec", "/opt/homebrew/bin/nu", "-i", "-l", "-c", "--"])
 
         // What the runner's own arguments are once ghostty has appended the
-        // resolved launch: everything after `palette exec`.
+        // resolved launch: everything after `_internal palette-exec`.
         let resolved = ["/usr/bin/login", "-flp", "me", "/bin/bash", "--noprofile", "--norc", "-c", "exec -l /opt/homebrew/bin/nu"]
         let launch = try #require(CustomPaletteLaunch.parse(Array(wrapper.dropFirst(3)) + resolved))
         #expect(launch.shell == ["/opt/homebrew/bin/nu", "-i", "-l", "-c"])

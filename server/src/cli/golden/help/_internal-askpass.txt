@@ -1,6 +1,6 @@
 OVERVIEW: Ask Macterm what an ssh login asks. ssh runs it; you do not.
 
-USAGE: macterm askpass [<prompt>]
+USAGE: macterm _internal askpass [<prompt>]
 
 ARGUMENTS:
   <prompt>                The prompt that ssh gives.

@@ -244,15 +244,15 @@ assert c.control[0]["build"] == "1.0.1+thdxg.aaaa1111", c.control[0]
 PY
 }
 
-# A remote pane's command (RemoteSpawn.sessionCommand) for the session $1:
+# A remote pane's command for the session $1:
 # the host server's own client of the session. "create" makes a missing
 # session in the home folder; an attach never makes one.
 pane_command() {
   local s="ZMX_FOREGROUND_EVENTS=1; export ZMX_FOREGROUND_EVENTS; b=\"\$HOME/.local/share/macterm/bin/macterm-$A\"; [ -x \"\$b\" ] || exit 255; "
   if [[ "${2:-}" == create ]]; then
-    s+="cd; \"\$b\" connect \"$1\" --; "
+    s+="cd; \"\$b\" _internal connect \"$1\" --; "
   else
-    s+="\"\$b\" connect \"$1\"; "
+    s+="\"\$b\" _internal connect \"$1\"; "
   fi
   s+="s=\$?; [ \"\$s\" -ne 255 ] || s=254; exit \"\$s\""
   printf "sh -c '%s'" "$s"

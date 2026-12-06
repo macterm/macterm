@@ -721,6 +721,14 @@ extension MactermProtocol {
 }
 
 extension MactermProtocol {
+    enum SshAskpass: ProtocolMethod {
+        static let name = "ssh.askpass"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
     /// The app actions that only a Debug build of the app does (`debug_only`
     /// on the method). The app refuses each one in a Release build, and a
     /// Debug build switches over every case (`AppActions`).
@@ -1524,6 +1532,7 @@ extension MactermProtocol {
         var unseen: Bool = false
         var failed: Bool = false
         var bell: Bool = false
+        var output: Bool = false
     }
 }
 
@@ -1545,6 +1554,7 @@ extension MactermProtocol.Session: ProtocolValue {
         var unseen: Bool?
         var failed: Bool?
         var bell: Bool?
+        var output: Bool?
         try reader.readMap { key, reader in
             switch key {
             case "id": id = try String(from: &reader)
@@ -1563,6 +1573,7 @@ extension MactermProtocol.Session: ProtocolValue {
             case "unseen": unseen = try Bool(from: &reader)
             case "failed": failed = try Bool(from: &reader)
             case "bell": bell = try Bool(from: &reader)
+            case "output": output = try Bool(from: &reader)
             default: return false
             }
             return true
@@ -1583,10 +1594,11 @@ extension MactermProtocol.Session: ProtocolValue {
         self.unseen = unseen ?? false
         self.failed = failed ?? false
         self.bell = bell ?? false
+        self.output = output ?? false
     }
 
     func encode(to writer: inout MessagePackWriter) {
-        var keyCount = 7
+        var keyCount = 8
         if buildKey != nil { keyCount += 1 }
         if pid != nil { keyCount += 1 }
         if shellPid != nil { keyCount += 1 }
@@ -1647,6 +1659,8 @@ extension MactermProtocol.Session: ProtocolValue {
         failed.encode(to: &writer)
         writer.writeString("bell")
         bell.encode(to: &writer)
+        writer.writeString("output")
+        output.encode(to: &writer)
     }
 }
 
@@ -8224,6 +8238,74 @@ extension MactermProtocol.CloseJudge.Result: ProtocolValue {
     }
 }
 
+extension MactermProtocol.SshAskpass {
+    struct Args: Equatable {
+        var prompt: String
+        var confirm: Bool = false
+        var pid: Int64?
+    }
+}
+
+extension MactermProtocol.SshAskpass.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var prompt: String?
+        var confirm: Bool?
+        var pid: Int64?
+        try reader.readMap { key, reader in
+            switch key {
+            case "prompt": prompt = try String(from: &reader)
+            case "confirm": confirm = try Bool(from: &reader)
+            case "pid": pid = try reader.readOptional(Int64.self)
+            default: return false
+            }
+            return true
+        }
+        self.prompt = try MessagePackReader.required(prompt, "prompt")
+        self.confirm = confirm ?? false
+        self.pid = pid
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 2
+        if pid != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        writer.writeString("prompt")
+        prompt.encode(to: &writer)
+        writer.writeString("confirm")
+        confirm.encode(to: &writer)
+        if let pid {
+            writer.writeString("pid")
+            pid.encode(to: &writer)
+        }
+    }
+}
+
+extension MactermProtocol.SshAskpass {
+    struct Result: Equatable {
+        var answer: String
+    }
+}
+
+extension MactermProtocol.SshAskpass.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var answer: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "answer": answer = try String(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.answer = try MessagePackReader.required(answer, "answer")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("answer")
+        answer.encode(to: &writer)
+    }
+}
+
 extension MactermProtocol {
     struct SessionExit: Equatable {
         var id: String
@@ -8275,6 +8357,7 @@ extension MactermProtocol {
         var unseen: Bool
         var failed: Bool
         var bell: Bool
+        var output: Bool = false
     }
 }
 
@@ -8284,12 +8367,14 @@ extension MactermProtocol.PaneAttention: ProtocolValue {
         var unseen: Bool?
         var failed: Bool?
         var bell: Bool?
+        var output: Bool?
         try reader.readMap { key, reader in
             switch key {
             case "id": id = try String(from: &reader)
             case "unseen": unseen = try Bool(from: &reader)
             case "failed": failed = try Bool(from: &reader)
             case "bell": bell = try Bool(from: &reader)
+            case "output": output = try Bool(from: &reader)
             default: return false
             }
             return true
@@ -8298,10 +8383,11 @@ extension MactermProtocol.PaneAttention: ProtocolValue {
         self.unseen = try MessagePackReader.required(unseen, "unseen")
         self.failed = try MessagePackReader.required(failed, "failed")
         self.bell = try MessagePackReader.required(bell, "bell")
+        self.output = output ?? false
     }
 
     func encode(to writer: inout MessagePackWriter) {
-        writer.writeMapHeader(4)
+        writer.writeMapHeader(5)
         writer.writeString("id")
         id.encode(to: &writer)
         writer.writeString("unseen")
@@ -8310,6 +8396,8 @@ extension MactermProtocol.PaneAttention: ProtocolValue {
         failed.encode(to: &writer)
         writer.writeString("bell")
         bell.encode(to: &writer)
+        writer.writeString("output")
+        output.encode(to: &writer)
     }
 }
 
@@ -9538,6 +9626,7 @@ extension MactermProtocol {
         var unseen: Bool = false
         var failed: Bool = false
         var bell: Bool = false
+        var output: Bool = false
     }
 }
 
@@ -9546,11 +9635,13 @@ extension MactermProtocol.Attention: ProtocolValue {
         var unseen: Bool?
         var failed: Bool?
         var bell: Bool?
+        var output: Bool?
         try reader.readMap { key, reader in
             switch key {
             case "unseen": unseen = try Bool(from: &reader)
             case "failed": failed = try Bool(from: &reader)
             case "bell": bell = try Bool(from: &reader)
+            case "output": output = try Bool(from: &reader)
             default: return false
             }
             return true
@@ -9558,16 +9649,19 @@ extension MactermProtocol.Attention: ProtocolValue {
         self.unseen = unseen ?? false
         self.failed = failed ?? false
         self.bell = bell ?? false
+        self.output = output ?? false
     }
 
     func encode(to writer: inout MessagePackWriter) {
-        writer.writeMapHeader(3)
+        writer.writeMapHeader(4)
         writer.writeString("unseen")
         unseen.encode(to: &writer)
         writer.writeString("failed")
         failed.encode(to: &writer)
         writer.writeString("bell")
         bell.encode(to: &writer)
+        writer.writeString("output")
+        output.encode(to: &writer)
     }
 }
 

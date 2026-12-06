@@ -34,8 +34,7 @@ enum CustomPaletteRunner {
     }
 
     /// `command` in the login shell, with `environment` laid over the app's
-    /// own (which carries `MACTERM_SOCKET` and the bundled CLI on PATH, like
-    /// every pane's).
+    /// own (which has the bundled CLI on PATH, as every pane's has).
     static let run: CustomPaletteCommandRunner = runner(timeout: timeout)
 
     /// A `when:` check gives up sooner than a listing: the row it decides

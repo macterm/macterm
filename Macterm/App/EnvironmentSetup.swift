@@ -31,15 +31,8 @@ enum EnvironmentSetup {
         // panes (see ZmxEnvironment.scrubInheritedSession).
         ZmxEnvironment.scrubInheritedSession()
 
-        // Control socket for the bundled `macterm` CLI. The path is
-        // deterministic (the server binds this same path later, in
-        // applicationDidFinishLaunching), so the env var can be exported
-        // before the server starts — every shell must inherit it via
+        // The bundled `macterm` CLI on the PATH of every pane, through
         // ghostty's captured environ.
-        setenv(ControlProtocol.socketEnvVar, ControlSocketServer.defaultSocketPath(), 1)
-
-        // Bundled `macterm` CLI on PATH for every pane, same inheritance
-        // path as MACTERM_SOCKET above.
         if let binDir = Bundle.main.resourceURL?.appendingPathComponent("bin", isDirectory: true).path,
            FileManager.default.isExecutableFile(atPath: binDir + "/macterm")
         {

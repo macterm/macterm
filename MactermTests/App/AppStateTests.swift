@@ -205,7 +205,7 @@ struct AppStateTests {
         let session = FakeSessionLeads(state)
         let two = try paneInTwoWindows(state, session)
 
-        #expect(state.isMirrored(two.pane))
+        #expect(state.clients(of: two.pane.sessionName).count > 1)
         #expect(two.forB.isLeader)
         #expect(!state.isLeader(two.pane), "the reference surface is the first window's")
         #expect(state.nonLeaderPaneIDs(in: two.tab, window: two.a.id) == [two.pane.id])
@@ -1195,6 +1195,64 @@ struct AppStateTests {
 
         #expect(pane.attention == MactermProtocol.Attention())
         #expect(background.programBadge == nil)
+    }
+
+    /// Ethan, UI review 0751: the marks of a pane clear when that pane is
+    /// looked at, not its tab. A mark in the unfocused pane of the shown tab
+    /// stays; focus clears that pane only.
+    @Test
+    func a_mark_in_an_unfocused_pane_of_the_shown_tab_stays_until_the_pane_gets_focus() throws {
+        let state = makeAppState()
+        state.isAppActive = { true }
+        state.paneIsInKeyWindow = { _ in true }
+        let project = seedProject(state)
+        let tab = try #require(state.liveTabs[project.id]?.activeTab)
+        let first = try #require(tab.focusedPane)
+        state.splitPane(direction: .horizontal, projectID: project.id, projects: [project])
+        let second = try #require(tab.focusedPane)
+        #expect(second.id != first.id)
+
+        // The first pane is not focused: its marks stay.
+        first.receiveAttention(MactermProtocol.Attention(unseen: true, output: true))
+        state.paneAttentionDidChange(paneID: first.id)
+        state.settleAllPanes()
+        #expect(first.attention == MactermProtocol.Attention(unseen: true, output: true))
+        #expect(tab.programBadge == .done)
+
+        // A mark in the focused pane of the key window clears at once.
+        second.receiveAttention(unseenFailure)
+        state.paneAttentionDidChange(paneID: second.id)
+        #expect(second.attention == MactermProtocol.Attention())
+
+        // The first pane gets the focus: its marks clear, and only its own.
+        state.focusPane(first.id, projectID: project.id)
+        second.receiveAttention(MactermProtocol.Attention(bell: true))
+        state.paneAttentionDidChange(paneID: second.id)
+        state.settleAllPanes()
+        #expect(first.attention == MactermProtocol.Attention())
+        #expect(second.attention == MactermProtocol.Attention(bell: true))
+        #expect(tab.programBadge == nil)
+    }
+
+    /// Selecting a tab marks its focused pane seen, not the other panes.
+    @Test
+    func selecting_a_split_tab_marks_its_focused_pane_seen_only() throws {
+        let state = makeAppState()
+        state.isAppActive = { true }
+        let project = seedProject(state)
+        let background = try #require(state.liveTabs[project.id]?.activeTab)
+        let first = try #require(background.focusedPane)
+        state.splitPane(direction: .horizontal, projectID: project.id, projects: [project])
+        let focused = try #require(background.focusedPane)
+        state.createTab(projectID: project.id, projects: [project])
+        first.receiveAttention(unseenFailure)
+        focused.receiveAttention(MactermProtocol.Attention(output: true))
+
+        state.selectTab(background.id, projectID: project.id)
+
+        #expect(focused.attention == MactermProtocol.Attention())
+        #expect(first.attention == unseenFailure)
+        #expect(background.programBadge == .failed)
     }
 
     @Test

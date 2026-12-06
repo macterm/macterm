@@ -1,4 +1,4 @@
-//! The attach client of a v2 session (`zmx connect`, later `macterm attach`;
+//! The attach client of a v2 session (`zmx _internal connect`, later `macterm attach`;
 //! design/007 §6). It joins the terminal on its stdin and stdout to one
 //! session socket in the runtime directory (`runtime.zig`): keys go in as
 //! `bytes` on the pane channel, output comes back the same way.

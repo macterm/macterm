@@ -11,7 +11,7 @@ enum PinnedTabs {
     static let displayName = "Pinned"
 
     /// Whether `name` is this project's, which no project may carry:
-    /// `ControlHandler.resolveProject` reads `pinned` as the pinned project
+    /// `AppActions.resolveProject` reads `pinned` as the pinned project
     /// before it looks at any project, so a project given the name could be
     /// reached by UUID or `project:N` but never by name. Case-insensitive like
     /// that lookup, and blind to surrounding whitespace: a padded name reads
@@ -27,8 +27,8 @@ enum PinnedTabs {
         name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == displayName.lowercased()
     }
 
-    /// Why a typed name was refused, as the app says it. The CLI words its
-    /// `bad_request` the same (`ControlHandler.reservedNameError`).
+    /// Why a typed name was refused, as the app says it. The CLI says the
+    /// same in English (`AppActions.createProject`).
     /// `displayName` stays as it is in every language, because it is the
     /// name that the user must not type.
     static let reservedNameMessage = String(

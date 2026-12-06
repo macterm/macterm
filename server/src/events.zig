@@ -13,6 +13,7 @@
 const std = @import("std");
 const terminal = @import("terminal.zig");
 const util = @import("util.zig");
+const lib_posix = @import("posix.zig");
 const protocol = @import("protocol/protocol.zig");
 const ghostty_vt = terminal.ghostty_vt;
 const m = protocol.messages;
@@ -110,6 +111,15 @@ pub const Watch = struct {
     now_ms: i64 = 0,
     holds: [std.enums.values(Key).len]Hold = @splat(.{}),
     activity_at: ?i64 = null,
+    /// When `markOutput` last compared the cells.
+    output_at: ?i64 = null,
+    /// Output that counts came within `m.activity_ms` of `output_at`: the
+    /// compare runs at the end of that window (`flush`).
+    output_held: bool = false,
+    /// The cells of the primary screen that the user saw, or that output
+    /// that does not count left (`primaryCells`). Output marks the pane
+    /// only when the cells are different.
+    output_base: u64 = 0,
     /// The last progress report; null after `remove`.
     progress: ?m.Progress = null,
     status: m.Status = .{ .state = .idle },
@@ -163,7 +173,9 @@ pub const Watch = struct {
     answers_all: bool = true,
 
     pub fn init(gpa: std.mem.Allocator, term: ghostty_vt.Terminal) Watch {
-        return .{ .gpa = gpa, .term = term };
+        var w: Watch = .{ .gpa = gpa, .term = term };
+        w.output_base = w.primaryCells();
+        return w;
     }
 
     pub fn deinit(w: *Watch) void {
@@ -203,6 +215,14 @@ pub const Watch = struct {
         w.refreshStatus();
         w.quiet_from = @max(w.quiet_from, now);
         w.agentOutput(now);
+        if (w.countsOutput()) {
+            w.markOutput(now);
+        } else if (w.term.screens.active_key == .primary) {
+            // Output that counted and waits for its compare came before
+            // this output: compare it now, not against this output.
+            if (w.output_held) w.compareOutput(now);
+            w.output_base = w.primaryCells();
+        }
         if (w.activity_at) |at| if (now - at < m.activity_ms) return;
         w.activity_at = now;
         w.push(.activity);
@@ -351,11 +371,13 @@ pub const Watch = struct {
             w.emit(@fromBackingInt(@intCast(i)));
         }
         if (w.quietDeadline()) |due| if (now >= due) w.setStatus(.done, false);
+        if (w.outputDeadline()) |due| if (now >= due) w.markOutput(now);
     }
 
     /// When the next held value is due, or null when none waits.
     pub fn deadline(w: *const Watch) ?i64 {
         var next: ?i64 = w.quietDeadline();
+        if (w.outputDeadline()) |due| next = if (next) |n| @min(n, due) else due;
         for (w.holds) |h| {
             if (!h.held) continue;
             const due = h.sent_at.? + m.coalesce_ms;
@@ -376,7 +398,7 @@ pub const Watch = struct {
         // that greets after the mark learns it here: `PaneSession` holds
         // its first input until then.
         if (w.at_input) try out.append(w.gpa, .{ .mark = .{ .kind = .input } });
-        if (w.attention.unseen or w.attention.bell) try out.append(w.gpa, .{ .attention = w.attention });
+        if (w.attention.unseen or w.attention.bell or w.attention.output) try out.append(w.gpa, .{ .attention = w.attention });
         if (w.records.items.len > 0) {
             const records = try w.programRecords();
             out.append(w.gpa, .{ .program = records }) catch |err| {
@@ -427,14 +449,22 @@ pub const Watch = struct {
         w.push(@unionInit(Event, @tagName(tag), copy));
     }
 
+    /// A shell's end mark says the run failed when its exit code is not 0,
+    /// except when the user stopped the command with a key of the terminal
+    /// (`stoppedByKey`). An OSC 9;4 error also fails a run.
+    fn exitFailed(code: ?i32) bool {
+        const c = code orelse return false;
+        return c != 0 and !stoppedByKey(c, lib_posix.SIG);
+    }
+
     fn setStatus(w: *Watch, state: m.RunState, failed: bool) void {
         if (w.status.state == state and w.status.failed == failed) return;
         w.status = .{ .state = state, .failed = failed, .source = w.run_by, .raw = state == .running and w.rawInFront() };
         w.push(.{ .status = w.status });
         switch (state) {
-            .done => w.setAttention(.{ .unseen = true, .failed = failed, .bell = w.attention.bell }),
+            .done => w.setAttention(.{ .unseen = true, .failed = failed, .bell = w.attention.bell, .output = w.attention.output }),
             .running => {
-                w.setAttention(.{ .bell = w.attention.bell });
+                w.setAttention(.{ .bell = w.attention.bell, .output = w.attention.output });
                 // A result from before this run is stale: it must not mark
                 // the run as done or failed.
                 if (w.clearUnseenRecords()) w.coalesce(.program);
@@ -463,6 +493,76 @@ pub const Watch = struct {
         w.push(.{ .status = w.status });
     }
 
+    /// Output that can mark the pane (`attention.output`). It must also
+    /// change a cell (`markOutput`).
+    ///
+    /// - The terminal shows the primary screen. A program on the alternate
+    ///   screen (btop, top, hx, vim, less) draws all the time, so its
+    ///   output says nothing new. Its run end and its reports still mark.
+    /// - A program prints, not the shell at its prompt. With marks, the
+    ///   marks say it (`in_command`): a prompt hook in front (starship) is
+    ///   not a command. With no marks, a program is in front (`fg`).
+    fn countsOutput(w: *const Watch) bool {
+        if (w.term.screens.active_key == .alternate) return false;
+        if (w.in_command) return true;
+        return !w.has_marks and !w.fg.idle;
+    }
+
+    /// The terminal changed its size. The new layout of the cells is not
+    /// output.
+    pub fn resized(w: *Watch) void {
+        if (w.output_held) w.compareOutput(w.now_ms);
+        w.output_base = w.primaryCells();
+    }
+
+    /// Sets `attention.output` when the cells of the primary screen are
+    /// not `output_base`: a mark (OSC 133;C) or a cursor redraw changes no
+    /// cell. It compares at most once in `m.activity_ms`: a client that
+    /// shows the pane clears the flag at each change (`seen`), so a program
+    /// that prints all the time sends at most two changes a second.
+    fn markOutput(w: *Watch, now: i64) void {
+        if (w.attention.output) {
+            w.output_held = false;
+            return;
+        }
+        if (w.output_at) |at| if (now - at < m.activity_ms) {
+            w.output_held = true;
+            return;
+        };
+        w.compareOutput(now);
+    }
+
+    /// Sets `attention.output` when the cells are not `output_base`.
+    fn compareOutput(w: *Watch, now: i64) void {
+        w.output_held = false;
+        w.output_at = now;
+        if (w.attention.output) return;
+        const cells = w.primaryCells();
+        if (cells == w.output_base) return;
+        w.output_base = cells;
+        var next = w.attention;
+        next.output = true;
+        w.setAttention(next);
+    }
+
+    /// A hash of the cells of the primary screen's active area and of its
+    /// count of rows, so that output that scrolls the same text up still
+    /// changes it. It reads no cursor and no row flags.
+    fn primaryCells(w: *const Watch) u64 {
+        const screen = w.term.screens.get(.primary) orelse return 0;
+        var h = std.hash.Wyhash.init(0);
+        h.update(std.mem.asBytes(&screen.pages.total_rows));
+        var rows = screen.pages.rowIterator(.right_down, .{ .active = .{} }, null);
+        while (rows.next()) |p| h.update(std.mem.sliceAsBytes(p.cells(.all)));
+        return h.final();
+    }
+
+    /// When held output is compared, or null.
+    fn outputDeadline(w: *const Watch) ?i64 {
+        if (!w.output_held) return null;
+        return w.output_at.? + m.activity_ms;
+    }
+
     fn setAttention(w: *Watch, next: m.Attention) void {
         if (std.meta.eql(w.attention, next)) return;
         w.attention = next;
@@ -474,6 +574,9 @@ pub const Watch = struct {
     /// record was `unseen`, the records go again at once.
     pub fn seen(w: *Watch) void {
         w.attention = .{};
+        // The user saw the output that waits.
+        w.output_held = false;
+        w.output_base = w.primaryCells();
         w.push(.{ .attention = w.attention });
         if (w.clearUnseenRecords()) w.emit(.program);
     }
@@ -541,18 +644,18 @@ pub const Watch = struct {
             .command_end => {
                 w.at_input = false;
                 w.in_command = false;
-                // Only a failure carries its output: the app keeps the tail
-                // of a failed command, and nothing else reads it.
-                const failed = if (e.exit_code) |code| code != 0 else false;
+                // Only a nonzero exit carries its output: the app keeps the
+                // tail of a failed command, and nothing else reads it.
+                const nonzero = if (e.exit_code) |code| code != 0 else false;
                 w.push(.{ .mark = .{
                     .kind = .end,
                     .command = w.dupeCommand(),
                     .exit_code = e.exit_code,
-                    .output_tail = if (failed) w.outputTail() else null,
+                    .output_tail = if (nonzero) w.outputTail() else null,
                 } });
                 w.setOutputStart(false);
                 w.setCommand(null);
-                if (w.status.state == .running) w.setStatus(.done, false);
+                if (w.status.state == .running) w.setStatus(.done, exitFailed(e.exit_code));
             },
             else => {},
         }
@@ -1005,6 +1108,21 @@ const Fixture = struct {
     }
 };
 
+/// The shell reports a command that a signal ended or stopped as 128 plus
+/// the signal. The signals of the terminal's keys are the user's own act,
+/// not a failure: SIGINT (Ctrl-C), SIGQUIT (Ctrl-\) and SIGTSTP (Ctrl-Z, a
+/// suspended job). `SIG` is the signal set of the OS where the shell runs,
+/// because the numbers differ: SIGTSTP is 18 on macOS and 20 on Linux. A
+/// kill by another process (SIGTERM, SIGKILL) stays a failure.
+fn stoppedByKey(code: i32, comptime SIG: type) bool {
+    if (code <= 128) return false;
+    const sig = code - 128;
+    inline for (.{ SIG.INT, SIG.QUIT, SIG.TSTP }) |key| {
+        if (sig == @backingInt(key)) return true;
+    }
+    return false;
+}
+
 test "events: a title, a cwd and a bell go out at once" {
     var f: Fixture = undefined;
     try f.init();
@@ -1111,8 +1229,58 @@ test "events: marks carry the command and the exit code, and the status follows"
     defer testing.allocator.free(statuses);
     try testing.expectEqual(2, statuses.len);
     try testing.expectEqual(.running, statuses[0].state);
-    // A nonzero exit is not a failed run.
-    try testing.expectEqual(m.Status{ .state = .done }, statuses[1]);
+    // A nonzero exit is a failed run.
+    try testing.expectEqual(m.Status{ .state = .done, .failed = true }, statuses[1]);
+}
+
+test "events: an exit of 0, a key of the terminal or no code is not a failed run, any other code is" {
+    const builtin = @import("builtin");
+    // The host's numbers: SIGTSTP is 18 on macOS and 20 on Linux.
+    const tstp: i32 = if (builtin.os.tag == .macos) 146 else 148;
+    const cases = [_]struct { code: ?i32, failed: bool }{
+        .{ .code = 0, .failed = false },
+        .{ .code = null, .failed = false },
+        // Ctrl-C, Ctrl-\ and Ctrl-Z: the user stopped the command.
+        .{ .code = 130, .failed = false },
+        .{ .code = 131, .failed = false },
+        .{ .code = tstp, .failed = false },
+        .{ .code = 1, .failed = true },
+        .{ .code = 3, .failed = true },
+        // A kill by another process: SIGTERM and SIGKILL.
+        .{ .code = 143, .failed = true },
+        .{ .code = 137, .failed = true },
+    };
+    for (cases) |c| {
+        var f: Fixture = undefined;
+        try f.init();
+        defer f.deinit();
+        f.feed("\x1b]133;A\x07$ \x1b]133;B\x07false\r\n\x1b]133;C\x07", 0);
+        var buf: [32]u8 = undefined;
+        f.feed(if (c.code) |code| try std.fmt.bufPrint(&buf, "\x1b]133;D;{d}\x07", .{code}) else "\x1b]133;D\x07", 1);
+        try testing.expectEqual(m.Status{ .state = .done, .failed = c.failed }, f.w.status);
+        try testing.expect(f.w.attention.unseen);
+        try testing.expectEqual(c.failed, f.w.attention.failed);
+    }
+}
+
+test "events: the keys of the terminal have the signal numbers of the host's OS" {
+    // A remote pane's shell runs on a Linux host, whose server reads Linux's numbers.
+    const linux = std.os.linux.SIG;
+    try testing.expect(stoppedByKey(130, linux));
+    try testing.expect(stoppedByKey(131, linux));
+    try testing.expect(stoppedByKey(148, linux));
+    try testing.expect(!stoppedByKey(146, linux));
+    try testing.expect(!stoppedByKey(143, linux));
+    try testing.expect(!stoppedByKey(137, linux));
+    try testing.expect(!stoppedByKey(2, linux));
+    if (@import("builtin").os.tag == .macos) {
+        const darwin = lib_posix.SIG;
+        try testing.expect(stoppedByKey(130, darwin));
+        try testing.expect(stoppedByKey(131, darwin));
+        try testing.expect(stoppedByKey(146, darwin));
+        try testing.expect(!stoppedByKey(148, darwin));
+        try testing.expect(!stoppedByKey(143, darwin));
+    }
 }
 
 test "events: a failed command's end carries the end of its output" {
@@ -1655,6 +1823,124 @@ test "events: the bell sets bell, a new run keeps it, and seen clears everything
     try testing.expectEqual(1, flags.len);
 }
 
+test "events: a command's output sets output, seen clears it, and output in the next window waits for its end" {
+    var f: Fixture = undefined;
+    try f.init();
+    defer f.deinit();
+    // The mark changes no cell.
+    f.feed("\x1b]133;C\x07", 0);
+    try testing.expect(!f.w.attention.output);
+    f.feed("hello\r\n", 600);
+    try testing.expectEqual(m.Attention{ .output = true }, f.w.attention);
+    f.w.seen();
+    try testing.expectEqual(m.Attention{}, f.w.attention);
+    // Within `activity_ms` of the last compare: held until the window ends.
+    f.feed("more\r\n", 700);
+    try testing.expect(!f.w.attention.output);
+    try testing.expectEqual(@as(?i64, 600 + m.activity_ms), f.w.deadline());
+    f.w.flush(600 + m.activity_ms);
+    try testing.expect(f.w.attention.output);
+    try testing.expectEqual(@as(?i64, null), f.w.deadline());
+    // The run's end keeps the flag, and a new client gets it.
+    f.feed("\x1b]133;D;0\x07", 1200);
+    try testing.expectEqual(m.Attention{ .unseen = true, .output = true }, f.w.attention);
+    var out: std.ArrayList(Event) = .empty;
+    defer out.deinit(testing.allocator);
+    try f.w.current(&out);
+    try testing.expectEqual(m.Attention{ .unseen = true, .output = true }, out.items[out.items.len - 1].attention);
+}
+
+test "events: output that the user saw before held output is compared marks nothing" {
+    var f: Fixture = undefined;
+    try f.init();
+    defer f.deinit();
+    f.feed("\x1b]133;C\x07a\r\n", 0);
+    f.w.seen();
+    f.feed("b\r\n", 100);
+    f.w.seen();
+    try testing.expectEqual(@as(?i64, null), f.w.deadline());
+    f.w.flush(1000);
+    try testing.expect(!f.w.attention.output);
+}
+
+test "events: the shell at its prompt marks nothing" {
+    var f: Fixture = undefined;
+    try f.init();
+    defer f.deinit();
+    f.feed("\x1b]133;A\x07$ \x1b]133;B\x07", 0);
+    f.feed("ls", 1000);
+    // A resize draws the prompt again.
+    f.feed("\r\x1b[K\x1b]133;A\x07~/src $ \x1b]133;B\x07ls", 2000);
+    try testing.expect(!f.w.attention.output);
+}
+
+test "events: a full-screen program on the alternate screen marks nothing, and an idle hx's cursor redraw marks nothing" {
+    var f: Fixture = undefined;
+    try f.init();
+    defer f.deinit();
+    f.feed("\x1b]133;A\x07$ \x1b]133;B\x07btop", 0);
+    f.feed("\r\n\x1b]133;C\x07", 10);
+    // btop draws a new frame each second.
+    f.feed("\x1b[?1049h\x1b[Hcpu 10%", 1000);
+    f.feed("\x1b[Hcpu 42%", 2000);
+    f.feed("\x1b[Hcpu 17%", 3000);
+    try testing.expect(!f.w.attention.output);
+    // hx 25.x idle, measured: 20 bytes each second, no cell changes.
+    const hx = "\x1b[m\x1b[1;8H\x1b[?25h\x1b[0 q";
+    f.feed(hx, 4000);
+    f.feed(hx, 5000);
+    // Back on the primary screen, which did not change.
+    f.feed("\x1b[?1049l", 6000);
+    try testing.expect(!f.w.attention.output);
+}
+
+test "events: a cursor redraw on the primary screen marks nothing, and a change of a cell marks" {
+    var f: Fixture = undefined;
+    try f.init();
+    defer f.deinit();
+    f.feed("\x1b]133;C\x07working", 0);
+    try testing.expect(f.w.attention.output);
+    f.w.seen();
+    f.feed("\x1b[m\x1b[1;8H\x1b[?25h\x1b[0 q", 1000);
+    f.feed("\x1b[m\x1b[1;8H\x1b[?25h\x1b[0 q", 2000);
+    try testing.expect(!f.w.attention.output);
+    f.feed("\x1b[1;1Hdone   ", 3000);
+    try testing.expect(f.w.attention.output);
+}
+
+test "events: held output is compared before the prompt that follows it" {
+    var f: Fixture = undefined;
+    try f.init();
+    defer f.deinit();
+    f.feed("\x1b]133;A\x07$ \x1b]133;B\x07", 0);
+    f.feed("\x1b]133;C\x07", 10);
+    f.feed("hello\r\n", 20);
+    try testing.expect(!f.w.attention.output);
+    f.feed("\x1b]133;D;0\x07\x1b]133;A\x07$ \x1b]133;B\x07", 30);
+    try testing.expect(f.w.attention.output);
+}
+
+test "events: a resize is not output, and a prompt hook in front of a shell with marks is not a program" {
+    var f: Fixture = undefined;
+    try f.init();
+    defer f.deinit();
+    f.feed("\x1b]133;A\x07$ \x1b]133;B\x07", 0);
+    // starship runs as the prompt hook and holds the foreground.
+    f.foreground(.{ .idle = false, .pgrp = 50 }, 100);
+    f.feed("\r\x1b[K\x1b]133;A\x07~/src $ \x1b]133;B\x07", 1000);
+    try testing.expect(!f.w.attention.output);
+    f.foreground(.{}, 1100);
+    // A command prints a line, the user sees it, the pane gets narrower.
+    f.feed("\x1b]133;C\x07", 2000);
+    f.feed("a line that is longer than twenty cells\r\n", 3000);
+    f.w.seen();
+    try f.w.term.resize(testing.allocator, .{ .cols = 20, .rows = 8 });
+    f.w.resized();
+    // The program draws its cursor again.
+    f.feed("\x1b[m\x1b[?25h", 4000);
+    try testing.expect(!f.w.attention.output);
+}
+
 test "events: a done or error record is unseen until seen, which sends the records again" {
     var f: Fixture = undefined;
     try f.init();
@@ -1723,7 +2009,7 @@ test "events: a new client gets the flags only when one is set" {
     defer out.deinit(testing.allocator);
     try f.w.current(&out);
     for (out.items) |e| try testing.expect(e != .attention);
-    f.feed("\x1b]133;C\x07\x1b]133;D;1\x07", 0);
+    f.feed("\x1b]133;C\x07\x1b]133;D;0\x07", 0);
     out.clearRetainingCapacity();
     try f.w.current(&out);
     var found = false;
@@ -1767,13 +2053,15 @@ test "events: a submission to a raw program with output after it is a run, and q
     try testing.expectEqual(.running, f.w.status.state);
     f.w.flush(4000 + quiet_ms);
     try testing.expectEqual(m.Status{ .state = .done, .source = .agent }, f.w.status);
-    try testing.expectEqual(m.Attention{ .unseen = true }, f.w.attention);
+    // The program printed "a", "b" and "c" while nobody looked: new output.
+    try testing.expectEqual(m.Attention{ .unseen = true, .output = true }, f.w.attention);
     // The next submission is the next reply.
     f.w.submitted(9000);
     f.feed("d", 9000);
     f.feed("e", 9500);
     try testing.expectEqual(.running, f.w.status.state);
-    try testing.expectEqual(m.Attention{}, f.w.attention);
+    // A new run clears unseen. The output that nobody saw stays new.
+    try testing.expectEqual(m.Attention{ .output = true }, f.w.attention);
     f.w.flush(9500 + quiet_ms);
     // A slow reply: its first output comes late, but before `quiet_ms`.
     f.w.submitted(20_000);
@@ -1915,7 +2203,8 @@ test "events: with marks, a program that a nested shell starts runs until that s
     try f.init();
     defer f.deinit();
     // zsh (group 10, marks) starts sh (group 20), whose prompt reads keys.
-    f.feed("\x1b]133;A\x07$ \x1b]133;C\x07", 0);
+    f.feed("\x1b]133;A\x07$ ", 0);
+    f.feed("\x1b]133;C\x07", 0);
     const sh: Foreground = .{ .idle = false, .raw = true, .pgrp = 20 };
     f.foreground(sh, 10);
     f.w.flush(10 + quiet_ms);
@@ -1946,7 +2235,8 @@ test "events: an exec of the shell ends the run of its marks, and the new shell 
     // zsh (group 10, marks) runs `exec sh`: 133;C, and sh replaces zsh in
     // its group.
     f.foreground(.{ .pgrp = 10 }, 0);
-    f.feed("\x1b]133;A\x07$ \x1b]133;C\x07", 0);
+    f.feed("\x1b]133;A\x07$ ", 0);
+    f.feed("\x1b]133;C\x07", 0);
     try testing.expectEqual(.running, f.w.status.state);
     f.w.shellReplaced(500);
     try testing.expectEqual(m.Status{ .state = .done }, f.w.status);
@@ -2051,6 +2341,38 @@ test "events: a command that becomes a raw program is a raw run, ends for quiet 
     try testing.expectEqual(null, f.w.deadline());
     f.w.flush(10_000 + quiet_ms * 10);
     try testing.expectEqual(.running, f.w.status.state);
+}
+
+test "events: a raw program on the primary screen that prints in the background marks output with no spinner" {
+    var f: Fixture = undefined;
+    try f.init();
+    defer f.deinit();
+    // sh -c 'stty -icanon -echo; while :; do date; sleep 2; done', or an
+    // agent: raw mode, the primary screen, output each 2 s.
+    f.feed("\x1b]133;A\x07$ ", 0);
+    f.feed("\x1b]133;C\x07", 100);
+    f.foreground(raw_program, 150);
+    f.feed("Wed Dec  2 23:40:00 UTC 2026\r\n", 200);
+    // The mark's compare was at 100: the line waits for the window's end.
+    f.w.flush(100 + m.activity_ms);
+    // A raw run: the app draws no spinner for it (`ProgramBadge.commandRuns`).
+    try testing.expectEqual(m.Status{ .state = .running, .source = .mark, .raw = true }, f.w.status);
+    try testing.expectEqual(m.Attention{ .output = true }, f.w.attention);
+    // The user looks. The next line marks the pane again, and no Done
+    // mark covers it while the program prints in less than `quiet_ms`.
+    f.w.seen();
+    f.feed("Wed Dec  2 23:40:02 UTC 2026\r\n", 2200);
+    f.w.flush(2200);
+    try testing.expectEqual(m.Attention{ .output = true }, f.w.attention);
+    try testing.expect(f.w.status.raw);
+    // After a quiet period the raw run ends with Done. Seen clears it, and
+    // later output gives the output mark alone.
+    f.w.flush(2200 + quiet_ms);
+    try testing.expectEqual(m.Attention{ .unseen = true, .output = true }, f.w.attention);
+    f.w.seen();
+    f.feed("Wed Dec  2 23:40:09 UTC 2026\r\n", 9000);
+    try testing.expectEqual(m.Attention{ .output = true }, f.w.attention);
+    try testing.expectEqual(.done, f.w.status.state);
 }
 
 test "events: a full-screen program that redraws stays a raw run of its mark until its end mark" {

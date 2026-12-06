@@ -178,8 +178,8 @@ jobs:
 
   # End-to-end: build the Debug app, launch it hermetically (the
   # TCC-free recipe — Darwin notifications + LaunchServices activation, see
-  # scripts/_harness.py), and drive it through the bundled `macterm` CLI's
-  # control socket, asserting on libghostty's own state (`pane dump`/`list`).
+  # scripts/_harness.py), and drive it through the bundled `macterm` CLI,
+  # asserting on libghostty's own state (`pane dump`/`list`).
   # A separate job from `unit` so the slower GUI run never delays the fast
   # unit signal and failures are attributable at a glance.
   #

@@ -14,14 +14,16 @@ private let logger = Logger(subsystem: appBundleID, category: "BellBadge")
 /// that is already up, with no code path that knows about "clearing" at all.
 ///
 /// What counts as seen is Macterm's rule for the done badge, not ghostty's
-/// (ghostty clears at the next key or focus gain). A bell in the active tab
-/// of the active app is seen when it rings (`markSeenIfActive`). Other bells
-/// clear as the done badge does: tab selection, pane focus or input, or the
-/// app that comes to the front.
+/// (ghostty clears at the next key or focus gain). A bell in the focused
+/// pane of the active tab of the active app is seen when it rings
+/// (`markSeenIfActive`). Other bells clear as the done badge does: the pane
+/// gets the focus or input, or it is the focused pane at a tab selection or
+/// when the app comes to the front.
 extension AppState {
-    /// A pane's flags changed. Mark the pane seen if the user looks at its
-    /// tab, then derive the badge. The clear comes back here with no flags
-    /// set, so the badge never shows a bell that the user saw.
+    /// A pane's flags changed. Mark the pane seen if the user looks at it
+    /// (the focused pane of the shown tab), then derive the badge. The clear
+    /// comes back here with no flags set, so the badge never shows a bell
+    /// that the user saw.
     func paneAttentionDidChange(paneID: UUID) {
         if let projectID = activeProjectID {
             markSeenIfActive(paneID: paneID, projectID: projectID)
@@ -53,12 +55,14 @@ extension AppState {
         pane.markSeen()
     }
 
-    /// The app came to the front: whatever tab it shows is now being looked
-    /// at. Mirrors ghostty, where the key window's focused surface drops its
-    /// bell on `windowDidBecomeKey`; Macterm's unit is the tab.
+    /// The app came to the front or a window became key: the user now looks
+    /// at the focused pane of the tab that the key window shows. Ghostty
+    /// clears the bell of the key window's focused surface at
+    /// `windowDidBecomeKey` in the same way. The other panes of the tab keep
+    /// their marks.
     func markActiveTabSeenOnActivation() {
         guard let projectID = activeProjectID,
-              let pane = model.activeTab(of: projectID)?.splitRoot.allPanes().first
+              let pane = model.activeTab(of: projectID)?.focusedPane
         else { return }
         markSeenIfActive(paneID: pane.id, projectID: projectID)
     }

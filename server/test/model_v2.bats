@@ -24,7 +24,7 @@ setup() {
 
 @test "model: a server with no state folder has no model" {
   unset MACTERM_STATE_DIR
-  "$ZMX" server
+  "$ZMX" _internal server
   python3 - <<'PY'
 from v2client import ServerClient
 c = ServerClient(level=3)
@@ -38,7 +38,7 @@ PY
 }
 
 @test "model: requests make one batch each, with cause on the requester's connection" {
-  "$ZMX" server
+  "$ZMX" _internal server
   python3 - <<'PY'
 from v2client import ServerClient, CONTROL
 c = ServerClient(level=3)
@@ -135,7 +135,7 @@ PY
 }
 
 @test "model: a request sent again gets its first reply, also after a resume" {
-  "$ZMX" server
+  "$ZMX" _internal server
   python3 - <<'PY'
 from v2client import ServerClient, CONTROL
 c = ServerClient(level=3)
@@ -168,7 +168,7 @@ PY
 }
 
 @test "model: model.json survives a new server, and is on disk 100 ms after a change" {
-  "$ZMX" server
+  "$ZMX" _internal server
   python3 - <<'PY'
 import json, os, time
 from v2client import ServerClient
@@ -189,7 +189,7 @@ assert saved["projects"][0]["tabs"][0]["id"] == "t1"
 # answers, and the new one reads it.
 c.call("tab.set", id="t1", title="kept")
 assert c.call("server.exit") == {}
-assert os.system(os.environ["ZMX"] + " server") == 0
+assert os.system(os.environ["ZMX"] + " _internal server") == 0
 n = ServerClient(level=3)
 model = n.call("state.subscribe")["model"]
 assert model["projects"][0]["id"] == "p1"
@@ -198,7 +198,7 @@ PY
 }
 
 @test "model: SIGTERM writes the model" {
-  "$ZMX" server
+  "$ZMX" _internal server
   python3 - <<'PY'
 import json, os, signal
 from v2client import ServerClient, wait_dead
@@ -216,7 +216,7 @@ PY
   mkdir -p "$RT/state"
   printf '{"version": 99, "projects": []}\n' > "$RT/state/model.json"
   cp "$RT/state/model.json" "$RT/before.json"
-  "$ZMX" server
+  "$ZMX" _internal server
   python3 - <<'PY'
 import os, signal
 from v2client import ServerClient, wait_dead
@@ -231,7 +231,7 @@ PY
 }
 
 @test "model: model.import replaces the model once" {
-  "$ZMX" server
+  "$ZMX" _internal server
   python3 - <<'PY'
 from v2client import ServerClient
 c = ServerClient(level=3)
@@ -252,7 +252,7 @@ PY
 }
 
 @test "model: a pane that leaves the model ends its local session" {
-  "$ZMX" server
+  "$ZMX" _internal server
   python3 - <<'PY'
 from v2client import ServerClient, wait_dead
 c = ServerClient(level=3)
@@ -266,7 +266,7 @@ PY
 }
 
 @test "model: a session that another pane names, and a remote pane's session, stay" {
-  "$ZMX" server
+  "$ZMX" _internal server
   python3 - <<'PY'
 import time
 from v2client import ServerClient, alive
@@ -287,7 +287,7 @@ PY
 }
 
 @test "model: tabs and panes move between tabs and projects with no pane lost" {
-  "$ZMX" server
+  "$ZMX" _internal server
   python3 - <<'PY'
 from v2client import ServerClient
 c = ServerClient(level=3)
@@ -311,7 +311,7 @@ PY
 }
 
 @test "model: swap, replace, folders, a new tree and an even tab" {
-  "$ZMX" server
+  "$ZMX" _internal server
   python3 - <<'PY'
 from v2client import ServerClient
 c = ServerClient(level=3)
@@ -361,7 +361,7 @@ PY
 }
 
 @test "model: the capability fields of a project refuse what they do not allow" {
-  "$ZMX" server
+  "$ZMX" _internal server
   python3 - <<'PY'
 from v2client import ServerClient
 c = ServerClient(level=3)
@@ -409,7 +409,7 @@ PY
                 {"id": "q", "kind": "quick", "tabs": [{"id": "t2", "root": {"pane": {"id": "b", "session": "macterm-x-b"}}}]}],
  "selection": {"active_project": "p1"}}
 JSON
-  "$ZMX" server
+  "$ZMX" _internal server
   python3 - <<'PY'
 import json, os, time
 from v2client import ServerClient
@@ -433,7 +433,7 @@ PY
 }
 
 @test "model: model.options sets the rebalance of a request that does not say" {
-  "$ZMX" server
+  "$ZMX" _internal server
   python3 - <<'PY'
 from v2client import ServerClient
 c = ServerClient(level=3)
@@ -454,7 +454,7 @@ PY
 @test "model: a file that does not parse is read-only and stays as it was" {
   mkdir -p "$RT/state"
   printf 'not json\n' > "$RT/state/model.json"
-  "$ZMX" server
+  "$ZMX" _internal server
   python3 - <<'PY'
 import os, signal
 from v2client import ServerClient, wait_dead
@@ -471,7 +471,7 @@ PY
 
 @test "model: the CLI finds a pane by project, tab and pane, and names the pane of a session" {
   unset MACTERM_SESSION
-  "$ZMX" server
+  "$ZMX" _internal server
   python3 - <<'PY'
 from v2client import ServerClient
 c = ServerClient(level=3)
@@ -501,7 +501,7 @@ PY
 
 @test "model: the CLI reads the model and ends no session whose shell exited" {
   unset MACTERM_SESSION
-  "$ZMX" server
+  "$ZMX" _internal server
   python3 - <<'PY'
 import time
 from v2client import ServerClient
@@ -523,7 +523,7 @@ PY
 
 @test "model: the CLI lists, renames, moves, zooms, resizes, closes and removes" {
   unset MACTERM_SESSION
-  "$ZMX" server
+  "$ZMX" _internal server
   python3 - <<'PY'
 from v2client import ServerClient
 c = ServerClient(level=3)
@@ -575,7 +575,7 @@ assert {"tab": "t2", "pane": "c"} in st["zoomed"], st["zoomed"]
 
 @test "model: the verbs that make panes ask the app, and print the rows of the model" {
   unset MACTERM_SESSION
-  "$ZMX" server
+  "$ZMX" _internal server
   # With no app, a verb that makes a pane exits 2, as for no server.
   run "$ZMX" tab new
   [ "$status" -eq 2 ]
@@ -649,7 +649,7 @@ PY
 
 @test "model: project move changes the parent and the slot, as the sidebar does" {
   unset MACTERM_SESSION
-  "$ZMX" server
+  "$ZMX" _internal server
   python3 - <<'PY2'
 from v2client import ServerClient
 c = ServerClient(level=3)

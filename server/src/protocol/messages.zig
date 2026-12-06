@@ -396,8 +396,9 @@ pub const Session = struct {
         .unseen = "The pane has output that no one saw.",
         .failed = "The last command of the pane failed.",
         .bell = "The pane rang the bell.",
+        .output = "A program printed in the pane, and no one saw it.",
     };
-    pub const field_since = .{ .build_key = 3 };
+    pub const field_since = .{ .build_key = 3, .output = 3 };
 
     id: []const u8,
     state: SessionState,
@@ -418,6 +419,7 @@ pub const Session = struct {
     unseen: bool = false,
     failed: bool = false,
     bell: bool = false,
+    output: bool = false,
 };
 
 pub const SessionState = enum {
@@ -2650,6 +2652,43 @@ pub const CloseJudge = struct {
     };
 };
 
+/// `macterm _internal askpass` (design/006 §4): the question of a login of an ssh of
+/// Macterm. The server relays it to the app, as an app action, and puts the
+/// process of the client in `pid` in place of what the client sent
+/// (`app_relay.forwardAskpass`). The app answers only a process under one of
+/// its ssh connections. The answer is a plain string, not a `Secret`: a
+/// result may hold no secret (`schema.check`), and only the local server
+/// carries it, never a host.
+pub const SshAskpass = struct {
+    pub const name = "ssh.askpass";
+    pub const doc = "Asks the user the question of a login of an ssh of Macterm, and gives the answer. Only a process that an ssh of Macterm started gets an answer.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    /// The user types the answer: the limit is the login's own
+    /// (`LoginGraceTime`).
+    pub fn answerMs(_: Args) ?i64 {
+        return 600_000;
+    }
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .prompt = "The text that ssh gave its askpass.",
+            .confirm = "True: a yes or no question (SSH_ASKPASS_PROMPT=confirm). The answer of a yes is empty.",
+            .pid = "The process that asks. The server sets it from its socket, in place of what the client sent.",
+        };
+
+        prompt: []const u8,
+        confirm: bool = false,
+        pid: ?i64 = null,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .answer = "The line that askpass prints. Empty for a yes." };
+
+        answer: []const u8,
+    };
+};
+
 /// What a window shows: a project, or a tab of a project (`macterm project
 /// select`, `tab select`). The model has no selection for each window, so
 /// the app does it (design/011, Decision).
@@ -2847,7 +2886,7 @@ pub const app_actions = .{
     PaneSurface,    ProjectView,  PanePinch,    WindowSelect,  PaneReveal,  ProjectNew,  TabNew,
     PaneNew,        Grid,         PaneCapture,  PaneHit,       PaneScroll,  PaneExplain, PaneQuickLook,
     PanePassword,   PaneCopyMode, PaneReadOnly, ProjectMemory, PaneResize,  HostConnect, HostServer,
-    HostDisconnect, PaneType,     CloseJudge,
+    HostDisconnect, PaneType,     CloseJudge,   SshAskpass,
 };
 
 pub fn isAppAction(comptime M: type) bool {
@@ -2869,7 +2908,7 @@ pub const methods = .{
     PaneSurface,    ProjectView,    PanePinch,     WindowSelect,  PaneReveal,    ProjectNew,     TabNew,
     PaneNew,        Grid,           PaneCapture,   PaneHit,       PaneScroll,    PaneExplain,    PaneQuickLook,
     PanePassword,   PaneCopyMode,   PaneReadOnly,  ProjectMemory, PaneResize,    HostConnect,    HostServer,
-    HostDisconnect, AppInfo,        PaneType,       CloseJudge,
+    HostDisconnect, AppInfo,        PaneType,       CloseJudge,    SshAskpass,
 };
 
 /// The methods that change the model. The server answers one of them sent
@@ -2913,13 +2952,16 @@ pub const PaneAttention = struct {
     unseen: bool,
     failed: bool,
     bell: bool,
+    output: bool = false,
 
     pub const field_doc = .{
         .id = "The id of the session of the pane.",
         .unseen = "True: a run ended, or the bell rang, and no client showed the pane since.",
         .failed = "True with unseen: the run that ended failed.",
         .bell = "True: the bell rang and no client showed the pane since.",
+        .output = "True: a program printed on the primary screen and no client showed the pane since.",
     };
+    pub const field_since = .{ .output = 3 };
 };
 
 /// Every event type. A new event goes here. Each one declares `name`,
@@ -3686,8 +3728,9 @@ pub const Status = struct {
     pub const senders = from_session;
 
     state: RunState,
-    /// v1's red dot. The exit code does not count: it judges the command,
-    /// not the run.
+    /// The red mark: the shell's end mark had an exit code other than 0
+    /// that no key of the terminal caused (Ctrl-C, Ctrl-\, Ctrl-Z), or a
+    /// progress report said error.
     failed: bool = false,
     /// What started the run. With `idle`, the default; with `done`, the
     /// source of the run that ended.
@@ -3702,7 +3745,7 @@ pub const Status = struct {
 
     pub const field_doc = .{
         .state = "The run state of the pane: idle (no command ran yet), running or done.",
-        .failed = "True with done: a progress report said error.",
+        .failed = "True with done: the command exited with a code other than 0 that Ctrl-C, Ctrl-\\ or Ctrl-Z did not cause, or a progress report said error.",
         .source = "What started the run: mark (OSC 133;C), progress (OSC 9;4), foreground (a new group in front after a Return) or agent (output after a Return to a program in raw mode).",
         .raw = "True with running: the terminal shows the alternate screen, or the program in front reads each key, as a full-screen program or an agent does.",
     };
@@ -3713,8 +3756,9 @@ pub const Status = struct {
 /// later, with the app quit in between, gets it with the current state.
 /// `unseen` is set when a run ends (`status` goes to `done`) and when the
 /// bell rings; `failed` says that the run that ended failed. A new run
-/// clears `unseen` and `failed`. `Seen` clears all three. A client sends it
-/// when it shows the pane in the active app.
+/// clears `unseen` and `failed`. `output` is set when a program prints on
+/// the primary screen (`Watch.countsOutput`). `Seen` clears all of them. A
+/// client sends it when it shows the pane in the active app.
 pub const Attention = struct {
     pub const name = "attention";
     pub const since = 1;
@@ -3723,12 +3767,15 @@ pub const Attention = struct {
     unseen: bool = false,
     failed: bool = false,
     bell: bool = false,
+    output: bool = false,
 
     pub const field_doc = .{
         .unseen = "True: a run ended, or the bell rang, and no client showed the pane since.",
         .failed = "True with unseen: the run that ended failed.",
         .bell = "True: the bell rang and no client showed the pane since.",
+        .output = "True: a program printed on the primary screen and no client showed the pane since.",
     };
+    pub const field_since = .{ .output = 3 };
 };
 
 /// A client showed the pane to the user: clear the attention flags and the

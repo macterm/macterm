@@ -126,8 +126,9 @@ def test_tab_move_places_tab_at_its_final_slot(app, fresh_tab):
 
 
 def test_tab_close_follows_the_running_program_signal(app):
-    """`tab close` without --force succeeds iff libghostty reports no running
-    program (needsConfirmQuit) — the exact signal the close guard reads.
+    """`tab close` without --force succeeds iff `pane inspect` reports no
+    running program (needsConfirmQuit). Both read the app's verdict
+    (`close.judge`), so the two cannot disagree.
     Which branch runs is environment-dependent BY DESIGN: where shell
     integration reaches the zmx session shell (dev machines) an idle pane
     reads false and closes freely; where it can't (CI's bash 3.2 login shell

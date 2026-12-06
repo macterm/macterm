@@ -94,7 +94,7 @@ final class MactermIntentHost {
 /// Locating the thing an entity names. Entities carry an identity and nothing
 /// else — deliberately, so they are tokens rather than handles: a saved
 /// shortcut can name a tab that has since closed, and every lookup has to be
-/// able to say so. `ControlHandler`'s resolution is not reused because it
+/// able to say so. `AppActions.resolveProject` is not reused because it
 /// speaks a different language (a selector string that may be a name, a
 /// 1-based index or a UUID); here the identity is exact and the only question
 /// is whether it is still live.

@@ -59,6 +59,3 @@ modelmanagerd
 .claude/skills/asd-ste100/
 os.py
 ui.cursor
-
-# A placeholder, not a name.
-noun.verb

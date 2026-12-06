@@ -11,7 +11,7 @@ private let logger = Logger(subsystem: appBundleID, category: "SSHConnections")
 /// - If the user's own ssh config names a ControlPath (`ssh -G`) and a master
 ///   answers there (`ssh -O check`), Macterm uses it and opens no master.
 /// - Otherwise Macterm runs `ssh -M -N` with its own ControlPath in
-///   `<App Support>/cm/`. Its prompts go to `macterm askpass`
+///   `<App Support>/cm/`. Its prompts go to `macterm _internal askpass`
 ///   (`SSH_ASKPASS_REQUIRE=force`), which asks the GUI (`SSHLoginPrompts`).
 ///   The GUI answers only the bundled askpass, started under one of these
 ///   masters while it logs in (`askpassOwner(forPeer:)`, design/006 §4).
@@ -66,14 +66,15 @@ final class SSHConnections {
             Configuration(
                 controlDirectory: FileStorage.appSupportDirectory().appendingPathComponent("cm", isDirectory: true),
                 askpass: Bundle.main.resourceURL?.appendingPathComponent("ssh-bridge/macterm-askpass").path,
-                environment: [SSHConnections.askpassSocketVariable: ControlSocketServer.defaultSocketPath()],
+                environment: LocalServer.bundled.map { [SSHConnections.askpassSocketVariable: $0.socketPath] } ?? [:],
                 // The shim execs the bundled CLI, so the peer runs it.
                 askpassExecutable: LocalServer.bundledExecutable?.resolvingSymlinksInPath().path
             )
         }
     }
 
-    /// Tells `macterm askpass` which app to ask: the one that started its ssh.
+    /// Tells `macterm _internal askpass` which server to ask: the local server of the
+    /// app that started its ssh, which relays `ssh.askpass` to that app.
     nonisolated static let askpassSocketVariable = "MACTERM_ASKPASS_SOCKET"
 
     /// How a host is reached.

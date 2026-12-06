@@ -473,7 +473,7 @@ struct WindowStateTests {
         state.unregisterWindow(b)
 
         #expect(SurfaceRegistry.shared.surfaces(of: pane).count == 1)
-        #expect(!state.isMirrored(pane), "one client per session again")
+        #expect(state.clients(of: pane.sessionName).count == 1, "one client per session again")
     }
 
     /// The model makes no surface on its own for a window that never asks. A
@@ -500,7 +500,7 @@ struct WindowStateTests {
 
         for pane in tab.splitRoot.allPanes() {
             #expect(SurfaceRegistry.shared.surfaces(of: pane).count == 1)
-            #expect(!state.isMirrored(pane), "one client per session")
+            #expect(state.clients(of: pane.sessionName).count == 1, "one client per session")
         }
     }
 
@@ -522,7 +522,7 @@ struct WindowStateTests {
         let forA = SurfaceRegistry.shared.surface(for: pane, in: .window(a.id))
         let forB = SurfaceRegistry.shared.surface(for: pane, in: .window(b.id))
         session.attach([forA, forB])
-        #expect(state.isMirrored(pane))
+        #expect(state.clients(of: pane.sessionName).count > 1)
         #expect(forA.isLeader, "a's view leads until b's is used")
 
         state.noteKeyWindow(b)
@@ -1148,7 +1148,7 @@ struct WindowStateTests {
         #expect(forB.isLeader)
     }
 
-    /// A client that the model does not know of (a `zmx connect` from
+    /// A client that the model does not know of (a `zmx _internal connect` from
     /// another terminal) can lead. The session says so, and the key window's
     /// pane claims on its next size or key change.
     @Test
@@ -1161,7 +1161,7 @@ struct WindowStateTests {
         state.registerWindow(a)
         let surface = SurfaceRegistry.shared.surface(for: pane, in: .window(a.id))
         surface.receiveLead(false)
-        #expect(!state.isMirrored(pane))
+        #expect(state.clients(of: pane.sessionName).count == 1)
 
         state.noteKeyWindow(a)
 

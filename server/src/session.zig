@@ -31,8 +31,9 @@ const conn_mod = @import("conn.zig");
 const FrameConn = conn_mod.FrameConn;
 const m = protocol.messages;
 
-/// The hidden verb of the session process. The server runs it (`registry.spawn`).
-pub const command_name = "__session";
+/// The internal verb of the session process: `_internal session <id>`. The
+/// server runs it (`registry.spawn`).
+pub const command_name = "session";
 
 /// The most output that waits for one client. Over it, the session drops
 /// that client's queue and sends it a snapshot of the screen when the client
@@ -95,7 +96,7 @@ pub fn validName(name: []const u8) bool {
     return true;
 }
 
-/// The fd on which the server gives `__session` its spec and reads the
+/// The fd on which the server gives `_internal session` its spec and reads the
 /// answer (`registry.spawn`).
 pub const spec_fd = 3;
 
@@ -103,7 +104,7 @@ pub const spec_fd = 3;
 /// other answer is the error text.
 pub const ready_answer = "ok";
 
-/// The `__session` process. The server started it with `posix_spawn`, so it
+/// The `_internal session` process. The server started it with `posix_spawn`, so it
 /// is already the leader of its own session and, on macOS, its own
 /// responsible process (server/AGENTS.md). It enters `cwd`, binds its socket
 /// and starts the shell, then writes `ready_answer` or the error on
@@ -820,7 +821,7 @@ const Session = struct {
     /// shell in a process group of its own, and is in front before that, so
     /// login counts as the shell. The first group in front whose leader is a
     /// child of login is the shell's: login has one child. The session reads
-    /// the program that runs now, because a wrapper (`macterm palette exec`)
+    /// the program that runs now, because a wrapper (`macterm _internal palette-exec`)
     /// can run login with exec. A read that fails is not kept, so that the
     /// next read tries again.
     fn isShellGroup(s: *Session, pgrp: lib_posix.pid_t) bool {
@@ -977,6 +978,7 @@ const Session = struct {
         }
         resizeTerm(s.gpa, &s.watch.term, size) catch |err|
             std.log.warn("session {s}: resize failed: {s}", .{ s.name, @errorName(err) });
+        s.watch.resized();
     }
 
     fn setLeader(s: *Session, c: *Client) void {

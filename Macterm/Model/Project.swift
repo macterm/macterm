@@ -146,8 +146,8 @@ extension Project {
     /// Why a typed project name is refused, or nil when it is allowed. The
     /// one test every naming path applies. A name cannot contain `>`
     /// (`hasSeparator`), and it can contain a slash. A hidden project
-    /// reserves its name, because `ControlHandler` resolves it before any
-    /// project (`PinnedTabs.reservesName`, `ScratchTabs.reservesName`).
+    /// reserves its name, because `AppActions.resolveProject` resolves it
+    /// before any project (`PinnedTabs.reservesName`, `ScratchTabs.reservesName`).
     static func nameRefusal(for name: String) -> String? {
         if hasSeparator(name) { return separatorMessage }
         if PinnedTabs.reservesName(name) { return PinnedTabs.reservedNameMessage }
@@ -171,7 +171,7 @@ extension Project {
     }
 
     /// Why a typed name with `>` was refused, as the app says it. The CLI
-    /// says the same in English (`ControlHandler.checkName`).
+    /// says the same in English (`AppActions.createProject`).
     static let separatorMessage = String(localized: "A project name cannot contain \">\".")
 
     /// The character between the names of a project path in a plain GUI

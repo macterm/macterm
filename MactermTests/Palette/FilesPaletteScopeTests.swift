@@ -398,6 +398,53 @@ struct FilesPaletteScopeTests {
         #expect(FilesPaletteScope.folderFailure(of: Project(name: "proj", path: root.path, sortOrder: 0)) == nil)
     }
 
+    /// Return opens eligible text in the editor and any other file with its
+    /// default app: the test of "text files open in Macterm", by the name.
+    /// `ts` is MPEG-2 video to macOS, and Info.plist claims it as text.
+    @Test(arguments: [
+        ("clip.mp4", false, true),
+        ("shot.png", false, true),
+        ("paper.pdf", false, true),
+        ("page.html", false, true),
+        ("main.swift", false, false),
+        ("index.ts", false, false),
+        ("main.go", false, false),
+        ("README.md", false, false),
+        ("notes.txt", false, false),
+        ("data.json", false, false),
+        ("file.xyzzy", false, false),
+        ("Makefile", false, false),
+        (".env", false, false),
+        ("src", true, false),
+        ("Tool.app", true, false),
+    ])
+    func return_opens_a_file_that_is_not_text_with_its_default_app(name: String, isDirectory: Bool, defaultApp: Bool) {
+        let url = URL(fileURLWithPath: "/tmp/proj").appendingPathComponent(name, isDirectory: isDirectory)
+        #expect(FilesPaletteActions.opensWithDefaultApp(url, isDirectory: isDirectory) == defaultApp)
+    }
+
+    /// A row that Return opens with the default app has no ⌥ action: the
+    /// default app is already its action.
+    @Test
+    func a_file_that_is_not_text_has_no_alt_action() async throws {
+        let root = try makeTree()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try "x".write(to: root.appendingPathComponent("clip.mp4"), atomically: true, encoding: .utf8)
+        let context = makeContext(path: root.path(percentEncoded: false))
+        let scope = FilesPaletteScope()
+        scope.activate(context: context) {}
+        for _ in 0 ..< 100 where scope.loading != nil {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let rows = scope.sections(for: PaletteQuery(raw: ""), context: context).flatMap(\.items)
+        let clip = try #require(rows.first { $0.title == "clip.mp4" })
+        let readme = try #require(rows.first { $0.title == "README.md" })
+        let src = try #require(rows.first { $0.title == "src" })
+        #expect(clip.alt == nil)
+        #expect(readme.alt?.title == "Open with Default App")
+        #expect(src.alt?.title == "Open with Default App")
+    }
+
     /// With no pane to split beside, a directory still opens where it was
     /// picked — a new tab in it, not one at the project root.
     @Test

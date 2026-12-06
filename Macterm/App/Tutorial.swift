@@ -6,7 +6,7 @@ import Foundation
 /// install's pinned tab as its `run:` (see `FirstRunSeed`).
 ///
 /// **Rendered in the app, not in the CLI**, which is the whole reason `tutor`
-/// is a control-socket verb rather than an offline one like `ssh`: the
+/// is an app action rather than an offline verb like `ssh`: the
 /// shortcut columns come from `HotkeyRegistry` — the user's LIVE bindings,
 /// overrides included — and only the app has them. Duplicating the default
 /// table into the CLI would have printed `⌘T` at someone who rebound it.

@@ -27,10 +27,10 @@ struct ProgramBadgeTests {
         #expect(badge(.unknown) == nil)
     }
 
-    /// The order of a tab's badge: blocked, working, failed, done.
+    /// The order of a tab's badge: blocked, working, failed, done, output.
     @Test
-    func the_urgency_orders_blocked_then_working_then_failed_then_done() {
-        let order: [ProgramBadge] = [.blocked(nil), .working, .failed, .done]
+    func the_urgency_orders_blocked_then_working_then_failed_then_done_then_output() {
+        let order: [ProgramBadge] = [.blocked(nil), .working, .failed, .done, .output]
         #expect(order.map(\.urgency) == order.map(\.urgency).sorted())
         #expect(Set(order.map(\.urgency)).count == order.count)
         #expect(ProgramBadge.blocked(.auth).urgency == ProgramBadge.blocked(nil).urgency)
@@ -41,6 +41,7 @@ struct ProgramBadgeTests {
         #expect(ProgramBadge.working.symbolName == nil)
         #expect(ProgramBadge.done.symbolName == "checkmark.circle.fill")
         #expect(ProgramBadge.failed.symbolName == "xmark.circle.fill")
+        #expect(ProgramBadge.output.symbolName == "ellipsis.circle.fill")
         #expect(ProgramBadge.blocked(.permission).symbolName == "hand.raised.circle.fill")
         #expect(ProgramBadge.blocked(.question).symbolName == "questionmark.circle.fill")
         #expect(ProgramBadge.blocked(.auth).symbolName == "lock.circle.fill")
@@ -54,6 +55,7 @@ struct ProgramBadgeTests {
         #expect(ProgramBadge.working.color == nil)
         #expect(ProgramBadge.done.color == MactermTheme.doneDot)
         #expect(ProgramBadge.failed.color == MactermTheme.failure)
+        #expect(ProgramBadge.output.color == MactermTheme.accent)
         #expect(ProgramBadge.blocked(.auth).color == MactermTheme.blocked)
         #expect(ProgramBadge.blocked(nil).color == MactermTheme.blocked)
     }
@@ -68,8 +70,8 @@ struct ProgramBadgeTests {
     }
 
     /// Ethan's choice (ui-review 0683): a plain command that runs shows its
-    /// spinner on the tab only. The pill shows for a program report and for
-    /// an unseen result.
+    /// spinner on the tab only. Every other badge of the pane is its pill: a
+    /// program report, an unseen result and new output.
     @Test
     func the_pill_shows_no_spinner_for_a_plain_run() {
         func pill(
@@ -90,6 +92,7 @@ struct ProgramBadgeTests {
         #expect(pill(.blocked, commandRuns: true) == .blocked(nil))
         #expect(pill(attention: .init(unseen: true)) == .done)
         #expect(pill(attention: .init(unseen: true, failed: true)) == .failed)
+        #expect(pill(attention: .init(output: true)) == .output)
         #expect(pill() == nil)
     }
 
@@ -178,5 +181,32 @@ struct ProgramBadgeTests {
     func an_agent_reply_has_no_spinner_and_its_end_is_done() {
         #expect(badge(commandRuns: ProgramBadge.commandRuns(status(source: .agent, raw: true))) == nil)
         #expect(badge(attention: .init(unseen: true)) == .done)
+    }
+
+    /// Ethan, 2026-12-02: a program that prints while the user does not look
+    /// marks the tab once. The session sets the flag (`output`), and a look
+    /// clears it (`Pane.markSeen`). The rule of what counts is the session's
+    /// (`events.zig`, `Watch.countsOutput`).
+    @Test
+    func new_output_is_one_mark_below_every_result() {
+        #expect(badge(attention: .init(output: true)) == .output)
+        #expect(badge(attention: .init(bell: true, output: true)) == .output)
+        // A result, a run and a program that waits win over it.
+        #expect(badge(attention: .init(unseen: true, output: true)) == .done)
+        #expect(badge(attention: .init(unseen: true, failed: true, output: true)) == .failed)
+        #expect(badge(.done, unseen: .done, attention: .init(output: true)) == .done)
+        #expect(badge(commandRuns: true, attention: .init(output: true)) == .working)
+        #expect(badge(.blocked, attention: .init(output: true)) == .blocked(nil))
+        // A seen record does not hide it.
+        #expect(badge(.done, attention: .init(output: true)) == .output)
+    }
+
+    /// The case that shows the mark: a program in raw mode on the primary
+    /// screen (an agent, a REPL, `stty -icanon`) prints in a background tab.
+    /// Its run draws no spinner, so the mark is the badge.
+    @Test
+    func a_raw_program_that_prints_shows_the_mark_with_no_spinner() {
+        let runs = ProgramBadge.commandRuns(status(source: .mark, raw: true))
+        #expect(badge(commandRuns: runs, attention: .init(output: true)) == .output)
     }
 }

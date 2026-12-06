@@ -11,6 +11,7 @@ const signal = @import("signal.zig");
 const socket = @import("socket.zig");
 const runtime = @import("runtime.zig");
 const session = @import("session.zig");
+const cli_command = @import("cli/command.zig");
 const conn = @import("conn.zig");
 const FrameConn = conn.FrameConn;
 const protocol = @import("protocol/protocol.zig");
@@ -160,6 +161,7 @@ pub const Entry = struct {
         out.unseen = e.attention.unseen;
         out.failed = e.attention.failed;
         out.bell = e.attention.bell;
+        out.output = e.attention.output;
         if (e.exit) |x| {
             out.code = x.code;
             out.signal = x.signal;
@@ -284,12 +286,12 @@ pub fn handleEntryFrame(s: *Server, e: *Entry, f: frame.Frame, arena: std.mem.Al
         const a = m.decodePane(m.Attention, arena, msg) catch return brokenEntry(s, e, "a bad attention");
         const changed = !std.meta.eql(e.attention, a);
         e.attention = a;
-        if (changed) peers.emit(s, m.PaneAttention, .{ .id = e.id, .unseen = a.unseen, .failed = a.failed, .bell = a.bell });
+        if (changed) peers.emit(s, m.PaneAttention, .{ .id = e.id, .unseen = a.unseen, .failed = a.failed, .bell = a.bell, .output = a.output });
         // Only `Watch.seen` sends all flags clear after a change, so this
         // is the answer to `Seen`: the event is out, and the requests
         // that wait for it get their replies. A flag that was already on
         // its way does not answer them.
-        if (a.unseen or a.failed or a.bell) return;
+        if (a.unseen or a.failed or a.bell or a.output) return;
         var i: usize = 0;
         while (i < e.waiters.items.len) {
             const w = e.waiters.items[i];
@@ -461,7 +463,7 @@ pub fn sendEntryPane(s: *Server, e: *Entry, comptime M: type, value: M) void {
     e.conn.sendPane(s.gpa, M, value) catch entryGone(s, e);
 }
 
-/// Starts this binary as `__session <id>` with one `posix_spawn`: the
+/// Starts this binary as `_internal session <id>` with one `posix_spawn`: the
 /// leader of a new session (`SETSID`), and on macOS its own responsible
 /// process (the disclaim, server/AGENTS.md) that gets only the fds of
 /// the file actions (`CLOEXEC_DEFAULT`). On Linux every fd of the server
@@ -476,7 +478,7 @@ pub fn spawn(s: *Server, id: []const u8, args: m.SessionCreate.Args) !*Spawn {
     const arena = arena_state.allocator();
 
     const id_z = try arena.dupeSentinel(u8, id, 0);
-    const argv = [_:null]?[*:0]const u8{ s.exe.ptr, session.command_name, id_z.ptr };
+    const argv = [_:null]?[*:0]const u8{ s.exe.ptr, cli_command.internal_group, session.command_name, id_z.ptr };
     const envp = try sessionEnv(s, arena, args.env);
     var spec_args = args;
     spec_args.cols = @min(args.cols, session.max_cells);

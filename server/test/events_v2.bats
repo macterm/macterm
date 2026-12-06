@@ -11,7 +11,7 @@ setup_file() {
 }
 
 @test "events: title, cwd, bell, progress and the heartbeat" {
-  "$ZMX" __create-session s1 -- /bin/sh
+  "$ZMX" _internal create-session s1 -- /bin/sh
   python3 - <<'PY'
 import time
 from v2client import Client
@@ -48,7 +48,7 @@ PY
 }
 
 @test "events: marks carry the command and the exit code, and the status follows them" {
-  "$ZMX" __create-session s1 -- /bin/sh
+  "$ZMX" _internal create-session s1 -- /bin/sh
   python3 - <<'PY'
 from v2client import Client
 c = Client("s1")
@@ -65,13 +65,13 @@ assert end == {"kind": "end", "command": b"make test", "exit_code": 3, "output_t
 end_at = next(i for i, (ch, kind, v) in enumerate(c.frames) if kind == 0 and ch == 1 and v["t"] == "mark" and v["a"]["kind"] == "end")
 assert b"tail-9" in b"".join(v for ch, kind, v in c.frames[:end_at] if kind == 1)
 assert c.wait_msg("status", count=1) == {"state": "running", "failed": False, "source": "mark", "raw": False}
-# A nonzero exit code is not a failed run. The end keeps the source of the run.
-assert c.wait_msg("status", count=2) == {"state": "done", "failed": False, "source": "mark", "raw": False}
+# A nonzero exit code that no key of the terminal caused is a failed run. The end keeps the source of the run.
+assert c.wait_msg("status", count=2) == {"state": "done", "failed": True, "source": "mark", "raw": False}
 PY
 }
 
 @test "events: a command on the alternate screen is a full-screen run, and a report of work comes and goes" {
-  "$ZMX" __create-session s1 -- /bin/sh
+  "$ZMX" _internal create-session s1 -- /bin/sh
   python3 - <<'PY'
 from v2client import Client
 c = Client("s1")
@@ -90,7 +90,7 @@ PY
 }
 
 @test "events: top is a full-screen run of its mark" {
-  "$ZMX" __create-session s1 -- /bin/sh
+  "$ZMX" _internal create-session s1 -- /bin/sh
   python3 - <<'PY'
 import time
 from v2client import Client
@@ -109,7 +109,7 @@ PY
 }
 
 @test "events: a title flood coalesces, and the newest title arrives" {
-  "$ZMX" __create-session s1 -- /bin/sh
+  "$ZMX" _internal create-session s1 -- /bin/sh
   python3 - <<'PY'
 import time
 from v2client import Client
@@ -130,7 +130,7 @@ PY
 }
 
 @test "events: the foreground follows the program that holds the pty" {
-  "$ZMX" __create-session s1 -- /bin/sh
+  "$ZMX" _internal create-session s1 -- /bin/sh
   python3 - <<'PY'
 from v2client import Client
 c = Client("s1")
@@ -155,7 +155,7 @@ PY
 }
 
 @test "events: a client that connects later gets the current state" {
-  "$ZMX" __create-session s1 -- /bin/sh
+  "$ZMX" _internal create-session s1 -- /bin/sh
   python3 - <<'PY'
 from v2client import Client
 a = Client("s1")
@@ -177,7 +177,7 @@ PY
 }
 
 @test "events: only a client that asks gets the foreground" {
-  "$ZMX" __create-session s1 -- /bin/sh
+  "$ZMX" _internal create-session s1 -- /bin/sh
   python3 - <<'PY'
 from v2client import Client
 a = Client("s1")
@@ -208,7 +208,7 @@ PY
 # (`proc_pid_rusage`, as scripts/_harness.py reads it), Linux as a voluntary
 # context switch.
 @test "events: an idle session wakes only for a client that wants the foreground" {
-  "$ZMX" __create-session s1 -- /bin/sh
+  "$ZMX" _internal create-session s1 -- /bin/sh
   SESSION_PID=$(python3 "$BATS_TEST_DIRNAME/v2client.py" pid s1) python3 - <<'PY'
 import ctypes, os, struct, sys, time
 from v2client import Client
@@ -243,12 +243,12 @@ PY
 }
 
 @test "events: connect writes the foreground as v1's APC only when asked" {
-  "$ZMX" __create-session s1 -- /bin/sh
+  "$ZMX" _internal create-session s1 -- /bin/sh
   python3 - <<'PY'
 import os, time
 from ptyrun import Pty
 os.environ["ZMX_FOREGROUND_EVENTS"] = "1"
-p = Pty([os.environ["ZMX"], "connect", "s1"])
+p = Pty([os.environ["ZMX"], "_internal", "connect", "s1"])
 p.wait_output("\x1b_zmx;foreground;1;")
 p.type("sleep 30\r")
 p.wait_output(";sleep 30\x1b\\")
@@ -261,7 +261,7 @@ p.type(b"\x1c")
 assert p.wait_exit() == 0
 
 del os.environ["ZMX_FOREGROUND_EVENTS"]
-q = Pty([os.environ["ZMX"], "connect", "s1"])
+q = Pty([os.environ["ZMX"], "_internal", "connect", "s1"])
 q.type("printf 'plain-%s\\n' 1\r")
 q.wait_output("plain-1")
 assert b"\x1b_zmx;foreground" not in q.output, q.output[-300:]
@@ -271,12 +271,12 @@ PY
 }
 
 @test "events: connect marks the snapshot with APCs only when asked" {
-  "$ZMX" __create-session s1 -- /bin/sh
+  "$ZMX" _internal create-session s1 -- /bin/sh
   python3 - <<'PY'
 import os
 from ptyrun import Pty
 start, end = b"\x1b_zmx;snapshot;start\x1b\\", b"\x1b_zmx;snapshot;end\x1b\\"
-p = Pty([os.environ["ZMX"], "connect", "s1"])
+p = Pty([os.environ["ZMX"], "_internal", "connect", "s1"])
 p.type("printf '\\033]2;old\\007'; printf 'out-%s\\n' 1\r")
 p.wait_output("out-1")
 p.type(b"\x1c")
@@ -284,7 +284,7 @@ assert p.wait_exit() == 0
 assert start not in p.output, p.output[-300:]
 
 os.environ["ZMX_FOREGROUND_EVENTS"] = "1"
-q = Pty([os.environ["ZMX"], "connect", "s1"])
+q = Pty([os.environ["ZMX"], "_internal", "connect", "s1"])
 q.wait_output(end.decode())
 # The replayed title is between the two marks.
 replay = q.output[q.output.index(start):q.output.index(end)]
@@ -295,7 +295,7 @@ PY
 }
 
 @test "events: a done or error record is unseen until a client sends seen" {
-  "$ZMX" __create-session s1 -- /bin/sh
+  "$ZMX" _internal create-session s1 -- /bin/sh
   python3 - <<'PY'
 from v2client import Client
 a = Client("s1")
@@ -335,7 +335,7 @@ PY
     'termios.tcsetattr(0, termios.TCSANOW, old)' \
     'print("reply=" + got[1:-1].decode())' >"$query_py"
   export query_py
-  "$ZMX" __create-session s1 -- /bin/sh
+  "$ZMX" _internal create-session s1 -- /bin/sh
   python3 - <<'PY'
 import os
 from v2client import Client
@@ -368,7 +368,7 @@ PY
 }
 
 @test "tty_mode: a client that asks gets the pty's line modes when they change" {
-  "$ZMX" __create-session s1 -- /bin/sh
+  "$ZMX" _internal create-session s1 -- /bin/sh
   python3 - <<'PY'
 from v2client import Client
 c = Client("s1")
@@ -393,7 +393,7 @@ PY
 # for a program that it starts after a Return, and an agent (a program in
 # raw mode) gets a run for a reply, which ends after 3 s of quiet output.
 @test "events: a program that a shell with no marks starts is a run until the shell is back" {
-  "$ZMX" __create-session s1 -- /bin/sh
+  "$ZMX" _internal create-session s1 -- /bin/sh
   python3 - <<'PY'
 from v2client import Client
 c = Client("s1")
@@ -407,7 +407,7 @@ PY
 }
 
 @test "events: a program that a nested shell starts is a run, also when the outer shell has marks" {
-  "$ZMX" __create-session s1 -- /bin/sh
+  "$ZMX" _internal create-session s1 -- /bin/sh
   python3 - <<'PY'
 from v2client import Client
 c = Client("s1")
@@ -434,7 +434,7 @@ PY
 }
 
 @test "events: a reply of a raw program is a run that ends when its output is quiet" {
-  "$ZMX" __create-session s1 -- /bin/sh
+  "$ZMX" _internal create-session s1 -- /bin/sh
   python3 - <<'PY'
 import os, time
 from v2client import Client

@@ -19,7 +19,7 @@ This file is the map: the build, the architecture, the folders and the conventio
 | `Macterm/Remote/` | remote projects, a host's server, the roaming link's app part, one ssh connection for each host |
 | `Macterm/System/` | system helpers |
 | `Macterm/Protocol/` | the v2 protocol and its generated code |
-| `Macterm/Control/` | the app's side of the CLI: the app actions and `control.sock` |
+| `Macterm/Control/` | the app's side of the CLI: the app actions |
 | `Macterm/Intents/` | App Intents, Shortcuts, Spotlight |
 | `Macterm/Palette/` | the palette, its screens, and extensions |
 | `Macterm/Config/` | the ghostty config pipeline |
@@ -116,7 +116,7 @@ A `Pane` is the record of one terminal: its identity, its session, and the state
 - `Macterm/Remote/`: remote projects: `RemoteHosts`, `RemoteHost`, `RemoteServers`, `SSHConnections`, `SSHPrompt`, `LoginUI`, `HostCommands`.
 - `Macterm/Protocol/`: the v2 protocol (`MessagePack`, `ProtocolFrame`, the generated `MactermProtocol`).
 - `Macterm/Link/`: the packet layer of the roaming link.
-- `Macterm/Control/`: the control socket, its handler and the app actions.
+- `Macterm/Control/`: the app actions that the server relays to the app.
 - `Macterm/Intents/`: App Intents.
 - `Macterm/Palette/`: the palette engine, its screens (`Scopes/`) and extensions (`Custom/`).
 - `Macterm/Search/`: the search engine.
@@ -151,7 +151,7 @@ The GUI text is in three String Catalogs: `Macterm/Localizable.xcstrings` (the a
 - **A catalog keys an entry by its text, not by its comment.** One English word with two meanings ("Show" as a heading and as a button) is one entry with one translation. Give the second meaning a semantic key with the English as its value: `String(localized: "toolbar.tabSwitcher.show", defaultValue: "Show", comment: …)`. `mise run strings` prints a notice for a key with two different comments.
 - **Use `Text(verbatim:)` for text that is not language**: a path, a config key, a number, a symbol.
 - **Never compare, persist or parse a localized string.** Split the value: an English or raw value for the logic, and a localized display property. `HotkeyRegistry.isUnbound` replaced a comparison of `displayString` against "None". A raw value is an identifier. `AppCommand.Category.title` is its label.
-- **These stay English**: the CLI and the control socket, agent skills, logs, `macterm tutor`, the first-run seed, the YAML validator errors (`macterm palette list` prints them), ghostty config text, and text that Macterm types into a pane or matches against its output.
+- **These stay English**: the CLI and the protocol, agent skills, logs, `macterm tutor`, the first-run seed, the YAML validator errors (`macterm palette list` prints them), ghostty config text, and text that Macterm types into a pane or matches against its output.
 - **Never send `error.localizedDescription` to the CLI or a log.** The bundle has translations, so Foundation localizes its own errors (Cocoa, POSIX, `DecodingError`). Use `EnglishErrorText.describe(error)`. Our own error with a localized message adopts `EnglishDescribedError` (`LayoutFileError`, `CustomPaletteError`): it defines each message one time as a `LocalizedStringResource`, and resolves it with `String(localized:)` for the GUI and `String(english:)` for the CLI. `BilingualMessage` carries a message in both forms where one value goes to an alert and to the log.
 - **The palette and Keymaps also match a command by its English title** (`AppCommand.searchAliases`, through `PaletteItem.searchAliases`), so `split` finds the row in every language. The English titles are resolved one time.
 - **xcodebuild does not update the catalog**. `mise run strings` (`scripts/strings.sh`) builds Debug, merges the `.stringsdata` of the compiler into the catalog with `xcstringstool sync`, and removes unused entries. It writes the exact format of Xcode, so a build in the IDE does not rewrite the file. It reads only the `arm64` `.stringsdata` whose source file exists, because xcodebuild keeps the output of a removed Swift file and CI restores DerivedData from older builds. CI runs `mise run strings --check --no-build` after the unit tests.

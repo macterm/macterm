@@ -10,7 +10,7 @@ struct V1SessionsTests {
         #expect(V1Sessions.daemonSession(argv: ["/A/zmx", "__daemon", "macterm-a", "--", "sh"]) == "macterm-a")
         #expect(V1Sessions.daemonSession(argv: ["zmx", "__daemon", "ctl"]) == "ctl")
         // A v2 session, a client and another program are not v1 daemons.
-        #expect(V1Sessions.daemonSession(argv: ["/A/zmx", "__session", "macterm-a", "--", "sh"]) == nil)
+        #expect(V1Sessions.daemonSession(argv: ["/A/zmx", "_internal", "session", "macterm-a", "--", "sh"]) == nil)
         #expect(V1Sessions.daemonSession(argv: ["/A/zmx", "attach", "macterm-a"]) == nil)
         #expect(V1Sessions.daemonSession(argv: ["/bin/other", "__daemon", "macterm-a"]) == nil)
         #expect(V1Sessions.daemonSession(argv: []) == nil)
@@ -31,7 +31,7 @@ struct V1SessionsTests {
             Proc(pid: 20, ppid: 1, sid: 20, argv: ["/A/zmx", "__daemon", "ctl"]),
             Proc(pid: 21, ppid: 20, sid: 21, argv: []),
             // A v2 session of the same name, and its shell.
-            Proc(pid: 30, ppid: 1, sid: 30, argv: ["/A/zmx", "__session", "macterm-a", "--", "sh"]),
+            Proc(pid: 30, ppid: 1, sid: 30, argv: ["/A/zmx", "_internal", "session", "macterm-a", "--", "sh"]),
             Proc(pid: 31, ppid: 30, sid: 31, argv: []),
         ]
         let targets = V1Sessions.targets(in: processes, names: ["macterm-a", "macterm-gone"])

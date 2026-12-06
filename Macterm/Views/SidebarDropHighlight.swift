@@ -21,7 +21,7 @@ import UniformTypeIdentifiers
 /// `NSTableRowView`, no highlight shows, and the drop works as before. The
 /// highlight has no animation.
 ///
-/// A drop between rows shows the gap (`SidebarDragFeedback`), not this.
+/// A drop between rows shows the insertion line, not this.
 struct SidebarRowDropHighlight: NSViewRepresentable {
     let isOn: Bool
 

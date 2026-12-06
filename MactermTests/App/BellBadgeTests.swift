@@ -57,7 +57,7 @@ struct BellBadgeTests {
         let quiet = tab()
         let ringing = tab(ringing: 1)
         let seen = tab(ringing: 1)
-        seen.markSeen()
+        seen.markFocusedPaneSeen()
         #expect(BellBadge.tabCount([quiet, ringing, seen]) == 1)
         #expect(BellBadge.tabCount([TerminalTab]()) == 0)
     }
@@ -72,11 +72,18 @@ struct BellBadgeTests {
         #expect(!ringing.hasUnseenBell)
     }
 
+    /// Ethan, UI review 0751: a look at the tab marks its focused pane seen.
+    /// A split pane that rang keeps its bell until it gets the focus.
     @Test
-    func a_tab_marks_every_pane_that_rang_seen_not_just_the_focused_one() {
+    func a_tab_marks_only_its_focused_pane_seen() throws {
         let ringing = tab(ringing: 2)
-        ringing.markSeen()
-        #expect(ringing.splitRoot.allPanes().allSatisfy { !$0.attention.bell })
+        ringing.markFocusedPaneSeen()
+        let focused = try #require(ringing.focusedPane)
+        #expect(!focused.attention.bell)
+        let others = ringing.splitRoot.allPanes().filter { $0.id != focused.id }
+        let othersRing = others.allSatisfy(\.attention.bell)
+        #expect(othersRing)
+        #expect(BellBadge.tabCount([ringing]) == 1)
     }
 
     @Test
