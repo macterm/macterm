@@ -1,0 +1,63 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/macterm/macterm/main/assets/palette.schema.json
+# Every command goes through bin/tailscale, which finds the CLI of each
+# Tailscale build for macOS (see the README).
+name: Tailscale
+description: Connect to your tailnet or open an ssh session to one of its devices
+requires: [jq]
+when: { run: '"$MACTERM_EXTENSION_DIR/bin/tailscale" version', unavailable: Tailscale CLI not found }
+root: menu
+nodes:
+  # The commands, then the devices of the tailnet while it is connected.
+  menu:
+    placeholder: Search devices...
+    items:
+      - title: Connect
+        icon: power
+        action: { run: '"$MACTERM_EXTENSION_DIR/bin/tailscale" up' }
+        when:
+          run: '[ "$("$MACTERM_EXTENSION_DIR/bin/tailscale" status --json | jq -r .BackendState)" != Running ]'
+          unavailable: Connected
+      - title: Disconnect
+        icon: poweroff
+        action: { run: '"$MACTERM_EXTENSION_DIR/bin/tailscale" down' }
+        when:
+          run: '[ "$("$MACTERM_EXTENSION_DIR/bin/tailscale" status --json | jq -r .BackendState)" = Running ]'
+          unavailable: Not connected
+      - title: Status
+        icon: list.bullet
+        action: { run: '"$MACTERM_EXTENSION_DIR/bin/tailscale" status', in: split }
+      - { title: Switch Account, icon: person.2, enter: accounts }
+    # One row for each device, online devices first. The ssh target is the
+    # MagicDNS name when MagicDNS is on, else the first Tailscale IP.
+    # Mullvad exit nodes have a Location and are not devices of the tailnet.
+    list: |
+      "$MACTERM_EXTENSION_DIR/bin/tailscale" status --json | jq -c '
+        select(.BackendState == "Running")
+        | (.CurrentTailnet.MagicDNSEnabled // false) as $magic
+        | [ (.Peer // {})[] | select(.Location == null) | {
+              name: (if .DNSName != "" then .DNSName | split(".")[0] else .HostName end),
+              ip: .TailscaleIPs[0],
+              online: .Online,
+              target: (if $magic and .DNSName != "" then .DNSName | rtrimstr(".") else .TailscaleIPs[0] end),
+              subtitle: ([.TailscaleIPs[0], .OS, (if .Online then empty else "offline" end)] | join(" · "))
+            } ]
+        | sort_by((.online | not), .name)[]'
+    title: .name
+    subtitle: .subtitle
+    icon: desktopcomputer
+    match: [.name, .ip, .subtitle]
+    export: { TARGET: .target }
+    action: { run: ssh "$TARGET" }
+    alt: { title: Copy IP, copy: .ip }
+
+  accounts:
+    placeholder: Search accounts...
+    list: |
+      "$MACTERM_EXTENSION_DIR/bin/tailscale" switch --list --json | jq -c '
+        .[] | .subtitle = .account + (if .selected then " · current" else "" end)'
+    title: .tailnet
+    subtitle: .subtitle
+    icon: person.crop.circle
+    match: [.tailnet, .account, .nickname]
+    export: { ACCOUNT: .id }
+    action: { run: '"$MACTERM_EXTENSION_DIR/bin/tailscale" switch "$ACCOUNT"' }
