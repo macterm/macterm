@@ -251,6 +251,11 @@ struct SidebarContent: View {
     /// `List` (`SidebarOutline`).
     @AppStorage(Preferences.Keys.sidebarOutline)
     private var usesOutline: Bool
+    /// True while the footer is in the bottom accessory of the sidebar's
+    /// split view item (`SidebarFooterAccessory`), in place of the
+    /// SwiftUI bar.
+    @State
+    private var footerInAccessory = false
     @Bindable
     private var presentation: SidebarPresentationState
     /// A tab or pane drag on this copy of the sidebar opens the pin band
@@ -311,30 +316,10 @@ struct SidebarContent: View {
             )
         }
         .sidebarSafeAreaBar(
-            isPresented: showNewProjectButton,
+            isPresented: showNewProjectButton && !footerInAccessory,
             paintsFallbackBackground: paintsFallbackFooterBackground
         ) {
-            HStack(spacing: 0) {
-                // The New Project screen of the palette: a typed path, a
-                // remote spec, or Select in Finder.
-                Button {
-                    openNewProjectScreen()
-                } label: {
-                    Label("New Project", systemImage: "plus")
-                        .font(.body)
-                }
-                .buttonStyle(.borderless)
-                .fixedSize()
-                Spacer()
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 36)
-            // Not 16: the two edges are padding the label's *layout* box, whose
-            // slack differs per edge — the leading side bearing of the `plus`
-            // symbol pushes its ink ~4.5pt in, while the line box ends ~0.5pt
-            // below the text's descender. Measured on a build, 16/20 is what
-            // puts the ink an equal ~20.5pt off both the left and bottom edges.
-            .padding(.bottom, 20)
+            SidebarFooter(padding: SidebarFooter.barPadding, onNewProject: openNewProjectScreen)
         }
         .onChange(of: orderedItems, initial: true) { _, items in
             presentation.orderedItems = items
@@ -586,6 +571,18 @@ struct SidebarContent: View {
                 }
             )
             .ignoresSafeArea()
+        }
+        .background {
+            if #available(macOS 26.0, *) {
+                let state = appState
+                SidebarFooterAccessory(
+                    footer: AnyView(SidebarFooter(padding: SidebarFooterAccessory.footerPadding) {
+                        state.openCommandPalette(scope: .input(.newProject))
+                    }),
+                    isOn: showNewProjectButton,
+                    isInstalled: $footerInAccessory
+                )
+            }
         }
     }
 
@@ -1725,6 +1722,34 @@ private struct SidebarTabRow: View {
     private func cancelRename() {
         guard presentation.cancelRename(renameTarget) else { return }
         appState.restoreFocusToActivePane()
+    }
+}
+
+/// The New Project button at the foot of the sidebar: the New Project
+/// screen of the palette (a typed path, a remote spec, or Select in Finder).
+struct SidebarFooter: View {
+    /// The `List`'s footer, a SwiftUI bar. Not 16 at the top and the
+    /// bottom: the edges pad the label's *layout* box, whose slack differs
+    /// for each edge. The leading side bearing of the `plus` symbol pushes
+    /// its ink about 4.5 pt in, and the line box ends about 0.5 pt below the
+    /// text's descender. Measured on a build, 16/20 puts the ink an equal
+    /// 20.5 pt off the left and the bottom edges.
+    static let barPadding = EdgeInsets(top: 36, leading: 16, bottom: 20, trailing: 16)
+
+    let padding: EdgeInsets
+    let onNewProject: () -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button(action: onNewProject) {
+                Label("New Project", systemImage: "plus")
+                    .font(.body)
+            }
+            .buttonStyle(.borderless)
+            .fixedSize()
+            Spacer()
+        }
+        .padding(padding)
     }
 }
 

@@ -85,6 +85,9 @@ struct SidebarOutline: NSViewRepresentable {
             outline.rowSizeStyle = .medium
             outline.rowHeight = 32
             outline.intercellSpacing = NSSize(width: 0, height: 0)
+            // The `List` steps 12 pt for each level; the outline view's own
+            // step was 13 pt (measured, ui-review 0799).
+            outline.indentationPerLevel = 12
             outline.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
             outline.allowsMultipleSelection = true
             outline.allowsEmptySelection = true
