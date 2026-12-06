@@ -1,10 +1,12 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/macterm/macterm/main/assets/palette.schema.json
 # Every command goes through bin/tailscale, which finds the CLI of each
-# Tailscale build for macOS (see the README).
+# Tailscale build for macOS (see the README). A listing reads the CLI's output
+# into a variable first, so that a failed CLI fails the listing: in a pipe,
+# only the status of jq counts.
 name: Tailscale
 description: Connect to your tailnet or open an ssh session to one of its devices
-requires: [jq]
-when: { run: '"$MACTERM_EXTENSION_DIR/bin/tailscale" version', unavailable: Tailscale CLI not found }
+requires: [jq, ssh]
+when: { run: '"$MACTERM_EXTENSION_DIR/bin/tailscale" status --json >/dev/null', unavailable: Tailscale is not running }
 root: menu
 nodes:
   # The commands, then the devices of the tailnet while it is connected.
@@ -28,20 +30,27 @@ nodes:
         action: { run: '"$MACTERM_EXTENSION_DIR/bin/tailscale" status', in: split }
       - { title: Switch Account, icon: person.2, enter: accounts }
     # One row for each device, online devices first. The ssh target is the
-    # MagicDNS name when MagicDNS is on, else the first Tailscale IP.
-    # Mullvad exit nodes have a Location and are not devices of the tailnet.
+    # MagicDNS name when MagicDNS is on, else the first Tailscale IP. A device
+    # with neither is not listed. Mullvad exit nodes have a Location and are
+    # not devices of the tailnet.
     list: |
-      "$MACTERM_EXTENSION_DIR/bin/tailscale" status --json | jq -c '
+      status=$("$MACTERM_EXTENSION_DIR/bin/tailscale" status --json)
+      printf '%s\n' "$status" | jq -c '
         select(.BackendState == "Running")
         | (.CurrentTailnet.MagicDNSEnabled // false) as $magic
-        | [ (.Peer // {})[] | select(.Location == null) | {
-              name: (if .DNSName != "" then .DNSName | split(".")[0] else .HostName end),
-              ip: .TailscaleIPs[0],
-              online: .Online,
-              target: (if $magic and .DNSName != "" then .DNSName | rtrimstr(".") else .TailscaleIPs[0] end),
-              subtitle: ([.TailscaleIPs[0], .OS, (if .Online then empty else "offline" end)] | join(" · "))
-            } ]
-        | sort_by((.online | not), .name)[]'
+        | [ (.Peer // {})[] | select(.Location == null)
+            | ((.DNSName // "") | rtrimstr(".")) as $dns
+            | (.TailscaleIPs[0] // null) as $ip
+            | {
+                name: (if $dns != "" then $dns | split(".")[0] else .HostName end),
+                ip: $ip,
+                online: .Online,
+                target: (if $magic and $dns != "" then $dns else $ip end),
+                subtitle: ([$ip, .OS, (if .Online then null else "offline" end)]
+                  | map(select(. != null and . != "")) | join(" · "))
+              }
+            | select(.target != null) ]
+        | sort_by((.online | not), (.name | ascii_downcase))[]'
     title: .name
     subtitle: .subtitle
     icon: desktopcomputer
@@ -53,8 +62,10 @@ nodes:
   accounts:
     placeholder: Search accounts...
     list: |
-      "$MACTERM_EXTENSION_DIR/bin/tailscale" switch --list --json | jq -c '
-        .[] | .subtitle = .account + (if .selected then " · current" else "" end)'
+      accounts=$("$MACTERM_EXTENSION_DIR/bin/tailscale" switch --list --json)
+      printf '%s\n' "$accounts" | jq -c '
+        .[] | .subtitle = ([.account, (if .selected then "current" else null end)]
+          | map(select(. != null and . != "")) | join(" · "))'
     title: .tailnet
     subtitle: .subtitle
     icon: person.crop.circle
