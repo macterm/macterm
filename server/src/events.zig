@@ -1268,9 +1268,10 @@ test "events: an exit of 0, a key of the terminal or no code is not a failed run
     }
 }
 
-test "events: the run time does not decide Failed or Done" {
+test "events: the run time of a run of the marks does not decide Failed or Done" {
     // nushell 0.116 at a Return: it draws the prompt again, then sends
-    // 133;C, a title, and 133;D with the exit code (issue 0801).
+    // 133;C, a title, and 133;D with the exit code. A command that exits
+    // at once (`^false`) gets the same mark as a long one.
     const submit = "\x1b]133;A;k=i;click_events=1\x07> \x1b]133;P;k=r\x07\x1b]133;B\x07^false\r\n" ++
         "\x1b]133;A;k=i;click_events=1\x07> \x1b]133;B\x07\x1b]133;C\x07\x1b]2;~> ^false\x07";
     const cases = [_]struct { end: []const u8, end_at: i64, one_read: bool, failed: bool }{
@@ -1279,6 +1280,7 @@ test "events: the run time does not decide Failed or Done" {
         .{ .end = "\x1b]133;D;0\x07", .end_at = 0, .one_read = true, .failed = false },
         // The same in two reads, 1 ms apart.
         .{ .end = "\x1b]133;D;1\x07", .end_at = 1, .one_read = false, .failed = true },
+        .{ .end = "\x1b]133;D;0\x07", .end_at = 1, .one_read = false, .failed = false },
         // A command that runs for a minute.
         .{ .end = "\x1b]133;D;1\x07", .end_at = 60_000, .one_read = false, .failed = true },
         .{ .end = "\x1b]133;D;0\x07", .end_at = 60_000, .one_read = false, .failed = false },
@@ -1295,9 +1297,6 @@ test "events: the run time does not decide Failed or Done" {
             f.feed(all, 0);
         } else {
             f.feed(submit, 0);
-            // The command takes the front and leaves before the end mark.
-            f.foreground(.{ .idle = false, .pgrp = 42 }, 0);
-            f.foreground(.{}, c.end_at);
             f.feed(c.end, c.end_at);
         }
         f.feed("\x1b]133;A;k=i\x07> \x1b]133;B\x07", c.end_at);
