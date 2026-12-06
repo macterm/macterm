@@ -135,8 +135,8 @@ extension AppState {
     }
 
     /// The projects that the project actions act on (Remove Project, Rename
-    /// Project, Move Project Up, Move Project Down, Move Project into
-    /// Project): the target when it holds projects only, or the project of a
+    /// Project, Move Project Up, Move Project Down, Move into Project): the
+    /// target when it holds projects only, or the project of a
     /// target of one tab (Ethan, ui-review 0673: a tab offers its project's
     /// actions too). A tab of Pinned or Scratch Tabs has no project of the
     /// tree, so none. A mixed set has neither kind: the sidebar's bulk menu
