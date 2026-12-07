@@ -110,7 +110,7 @@ struct SidebarMenuTests {
             "Rename Project",
             "Move Project Up",
             "Move Project Down (off)",
-            "Move Project into Project",
+            "Move into Project",
             "New Tab",
             "New Project Inside",
             "<worktrees>",
@@ -124,7 +124,7 @@ struct SidebarMenuTests {
             "Rename Project",
             "Move Project Up (off)",
             "Move Project Down (off)",
-            "Move Project into Project",
+            "Move into Project",
             "Move Out of Project",
         ])
     }

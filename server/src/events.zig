@@ -1108,15 +1108,16 @@ const Fixture = struct {
     }
 };
 
-/// The shell reports a command that a signal ended or stopped as 128 plus
-/// the signal. The signals of the terminal's keys are the user's own act,
-/// not a failure: SIGINT (Ctrl-C), SIGQUIT (Ctrl-\) and SIGTSTP (Ctrl-Z, a
-/// suspended job). `SIG` is the signal set of the OS where the shell runs,
-/// because the numbers differ: SIGTSTP is 18 on macOS and 20 on Linux. A
-/// kill by another process (SIGTERM, SIGKILL) stays a failure.
+/// A POSIX shell reports a command that a signal ended or stopped as 128
+/// plus the signal. nushell reports it as the negative signal (`-2` for
+/// SIGINT): its OSC 133;D sends `LAST_EXIT_CODE`. The signals of the
+/// terminal's keys are the user's own act, not a failure: SIGINT (Ctrl-C),
+/// SIGQUIT (Ctrl-\) and SIGTSTP (Ctrl-Z, a suspended job). `SIG` is the
+/// signal set of the OS where the shell runs, because the numbers differ:
+/// SIGTSTP is 18 on macOS and 20 on Linux. A kill by another process
+/// (SIGTERM, SIGKILL) stays a failure, in both forms.
 fn stoppedByKey(code: i32, comptime SIG: type) bool {
-    if (code <= 128) return false;
-    const sig = code - 128;
+    const sig: i32 = if (code > 128) code - 128 else if (code < 0 and code > -128) -code else return false;
     inline for (.{ SIG.INT, SIG.QUIT, SIG.TSTP }) |key| {
         if (sig == @backingInt(key)) return true;
     }
@@ -1244,11 +1245,15 @@ test "events: an exit of 0, a key of the terminal or no code is not a failed run
         .{ .code = 130, .failed = false },
         .{ .code = 131, .failed = false },
         .{ .code = tstp, .failed = false },
+        // nushell's form of Ctrl-C and Ctrl-\: the negative signal.
+        .{ .code = -2, .failed = false },
+        .{ .code = -3, .failed = false },
         .{ .code = 1, .failed = true },
         .{ .code = 3, .failed = true },
         // A kill by another process: SIGTERM and SIGKILL.
         .{ .code = 143, .failed = true },
         .{ .code = 137, .failed = true },
+        .{ .code = -15, .failed = true },
     };
     for (cases) |c| {
         var f: Fixture = undefined;
@@ -1263,6 +1268,49 @@ test "events: an exit of 0, a key of the terminal or no code is not a failed run
     }
 }
 
+test "events: the run time of a run of the marks does not decide Failed or Done" {
+    // nushell 0.116 at a Return: it draws the prompt again, then sends
+    // 133;C, a title, and 133;D with the exit code. A command that exits
+    // at once (`^false`) gets the same mark as a long one.
+    const submit = "\x1b]133;A;k=i;click_events=1\x07> \x1b]133;P;k=r\x07\x1b]133;B\x07^false\r\n" ++
+        "\x1b]133;A;k=i;click_events=1\x07> \x1b]133;B\x07\x1b]133;C\x07\x1b]2;~> ^false\x07";
+    const cases = [_]struct { end: []const u8, end_at: i64, one_read: bool, failed: bool }{
+        // A command that exits at once: the whole run is in one read.
+        .{ .end = "\x1b]133;D;1\x07", .end_at = 0, .one_read = true, .failed = true },
+        .{ .end = "\x1b]133;D;0\x07", .end_at = 0, .one_read = true, .failed = false },
+        // The same in two reads, 1 ms apart.
+        .{ .end = "\x1b]133;D;1\x07", .end_at = 1, .one_read = false, .failed = true },
+        .{ .end = "\x1b]133;D;0\x07", .end_at = 1, .one_read = false, .failed = false },
+        // A command that runs for a minute.
+        .{ .end = "\x1b]133;D;1\x07", .end_at = 60_000, .one_read = false, .failed = true },
+        .{ .end = "\x1b]133;D;0\x07", .end_at = 60_000, .one_read = false, .failed = false },
+    };
+    for (cases) |c| {
+        var f: Fixture = undefined;
+        try f.init();
+        defer f.deinit();
+        f.feed("\x1b]133;A;k=i\x07> \x1b]133;B\x07", 0);
+        f.w.submitted(0);
+        if (c.one_read) {
+            const all = try std.mem.concat(testing.allocator, u8, &.{ submit, c.end });
+            defer testing.allocator.free(all);
+            f.feed(all, 0);
+        } else {
+            f.feed(submit, 0);
+            f.feed(c.end, c.end_at);
+        }
+        f.feed("\x1b]133;A;k=i\x07> \x1b]133;B\x07", c.end_at);
+        try testing.expectEqual(m.Status{ .state = .done, .failed = c.failed }, f.w.status);
+        try testing.expect(f.w.attention.unseen);
+        try testing.expectEqual(c.failed, f.w.attention.failed);
+        // One run: the run starts once and ends once.
+        const statuses = try f.only(.status);
+        defer testing.allocator.free(statuses);
+        try testing.expectEqual(2, statuses.len);
+        try testing.expectEqual(m.RunState.running, statuses[0].state);
+    }
+}
+
 test "events: the keys of the terminal have the signal numbers of the host's OS" {
     // A remote pane's shell runs on a Linux host, whose server reads Linux's numbers.
     const linux = std.os.linux.SIG;
@@ -1273,6 +1321,15 @@ test "events: the keys of the terminal have the signal numbers of the host's OS"
     try testing.expect(!stoppedByKey(143, linux));
     try testing.expect(!stoppedByKey(137, linux));
     try testing.expect(!stoppedByKey(2, linux));
+    // nushell reports the negative signal.
+    try testing.expect(stoppedByKey(-2, linux));
+    try testing.expect(stoppedByKey(-3, linux));
+    try testing.expect(stoppedByKey(-20, linux));
+    try testing.expect(!stoppedByKey(-18, linux));
+    try testing.expect(!stoppedByKey(-15, linux));
+    try testing.expect(!stoppedByKey(-9, linux));
+    try testing.expect(!stoppedByKey(-1, linux));
+    try testing.expect(!stoppedByKey(std.math.minInt(i32), linux));
     if (@import("builtin").os.tag == .macos) {
         const darwin = lib_posix.SIG;
         try testing.expect(stoppedByKey(130, darwin));
@@ -1280,6 +1337,11 @@ test "events: the keys of the terminal have the signal numbers of the host's OS"
         try testing.expect(stoppedByKey(146, darwin));
         try testing.expect(!stoppedByKey(148, darwin));
         try testing.expect(!stoppedByKey(143, darwin));
+        try testing.expect(stoppedByKey(-2, darwin));
+        try testing.expect(stoppedByKey(-3, darwin));
+        try testing.expect(stoppedByKey(-18, darwin));
+        try testing.expect(!stoppedByKey(-20, darwin));
+        try testing.expect(!stoppedByKey(-15, darwin));
     }
 }
 
