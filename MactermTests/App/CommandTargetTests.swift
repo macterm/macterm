@@ -222,7 +222,8 @@ struct CommandTargetTests {
         let f = try Fixture()
         let remove = try #require(AppCommand.removeProject.action(in: f.ctx))
         remove()
-        #expect(f.state.pendingDialog?.kind == .removeProject(f.a.id))
+        #expect(f.state.pendingDialog == nil, "no process runs: no question")
+        #expect(f.store.row(f.a.id) == nil)
     }
 
     // MARK: - Remove
@@ -240,11 +241,12 @@ struct CommandTargetTests {
     @Test
     func remove_on_the_project_screen_asks_with_the_counts_of_the_project() throws {
         let f = try Fixture()
+        f.state.paneNeedsConfirmClose = { _ in true }
         f.state.showProjectScreen(f.a, in: f.window)
         let remove = try #require(AppCommand.removeProject.action(in: f.ctx))
         remove()
         #expect(f.state.pendingDialog?.kind == .removeProject(f.a.id))
-        #expect(f.state.pendingDialog?.message == "This project contains 1 tab.")
+        #expect(f.state.pendingDialog?.message == "This project contains 1 tab. A process is still running.")
         f.state.confirmPendingDialog()
         #expect(f.store.row(f.a.id) == nil)
     }
@@ -252,6 +254,7 @@ struct CommandTargetTests {
     @Test
     func a_mixed_set_asks_one_question_and_removes_every_node() throws {
         let f = try Fixture()
+        f.state.paneNeedsConfirmClose = { _ in true }
         let bTabs = try [#require(f.tabs(of: f.b).first), f.newTab(in: f.b)]
         f.state.requestRemove([.project(f.a.id), .tab(projectID: f.b.id, tabID: bTabs[0])], store: f.store)
 
@@ -259,7 +262,7 @@ struct CommandTargetTests {
         #expect(f.state.pendingDialog?.title == "Remove 2 Items?")
         #expect(f.state.pendingDialog?.confirmTitle == "Remove")
         #expect(
-            f.state.pendingDialog?.message == "The selected items contain 2 tabs.",
+            f.state.pendingDialog?.message == "The selected items contain 2 tabs. A process is still running.",
             "the tab of a and the selected tab of b"
         )
         #expect(f.store.row(f.a.id) != nil, "nothing goes before the answer")
@@ -272,27 +275,41 @@ struct CommandTargetTests {
     @Test
     func a_tab_whose_project_goes_is_not_counted_or_closed_twice() throws {
         let f = try Fixture()
+        f.state.paneNeedsConfirmClose = { _ in true }
         let aTab = try #require(f.tabs(of: f.a).first)
         f.state.requestRemove([.project(f.a.id), .tab(projectID: f.a.id, tabID: aTab)], store: f.store)
 
         // Two selected rows: the question of a set, with the count of the
         // rows as the menu says, and the tab counted once.
         #expect(f.state.pendingDialog?.title == "Remove 2 Items?")
-        #expect(f.state.pendingDialog?.message == "The selected items contain 1 tab.")
+        #expect(f.state.pendingDialog?.message == "The selected items contain 1 tab. A process is still running.")
     }
 
     @Test
     func a_project_inside_a_selected_project_goes_with_it() throws {
         let f = try Fixture()
+        f.state.paneNeedsConfirmClose = { _ in true }
         let child = try #require(f.store.create(name: "child", path: "/tmp/child", parent: f.b.id))
         f.state.requestRemove([.project(f.a.id), .project(f.b.id), .project(child.id)], store: f.store)
         #expect(
-            f.state.pendingDialog?.message == "The selected projects contain 3 tabs and 1 nested project.",
+            f.state.pendingDialog?.message == "The selected projects contain 3 tabs and 1 nested project. A process is still running.",
             "each project has its first tab"
         )
         #expect(f.state.pendingDialog?.title == "Remove 3 Projects?", "the count of the selected rows, as the menu says")
         f.state.confirmPendingDialog()
         #expect(f.store.projects.isEmpty)
+    }
+
+    @Test
+    func an_idle_set_of_projects_and_tabs_goes_at_once() throws {
+        let f = try Fixture()
+        let child = try #require(f.store.create(name: "child", path: "/tmp/child", parent: f.b.id))
+        let bTab = try f.newTab(in: f.b)
+        f.state.requestRemove([.project(f.a.id), .project(child.id), .tab(projectID: f.b.id, tabID: bTab)], store: f.store)
+        #expect(f.state.pendingDialog == nil)
+        #expect(f.store.row(f.a.id) == nil)
+        #expect(f.store.row(child.id) == nil)
+        #expect(!f.tabs(of: f.b).contains(bTab))
     }
 
     @Test
@@ -340,13 +357,14 @@ struct CommandTargetTests {
     @Test
     func a_pinned_tab_in_a_set_keeps_its_record_and_is_not_counted() throws {
         let f = try Fixture()
+        f.state.paneNeedsConfirmClose = { _ in true }
         let pinned = try f.newTab(in: f.b)
         f.state.pinTab(pinned, fromProject: f.b.id)
         let pinnedProject = try #require(f.state.pinnedProjectID)
         f.state.requestRemove([.project(f.a.id), .tab(projectID: pinnedProject, tabID: pinned)], store: f.store)
 
         #expect(
-            f.state.pendingDialog?.message == "The selected items contain 1 tab.",
+            f.state.pendingDialog?.message == "The selected items contain 1 tab. A process is still running.",
             "the tab of a; the pinned tab does not go"
         )
         f.state.confirmPendingDialog()
