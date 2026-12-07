@@ -2615,8 +2615,9 @@ final class AppState {
         )
     }
 
-    /// Creates a tab in an explicit `workingDirectory` — one of the project's
-    /// git worktrees, from the sidebar's Worktrees menu.
+    /// Creates a tab in an explicit `workingDirectory`: the `cwd:` of an
+    /// extension's action (a git worktree), a folder of the Files screen, or
+    /// the recorded folder of a Project Insights suggestion.
     @discardableResult
     func createTab(
         projectID: UUID,

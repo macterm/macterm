@@ -63,7 +63,7 @@ struct AppStateTests {
 
     @Test
     func createTab_in_an_explicit_directory_keeps_the_project_session_slug() throws {
-        // The sidebar's Worktrees menu roots a tab in a worktree beside the
+        // An extension's `cwd:` action roots a tab in a worktree beside the
         // project: the pane starts there, but its zmx session still groups
         // under the project, like every other tab the project owns.
         let state = makeAppState()

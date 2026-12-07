@@ -4,7 +4,7 @@ import Foundation
 /// the host's server for a remote project (`remoteStatus`).
 ///
 /// **Never the `/usr/bin/git` shim on a Mac without the Command Line Tools**:
-/// it opens the install dialog (see `GitWorktrees`). `executable` takes a git
+/// it opens the install dialog. `executable` takes a git
 /// that is really there: Homebrew's, or the one in the developer directory
 /// that `xcode-select -p` names. With none, the panel shows no git state.
 ///

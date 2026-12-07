@@ -59,8 +59,6 @@ struct SidebarMenuTests {
             rows(items).map { row in
                 let words = switch row.kind {
                 case .divider: "-"
-                case .worktrees: "<worktrees>"
-                case .copyPath: "<copy path>"
                 case .color: "<color>"
                 default: row.title
                 }
@@ -113,8 +111,6 @@ struct SidebarMenuTests {
             "Move into Project",
             "New Tab",
             "New Project Inside",
-            "<worktrees>",
-            "<copy path>",
             "<color>",
             "-",
             "Remove Project",

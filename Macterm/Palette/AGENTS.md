@@ -102,7 +102,7 @@ This file loads when you work in `Macterm/Palette/`. The root `AGENTS.md` has th
     - Built-in scopes stay in Swift. Their listings are reads in process, and a shell command could only approximate them.
     - Every built-in scope (`PaletteScopeID.builtIn`) is an `AppCommand` in `Category.palettes`. It is declared first in `allCases`. Palettes is therefore the first command section of the default state of the palette (after Recent projects), and the first section of Keymaps. `toggleCommandPalette` sits with them there. `PaletteScopeTests` pins that each scope has a command with the same title that you can bind.
     - Files is not available for a remote project or a project with no folder (`AppCommand.filesUnavailableReason`). It is disabled in the menu and muted in the palette. Its chord shows a toast that says why, and it does not reach the terminal. This is `AppCommand.unavailableNotice`, the hook for any command whose unavailability is news.
-    - Worktrees are not a built-in screen. The Git extension (`extensions/git/`) lists them with `git worktree list` and opens one with a `cwd:` action. The sidebar Worktrees menu (`GitWorktrees`) stays, because a context menu must not wait on a process.
+    - Worktrees are not a built-in screen. The Git extension (`extensions/git/`) lists them with `git worktree list` and opens one with a `cwd:` action. A branch row of Project Insights types `cd` to the branch's worktree in the current pane (`ProjectMemoryActions.type`).
 
 ## Extensions are a compatibility promise
 

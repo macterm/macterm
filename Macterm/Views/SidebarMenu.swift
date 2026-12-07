@@ -15,10 +15,6 @@ struct SidebarMenuRow: Equatable {
         /// A tab out of its project, into Scratch Tabs (#665). It has no
         /// command: the palette has no Move to Scratch Tabs.
         case moveToScratchTabs
-        /// The project's other git worktrees. The view reads them when the
-        /// menu opens.
-        case worktrees
-        case copyPath
         case color
         case divider
     }
@@ -115,8 +111,6 @@ enum SidebarMenu {
         if project.parent != nil { rows.append(command(.moveOutOfProject, item)) }
         rows.append(command(.newTab, item))
         rows.append(command(.newProjectInside, item))
-        rows.append(SidebarMenuRow(kind: .worktrees, title: "", items: item))
-        if project.hasFolder { rows.append(SidebarMenuRow(kind: .copyPath, title: "", items: item)) }
         rows.append(SidebarMenuRow(kind: .color, title: "", items: item))
         rows.append(.divider)
         rows.append(removeRow(item))
