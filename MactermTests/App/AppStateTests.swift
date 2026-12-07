@@ -2451,6 +2451,24 @@ struct AppStateTests {
         pane.receiveAttention(MactermProtocol.Attention(unseen: true))
         state.settleAllPanes()
         #expect(pane.executionState == .done)
+        #expect(!pane.unseenRunFailed)
+    }
+
+    /// `pane list` says `failed` while the red mark of a failed run shows,
+    /// and stops when the mark clears (issue 0802).
+    @Test
+    func a_failed_run_is_failed_until_seen() throws {
+        let state = makeAppState()
+        state.isAppActive = { false }
+        let project = seedProject(state)
+        let pane = try #require(state.liveTabs[project.id]?.activeTab?.focusedPane)
+        pane.receiveAttention(MactermProtocol.Attention(unseen: true, failed: true))
+        #expect(pane.unseenRunFailed)
+        pane.receiveSessionStatus(MactermProtocol.Status(state: .running))
+        #expect(!pane.unseenRunFailed)
+        pane.receiveSessionStatus(MactermProtocol.Status(state: .done, failed: true))
+        pane.receiveAttention(MactermProtocol.Attention())
+        #expect(!pane.unseenRunFailed)
     }
 
     // MARK: - zmx session lifecycle on close paths

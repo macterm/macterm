@@ -206,6 +206,7 @@ final class AppActions {
                     title: pane.displayTitle,
                     process: pane.foregroundProcessName,
                     state: Self.runState(pane.executionState),
+                    failed: pane.unseenRunFailed,
                     mirror: (clients[pane.sessionName]?.count ?? 0) > 1,
                     leader: appState.isLeader(pane)
                 )

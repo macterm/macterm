@@ -887,7 +887,7 @@ pub fn rowOf(a: std.mem.Allocator, f: panes.Found, view: ?m.ProjectView.Result) 
     return .{
         .title = if (shown) |p| p.title else null,
         .process = if (shown) |p| p.process else null,
-        .state = if (shown) |p| @tagName(p.state) else null,
+        .state = if (shown) |p| stateName(p) else null,
         .mirror = if (shown) |p| p.mirror else null,
         .leader = if (shown) |p| p.leader else null,
         .index = f.pane_index,
@@ -900,13 +900,20 @@ pub fn rowOf(a: std.mem.Allocator, f: panes.Found, view: ?m.ProjectView.Result) 
     };
 }
 
+/// The run state of a row: `failed` for a run that ended with the red
+/// Failed mark that nobody saw (`m.PaneView.failed`), else the app's state.
+/// It clears as the mark clears.
+fn stateName(p: m.PaneView) []const u8 {
+    return if (p.state == .done and p.failed) "failed" else @tagName(p.state);
+}
+
 /// Adds what the app shows of the pane to `row`. The strings point into
 /// the reply: print the row before the next request.
 pub fn addView(row: *PaneRow, view: m.ProjectView.Result) void {
     for (view.panes) |p| if (std.ascii.eqlIgnoreCase(p.id, row.id)) {
         row.title = p.title;
         row.process = p.process;
-        row.state = @tagName(p.state);
+        row.state = stateName(p);
         row.mirror = p.mirror;
         row.leader = p.leader;
         return;
@@ -3364,6 +3371,40 @@ test "tab move sends a reorder in its project and checks the slot" {
     try testing.expectEqualStrings("macterm: the tab is already in \"api\"\n", same.err);
     const word = try runOffline(a, &.{ "tab", "move", "2", "x" }, &.{});
     try testing.expectEqual(64, word.exit);
+}
+
+test "pane list says failed for a run that failed and nobody saw, in text and JSON" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const view: m.ProjectView.Result = .{
+        .tabs = &.{ .{ .id = "T1", .title = "vim a.txt" }, .{ .id = "T2", .title = "cargo" } },
+        .panes = &.{
+            // `failed` counts only with done: the app sends it with done.
+            .{ .id = "A1", .title = "vim a.txt", .process = "vim", .state = .running, .failed = true, .mirror = false, .leader = true },
+            .{ .id = "B1", .title = "cargo", .process = "cargo", .state = .done, .failed = true, .mirror = false, .leader = true },
+        },
+    };
+    var stub = try withState(a, try okStub(a, m.TabClose, .{}), try testModel(a), &.{});
+    stub.view = try msgpack.encodeAlloc(a, view);
+
+    const text = try runStub(a, stub, &.{ "pane", "list" }, &.{});
+    try testing.expectEqual(0, text.exit);
+    try testing.expectEqualStrings("tab:1  pane:1  *  macterm-x  vim    /tmp/api  running\ntab:2  pane:1     macterm-y  cargo  /tmp/b    failed\n", text.out);
+
+    const json = try runStub(a, stub, &.{ "pane", "list", "--tab", "cargo", "--json" }, &.{});
+    try testing.expectEqual(0, json.exit);
+    try testing.expect(std.mem.indexOf(u8, json.out, "\"state\" : \"failed\"") != null);
+    try testing.expect(std.mem.indexOf(u8, json.out, "\"failed\" :") == null);
+
+    // The mark is seen: the app sends idle, and the row says idle.
+    var seen = stub;
+    seen.view = try msgpack.encodeAlloc(a, m.ProjectView.Result{ .tabs = view.tabs, .panes = &.{
+        view.panes[0],
+        .{ .id = "B1", .title = "cargo", .process = "cargo", .state = .idle, .mirror = false, .leader = true },
+    } });
+    const cleared = try runStub(a, seen, &.{ "pane", "list", "--tab", "cargo" }, &.{});
+    try testing.expectEqualStrings("tab:2  pane:1     macterm-y  cargo  /tmp/b  idle\n", cleared.out);
 }
 
 test "with an app, tab list and pane list print the app's titles and fields, and --tab of the model verbs matches a program's title" {

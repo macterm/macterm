@@ -261,6 +261,13 @@ final class Pane: Identifiable {
         return attention.unseen ? .done : .idle
     }
 
+    /// The run that ended failed, and no client showed the pane since: the
+    /// red Failed mark of the session's run (`ProgramBadge`). `pane list`
+    /// says `failed` for it. It clears with `.done`.
+    var unseenRunFailed: Bool {
+        executionState == .done && attention.failed
+    }
+
     /// The session's last `status` message. The session ends a run at OSC
     /// 133;D, at a new prompt, at the end of a progress report, and for a
     /// program with no marks (`events.zig`). The pane's link gives it the

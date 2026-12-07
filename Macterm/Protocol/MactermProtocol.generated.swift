@@ -5997,6 +5997,7 @@ extension MactermProtocol {
         var title: String
         var process: String?
         var state: MactermProtocol.PaneRunState
+        var failed: Bool = false
         var mirror: Bool
         var leader: Bool
     }
@@ -6008,6 +6009,7 @@ extension MactermProtocol.PaneView: ProtocolValue {
         var title: String?
         var process: String?
         var state: MactermProtocol.PaneRunState?
+        var failed: Bool?
         var mirror: Bool?
         var leader: Bool?
         try reader.readMap { key, reader in
@@ -6016,6 +6018,7 @@ extension MactermProtocol.PaneView: ProtocolValue {
             case "title": title = try String(from: &reader)
             case "process": process = try reader.readOptional(String.self)
             case "state": state = try MactermProtocol.PaneRunState(from: &reader)
+            case "failed": failed = try Bool(from: &reader)
             case "mirror": mirror = try Bool(from: &reader)
             case "leader": leader = try Bool(from: &reader)
             default: return false
@@ -6026,12 +6029,13 @@ extension MactermProtocol.PaneView: ProtocolValue {
         self.title = try MessagePackReader.required(title, "title")
         self.process = process
         self.state = try MessagePackReader.required(state, "state")
+        self.failed = failed ?? false
         self.mirror = try MessagePackReader.required(mirror, "mirror")
         self.leader = try MessagePackReader.required(leader, "leader")
     }
 
     func encode(to writer: inout MessagePackWriter) {
-        var keyCount = 5
+        var keyCount = 6
         if process != nil { keyCount += 1 }
         writer.writeMapHeader(keyCount)
         writer.writeString("id")
@@ -6044,6 +6048,8 @@ extension MactermProtocol.PaneView: ProtocolValue {
         }
         writer.writeString("state")
         state.encode(to: &writer)
+        writer.writeString("failed")
+        failed.encode(to: &writer)
         writer.writeString("mirror")
         mirror.encode(to: &writer)
         writer.writeString("leader")
