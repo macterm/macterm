@@ -5080,7 +5080,7 @@
           "type": "PaneRunState",
           "optional": false,
           "since": 3,
-          "doc": "idle, running, or done: a run ended and nobody looked at the pane since."
+          "doc": "idle, running, or done: a run ended and nobody looked at the pane since. The CLI prints failed for done with failed."
         },
         {
           "name": "failed",
@@ -5088,7 +5088,7 @@
           "optional": false,
           "default": "false",
           "since": 3,
-          "doc": "True with done: the run that ended failed, as the red Failed mark of the tab shows. It clears with done."
+          "doc": "True with done: the session's run that ended failed (attention.failed). It clears with done."
         },
         {
           "name": "mirror",

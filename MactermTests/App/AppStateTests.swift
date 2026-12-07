@@ -2467,6 +2467,7 @@ struct AppStateTests {
         pane.receiveSessionStatus(MactermProtocol.Status(state: .running))
         #expect(!pane.unseenRunFailed)
         pane.receiveSessionStatus(MactermProtocol.Status(state: .done, failed: true))
+        #expect(pane.unseenRunFailed)
         pane.receiveAttention(MactermProtocol.Attention())
         #expect(!pane.unseenRunFailed)
     }

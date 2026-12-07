@@ -76,8 +76,9 @@ The state:
   it keeps producing output.
 - `done`: it stopped while nobody looked at that tab. When you type into the pane, or the user opens
   the tab, the state returns to `idle`. `pane dump` and `pane inspect` do not change it.
-- `failed`: as `done`, but the command exited with a code other than 0 that Ctrl-C, Ctrl-\ or
-  Ctrl-Z did not cause. The tab shows the red Failed mark. It returns to `idle` as `done` does.
+- `failed`: in place of `done` when the command failed. It exited with a code other than 0, or a
+  progress report said error. A stop with Ctrl-C, Ctrl-\ or Ctrl-Z is not a failure. It returns to
+  `idle` as `done` does.
 - `idle`: at a shell prompt, or finished and already seen.
 
 Work that comes from output ends about 3 seconds after the output stops. A program that Macterm does

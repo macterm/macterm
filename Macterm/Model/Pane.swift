@@ -261,9 +261,10 @@ final class Pane: Identifiable {
         return attention.unseen ? .done : .idle
     }
 
-    /// The run that ended failed, and no client showed the pane since: the
-    /// red Failed mark of the session's run (`ProgramBadge`). `pane list`
-    /// says `failed` for it. It clears with `.done`.
+    /// The session's run ended failed, and no client showed the pane since
+    /// (`attention.failed` with `.done`). `pane list` says `failed` for it.
+    /// It reads the session only, as `executionState` does: an OSC 7501
+    /// record can give the tab another badge.
     var unseenRunFailed: Bool {
         executionState == .done && attention.failed
     }
