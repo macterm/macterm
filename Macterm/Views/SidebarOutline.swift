@@ -30,6 +30,10 @@ struct SidebarOutline: NSViewRepresentable {
     let onSelect: (Set<SidebarItem>) -> Void
     let onExpand: (UUID, Bool) -> Void
 
+    /// The identifier of the outline view's scroll view, so that the
+    /// footer's accessory finds it (`SidebarFooterAccessory`).
+    static let scrollViewID = NSUserInterfaceItemIdentifier("SidebarOutline.scroll")
+
     func makeCoordinator() -> Coordinator {
         Coordinator()
     }
@@ -103,6 +107,7 @@ struct SidebarOutline: NSViewRepresentable {
             scroll.autohidesScrollers = true
             scroll.drawsBackground = false
             scroll.automaticallyAdjustsContentInsets = false
+            scroll.identifier = SidebarOutline.scrollViewID
             return scroll
         }
 
