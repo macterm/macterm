@@ -1554,6 +1554,29 @@ struct AppStateTests {
         #expect(fx.state.pendingDialog == nil)
     }
 
+    @Test(arguments: [false, true])
+    func remove_project_with_a_plain_shell_asks_only_when_its_host_calls_it_busy(hostSaysBusy: Bool) async throws {
+        let fx = try plainShellTab(answer: hostSaysBusy)
+        // Only the plain shell reads busy on its surface; its host decides.
+        fx.state.paneNeedsConfirmClose = { $0.id == fx.target }
+        let store = makeProjectStore(fx.state)
+        fx.state.requestRemoveProject(fx.project.id, store: store)
+        await waitUntil { store.row(fx.project.id) == nil || fx.state.pendingDialog != nil }
+        #expect((store.row(fx.project.id) == nil) == !hostSaysBusy)
+        #expect((fx.state.pendingDialog?.kind == .removeProject(fx.project.id)) == hostSaysBusy)
+    }
+
+    @Test
+    func confirm_close_false_removes_a_set_with_no_question() throws {
+        let fx = try plainShellTab(confirmClose: .false)
+        let store = makeProjectStore(fx.state)
+        var ran = false
+        fx.state.requestRemoveSelection(projectIDs: [fx.project.id], tabs: [], store: store, kind: .projects(1)) { ran = true }
+        #expect(ran)
+        #expect(fx.state.pendingDialog == nil)
+        #expect(!fx.asked())
+    }
+
     @Test
     func a_plain_shell_that_its_host_calls_busy_warns() async throws {
         let fx = try plainShellTab(answer: true)

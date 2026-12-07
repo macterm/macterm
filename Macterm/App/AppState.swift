@@ -2352,10 +2352,9 @@ final class AppState {
     /// it, at any depth (design 013 §3). It asks only when a process runs
     /// in one of their panes, as Close Tab does: `judgeClose`, so ghostty's
     /// `confirm-close-surface` decides (`false` never asks, `always` always
-    /// asks). An idle project goes at once, also with tabs and nested
-    /// projects (Ethan, 2026-12-06; before, ui-review 0522 asked for every
-    /// project that held tabs). The question has the count of tabs and of
-    /// nested projects: Cancel or Remove.
+    /// asks). An idle project goes with no question, also with tabs and
+    /// nested projects (Ethan, 2026-12-06). The question has the count of
+    /// tabs and of nested projects: Cancel or Remove.
     func requestRemoveProject(_ projectID: UUID, store: ProjectStore, host: DialogHost = .mainWindow) {
         guard let project = store.row(projectID) else { return }
         let removed = projectsRemoved(with: [projectID], store: store)
@@ -2404,9 +2403,10 @@ final class AppState {
     /// Project of an item. A pinned tab unloads (`closeTab`): its record
     /// stays. A selected project goes with everything inside it, so a
     /// project inside a selected project, and a tab of a project that goes,
-    /// are not counted or removed twice. One tab or one project gets its own
-    /// question (`requestCloseTab`, `requestRemoveProject`); a set gets one
-    /// question for all (`requestRemoveSelection`).
+    /// are not counted or removed twice. When a process runs, one tab or one
+    /// project gets its own question (`requestCloseTab`,
+    /// `requestRemoveProject`), and a set gets one question for all
+    /// (`requestRemoveSelection`).
     func requestRemove(_ items: [SidebarItem], store: ProjectStore) {
         var selected: [UUID] = []
         var tabs: [(tabID: UUID, projectID: UUID)] = []
@@ -2458,9 +2458,8 @@ final class AppState {
     /// Ethan, 2026-12-06). An idle set goes at once. A selected project goes
     /// with everything inside it, as a single Remove does, so the question
     /// has the counts when a selected project holds tabs or nested projects.
-    /// The question uses the verb of the action
-    /// (`SetRemoval`): Close for tabs, Remove for projects and for a mixed
-    /// set.
+    /// The question uses the verb of the action (`SetRemoval`): Close for
+    /// tabs, Remove for projects and for a mixed set.
     func requestRemoveSelection(
         projectIDs selected: [UUID],
         tabs: [(tabID: UUID, projectID: UUID)],
