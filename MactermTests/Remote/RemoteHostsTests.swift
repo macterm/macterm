@@ -168,6 +168,28 @@ struct RemoteHostsTests {
         }
     }
 
+    /// 0685: on a loaded CI runner, the first open of the roaming link
+    /// passed a time limit, and the host kept its ssh link until its next
+    /// connect. A failed open now tries again.
+    @Test(.enabled(if: LocalSSHD.isAvailable), .timeLimit(.minutes(3)))
+    func a_roaming_link_whose_first_open_fails_opens_on_the_next_try() async throws {
+        try await withSSHDHost { host in
+            // The first handshake has no time to finish.
+            let fixture = Fixture(host, roaming: true, handshakeTimeout: { $0 == 0 ? 0.000_1 : RoamingLink.handshakeTimeout })
+            let pane = fixture.pane()
+            let first = try await fixture.start(pane)
+            defer { first.stop() }
+            let opened = Date()
+            let link = try await fixture.roamingLink(for: pane)
+            #expect(Date().timeIntervalSince(opened) >= 4, "the second try waits RoamingLink.retryAfter")
+            // A new pane attaches over it.
+            let next = fixture.pane()
+            let running = try await fixture.start(next)
+            defer { running.stop() }
+            #expect(try await fixture.attach(next).link === link)
+        }
+    }
+
     /// 0329: a pane on the roaming link kept a live look while its host
     /// heard nothing, until the link ended after 5 minutes. A quiet link now
     /// gives it the badge and the faint cursor. The channel stays, so the
@@ -873,11 +895,13 @@ struct RemoteHostsTests {
             _ host: SSHDHost,
             creationGrace: TimeInterval = 30,
             roaming: Bool = false,
+            handshakeTimeout: @escaping @MainActor (Int) -> TimeInterval = { _ in RoamingLink.handshakeTimeout },
             scripts: HostCommands.Scripts? = .bundled
         ) {
             directory = host.home.path
             var configuration = RemoteHosts.Configuration(key: host.key, declines: .memory(), creationGrace: creationGrace)
             configuration.roamingEnabled = { roaming }
+            configuration.roamingHandshakeTimeout = handshakeTimeout
             configuration.scripts = scripts
             configuration.hostDidConnect = { [connections] destination in connections.mutate { $0.append(destination) } }
             configuration.linkReady = { [readyHosts] destination, _ in readyHosts.mutate { $0.append(destination) } }
@@ -907,22 +931,17 @@ struct RemoteHostsTests {
             return (link, create)
         }
 
-        /// The roaming link, when it is the host's link. It opens in the
-        /// background after each ssh connect, and it fails when a time limit
-        /// of `RoamingLink.open` passes (`ssh -G`, the handshake over UDP).
-        /// A loaded CI runner can cause that (0685). The host then keeps its
-        /// ssh link until its next connect. So the fixture drops the link,
-        /// and the next attach connects again and opens a new roaming link.
+        /// The roaming link, once it is the host's link. It opens in the
+        /// background after the ssh connect, and a failed open tries again
+        /// (`RoamingLink.tries`). The wait covers every try.
         func roamingLink(for pane: Pane) async throws -> RemoteServers.Link {
-            for _ in 0 ..< 3 {
-                let deadline = Date().addingTimeInterval(15)
-                repeat {
-                    let link = try await attach(pane).link
-                    if link.isRoaming { return link }
-                    try await Task.sleep(for: .milliseconds(200))
-                } while Date() < deadline
-                host.drop()
-            }
+            let deadline = Date().addingTimeInterval(60)
+            repeat {
+                let link = try await attach(pane).link
+                if link.isRoaming { return link }
+                try await Task.sleep(for: .milliseconds(200))
+            } while Date() < deadline
+            Issue.record("The roaming link did not open.")
             throw NoRoamingLink()
         }
 
