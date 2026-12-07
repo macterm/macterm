@@ -5,10 +5,11 @@ import Foundation
 /// The subtitle is the project of the tab: the path of names of a project
 /// of the tree, drawn with a chevron (`SidebarTree.pathName`), else the
 /// name of the hidden project ("Pinned", "Scratch Tabs"). The search reads
-/// the title, the automatic name (`TerminalTab.autoTitle`: the program's
-/// title of a renamed tab, each pane of a large split) and the project, so
-/// `node-1 hx` finds the tab. A typed `>` matches the separator
-/// (`Project.displayQuery`).
+/// only the tab's own name: the title and the automatic name
+/// (`TerminalTab.autoTitle`: the program's title of a renamed tab, each
+/// pane of a large split). The subtitle is not searched: a query that names
+/// a project lists no tab of it (Ethan, decision 2026-12-06), and a typed
+/// `>` is a plain character, not the separator of a project path.
 ///
 /// The rows are the rows of the sidebar, in its order: the pinned rows
 /// (also a record whose tab does not run, with the title of its dimmed
@@ -18,8 +19,8 @@ import Foundation
 @MainActor
 struct TabSource: PaletteSource {
     /// The boost of a project (`ProjectSource`): a tab is above a command
-    /// with the same score. A tab that matches only by its project is two
-    /// fields lower (`SearchIndex.fieldPenalty`), so the project is above it.
+    /// with the same score. A tie with a project goes to the shorter title,
+    /// then to the project, which the engine lists first.
     private let tabBoost = 1
 
     /// The maximum number of tab rows for one query, the best first. With
@@ -27,9 +28,9 @@ struct TabSource: PaletteSource {
     static let limit = 20
 
     func items(query: String, context: PaletteContext) -> [PaletteItem] {
-        let query = SearchQuery(Project.displayQuery(query))
+        let query = SearchQuery(query)
         let matches = rows(context).compactMap { row -> PaletteItem? in
-            guard let match = Search.match(query, fields: [row.title, row.autoTitle, row.subtitle]) else { return nil }
+            guard let match = Search.match(query, fields: [row.title, row.autoTitle]) else { return nil }
             return PaletteItem(
                 id: "tab:\(row.tabID.uuidString)",
                 title: row.title,

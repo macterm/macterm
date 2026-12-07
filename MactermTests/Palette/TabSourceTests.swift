@@ -72,20 +72,41 @@ struct TabSourceTests {
     }
 
     @Test
-    func a_tab_is_found_by_the_path_of_names_of_its_project() throws {
+    func a_tab_shows_the_path_of_its_project_but_is_never_found_by_it() throws {
+        // Ethan, decision 2026-12-06: "tabs should not be searchable by
+        // project name. only by tab name".
         let fx = makeFixture()
         let homelab = TestModel.project(fx.state, name: "homelab", path: "/tmp/homelab")
         let node = TestModel.project(fx.state, name: "node-1", path: "/tmp/node-1")
         #expect(fx.store.move(node.id, into: homelab.id))
         let tab = try firstTab(fx.state, of: node, program: "hx")
 
-        let item = try #require(fx.items("node-1 hx").first)
+        let item = try #require(fx.items("hx").first)
         #expect(item.id == "tab:\(tab.id.uuidString)")
         #expect(item.subtitle == "homelab \u{203A} node-1")
         #expect(item.subtitlePath == ["homelab", "node-1"])
-        // A typed `>` matches the separator, with or without spaces.
-        for query in ["homelab>node-1 hx", "homelab > node-1 hx", "homelab\u{3009}node-1 hx"] {
-            #expect(fx.items(query).map(\.id) == [item.id], "\(query)")
+        for query in [
+            "homelab", "node-1", "node-1 hx", "homelab hx",
+            "homelab>node-1", "homelab > node-1", "homelab\u{3009}node-1", "homelab>node-1 hx", "homelab \u{203A} node-1",
+        ] {
+            #expect(fx.items(query).isEmpty, "\(query)")
+        }
+    }
+
+    @Test
+    func a_query_that_names_a_project_lists_the_project_and_no_tab_of_it() throws {
+        let fx = makeFixture()
+        let homelab = TestModel.project(fx.state, name: "homelab", path: "/tmp/homelab")
+        let node = TestModel.project(fx.state, name: "node-1", path: "/tmp/node-1")
+        #expect(fx.store.move(node.id, into: homelab.id))
+        try firstTab(fx.state, of: homelab, program: "hx")
+        try firstTab(fx.state, of: node, program: "btop")
+        let engine = PaletteEngine(sources: [ProjectSource(), TabSource(), CommandSource()], context: fx.context, pathSource: nil)
+
+        for query in ["homelab", "homelab>node-1", "node-1"] {
+            let rows = engine.search(query).flatMap(\.items)
+            #expect(!rows.isEmpty, "\(query)")
+            #expect(!rows.contains { $0.id.hasPrefix("tab:") }, "\(query)")
         }
     }
 
@@ -159,7 +180,7 @@ struct TabSourceTests {
     // MARK: - Order and cap
 
     @Test
-    func a_project_ranks_above_its_own_tab_and_a_tab_above_an_equal_command() throws {
+    func a_project_ranks_above_a_tab_of_its_name_and_a_tab_above_an_equal_command() throws {
         let fx = makeFixture()
         let api = TestModel.project(fx.state, name: "api", path: "/tmp/api")
         try firstTab(fx.state, of: api, program: "zsh")
@@ -169,10 +190,13 @@ struct TabSourceTests {
             pathSource: nil
         )
 
-        // The tab matches only by its project, 2 fields down.
+        // A tab with the name of a project: same score and length, so the
+        // project, which the engine lists first, is first.
+        let named = try firstTab(fx.state, of: api)
+        fx.state.setTabTitle(named, title: "api")
         let rows = engine.search("api").flatMap(\.items)
         let projectIndex = try #require(rows.firstIndex { $0.id == "project:\(api.id.uuidString)" })
-        let tabIndex = try #require(rows.firstIndex { $0.id.hasPrefix("tab:") })
+        let tabIndex = try #require(rows.firstIndex { $0.id == "tab:\(named.id.uuidString)" })
         #expect(projectIndex < tabIndex)
 
         // A tab named as a command, so both match alike: the tab is first.
