@@ -25,7 +25,11 @@ A shell alias for `tailscale` does not work, because the palette runs its comman
 
 ## Screenshots
 
-The screenshot shows a stub CLI with sample accounts, not a real tailnet.
+The screenshots show a stub CLI with sample devices and accounts, not a real tailnet.
+
+### Tailscale
+
+![Tailscale](screenshots/tailscale.png)
 
 ### Switch Account
 
