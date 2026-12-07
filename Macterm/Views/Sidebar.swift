@@ -1728,13 +1728,15 @@ private struct SidebarTabRow: View {
 /// The New Project button at the foot of the sidebar: the New Project
 /// screen of the palette (a typed path, a remote spec, or Select in Finder).
 struct SidebarFooter: View {
-    /// The `List`'s footer, a SwiftUI bar. Not 16 at the top and the
-    /// bottom: the edges pad the label's *layout* box, whose slack differs
-    /// for each edge. The leading side bearing of the `plus` symbol pushes
-    /// its ink about 4.5 pt in, and the line box ends about 0.5 pt below the
-    /// text's descender. Measured on a build, 16/20 puts the ink an equal
-    /// 20.5 pt off the left and the bottom edges.
-    static let barPadding = EdgeInsets(top: 36, leading: 16, bottom: 20, trailing: 16)
+    /// The `List`'s footer, a SwiftUI bar. The edges pad the label's
+    /// *layout* box, whose slack differs for each edge. The leading side
+    /// bearing of the `plus` symbol pushes its ink about 4.5 pt in, the line
+    /// box ends about 0.5 pt below the text's descender, and the cap height
+    /// starts about 3.5 pt below the top of the box. Measured on a build,
+    /// 16/20 puts the ink an equal 20.5 pt off the left and the bottom
+    /// edges, and a top of 17 puts it 20.5 pt below the separator line at
+    /// the top of the bar (ui-review 0807: 36 put it 39.5 pt below).
+    static let barPadding = EdgeInsets(top: 17, leading: 16, bottom: 20, trailing: 16)
 
     let padding: EdgeInsets
     let onNewProject: () -> Void
