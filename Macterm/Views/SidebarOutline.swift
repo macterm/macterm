@@ -92,6 +92,8 @@ struct SidebarOutline: NSViewRepresentable {
         /// The top row that this view last reported or scrolled to. A
         /// `scrollPosition` that differs from it came from another place.
         private var shownTop: SidebarItem?
+        /// True when a restore waits for the scroll view to have a height.
+        private var restorePending = false
 
         func makeScrollView() -> NSScrollView {
             let column = NSTableColumn(identifier: .init("row"))
@@ -138,25 +140,35 @@ struct SidebarOutline: NSViewRepresentable {
                 name: NSView.boundsDidChangeNotification,
                 object: scroll.contentView
             )
+            NotificationCenter.default.addObserver(
+                self,
+                selector: #selector(clipFrameChanged(_:)),
+                name: NSView.frameDidChangeNotification,
+                object: scroll.contentView
+            )
             return scroll
         }
 
         func update(_ config: SidebarOutline) {
             self.config = config
+            // A change of the insets moves the clip. That is not a scroll of
+            // the user, so the flag is on before it.
+            isSyncing = true
+            defer { isSyncing = false }
             let insets = NSEdgeInsets(top: config.insets.top, left: 0, bottom: config.insets.bottom, right: 0)
-            if scroll.contentInsets.top != insets.top || scroll.contentInsets.bottom != insets.bottom {
+            let insetsChanged = scroll.contentInsets.top != insets.top || scroll.contentInsets.bottom != insets.bottom
+            if insetsChanged {
                 scroll.contentInsets = insets
                 scroll.scrollerInsets = NSEdgeInsets(top: -Self.scrollerRaise, left: 0, bottom: 0, right: 0)
             }
-            isSyncing = true
-            defer { isSyncing = false }
-            let reloaded = config.roots != roots && apply(config.roots)
+            let rowsChanged = config.roots != roots
+            if rowsChanged { apply(config.roots) }
             refreshVisibleCells()
             syncExpansion(config.roots, expanded: config.expanded)
             syncSelection(config.selection)
-            // A reload puts the rows back at the top: the row that was at
-            // the top comes back, also in a window that is not on screen.
-            if reloaded || config.scrollPosition != shownTop {
+            // A diff or a reload moves the rows: the row that was at the top
+            // comes back, also in a window that is not on screen.
+            if rowsChanged || insetsChanged || restorePending || config.scrollPosition != shownTop {
                 scrollToTop(config.scrollPosition)
             }
         }
@@ -168,7 +180,8 @@ struct SidebarOutline: NSViewRepresentable {
         private func scrollToTop(_ item: SidebarItem?) {
             let clip = scroll.contentView
             // Before the scroll view has a size, a later update tries again.
-            guard clip.bounds.height > 0 else { return }
+            restorePending = clip.bounds.height <= 0
+            guard !restorePending else { return }
             shownTop = item
             guard let item, let entry = entries[item] else { return }
             let row = outline.row(forItem: entry)
@@ -186,6 +199,16 @@ struct SidebarOutline: NSViewRepresentable {
             return row >= 0 ? (outline.item(atRow: row) as? Entry)?.item : nil
         }
 
+        /// A window that was hidden gets its height: the restore that waits
+        /// runs now, with no update of SwiftUI.
+        @objc
+        private func clipFrameChanged(_: Notification) {
+            guard restorePending, !isSyncing, let config else { return }
+            isSyncing = true
+            defer { isSyncing = false }
+            scrollToTop(config.scrollPosition)
+        }
+
         @objc
         private func clipBoundsChanged(_: Notification) {
             guard !isSyncing, let config, let top = topItem, top != shownTop else { return }
@@ -200,7 +223,12 @@ struct SidebarOutline: NSViewRepresentable {
             guard let config else { return }
             let row = outline.clickedRow
             let clicked = row >= 0 ? (outline.item(atRow: row) as? Entry)?.item : nil
-            let targets = SidebarOutlineMenu.targets(clicked: clicked, selection: config.selection)
+            // A menu that opens with no click (VoiceOver's Show Menu) acts
+            // on the selection.
+            let isClick = NSApp.currentEvent.map { [.rightMouseDown, .leftMouseDown].contains($0.type) } ?? false
+            let targets = isClick || clicked != nil
+                ? SidebarOutlineMenu.targets(clicked: clicked, selection: config.selection)
+                : config.selection
             for item in config.menu(targets) {
                 menu.addItem(item)
             }
@@ -220,16 +248,15 @@ struct SidebarOutline: NSViewRepresentable {
 
         // MARK: Rows
 
-        /// Gives the outline view the new rows. True when it had to reload.
-        private func apply(_ new: [SidebarOutlineNode]) -> Bool {
+        /// Gives the outline view the new rows.
+        private func apply(_ new: [SidebarOutlineNode]) {
             let changes = SidebarOutlineDiff.changes(from: roots, to: new)
             setRows(new)
             guard let changes else {
                 logger.debug("rows changed in a way that the diff does not take: reload")
                 outline.reloadData()
-                return true
+                return
             }
-            defer { outline.endUpdates() }
             outline.beginUpdates()
             for change in changes {
                 switch change {
@@ -246,7 +273,7 @@ struct SidebarOutline: NSViewRepresentable {
                     )
                 }
             }
-            return false
+            outline.endUpdates()
         }
 
         private func setRows(_ new: [SidebarOutlineNode]) {

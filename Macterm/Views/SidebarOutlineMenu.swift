@@ -3,7 +3,7 @@ import AppKit
 /// The context menu of the sidebar's outline view (design 016, step 2): the
 /// rows of `SidebarMenu` as `NSMenuItem`s. The `List`'s menu is SwiftUI's;
 /// the outline view's menu is AppKit's own, so a disabled item is only
-/// `isEnabled`, also on an item with a submenu.
+/// `isEnabled`.
 @MainActor
 enum SidebarOutlineMenu {
     /// The rows that a menu acts on: the whole selection when the click is
@@ -57,6 +57,8 @@ enum SidebarOutlineMenu {
                 }
             }
         )
+        // One color at a time: the picked item is the only selected item.
+        palette.selectionMode = .selectOne
         for (index, color) in colors.enumerated() where color == selection {
             palette.items[index].state = .on
         }

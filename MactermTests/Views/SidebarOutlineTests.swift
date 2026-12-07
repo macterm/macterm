@@ -214,8 +214,8 @@ struct SidebarOutlineTests {
     /// The row at the top of the visible rows.
     private func topRow(_ coordinator: SidebarOutline.Coordinator) -> SidebarItem? {
         let outline = coordinator.outline
-        let clip = try? #require(outline.enclosingScrollView?.contentView)
-        let row = outline.row(at: NSPoint(x: 0, y: (clip?.bounds.minY ?? 0) + 1))
+        let top = outline.enclosingScrollView?.contentView.bounds.minY ?? 0
+        let row = outline.row(at: NSPoint(x: 0, y: top + 1))
         return (outline.item(atRow: row) as? SidebarOutline.Entry)?.item
     }
 
@@ -258,6 +258,33 @@ struct SidebarOutlineTests {
         let twice = manyRoots + [SidebarOutlineNode(item: .project(many[0]))]
         coordinator.update(config(twice, expanded: [], scrollPosition: top, log: log))
         #expect(topRow(coordinator) == top)
+    }
+
+    @Test
+    func a_diff_above_the_top_row_keeps_the_top_row() {
+        let log = Log()
+        let (coordinator, window) = makeOutline()
+        defer { window.close() }
+        let top = SidebarItem.project(many[12])
+        coordinator.update(config(Array(manyRoots.dropFirst()), expanded: [], scrollPosition: top, log: log))
+        coordinator.update(config(manyRoots, expanded: [], scrollPosition: top, log: log))
+        #expect(topRow(coordinator) == top)
+        #expect(log.scrolls.isEmpty)
+    }
+
+    @Test
+    func a_window_with_no_height_restores_the_top_row_when_it_has_one() throws {
+        let log = Log()
+        let (coordinator, window) = makeOutline()
+        defer { window.close() }
+        let scroll = try #require(coordinator.outline.enclosingScrollView)
+        let frame = scroll.frame
+        scroll.frame.size.height = 0
+        let top = SidebarItem.project(many[12])
+        coordinator.update(config(manyRoots, expanded: [], scrollPosition: top, log: log))
+        scroll.frame = frame
+        #expect(topRow(coordinator) == top)
+        #expect(log.scrolls.isEmpty)
     }
 
     @Test
