@@ -167,11 +167,13 @@ macterm palette list
 
 This prints the id of each palette, its keybind (or `-`), and its name. For a file that Macterm
 could not read, it prints `error:` and the reason. The reason names the node and the field, for
-example `pods: enter: no node named pod`. Fix the file and run the command again. A file that reads
-can still have problems. Each problem is a line under the palette that starts with `problem:`, for
-example `problem: root item 1 (One): icon: pluss is not an SF Symbol on this Mac`. The palette works,
-but that row has no icon. Fix the name. The palette itself
-opens with ⌘P. There is no CLI verb for that. If a listing has side effects, never run its command yourself to test
+example `pods: enter: no node named pod`. Fix the file and run the command again.
+
+A file that reads can still have problems. Each problem is a line under the palette that starts
+with `problem:`, for example `problem: root item 1 (One): icon: pluss is not an SF Symbol on this Mac`.
+The palette works, but that icon is empty. Fix the name. In `--json`, the problems are in `problems`.
+
+The palette itself opens with ⌘P. There is no CLI verb for that. If a listing has side effects, never run its command yourself to test
 it. The shell of the user runs it.
 
 ## Keeping it theirs

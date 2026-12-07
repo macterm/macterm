@@ -1830,7 +1830,6 @@ pub const WidgetRemove = struct {
 
 /// One palette file of an installed extension.
 pub const PaletteInfo = struct {
-    pub const field_since = .{ .problems = 3 };
     pub const field_doc = .{
         .id = "The id of the palette: the extension and the file name with no extension, as git/branches.",
         .file = "The path of the palette file.",
@@ -1854,7 +1853,7 @@ pub const PaletteInfo = struct {
 /// palette that it wrote.
 pub const PaletteList = struct {
     pub const name = "palette.list";
-    pub const doc = "Lists the palette files of the installed extensions, with the error of each file that does not read.";
+    pub const doc = "Lists the palette files of the installed extensions, with the error of each file that does not read and the problems of each file that reads.";
     pub const since = 3;
     pub const senders: []const Trust = &.{.local};
 

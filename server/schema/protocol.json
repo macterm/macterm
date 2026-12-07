@@ -754,7 +754,7 @@
       ],
       "args": "PaletteList.Args",
       "result": "PaletteList.Result",
-      "doc": "Lists the palette files of the installed extensions, with the error of each file that does not read.",
+      "doc": "Lists the palette files of the installed extensions, with the error of each file that does not read and the problems of each file that reads.",
       "debug_only": false
     },
     {

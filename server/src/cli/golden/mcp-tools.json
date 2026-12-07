@@ -2817,7 +2817,7 @@
     },
     {
       "name": "palette_list",
-      "description": "Lists the palette files of the installed extensions, with the error of each file that does not read. Use it after you write a palette file: it shows the error of a file that does not read, and the problems of a file that reads.",
+      "description": "Lists the palette files of the installed extensions, with the error of each file that does not read and the problems of each file that reads. Use it after you write a palette file.",
       "inputSchema": {
         "type": "object",
         "properties": {},
