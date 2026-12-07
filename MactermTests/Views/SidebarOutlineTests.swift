@@ -11,6 +11,7 @@ struct SidebarOutlineTests {
     private final class Log {
         var selections: [Set<SidebarItem>] = []
         var expansions: [(UUID, Bool)] = []
+        var scrolls: [SidebarItem] = []
     }
 
     private let a = UUID(), b = UUID(), c = UUID()
@@ -20,6 +21,7 @@ struct SidebarOutlineTests {
         _ roots: [SidebarOutlineNode],
         selection: Set<SidebarItem> = [],
         expanded: Set<UUID>,
+        scrollPosition: SidebarItem? = nil,
         log: Log
     ) -> SidebarOutline {
         SidebarOutline(
@@ -30,7 +32,12 @@ struct SidebarOutlineTests {
             row: { AnyView(Text(String(describing: $0))) },
             passesMouse: { _, _, _ in false },
             onSelect: { log.selections.append($0) },
-            onExpand: { log.expansions.append(($0, $1)) }
+            onExpand: { log.expansions.append(($0, $1)) },
+            title: { Self.title($0) },
+            menu: { _ in [] },
+            onRename: { _ in },
+            scrollPosition: scrollPosition,
+            onScroll: { log.scrolls.append($0) }
         )
     }
 
@@ -188,5 +195,82 @@ struct SidebarOutlineTests {
         #expect(cell.state.isSelected)
         let other = try #require(coordinator.outline.rowView(atRow: 0, makeIfNecessary: true)?.view(atColumn: 0) as? SidebarHostingCell)
         #expect(!other.state.isSelected)
+    }
+
+    private static func title(_ item: SidebarItem) -> String {
+        switch item {
+        case let .project(id): "project \(id.uuidString.prefix(4))"
+        case let .tab(_, id): "tab \(id.uuidString.prefix(4))"
+        }
+    }
+
+    /// Thirty projects with no tabs: more rows than the window shows.
+    private let many = (0 ..< 30).map { _ in UUID() }
+
+    private var manyRoots: [SidebarOutlineNode] {
+        many.map { SidebarOutlineNode(item: .project($0)) }
+    }
+
+    /// The row at the top of the visible rows.
+    private func topRow(_ coordinator: SidebarOutline.Coordinator) -> SidebarItem? {
+        let outline = coordinator.outline
+        let clip = try? #require(outline.enclosingScrollView?.contentView)
+        let row = outline.row(at: NSPoint(x: 0, y: (clip?.bounds.minY ?? 0) + 1))
+        return (outline.item(atRow: row) as? SidebarOutline.Entry)?.item
+    }
+
+    @Test
+    func a_scroll_position_from_the_model_puts_its_row_at_the_top() {
+        let log = Log()
+        let (coordinator, window) = makeOutline()
+        defer { window.close() }
+        coordinator.update(config(manyRoots, expanded: [], log: log))
+        coordinator.update(config(manyRoots, expanded: [], scrollPosition: .project(many[10]), log: log))
+        #expect(topRow(coordinator) == .project(many[10]))
+        // The scroll of the model does not come back as a scroll of the user.
+        #expect(log.scrolls.isEmpty)
+    }
+
+    @Test
+    func a_scroll_of_the_user_reports_the_top_row() throws {
+        let log = Log()
+        let (coordinator, window) = makeOutline()
+        defer { window.close() }
+        coordinator.update(config(manyRoots, expanded: [], log: log))
+        let outline = coordinator.outline
+        let clip = try #require(outline.enclosingScrollView?.contentView)
+        clip.scroll(to: NSPoint(x: 0, y: outline.rect(ofRow: 5).minY))
+        #expect(log.scrolls == [.project(many[5])])
+        // A scroll inside the same top row reports nothing new.
+        clip.scroll(to: NSPoint(x: 0, y: outline.rect(ofRow: 5).minY + 4))
+        #expect(log.scrolls == [.project(many[5])])
+    }
+
+    @Test
+    func a_reload_keeps_the_top_row() {
+        let log = Log()
+        let (coordinator, window) = makeOutline()
+        defer { window.close() }
+        let top = SidebarItem.project(many[12])
+        coordinator.update(config(manyRoots, expanded: [], scrollPosition: top, log: log))
+        // A row that is in the tree two times: the diff does not take it,
+        // and the outline view reloads.
+        let twice = manyRoots + [SidebarOutlineNode(item: .project(many[0]))]
+        coordinator.update(config(twice, expanded: [], scrollPosition: top, log: log))
+        #expect(topRow(coordinator) == top)
+    }
+
+    @Test
+    func type_select_and_voiceover_read_the_row_title() throws {
+        let log = Log()
+        let (coordinator, window) = makeOutline()
+        defer { window.close() }
+        coordinator.update(config(tree([t1]), expanded: [a], log: log))
+        let outline = coordinator.outline
+        let tabEntry = try #require(outline.item(atRow: 1))
+        #expect(coordinator.outlineView(outline, typeSelectStringFor: nil, item: tabEntry) == Self.title(.tab(projectID: a, tabID: t1)))
+        outline.layoutSubtreeIfNeeded()
+        let cell = try #require(outline.rowView(atRow: 0, makeIfNecessary: true)?.view(atColumn: 0) as? SidebarHostingCell)
+        #expect(cell.accessibilityLabel() == Self.title(.project(a)))
     }
 }

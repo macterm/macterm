@@ -568,6 +568,20 @@ struct SidebarContent: View {
                     } else {
                         windowState.expandedRows.remove(id)
                     }
+                },
+                title: { outlineTitle($0) },
+                menu: { outlineMenu(for: $0) },
+                onRename: { item in
+                    guard isInteractive else { return }
+                    switch item {
+                    case let .project(id): requestProjectRename(id)
+                    case let .tab(_, tabID): requestTabRename(tabID)
+                    }
+                },
+                scrollPosition: presentation.scrollPosition,
+                onScroll: { top in
+                    guard isInteractive else { return }
+                    presentation.scrollPosition = top
                 }
             )
             .ignoresSafeArea()
@@ -1129,6 +1143,73 @@ struct SidebarContent: View {
     private func project(of row: SidebarMenuRow) -> Project? {
         guard case let .project(id) = row.items.first else { return nil }
         return projectStore.row(id)
+    }
+
+    /// The outline view's context menu (design 016, step 2): the same rows
+    /// and actions as `contextMenu(for:)`, as AppKit menu items.
+    private func outlineMenu(for items: Set<SidebarItem>) -> [NSMenuItem] {
+        let order = presentation.orderedItems
+        let sorted = items.sorted { (order.firstIndex(of: $0) ?? .max) < (order.firstIndex(of: $1) ?? .max) }
+        let rows = SidebarMenu.rows(for: sorted, appState: appState, store: projectStore)
+        guard !rows.isEmpty || !items.isEmpty else {
+            // Right-click on empty space.
+            return [
+                SidebarOutlineMenu.submenu(String(localized: "New Project"), items: [
+                    SidebarOutlineMenu.item(String(localized: "Local Folder…")) { openNewProjectScreen() },
+                    SidebarOutlineMenu.item(String(localized: "Remote Machine…")) {
+                        appState.openCommandPalette(scope: .remoteHosts)
+                    },
+                ]),
+                SidebarOutlineMenu.item(String(localized: "New Scratch Tab")) { appState.createScratchTab() },
+            ]
+        }
+        return rows.compactMap(outlineMenuItem)
+    }
+
+    /// One row of `SidebarMenu` as an AppKit menu item.
+    private func outlineMenuItem(_ row: SidebarMenuRow) -> NSMenuItem? {
+        switch row.kind {
+        case .divider:
+            return .separator()
+        case let .command(command):
+            return SidebarOutlineMenu.item(row.title, isEnabled: row.isEnabled) { run(command, on: row.items) }
+        case let .move(_, destinations):
+            let targets = destinations.compactMap { id in
+                projectStore.row(id).map { target in
+                    SidebarOutlineMenu.item(SidebarTree.pathName(of: target, in: projectStore)) {
+                        appState.moveNodes(row.items, to: id, store: projectStore, in: windowState)
+                    }
+                }
+            }
+            return SidebarOutlineMenu.submenu(row.title, items: targets)
+        case .moveToScratchTabs:
+            return SidebarOutlineMenu.item(row.title) {
+                if case let .tab(projectID, tabID) = row.items.first {
+                    appState.moveToScratchTabs(tabID, from: projectID, store: projectStore, in: windowState)
+                }
+            }
+        case .remove:
+            return SidebarOutlineMenu.item(row.title) { removeSelection(Set(row.items)) }
+        case .color:
+            guard let project = project(of: row) else { return nil }
+            return SidebarOutlineMenu.colorItem(selection: project.color) { color in
+                projectStore.setColor(id: project.id, to: color)
+            }
+        }
+    }
+
+    /// The words of a row of the outline view: its title as the row shows
+    /// it, for type-select and VoiceOver.
+    private func outlineTitle(_ item: SidebarItem) -> String {
+        switch item {
+        case let .project(id):
+            return projectStore.row(id)?.name ?? ""
+        case let .tab(projectID, tabID):
+            if let record = appState.pinnedRecord(tabID) {
+                return appState.pinnedTabs.first { $0.id == tabID }?.sidebarRowTitle ?? record.displayTitle
+            }
+            return appState.model.tabs(of: projectID).first { $0.id == tabID }?.sidebarRowTitle ?? ""
+        }
     }
 
     /// The action of a command row of the sidebar's menu, on the rows that
