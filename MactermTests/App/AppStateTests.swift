@@ -1042,8 +1042,25 @@ struct AppStateTests {
     }
 
     @Test
-    func requestRemoveSelection_of_projects_asks_with_the_counts() throws {
+    func requestRemoveSelection_of_idle_projects_with_tabs_and_nested_projects_runs_at_once() throws {
         let state = makeAppState()
+        let store = makeProjectStore(state)
+        let a = try #require(store.create(name: "a", path: "/tmp/a"))
+        let b = try #require(store.create(name: "b", path: "/tmp/b"))
+        _ = store.create(name: "child", path: "/tmp/child", parent: b.id)
+        state.projectAdded(a)
+        state.selectProject(a)
+
+        var ran = false
+        state.requestRemoveSelection(projectIDs: [a.id, b.id], tabs: [], store: store, kind: .projects(2)) { ran = true }
+        #expect(ran)
+        #expect(state.pendingDialog == nil)
+    }
+
+    @Test
+    func requestRemoveSelection_of_busy_projects_asks_with_the_counts() throws {
+        let state = makeAppState()
+        state.paneNeedsConfirmClose = { _ in true }
         let store = makeProjectStore(state)
         let a = try #require(store.create(name: "a", path: "/tmp/a"))
         let b = try #require(store.create(name: "b", path: "/tmp/b"))
@@ -1057,7 +1074,7 @@ struct AppStateTests {
         state.requestRemoveSelection(projectIDs: [a.id, b.id], tabs: [], store: store, kind: .projects(2)) { ran = true }
         #expect(!ran)
         #expect(state.pendingDialog?.kind == .removeSelection)
-        #expect(state.pendingDialog?.message == "The selected projects contain 1 tab and 2 nested projects.")
+        #expect(state.pendingDialog?.message == "The selected projects contain 1 tab and 2 nested projects. A process is still running.")
         #expect(state.pendingDialog?.title == "Remove 2 Projects?")
         state.confirmPendingDialog()
         #expect(ran)
@@ -1090,8 +1107,27 @@ struct AppStateTests {
     }
 
     @Test
-    func remove_a_project_with_projects_inside_asks_with_the_counts() throws {
+    func remove_an_idle_project_with_tabs_and_projects_inside_goes_at_once() throws {
         let state = makeAppState()
+        let store = makeProjectStore(state)
+        let parent = try #require(store.create(name: "parent", path: "/tmp/parent"))
+        let child = try #require(store.create(name: "child", path: "/tmp/child", parent: parent.id))
+        state.projectAdded(parent)
+        state.selectProject(parent)
+        state.projectAdded(child)
+        state.selectProject(child)
+
+        state.requestRemoveProject(parent.id, store: store)
+        #expect(state.pendingDialog == nil)
+        #expect(store.projects.isEmpty, "Remove removes every project inside")
+        #expect(state.liveTabs[parent.id] == nil)
+        #expect(state.liveTabs[child.id] == nil)
+    }
+
+    @Test
+    func remove_a_busy_project_with_projects_inside_asks_with_the_counts() throws {
+        let state = makeAppState()
+        state.paneNeedsConfirmClose = { _ in true }
         let store = makeProjectStore(state)
         let parent = try #require(store.create(name: "parent", path: "/tmp/parent"))
         let child = try #require(store.create(name: "child", path: "/tmp/child", parent: parent.id))
@@ -1106,7 +1142,7 @@ struct AppStateTests {
         state.requestRemoveProject(parent.id, store: store)
         let dialog = state.pendingDialog
         #expect(dialog?.kind == .removeProject(parent.id))
-        #expect(dialog?.message == "This project contains 3 tabs and 2 nested projects.")
+        #expect(dialog?.message == "This project contains 3 tabs and 2 nested projects. A process is still running.")
         #expect(dialog?.confirmTitle == "Remove")
         #expect(store.projects.count == 3, "nothing goes before the answer")
 
@@ -1119,6 +1155,7 @@ struct AppStateTests {
     @Test
     func remove_a_project_with_one_tab_and_one_nested_project_says_so_in_the_singular() throws {
         let state = makeAppState()
+        state.paneNeedsConfirmClose = { _ in true }
         let store = makeProjectStore(state)
         let parent = try #require(store.create(name: "parent", path: "/tmp/parent"))
         _ = store.create(name: "child", path: "/tmp/child", parent: parent.id)
@@ -1126,7 +1163,7 @@ struct AppStateTests {
         state.selectProject(parent)
 
         state.requestRemoveProject(parent.id, store: store)
-        #expect(state.pendingDialog?.message == "This project contains 1 tab and 1 nested project.")
+        #expect(state.pendingDialog?.message == "This project contains 1 tab and 1 nested project. A process is still running.")
     }
 
     @Test
@@ -1517,6 +1554,29 @@ struct AppStateTests {
         #expect(fx.state.pendingDialog == nil)
     }
 
+    @Test(arguments: [false, true])
+    func remove_project_with_a_plain_shell_asks_only_when_its_host_calls_it_busy(hostSaysBusy: Bool) async throws {
+        let fx = try plainShellTab(answer: hostSaysBusy)
+        // Only the plain shell reads busy on its surface; its host decides.
+        fx.state.paneNeedsConfirmClose = { $0.id == fx.target }
+        let store = makeProjectStore(fx.state)
+        fx.state.requestRemoveProject(fx.project.id, store: store)
+        await waitUntil { store.row(fx.project.id) == nil || fx.state.pendingDialog != nil }
+        #expect((store.row(fx.project.id) == nil) == !hostSaysBusy)
+        #expect((fx.state.pendingDialog?.kind == .removeProject(fx.project.id)) == hostSaysBusy)
+    }
+
+    @Test
+    func confirm_close_false_removes_a_set_with_no_question() throws {
+        let fx = try plainShellTab(confirmClose: .false)
+        let store = makeProjectStore(fx.state)
+        var ran = false
+        fx.state.requestRemoveSelection(projectIDs: [fx.project.id], tabs: [], store: store, kind: .projects(1)) { ran = true }
+        #expect(ran)
+        #expect(fx.state.pendingDialog == nil)
+        #expect(!fx.asked())
+    }
+
     @Test
     func a_plain_shell_that_its_host_calls_busy_warns() async throws {
         let fx = try plainShellTab(answer: true)
@@ -1648,6 +1708,31 @@ struct AppStateTests {
         fx.state.requestClosePane(fx.target, projectID: fx.project.id)
         #expect(fx.tab.splitRoot.allPanes().count == 1)
         #expect(fx.state.pendingDialog == nil)
+        #expect(!fx.asked())
+    }
+
+    @Test
+    func confirm_close_false_removes_a_project_with_no_question() throws {
+        let fx = try plainShellTab(confirmClose: .false)
+        let store = makeProjectStore(fx.state)
+        fx.state.requestRemoveProject(fx.project.id, store: store)
+        #expect(fx.state.pendingDialog == nil)
+        #expect(store.row(fx.project.id) == nil)
+        #expect(!fx.asked())
+    }
+
+    @Test
+    func confirm_close_always_asks_before_it_removes_a_project() throws {
+        let fx = try plainShellTab(confirmClose: .always)
+        let store = makeProjectStore(fx.state)
+        fx.state.requestRemoveProject(fx.project.id, store: store)
+        #expect(fx.state.pendingDialog?.kind == .removeProject(fx.project.id))
+        #expect(store.row(fx.project.id) != nil)
+        var ran = false
+        fx.state.dismissPendingDialog()
+        fx.state.requestRemoveSelection(projectIDs: [fx.project.id], tabs: [], store: store, kind: .projects(1)) { ran = true }
+        #expect(fx.state.pendingDialog?.kind == .removeSelection)
+        #expect(!ran)
         #expect(!fx.asked())
     }
 
@@ -2651,16 +2736,14 @@ struct AppStateTests {
     }
 
     @Test
-    func requestRemoveProject_idle_with_tabs_asks_before_it_removes() throws {
+    func requestRemoveProject_idle_with_tabs_removes_with_no_question() throws {
         let state = makeAppState()
         let store = makeProjectStore(state)
         let p = try #require(store.create(name: "proj", path: "/tmp"))
         state.projectAdded(p)
         state.selectProject(p)
         state.requestRemoveProject(p.id, store: store)
-        #expect(store.row(p.id) != nil)
-        #expect(state.pendingDialog?.kind == .removeProject(p.id))
-        state.confirmPendingDialog()
+        #expect(state.pendingDialog == nil)
         #expect(store.row(p.id) == nil)
         #expect(state.liveTabs[p.id] == nil)
     }
