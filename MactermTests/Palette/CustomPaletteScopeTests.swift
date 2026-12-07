@@ -647,6 +647,15 @@ struct CustomPaletteScopeTests {
     }
 
     @Test
+    func a_palette_icon_that_is_not_an_sf_symbol_is_the_problem_of_its_extension() throws {
+        let (_, store, _) = try makeContext(files: [
+            "own.yaml": "name: Own\nnodes: { root: { items: [{ title: One, icon: pluss, action: { copy: x } }] } }",
+        ])
+        #expect(store.palette(id: "t/own") != nil, "an icon does not stop the palette")
+        #expect(store.extensions.first?.problem == "palettes/own.yaml: root item 1 (One): icon: pluss is not an SF Symbol on this Mac")
+    }
+
+    @Test
     func the_root_lists_extensions_under_palettes_and_broken_files_muted() throws {
         let (context, store, _) = try makeContext(files: [
             "kubernetes.yaml": CustomPaletteFileTests.kubernetes,

@@ -1,29 +1,30 @@
 import AppKit
 
 /// Whether an icon name of an extension is an SF Symbol. A name that is not
-/// one draws an empty icon with no error, so the validator refuses it.
+/// one draws an empty icon.
 enum SFSymbolNames {
     /// Whether this Mac has a symbol of that name. AppKit answers for the
     /// running macOS only, and accepts the old name of a renamed symbol. A
-    /// name of a newer macOS is therefore refused here too: it would draw
-    /// nothing on this Mac.
+    /// symbol of a newer macOS is therefore missing here too.
     static func exists(_ name: String) -> Bool {
         NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil
     }
 
+    /// The problem of an icon name that `exists` refuses, nil for a symbol.
+    static func problem(_ name: String) -> String? {
+        exists(name) ? nil : "icon: \(name) is not an SF Symbol on this Mac"
+    }
+
     /// The first macOS release that has the symbol (`"14.0"`), from the
-    /// system's `name_availability.plist`, which lists each symbol and the
-    /// old name of each renamed one. Nil when the file does not list the
-    /// name, or cannot be read. The file of this Mac lists only the symbols
-    /// up to this macOS, so it cannot answer whether an older macOS lacks a
-    /// name that this Mac also lacks: use it only for a name that `exists`.
+    /// system's `name_availability.plist`. Nil when the file does not list
+    /// the name or cannot be read. The file lists only the symbols of this
+    /// macOS and older.
     static func firstMacOSRelease(of name: String) -> String? {
         guard let availability, let year = availability.symbols[name] else { return nil }
         return availability.releases[year]
     }
 
-    /// Whether macOS `release` has the symbol, so that an extension that
-    /// names it draws its icon on every macOS from that release on.
+    /// Whether macOS `release` and later have the symbol.
     static func isAvailable(_ name: String, onMacOS release: String) -> Bool {
         guard let first = firstMacOSRelease(of: name) else { return false }
         return first.compare(release, options: .numeric) != .orderedDescending

@@ -74,7 +74,8 @@ final class CustomPaletteStore {
         /// Its files on disk, by path, as Git blob SHAs (`ExtensionSource.files(in:)`).
         let files: [String: String]
         /// What's wrong with it, if anything: its manifest, the first of its
-        /// palettes that doesn't read, no palette at all, or its icon file.
+        /// palettes that doesn't read, no palette at all, its icon, or the
+        /// first icon of a palette that is not an SF Symbol.
         let problem: String?
         /// What the extension adds to Macterm, one name for each feature, for
         /// example "Kubernetes palette". Today the features are its palettes.
@@ -174,8 +175,13 @@ final class CustomPaletteStore {
                 "\(MactermExtension.palettesFolder)/\(broken.fileURL.lastPathComponent): \(failure.localizedDescription)"
             } else if palettes.isEmpty {
                 "no palettes in \(MactermExtension.palettesFolder)/"
+            } else if let iconProblem {
+                "\(MactermExtension.manifestName): \(iconProblem)"
             } else {
-                iconProblem.map { "\(MactermExtension.manifestName): \($0)" }
+                palettes.lazy.compactMap { palette in
+                    palette.palette?.iconProblems.first
+                        .map { "\(MactermExtension.palettesFolder)/\(palette.fileURL.lastPathComponent): \($0)" }
+                }.first
             }
             let files = ExtensionSource.files(in: folder)
             return InstalledExtension(

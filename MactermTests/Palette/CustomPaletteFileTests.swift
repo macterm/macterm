@@ -328,9 +328,9 @@ struct CustomPaletteFileTests {
         }
     }
 
-    @Test
-    func an_icon_that_is_not_an_sf_symbol_is_refused() {
-        let file = { (node: String, item: String) in
+    @Test @MainActor
+    func an_icon_that_is_not_an_sf_symbol_is_a_problem_and_the_palette_still_reads() throws {
+        let file = { (node: String, item: String, listing: String) in
             """
             name: Icons
             nodes:
@@ -340,26 +340,29 @@ struct CustomPaletteFileTests {
                   - { title: One, icon: \(item), action: { copy: x } }
               pods:
                 list: echo
-                icon: .kind
+                icon: \(listing)
                 action: { copy: x }
             """
         }
-        #expect(Self.invalidMessage(file("folder", "plus")) == nil, "real names, and a listing's path into each row")
-        #expect(Self.invalidMessage(file("foldr", "plus")) == "root: icon: foldr is not an SF Symbol in this macOS")
-        #expect(Self.invalidMessage(file("folder", "pluss")) == "root item 1 (One): icon: pluss is not an SF Symbol in this macOS")
+        #expect(try Self.palette(file("folder", "plus", ".kind")).iconProblems.isEmpty, "real names, and a listing's path into each row")
+        #expect(try Self.palette(file(".kind", "pluss", "foldr")).iconProblems == [
+            "pods: icon: foldr is not an SF Symbol on this Mac",
+            "root: icon: .kind is not an SF Symbol on this Mac",
+            "root item 1 (One): icon: pluss is not an SF Symbol on this Mac",
+        ], "a node with no list: draws its icon as it is written")
     }
 
-    /// The oldest macOS that Macterm runs on (`deploymentTarget` in
-    /// `project.yml`). An extension anyone can install must draw its icons
-    /// there too, and this Mac's AppKit answers only for this macOS.
-    static let oldestMacOS = "14.0"
+    /// The oldest macOS that Macterm runs on (`LSMinimumSystemVersion`, from
+    /// `deploymentTarget` in `project.yml`). An extension anyone can install
+    /// must draw its icons there too, and AppKit answers only for this macOS.
+    @MainActor static let oldestMacOS = Bundle.main.object(forInfoDictionaryKey: "LSMinimumSystemVersion") as? String ?? ""
 
-    /// Every SF Symbol name that an extension's manifest or palette names
-    /// literally: not an icon file, and not a listing's path into each row.
-    static func symbolNames(manifest: ExtensionManifest, palette: CustomPalette) -> Set<String> {
-        var names = Set(palette.nodes.values.flatMap { node in [node.icon] + node.items.map(\.icon) }.compactMap(\.self))
-        if let icon = manifest.icon, !MactermExtension.isIconFile(icon) { names.insert(icon) }
-        return names.filter { !$0.hasPrefix(".") }
+    /// Each icon of a repository extension that is not in `oldestMacOS`.
+    @MainActor
+    static func iconsMissingOnOldestMacOS(_ names: [String?]) -> [String] {
+        names.compactMap(\.self).filter { !SFSymbolNames.isAvailable($0, onMacOS: oldestMacOS) }.map { name in
+            "\(name) is in macOS \(SFSymbolNames.firstMacOSRelease(of: name) ?? "(not listed)"), not \(oldestMacOS)"
+        }
     }
 
     // MARK: - The docs' examples
@@ -408,7 +411,7 @@ struct CustomPaletteFileTests {
     /// description, the programs they need — and holds nothing but text, a
     /// few screenshots of one exact size, and the icon file that its manifest
     /// names, if any.
-    @Test
+    @Test @MainActor
     func every_extension_in_the_repo_reads_and_says_what_it_is() throws {
         let fm = FileManager.default
         let directory = URL(fileURLWithPath: #filePath)
@@ -435,6 +438,8 @@ struct CustomPaletteFileTests {
                 let resolved = MactermExtension.icon(of: manifest) { try? Data(contentsOf: folder.appendingPathComponent($0)) }
                 #expect(resolved.problem == nil, "\(id): \(resolved.problem ?? "")")
                 iconFile = manifest.icon.flatMap { MactermExtension.isIconFile($0) ? $0 : nil }
+                let symbol = manifest.icon.flatMap { MactermExtension.isIconFile($0) ? nil : $0 }
+                #expect(Self.iconsMissingOnOldestMacOS([symbol]).isEmpty, "\(id): \(Self.iconsMissingOnOldestMacOS([symbol]))")
             } catch {
                 Issue.record("\(id)/\(MactermExtension.manifestName) doesn't read: \(error.localizedDescription)")
             }
@@ -452,13 +457,11 @@ struct CustomPaletteFileTests {
                     let palette = try Self.palette(text(path), id: MactermExtension.paletteID(extensionID: id, path: path))
                     #expect(palette.description?.isEmpty == false, "\(id)/\(path): a description")
                     #expect(!palette.requires.isEmpty, "\(id)/\(path): requires: names the programs it needs")
-                    let manifest = try ExtensionManifest.parse(yaml: text(MactermExtension.manifestName))
-                    for name in Self.symbolNames(manifest: manifest, palette: palette).sorted() {
-                        #expect(
-                            SFSymbolNames.isAvailable(name, onMacOS: Self.oldestMacOS),
-                            "\(id)/\(path): icon \(name) is not in macOS \(Self.oldestMacOS)"
-                        )
+                    #expect(palette.iconProblems.isEmpty, "\(id)/\(path): \(palette.iconProblems)")
+                    let icons = palette.nodes.values.flatMap { node in
+                        [node.listing == nil || node.icon?.hasPrefix(".") == false ? node.icon : nil] + node.items.map(\.icon)
                     }
+                    #expect(Self.iconsMissingOnOldestMacOS(icons).isEmpty, "\(id)/\(path): \(Self.iconsMissingOnOldestMacOS(icons))")
                 } catch {
                     Issue.record("\(id)/\(path) doesn't read: \(error.localizedDescription)")
                 }
