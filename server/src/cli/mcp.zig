@@ -108,7 +108,7 @@ pub const tools = [_]Tool{
     .{ .method = "widget.edit", .hints = idempotent },
     .{ .method = "widget.done", .hints = idempotent },
     .{ .method = "widget.remove", .hints = destructive, .note = "If it fails with busy, ask the user before you use force." },
-    .{ .method = "palette.list", .hints = read_only, .note = "Use it after you write a palette file: it shows the error of a file that does not read." },
+    .{ .method = "palette.list", .hints = read_only, .note = "Use it after you write a palette file: it shows the error of a file that does not read, and the problems of a file that reads." },
     .{ .method = "layout.apply", .hints = destructive, .note = "If it fails with busy, ask the user before you use force." },
     .{ .method = "layout.save", .hints = idempotent },
 };

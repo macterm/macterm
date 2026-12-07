@@ -2817,7 +2817,7 @@
     },
     {
       "name": "palette_list",
-      "description": "Lists the palette files of the installed extensions, with the error of each file that does not read. Use it after you write a palette file: it shows the error of a file that does not read.",
+      "description": "Lists the palette files of the installed extensions, with the error of each file that does not read. Use it after you write a palette file: it shows the error of a file that does not read, and the problems of a file that reads.",
       "inputSchema": {
         "type": "object",
         "properties": {},
@@ -2865,6 +2865,13 @@
               "error": {
                 "type": "string",
                 "description": "Why the app cannot read the file. Null when it reads."
+              },
+              "problems": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "What is wrong in a file that reads, for example an icon that is not an SF Symbol on this Mac. Null when nothing is wrong."
               }
             },
             "required": [

@@ -4859,6 +4859,13 @@
           "optional": true,
           "since": 3,
           "doc": "Why the app cannot read the file. Null when it reads."
+        },
+        {
+          "name": "problems",
+          "type": "[str]",
+          "optional": true,
+          "since": 3,
+          "doc": "What is wrong in a file that reads, for example an icon that is not an SF Symbol on this Mac. Null when nothing is wrong."
         }
       ],
       "cases": [],

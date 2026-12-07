@@ -5626,6 +5626,7 @@ extension MactermProtocol {
         var description: String?
         var keybind: String?
         var error: String?
+        var problems: [String]?
     }
 }
 
@@ -5637,6 +5638,7 @@ extension MactermProtocol.PaletteInfo: ProtocolValue {
         var description: String?
         var keybind: String?
         var error: String?
+        var problems: [String]?
         try reader.readMap { key, reader in
             switch key {
             case "id": id = try String(from: &reader)
@@ -5645,6 +5647,7 @@ extension MactermProtocol.PaletteInfo: ProtocolValue {
             case "description": description = try reader.readOptional(String.self)
             case "keybind": keybind = try reader.readOptional(String.self)
             case "error": error = try reader.readOptional(String.self)
+            case "problems": problems = try reader.readOptional([String].self)
             default: return false
             }
             return true
@@ -5655,6 +5658,7 @@ extension MactermProtocol.PaletteInfo: ProtocolValue {
         self.description = description
         self.keybind = keybind
         self.error = error
+        self.problems = problems
     }
 
     func encode(to writer: inout MessagePackWriter) {
@@ -5663,6 +5667,7 @@ extension MactermProtocol.PaletteInfo: ProtocolValue {
         if description != nil { keyCount += 1 }
         if keybind != nil { keyCount += 1 }
         if error != nil { keyCount += 1 }
+        if problems != nil { keyCount += 1 }
         writer.writeMapHeader(keyCount)
         writer.writeString("id")
         id.encode(to: &writer)
@@ -5683,6 +5688,10 @@ extension MactermProtocol.PaletteInfo: ProtocolValue {
         if let error {
             writer.writeString("error")
             error.encode(to: &writer)
+        }
+        if let problems {
+            writer.writeString("problems")
+            problems.encode(to: &writer)
         }
     }
 }

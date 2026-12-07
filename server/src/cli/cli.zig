@@ -1657,6 +1657,7 @@ pub const PaletteRow = struct {
     description: ?[]const u8 = null,
     keybind: ?[]const u8 = null,
     @"error": ?[]const u8 = null,
+    problems: ?[]const []const u8 = null,
 };
 
 pub const Tutorial = struct { topic: []const u8, text: []const u8 };
@@ -1670,7 +1671,7 @@ fn widgetRow(w: m.WidgetInfo) WidgetRow {
 }
 
 fn paletteRow(p: m.PaletteInfo) PaletteRow {
-    return .{ .id = p.id, .file = p.file, .name = p.name, .description = p.description, .keybind = p.keybind, .@"error" = p.@"error" };
+    return .{ .id = p.id, .file = p.file, .name = p.name, .description = p.description, .keybind = p.keybind, .@"error" = p.@"error", .problems = p.problems };
 }
 
 /// `{"<key>": [rows]}`, as v1 printed a list.
@@ -1710,13 +1711,22 @@ fn writeWidgets(ctx: Context, rows: []const WidgetRow, json: bool) error{ OutOfM
 fn writePalettes(ctx: Context, rows: []const PaletteRow, json: bool) error{ OutOfMemory, WriteFailed }!void {
     if (json) return writeJsonList(ctx, "palettes", rows);
     if (rows.len == 0) return ctx.out.writeAll("No palettes. Install an extension in Settings \u{2192} Extensions.\n");
-    const table = try ctx.arena.alloc([]const []const u8, rows.len);
-    for (rows, table) |row, *cells| cells.* = try ctx.arena.dupe([]const u8, &.{
-        row.id,
-        row.keybind orelse "-",
-        if (row.@"error") |e| try std.fmt.allocPrint(ctx.arena, "error: {s}", .{e}) else row.name orelse "-",
-    });
-    try output.writeColumns(ctx.arena, ctx.out, table);
+    // Each problem of a palette that reads is a line of its own under the
+    // name of the palette.
+    var table: std.ArrayList([]const []const u8) = .empty;
+    for (rows) |row| {
+        try table.append(ctx.arena, try ctx.arena.dupe([]const u8, &.{
+            row.id,
+            row.keybind orelse "-",
+            if (row.@"error") |e| try std.fmt.allocPrint(ctx.arena, "error: {s}", .{e}) else row.name orelse "-",
+        }));
+        for (row.problems orelse &.{}) |problem| try table.append(ctx.arena, try ctx.arena.dupe([]const u8, &.{
+            "",
+            "",
+            try std.fmt.allocPrint(ctx.arena, "problem: {s}", .{problem}),
+        }));
+    }
+    try output.writeColumns(ctx.arena, ctx.out, table.items);
 }
 
 fn writeTutorial(ctx: Context, t: Tutorial, json: bool) error{ OutOfMemory, WriteFailed }!void {
@@ -3669,9 +3679,22 @@ test "each app verb sends its method with its arguments" {
     const palettes = try runStub(a, try okStub(a, m.PaletteList, .{ .palettes = &.{
         .{ .id = "git/branches", .file = "/x/branches.yaml", .name = "Git Branches", .keybind = "cmd+shift+b" },
         .{ .id = "mine/broken", .file = "/x/broken.yaml", .@"error" = "line 3: no such key" },
+        .{ .id = "mine/icons", .file = "/x/icons.yaml", .name = "Icons", .problems = &.{ "root: icon: foldr is not an SF Symbol on this Mac", "root item 1 (One): icon: pluss is not an SF Symbol on this Mac" } },
     } }), &.{ "palette", "list" }, &.{});
     try testing.expectEqualStrings("palette.list", palettes.method);
-    try testing.expectEqualStrings("git/branches  cmd+shift+b  Git Branches\nmine/broken   -            error: line 3: no such key\n", palettes.out);
+    try testing.expectEqualStrings(
+        "git/branches  cmd+shift+b  Git Branches\n" ++
+            "mine/broken   -            error: line 3: no such key\n" ++
+            "mine/icons    -            Icons\n" ++
+            "                           problem: root: icon: foldr is not an SF Symbol on this Mac\n" ++
+            "                           problem: root item 1 (One): icon: pluss is not an SF Symbol on this Mac\n",
+        palettes.out,
+    );
+    const palettes_json = try runStub(a, try okStub(a, m.PaletteList, .{ .palettes = &.{
+        .{ .id = "mine/icons", .file = "/x/icons.yaml", .name = "Icons", .problems = &.{"root: icon: foldr is not an SF Symbol on this Mac"} },
+    } }), &.{ "palette", "list", "--json" }, &.{});
+    try testing.expect(std.mem.indexOf(u8, palettes_json.out, "\"problems\"") != null);
+    try testing.expect(std.mem.indexOf(u8, palettes_json.out, "foldr is not an SF Symbol") != null);
     // `palette` with no word is `palette list`.
     const default = try runStub(a, try okStub(a, m.PaletteList, .{ .palettes = &.{} }), &.{"palette"}, &.{});
     try testing.expectEqualStrings("No palettes. Install an extension in Settings \u{2192} Extensions.\n", default.out);

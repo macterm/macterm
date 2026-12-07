@@ -1830,6 +1830,7 @@ pub const WidgetRemove = struct {
 
 /// One palette file of an installed extension.
 pub const PaletteInfo = struct {
+    pub const field_since = .{ .problems = 3 };
     pub const field_doc = .{
         .id = "The id of the palette: the extension and the file name with no extension, as git/branches.",
         .file = "The path of the palette file.",
@@ -1837,6 +1838,7 @@ pub const PaletteInfo = struct {
         .description = "The description of the palette.",
         .keybind = "The keybind of the palette, as the user wrote it.",
         .@"error" = "Why the app cannot read the file. Null when it reads.",
+        .problems = "What is wrong in a file that reads, for example an icon that is not an SF Symbol on this Mac. Null when nothing is wrong.",
     };
 
     id: []const u8,
@@ -1845,6 +1847,7 @@ pub const PaletteInfo = struct {
     description: ?[]const u8 = null,
     keybind: ?[]const u8 = null,
     @"error": ?[]const u8 = null,
+    problems: ?[]const []const u8 = null,
 };
 
 /// The app reads the files again when one changed, so a client checks a
