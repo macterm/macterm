@@ -48,6 +48,32 @@ struct GitDirectoryWatcherTests {
     }
 
     @Test
+    func a_relative_gitdir_resolves_against_the_root() throws {
+        let root = try makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let gitDir = root.appendingPathComponent("store/sub.git")
+        try mkdir(gitDir)
+        let checkout = root.appendingPathComponent("checkout")
+        try mkdir(checkout)
+        try "gitdir: ../store/sub.git\n".write(to: checkout.appendingPathComponent(".git"), atomically: true, encoding: .utf8)
+        #expect(GitDirectoryWatcher.directories(projectRoot: checkout.path) == [gitDir.path])
+    }
+
+    /// A `.git` file that names no directory is no repository, so the watch
+    /// goes to the repository above it.
+    @Test(arguments: ["not a gitdir line\n", "gitdir:\n", "gitdir: missing\n"])
+    func a_broken_git_file_is_skipped_for_the_repository_above(_ text: String) throws {
+        let root = try makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let outer = root.appendingPathComponent(".git")
+        try mkdir(outer)
+        let inner = root.appendingPathComponent("inner")
+        try mkdir(inner)
+        try text.write(to: inner.appendingPathComponent(".git"), atomically: true, encoding: .utf8)
+        #expect(GitDirectoryWatcher.directories(projectRoot: inner.path) == [outer.path])
+    }
+
+    @Test
     func a_folder_in_no_repository_watches_nothing() throws {
         let root = try makeRoot()
         defer { try? FileManager.default.removeItem(at: root) }

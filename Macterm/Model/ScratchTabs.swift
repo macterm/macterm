@@ -8,7 +8,7 @@ import Foundation
 ///
 /// A scratch tab is an ordinary tab. The difference from a project tab is
 /// only what is around it: no project directory (a new tab starts in home),
-/// no layout file, no rename, no color, no worktrees, and no unload. The
+/// no layout file, no rename and no color. The
 /// difference from a pinned tab is the lifecycle: closing a scratch tab
 /// closes it for good, and nothing declares it in a YAML file.
 enum ScratchTabs {
