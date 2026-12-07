@@ -143,20 +143,14 @@ struct RemoteHostsTests {
             defer { first.stop() }
             // The roaming link opens in the background and becomes the
             // host's link.
-            var deadline = Date().addingTimeInterval(20)
-            var link = try await fixture.attach(pane).link
-            while !link.isRoaming, Date() < deadline {
-                try await Task.sleep(for: .milliseconds(200))
-                link = try await fixture.attach(pane).link
-            }
-            #expect(link.isRoaming)
+            let link = try await fixture.roamingLink(for: pane)
             #expect(fixture.hosts.quietDestinations.isEmpty)
 
             // The host's server stops: no packet comes back over UDP.
             let server = try host.serverPID()
             #expect(kill(server, SIGSTOP) == 0)
             defer { kill(server, SIGCONT) }
-            deadline = Date().addingTimeInterval(20)
+            var deadline = Date().addingTimeInterval(20)
             while !fixture.hosts.quietDestinations.contains("box"), Date() < deadline {
                 try await Task.sleep(for: .milliseconds(200))
             }
@@ -171,6 +165,28 @@ struct RemoteHostsTests {
             #expect(fixture.hosts.quietDestinations.isEmpty)
             // The same link heals: it was not dropped and opened again.
             #expect(try await fixture.attach(pane).link === link)
+        }
+    }
+
+    /// 0685: on a loaded CI runner, the first open of the roaming link
+    /// passed a time limit, and the host kept its ssh link until its next
+    /// connect. A failed open now tries again.
+    @Test(.enabled(if: LocalSSHD.isAvailable), .timeLimit(.minutes(3)))
+    func a_roaming_link_whose_first_open_fails_opens_on_the_next_try() async throws {
+        try await withSSHDHost { host in
+            // The first handshake has no time to finish.
+            let fixture = Fixture(host, roaming: true, handshakeTimeout: { $0 == 0 ? 0.000_1 : RoamingLink.handshakeTimeout })
+            let pane = fixture.pane()
+            let connect = Date()
+            let first = try await fixture.start(pane)
+            defer { first.stop() }
+            let link = try await fixture.roamingLink(for: pane)
+            #expect(Date().timeIntervalSince(connect) >= 5, "the second try waits RoamingLink.retryAfter")
+            // A new pane attaches over it.
+            let next = fixture.pane()
+            let running = try await fixture.start(next)
+            defer { running.stop() }
+            #expect(try await fixture.attach(next).link === link)
         }
     }
 
@@ -190,11 +206,7 @@ struct RemoteHostsTests {
             // A pane with no channel asks until the roaming link is the
             // host's link.
             let probe = fixture.pane()
-            var deadline = Date().addingTimeInterval(20)
-            while try await !fixture.attach(probe).link.isRoaming, Date() < deadline {
-                try await Task.sleep(for: .milliseconds(200))
-            }
-            #expect(try await fixture.attach(probe).link.isRoaming)
+            _ = try await fixture.roamingLink(for: probe)
 
             // A new pane attaches over the roaming link.
             let pane = fixture.pane()
@@ -210,7 +222,7 @@ struct RemoteHostsTests {
             let server = try host.serverPID()
             #expect(kill(server, SIGSTOP) == 0)
             defer { kill(server, SIGCONT) }
-            deadline = Date().addingTimeInterval(20)
+            var deadline = Date().addingTimeInterval(20)
             while pane.remoteLinkBadge == nil, Date() < deadline {
                 try await Task.sleep(for: .milliseconds(200))
             }
@@ -257,10 +269,7 @@ struct RemoteHostsTests {
             defer { first.stop() }
             first.type("printf 'before-%s\\n' freeze\n")
             try await first.host.waitFor { $0.screen.contains("before-freeze") }
-            var deadline = Date().addingTimeInterval(20)
-            while try await !fixture.attach(pane).link.isRoaming, Date() < deadline {
-                try await Task.sleep(for: .milliseconds(200))
-            }
+            _ = try await fixture.roamingLink(for: pane)
 
             // The host's server stops, and the host becomes quiet. The pane
             // reports its link lost, as a driver does when the ping of the
@@ -269,7 +278,7 @@ struct RemoteHostsTests {
             #expect(kill(server, SIGSTOP) == 0)
             defer { kill(server, SIGCONT) }
             fixture.host.lost(pane.sessionName, pane: pane)
-            deadline = Date().addingTimeInterval(20)
+            var deadline = Date().addingTimeInterval(20)
             while !fixture.hosts.quietDestinations.contains("box"), Date() < deadline {
                 try await Task.sleep(for: .milliseconds(200))
             }
@@ -318,10 +327,7 @@ struct RemoteHostsTests {
             defer { first.stop() }
             first.type("printf 'before-%s\\n' pause\n")
             try await first.host.waitFor { $0.screen.contains("before-pause") }
-            var deadline = Date().addingTimeInterval(20)
-            while try await !fixture.attach(pane).link.isRoaming, Date() < deadline {
-                try await Task.sleep(for: .milliseconds(200))
-            }
+            _ = try await fixture.roamingLink(for: pane)
             #expect(fixture.answered.isEmpty)
 
             // The host's server stops for less than `quietAfter`. The pane
@@ -341,7 +347,7 @@ struct RemoteHostsTests {
             // keepalive.
             #expect(kill(server, SIGCONT) == 0)
             let resumed = Date()
-            deadline = resumed.addingTimeInterval(10)
+            let deadline = resumed.addingTimeInterval(10)
             while fixture.answered.isEmpty, Date() < deadline {
                 try await Task.sleep(for: .milliseconds(100))
             }
@@ -889,11 +895,13 @@ struct RemoteHostsTests {
             _ host: SSHDHost,
             creationGrace: TimeInterval = 30,
             roaming: Bool = false,
+            handshakeTimeout: @escaping @MainActor (Int) -> TimeInterval = { _ in RoamingLink.handshakeTimeout },
             scripts: HostCommands.Scripts? = .bundled
         ) {
             directory = host.home.path
             var configuration = RemoteHosts.Configuration(key: host.key, declines: .memory(), creationGrace: creationGrace)
             configuration.roamingEnabled = { roaming }
+            configuration.roamingHandshakeTimeout = handshakeTimeout
             configuration.scripts = scripts
             configuration.hostDidConnect = { [connections] destination in connections.mutate { $0.append(destination) } }
             configuration.linkReady = { [readyHosts] destination, _ in readyHosts.mutate { $0.append(destination) } }
@@ -922,6 +930,22 @@ struct RemoteHostsTests {
             }
             return (link, create)
         }
+
+        /// The roaming link, once it is the host's link. It opens in the
+        /// background after the ssh connect, and a failed open tries again
+        /// (`RoamingLink.tries`). The wait covers every try.
+        func roamingLink(for pane: Pane) async throws -> RemoteServers.Link {
+            let deadline = Date().addingTimeInterval(60)
+            repeat {
+                let link = try await attach(pane).link
+                if link.isRoaming { return link }
+                try await Task.sleep(for: .milliseconds(200))
+            } while Date() < deadline
+            Issue.record("The roaming link did not open.")
+            throw NoRoamingLink()
+        }
+
+        struct NoRoamingLink: Error {}
 
         /// Waits until a view of the pane waits for its next try.
         func untilWaiting(_ pane: Pane) async throws {

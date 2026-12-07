@@ -627,6 +627,8 @@ final class RemoteHost {
     /// it works, it becomes the host's link: new attaches use it, and it
     /// survives sleep and a new network. The ssh link stays for the panes that
     /// attached over it. A host that cannot do it keeps the ssh link.
+    /// A failed open tries again (`RoamingLink.tries`), while the ssh link
+    /// is still the host's link.
     private func adoptRoaming(over ssh: RemoteServers.Link) {
         let connections = owner.connections
         let enabled = configuration.roamingEnabled()
@@ -634,38 +636,65 @@ final class RemoteHost {
         let generation = roamingGeneration
         let destination = destination
         setQuiet(false)
-        Task { [weak self] in
-            let opened = await RoamingLink.open(
-                destination: destination,
-                over: ssh,
-                connections: connections,
-                enabled: enabled,
-                events: .init(
-                    dead: { [weak self] in
-                        Task { @MainActor in self?.roamingEnded(generation: generation) }
-                    },
-                    quiet: { [weak self] in
-                        Task { @MainActor in self?.roamingQuiet(generation: generation) }
-                    },
-                    answered: { [weak self] in
-                        Task { @MainActor in self?.roamingAnswered(generation: generation) }
-                    }
-                )
-            )
-            guard let self, let opened else { return }
-            // The host may have changed while the link opened.
-            guard link === ssh, roamingGeneration == generation else {
-                opened.link.close()
-                opened.transport.stop()
-                return
+        let events = RoamingLink.Events(
+            dead: { [weak self] in
+                Task { @MainActor in self?.roamingEnded(generation: generation) }
+            },
+            quiet: { [weak self] in
+                Task { @MainActor in self?.roamingQuiet(generation: generation) }
+            },
+            answered: { [weak self] in
+                Task { @MainActor in self?.roamingAnswered(generation: generation) }
             }
-            standby?.close()
-            standby = ssh
-            transport?.stop()
-            transport = opened.transport
-            state = .ready(opened.link)
-            setQuiet(opened.transport.isQuiet)
+        )
+        Task { [weak self] in
+            for attempt in 0 ..< RoamingLink.tries {
+                if attempt > 0 {
+                    try? await Task.sleep(for: RoamingLink.retryAfter)
+                }
+                // The host may have changed since the connect.
+                guard let timeout = self?.roamingTry(over: ssh, generation: generation, attempt: attempt) else { return }
+                let outcome = await RoamingLink.open(
+                    destination: destination,
+                    over: ssh,
+                    connections: connections,
+                    enabled: enabled,
+                    handshakeTimeout: timeout,
+                    events: events
+                )
+                switch outcome {
+                case .unsupported:
+                    return
+                case .failed:
+                    continue
+                case let .opened(opened):
+                    self?.adopt(opened, over: ssh, generation: generation)
+                    return
+                }
+            }
         }
+    }
+
+    /// The handshake's time limit for this try of the roaming link, or nil
+    /// when the ssh link is no longer the host's link.
+    private func roamingTry(over ssh: RemoteServers.Link, generation: Int, attempt: Int) -> TimeInterval? {
+        guard link === ssh, roamingGeneration == generation else { return nil }
+        return configuration.roamingHandshakeTimeout(attempt)
+    }
+
+    private func adopt(_ opened: RoamingLink.Opened, over ssh: RemoteServers.Link, generation: Int) {
+        // The host may have changed while the link opened.
+        guard link === ssh, roamingGeneration == generation else {
+            opened.link.close()
+            opened.transport.stop()
+            return
+        }
+        standby?.close()
+        standby = ssh
+        transport?.stop()
+        transport = opened.transport
+        state = .ready(opened.link)
+        setQuiet(opened.transport.isQuiet)
     }
 
     /// The roaming link of this generation stopped or started to hear the
