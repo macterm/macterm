@@ -271,11 +271,21 @@ final class SSHConnections {
     /// `ssh -G`, unless the config sends the connection through a jump host
     /// or a proxy command (UDP would not take that way). nil when `ssh -G`
     /// fails.
-    func directHostname(_ destination: String) async -> String? {
-        guard Self.isValidDestination(destination) else { return nil }
+    func directHostname(_ destination: String) async -> DirectHost {
+        guard Self.isValidDestination(destination) else { return .notDirect }
         let outcome = await runSSH(["-G", "--", destination], timeout: .seconds(5))
-        guard let outcome, outcome.status == 0 else { return nil }
-        return SSHControlPath.directHostname(fromConfig: outcome.stdout)
+        guard let outcome, outcome.status == 0 else { return .unknown }
+        return SSHControlPath.directHostname(fromConfig: outcome.stdout).map(DirectHost.host) ?? .notDirect
+    }
+
+    /// Where UDP can reach a host, from `ssh -G`.
+    enum DirectHost: Equatable {
+        case host(String)
+        /// A jump host, a proxy command, no host name, or a destination
+        /// that is not valid. Each read gives the same answer.
+        case notDirect
+        /// `ssh -G` failed or passed its time limit. A later read can work.
+        case unknown
     }
 
     /// End Macterm's master for `destination`, or its login. A user's master

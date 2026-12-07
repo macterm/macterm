@@ -177,11 +177,11 @@ struct RemoteHostsTests {
             // The first handshake has no time to finish.
             let fixture = Fixture(host, roaming: true, handshakeTimeout: { $0 == 0 ? 0.000_1 : RoamingLink.handshakeTimeout })
             let pane = fixture.pane()
+            let connect = Date()
             let first = try await fixture.start(pane)
             defer { first.stop() }
-            let opened = Date()
             let link = try await fixture.roamingLink(for: pane)
-            #expect(Date().timeIntervalSince(opened) >= 4, "the second try waits RoamingLink.retryAfter")
+            #expect(Date().timeIntervalSince(connect) >= 5, "the second try waits RoamingLink.retryAfter")
             // A new pane attaches over it.
             let next = fixture.pane()
             let running = try await fixture.start(next)

@@ -34,8 +34,9 @@ enum RoamingLink {
 
     enum Outcome {
         case opened(Opened)
-        /// The link is off, or the server cannot open one. A new try gives
-        /// the same answer.
+        /// The link is off in the app or on the host, the server cannot
+        /// open one, or UDP cannot reach the host directly (a jump host).
+        /// A new try gives the same answer.
         case unsupported
         /// A step failed or passed its time limit. A new try can work.
         case failed
@@ -63,9 +64,16 @@ enum RoamingLink {
         guard enabled else { return .unsupported }
         let hello = ssh.connection.serverHello
         guard hello.level >= level, hello.caps.contains("udp-link") else { return .unsupported }
-        // nil: a jump host, or an `ssh -G` that failed or passed its time
-        // limit. The two look the same here.
-        guard let host = await connections.directHostname(destination) else { return .failed }
+        let host: String
+        switch await connections.directHostname(destination) {
+        case let .host(name):
+            host = name
+        case .notDirect:
+            return .unsupported
+        case .unknown:
+            logger.info("link on \(destination, privacy: .public): ssh -G failed")
+            return .failed
+        }
 
         // A new key for each link: the nonce is the counter alone, so a key
         // that two links share repeats nonces. The key goes only in this
@@ -74,12 +82,19 @@ enum RoamingLink {
         let status = key.withUnsafeMutableBytes { buffer in
             buffer.baseAddress.map { SecRandomCopyBytes(kSecRandomDefault, 32, $0) } ?? errSecAllocate
         }
-        guard status == errSecSuccess else { return .failed }
+        guard status == errSecSuccess else {
+            logger.info("link on \(destination, privacy: .public): no random key")
+            return .failed
+        }
         let keyID = UInt32.random(in: 1 ... UInt32.max)
 
         let port: UInt16
         do {
             port = try await ssh.connection.call(MactermProtocol.LinkOpen.self, .init(secret: ProtocolSecret(key), keyId: keyID)).port
+        } catch let ProtocolControlError.errorResponse(info) where info.errorCode == .unavailable {
+            // The link is off on the host, or its server cannot open one.
+            logger.info("link.open on \(destination, privacy: .public): \(info.message, privacy: .public)")
+            return .unsupported
         } catch {
             logger.info("link.open on \(destination, privacy: .public): \(String(describing: error), privacy: .public)")
             return .failed
