@@ -2959,22 +2959,6 @@
         }
       }
     },
-    "Copy Path" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "경로 복사"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "拷贝路径"
-          }
-        }
-      }
-    },
     "Copy Session ID" : {
       "localizations" : {
         "ko" : {
@@ -13004,22 +12988,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "工作目录"
-          }
-        }
-      }
-    },
-    "Worktrees" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "워크트리"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "工作树"
           }
         }
       }
