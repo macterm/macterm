@@ -328,6 +328,40 @@ struct CustomPaletteFileTests {
         }
     }
 
+    @Test
+    func an_icon_that_is_not_an_sf_symbol_is_refused() {
+        let file = { (node: String, item: String) in
+            """
+            name: Icons
+            nodes:
+              root:
+                icon: \(node)
+                items:
+                  - { title: One, icon: \(item), action: { copy: x } }
+              pods:
+                list: echo
+                icon: .kind
+                action: { copy: x }
+            """
+        }
+        #expect(Self.invalidMessage(file("folder", "plus")) == nil, "real names, and a listing's path into each row")
+        #expect(Self.invalidMessage(file("foldr", "plus")) == "root: icon: foldr is not an SF Symbol in this macOS")
+        #expect(Self.invalidMessage(file("folder", "pluss")) == "root item 1 (One): icon: pluss is not an SF Symbol in this macOS")
+    }
+
+    /// The oldest macOS that Macterm runs on (`deploymentTarget` in
+    /// `project.yml`). An extension anyone can install must draw its icons
+    /// there too, and this Mac's AppKit answers only for this macOS.
+    static let oldestMacOS = "14.0"
+
+    /// Every SF Symbol name that an extension's manifest or palette names
+    /// literally: not an icon file, and not a listing's path into each row.
+    static func symbolNames(manifest: ExtensionManifest, palette: CustomPalette) -> Set<String> {
+        var names = Set(palette.nodes.values.flatMap { node in [node.icon] + node.items.map(\.icon) }.compactMap(\.self))
+        if let icon = manifest.icon, !MactermExtension.isIconFile(icon) { names.insert(icon) }
+        return names.filter { !$0.hasPrefix(".") }
+    }
+
     // MARK: - The docs' examples
 
     /// Every complete palette file the docs show: a fenced `yaml` block
@@ -418,6 +452,13 @@ struct CustomPaletteFileTests {
                     let palette = try Self.palette(text(path), id: MactermExtension.paletteID(extensionID: id, path: path))
                     #expect(palette.description?.isEmpty == false, "\(id)/\(path): a description")
                     #expect(!palette.requires.isEmpty, "\(id)/\(path): requires: names the programs it needs")
+                    let manifest = try ExtensionManifest.parse(yaml: text(MactermExtension.manifestName))
+                    for name in Self.symbolNames(manifest: manifest, palette: palette).sorted() {
+                        #expect(
+                            SFSymbolNames.isAvailable(name, onMacOS: Self.oldestMacOS),
+                            "\(id)/\(path): icon \(name) is not in macOS \(Self.oldestMacOS)"
+                        )
+                    }
                 } catch {
                     Issue.record("\(id)/\(path) doesn't read: \(error.localizedDescription)")
                 }

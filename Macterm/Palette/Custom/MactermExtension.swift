@@ -54,12 +54,16 @@ enum MactermExtension {
     }
 
     /// What an extension shows as its icon: its SF Symbol, its icon file, or
-    /// the default. `file` reads a file of the extension by its path. An
-    /// icon file that is missing or not a PNG of exactly `iconPixelSize`
-    /// gives the default icon and the reason.
+    /// the default. `file` reads a file of the extension by its path. A
+    /// name that is not an SF Symbol in this macOS, and an icon file that is
+    /// missing or not a PNG of exactly `iconPixelSize`, give the default icon
+    /// and the reason.
     static func icon(of manifest: ExtensionManifest?, file: (String) -> Data?) -> (icon: PaletteIcon, problem: String?) {
         guard let name = manifest?.icon else { return (.symbol(defaultIcon), nil) }
-        guard isIconFile(name) else { return (.symbol(name), nil) }
+        guard isIconFile(name) else {
+            guard SFSymbolNames.exists(name) else { return (.symbol(defaultIcon), "icon: \(name) is not an SF Symbol in this macOS") }
+            return (.symbol(name), nil)
+        }
         guard let data = file(name) else { return (.symbol(defaultIcon), "icon: no file \(name)") }
         guard let size = pngSize(data), size.width == iconPixelSize, size.height == iconPixelSize else {
             return (.symbol(defaultIcon), "icon: \(name) is not a PNG of \(iconPixelSize)×\(iconPixelSize) pixels")

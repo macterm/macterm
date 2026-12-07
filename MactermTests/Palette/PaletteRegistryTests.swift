@@ -433,6 +433,10 @@ struct PaletteRegistryTests {
         }
         #expect(resolve(nil) == (.symbol(MactermExtension.defaultIcon), nil))
         #expect(resolve("cube.box") == (.symbol("cube.box"), nil), "a symbol name, dots and all")
+        #expect(
+            resolve("cube.boxx") == (.symbol(MactermExtension.defaultIcon), "icon: cube.boxx is not an SF Symbol in this macOS"),
+            "a name with no symbol would draw an empty icon"
+        )
         #expect(resolve("icon.png") == (.image(icon), nil))
         #expect(resolve("small.png") == (.symbol(MactermExtension.defaultIcon), "icon: small.png is not a PNG of 128×128 pixels"))
         #expect(resolve("fake.png").problem == "icon: fake.png is not a PNG of 128×128 pixels")

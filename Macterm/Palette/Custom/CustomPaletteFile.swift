@@ -443,8 +443,12 @@ struct CustomPalette: Equatable, Identifiable {
         func alt(_ alt: CustomPaletteFile.Action?, at place: String) throws -> CustomPaletteAlt? {
             try alt.map { try CustomPaletteAlt($0, at: place) }
         }
+        // A listing's icon that starts with "." is a path into each row, and
+        // the row's value is not known here.
+        if let icon = node.icon, !icon.hasPrefix(".") { try validateIcon(icon, at: name) }
         let items = try (node.items ?? []).enumerated().map { index, item in
             let place = "\(name) item \(index + 1) (\(item.title))"
+            if let icon = item.icon { try validateIcon(icon, at: place) }
             if let action = item.action, action.title != nil {
                 throw CustomPaletteError.invalid("\(place): title: goes on alt:, not action:")
             }
@@ -489,6 +493,14 @@ struct CustomPalette: Equatable, Identifiable {
             alt: alt(node.alt, at: name)
         )
         return Node(placeholder: node.placeholder, items: items, listing: listing, icon: node.icon)
+    }
+
+    /// Refuses an icon name that is not an SF Symbol on this Mac, which
+    /// would draw an empty icon with no error.
+    private static func validateIcon(_ icon: String, at place: String) throws {
+        guard SFSymbolNames.exists(icon) else {
+            throw CustomPaletteError.invalid("\(place): icon: \(icon) is not an SF Symbol in this macOS")
+        }
     }
 }
 
