@@ -2365,10 +2365,12 @@ final class AppState {
     }
 
     /// Remove the project `projectID`, its tabs and every project inside
-    /// it, at any depth (design 013 §3, Ethan on ui-review 0522). A project
-    /// with no tabs and no projects inside goes at once. Any other project
-    /// asks one question with the count of tabs and of nested projects:
-    /// Cancel or Remove.
+    /// it, at any depth (design 013 §3). It asks only when a process runs
+    /// in one of their panes, as Close Tab does: `judgeClose`, so ghostty's
+    /// `confirm-close-surface` decides (`false` never asks, `always` always
+    /// asks). An idle project goes with no question, also with tabs and
+    /// nested projects (Ethan, 2026-12-06). The question has the count of
+    /// tabs and of nested projects: Cancel or Remove.
     func requestRemoveProject(_ projectID: UUID, store: ProjectStore, host: DialogHost = .mainWindow) {
         guard let project = store.row(projectID) else { return }
         let removed = projectsRemoved(with: [projectID], store: store)
@@ -2377,23 +2379,16 @@ final class AppState {
         let removal: @MainActor () -> Void = { [weak self] in
             self?.removeProject(projectID, store: store)
         }
-        guard tabs > 0 || nested > 0 else {
-            removal()
-            return
-        }
         judgeClose(panes(inProjects: removed, tabs: []), target: "project:\(projectID)") { [weak self] busy in
             guard let self else { return }
-            // No count of nested projects when there is none.
-            let message = switch (nested > 0, busy) {
-            case (true, true):
-                String(localized: "This project contains \(tabs) tabs and \(nested) nested projects. A process is still running.")
-            case (true, false):
-                String(localized: "This project contains \(tabs) tabs and \(nested) nested projects.")
-            case (false, true):
-                String(localized: "This project contains \(tabs) tabs. A process is still running.")
-            case (false, false):
-                String(localized: "This project contains \(tabs) tabs.")
+            guard busy else {
+                removal()
+                return
             }
+            // No count of nested projects when there is none.
+            let message = nested > 0
+                ? String(localized: "This project contains \(tabs) tabs and \(nested) nested projects. A process is still running.")
+                : String(localized: "This project contains \(tabs) tabs. A process is still running.")
             present(PendingDialog(
                 kind: .removeProject(projectID),
                 title: String(localized: "Remove the project “\(SidebarTree.pathName(of: project, in: store))”?"),
@@ -2424,9 +2419,10 @@ final class AppState {
     /// Project of an item. A pinned tab unloads (`closeTab`): its record
     /// stays. A selected project goes with everything inside it, so a
     /// project inside a selected project, and a tab of a project that goes,
-    /// are not counted or removed twice. One tab or one project gets its own
-    /// question (`requestCloseTab`, `requestRemoveProject`); a set gets one
-    /// question for all (`requestRemoveSelection`).
+    /// are not counted or removed twice. When a process runs, one tab or one
+    /// project gets its own question (`requestCloseTab`,
+    /// `requestRemoveProject`), and a set gets one question for all
+    /// (`requestRemoveSelection`).
     func requestRemove(_ items: [SidebarItem], store: ProjectStore) {
         var selected: [UUID] = []
         var tabs: [(tabID: UUID, projectID: UUID)] = []
@@ -2473,13 +2469,13 @@ final class AppState {
 
     /// The question of a set of rows (`requestRemove`): run `removal` (the
     /// caller's close of `tabs` and removal of the `selected` projects) now,
-    /// or after one question for the whole set. A selected project goes with
-    /// everything inside it, as a single Remove does, so the question has the
-    /// counts when a selected project holds tabs or nested projects. A set
-    /// with no tab in its projects, no nested project and no running process
-    /// goes at once. The question uses the verb of the action
-    /// (`SetRemoval`): Close for tabs, Remove for projects and for a mixed
-    /// set.
+    /// or after one question for the whole set. It asks only when a process
+    /// runs in a pane that goes (`judgeClose`, as `requestRemoveProject`;
+    /// Ethan, 2026-12-06). An idle set goes at once. A selected project goes
+    /// with everything inside it, as a single Remove does, so the question
+    /// has the counts when a selected project holds tabs or nested projects.
+    /// The question uses the verb of the action (`SetRemoval`): Close for
+    /// tabs, Remove for projects and for a mixed set.
     func requestRemoveSelection(
         projectIDs selected: [UUID],
         tabs: [(tabID: UUID, projectID: UUID)],
@@ -2500,14 +2496,14 @@ final class AppState {
         let nested = removed.count(where: { !selectedSet.isDisjoint(with: store.ancestors(of: $0)) })
         judgeClose(panes(inProjects: removed, tabs: tabs), target: "selection") { [weak self] busy in
             guard let self else { return }
-            guard tabsInProjects > 0 || nested > 0 || busy else {
+            guard busy else {
                 removal()
                 return
             }
             present(PendingDialog(
                 kind: .removeSelection,
                 title: kind.title,
-                message: kind.message(tabs: tabCount, nested: nested, holdsTabs: tabsInProjects > 0 || nested > 0, busy: busy),
+                message: kind.message(tabs: tabCount, nested: nested, holdsTabs: tabsInProjects > 0 || nested > 0),
                 confirmTitle: kind.confirmTitle,
                 host: .mainWindow,
                 onConfirm: removal
@@ -2544,35 +2540,27 @@ final class AppState {
             return String(localized: "Remove")
         }
 
-        /// The counts when the projects of the set hold tabs or nested
-        /// projects (no count of nested projects when there is none), and
-        /// the running process when one runs.
-        func message(tabs: Int, nested: Int, holdsTabs: Bool, busy: Bool) -> String {
+        /// The question asks only when a process runs. It has the counts when
+        /// the projects of the set hold tabs or nested projects (no count of
+        /// nested projects when there is none).
+        func message(tabs: Int, nested: Int, holdsTabs: Bool) -> String {
             switch self {
             case .tabs:
                 String(localized: "A process is still running in one of the tabs. Closing them ends every process in them.")
-            case .projects where holdsTabs && nested > 0 && busy:
+            case .projects where holdsTabs && nested > 0:
                 String(localized: """
                 The selected projects contain \(tabs) tabs and \(nested) nested projects. \
                 A process is still running.
                 """)
-            case .projects where holdsTabs && nested > 0:
-                String(localized: "The selected projects contain \(tabs) tabs and \(nested) nested projects.")
-            case .projects where holdsTabs && busy:
-                String(localized: "The selected projects contain \(tabs) tabs. A process is still running.")
             case .projects where holdsTabs:
-                String(localized: "The selected projects contain \(tabs) tabs.")
-            case .items where holdsTabs && nested > 0 && busy:
+                String(localized: "The selected projects contain \(tabs) tabs. A process is still running.")
+            case .items where holdsTabs && nested > 0:
                 String(localized: """
                 The selected items contain \(tabs) tabs and \(nested) nested projects. \
                 A process is still running.
                 """)
-            case .items where holdsTabs && nested > 0:
-                String(localized: "The selected items contain \(tabs) tabs and \(nested) nested projects.")
-            case .items where holdsTabs && busy:
-                String(localized: "The selected items contain \(tabs) tabs. A process is still running.")
             case .items where holdsTabs:
-                String(localized: "The selected items contain \(tabs) tabs.")
+                String(localized: "The selected items contain \(tabs) tabs. A process is still running.")
             case .projects,
                  .items:
                 String(localized: """

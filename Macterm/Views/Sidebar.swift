@@ -1097,9 +1097,8 @@ struct SidebarContent: View {
     }
 
     /// Remove the rows of a menu, one row or a set: the one engine of
-    /// Remove (`AppState.requestRemove`). It asks one question when a
-    /// project holds tabs or projects, or when a process runs, and clears
-    /// the removed rows from the selection.
+    /// Remove (`AppState.requestRemove`). It asks one question only when a
+    /// process runs, and clears the removed rows from the selection.
     private func removeSelection(_ items: Set<SidebarItem>) {
         let order = presentation.orderedItems
         let rows = items.sorted { (order.firstIndex(of: $0) ?? .max) < (order.firstIndex(of: $1) ?? .max) }
