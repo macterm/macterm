@@ -8,9 +8,10 @@ struct SidebarKeyTests {
     private let b = SidebarItem.tab(projectID: UUID(), tabID: UUID())
 
     @Test
-    func return_and_keypad_enter_with_no_modifier_are_return() {
+    func return_with_no_modifier_is_return() {
         #expect(SidebarKey.of(keyCode: 36, modifiers: []) == .returnKey)
-        #expect(SidebarKey.of(keyCode: 76, modifiers: [.numericPad]) == .returnKey)
+        // The keypad's Enter is not: the `List` does not get it as Return.
+        #expect(SidebarKey.of(keyCode: 76, modifiers: [.numericPad]) == nil)
         #expect(SidebarKey.of(keyCode: 36, modifiers: [.capsLock]) == .returnKey)
         #expect(SidebarKey.of(keyCode: 36, modifiers: [.command]) == nil)
         #expect(SidebarKey.of(keyCode: 36, modifiers: [.option]) == nil)

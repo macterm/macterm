@@ -304,11 +304,17 @@ struct SidebarOutlineTests {
         #expect(cell.accessibilityLabel() == Self.title(.project(a)))
     }
 
-    private func key(_ code: UInt16, _ characters: String, _ modifiers: NSEvent.ModifierFlags = [], in window: NSWindow) throws -> NSEvent {
+    private func key(
+        _ code: UInt16,
+        _ characters: String,
+        _ modifiers: NSEvent.ModifierFlags = [],
+        repeats: Bool = false,
+        in window: NSWindow
+    ) throws -> NSEvent {
         try #require(NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0,
             windowNumber: window.windowNumber, context: nil, characters: characters,
-            charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code
+            charactersIgnoringModifiers: characters, isARepeat: repeats, keyCode: code
         ))
     }
 
@@ -330,8 +336,25 @@ struct SidebarOutlineTests {
         try outline.keyDown(with: key(51, "\u{7F}", .command, in: window))
         #expect(log.removals == [[tab, .project(c)]])
 
-        // Delete with no Command removes nothing.
+        // Delete with no Command removes nothing, and a held Cmd-Delete
+        // acts once.
         try outline.keyDown(with: key(51, "\u{7F}", in: window))
+        try outline.keyDown(with: key(51, "\u{7F}", .command, repeats: true, in: window))
         #expect(log.removals.count == 1)
+    }
+
+    @Test
+    func a_copy_that_takes_no_action_gives_its_keys_to_appkit() throws {
+        let log = Log()
+        let (coordinator, window) = makeOutline()
+        defer { window.close() }
+        let tab = SidebarItem.tab(projectID: a, tabID: t1)
+        var copy = config(tree([t1]), selection: [tab], expanded: [a], log: log)
+        copy.takesKeys = false
+        coordinator.update(copy)
+        try coordinator.outline.keyDown(with: key(36, "\r", in: window))
+        try coordinator.outline.keyDown(with: key(51, "\u{7F}", .command, in: window))
+        #expect(log.renames.isEmpty)
+        #expect(log.removals.isEmpty)
     }
 }

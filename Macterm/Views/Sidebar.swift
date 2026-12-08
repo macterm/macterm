@@ -531,8 +531,8 @@ struct SidebarContent: View {
             }
         ))
         // Return and Cmd-Delete, with the outline view's rule (`SidebarKey`).
-        // A key in a rename's field stays the field's.
-        .onKeyPress(keys: [.return, .delete]) { press in
+        // A key in a rename's field stays the field's. A held key acts once.
+        .onKeyPress(keys: [.return, .delete], phases: .down) { press in
             guard isInteractive, presentation.renameTarget == nil, let key = SidebarKey.of(press),
                   let action = key.action(on: presentation.selection)
             else { return .ignored }
@@ -593,6 +593,7 @@ struct SidebarContent: View {
                     guard isInteractive else { return }
                     removeSelection(rows)
                 },
+                takesKeys: isInteractive,
                 scrollPosition: presentation.scrollPosition,
                 onScroll: { top in
                     guard isInteractive else { return }

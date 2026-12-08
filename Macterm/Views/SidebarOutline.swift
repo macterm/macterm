@@ -39,6 +39,9 @@ struct SidebarOutline: NSViewRepresentable {
     let onRename: (SidebarItem) -> Void
     /// Cmd-Delete on the selection (`SidebarKey`): the menu's Remove.
     let onRemove: (Set<SidebarItem>) -> Void
+    /// False for a copy of the sidebar that takes no action (the overlay's
+    /// copy): its keys go to AppKit.
+    var takesKeys = true
     /// The row at the top of the visible rows (`presentation.scrollPosition`).
     /// The outline view writes it when the user scrolls, and scrolls to it
     /// when it changes from another place.
@@ -248,7 +251,7 @@ struct SidebarOutline: NSViewRepresentable {
         /// Return and Cmd-Delete (`SidebarKey`), on the selection of the
         /// model. False when the key does nothing, so AppKit gets it.
         private func press(_ key: SidebarKey) -> Bool {
-            guard let config, let action = key.action(on: config.selection) else { return false }
+            guard let config, config.takesKeys, let action = key.action(on: config.selection) else { return false }
             switch action {
             case let .rename(row): config.onRename(row)
             case let .remove(rows): config.onRemove(rows)
@@ -426,23 +429,27 @@ struct SidebarOutline: NSViewRepresentable {
     }
 }
 
-/// The row view of the sidebar's outline view. AppKit draws the selection
-/// pill. The row tells its cell when it is selected, so the cell's title is
-/// bold on a selected row (`SidebarHostingCell`).
 /// The sidebar's outline view. It gives Return and Cmd-Delete to the
-/// sidebar (`SidebarKey`), and every other key to AppKit.
+/// sidebar (`SidebarKey`), and every other key to AppKit. A held key acts
+/// once: its repeats go to AppKit.
 final class SidebarOutlineView: NSOutlineView {
     /// True when the sidebar used the key.
     var onKey: ((SidebarKey) -> Bool)?
 
     override func keyDown(with event: NSEvent) {
-        if let key = SidebarKey.of(keyCode: event.keyCode, modifiers: event.modifierFlags), onKey?(key) == true {
+        if !event.isARepeat,
+           let key = SidebarKey.of(keyCode: event.keyCode, modifiers: event.modifierFlags),
+           onKey?(key) == true
+        {
             return
         }
         super.keyDown(with: event)
     }
 }
 
+/// The row view of the sidebar's outline view. AppKit draws the selection
+/// pill. The row tells its cell when it is selected, so the cell's title is
+/// bold on a selected row (`SidebarHostingCell`).
 final class SidebarOutlineRowView: NSTableRowView {
     static let identifier = NSUserInterfaceItemIdentifier("SidebarOutlineRowView")
 

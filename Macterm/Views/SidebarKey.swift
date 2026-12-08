@@ -20,12 +20,12 @@ enum SidebarKey: Equatable {
     private static let chordModifiers: NSEvent.ModifierFlags = [.command, .shift, .option, .control]
 
     /// The key of an AppKit key event, or nil for any other key or chord.
-    /// Return is also the keypad's Enter.
+    /// The keypad's Enter is not Return: SwiftUI's `List` does not get it
+    /// as Return, and the two sidebars take the same keys.
     static func of(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) -> SidebarKey? {
         let chord = modifiers.intersection(chordModifiers)
         switch keyCode {
-        case 36,
-             76: return chord.isEmpty ? .returnKey : nil
+        case 36: return chord.isEmpty ? .returnKey : nil
         case 51: return chord == .command ? .commandDelete : nil
         default: return nil
         }
@@ -33,7 +33,7 @@ enum SidebarKey: Equatable {
 
     /// The key of a SwiftUI key press, or nil for any other key or chord.
     static func of(_ press: KeyPress) -> SidebarKey? {
-        let chord = press.modifiers.intersection([.command, .shift, .option, .control])
+        let chord = press.modifiers.intersection([.command, .shift, .option, .control] as EventModifiers)
         switch press.key {
         case .return: return chord.isEmpty ? .returnKey : nil
         case .delete: return chord == .command ? .commandDelete : nil
