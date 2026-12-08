@@ -859,6 +859,22 @@
         }
       }
     },
+    "A project can contain tabs and other projects." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프로젝트에 탭과 다른 프로젝트를 넣을 수 있습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "项目可以包含标签页和其他项目。"
+          }
+        }
+      }
+    },
     "A project is a folder, on this Mac or on a remote machine. A layout is a file that says which tabs, splits and commands a project has." : {
       "localizations" : {
         "ko" : {
@@ -919,6 +935,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "一个快捷指令想在 %@ 中运行操作。它可以创建项目和标签页，也可以在你的终端中输入内容。"
+          }
+        }
+      }
+    },
+    "A tab and its pane show the status of a program, for example done, error or a question." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "탭과 페인에 프로그램의 상태(예: 완료, 오류, 질문)가 표시됩니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "标签页及其窗格会显示程序的状态，例如完成、错误或提问。"
           }
         }
       }
@@ -2247,6 +2279,23 @@
         }
       }
     },
+    "Changes" : {
+      "comment" : "Heading of the changes in the What's New sheet",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "변경 사항"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更改"
+          }
+        }
+      }
+    },
     "Channel" : {
       "localizations" : {
         "ko" : {
@@ -2633,6 +2682,22 @@
         }
       }
     },
+    "Coding agents can use Macterm through its MCP server (macterm mcp). It replaces the agent skills." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "코딩 에이전트는 MCP 서버(macterm mcp)로 Macterm을 사용할 수 있습니다. MCP 서버가 에이전트 스킬을 대체합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "编程智能体可以通过 Macterm 的 MCP 服务器（macterm mcp）使用 Macterm。它取代了智能体技能。"
+          }
+        }
+      }
+    },
     "Color" : {
       "localizations" : {
         "ko" : {
@@ -2872,6 +2937,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "自动重新连接断开连接的窗格。需要回答的登录会等到你在窗格中输入时进行。"
+          }
+        }
+      }
+    },
+    "Continue" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "계속"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "继续"
           }
         }
       }
@@ -3346,6 +3427,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "启用密码管理器"
+          }
+        }
+      }
+    },
+    "End old sessions on your hosts" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "호스트의 이전 세션 종료"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "结束主机上的旧会话"
           }
         }
       }
@@ -5311,6 +5408,22 @@
         }
       }
     },
+    "Macterm installs its server on a remote host after one question. All panes of a host use one login." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm은 한 번 묻고 원격 호스트에 서버를 설치합니다. 한 호스트의 모든 페인은 한 번의 로그인을 사용합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 询问一次后在远程主机上安装其服务器。一台主机的所有窗格使用一次登录。"
+          }
+        }
+      }
+    },
     "Macterm is already writing %@." : {
       "localizations" : {
         "ko" : {
@@ -6022,6 +6135,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "需要登录"
+          }
+        }
+      }
+    },
+    "New" : {
+      "comment" : "Heading of the new features in the What's New sheet",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새로운 기능"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新功能"
           }
         }
       }
@@ -7782,6 +7912,22 @@
         }
       }
     },
+    "Pinch a pane on the trackpad to zoom its text." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "트랙패드에서 페인을 핀치하면 텍스트가 확대됩니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在触控板上捏合窗格可缩放其文本。"
+          }
+        }
+      }
+    },
     "Pink" : {
       "comment" : "Project color tag",
       "localizations" : {
@@ -8087,6 +8233,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "项目洞察需要 macOS 26 或更高版本。"
+          }
+        }
+      }
+    },
+    "Project Insights shows where you stopped in a project, its Git state and the next commands." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프로젝트 인사이트는 프로젝트에서 멈춘 곳, Git 상태, 다음 명령을 보여 줍니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "项目洞察显示你在项目中停下的位置、Git 状态和接下来的命令。"
           }
         }
       }
@@ -9385,6 +9547,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已存储截图"
+          }
+        }
+      }
+    },
+    "Scripts that send JSON to the control socket with nc -U must use macterm api call." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nc -U로 제어 소켓에 JSON을 보내는 스크립트는 macterm api call을 사용해야 합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用 nc -U 向控制套接字发送 JSON 的脚本必须改用 macterm api call。"
           }
         }
       }
@@ -10871,6 +11049,22 @@
         }
       }
     },
+    "The Background SSH connections setting and Install zmx on Host are removed. Each host has one connection." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Background SSH connections 설정과 Install zmx on Host가 제거되었습니다. 각 호스트는 하나의 연결을 사용합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Background SSH connections 设置和 Install zmx on Host 已移除。每台主机使用一个连接。"
+          }
+        }
+      }
+    },
     "The Dock icon shows the colors of your terminal theme. This has no effect in the Clear or Tinted icon style." : {
       "localizations" : {
         "ko" : {
@@ -11254,6 +11448,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "本地目标不存在，或不是常规文件或目录。"
+          }
+        }
+      }
+    },
+    "The old sessions on this Mac stopped, and their scrollback is gone." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac의 이전 세션은 종료되었고 스크롤백은 사라졌습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 Mac 上的旧会话已停止，其回滚缓冲区已丢失。"
+          }
+        }
+      }
+    },
+    "The old sessions on your remote hosts continue to run." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "원격 호스트의 이전 세션은 계속 실행됩니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "远程主机上的旧会话会继续运行。"
           }
         }
       }
@@ -12829,6 +13055,22 @@
         }
       }
     },
+    "What's New in Macterm 2" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 2의 새로운 기능"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 2 的新功能"
+          }
+        }
+      }
+    },
     "When multiple tabs" : {
       "localizations" : {
         "ko" : {
@@ -13108,6 +13350,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "你的主题没有可用于绘制图标的灰色。"
+          }
+        }
+      }
+    },
+    "Your windows and tabs opened again with new shells in the same folders." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "윈도우와 탭이 같은 폴더에서 새 셸로 다시 열렸습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的窗口和标签页已在相同的文件夹中以新的 shell 重新打开。"
           }
         }
       }
