@@ -907,6 +907,22 @@
         }
       }
     },
+    "A remote project cannot run an extension's command" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "원격 프로젝트는 확장 프로그램의 명령을 실행할 수 없습니다"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "远程项目无法运行扩展的命令"
+          }
+        }
+      }
+    },
     "A shortcut wants to run an action in %@. It can create projects and tabs. It can also type into your terminals." : {
       "localizations" : {
         "ko" : {

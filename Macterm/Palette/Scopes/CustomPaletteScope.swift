@@ -349,13 +349,21 @@ final class CustomPaletteScope: PaletteScope {
         let isEnabled = row.unavailable == nil
         let exports = target.exports.merging(row.exports) { _, new in new }
             .merging(Self.extensionExports(paletteID: target.paletteID, context: context)) { _, new in new }
+        let fromExtension = context.appState.customPalettes.entry(id: target.paletteID)?.extensionDirectory != nil
         let alt = row.alt.map { alt in
             PaletteAltAction(title: alt.title) { [
                 appState = context.appState,
                 projects = context.projectStore.projects,
                 altOperand = row.altOperand
             ] in
-                CustomPaletteActions.perform(alt.action, operand: altOperand, exports: exports, appState: appState, projects: projects)
+                CustomPaletteActions.perform(
+                    alt.action,
+                    operand: altOperand,
+                    exports: exports,
+                    fromExtension: fromExtension,
+                    appState: appState,
+                    projects: projects
+                )
             }
         }
         switch row.outcome {
@@ -382,7 +390,14 @@ final class CustomPaletteScope: PaletteScope {
                 icon: row.icon.map(PaletteIcon.symbol),
                 alt: alt,
                 action: { [appState = context.appState, projects = context.projectStore.projects] in
-                    CustomPaletteActions.perform(action, operand: operand, exports: exports, appState: appState, projects: projects)
+                    CustomPaletteActions.perform(
+                        action,
+                        operand: operand,
+                        exports: exports,
+                        fromExtension: fromExtension,
+                        appState: appState,
+                        projects: projects
+                    )
                 }
             )
         }
@@ -456,6 +471,7 @@ enum CustomPaletteActions {
         _ action: CustomPaletteAction,
         operand: String?,
         exports: [String: String],
+        fromExtension: Bool = false,
         appState: AppState,
         projects: [Project]
     ) {
@@ -471,6 +487,10 @@ enum CustomPaletteActions {
             if appState.showsPinnedRecords(projectID) {
                 guard let pane = appState.focusedPane(for: projectID) else {
                     appState.presentToast(String(localized: "No pane to run beside"))
+                    return
+                }
+                if command != nil, fromExtension, pane.isRemote {
+                    refuseRemoteExtensionRun(appState)
                     return
                 }
                 let env = CustomPaletteEnvironment.make(projectName: nil, projectDirectory: nil, exports: exports)
@@ -530,6 +550,10 @@ enum CustomPaletteActions {
                 }
                 return
             }
+            if command != nil, fromExtension, project.isRemote {
+                refuseRemoteExtensionRun(appState)
+                return
+            }
             switch place {
             case .tab:
                 appState.createTab(projectID: projectID, projects: projects, command: start, env: env)
@@ -559,6 +583,17 @@ enum CustomPaletteActions {
                 NSWorkspace.shared.open(fileURL(operand, appState: appState, projects: projects))
             }
         }
+    }
+
+    /// An extension's lists and checks run on this Mac, so its rows name
+    /// this Mac's devices, containers and clusters, and its exports (with
+    /// `MACTERM_EXTENSION_DIR`) are paths and values of this Mac. A remote
+    /// pane types its command on the host with no environment (ssh carries
+    /// none), where it would act on other things or fail. So it refuses,
+    /// as a `cwd:` does. A palette file of the user's own still types its
+    /// `run:` on the host (Ethan, 0798).
+    private static func refuseRemoteExtensionRun(_ appState: AppState) {
+        appState.presentToast(String(localized: "A remote project cannot run an extension's command"))
     }
 
     /// A `cwd:` as an existing directory: `~` expanded, a relative path

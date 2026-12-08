@@ -415,6 +415,41 @@ struct CustomPaletteScopeTests {
         #expect(remoteLaunch.environment.isEmpty)
     }
 
+    /// An extension's rows and exports are of this Mac, so its `run:` in a
+    /// remote project opens no pane on the host. A palette of the user's
+    /// own still types its `run:` there.
+    @Test
+    func an_extension_run_action_in_a_remote_project_refuses_with_a_toast() throws {
+        let (context, _, _) = try makeContext(files: [:])
+        let state = context.appState
+        let remote = Project(name: "box", path: "me@box:/srv", sortOrder: 1)
+        context.projectStore.add(remote)
+        state.selectProject(remote)
+        let tabs = state.liveTabs[remote.id]?.tabs.count
+        for place in [CustomPaletteRunTarget.tab, .split] {
+            CustomPaletteActions.perform(
+                .run(command: "ssh \"$TARGET\"", in: place),
+                operand: nil,
+                exports: ["TARGET": "laptop", MactermExtension.directoryVariable: "/Users/me/ext"],
+                fromExtension: true,
+                appState: state,
+                projects: context.projectStore.projects
+            )
+            #expect(state.liveTabs[remote.id]?.tabs.count == tabs)
+            #expect(state.activeToast?.title == "A remote project cannot run an extension's command")
+        }
+
+        CustomPaletteActions.perform(
+            .run(command: "htop", in: .tab),
+            operand: nil,
+            exports: [:],
+            fromExtension: false,
+            appState: state,
+            projects: context.projectStore.projects
+        )
+        #expect(state.liveTabs[remote.id]?.tabs.count == (tabs ?? 0) + 1, "a palette of the user's own still runs on the host")
+    }
+
     /// A pinned tab belongs to no project: the command splits beside it,
     /// untyped, in the pinned tabs' home — never a tab, which would be
     /// pinned itself.
