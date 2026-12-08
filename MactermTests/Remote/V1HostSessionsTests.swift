@@ -2,6 +2,7 @@ import Foundation
 @testable import Macterm
 import Testing
 
+@MainActor
 struct V1HostSessionsTests {
     private static func pane(_ path: String, _ name: String?) -> SplitNodeSnapshot {
         .pane(PaneSnapshot(id: UUID(), projectPath: path, sessionName: name))
@@ -62,6 +63,7 @@ struct V1HostSessionsTests {
     /// A home folder with a fake `zmx` in `~/bin` (on the PATH that the
     /// script adds) and one in a folder with a space. Each logs its
     /// arguments.
+    @MainActor
     private struct Home {
         let url: URL
 
