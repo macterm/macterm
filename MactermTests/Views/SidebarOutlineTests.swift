@@ -12,6 +12,8 @@ struct SidebarOutlineTests {
         var selections: [Set<SidebarItem>] = []
         var expansions: [(UUID, Bool)] = []
         var scrolls: [SidebarItem] = []
+        var renames: [SidebarItem] = []
+        var removals: [Set<SidebarItem>] = []
     }
 
     private let a = UUID(), b = UUID(), c = UUID()
@@ -35,7 +37,8 @@ struct SidebarOutlineTests {
             onExpand: { log.expansions.append(($0, $1)) },
             title: { Self.title($0) },
             menu: { _ in [] },
-            onRename: { _ in },
+            onRename: { log.renames.append($0) },
+            onRemove: { log.removals.append($0) },
             scrollPosition: scrollPosition,
             onScroll: { log.scrolls.append($0) }
         )
@@ -299,5 +302,36 @@ struct SidebarOutlineTests {
         outline.layoutSubtreeIfNeeded()
         let cell = try #require(outline.rowView(atRow: 0, makeIfNecessary: true)?.view(atColumn: 0) as? SidebarHostingCell)
         #expect(cell.accessibilityLabel() == Self.title(.project(a)))
+    }
+
+    private func key(_ code: UInt16, _ characters: String, _ modifiers: NSEvent.ModifierFlags = [], in window: NSWindow) throws -> NSEvent {
+        try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0,
+            windowNumber: window.windowNumber, context: nil, characters: characters,
+            charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code
+        ))
+    }
+
+    @Test
+    func return_renames_the_selected_row_and_command_delete_removes_the_selection() throws {
+        let log = Log()
+        let (coordinator, window) = makeOutline()
+        defer { window.close() }
+        let outline = coordinator.outline
+        let tab = SidebarItem.tab(projectID: a, tabID: t1)
+        coordinator.update(config(tree([t1]), selection: [tab], expanded: [a], log: log))
+        outline.keyDown(with: try key(36, "\r", in: window))
+        #expect(log.renames == [tab])
+
+        // Two rows: Return renames neither, Cmd-Delete removes both.
+        coordinator.update(config(tree([t1]), selection: [tab, .project(c)], expanded: [a], log: log))
+        outline.keyDown(with: try key(36, "\r", in: window))
+        #expect(log.renames == [tab])
+        outline.keyDown(with: try key(51, "\u{7F}", .command, in: window))
+        #expect(log.removals == [[tab, .project(c)]])
+
+        // Delete with no Command removes nothing.
+        outline.keyDown(with: try key(51, "\u{7F}", in: window))
+        #expect(log.removals.count == 1)
     }
 }

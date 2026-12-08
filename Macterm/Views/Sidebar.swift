@@ -530,6 +530,19 @@ struct SidebarContent: View {
                 presentation.scrollPosition = position
             }
         ))
+        // Return and Cmd-Delete, with the outline view's rule (`SidebarKey`).
+        // A key in a rename's field stays the field's.
+        .onKeyPress(keys: [.return, .delete]) { press in
+            guard isInteractive, presentation.renameTarget == nil, let key = SidebarKey.of(press),
+                  let action = key.action(on: presentation.selection)
+            else { return .ignored }
+            switch action {
+            case let .rename(.project(id)): requestProjectRename(id)
+            case let .rename(.tab(_, tabID)): requestTabRename(tabID)
+            case let .remove(rows): removeSelection(rows)
+            }
+            return .handled
+        }
     }
 
     /// The rows in our own outline view (design 016, step 1). The same rows
@@ -575,6 +588,10 @@ struct SidebarContent: View {
                     case let .project(id): requestProjectRename(id)
                     case let .tab(_, tabID): requestTabRename(tabID)
                     }
+                },
+                onRemove: { rows in
+                    guard isInteractive else { return }
+                    removeSelection(rows)
                 },
                 scrollPosition: presentation.scrollPosition,
                 onScroll: { top in
