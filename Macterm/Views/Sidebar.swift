@@ -614,32 +614,30 @@ struct SidebarContent: View {
 
     /// Moves a dragged row or pane to the place that the outline view showed.
     /// The place names the row after it, so the offset is that row's index in
-    /// the model now.
-    private func performOutlineDrop(_ item: SidebarDropItem, at landing: SidebarDropLanding) {
-        switch landing {
-        case let .pinned(before):
-            let offset = before.flatMap { id in appState.pinnedRecords.firstIndex { $0.id == id } } ?? appState.pinnedRecords.count
-            switch item {
-            case let .tab(tab): receivePinnedTabDrop(tab, at: offset)
-            case let .pane(pane): appState.separatePaneIntoPinned(pane.paneID, atRecordIndex: offset)
-            case .project: break
-            }
-        case let .tabs(projectID, before):
-            guard let project = appState.model.project(projectID) else { return }
-            let tabs = appState.model.tabs(of: projectID)
-            let offset = before.flatMap { id in tabs.firstIndex { $0.id == id } } ?? tabs.count
-            switch item {
-            case let .tab(tab): receiveTabDrop([tab], into: project, at: offset)
-            case let .pane(pane): receivePaneDrop([pane], into: project, at: offset)
-            case .project: break
-            }
-        case let .projects(parent, before):
-            guard case let .project(dragged) = item else { return }
-            let siblings = projectStore.children(of: parent)
-            let offset = before.flatMap { id in siblings.firstIndex { $0.id == id } } ?? siblings.count
-            guard projectStore.move(dragged.projectID, into: parent, at: offset) else { return }
+    /// the model now. False when the target project is gone.
+    private func performOutlineDrop(_ item: SidebarDropItem, at landing: SidebarDropLanding) -> Bool {
+        switch (landing, item) {
+        case let (.pinned(before), .tab(tab)):
+            receivePinnedTabDrop(tab, at: SidebarOutlineDrag.offset(before: before, in: appState.pinnedRecords.map(\.id)))
+        case let (.pinned(before), .pane(pane)):
+            let offset = SidebarOutlineDrag.offset(before: before, in: appState.pinnedRecords.map(\.id))
+            appState.separatePaneIntoPinned(pane.paneID, atRecordIndex: offset)
+        case let (.tabs(projectID, before), .tab(tab)):
+            guard let project = appState.model.project(projectID) else { return false }
+            let offset = SidebarOutlineDrag.offset(before: before, in: appState.model.tabs(of: projectID).map(\.id))
+            receiveTabDrop([tab], into: project, at: offset)
+        case let (.tabs(projectID, before), .pane(pane)):
+            guard let project = appState.model.project(projectID) else { return false }
+            let offset = SidebarOutlineDrag.offset(before: before, in: appState.model.tabs(of: projectID).map(\.id))
+            receivePaneDrop([pane], into: project, at: offset)
+        case let (.projects(parent, before), .project(dragged)):
+            let offset = SidebarOutlineDrag.offset(before: before, in: projectStore.children(of: parent).map(\.id))
+            guard projectStore.move(dragged.projectID, into: parent, at: offset) else { return false }
             if let parent { windowState.expandedRows.insert(parent) }
+        default:
+            return false
         }
+        return true
     }
 
     /// The rows of the outline view, in the order of the `List`.

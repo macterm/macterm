@@ -104,11 +104,13 @@ struct SidebarOutline: NSViewRepresentable {
         /// under a drag, as Finder's do not (design 016 §1).
         private(set) var dragActive = false
         private var dropActive = false
-        /// The project whose row shows the drop pill (`SidebarDrop.pill`).
-        private(set) var pillProject: UUID?
-        /// The drop of the last validation: the line or the drop on a row
-        /// that the outline view shows.
+        /// The drop that the outline view shows: the line, or the drop on a
+        /// row. Nil when no drag is over the rows or the drag has no drop.
         private(set) var shownDrop: SidebarDrop?
+        /// The project whose row shows the drop pill.
+        var pillProject: UUID? {
+            shownDrop?.pill
+        }
 
         func makeScrollView() -> NSScrollView {
             let column = NSTableColumn(identifier: .init("row"))
@@ -186,7 +188,10 @@ struct SidebarOutline: NSViewRepresentable {
             let rowsChanged = config.roots != roots && !isDragging
             if rowsChanged { apply(config.roots) }
             refreshVisibleCells()
-            syncExpansion(config.roots, expanded: config.expanded)
+            // The expansion waits too: it adds and removes rows. AppKit's
+            // own opening of a project under a held drag is not a change of
+            // the model.
+            if !isDragging { syncExpansion(config.roots, expanded: config.expanded) }
             syncSelection(config.selection)
             // A diff or a reload moves the rows: the row that was at the top
             // comes back, also in a window that is not on screen.
@@ -298,7 +303,7 @@ struct SidebarOutline: NSViewRepresentable {
         /// The drag of a row ends (a drop, Escape, a release outside).
         func dragEnded() {
             dragActive = false
-            showPill(nil)
+            show(nil)
             endDrag()
         }
 
@@ -306,14 +311,14 @@ struct SidebarOutline: NSViewRepresentable {
         private func dropOver(_ over: Bool) {
             dropActive = over
             if !over {
-                showPill(nil)
+                show(nil)
                 endDrag()
             }
         }
 
-        /// The rows that waited for the drag come in.
+        /// The rows and the expansion that waited for the drag come in.
         private func endDrag() {
-            guard !isDragging, let config, config.roots != roots else { return }
+            guard !isDragging, let config else { return }
             update(config)
         }
 
@@ -323,24 +328,22 @@ struct SidebarOutline: NSViewRepresentable {
             proposedItem item: Any?,
             proposedChildIndex index: Int
         ) -> NSDragOperation {
-            shownDrop = resolve(info, item: item, index: index)
-            guard let drop = shownDrop else {
-                showPill(nil)
-                return []
-            }
+            let drop = resolve(info, item: item, index: index)
+            show(drop)
+            guard let drop else { return [] }
             outline.setDropItem(drop.parent.map(entry), dropChildIndex: drop.index)
-            showPill(drop.pill)
             return .move
         }
 
         func outlineView(_: NSOutlineView, acceptDrop info: any NSDraggingInfo, item: Any?, childIndex index: Int) -> Bool {
-            showPill(nil)
+            show(nil)
             guard let drag = config?.drag,
                   let dropped = SidebarOutlineDrag.item(on: info.draggingPasteboard),
                   let drop = resolve(info, item: item, index: index)
             else { return false }
-            drag.perform(dropped, drop.landing)
-            return true
+            // False when the model refused the move (the project or the row
+            // went away in the hold): AppKit then slides the image back.
+            return drag.perform(dropped, drop.landing)
         }
 
         /// The drop for a proposal of AppKit (`SidebarDropRule`), from the
@@ -366,11 +369,12 @@ struct SidebarOutline: NSViewRepresentable {
             )
         }
 
-        /// Gives the row of `project` the drop pill, and takes it off the
-        /// other rows.
-        private func showPill(_ project: UUID?) {
-            guard project != pillProject else { return }
-            pillProject = project
+        /// Shows `drop`: the drop pill goes on the row of its project, and
+        /// off the other rows.
+        private func show(_ drop: SidebarDrop?) {
+            let old = pillProject
+            shownDrop = drop
+            guard pillProject != old else { return }
             outline.enumerateAvailableRowViews { rowView, row in
                 (rowView as? SidebarOutlineRowView)?.isDropPill = isPillRow(row)
             }
@@ -738,8 +742,9 @@ struct SidebarOutlineDrag {
     let pinnedProject: UUID?
     /// False for the only pane of its tab.
     let canSeparate: (UUID) -> Bool
-    /// Moves the dragged row to the landing.
-    let perform: (SidebarDropItem, SidebarDropLanding) -> Void
+    /// Moves the dragged row to the landing. False when the model has no
+    /// such row or place any more.
+    let perform: (SidebarDropItem, SidebarDropLanding) -> Bool
 
     func payload(_ item: SidebarDropItem) -> SidebarDragPayload {
         switch item {
@@ -762,6 +767,14 @@ struct SidebarOutlineDrag {
             pasteboardItem.setData(data, forType: .mactermProjectRow)
         }
         return pasteboardItem
+    }
+
+    /// The offset of a landing's place in `ids`, the rows of its list in the
+    /// model now: the index of the row after it, or the end. The model's
+    /// moves take this offset before the dragged row leaves
+    /// (`AppState.resolvedMoveIndex`, `ProjectStore.move(_:into:at:)`).
+    static func offset(before: UUID?, in ids: [UUID]) -> Int {
+        before.flatMap { ids.firstIndex(of: $0) } ?? ids.count
     }
 
     /// The dragged row or pane on a drag pasteboard: the first item only.

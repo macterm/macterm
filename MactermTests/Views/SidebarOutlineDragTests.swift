@@ -52,7 +52,10 @@ struct SidebarOutlineDragTests {
             drag: SidebarOutlineDrag(
                 pinnedProject: pinned,
                 canSeparate: { _ in true },
-                perform: { log.drops.append(($0, $1)) }
+                perform: { item, landing in
+                    log.drops.append((item, landing))
+                    return true
+                }
             )
         )
     }
@@ -160,6 +163,7 @@ struct SidebarOutlineDragTests {
                             failures.append("\(place): shown \(shown.landing), landed \(String(describing: log.drops.last?.1))")
                         }
                         if coordinator.pillProject != nil { failures.append("\(place): the pill stays after the drop") }
+                        if let problem = lineDisagrees(shown, in: roots()) { failures.append("\(place): \(problem)") }
                         landed += 1
                     }
                 }
@@ -168,6 +172,52 @@ struct SidebarOutlineDragTests {
         #expect(failures.isEmpty, "\(failures.prefix(20).joined(separator: "\n"))")
         // Most positions take a drop.
         #expect(landed > 600)
+    }
+
+    /// Checks the line against the landing with no help of the rule: the row
+    /// that AppKit draws the line above is the row that the landing names,
+    /// and a drop on a row is a drop into that row's project.
+    private func lineDisagrees(_ drop: SidebarDrop, in roots: [SidebarOutlineNode]) -> String? {
+        func children(_ item: SidebarItem?) -> [SidebarItem] {
+            guard let item else { return roots.map(\.item) }
+            func find(_ nodes: [SidebarOutlineNode]) -> [SidebarItem]? {
+                for node in nodes {
+                    if node.item == item { return node.children.map(\.item) }
+                    if let found = find(node.children) { return found }
+                }
+                return nil
+            }
+            return find(roots) ?? []
+        }
+        if drop.index == -1 {
+            switch drop.landing {
+            case let .tabs(project, nil),
+                 let .projects(project?, nil):
+                return drop.parent == .project(project) ? nil : "a drop on \(String(describing: drop.parent)) lands in \(project)"
+            default:
+                return "a drop on a row lands at \(drop.landing)"
+            }
+        }
+        let rows = children(drop.parent)
+        let below: SidebarItem? = drop.index < rows.count ? rows[drop.index] : nil
+        let above: SidebarItem? = drop.index > 0 ? rows[drop.index - 1] : nil
+        switch drop.landing {
+        case let .pinned(before):
+            guard drop.parent == nil else { return "a pinned landing in a project" }
+            if let before { return below == .tab(projectID: pinned, tabID: before) ? nil : "pinned line not above \(before)" }
+            guard case .tab(pinned, _)? = above else { return "pinned end not after a pinned row" }
+            return nil
+        case let .tabs(project, before):
+            if let before { return below == .tab(projectID: project, tabID: before) ? nil : "tab line not above \(before)" }
+            // The end of the tabs: the row below is not a tab of the list.
+            if case let .tab(p, _)? = below, p == project { return "tab end above a tab of \(project)" }
+            return drop.parent == .project(project) || project == scratch ? nil : "tab end outside \(project)"
+        case let .projects(parent, before):
+            guard drop.parent == parent.map({ .project($0) }) else { return "project line in another parent" }
+            if let before { return below == .project(before) ? nil : "project line not above \(before)" }
+            if case .project? = below { return "project end above a project" }
+            return nil
+        }
     }
 
     /// Below the last tab of a nested project, the pointer's indent picks
@@ -200,6 +250,8 @@ struct SidebarOutlineDragTests {
         }
         #expect(landings[130] == .tabs(project: deep, before: nil))
         #expect(landings[2] == .tabs(project: deep, before: nil))
+        // Between them, the indent gives a level up.
+        #expect([20, 32, 44].contains { landings[$0] != .tabs(project: deep, before: nil) })
     }
 
     /// The rows of the model wait while a drag is on: the outline view
@@ -226,6 +278,16 @@ struct SidebarOutlineDragTests {
         #expect(outline.numberOfRows == 12)
         outline.draggingExited(drag)
         #expect(outline.numberOfRows == 11)
+    }
+
+    /// The model's offset of a landing: the index of the row after it, or
+    /// the end when that row is gone.
+    @Test
+    func a_landing_names_the_offset_of_the_row_after_it() {
+        let ids = [o0, i0, d0]
+        #expect(SidebarOutlineDrag.offset(before: i0, in: ids) == 1)
+        #expect(SidebarOutlineDrag.offset(before: nil, in: ids) == 3)
+        #expect(SidebarOutlineDrag.offset(before: UUID(), in: ids) == 3)
     }
 
     @Test
