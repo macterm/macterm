@@ -2279,23 +2279,6 @@
         }
       }
     },
-    "Changes" : {
-      "comment" : "Heading of the changes in the What's New sheet",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "변경 사항"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "更改"
-          }
-        }
-      }
-    },
     "Channel" : {
       "localizations" : {
         "ko" : {
@@ -5247,6 +5230,22 @@
         }
       }
     },
+    "Macterm could not end the old sessions on %@" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 %@의 이전 세션을 종료하지 못했습니다"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 无法结束 %@ 上的旧会话"
+          }
+        }
+      }
+    },
     "Macterm could not explain this text. Try again." : {
       "localizations" : {
         "ko" : {
@@ -6135,23 +6134,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "需要登录"
-          }
-        }
-      }
-    },
-    "New" : {
-      "comment" : "Heading of the new features in the What's New sheet",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "새로운 기능"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "新功能"
           }
         }
       }
@@ -11049,18 +11031,18 @@
         }
       }
     },
-    "The Background SSH connections setting and Install zmx on Host are removed. Each host has one connection." : {
+    "The Background SSH connections setting and Install zmx on Host are removed." : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Background SSH connections 설정과 Install zmx on Host가 제거되었습니다. 각 호스트는 하나의 연결을 사용합니다."
+            "value" : "Background SSH connections 설정과 Install zmx on Host가 제거되었습니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Background SSH connections 设置和 Install zmx on Host 已移除。每台主机使用一个连接。"
+            "value" : "Background SSH connections 设置和 Install zmx on Host 已移除。"
           }
         }
       }
@@ -11984,6 +11966,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "这些功能需要 Apple 智能。Apple 的设备端模型完成所有工作，因此任何内容都不会离开这台 Mac。"
+          }
+        }
+      }
+    },
+    "They continue to run on the host." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "세션은 호스트에서 계속 실행됩니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这些会话会继续在主机上运行。"
           }
         }
       }

@@ -24,23 +24,19 @@ enum V1HostSessions {
         var names: [String]
     }
 
-    /// One row of v1's `projects.json`, with the key that v2's `Project`
-    /// does not read.
-    private struct ProjectRow: Decodable {
-        var path: String
-        var zmxPath: String?
-    }
-
-    /// The v1 `zmxPath` of each project path in `projects.json`. A file that
-    /// is not there or does not read gives none.
+    /// The v1 `zmxPath` of each project path in `projects.json`, row by
+    /// row: a row that does not read is skipped. A file that is not there
+    /// or does not read gives none, and the host's `zmx` from `PATH` is used.
     static func zmxPaths(projectsURL: URL) -> [String: String] {
         guard let data = try? Data(contentsOf: projectsURL),
-              let rows = try? JSONDecoder().decode([ProjectRow].self, from: data)
+              let rows = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]]
         else { return [:] }
         var paths: [String: String] = [:]
         for row in rows {
-            guard let zmx = row.zmxPath?.trimmingCharacters(in: .whitespaces), !zmx.isEmpty else { continue }
-            paths[ProjectPath.normalizedForStorage(row.path)] = zmx
+            guard let path = row["path"] as? String,
+                  let zmx = (row["zmxPath"] as? String)?.trimmingCharacters(in: .whitespaces), !zmx.isEmpty
+            else { continue }
+            paths[ProjectPath.normalizedForStorage(path)] = zmx
         }
         return paths
     }
@@ -56,7 +52,7 @@ enum V1HostSessions {
 
         var hosts: [Host] = []
         for pane in tabs.flatMap({ panes(of: $0.splitRoot) }) {
-            guard let name = pane.sessionName, HostCommands.isArgument(name),
+            guard let name = pane.sessionName, isV1Name(name),
                   case let .remote(user, host, _)? = ProjectPath.remote(from: pane.projectPath)
             else { continue }
             let destination = HostCommands.destination(user: user, host: host)
@@ -70,6 +66,12 @@ enum V1HostSessions {
         return hosts
     }
 
+    /// A name that v1 made (`macterm-<slug>-<hex>`) and that goes to the
+    /// host as one plain word that no command reads as an option.
+    static func isV1Name(_ name: String) -> Bool {
+        name.hasPrefix("macterm-") && HostCommands.isArgument(name)
+    }
+
     private static func panes(of node: SplitNodeSnapshot) -> [PaneSnapshot] {
         switch node {
         case let .pane(pane): [pane]
@@ -78,12 +80,15 @@ enum V1HostSessions {
     }
 
     /// `$1` is the zmx (hex, `HostCommands.Scripts.hex`) or `-` for `zmx`
-    /// from `PATH`; the rest are the names. Each `kill` that fails (a
-    /// session that ended, no zmx) is not an error: the script always ends
-    /// with 0. It never sources a profile (`HostCommands.remoteEnvPreamble`).
+    /// from `PATH`; the rest are the names. Each `kill` runs on its own, in
+    /// the background with no stdio, so a `kill` that hangs (a daemon of
+    /// another zmx version) holds neither the next name nor the ssh command.
+    /// A `kill` that fails (a session that ended, no zmx) is not an error:
+    /// the script always ends with 0. It never sources a profile
+    /// (`HostCommands.remoteEnvPreamble`).
     static let endScript = HostCommands.remoteEnvPreamble
         + "z=zmx; if [ \"$1\" != - ]; then " + HostCommands.hexFolder + " " + HostCommands.expandTilde + " z=$d; fi; "
-        + "shift; for n in \"$@\"; do \"$z\" kill \"$n\" >/dev/null 2>&1; done; exit 0"
+        + "shift; for n in \"$@\"; do \"$z\" kill \"$n\" </dev/null >/dev/null 2>&1 & done; exit 0"
 
     /// The ssh command that ends `host`'s sessions, nil when a part is not
     /// safe to send (`HostCommands.command`).
@@ -101,16 +106,21 @@ enum V1HostSessions {
     }
 
     /// Ends the sessions of each host, one host after the other, so that at
-    /// most one login asks at a time. A host that does not answer keeps its
-    /// sessions; the log says so.
-    static func end(_ hosts: [Host], run: Run = liveRun) async {
+    /// most one login asks at a time. Returns the hosts that did not run the
+    /// command (no answer, a cancelled login, an exit other than 0). They
+    /// keep their sessions; the log says why.
+    @discardableResult
+    static func end(_ hosts: [Host], run: Run = liveRun) async -> [String] {
+        var failed: [String] = []
         for host in hosts {
             guard let command = endCommand(host) else {
                 logger.error("v1 host sessions: unsafe command for \(host.destination, privacy: .public); nothing ended")
+                failed.append(host.destination)
                 continue
             }
             do {
                 let status = try await run(host.destination, command)
+                if status != 0 { failed.append(host.destination) }
                 logger.info("""
                 v1 host sessions: \(host.names.count, privacy: .public) on \(host.destination, privacy: .public), \
                 exit \(status, privacy: .public)
@@ -120,7 +130,9 @@ enum V1HostSessions {
                 v1 host sessions: \(host.destination, privacy: .public) failed: \
                 \(EnglishErrorText.describe(error), privacy: .public)
                 """)
+                failed.append(host.destination)
             }
         }
+        return failed
     }
 }

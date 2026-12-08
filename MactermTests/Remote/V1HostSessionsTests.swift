@@ -53,8 +53,9 @@ struct V1HostSessionsTests {
     @Test
     func the_zmx_path_of_each_project_comes_from_projects_json() throws {
         let url = TestModel.folder("v1").appending(path: "projects.json")
+        // A row with no path is skipped, and the others still count.
         let rows = #"[{"id":"\#(UUID())","name":"a","path":"box:~/api","zmxPath":" /opt/zmx "},"#
-            + #"{"id":"\#(UUID())","name":"b","path":"web:/srv"}]"#
+            + #"{"id":"\#(UUID())","name":"b","path":"web:/srv"},{"zmxPath":"/x"}]"#
         try Data(rows.utf8).write(to: url)
         #expect(V1HostSessions.zmxPaths(projectsURL: url) == ["box:~/api": "/opt/zmx"])
         #expect(V1HostSessions.zmxPaths(projectsURL: url.deletingLastPathComponent().appending(path: "none.json")).isEmpty)
@@ -99,16 +100,28 @@ struct V1HostSessionsTests {
         }
     }
 
+    /// The kills run in the background: wait for the lines of `log`.
+    private func lines(_ home: Home, _ log: String, count: Int) async throws -> Set<String> {
+        let deadline = Date().addingTimeInterval(5)
+        var lines: [String] = []
+        repeat {
+            lines = home.log(log).split(separator: "\n").map(String.init)
+            if lines.count >= count { break }
+            try await Task.sleep(for: .milliseconds(20))
+        } while Date() < deadline
+        return Set(lines)
+    }
+
     @Test(arguments: ["/bin/sh", "/bin/csh"])
-    func the_end_command_kills_each_name_with_the_hosts_zmx(_ loginShell: String) throws {
+    func the_end_command_kills_each_name_with_the_hosts_zmx(_ loginShell: String) async throws {
         let home = try Home()
         let onPath = try #require(V1HostSessions.endCommand(.init(destination: "box", names: ["macterm-a-1", "macterm-b-2"])))
         #expect(try home.run(loginShell, onPath) == 0)
-        #expect(home.log("path.log") == "kill macterm-a-1\nkill macterm-b-2\n")
+        #expect(try await lines(home, "path.log", count: 2) == ["kill macterm-a-1", "kill macterm-b-2"])
 
         let custom = try #require(V1HostSessions.endCommand(.init(destination: "box", zmxPath: "~/my tools/zmx", names: ["macterm-c-3"])))
         #expect(try home.run(loginShell, custom) == 0)
-        #expect(home.log("custom.log") == "kill macterm-c-3\n")
+        #expect(try await lines(home, "custom.log", count: 1) == ["kill macterm-c-3"])
     }
 
     @Test
@@ -128,20 +141,30 @@ struct V1HostSessionsTests {
     }
 
     @Test
+    func only_a_name_that_v1_made_counts() {
+        #expect(V1HostSessions.isV1Name("macterm-api-0a1b2c3d4e5f"))
+        #expect(!V1HostSessions.isV1Name("-x"))
+        #expect(!V1HostSessions.isV1Name("work"))
+        #expect(!V1HostSessions.isV1Name("macterm-a b"))
+    }
+
+    @Test
     func each_host_runs_once_in_order_and_a_failure_does_not_stop_the_next() async {
         let calls = LockedBox<[String]>([])
         struct Refused: Error {}
-        await V1HostSessions.end(
+        let failed = await V1HostSessions.end(
             [
                 .init(destination: "box", names: ["macterm-a-1"]),
                 .init(destination: "web", names: ["macterm-b-1"]),
+                .init(destination: "db", names: ["macterm-c-1"]),
             ],
             run: { destination, _ in
                 calls.mutate { $0.append(destination) }
                 if destination == "box" { throw Refused() }
-                return 0
+                return destination == "db" ? 255 : 0
             }
         )
-        #expect(calls.value == ["box", "web"])
+        #expect(calls.value == ["box", "web", "db"])
+        #expect(failed == ["box", "db"])
     }
 }

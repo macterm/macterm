@@ -511,13 +511,12 @@ final class Preferences {
         set { defaults.set(newValue, forKey: Keys.endedV1Sessions) }
     }
 
-    /// Set when the import of v1's files found them (a v1 upgrade, never a
-    /// fresh install), and cleared by Continue of the What's New sheet
-    /// (`AppState.presentWhatsNewIfPending`). A read-through, as
-    /// `hasSeededFirstRun`.
-    var whatsNewPending: Bool {
-        get { defaults.bool(forKey: Keys.whatsNewPending) }
-        set { defaults.set(newValue, forKey: Keys.whatsNewPending) }
+    /// The What's New sheet (`WhatsNewFlag`): true when the import of v1's
+    /// files found them (a v1 update, never a fresh install), false after
+    /// Continue, nil before either. A read-through, as `hasSeededFirstRun`.
+    var whatsNew: Bool? {
+        get { defaults.object(forKey: Keys.whatsNew) as? Bool }
+        set { defaults.set(newValue, forKey: Keys.whatsNew) }
     }
 
     /// The hosts where the user allowed the install of the Macterm server
@@ -1267,7 +1266,7 @@ final class Preferences {
         static let userGhosttyConfigPath = "macterm.ghostty.userConfigPath"
         static let hasSeededFirstRun = "macterm.firstRun.seeded"
         static let endedV1Sessions = "macterm.v2.endedV1Sessions"
-        static let whatsNewPending = "macterm.v2.whatsNewPending"
+        static let whatsNew = "macterm.v2.whatsNew"
         static let remoteServerConsents = "macterm.remote.serverConsents"
         static let remoteServerDeclines = "macterm.remote.serverDeclines"
         static let remoteRoamingLink = "macterm.remote.roamingLink"

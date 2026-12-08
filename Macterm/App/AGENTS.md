@@ -300,6 +300,14 @@ Desktop widgets are terminals on the desktop (`DesktopWidget`, `AppState+Desktop
 - The seeded `run:` is bare words, so that it tokenizes in the same way in every login shell.
 - The `run:` is a typed `PaneStartCommand`. It is typed after the shell's first prompt, not at the attach (`PaneSession.heldInput`, `Macterm/Server/AGENTS.md`), as is every `initial_input` of a pane on a session. The command of a palette extension is a wrapped `PaneStartCommand`: it is not typed, and a command wrapper runs it before the shell starts (`CustomPaletteLaunch`).
 
+## What's New in Macterm 2 (issue 0198)
+
+A native sheet, once, after the import of v1's files (`WhatsNewSheet`, `AppState+WhatsNew.swift`). Migration code: it goes with the v1 readers.
+
+- **Never on a fresh install.** `importV1Files` asks for it only when v1's `projects.json` or `workspaces_v3.json` is there. `Preferences.whatsNew` is nil before that, true while it waits, false after Continue: a quit before Continue shows it again, and a second import (a reset model) does not.
+- One window shows it: the key window, else the first (`presentWhatsNewIfPending`, from the import and from the launch task). A hermetic run reads it as done and writes nothing (`WhatsNewFlag.preferences`).
+- The box "End old sessions on your hosts" and its line show only when a v1 remote pane named a session (`Macterm/Remote/AGENTS.md`). A host that did not end them gets a toast.
+
 ## Project color tags
 
 `Project.colorName` tints glyphs that the row already draws (the project's folder glyph, the icons of the tab rows, including agent logos and status glyphs). A project row always draws its folder glyph, so a tag always shows.

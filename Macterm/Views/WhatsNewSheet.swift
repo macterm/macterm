@@ -15,11 +15,13 @@ struct WhatsNewSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("What's New in Macterm 2")
                 .font(.title2.bold())
-            section(String(localized: "New", comment: "Heading of the new features in the What's New sheet"), newRows)
-            section(String(localized: "Changes", comment: "Heading of the changes in the What's New sheet"), changeRows)
+            rows(newRows)
+            Divider()
+            rows(changeRows)
             if !request.hostSessions.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                    row(String(localized: "The old sessions on your remote hosts continue to run."))
+                    Text("The old sessions on your remote hosts continue to run.")
+                        .fixedSize(horizontal: false, vertical: true)
                     Toggle("End old sessions on your hosts", isOn: $endHostSessions)
                         .toggleStyle(.checkbox)
                 }
@@ -56,21 +58,13 @@ struct WhatsNewSheet: View {
             String(localized: "Your windows and tabs opened again with new shells in the same folders."),
             String(localized: "The old sessions on this Mac stopped, and their scrollback is gone."),
             String(localized: "Scripts that send JSON to the control socket with nc -U must use macterm api call."),
-            String(localized: "The Background SSH connections setting and Install zmx on Host are removed. Each host has one connection."),
+            String(localized: "The Background SSH connections setting and Install zmx on Host are removed."),
         ]
     }
 
-    private func section(_ title: String, _ rows: [String]) -> some View {
+    private func rows(_ rows: [String]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.headline)
-            ForEach(rows, id: \.self) { row($0) }
-        }
-    }
-
-    private func row(_ text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(verbatim: "•")
-            Text(text).fixedSize(horizontal: false, vertical: true)
+            ForEach(rows, id: \.self) { Text($0).fixedSize(horizontal: false, vertical: true) }
         }
     }
 }
