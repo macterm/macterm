@@ -10,15 +10,19 @@ const testing = std.testing;
 /// OSC 133;A (prompt start) marker.
 const OSC_133_A = "\x1b]133;A";
 
-/// Rewrite OSC 133;A sequences to include `redraw=0`, which tells the outer
-/// terminal not to clear prompt lines on resize. This is necessary because
-/// zmx sits between the shell and the outer terminal: from the outer terminal's
-/// perspective, the foreground process (zmx client) cannot redraw prompts.
-/// Without this, the outer terminal clears the prompt on resize expecting the
-/// shell to redraw it, but the shell's redraw goes through zmx's IPC path with
-/// cursor coordinates relative to the inner PTY, causing a cursor desync that
-/// makes the prompt invisible.
-/// See: https://github.com/neurosnap/zmx/issues/111
+/// Rewrites each OSC 133;A to have `redraw=0`, so that the terminal of a
+/// client keeps the prompt lines at a resize.
+///
+/// Without `redraw=0`, ghostty clears the prompt lines at a resize, because
+/// it expects the shell to draw them again. Only the leader's size reaches
+/// the pty, so the shell draws them again only after a resize of the
+/// leader. A client that does not lead (a second window on the same tab)
+/// then shows no prompt until the next output.
+///
+/// Issue 0320 measured this in the app: with no rewrite, a resize of the
+/// window that does not lead removed the prompt of nushell and fish (zsh
+/// kept it). The leader kept its prompt with and without the rewrite. The
+/// client cannot set the flag itself until libghostty lets it.
 pub fn rewritePromptRedraw(alloc: std.mem.Allocator, data: []const u8) ?[]const u8 {
     // Fast-path: most PTY output has no escape sequences at all. A scalar
     // byte scan for ESC is cheaper than the full string indexOf below.
