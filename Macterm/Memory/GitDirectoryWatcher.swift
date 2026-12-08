@@ -50,13 +50,56 @@ final class GitDirectoryWatcher {
     static func directories(projectRoot: String) -> [String] {
         var folder = (projectRoot as NSString).standardizingPath
         while true {
-            if let gitDir = GitWorktrees.gitDir(atRoot: folder) {
-                let common = GitWorktrees.commonDir(forGitDir: gitDir)
+            if let gitDir = gitDir(atRoot: folder) {
+                let common = commonDir(forGitDir: gitDir)
                 return common == gitDir ? [gitDir] : [gitDir, common]
             }
             let parent = (folder as NSString).deletingLastPathComponent
             guard parent != folder, !parent.isEmpty else { return [] }
             folder = parent
         }
+    }
+
+    // MARK: - Git metadata
+
+    /// The root's git dir: `<root>/.git` itself, or the directory that a
+    /// `.git` file names with `gitdir: <path>` (relative to the root unless
+    /// absolute) when the root is a linked worktree, a submodule or a
+    /// `--separate-git-dir` checkout. It reads files only: on a Mac without
+    /// the Command Line Tools, `/usr/bin/git` is a shim that opens the
+    /// install dialog.
+    static func gitDir(atRoot root: String) -> String? {
+        let dotGit = root + "/.git"
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: dotGit, isDirectory: &isDirectory) else { return nil }
+        if isDirectory.boolValue { return dotGit }
+        guard let line = firstLine(of: dotGit), line.hasPrefix("gitdir:") else { return nil }
+        let target = line.dropFirst("gitdir:".count).trimmingCharacters(in: .whitespaces)
+        guard !target.isEmpty else { return nil }
+        let gitDir = absolute(target, relativeTo: root)
+        return isExistingDirectory(gitDir) ? gitDir : nil
+    }
+
+    /// The path in `<gitdir>/commondir` (relative to the git dir) when that
+    /// file exists, else the git dir itself.
+    static func commonDir(forGitDir gitDir: String) -> String {
+        guard let common = firstLine(of: gitDir + "/commondir"), !common.isEmpty else { return gitDir }
+        return absolute(common, relativeTo: gitDir)
+    }
+
+    /// Git's metadata files each hold a single line; nil when unreadable.
+    private static func firstLine(of path: String) -> String? {
+        guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { return nil }
+        let line = text.split(whereSeparator: \.isNewline).first ?? ""
+        return line.trimmingCharacters(in: .whitespaces)
+    }
+
+    private static func absolute(_ path: String, relativeTo base: String) -> String {
+        URL(fileURLWithPath: path.hasPrefix("/") ? path : base + "/" + path).standardizedFileURL.path
+    }
+
+    private static func isExistingDirectory(_ path: String) -> Bool {
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
     }
 }

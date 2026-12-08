@@ -32,23 +32,31 @@ enum ForegroundPolicy {
     /// Local panes trust libghostty's own signal (`surfaceBusy`,
     /// `ghostty_surface_needs_confirm_quit`). A remote pane can't: its local
     /// process is the ssh client, a perpetually "running program", so the
-    /// verdict derives from the remote-side signals instead — the OSC
-    /// 133/heartbeat execution state (catches a command mid-output), else
+    /// verdict derives from the remote-side signals instead — the
+    /// session's run state (catches a command mid-output), else
     /// the host's latest report (an idle shell is not worth a dialog;
     /// anything else is). A pane with no report (before the first report,
     /// or a plain shell whose host did not answer, see
     /// `plainShellNeedsConfirmClose`) falls back to the surface's reading.
     /// That reading is busy when the cursor is not at the prompt that OSC
     /// 133 marks. Never silently kill an unknown foreground.
+    ///
+    /// `confirmClose` is the user's `confirm-close-surface`. libghostty
+    /// applies it to the surface's reading. The remote signals above apply
+    /// only for `true`. For `false` and `always`, the surface's reading is
+    /// the verdict for every pane (`ConfirmCloseSurface`).
+    ///
+    /// `surfaceBusy` is nil for a pane that no window drew. Such a pane
+    /// warns only for `always`.
     static func needsConfirmClose(
         sample: ForegroundSample?,
         executionState: TerminalExecutionState,
         isRemote: Bool,
-        hasSurface: Bool,
-        surfaceBusy: @autoclosure () -> Bool
+        confirmClose: ConfirmCloseSurface,
+        surfaceBusy: (() -> Bool)?
     ) -> Bool {
-        guard hasSurface else { return false }
-        guard isRemote else { return surfaceBusy() }
+        guard let surfaceBusy else { return confirmClose == .always }
+        guard isRemote, confirmClose.judgesPaneState else { return surfaceBusy() }
         return remoteNeedsConfirmClose(sample: sample, executionState: executionState) ?? surfaceBusy()
     }
 

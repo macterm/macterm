@@ -11,7 +11,7 @@ private let logger = Logger(subsystem: appBundleID, category: "SSHConnections")
 /// - If the user's own ssh config names a ControlPath (`ssh -G`) and a master
 ///   answers there (`ssh -O check`), Macterm uses it and opens no master.
 /// - Otherwise Macterm runs `ssh -M -N` with its own ControlPath in
-///   `<App Support>/cm/`. Its prompts go to `macterm askpass`
+///   `<App Support>/cm/`. Its prompts go to `macterm _internal askpass`
 ///   (`SSH_ASKPASS_REQUIRE=force`), which asks the GUI (`SSHLoginPrompts`).
 ///   The GUI answers only the bundled askpass, started under one of these
 ///   masters while it logs in (`askpassOwner(forPeer:)`, design/006 §4).
@@ -66,14 +66,15 @@ final class SSHConnections {
             Configuration(
                 controlDirectory: FileStorage.appSupportDirectory().appendingPathComponent("cm", isDirectory: true),
                 askpass: Bundle.main.resourceURL?.appendingPathComponent("ssh-bridge/macterm-askpass").path,
-                environment: [SSHConnections.askpassSocketVariable: ControlSocketServer.defaultSocketPath()],
+                environment: LocalServer.bundled.map { [SSHConnections.askpassSocketVariable: $0.socketPath] } ?? [:],
                 // The shim execs the bundled CLI, so the peer runs it.
-                askpassExecutable: Bundle.main.resourceURL?.appendingPathComponent("bin/macterm").resolvingSymlinksInPath().path
+                askpassExecutable: LocalServer.bundledExecutable?.resolvingSymlinksInPath().path
             )
         }
     }
 
-    /// Tells `macterm askpass` which app to ask: the one that started its ssh.
+    /// Tells `macterm _internal askpass` which server to ask: the local server of the
+    /// app that started its ssh, which relays `ssh.askpass` to that app.
     nonisolated static let askpassSocketVariable = "MACTERM_ASKPASS_SOCKET"
 
     /// How a host is reached.
@@ -270,11 +271,21 @@ final class SSHConnections {
     /// `ssh -G`, unless the config sends the connection through a jump host
     /// or a proxy command (UDP would not take that way). nil when `ssh -G`
     /// fails.
-    func directHostname(_ destination: String) async -> String? {
-        guard Self.isValidDestination(destination) else { return nil }
+    func directHostname(_ destination: String) async -> DirectHost {
+        guard Self.isValidDestination(destination) else { return .notDirect }
         let outcome = await runSSH(["-G", "--", destination], timeout: .seconds(5))
-        guard let outcome, outcome.status == 0 else { return nil }
-        return SSHControlPath.directHostname(fromConfig: outcome.stdout)
+        guard let outcome, outcome.status == 0 else { return .unknown }
+        return SSHControlPath.directHostname(fromConfig: outcome.stdout).map(DirectHost.host) ?? .notDirect
+    }
+
+    /// Where UDP can reach a host, from `ssh -G`.
+    enum DirectHost: Equatable {
+        case host(String)
+        /// A jump host, a proxy command, no host name, or a destination
+        /// that is not valid. Each read gives the same answer.
+        case notDirect
+        /// `ssh -G` failed or passed its time limit. A later read can work.
+        case unknown
     }
 
     /// End Macterm's master for `destination`, or its login. A user's master

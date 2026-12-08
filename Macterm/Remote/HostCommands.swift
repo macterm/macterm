@@ -140,7 +140,7 @@ enum HostCommands {
     /// surface, which libghostty sets for a local pane, and an `env` request
     /// carrying them (ghostty's own `ssh-env`, `SSHWrapper`'s `SendEnv`) is
     /// one the server may drop. Programs gate features on them: Claude Code
-    /// emits OSC 9;4 progress — the sidebar's busy/done dot for an agent —
+    /// emits OSC 9;4 progress — the sidebar's badge for an agent —
     /// only for `TERM_PROGRAM=ghostty` at version 1.2.0 or later, so a remote
     /// agent showed its logo and never its status.
     ///
@@ -185,11 +185,14 @@ enum HostCommands {
 
     /// Whether a folder is on the host, before a new remote project is added
     /// (0358, `RemoteHosts.checkFolder`). Exit 0: a shell can `cd` to the
-    /// folder. Exit 3: it cannot (it is not there, or the user may not enter
-    /// it: a pane could not start there). Any other status means that the
-    /// check did not run to its end. A constant here, not a bundled file:
-    /// a bundle without the file must not refuse every host.
-    static let folderCheckScript = expandTilde + " cd -- \"$d\" 2>/dev/null || exit 3; exit 0"
+    /// folder. Exit 4: the path is there and is not a folder (a file).
+    /// Exit 3: any other path that a shell cannot `cd` to (it is not there,
+    /// or the user may not enter it: a pane could not start there). Any
+    /// other status means that the check did not run to its end. A constant
+    /// here, not a bundled file: a bundle without the file must not refuse
+    /// every host.
+    static let folderCheckScript = expandTilde
+        + " cd -- \"$d\" 2>/dev/null && exit 0; [ -d \"$d\" ] && exit 3; [ -e \"$d\" ] && exit 4; exit 3"
 
     /// The `command.run` argv of the folder check on a host that has a link
     /// to its server.
@@ -204,6 +207,65 @@ enum HostCommands {
     /// word, as for `plain.sh`. nil for a folder too long for one argument.
     static func folderCheckCommand(directory: String) -> String? {
         command(hexFolder + " " + folderCheckScript, [Scripts.hex(directory)])
+    }
+
+    /// The folder of a process on the host, for the Current Pane's
+    /// Directory row of a remote pane (`RemoteHosts.processFolder`). The
+    /// pid is `$1`, so no shell parses it. Linux reads `/proc/<pid>/cwd`,
+    /// macOS asks `lsof`, which is in `/usr/sbin` there, so the script adds
+    /// it to `PATH`. One line with the folder from `/`, else exit 1. A
+    /// folder that Linux marks ` (deleted)` is no folder.
+    static let processFolderScript = #"PATH=${PATH:-/usr/bin:/bin}:/usr/sbin:/sbin; d=$(readlink "/proc/$1/cwd" 2>/dev/null) || "#
+        + #"d=$(lsof -a -d cwd -Fn -p "$1" 2>/dev/null | sed -n "s/^n//p"); "#
+        + #"case $d in *" (deleted)") exit 1 ;; /*) printf "%s\n" "$d" ;; *) exit 1 ;; esac"#
+
+    /// The `command.run` argv of `processFolderScript` for `pid`.
+    static func processFolderArgv(pid: Int32) -> [String] {
+        ["/bin/sh", "-c", processFolderScript, "sh", String(pid)]
+    }
+
+    /// The folder in the output of `processFolderScript`, nil for any
+    /// other end. More than one line is a folder with a newline in its name:
+    /// one line of it would name another folder.
+    static func processFolder(code: UInt8?, output: String) -> String? {
+        let lines = output.split(separator: "\n", omittingEmptySubsequences: false)
+        guard code == 0, lines.count == 2, lines[1].isEmpty, lines[0].hasPrefix("/") else { return nil }
+        return String(lines[0])
+    }
+
+    /// The most folder names that one listing gives (`folderListScript`).
+    /// Large, because the field filters the names by the typed prefix
+    /// after they come: a small cap would hide a folder in a big folder.
+    static let folderListCap = 5000
+
+    /// The folders in a folder on the host, for the path completion of a
+    /// remote folder field (0614). The first line is the folder's path
+    /// from `/` (`pwd`, so a `~` is resolved), and each next line is the
+    /// name of one folder in it, hidden folders too, at most
+    /// `folderListCap`. A link to a folder counts as a folder (`ls -L`), as
+    /// in a local listing. Exit 3: a shell cannot `cd` to the folder.
+    /// POSIX only (`ls -1pAL`, `sed`, `head`), so a BusyBox or a macOS host
+    /// gives the same answer.
+    static let folderListScript = expandTilde
+        + " cd -- \"$d\" 2>/dev/null || exit 3; pwd; ls -1pAL 2>/dev/null | sed -n \"s|/\\$||p\" | head -n \(folderListCap)"
+
+    /// The ssh command of `folderListScript`. The folder goes as hex, one
+    /// plain word, as for the folder check, so no shell parses it. nil for
+    /// a folder too long for one argument.
+    static func folderListCommand(directory: String) -> String? {
+        command(hexFolder + " " + folderListScript, [Scripts.hex(directory)])
+    }
+
+    /// The answer of `folderListScript`: the folder's path from `/` and the
+    /// names of the folders in it. nil when the script did not end with 0
+    /// or gave no path.
+    static func folderList(status: Int32?, output: String) -> (path: String, names: [String])? {
+        guard status == 0 else { return nil }
+        var lines = output.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        if lines.last?.isEmpty == true { lines.removeLast() }
+        guard let path = lines.first, path.hasPrefix("/") else { return nil }
+        let names = lines.dropFirst().filter { !$0.isEmpty && $0 != "." && $0 != ".." && !$0.contains("/") }
+        return (path, Array(names.prefix(folderListCap)))
     }
 
     /// Makes `$d` the folder that `$1` gives as hex (`Scripts.hex`). The

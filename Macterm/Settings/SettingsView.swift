@@ -1256,9 +1256,6 @@ private struct AppearanceSettings: View {
     // not `@AppStorage`, which would bind to the banned `UserDefaults.standard`.
     @State private var tabIconSymbol: String = Preferences.shared.tabIconSymbol
     @State private var sidebarIconSize: String = Preferences.shared.sidebarIconSize.rawValue
-    @State private var showAgentIcons: Bool = Preferences.shared.showAgentIcons
-    @State private var showTabStatusIndicator: Bool = Preferences.shared.showTabStatusIndicator
-    @State private var showSpinnerOverAgentIcons: Bool = Preferences.shared.showSpinnerOverAgentIcons
     @State private var autoAssignProjectColors: Bool = Preferences.shared.autoAssignProjectColors
     @State private var peekSidebarWhenHidden: Bool = Preferences.shared.peekSidebarWhenHidden
     @State private var showNewProjectButton: Bool = Preferences.shared.showNewProjectButton
@@ -1399,31 +1396,6 @@ private struct AppearanceSettings: View {
                     .onChange(of: autoAssignProjectColors) { _, v in
                         Preferences.shared.autoAssignProjectColors = v
                     }
-
-                Toggle("Show AI agent icons", isOn: $showAgentIcons)
-                    .onChange(of: showAgentIcons) { _, v in
-                        Preferences.shared.showAgentIcons = v
-                    }
-
-                Toggle(isOn: $showTabStatusIndicator) {
-                    Text("Show tab status indicator")
-                    Text("Shows a spinner while a command runs. Shows a dot when the command ends.")
-                        .settingsDescription()
-                }
-                .onChange(of: showTabStatusIndicator) { _, v in
-                    Preferences.shared.showTabStatusIndicator = v
-                }
-
-                Group {
-                    Toggle(isOn: $showSpinnerOverAgentIcons) {
-                        Text("Show spinner over agent icons").dimsWhenDisabled()
-                    }
-                    .onChange(of: showSpinnerOverAgentIcons) { _, v in
-                        Preferences.shared.showSpinnerOverAgentIcons = v
-                    }
-                }
-                .disabled(!(showTabStatusIndicator && showAgentIcons))
-                .padding(.leading, 16)
 
                 Toggle("Show new project button", isOn: $showNewProjectButton)
                     .onChange(of: showNewProjectButton) { _, v in Preferences.shared.showNewProjectButton = v }
@@ -2555,15 +2527,19 @@ private struct UpdatesSettings: View {
                     updater.updateChannel = UpdateChannel(rawValue: v) ?? .stable
                 }
 
+                // This row has no title, so the description is the label.
+                // `settingsDescription()` would show it in the title font.
+                // `.disabled` is on the button only: a Debug build never
+                // starts the updater, and the description stays true while a
+                // check runs, so it must not dim.
                 LabeledContent {
                     Button("Check for Updates Now") {
                         updater.checkForUpdates()
                     }
                     .disabled(!updater.canCheckForUpdates)
                 } label: {
-                    Text("Automatic updates")
-                    Text("Macterm checks for updates each day. It downloads an update automatically and installs it when you quit Macterm.")
-                        .settingsDescription()
+                    Text("Macterm checks for updates each day and downloads them automatically.")
+                        .settingsSecondaryText()
                 }
             } header: {
                 Text("Channel")
@@ -2571,6 +2547,7 @@ private struct UpdatesSettings: View {
 
             Section("Version") {
                 LabeledContent("Current version", value: Self.bundleVersionString)
+                Link("Release notes", destination: ReleaseNotes.current)
             }
         }
         .formStyle(.grouped)

@@ -8,46 +8,41 @@ import QuartzCore
 ///   picture is soft. libghostty draws no new frame for each step.
 /// - `settleDelay` after the last pinch event, libghostty gets the zoom
 ///   (`ghostty_surface_set_zoom`). It draws the zoom sharp.
-/// - The layer transform maps the zoom of the frame on the layer (`drawn`)
-///   to the zoom that the user asked for (`zoom`).
+/// - A pan sends the zoom at once, because a new pan needs no new glyph
+///   grid.
+/// - The layer transform maps the zoom of the frame on the layer
+///   (`ghostty_surface_zoom_shown`) to the zoom that the user asked for, as
+///   libghostty draws it (`ghostty_surface_zoom_view`).
 /// - libghostty sets each new frame as the layer's `contents`, on the main
 ///   thread. A key-value observer runs inside that set and sets the
 ///   transform again. The frame and its transform therefore change in one
 ///   Core Animation transaction. When the sharp frame comes, the transform
 ///   becomes the identity, with no jump.
-/// - A pan sends the zoom at once, because a new pan needs no new glyph
-///   grid. Only one send waits for its frame at a time.
-///
-/// The first frame after a send counts as the frame of that zoom. The C API
-/// does not say which zoom a frame has. A frame that libghostty drew before
-/// the send, and that shows after it, is at the wrong place for one frame.
 @MainActor
 final class PaneZoomController {
     /// How long after the last pinch event libghostty gets the zoom.
     static let settleDelay: TimeInterval = 0.15
-    /// How long to wait for the frame of a send. A covered pane draws no
-    /// frame.
-    static let frameTimeout: TimeInterval = 1
 
     private weak var view: GhosttyTerminalNSView?
     /// The zoom that the user asked for.
     private(set) var zoom = PaneZoom.identity
     /// The last zoom that libghostty got.
     private var sent = PaneZoom.identity
-    /// The zoom of the frame on the layer.
-    private var drawn = PaneZoom.identity
     private var settleTimer: Timer?
-    /// Set while a send waits for its frame.
-    private var frameTimer: Timer?
     private var contentsObservation: NSKeyValueObservation?
     private weak var observedLayer: CALayer?
     private var contentScale: CGFloat = 0
+    /// The layer has a transform that is not the identity.
+    private var transformIsOn = false
 
     init(view: GhosttyTerminalNSView) {
         self.view = view
     }
 
     var isZoomed: Bool { !zoom.isIdentity }
+
+    /// libghostty has the zoom that the user asked for.
+    var isSent: Bool { sent == zoom }
 
     /// One pinch event over the pane, at `point` (points, top-left origin).
     func pinch(by magnification: CGFloat, at point: CGPoint) {
@@ -87,8 +82,7 @@ final class PaneZoomController {
     /// The pane is about to change its size. libghostty draws the next frame
     /// at the new size, so no transform stays on the layer.
     func viewWillResize() {
-        guard isZoomed || drawn != .identity else { return }
-        drawn = sent
+        guard transformIsOn else { return }
         setLayerTransform(.identity)
     }
 
@@ -113,13 +107,10 @@ final class PaneZoomController {
     func surfaceDidEnd() {
         settleTimer?.invalidate()
         settleTimer = nil
-        frameTimer?.invalidate()
-        frameTimer = nil
         contentsObservation = nil
         observedLayer = nil
         zoom = .identity
         sent = .identity
-        drawn = .identity
         setLayerTransform(.identity)
     }
 
@@ -140,13 +131,10 @@ final class PaneZoomController {
     }
 
     private func send() {
-        // The next frame shows the send that waits. A second send now would
-        // make it unknown which send that frame shows.
-        guard frameTimer == nil, zoom != sent, let surface = view?.surface else { return }
+        guard zoom != sent, let surface = view?.surface else { return }
+        observeFrames()
         Self.setZoom(zoom, on: surface)
         sent = zoom
-        observeFrames()
-        frameTimer = Self.timer(after: Self.frameTimeout) { [weak self] in self?.frameDidShow() }
     }
 
     private static func setZoom(_ zoom: PaneZoom, on surface: ghostty_surface_t) {
@@ -160,17 +148,6 @@ final class PaneZoomController {
         )
     }
 
-    /// A new frame is on the layer. It shows the zoom of the last send.
-    private func frameDidShow() {
-        guard frameTimer != nil else { return }
-        frameTimer?.invalidate()
-        frameTimer = nil
-        drawn = sent
-        showZoom()
-        // A pan that came while the send waited.
-        if settleTimer == nil { send() }
-    }
-
     private func observeFrames() {
         guard let layer = view?.layer, layer !== observedLayer else { return }
         observedLayer = layer
@@ -181,24 +158,33 @@ final class PaneZoomController {
         }
     }
 
-    /// Set the transform that shows `zoom` from the frame drawn at `drawn`.
+    /// A new frame is on the layer. A frame at 1x with no transform on needs
+    /// nothing.
+    private func frameDidShow() {
+        guard isZoomed || transformIsOn else { return }
+        showZoom()
+    }
+
+    /// Set the transform that shows `zoom` from the frame on the layer.
     private func showZoom() {
-        guard let view, let size = paneSize else { return }
-        guard zoom != drawn else { return setLayerTransform(.identity) }
-        let cell = view.surfaceSize.map {
-            CGSize(width: CGFloat($0.cell_width_px), height: CGFloat($0.cell_height_px))
-        } ?? .zero
-        setLayerTransform(PaneZoom.map(
-            from: drawn.drawn(cellPixels: cell, in: size),
-            to: zoom.drawn(cellPixels: cell, in: size)
+        guard paneSize != nil, let surface = view?.surface else { return setLayerTransform(.identity) }
+        let target = PaneZoom.View(ghostty_surface_zoom_view(
+            surface,
+            Double(zoom.scale),
+            0,
+            0,
+            Double(zoom.offset.x),
+            Double(zoom.offset.y)
         ))
+        let shown = PaneZoom.View(ghostty_surface_zoom_shown(surface))
+        setLayerTransform(PaneZoom.View.map(from: shown, to: target))
     }
 
     /// `map` is in points from the top-left of the view. AppKit converts a
     /// view point to the layer's own space (`convertToLayer`), so the code
     /// does not guess which way the layer's y axis goes. The transform
     /// turns about the layer's anchor point.
-    private func setLayerTransform(_ map: PaneZoom.Drawn) {
+    private func setLayerTransform(_ map: PaneZoom.View) {
         guard let view, let layer = view.layer else { return }
         let transform: CATransform3D
         if map == .identity {
@@ -225,11 +211,23 @@ final class PaneZoomController {
         // A scaled layer is larger than the pane. The pane's scroll view
         // clips it while the transform is on, so it does not draw over the
         // panes next to it.
-        view.enclosingScrollView?.clipsToBounds = map != .identity
+        transformIsOn = map != .identity
+        view.enclosingScrollView?.clipsToBounds = transformIsOn
         guard !CATransform3DEqualToTransform(layer.transform, transform) else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer.transform = transform
         CATransaction.commit()
+    }
+}
+
+private extension PaneZoom.View {
+    init(_ view: ghostty_surface_zoom_view_s) {
+        self.init(
+            scaleX: CGFloat(view.scale_x),
+            scaleY: CGFloat(view.scale_y),
+            offsetX: CGFloat(view.offset_x),
+            offsetY: CGFloat(view.offset_y)
+        )
     }
 }

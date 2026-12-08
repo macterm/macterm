@@ -1,12 +1,14 @@
 import AppKit
 
 /// Palette source for projects. Active search matches the name, then the
-/// path, then the names of the projects above it (`Search`), and gives
+/// folder, then the path of names (`Search`), and gives
 /// projects a small score boost over commands; empty state shows up to 5
 /// recently-visited projects (falling back to the store if recency is empty).
-/// The subtitle of a project in another project is the path of those names
-/// ("Work / api"). The subtitle of a project at the top level is its folder
-/// (design 013).
+/// The subtitle of a project in another project is the path of names of its
+/// parent ("Work › api" under "lib", drawn with a chevron), so the row
+/// reads as the full path with no name twice. The subtitle of a project at
+/// the top level is its folder (design 013). The search reads the full path,
+/// and a typed `>` matches the separator (`Project.displayQuery`).
 @MainActor
 struct ProjectSource: PaletteSource {
     /// Wins a tie with a command: a project matched as well as a command is
@@ -14,16 +16,15 @@ struct ProjectSource: PaletteSource {
     private let projectBoost = 1
 
     func items(query: String, context: PaletteContext) -> [PaletteItem] {
-        let query = SearchQuery(query)
+        let query = SearchQuery(Project.displayQuery(query))
         return context.projectStore.projects.compactMap { project in
-            let parents = parentNames(of: project, in: context.projectStore)
-            guard let match = Search.match(query, fields: [project.name, project.path] + parents) else { return nil }
+            let path = SidebarTree.pathName(of: project, in: context.projectStore)
+            guard let match = Search.match(query, fields: [project.name, project.path, path]) else { return nil }
             return makeItem(
                 project: project,
-                parents: parents,
+                context: context,
                 category: String(localized: "Project"),
-                score: 0,
-                context: context
+                score: 0
             ).with(match, boost: projectBoost)
         }
     }
@@ -42,35 +43,31 @@ struct ProjectSource: PaletteSource {
         let items = pool.prefix(5).map {
             makeItem(
                 project: $0,
-                parents: parentNames(of: $0, in: context.projectStore),
+                context: context,
                 category: category,
-                score: 0,
-                context: context
+                score: 0
             )
         }
         return items.isEmpty ? nil : Array(items)
     }
 
-    /// The names of the projects above `project`, top first.
-    private func parentNames(of project: Project, in store: ProjectStore) -> [String] {
-        store.ancestors(of: project.id).reversed().compactMap { store.row($0)?.name }
-    }
-
     private func makeItem(
         project: Project,
-        parents: [String],
+        context: PaletteContext,
         category: String,
-        score: Int,
-        context: PaletteContext
+        score: Int
     ) -> PaletteItem {
-        PaletteItem(
+        let store = context.projectStore
+        let parent = project.parent.flatMap(store.row)
+        return PaletteItem(
             id: "project:\(project.id.uuidString)",
             title: project.name,
-            subtitle: parents.isEmpty ? project.path : parents.joined(separator: " / "),
+            subtitle: parent.map { SidebarTree.pathName(of: $0, in: store) } ?? project.path,
+            subtitlePath: parent.map { SidebarTree.names(of: $0, in: store) },
             category: category,
             score: score
         ) { [appState = context.appState] in
-            appState.showProjectScreen(project, in: nil)
+            appState.showLastTab(of: project)
         }
     }
 }

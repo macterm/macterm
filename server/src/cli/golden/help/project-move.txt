@@ -1,0 +1,23 @@
+OVERVIEW: Move a project into another project or to the top level, or change
+its position.
+
+--to puts the project, with the projects inside it, at the end of the
+destination. --slot sets its final position among the projects of its parent.
+Use --to, --slot, or both. --to root is the top level: to name a project with
+the name "root", use its UUID or index.
+
+USAGE: macterm project move <project> [--to <project>] [--slot <slot>] [--socket <socket>] [--json]
+
+ARGUMENTS:
+  <project>               Project name, path of names (quote it: "Work>api"),
+                          UUID, or index.
+
+OPTIONS:
+  --to <project>          Destination: a project (name, UUID, or index), or
+                          root for the top level.
+  --slot <slot>           Final position among the projects of the parent,
+                          counted from 1.
+  --socket <socket>       Server socket path. It overrides discovery.
+  --json                  Print the raw JSON payload instead of a table.
+  -h, --help              Show help information.
+

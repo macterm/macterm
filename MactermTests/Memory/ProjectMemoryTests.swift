@@ -24,15 +24,8 @@ struct ProjectMemoryTests {
     /// between the writes and the restore.
     @Test
     func the_switch_gates_the_command_and_the_panel() {
-        let base = FileManager.default.temporaryDirectory.appendingPathComponent(
-            "macterm-memory-switch-\(UUID().uuidString)",
-            isDirectory: true
-        )
-        let state = AppState(
-            workspaceStore: WorkspaceStore(fileURL: base.appendingPathComponent("w.json")),
-            projectFiles: ProjectFileStore(directoryURL: base.appendingPathComponent("projects", isDirectory: true))
-        )
-        let ctx = AppCommandContext(appState: state, projectStore: ProjectStore(fileURL: base.appendingPathComponent("p.json")))
+        let state = TestModel.appState()
+        let ctx = AppCommandContext(appState: state, projectStore: TestModel.projectStore(state))
         let preferences = Preferences.shared
         let memory = ProjectMemory.shared
         let (wasOn, wasReader) = (preferences.projectMemory, memory.modelReader)
@@ -208,7 +201,10 @@ struct ProjectMemoryTests {
         shared.modelReader = { .available }
         shared.refreshModelAvailability()
         let memory = ProjectMemory(store: ProjectMemoryStore(directory: directory))
-        let project = UUID()
+        let tree = Project(name: "p", path: "/tmp")
+        let pinnedProject = PinnedTabs.newProject()
+        memory.projectLookup = { id in [tree, pinnedProject].first { $0.id == id } }
+        let project = tree.id
         let make = CommandEnd(paneID: UUID(), projectID: project, command: "make", exitCode: 0, startedAt: nil, finishedAt: now)
 
         preferences.projectMemory = false
@@ -218,8 +214,12 @@ struct ProjectMemoryTests {
         preferences.projectMemory = true
         memory.commandEnded(make)
         #expect(memory.store.entries(for: project).map(\.command) == (ProjectMemory.isSupported ? ["make"] : []))
-        memory.commandEnded(CommandEnd(paneID: UUID(), projectID: PinnedTabs.workspaceID, command: "make", finishedAt: now))
-        #expect(memory.store.entries(for: PinnedTabs.workspaceID).isEmpty)
+        memory.commandEnded(CommandEnd(paneID: UUID(), projectID: pinnedProject.id, command: "make", finishedAt: now))
+        #expect(memory.store.entries(for: pinnedProject.id).isEmpty)
+        // A project that the lookup does not know is not recorded.
+        let unknown = UUID()
+        memory.commandEnded(CommandEnd(paneID: UUID(), projectID: unknown, command: "make", finishedAt: now))
+        #expect(memory.store.entries(for: unknown).isEmpty)
     }
 
     @Test
@@ -434,16 +434,15 @@ struct ProjectMemoryTests {
     }
 
     @Test
-    func a_project_list_that_did_not_load_prunes_nothing() throws {
+    func a_project_list_that_did_not_load_prunes_nothing() {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("macterm-memory-prune-\(UUID().uuidString)", isDirectory: true)
         let store = ProjectMemoryStore(directory: directory)
         let project = UUID()
         store.append(entry("make", exit: 0), to: project)
         store.flush()
-        let badFile = FileManager.default.temporaryDirectory.appendingPathComponent("macterm-bad-projects-\(UUID().uuidString).json")
-        try Data("not json".utf8).write(to: badFile)
-        let projectStore = ProjectStore(fileURL: badFile)
+        // A connection that never read the model: the list is not the user's.
+        let projectStore = ProjectStore(writer: ModelWriter(connection: ModelConnection(server: nil)))
         #expect(projectStore.loadFailed)
 
         ProjectMemory(store: store).attach(projectStore: projectStore) { _ in false }
@@ -453,11 +452,14 @@ struct ProjectMemoryTests {
 
     @Test
     func memory_covers_projects_only() {
-        #expect(ProjectMemory.covers(UUID()))
-        #expect(!ProjectMemory.covers(PinnedTabs.workspaceID))
-        #expect(!ProjectMemory.covers(ScratchTabs.workspaceID))
-        #expect(!ProjectMemory.covers(QuickTerminalService.projectID))
-        #expect(!ProjectMemory.covers(DesktopWidget.projectID))
+        #expect(ProjectMemory.covers(Project(name: "p", path: "/tmp")))
+        #expect(!ProjectMemory.covers(nil))
+        // A project of the tree with no folder.
+        #expect(!ProjectMemory.covers(Project(name: "g", path: "")))
+        #expect(!ProjectMemory.covers(PinnedTabs.newProject()))
+        #expect(!ProjectMemory.covers(ScratchTabs.newProject()))
+        #expect(!ProjectMemory.covers(QuickTerminalService.newProject()))
+        #expect(!ProjectMemory.covers(DesktopWidget(span: DesktopWidgetSpan(columns: 1, rows: 1), topLeft: .zero).newProject))
     }
 
     @Test
@@ -468,6 +470,68 @@ struct ProjectMemoryTests {
         #expect(lines.count == MemoryEntry.failureTailLines)
         #expect(lines.last == "line 50")
         #expect(MemoryEntry.tail(of: String(repeating: "x", count: 5000))?.utf8.count == MemoryEntry.failureTailBytes)
+    }
+
+    @Test
+    func the_failure_card_shows_the_end_of_a_long_tail() {
+        // The `git pull` of feedback 2026-12-02: progress first, the error last.
+        let tail = """
+        remote: Enumerating objects: 15, done.
+        remote: Counting objects: 100% (15/15), done.
+        remote: Total 8 (delta 7), reused 8 (delta 7)
+        Unpacking objects: 100% (8/8), done.
+        From github.com:macterm/macterm
+         + 1a2b3c4...5d6e7f8 main -> origin/main
+         * [new tag]  v2.0.0-tip.5 -> v2.0.0-tip.5
+        Your configuration specifies to merge with the ref 'refs/heads/fix/dialog-body-grow'
+        from the remote, but no such ref was fetched.
+        """
+        let shown = MemoryEntry.cardTail(tail, rows: 6, columns: 42)
+        let lines = shown.split(separator: "\n", omittingEmptySubsequences: false)
+        // The error takes 2 + 2 rows, the tag line 1, the marker 1.
+        #expect(lines == [
+            "…",
+            " * [new tag]  v2.0.0-tip.5 -> v2.0.0-tip.5",
+            "Your configuration specifies to merge with the ref 'refs/heads/fix/dialog-body-grow'",
+            "from the remote, but no such ref was fetched.",
+        ])
+    }
+
+    @Test
+    func the_failure_card_shows_a_tail_that_fits_whole() {
+        let tail = "error: no such file\nexit 1"
+        #expect(MemoryEntry.cardTail(tail, rows: 6, columns: 42) == tail)
+        #expect(MemoryEntry.cardTail("", rows: 6, columns: 42).isEmpty)
+        let six = (1 ... 6).map { "line \($0)" }.joined(separator: "\n")
+        #expect(MemoryEntry.cardTail(six, rows: 6, columns: 42) == six)
+        let seven = (1 ... 7).map { "line \($0)" }.joined(separator: "\n")
+        #expect(MemoryEntry.cardTail(seven, rows: 6, columns: 42) == "…\nline 3\nline 4\nline 5\nline 6\nline 7")
+    }
+
+    @Test
+    func the_failure_card_keeps_the_end_of_a_long_last_line() {
+        let line = String(repeating: "x", count: 1000) + " error: the real reason"
+        let shown = MemoryEntry.cardTail("first line\n" + line, rows: 6, columns: 42)
+        #expect(shown.hasPrefix("…"))
+        #expect(shown.hasSuffix(" error: the real reason"))
+        #expect(!shown.contains("first line"))
+        #expect(MemoryEntry.wrappedRows(shown, columns: 42) <= 6)
+    }
+
+    @Test
+    func the_failure_card_drops_carriage_returns() {
+        #expect(MemoryEntry.cardTail("a\r\nb\r\n", rows: 6, columns: 42) == "a\nb\n")
+    }
+
+    @Test
+    func a_tail_line_wraps_at_words_and_counts_wide_characters_twice() {
+        #expect(MemoryEntry.wrappedRows("", columns: 10) == 1)
+        #expect(MemoryEntry.wrappedRows("0123456789", columns: 10) == 1)
+        #expect(MemoryEntry.wrappedRows("01234567890", columns: 10) == 2)
+        // A word that does not fit moves to the next row whole.
+        #expect(MemoryEntry.wrappedRows("aaaaaa bbbbbb cccccc", columns: 10) == 3)
+        #expect(MemoryEntry.wrappedRows("一二三四五", columns: 10) == 1)
+        #expect(MemoryEntry.wrappedRows("一二三四五六", columns: 10) == 2)
     }
 
     // MARK: - Summary

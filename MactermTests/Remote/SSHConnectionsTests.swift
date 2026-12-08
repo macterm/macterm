@@ -59,6 +59,54 @@ struct SSHConnectionsTests {
         #expect(!SSHControlPath.fitsSocket("/" + String(repeating: "a", count: 90)))
     }
 
+    /// `server/src/fixtures/ssh_master.json`: the server finds a remote
+    /// pane's master with the same rules (`ssh_master.zig`), so the two
+    /// sides read one file.
+    private struct ControlFixtures: Decodable {
+        struct OwnName: Decodable {
+            var config: String
+            var name: String
+        }
+
+        struct UserPath: Decodable {
+            var config: String
+            var path: String?
+        }
+
+        struct Destination: Decodable {
+            var destination: String
+            var valid: Bool
+        }
+
+        var ownName: [OwnName]
+        var userPath: [UserPath]
+        var destination: [Destination]
+    }
+
+    @Test
+    func the_rules_pass_the_fixtures_that_the_server_shares() throws {
+        let file = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent() // Remote
+            .deletingLastPathComponent() // MactermTests
+            .deletingLastPathComponent() // repo root
+            .appendingPathComponent("server/src/fixtures/ssh_master.json")
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let f = try decoder.decode(ControlFixtures.self, from: Data(contentsOf: file))
+        // An empty list would check nothing.
+        #expect(!f.ownName.isEmpty && !f.userPath.isEmpty && !f.destination.isEmpty)
+        let directory = URL(fileURLWithPath: "/tmp/cm")
+        for c in f.ownName {
+            #expect(SSHControlPath.own(forConfig: c.config, in: directory) == "/tmp/cm/\(c.name)", "\(c.config)")
+        }
+        for c in f.userPath {
+            #expect(SSHControlPath.userPath(fromConfig: c.config) == c.path, "\(c.config)")
+        }
+        for c in f.destination {
+            #expect(SSHConnections.isValidDestination(c.destination) == c.valid, "\(c.destination)")
+        }
+    }
+
     @Test
     func a_destination_cannot_be_an_option_or_split() {
         #expect(SSHConnections.isValidDestination("bob@example.com"))
@@ -172,13 +220,7 @@ struct SSHConnectionsTests {
     }
 
     @Test
-    func the_socket_names_the_peer_and_its_parent() {
-        var fds: [Int32] = [0, 0]
-        #expect(socketpair(AF_UNIX, SOCK_STREAM, 0, &fds) == 0)
-        defer { close(fds[0])
-            close(fds[1])
-        }
-        #expect(ControlSocketServer.peerPID(fds[0]) == getpid())
+    func the_parent_of_a_process_is_its_ppid() {
         #expect(ProcessInspector.parentPID(of: getpid()) == getppid())
     }
 

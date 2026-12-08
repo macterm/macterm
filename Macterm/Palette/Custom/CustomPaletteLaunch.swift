@@ -28,6 +28,7 @@ import Foundation
 enum CustomPaletteScript {
     static let commandVariable = "MACTERM_PALETTE_COMMAND"
 
+    /// The Zig runner embeds the same line (`server/src/cli/fixtures/palette-trampoline.txt`).
     static let trampoline = #"/bin/sh -c 'c=$MACTERM_PALETTE_COMMAND; unset MACTERM_PALETTE_COMMAND; "#
         + ##"case $c in "#!"*) f=$(mktemp -t macterm-palette) || exit 1; gone() { rm -f -- "$f"; }; "##
         + #"trap "gone; exit 143" TERM HUP; printf %s "$c" >"$f"; echo >>"$f"; chmod 700 "$f"; "#
@@ -52,11 +53,11 @@ enum CustomPaletteScript {
 /// `wrapperArgv` in front of the command libghostty resolved, after zmx's own
 /// wrapper, so the session runs:
 ///
-///     zmx attach <session> macterm palette exec <shell> <flags…> -- <resolved argv>
+///     zmx attach <session> macterm _internal palette-exec <shell> <flags…> -- <resolved argv>
 ///
 /// The resolved argv is ghostty's whole launch — `login(1)`, the shell, and
 /// the shell-integration setup it already applied in the environment — and
-/// `macterm palette exec` (`PaletteCommand.Exec`) runs the command through
+/// `macterm _internal palette-exec` runs the command through
 /// `<shell> <flags…> <trampoline>`, takes the terminal back, and execs that
 /// argv untouched: integration, cwd and the login shell are exactly what
 /// they would have been.
@@ -100,7 +101,7 @@ enum CustomPaletteLaunch {
     /// The arguments put in front of the resolved command: the bundled CLI's
     /// runner, the shell to run the command through, and its flags.
     static func wrapperArgv(cli: String, shell: String) -> [String] {
-        [cli, "palette", "exec", shell] + flags(forShell: shell) + [separator]
+        [cli, "_internal", "palette-exec", shell] + flags(forShell: shell) + [separator]
     }
 
     /// The runner's arguments read back: the shell and its flags, then the

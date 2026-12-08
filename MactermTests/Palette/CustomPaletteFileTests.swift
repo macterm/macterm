@@ -267,6 +267,23 @@ struct CustomPaletteFileTests {
         #expect(CustomPaletteFile.conditionKeys == properties(defs["condition"]))
     }
 
+    /// `macterm mcp` serves the schema as `macterm://formats/palette`, and
+    /// its `examples` are what an agent copies: each one is a valid palette.
+    @Test
+    func the_schemas_examples_are_valid_palettes() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("assets/palette.schema.json")
+        let schema = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let examples = try #require(schema["examples"] as? [Any])
+        #expect(!examples.isEmpty)
+        for example in examples {
+            // JSON is YAML.
+            let text = try String(decoding: JSONSerialization.data(withJSONObject: example), as: UTF8.self)
+            _ = try Self.palette(text)
+        }
+    }
+
     @Test
     func every_mistake_is_named_with_its_node_and_field() {
         #expect(Self.invalidMessage("name: X\nrequires: [kubectl jq]\nnodes: { root: { items: [] } }")
@@ -308,6 +325,43 @@ struct CustomPaletteFileTests {
         }
         #expect(throws: CustomPaletteError.self) {
             try CustomPaletteFile.parse(yaml: "nodes: {}")
+        }
+    }
+
+    @Test @MainActor
+    func an_icon_that_is_not_an_sf_symbol_is_a_problem_and_the_palette_still_reads() throws {
+        let file = { (node: String, item: String, listing: String) in
+            """
+            name: Icons
+            nodes:
+              root:
+                icon: \(node)
+                items:
+                  - { title: One, icon: \(item), action: { copy: x } }
+              pods:
+                list: echo
+                icon: \(listing)
+                action: { copy: x }
+            """
+        }
+        #expect(try Self.palette(file("folder", "plus", ".kind")).iconProblems.isEmpty, "real names, and a listing's path into each row")
+        #expect(try Self.palette(file(".kind", "pluss", "foldr")).iconProblems == [
+            "pods: icon: foldr is not an SF Symbol on this Mac",
+            "root: icon: .kind is not an SF Symbol on this Mac",
+            "root item 1 (One): icon: pluss is not an SF Symbol on this Mac",
+        ], "a node with no list: draws its icon as it is written")
+    }
+
+    /// The oldest macOS that Macterm runs on (`LSMinimumSystemVersion`, from
+    /// `deploymentTarget` in `project.yml`). An extension anyone can install
+    /// must draw its icons there too, and AppKit answers only for this macOS.
+    @MainActor static let oldestMacOS = Bundle.main.object(forInfoDictionaryKey: "LSMinimumSystemVersion") as? String ?? ""
+
+    /// Each icon of a repository extension that is not in `oldestMacOS`.
+    @MainActor
+    static func iconsMissingOnOldestMacOS(_ names: [String?]) -> [String] {
+        names.compactMap(\.self).filter { !SFSymbolNames.isAvailable($0, onMacOS: oldestMacOS) }.map { name in
+            "\(name) is in macOS \(SFSymbolNames.firstMacOSRelease(of: name) ?? "(not listed)"), not \(oldestMacOS)"
         }
     }
 
@@ -357,7 +411,7 @@ struct CustomPaletteFileTests {
     /// description, the programs they need — and holds nothing but text, a
     /// few screenshots of one exact size, and the icon file that its manifest
     /// names, if any.
-    @Test
+    @Test @MainActor
     func every_extension_in_the_repo_reads_and_says_what_it_is() throws {
         let fm = FileManager.default
         let directory = URL(fileURLWithPath: #filePath)
@@ -384,6 +438,8 @@ struct CustomPaletteFileTests {
                 let resolved = MactermExtension.icon(of: manifest) { try? Data(contentsOf: folder.appendingPathComponent($0)) }
                 #expect(resolved.problem == nil, "\(id): \(resolved.problem ?? "")")
                 iconFile = manifest.icon.flatMap { MactermExtension.isIconFile($0) ? $0 : nil }
+                let symbol = manifest.icon.flatMap { MactermExtension.isIconFile($0) ? nil : $0 }
+                #expect(Self.iconsMissingOnOldestMacOS([symbol]).isEmpty, "\(id): \(Self.iconsMissingOnOldestMacOS([symbol]))")
             } catch {
                 Issue.record("\(id)/\(MactermExtension.manifestName) doesn't read: \(error.localizedDescription)")
             }
@@ -401,6 +457,11 @@ struct CustomPaletteFileTests {
                     let palette = try Self.palette(text(path), id: MactermExtension.paletteID(extensionID: id, path: path))
                     #expect(palette.description?.isEmpty == false, "\(id)/\(path): a description")
                     #expect(!palette.requires.isEmpty, "\(id)/\(path): requires: names the programs it needs")
+                    #expect(palette.iconProblems.isEmpty, "\(id)/\(path): \(palette.iconProblems)")
+                    let icons = palette.nodes.values.flatMap { node in
+                        [node.listing == nil || node.icon?.hasPrefix(".") == false ? node.icon : nil] + node.items.map(\.icon)
+                    }
+                    #expect(Self.iconsMissingOnOldestMacOS(icons).isEmpty, "\(id)/\(path): \(Self.iconsMissingOnOldestMacOS(icons))")
                 } catch {
                     Issue.record("\(id)/\(path) doesn't read: \(error.localizedDescription)")
                 }

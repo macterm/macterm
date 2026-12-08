@@ -65,6 +65,9 @@ final class RemotePaneDriver {
         /// last one (`PaneSession.finish`). Each view has its own screen. A
         /// new session or a plain shell clears it.
         fileprivate var resume: PaneSession.ResumePoint?
+        /// A window shows the view. A session that starts for a hidden view
+        /// pauses its channel. Read and written on the main actor.
+        fileprivate var visible = true
 
         fileprivate init(host: any PaneSessionHost, driver: RemotePaneDriver) {
             self.host = host
@@ -97,6 +100,15 @@ final class RemotePaneDriver {
 
         nonisolated func seen() {
             DispatchQueue.main.async { MainActor.assumeIsolated { self.driver?.inputRoute(of: self)?.seen() } }
+        }
+
+        nonisolated func setVisible(_ visible: Bool) {
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self.visible = visible
+                    self.session?.setVisible(visible)
+                }
+            }
         }
     }
 
@@ -374,6 +386,7 @@ final class RemotePaneDriver {
         )
         forward.session = session
         view.session = session
+        if !view.visible { session.setVisible(false) }
         session.start()
         let waiting = undelivered + earlyInput
         undelivered = Data()
@@ -683,12 +696,32 @@ final class RemotePaneDriver {
             surface.paneCwd(url)
         }
 
+        /// The shell's pid on the host goes to the pane
+        /// (`Pane.hostShellPID`): Change Project Directory reads the
+        /// folder of that process (UI review 0631). Without this, the
+        /// default of `PaneSessionHost` dropped the message in silence.
+        func paneState(_ state: MactermProtocol.State) {
+            surface.paneState(state)
+        }
+
         func paneMark(_ mark: MactermProtocol.Mark) {
             surface.paneMark(mark)
         }
 
         func paneStatus(_ status: MactermProtocol.Status) {
             surface.paneStatus(status)
+        }
+
+        func paneChannelOpened(caps: [String]) {
+            surface.paneChannelOpened(caps: caps)
+        }
+
+        func paneNotification(title: Data, body: Data) {
+            surface.paneNotification(title: title, body: body)
+        }
+
+        func paneBell() {
+            surface.paneBell()
         }
 
         func paneLead(_ leader: Bool?) {
@@ -709,6 +742,14 @@ final class RemotePaneDriver {
 
         func paneAttention(_ flags: MactermProtocol.Attention) {
             surface.paneAttention(flags)
+        }
+
+        func paneProgramStatus(_ records: [MactermProtocol.ProgramRecord]) {
+            surface.paneProgramStatus(records)
+        }
+
+        func paneProgress(_ progress: MactermProtocol.Progress?) {
+            surface.paneProgress(progress)
         }
 
         func paneExited(code: UInt8?, signal: UInt8?) {

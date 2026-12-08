@@ -15,6 +15,16 @@ struct Project: Identifiable, Codable, Hashable {
     /// projects.json. `ProjectStore` reads a parent that is not one of its
     /// projects as nil.
     var parent: UUID?
+    /// The capability fields of design/010 §11, §2. The app sets them when
+    /// it makes the project, and they never change. A project of the
+    /// sidebar tree has the defaults. The hidden projects (Pinned, Scratch
+    /// Tabs, the quick terminal, a widget) have others.
+    var sidebar: MactermProtocol.ProjectSidebar = .tree
+    var singleTab = false
+    var removable = true
+    /// The one short word that finds a singleton: `pinned`, `scratch` or
+    /// `quick`. A lookup, never a behavior.
+    var alias: String?
 
     init(
         name: String,
@@ -32,18 +42,31 @@ struct Project: Identifiable, Codable, Hashable {
         createdAt = Date()
     }
 
-    /// Explicit-id variant for SYNTHETIC projects only (`PinnedTabs.project`,
-    /// `ScratchTabs.project`).
-    /// Real projects always mint a fresh id above — a directory is not an
-    /// identity, and two projects may share a path.
-    init(id: UUID, name: String, path: String) {
+    /// A project with a known id: a row of a v1 file, or a test.
+    init(id: UUID, name: String, path: String, sortOrder: Int = 0, colorName: String? = nil, parent: UUID? = nil) {
         self.id = id
         self.name = name
         self.path = path
-        sortOrder = 0
-        colorName = nil
-        parent = nil
+        self.sortOrder = sortOrder
+        self.colorName = colorName
+        self.parent = parent
         createdAt = Date()
+    }
+
+    /// The project of the model. `id` and `parent` are the mirror's UUIDs
+    /// of the wire ids.
+    init(model p: MactermProtocol.Project, id: UUID, parent: UUID?) {
+        self.id = id
+        name = p.name
+        path = p.path
+        sortOrder = Int(p.sortOrder)
+        createdAt = Date(timeIntervalSince1970: TimeInterval(p.createdAt) / 1000)
+        colorName = p.color
+        self.parent = parent
+        sidebar = p.sidebar
+        singleTab = p.singleTab
+        removable = p.removable
+        alias = p.alias
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -93,8 +116,8 @@ extension Project {
     /// nil when untagged, or tagged with a value this build doesn't know.
     var color: ProjectColor? { colorName.flatMap(ProjectColor.init(rawValue:)) }
 
-    /// Whether the project has a folder. Only a row of a dev build that
-    /// was a group has none (design 013): no command makes one. The places
+    /// Whether the project has a folder. Only a project that a dev build
+    /// made can have none (design 013): no command makes one. The places
     /// that read `path` skip a project with no folder.
     var hasFolder: Bool { !path.isEmpty }
 
@@ -109,53 +132,87 @@ extension Project {
     var isRemote: Bool { ProjectPath.isRemote(path) }
 }
 
-/// The two workspaces that are not `ProjectStore` rows: the pinned tabs and
-/// the scratch tabs. Each has a synthetic `Project` for the call sites that
-/// render or route by a `Project`.
 extension Project {
-    /// The synthetic project behind a sentinel workspace id; nil for a real
-    /// project's id.
-    static func synthetic(for id: UUID) -> Project? {
-        switch id {
-        case PinnedTabs.workspaceID: PinnedTabs.project
-        case ScratchTabs.workspaceID: ScratchTabs.project
-        default: nil
-        }
-    }
+    /// A row of the sidebar tree: the projects that `project list`, the
+    /// palette, Spotlight and Settings → Projects show (design/010 §11, §2).
+    /// Only a tree project can hold child projects or be dragged as a
+    /// project.
+    var isTreeProject: Bool { sidebar == .tree }
 
-    /// Whether `id` is a sentinel workspace: it has no directory, no layout
-    /// file and no row in Settings → Projects, and it can be neither renamed
-    /// nor removed.
-    static func isSynthetic(_ id: UUID) -> Bool {
-        synthetic(for: id) != nil
-    }
+    /// A window can select it (`select.set`): not the quick terminal's and
+    /// not a widget's.
+    var isSelectable: Bool { sidebar != .none }
 
     /// Why a typed project name is refused, or nil when it is allowed. The
-    /// one test every naming path applies. A name cannot contain a slash
-    /// (`hasSlash`). A sentinel workspace reserves its name, because
-    /// `ControlHandler` resolves it before any project
-    /// (`PinnedTabs.reservesName`, `ScratchTabs.reservesName`).
+    /// one test every naming path applies. A name cannot contain `>`
+    /// (`hasSeparator`), and it can contain a slash. A hidden project
+    /// reserves its name, because `AppActions.resolveProject` resolves it
+    /// before any project (`PinnedTabs.reservesName`, `ScratchTabs.reservesName`).
     static func nameRefusal(for name: String) -> String? {
-        if hasSlash(name) { return slashMessage }
+        if hasSeparator(name) { return separatorMessage }
         if PinnedTabs.reservesName(name) { return PinnedTabs.reservedNameMessage }
         if ScratchTabs.reservesName(name) { return ScratchTabs.reservedNameMessage }
         return nil
     }
 
-    /// Whether a sentinel workspace reserves `name`.
+    /// Whether a hidden project reserves `name`.
     static func reservesName(_ name: String) -> Bool {
         PinnedTabs.reservesName(name) || ScratchTabs.reservesName(name)
     }
 
-    /// Whether `name` contains a slash. A nested project is named by the
-    /// path of names from the top level ("Work/api/lib": the palette and
-    /// Move to Project), so a slash in one name makes that path ambiguous.
-    /// Names that got a slash before this rule still load.
-    static func hasSlash(_ name: String) -> Bool {
-        name.contains("/")
+    /// The character between the names of a project path (`Work > api`).
+    /// The server refuses it in a name too (`Model.nameAllowed`), so the
+    /// split of a path is never ambiguous.
+    static let pathSeparator: Character = ">"
+
+    /// Whether `name` contains `pathSeparator`.
+    static func hasSeparator(_ name: String) -> Bool {
+        name.contains(pathSeparator)
     }
 
-    /// Why a typed name with a slash was refused, as the app says it. The
-    /// CLI says the same in English (`ControlHandler.checkName`).
-    static let slashMessage = String(localized: "A project name cannot contain a slash.")
+    /// Why a typed name with `>` was refused, as the app says it. The CLI
+    /// says the same in English (`AppActions.createProject`).
+    static let separatorMessage = String(localized: "A project name cannot contain \">\".")
+
+    /// The character between the names of a project path in a plain GUI
+    /// string and in a view (`Work › api`, U+203A). Ethan picked it from a
+    /// comparison of separators (issue 0688): the system font has it, so it
+    /// matches the text. A view draws it in the dim color (`ProjectPathText`).
+    /// The stored and typed separator stays `pathSeparator`.
+    static let displaySeparator: Character = "\u{203A}"
+
+    /// The other characters that a user can type for a separator in a
+    /// search: `>` and `〉` (U+3009, the shown separator of ui-review 0719).
+    private static let typedSeparators: [Character] = [pathSeparator, "\u{3009}"]
+
+    /// A project path as a user types it: `names` from the top level, with a
+    /// space on each side of `>` (Ethan, 2026-11-30). The CLI prints this
+    /// form, and a search matches it, so a query `work>api` finds a project.
+    static func pathText(_ names: [String]) -> String {
+        names.joined(separator: " \(pathSeparator) ")
+    }
+
+    /// A project path as a plain GUI string shows it: `names` from the top
+    /// level, with a space on each side of `displaySeparator`. The one join
+    /// of the shown path. A view draws this text with a dim separator
+    /// (`ProjectPathText`), so a palette highlight lines up with it.
+    static func displayPathText(_ names: [String]) -> String {
+        names.joined(separator: " \(displaySeparator) ")
+    }
+
+    /// A search query for the shown path: each typed `>` or `〉` becomes
+    /// `displaySeparator`, so `work>api` finds and highlights `Work › api`.
+    /// A name and a folder have no `>`, so the other fields match as before.
+    static func displayQuery(_ text: String) -> String {
+        String(text.map { typedSeparators.contains($0) ? displaySeparator : $0 })
+    }
+
+    /// The names of a typed project path, top first: `Work>api` and
+    /// `Work > api` are the same path, and each name is trimmed. Text with
+    /// no `>` is one name, as it is typed (a name can contain a slash).
+    static func pathNames(in text: String) -> [String] {
+        guard hasSeparator(text) else { return [text] }
+        return text.split(separator: pathSeparator, omittingEmptySubsequences: false)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+    }
 }

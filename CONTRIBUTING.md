@@ -90,7 +90,7 @@ Before you start, know these effects:
    echo 'CODE_SIGN_IDENTITY = Macterm Development' > Configs/Local.xcconfig
    ```
 
-   Each Debug build signs with this identity: `mise run run`, `mise run test`, `mise run e2e` and a build in Xcode. The bundled `zmx` gets the same signature. Release builds do not change. Without the file, the Debug app has an ad-hoc signature, as before. Each checkout, git worktrees included, needs its own copy of the file. If the file names an identity that is not in the keychain, the build stops at the start with `No certificate matching '…' found`. It does not change to an ad-hoc signature, because that would remove your permissions with no warning. Remove the file to use an ad-hoc signature again.
+   Each Debug build signs with this identity: `mise run run`, `mise run test`, `mise run e2e` and a build in Xcode. The bundled server (`Contents/Resources/bin/macterm`) gets the same signature. Release builds do not change. Without the file, the Debug app has an ad-hoc signature, as before. Each checkout, git worktrees included, needs its own copy of the file. If the file names an identity that is not in the keychain, the build stops at the start with `No certificate matching '…' found`. It does not change to an ad-hoc signature, because that would remove your permissions with no warning. Remove the file to use an ad-hoc signature again.
 
 4. Build the app, and read its designated requirement:
 
@@ -154,7 +154,7 @@ CI blocks your PR when one of these checks fails. Run them on your Mac first to 
 ## Tests
 
 - **Unit tests** are in `MactermTests/`. Run them with `mise run test`. Each production type has one `XxxTests.swift` file, in the same path as the source. The tests run inside the Debug app. They cover the model, persistence, palette and hotkey logic. They do not cover SwiftUI views or the libghostty bindings.
-- **End-to-end tests** are in `scripts/e2e/`. Run them with `mise run e2e`. This pytest suite starts the real app in an isolated environment. It controls the app with the bundled `macterm` CLI. You need `python3`. The script makes its own virtual environment in `build/`. The app takes about 15 to 30 seconds to start, so these tests are slower than the unit tests. Do not run them before every commit. Run them when you change panes, sessions, layouts or the control socket.
+- **End-to-end tests** are in `scripts/e2e/`. Run them with `mise run e2e`. This pytest suite starts the real app in an isolated environment. It controls the app with the bundled `macterm` CLI. You need `python3`. The script makes its own virtual environment in `build/`. The app takes about 15 to 30 seconds to start, so these tests are slower than the unit tests. Do not run them before every commit. Run them when you change panes, sessions, layouts or the CLI.
 
 ## Pull requests
 

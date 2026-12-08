@@ -5,17 +5,13 @@ import Testing
 @MainActor
 struct DirectorySourceTests {
     private func makeContext() -> (PaletteContext, AppState, ProjectStore) {
-        let stateTmp = FileManager.default.temporaryDirectory
-            .appendingPathComponent("macterm-tests-\(UUID().uuidString).json")
-        let storeTmp = FileManager.default.temporaryDirectory
-            .appendingPathComponent("macterm-tests-\(UUID().uuidString).json")
         let filesDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("macterm-tests-projects-\(UUID().uuidString)", isDirectory: true)
-        let state = AppState(
-            workspaceStore: WorkspaceStore(fileURL: stateTmp),
+        let state = TestModel.appState(
             projectFiles: ProjectFileStore(directoryURL: filesDir)
         )
-        let store = ProjectStore(fileURL: storeTmp)
+        let store = TestModel.projectStore(state)
+        store.onAdd = { [weak state] in state?.projectAdded($0) }
         return (PaletteContext(appState: state, projectStore: store), state, store)
     }
 
@@ -41,6 +37,21 @@ struct DirectorySourceTests {
         #expect(!PaletteQuery(raw: "apply layout").looksLikePath)
     }
 
+    // MARK: - The folder row (`PathRow`)
+
+    @Test
+    func a_folder_row_has_the_folder_name_and_open_as_new_project_with_the_full_path() throws {
+        let (ctx, _, _) = makeContext()
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("macterm-dir-row-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir.appendingPathComponent("api"), withIntermediateDirectories: true)
+        let items = DirectorySource().items(query: dir.path + "/a", context: ctx)
+        let row = try #require(items.first)
+        #expect(row.title == "api")
+        #expect(row.subtitle == "Open as new project: \(dir.path)/api", "the text of the root palette's row is the same as before")
+        #expect(row.subtitleIsPath)
+    }
+
     // MARK: - Remote items
 
     @Test
@@ -59,6 +70,29 @@ struct DirectorySourceTests {
 
         #expect(state.activeProjectID == existing.id)
         #expect(store.projects.count == 1)
+    }
+
+    @Test
+    func local_directory_switch_ends_the_project_screen_of_the_same_project() throws {
+        let (ctx, state, store) = makeContext()
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("macterm-dir-source-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let existing = Project(name: "existing", path: dir.path, sortOrder: 0)
+        store.add(existing)
+        state.incubatePane = { _ in }
+        let window = WindowState(activeProjectID: existing.id)
+        state.registerWindow(window)
+        state.noteKeyWindow(window)
+        state.showProjectScreen(existing, in: window)
+        #expect(window.showsProjectScreen)
+
+        let item = try #require(DirectorySource().items(query: dir.path, context: ctx).first)
+        #expect(item.subtitle?.contains("Switch to project") == true)
+        item.action()
+
+        #expect(!window.showsProjectScreen)
+        #expect(state.selectedTab(for: existing.id, in: window) != nil)
     }
 
     @Test
@@ -122,25 +156,23 @@ struct DirectorySourceTests {
     }
 
     @Test
-    func typed_remote_spec_opens_the_filled_sheet_that_checks_the_folder() throws {
-        // 0358: the sheet checks the folder on the host, so the palette adds
-        // nothing itself.
-        let (ctx, state, store) = makeContext()
-        let window = WindowState()
-        state.registerWindow(window)
+    func typed_remote_spec_opens_the_folder_step_filled_in() throws {
+        // 0358: step 2 of New Remote Project checks the folder on the host,
+        // so the row adds nothing itself.
+        let (ctx, _, store) = makeContext()
         let items = DirectorySource().items(query: "me@devbox:~/dev/api", context: ctx)
         let item = try #require(items.first)
         #expect(items.count == 1)
         #expect(item.title == "api")
         #expect(item.subtitle?.contains("Add remote project") == true)
 
-        item.action()
+        guard case let .input(input)? = item.opensScope else {
+            Issue.record("the row opens the folder step")
+            return
+        }
+        #expect(input.id == "remote-folder:me@devbox")
+        #expect(input.initialValue == "~/dev/api")
         #expect(store.projects.isEmpty)
-        #expect(window.isNewRemoteProjectSheetPresented)
-        let draft = try #require(window.newRemoteProjectDraft)
-        #expect(draft.host == "me@devbox")
-        #expect(draft.directory == "~/dev/api")
-        #expect(ProjectPath.composeRemote(host: draft.host, directory: draft.directory) == "me@devbox:~/dev/api")
     }
 
     @Test
@@ -159,22 +191,22 @@ struct DirectorySourceTests {
 
     @Test
     func typed_remote_spec_backing_a_project_also_offers_adding_another() throws {
-        let (ctx, state, store) = makeContext()
-        let window = WindowState()
-        state.registerWindow(window)
+        let (ctx, _, store) = makeContext()
         let existing = Project(name: "api box", path: "devbox:~/dev/api", sortOrder: 0)
         store.add(existing)
 
         let items = DirectorySource().items(query: "devbox:~/dev/api", context: ctx)
         let addAnother = try #require(items.first { $0.subtitle?.contains("Add another project") == true })
         #expect(addAnother.title == "api")
-        addAnother.action()
 
-        // The sheet adds the second project after its check.
+        // The folder step adds the second project after its check.
+        guard case let .input(input)? = addAnother.opensScope else {
+            Issue.record("the row opens the folder step")
+            return
+        }
+        #expect(input.id == "remote-folder:devbox")
+        #expect(input.initialValue == "~/dev/api")
         #expect(store.projects.map(\.id) == [existing.id])
-        #expect(window.newRemoteProjectDraft?.host == "devbox")
-        #expect(window.newRemoteProjectDraft?.directory == "~/dev/api")
-        #expect(window.isNewRemoteProjectSheetPresented)
     }
 
     @Test
@@ -273,5 +305,41 @@ struct DirectorySourceTests {
         let titles = childTitles(dir.path + "/", in: ctx)
         // Sorted ascending → the first ten are d00…d09, in order.
         #expect(titles == (0 ..< 10).map { String(format: "d%02d", $0) })
+    }
+
+    // MARK: - Tab completion
+
+    private func row(_ id: String) -> PaletteItem {
+        PaletteItem(id: id, title: id, subtitle: nil, category: "", score: 0) {}
+    }
+
+    /// The first Tab on `~/d` keeps the `~` and ends in a slash.
+    @Test
+    func tab_completion_keeps_tilde_and_trailing_slash() {
+        let home = NSHomeDirectory()
+        let items = [row("dir-open:\(home)/dev"), row("dir-open:\(home)/docs")]
+        #expect(DirectorySource.tabCompletion(query: "~/d", items: items) == "~/dev/")
+    }
+
+    /// After a Tab, the typed directory is the exact-match row at the top.
+    /// The next Tab skips it (and its add-another row) and takes the first
+    /// child.
+    @Test
+    func second_tab_descends_past_the_exact_match() throws {
+        let (ctx, _, store) = makeContext()
+        let dir = try makeListingDir(children: ["alpha", "beta"])
+        defer { try? FileManager.default.removeItem(at: dir) }
+        store.add(Project(name: "top", path: dir.path, sortOrder: 0))
+        let query = dir.path + "/"
+        let items = DirectorySource().items(query: query, context: ctx)
+        let top = try #require(items.first.flatMap { DirectorySource.path(of: $0) })
+        #expect(PathCompleter.fieldText(for: top, typed: query) == query)
+        #expect(DirectorySource.tabCompletion(query: query, items: items) == dir.path + "/alpha/")
+    }
+
+    @Test
+    func tab_completion_ignores_rows_that_are_not_local_directories() {
+        #expect(DirectorySource.tabCompletion(query: "devbox:~/a", items: [row("remote-open:devbox:~/a")]) == nil)
+        #expect(DirectorySource.tabCompletion(query: "/tmp/", items: [row("dir-open:/tmp")]) == nil)
     }
 }

@@ -45,6 +45,10 @@ pub const Role = enum {
     cli,
     server,
     session,
+    /// `macterm mcp`: a coding agent drives it (design/014 §5). It may send
+    /// what the CLI may send, but `session.send` and `session.key` are
+    /// refused while the pane reads a password.
+    mcp,
     /// A role that a later build added. It decodes, so that the two builds
     /// can still refuse each other clearly.
     unknown,
@@ -77,16 +81,20 @@ pub const Hello = struct {
     min_level: u32,
     build: []const u8,
     role: Role,
-    /// A random id for each server start. A new epoch tells a client that
-    /// the server restarted.
     epoch: u64,
-    /// What the build or its platform can do apart from its level (`tcc`,
-    /// `password-tty`). A peer ignores a cap it does not know.
     caps: []const []const u8,
-    /// The build key (`scripts/build-server.sh`): lowercase hex. Null for a
-    /// build with no key (a development build). `build` is text for people;
-    /// two builds are the same build only when their keys are equal.
+    /// `scripts/build-server.sh` makes the key.
     build_key: ?[]const u8 = null,
+
+    pub const field_doc = .{
+        .level = "The highest protocol level that the sender speaks.",
+        .min_level = "The lowest protocol level that the sender accepts.",
+        .build = "The build of the sender, as text for people.",
+        .role = "What the sender is: gui, cli, server or session.",
+        .epoch = "A random id for each start of the sender. A new epoch tells a client that the server started again.",
+        .caps = "What the build or its platform can do apart from its level (tcc, password-tty). A peer ignores a cap that it does not know.",
+        .build_key = "The build key, in lowercase hex. Two builds are the same build only when their keys are equal. Null for a build with no key (a development build).",
+    };
 };
 
 /// Sent in place of any other message when the peer speaks too low a level.
@@ -96,10 +104,13 @@ pub const Refuse = struct {
     pub const since = 1;
     pub const senders = everyone;
 
-    /// A code, not text for people: `level_too_low`.
     reason: []const u8,
-    /// The lowest level that the sender accepts.
     needs_level: u32,
+
+    pub const field_doc = .{
+        .reason = "Why the sender refuses, as a code and not text for people: level_too_low or build_mismatch.",
+        .needs_level = "For level_too_low: the lowest protocol level that the sender accepts. For build_mismatch: the protocol level of the sender.",
+    };
 };
 
 pub const Negotiation = union(enum) {
@@ -114,16 +125,21 @@ pub const Negotiation = union(enum) {
 ///
 /// The CLI is always the same build as its server (design/007), so a CLI on
 /// either side refuses any other build (`build_mismatch`). The CLI names
-/// both builds from the two hellos.
+/// both builds from the two hellos. `macterm mcp` is the CLI binary, so the
+/// same rule holds for it.
 pub fn negotiate(mine: Hello, theirs: Hello) Negotiation {
     const speak = @min(mine.level, theirs.level);
     if (speak < mine.min_level) return .{ .refuse = .{
         .reason = "level_too_low",
         .needs_level = mine.min_level,
     } };
-    if ((mine.role == .cli or theirs.role == .cli) and !std.mem.eql(u8, mine.build, theirs.build))
+    if ((isCli(mine.role) or isCli(theirs.role)) and !std.mem.eql(u8, mine.build, theirs.build))
         return .{ .refuse = .{ .reason = "build_mismatch", .needs_level = mine.level } };
     return .{ .speak = speak };
+}
+
+fn isCli(role: Role) bool {
+    return role == .cli or role == .mcp;
 }
 
 // ── Envelopes ───────────────────────────────────────────────────────────────
@@ -134,27 +150,43 @@ pub fn negotiate(mine: Hello, theirs: Hello) Negotiation {
 pub const Request = struct {
     id: u64,
     m: []const u8,
-    /// The method's `Args`. Null for an empty argument map.
     a: ?Raw = null,
+
+    pub const field_doc = .{
+        .id = "The id of the request. It is unique for the connection epoch of the client.",
+        .m = "The name of the method.",
+        .a = "The arguments of the method. Null for an empty argument map.",
+    };
 };
 
 /// `{re, ok}` or `{re, err}`: exactly one of the two. `decodeControl`
 /// refuses a response with both or neither.
 pub const Response = struct {
     re: u64,
-    /// The method's `Result`.
     ok: ?Raw = null,
     err: ?ErrorInfo = null,
+
+    pub const field_doc = .{
+        .re = "The id of the request that this response answers.",
+        .ok = "The result of the method. Null when the request failed.",
+        .err = "The error. Null when the request worked.",
+    };
 };
 
 pub const ErrorInfo = struct {
-    /// An `ErrorCode` tag. A receiver reads a code that it does not know as
-    /// an error with no special handling.
+    pub const field_since = .{ .hint = 3 };
+
     code: []const u8,
     message: []const u8,
-    /// The level that the request needs, when the error is that the peer
-    /// speaks a lower one.
     level: ?u32 = null,
+    hint: ?[]const u8 = null,
+
+    pub const field_doc = .{
+        .code = "The error code: one of error_codes. A receiver reads a code that it does not know as an error with no special handling.",
+        .message = "The error, as text for people.",
+        .level = "The protocol level that the request needs, when the peer speaks a lower one.",
+        .hint = "What to do next, as text for people. The CLI shows it under the message.",
+    };
 };
 
 /// The codes of `ErrorInfo.code`. The add-only rule holds: never remove or
@@ -177,24 +209,37 @@ pub const ErrorCode = enum {
     /// The server could not read `model.json`, or the file is of a newer
     /// build: it changes no model and writes no file (design/010 §2).
     model_readonly,
+    /// An app action came while no app answers them (`app.serve`).
+    no_app,
+    /// The pane that shows the session is read-only: its terminal sends no
+    /// input to its program (`session.send`, `session.key`).
+    read_only,
 };
 
 pub const Event = struct {
     e: []const u8,
     a: ?Raw = null,
+
+    pub const field_doc = .{
+        .e = "The name of the event.",
+        .a = "The fields of the event. Null when the event has none.",
+    };
 };
 
 /// One consistent state: the receiver applies all of its events at once.
 pub const EventBatch = struct {
     pub const field_since = .{ .cause = 3 };
 
-    /// Counts batches within one epoch.
     seq: u64,
     ev: []const Event,
-    /// The id of the request that caused the batch, only on the connection
-    /// that sent the request (design/010 §3). Null on every other
-    /// connection, and in a batch that `control.resume` sends again.
+    /// design/010 §3.
     cause: ?u64 = null,
+
+    pub const field_doc = .{
+        .seq = "The number of the batch in the epoch of the server.",
+        .ev = "The events of the batch. The receiver applies them all at once.",
+        .cause = "The id of the request that caused the batch, only on the connection that sent the request. Null on every other connection, and in a batch that control.resume sends again.",
+    };
 };
 
 // ── Methods ─────────────────────────────────────────────────────────────────
@@ -256,6 +301,7 @@ pub const ChannelOpen = struct {
         pub const field_doc = .{
             .channel = "The number of the new channel.",
             .epoch = "The epoch of the hello of the session. Null from a session of an older build.",
+            .caps = "The caps of the hello of the session (notification, tty-read). Null from a server of an older build.",
         };
 
         channel: u32,
@@ -263,8 +309,12 @@ pub const ChannelOpen = struct {
         /// output offset, and its next `Attach` on a new channel asks to
         /// resume with both (design/003 §7).
         epoch: ?u64 = null,
+        /// The `caps` of the session's `hello`. A session keeps the build
+        /// that started it, so a client reads here what the session sends:
+        /// a relayed channel never sees the session's `hello`.
+        caps: ?[]const []const u8 = null,
 
-        pub const field_since = .{ .epoch = 3 };
+        pub const field_since = .{ .epoch = 3, .caps = 3 };
     };
 };
 
@@ -346,8 +396,9 @@ pub const Session = struct {
         .unseen = "The pane has output that no one saw.",
         .failed = "The last command of the pane failed.",
         .bell = "The pane rang the bell.",
+        .output = "A program printed in the pane, and no one saw it.",
     };
-    pub const field_since = .{ .build_key = 3 };
+    pub const field_since = .{ .build_key = 3, .output = 3 };
 
     id: []const u8,
     state: SessionState,
@@ -368,6 +419,7 @@ pub const Session = struct {
     unseen: bool = false,
     failed: bool = false,
     bell: bool = false,
+    output: bool = false,
 };
 
 pub const SessionState = enum {
@@ -541,13 +593,16 @@ pub const SessionKey = struct {
     pub const senders: []const Trust = &.{.local};
 
     pub const Args = struct {
+        pub const field_since = .{ .option_as_alt = 3 };
         pub const field_doc = .{
             .id = "The id of the session.",
             .chord = "The key press: ctrl+c, escape, up or shift+1, for example.",
+            .option_as_alt = "Which Option key is Alt, as the app's view of the pane says. The app's own answer wins over it. Null: both Option keys are Alt.",
         };
 
         id: []const u8,
         chord: []const u8,
+        option_as_alt: ?OptionAsAlt = null,
     };
     pub const Result = struct {};
 };
@@ -564,20 +619,81 @@ pub const SessionHistory = struct {
         pub const field_doc = .{
             .id = "The id of the session.",
             .scrollback = "True: the scrollback and the screen. False: the screen only.",
+            .tail_lines = "The last lines of the text only. With no value, all the lines.",
         };
+        pub const field_limits = .{ .tail_lines = .{ .minimum = 1 } };
 
         id: []const u8,
         scrollback: bool = false,
+        tail_lines: ?u32 = null,
     };
     pub const Result = struct {
         pub const field_doc = .{
             .text = "The text of the terminal.",
-            .truncated = "The text was longer than a frame holds: text is its end.",
+            .truncated = "Only the end of the text is here, because the text was longer than a frame holds or than tail_lines.",
+            .lines_cut = "The lines that tail_lines removed. Lines that the frame limit removed are not counted.",
         };
 
         text: msgpack.Bin,
         truncated: bool = false,
+        lines_cut: u64 = 0,
     };
+};
+
+/// The longest marker of `session.wait`, in bytes.
+pub const wait_text_max = 1024;
+/// The longest time that `session.wait` waits.
+pub const wait_max_ms = 600_000;
+/// The longest line that `session.wait` gives back. A longer line keeps its
+/// start.
+pub const wait_line_max = 4096;
+/// With no marker, `session.wait` ends when no run is in progress and the
+/// pane printed nothing for this time.
+pub const wait_quiet_ms = 500;
+
+/// Waits in the session until a line of its terminal starts with a marker,
+/// or, with no marker, until no run is in progress and the pane is quiet
+/// (`wait_quiet_ms`). The session process waits, so a client does not poll
+/// `session.history`. The reply goes when the wait ends, at the latest after
+/// `timeout_ms`.
+pub const SessionWait = struct {
+    pub const name = "session.wait";
+    pub const doc = "Waits until a line of the terminal of a session starts with a marker, or until no command runs in it.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .id = "The id of the session.",
+            .text = "The marker. The wait ends when a line of the scrollback or the screen starts with it. The line of the typed command starts with the prompt, so it does not match. With no marker, the wait ends when no command runs and the pane printed nothing for 500 ms.",
+            .timeout_ms = "The longest time to wait, in milliseconds.",
+        };
+        pub const field_limits = .{
+            .text = .{ .min_length = 1, .max_length = wait_text_max },
+            .timeout_ms = .{ .maximum = wait_max_ms },
+        };
+
+        id: []const u8,
+        text: ?[]const u8 = null,
+        timeout_ms: u32 = 30_000,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{
+            .end = "Why the wait ended: matched (a line starts with the marker), done (no command runs), exited (the shell exited) or timeout.",
+            .line = "With matched: the newest line that starts with the marker, cut at 4 KiB.",
+        };
+
+        end: WaitEnd,
+        line: ?msgpack.Bin = null,
+    };
+};
+
+pub const WaitEnd = enum {
+    matched,
+    done,
+    exited,
+    timeout,
+    unknown,
 };
 
 /// The state of a session's terminal (`macterm pane inspect`).
@@ -593,9 +709,13 @@ pub const SessionInspect = struct {
         id: []const u8,
     };
     pub const Result = struct {
-        pub const field_doc = .{ .terminal = "The state of the terminal of the session." };
+        pub const field_doc = .{
+            .terminal = "The state of the terminal of the session.",
+            .surface = "The state of the view of the pane in the app. Null when no app answers, or no pane of the app shows the session.",
+        };
 
         terminal: TerminalState,
+        surface: ?SurfaceState = null,
     };
 };
 
@@ -791,7 +911,14 @@ pub const StateSubscribe = struct {
     pub const since = 3;
     pub const senders: []const Trust = &.{.local};
 
-    pub const Args = struct {};
+    pub const Args = struct {
+        pub const field_doc = .{
+            .status_read = "True: each exited session in the reply counts as a read of its exit status, and the server ends it. A client that shows the exit status to no one (the CLI) sends false.",
+        };
+        pub const field_since = .{ .status_read = 3 };
+
+        status_read: bool = true,
+    };
     pub const Result = struct {
         pub const field_doc = .{
             .epoch = "A random id for each start of the server.",
@@ -868,7 +995,7 @@ pub const ProjectSet = struct {
             .name = "The new name.",
             .path = "The new path: a local path, or user@host:dir.",
             .color = "The new color tag. An empty string removes the color.",
-            .parent = "The new parent project. An empty string moves the project to the top level.",
+            .parent = "The new parent project. An empty string moves the project to the top level. A project with a new parent goes to the end of it.",
         };
 
         id: ProjectId,
@@ -1241,6 +1368,148 @@ pub const SplitRatio = struct {
     pub const Result = struct {};
 };
 
+/// Splits pane `target` into a grid of `rows` x `columns` equal cells, in one
+/// change: the column of row heads first, then each row left to right. The
+/// target is the top-left cell and keeps the focus. `new` and `split_ids`
+/// hold the ids of the new panes and splits, in the order of the cells.
+pub const PaneGrid = struct {
+    pub const name = "pane.grid";
+    pub const doc = "Splits a pane into a grid of equal cells.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .tab = "The tab of the pane.",
+            .target = "The pane to split. It becomes the top-left cell.",
+            .rows = "The count of rows.",
+            .columns = "The count of columns.",
+            .new = "The new panes, one for each cell after the first, with the ids that the client made.",
+            .split_ids = "The ids of the new splits, one for each new pane. The client makes them.",
+        };
+        pub const field_limits = .{
+            .rows = .{ .minimum = 1, .maximum = 16 },
+            .columns = .{ .minimum = 1, .maximum = 16 },
+        };
+
+        tab: TabId,
+        target: PaneId,
+        rows: u32,
+        columns: u32,
+        new: []const model.Pane,
+        split_ids: []const SplitId,
+    };
+    pub const Result = struct {};
+};
+
+/// Swaps the places of two panes of one tab (Move Pane). The shape and the
+/// ratios of the tree stay. The focus stays on its pane.
+pub const PaneSwap = struct {
+    pub const name = "pane.swap";
+    pub const doc = "Swaps the places of two panes of one tab.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .id = "One pane.",
+            .other = "The other pane. It must be in the same tab.",
+        };
+
+        id: PaneId,
+        other: PaneId,
+    };
+    pub const Result = struct {};
+};
+
+/// Puts a new pane in the place of a pane (Restart Session). The focus and
+/// the zoom go to the new pane. The old pane leaves the model.
+pub const PaneReplace = struct {
+    pub const name = "pane.replace";
+    pub const doc = "Puts a new pane in the place of a pane.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .id = "The pane to replace.",
+            .new = "The new pane, with the id that the client made.",
+        };
+
+        id: PaneId,
+        new: model.Pane,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .panes = "The panes that left the model." };
+
+        panes: []const RemovedPane = &.{},
+    };
+};
+
+/// Changes the fields of a pane that are not null: the folders that a new
+/// session of the pane starts in.
+pub const PaneSet = struct {
+    pub const name = "pane.set";
+    pub const doc = "Sets the working directory of a pane.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .id = "The pane.",
+            .cwd = "The working directory of the shell of the pane.",
+            .host_session_dir = "For a remote pane, the folder of its shell on the host.",
+        };
+
+        id: PaneId,
+        cwd: ?[]const u8 = null,
+        host_session_dir: ?[]const u8 = null,
+    };
+    pub const Result = struct {};
+};
+
+/// Puts a new tree of panes in a tab (Apply Layout). A pane of the old tree
+/// can stay in the new one with its id. A pane that is not in the new tree
+/// leaves the model. The focus is `focused`, else the first pane.
+pub const TabLayout = struct {
+    pub const name = "tab.layout";
+    pub const doc = "Puts a new tree of panes in a tab.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .id = "The tab.",
+            .root = "The new tree. New panes and splits have ids that the client made.",
+            .focused = "The pane that gets the focus. Null is the first pane.",
+        };
+
+        id: TabId,
+        root: model.SplitNode,
+        focused: ?PaneId = null,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .panes = "The panes that left the model." };
+
+        panes: []const RemovedPane = &.{},
+    };
+};
+
+/// Makes every ratio of a tab even.
+pub const TabRebalance = struct {
+    pub const name = "tab.rebalance";
+    pub const doc = "Makes every ratio of the splits of a tab even.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{ .id = "The tab." };
+
+        id: TabId,
+    };
+    pub const Result = struct {};
+};
+
 /// The key window's selection. `tab` becomes the active tab of the
 /// project. A project with `sidebar: none` fails with `refused`.
 pub const SelectSet = struct {
@@ -1284,27 +1553,6 @@ pub const ModelImport = struct {
     pub const Result = struct {};
 };
 
-/// Puts the client's copy of its own model in place of this one, any number
-/// of times (design/010 §9, step 3: the shadow stage). The app
-/// sends it after each save while it still owns the model, so that the
-/// server's model, its file and its events follow the app's. It ends no
-/// session and leaves `imported_v1` false. The server refuses it with
-/// `refused` when the model has `imported_v1`, and refuses a model that
-/// does not validate as `model.import` does. Step 7 removes it.
-pub const ModelReplace = struct {
-    pub const name = "model.replace";
-    pub const doc = "Puts the copy of the model of the client in place of the model of the server.";
-    pub const since = 3;
-    pub const senders: []const Trust = &.{.local};
-
-    pub const Args = struct {
-        pub const field_doc = .{ .model = "The model of the client." };
-
-        model: model.ModelData,
-    };
-    pub const Result = struct {};
-};
-
 /// The client's defaults for a request that does not say. The server keeps
 /// them in memory only.
 pub const ModelOptions = struct {
@@ -1321,23 +1569,1359 @@ pub const ModelOptions = struct {
     pub const Result = struct {};
 };
 
+// ── App actions ─────────────────────────────────────────────────────────────
+
+/// Makes this connection the app: the server relays each app action to it
+/// (design/011, Decision). A later `app.serve` from another connection
+/// takes the place. When the app's connection ends, each action that waits
+/// fails with `no_app`.
+pub const AppServe = struct {
+    pub const name = "app.serve";
+    pub const doc = "Makes this connection the app that answers the app actions.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{ .version = "The version of the app, as its About window shows it." };
+        pub const field_since = .{ .version = 3 };
+
+        version: ?[]const u8 = null,
+    };
+    pub const Result = struct {};
+};
+
+/// The app that serves now (`app.serve`): its version and its process.
+/// `no_app` when no app serves.
+pub const AppInfo = struct {
+    pub const name = "app.info";
+    pub const doc = "Gives the version and the process of the Macterm app that serves.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {};
+    pub const Result = struct {
+        pub const field_doc = .{
+            .version = "The version that the app gave in app.serve. Null when it gave none.",
+            .pid = "The process of the app. Null when the server cannot read it.",
+        };
+
+        version: ?[]const u8 = null,
+        pid: ?i64 = null,
+    };
+};
+
+/// One open terminal window of the app.
+pub const WindowInfo = struct {
+    pub const field_doc = .{
+        .index = "The position of the window in the order in which it opened, from 1. The CLI shows it as window:N.",
+        .id = "The id of the window.",
+        .project_id = "The project that the window shows. Null when it shows none.",
+        .project = "The name of the project that the window shows, as its title bar shows it.",
+        .focused = "True for the key window.",
+        .sidebar_width = "The width of the sidebar of the window, in points.",
+        .tab_id = "The tab that the window shows in its project.",
+        .mirrored = "True when a window that opened before this one shows the same tab.",
+    };
+
+    index: u32,
+    id: []const u8,
+    project_id: ?[]const u8 = null,
+    project: ?[]const u8 = null,
+    focused: bool,
+    sidebar_width: ?f64 = null,
+    tab_id: ?[]const u8 = null,
+    mirrored: ?bool = null,
+};
+
+/// A window selector: an index from 1 (`2` or `window:2`), or an id.
+const window_selector_doc = "The window: its index from 1 (2 or window:2), or its id.";
+
+pub const WindowList = struct {
+    pub const name = "window.list";
+    pub const doc = "Lists the open windows of the app and the project that each one shows.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {};
+    pub const Result = struct {
+        pub const field_doc = .{ .windows = "The open windows, in the order in which they opened." };
+
+        windows: []const WindowInfo,
+    };
+};
+
+pub const WindowNew = struct {
+    pub const name = "window.new";
+    pub const doc = "Opens a new window of the app.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {};
+    pub const Result = struct {};
+};
+
+pub const WindowFocus = struct {
+    pub const name = "window.focus";
+    pub const doc = "Brings a window to the front. It becomes the key window.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{ .window = window_selector_doc };
+
+        window: []const u8,
+    };
+    pub const Result = struct {};
+};
+
+/// The last visible window hides and does not close.
+pub const WindowClose = struct {
+    pub const name = "window.close";
+    pub const doc = "Closes a window. The last visible window hides.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{ .window = "The window: its index from 1 (2 or window:2), or its id. Null is the key window." };
+
+        window: ?[]const u8 = null,
+    };
+    pub const Result = struct {};
+};
+
+/// One desktop widget: a terminal on the desktop.
+pub const WidgetInfo = struct {
+    pub const field_doc = .{
+        .index = "The position of the widget in the order in which it was made, from 1. The CLI shows it as widget:N.",
+        .id = "The id of the widget.",
+        .name = "The name of the widget.",
+        .session = "The id of the session of the pane of the widget.",
+        .size = "The size as a grid span, COLUMNSxROWS.",
+        .columns = "The count of grid columns that the widget covers.",
+        .rows = "The count of grid rows that the widget covers.",
+        .editing = "True for the widget that is unlocked for editing. At most one widget is.",
+        .x = "The left edge of the widget, in global screen points.",
+        .y = "The top edge of the widget, in global screen points, with y up (AppKit).",
+        .command = "The command that the widget types into each new shell.",
+    };
+
+    index: u32,
+    id: []const u8,
+    name: ?[]const u8 = null,
+    session: []const u8,
+    size: []const u8,
+    columns: u32,
+    rows: u32,
+    editing: bool,
+    x: f64,
+    y: f64,
+    command: ?[]const u8 = null,
+};
+
+const widget_selector_doc = "The widget: its index from 1 (2 or widget:2), or its id.";
+const widget_size_doc = "The size as a grid span, COLUMNSxROWS: 3x2, for example.";
+
+pub const WidgetList = struct {
+    pub const name = "widget.list";
+    pub const doc = "Lists the desktop widgets.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {};
+    pub const Result = struct {
+        pub const field_doc = .{ .widgets = "The widgets, in the order in which they were made." };
+
+        widgets: []const WidgetInfo,
+    };
+};
+
+/// The widget is locked and at the center of the desktop, as the menu makes
+/// it.
+pub const WidgetNew = struct {
+    pub const name = "widget.new";
+    pub const doc = "Adds a locked desktop widget that runs the login shell, in the middle of the desktop.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .size = "The size as a grid span, COLUMNSxROWS: 3x2, for example. Null is the size of Settings, Widgets.",
+            .name = "The name of the widget.",
+            .run = "The command to type into each new shell of the widget.",
+        };
+
+        size: ?[]const u8 = null,
+        name: ?[]const u8 = null,
+        run: ?[]const u8 = null,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .widget = "The new widget." };
+
+        widget: WidgetInfo,
+    };
+};
+
+pub const WidgetSet = struct {
+    pub const name = "widget.set";
+    pub const doc = "Changes the size of a desktop widget. It snaps to the grid of the desktop.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{ .widget = widget_selector_doc, .size = widget_size_doc ++ " Null keeps the size." };
+
+        widget: []const u8,
+        size: ?[]const u8 = null,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .widget = "The widget." };
+
+        widget: WidgetInfo,
+    };
+};
+
+/// Fails with `busy` while another widget is unlocked.
+pub const WidgetEdit = struct {
+    pub const name = "widget.edit";
+    pub const doc = "Unlocks a desktop widget, so that it takes input and can move and change size.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{ .widget = widget_selector_doc };
+
+        widget: []const u8,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .widget = "The widget." };
+
+        widget: WidgetInfo,
+    };
+};
+
+pub const WidgetDone = struct {
+    pub const name = "widget.done";
+    pub const doc = "Locks the desktop widget that is unlocked, if there is one.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {};
+    pub const Result = struct {};
+};
+
+/// Fails with `busy` while a program runs in the widget, unless `force`.
+pub const WidgetRemove = struct {
+    pub const name = "widget.remove";
+    pub const doc = "Removes a desktop widget and ends its session.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .widget = widget_selector_doc,
+            .force = "True: remove the widget also while a program runs in it.",
+        };
+
+        widget: []const u8,
+        force: bool = false,
+    };
+    pub const Result = struct {};
+};
+
+/// One palette file of an installed extension.
+pub const PaletteInfo = struct {
+    pub const field_doc = .{
+        .id = "The id of the palette: the extension and the file name with no extension, as git/branches.",
+        .file = "The path of the palette file.",
+        .name = "The name of the palette. Null when the file does not read.",
+        .description = "The description of the palette.",
+        .keybind = "The keybind of the palette, as the user wrote it.",
+        .@"error" = "Why the app cannot read the file. Null when it reads.",
+        .problems = "What is wrong in a file that reads, for example an icon that is not an SF Symbol on this Mac. Null when nothing is wrong.",
+    };
+
+    id: []const u8,
+    file: []const u8,
+    name: ?[]const u8 = null,
+    description: ?[]const u8 = null,
+    keybind: ?[]const u8 = null,
+    @"error": ?[]const u8 = null,
+    problems: ?[]const []const u8 = null,
+};
+
+/// The app reads the files again when one changed, so a client checks a
+/// palette that it wrote.
+pub const PaletteList = struct {
+    pub const name = "palette.list";
+    pub const doc = "Lists the palette files of the installed extensions, with the error of each file that does not read and the problems of each file that reads.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {};
+    pub const Result = struct {
+        pub const field_doc = .{ .palettes = "The palette files." };
+
+        palettes: []const PaletteInfo,
+    };
+};
+
+/// The app writes the text, because it shows the keybinds of the user.
+pub const TutorRender = struct {
+    pub const name = "tutor.render";
+    pub const doc = "Gives the text of a short tutorial, with the keybinds of the user.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .topic = "The topic: project or pinned. Null is project.",
+            .styled = "True: the text has terminal styles (bold, dim).",
+        };
+
+        topic: ?[]const u8 = null,
+        styled: bool = false,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{
+            .topic = "The topic of the text.",
+            .text = "The text of the tutorial.",
+        };
+
+        topic: []const u8,
+        text: []const u8,
+    };
+};
+
+const project_selector_doc = "The project: its name, its id or its index from 1. Null is the active project.";
+
+/// Fails with `busy` when the change would close panes, unless `force`.
+pub const LayoutApply = struct {
+    pub const name = "layout.apply";
+    pub const doc = "Changes the tabs and panes of a project to match its layout file.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .project = project_selector_doc,
+            .force = "True: apply the file also when it closes panes and ends their programs.",
+        };
+
+        project: ?[]const u8 = null,
+        force: bool = false,
+    };
+    pub const Result = struct {};
+};
+
+pub const LayoutSave = struct {
+    pub const name = "layout.save";
+    pub const doc = "Writes the tabs and panes of a project to its layout file.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{ .project = project_selector_doc };
+
+        project: ?[]const u8 = null,
+    };
+    pub const Result = struct {};
+};
+
+/// Ghostty's `macos-option-as-alt`: which Option keys are Alt. The tags are
+/// ghostty's own.
+pub const OptionAsAlt = enum { false, true, left, right };
+
+/// What the app knows of the view of a pane, and the terminal does not.
+pub const SurfaceState = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .read_only = "The pane is read-only: its terminal sends no input to its program.",
+        .cell_width_px = "The width of a cell, in pixels. Null when the pane has no view yet.",
+        .cell_height_px = "The height of a cell, in pixels. Null when the pane has no view yet.",
+        .width_px = "The width of the view, in pixels. Null when the pane has no view yet.",
+        .height_px = "The height of the view, in pixels. Null when the pane has no view yet.",
+        .content_scale = "The backing scale of the window of the view. Null when the view is in no window.",
+        .option_as_alt = "The macos-option-as-alt of the pane, with ghostty's default for the keyboard layout when the config does not set it.",
+    };
+
+    read_only: bool,
+    cell_width_px: ?u32 = null,
+    cell_height_px: ?u32 = null,
+    width_px: ?u32 = null,
+    height_px: ?u32 = null,
+    content_scale: ?f64 = null,
+    option_as_alt: OptionAsAlt,
+};
+
+/// The state of the view of the pane that shows a session. The server asks
+/// the app for it before `session.send`, `session.key` and
+/// `session.inspect` (`app_relay.ask`).
+pub const PaneSurface = struct {
+    pub const name = "pane.surface";
+    pub const doc = "Gives the state of the view of the pane that shows a session in the app: read-only, the cell and view sizes, the content scale and Option as Alt.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{ .id = "The id of the session." };
+
+        id: []const u8,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .surface = "The state of the view of the pane." };
+
+        surface: SurfaceState,
+    };
+};
+
+/// The zoom of the picture of a pane (design/012): a point `p` of the
+/// picture at 1x draws at `scale * p + offset`, in points from the top left
+/// of the view.
+pub const PictureZoom = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .scale = "The scale of the picture: 1 is no zoom, 3 is the largest.",
+        .offset_x = "The horizontal offset of the picture, in points. It is 0 or less.",
+        .offset_y = "The vertical offset of the picture, in points. It is 0 or less.",
+    };
+
+    scale: f64,
+    offset_x: f64,
+    offset_y: f64,
+};
+
+/// A debug action: only a Debug build of the app does it. A Release build
+/// answers `unknown_method`. The grid, the font size and the pty size do not
+/// change.
+pub const PanePinch = struct {
+    pub const name = "pane.pinch";
+    pub const doc = "Debug builds only. Zooms the picture of the pane that shows a session, as a pinch does, then makes it sharp at once. Or sets it back to 1x.";
+    pub const debug_only = true;
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .id = "The id of the session.",
+            .factor = "Multiplies the scale by this value, about the point x, y. Null with reset.",
+            .x = "The point that stays in place, in points from the left of the view.",
+            .y = "The point that stays in place, in points from the top of the view.",
+            .reset = "True: set the zoom back to 1x. The other fields are not used.",
+        };
+
+        id: []const u8,
+        factor: ?f64 = null,
+        x: f64 = 0,
+        y: f64 = 0,
+        reset: bool = false,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .zoom = "The zoom after the action." };
+
+        zoom: PictureZoom,
+    };
+};
+
+/// What the password monitor of the app knows about a pane: its phase, the
+/// prompt that it confirmed, and the bubble that is up. Never the password.
+pub const PasswordState = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .phase = "idle, sighted, prompting or verifying.",
+        .prompt = "The prompt line that the monitor confirmed, while prompting.",
+        .command = "The command that asks for the password, while prompting.",
+        .saved = "True: a password is saved for the confirmed prompt.",
+        .bubble = "autofill, rejected, save or update. Null: no bubble is up.",
+    };
+
+    phase: []const u8,
+    prompt: ?[]const u8 = null,
+    command: ?[]const u8 = null,
+    saved: bool,
+    bubble: ?[]const u8 = null,
+};
+
+/// A debug action: only a Debug build of the app does it. A Release build
+/// answers `unknown_method`.
+pub const PanePassword = struct {
+    pub const name = "pane.password";
+    pub const doc = "Debug builds only. Gives the state of the password monitor for the pane that shows a session, or answers its bubble.";
+    pub const debug_only = true;
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .id = "The id of the session.",
+            .answer = "accept (Save or Update), dismiss or autofill: push this button of the bubble. Null: only read the state.",
+        };
+
+        id: []const u8,
+        answer: ?[]const u8 = null,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .password = "The state after the answer." };
+
+        password: PasswordState,
+    };
+};
+
+/// The copy mode of a pane.
+pub const CopyModeState = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .active = "True: the pane is in copy mode.",
+        .select_mode = "True: select mode is on.",
+        .selection = "The text of the selection. Null: no selection.",
+    };
+
+    active: bool,
+    select_mode: bool,
+    selection: ?[]const u8 = null,
+};
+
+/// A debug action: only a Debug build of the app does it. A Release build
+/// answers `unknown_method`.
+pub const PaneCopyMode = struct {
+    pub const name = "pane.copy_mode";
+    pub const doc = "Debug builds only. Gives the copy mode of the pane that shows a session, starts or ends it, or gives it a key as the keyboard does.";
+    pub const debug_only = true;
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .id = "The id of the session.",
+            .action = "enter, exit or key. Null: only read the state.",
+            .keymap = "The keymap for enter: helix or vim. Null: the setting.",
+            .chord = "The chord for key, in the keybind grammar (k, shift+v, escape). The copy mode must be on.",
+        };
+
+        id: []const u8,
+        action: ?[]const u8 = null,
+        keymap: ?[]const u8 = null,
+        chord: ?[]const u8 = null,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .copy_mode = "The copy mode after the action." };
+
+        copy_mode: CopyModeState,
+    };
+};
+
+/// A debug action: only a Debug build of the app does it. A Release build
+/// answers `unknown_method`. A stand-in for the keyboard: the text goes
+/// through the surface, as typed keys do, so the password monitor sees it.
+/// `session.send` does not go through a surface.
+pub const PaneType = struct {
+    pub const name = "pane.type";
+    pub const doc = "Debug builds only. Types text into the pane that shows a session through its surface, as the keyboard does.";
+    pub const debug_only = true;
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .id = "The id of the session.",
+            .text = "The text, as it is. A newline ends the line, as the text of Return does.",
+        };
+        id: []const u8,
+        text: []const u8,
+    };
+    pub const Result = struct {};
+};
+
+/// A debug action: only a Debug build of the app does it. A Release build
+/// answers `unknown_method`. libghostty changes the mode later: read it
+/// with `session.inspect`.
+pub const PaneReadOnly = struct {
+    pub const name = "pane.read_only";
+    pub const doc = "Debug builds only. Toggles read-only on the pane that shows a session, as the Read-Only Mode command does.";
+    pub const debug_only = true;
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{ .id = "The id of the session." };
+
+        id: []const u8,
+    };
+    pub const Result = struct {};
+};
+
+/// One command that Project Insights recorded.
+pub const MemoryEntry = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .command = "The command, with secrets removed.",
+        .directory = "The folder that the command ran in.",
+        .exit_code = "The exit code of the command.",
+        .failure_tail = "The last lines of the output of a command that failed.",
+    };
+
+    command: ?[]const u8 = null,
+    directory: ?[]const u8 = null,
+    exit_code: ?i64 = null,
+    failure_tail: ?[]const u8 = null,
+};
+
+/// A quick action of the Project Insights panel.
+pub const MemoryAction = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .kind = "The kind of the action.",
+        .title = "The title of the action.",
+        .command = "The command that the action runs.",
+    };
+
+    kind: []const u8,
+    title: []const u8,
+    command: []const u8,
+};
+
+/// The paragraph of the on-device model in the Project Insights panel.
+pub const MemorySummary = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .phase = "idle, waiting, streaming, done or failed.",
+        .text = "The text so far.",
+    };
+
+    phase: []const u8,
+    text: []const u8,
+};
+
+/// The Project Insights record of a project, as its panel shows it.
+pub const MemoryState = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .recording = "True: Project Insights records commands.",
+        .entries = "The recorded commands, the oldest first.",
+        .unresolved_failure = "The command of the failure that no later run fixed.",
+        .actions = "The quick actions of the panel.",
+        .summary = "The paragraph of the on-device model. Null where it cannot run.",
+    };
+
+    recording: bool,
+    entries: []const MemoryEntry,
+    unresolved_failure: ?[]const u8 = null,
+    actions: []const MemoryAction,
+    summary: ?MemorySummary = null,
+};
+
+/// A debug action: only a Debug build of the app does it. A Release build
+/// answers `unknown_method`.
+pub const ProjectMemory = struct {
+    pub const name = "project.memory";
+    pub const doc = "Debug builds only. Gives the Project Insights record of a project, or changes the setting, the record or the panel.";
+    pub const debug_only = true;
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .project = "The id of the project.",
+            .set = "on or off (the setting), or forget (delete the records of the project).",
+            .panel = "show or hide the Project Insights panel of the key window.",
+            .summary = "write: write the summary now, as the button of the panel does.",
+        };
+
+        project: []const u8,
+        set: ?[]const u8 = null,
+        panel: ?[]const u8 = null,
+        summary: ?[]const u8 = null,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .memory = "The record after the change." };
+
+        memory: MemoryState,
+    };
+};
+
+/// A debug action (design/012 §4, the sharpness check): only a Debug build
+/// of the app does it. A Release build answers `unknown_method`. The frame
+/// is too large for a frame of the protocol, so the app writes it to a file.
+pub const PaneCapture = struct {
+    pub const name = "pane.capture";
+    pub const doc = "Debug builds only. Writes the next frame that the pane of a session draws to a file, as a binary PPM (P6) with the pixels of the frame. It can first set the font size of the pane and the size of its cells, and then sets the pane back to its config.";
+    pub const debug_only = true;
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .id = "The id of the session.",
+            .path = "The absolute path of the file to write. The app replaces a file that is there.",
+            .font_size = "The font size, in points, to draw the frame at. After the capture, the pane gets the font size of the config again. Null: the font size does not change.",
+            .cell_width = "The width of a cell, in pixels. The app sets adjust-cell-width to the difference from the cell of the font. After the capture, the pane gets its config again. Null: the cell of the font. Only with font_size.",
+            .cell_height = "The height of a cell, in pixels, as cell_width does for the width (adjust-cell-height). Only with font_size.",
+        };
+
+        id: []const u8,
+        path: []const u8,
+        font_size: ?f64 = null,
+        cell_width: ?u32 = null,
+        cell_height: ?u32 = null,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{
+            .width = "The width of the frame, in pixels.",
+            .height = "The height of the frame, in pixels.",
+            .scale = "The pixels in one point.",
+        };
+
+        width: u32,
+        height: u32,
+        scale: f64,
+    };
+};
+
+/// A debug action (design/012 §4, the hit test): only a Debug build of the
+/// app does it. A Release build answers `unknown_method`.
+pub const PaneHit = struct {
+    pub const name = "pane.hit";
+    pub const doc = "Debug builds only. Moves the mouse of the pane of a session to a point, and gives the word that the terminal finds under that point, as for a mouse event. The zoom of the picture applies.";
+    pub const debug_only = true;
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .id = "The id of the session.",
+            .x = "The point, in points from the left of the view.",
+            .y = "The point, in points from the top of the view.",
+        };
+
+        id: []const u8,
+        x: f64,
+        y: f64,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{
+            .text = "The word under the point.",
+            .x = "The left edge of the word as the picture draws it, in points from the left of the view.",
+            .y = "The bottom edge of the row of the word as the picture draws it, in points from the top of the view.",
+        };
+
+        text: []const u8,
+        x: f64,
+        y: f64,
+    };
+};
+
+/// The scroll state of a pane's view (`pane.scroll`).
+pub const PaneScrollState = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .total = "All the rows, with the scrollback, as libghostty last reported them. Null before its first report.",
+        .offset = "The first row on screen, from the top of the scrollback. Null before the first report.",
+        .visible = "The rows on screen. Null before the first report.",
+        .sub_row = "The part of a row that the core keeps from the precise scrolls, in points. Positive moves the text down. The view draws it only with smooth-scroll on.",
+        .cell_height = "The height of a row, in points. 0 when the view has no surface.",
+    };
+
+    total: ?u64 = null,
+    offset: ?u64 = null,
+    visible: ?u64 = null,
+    sub_row: f64,
+    cell_height: f64,
+};
+
+/// A debug action: only a Debug build of the app does it. A Release build
+/// answers `unknown_method`. The event goes through the view's own wheel
+/// path, so a zoomed picture pans first, as with a trackpad.
+pub const PaneScroll = struct {
+    pub const name = "pane.scroll";
+    pub const doc = "Debug builds only. Sends one precise (pixel) scroll event to the view of the pane that shows a session, and gives its scroll state. With no pixels, it only gives the state.";
+    pub const debug_only = true;
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .id = "The id of the session.",
+            .pixels = "The vertical delta of the event, in points, as a trackpad reports it. The app rounds it to whole points, because a precise event carries whole points. The view doubles a precise delta, as Ghostty.app does. Positive scrolls back into the scrollback. Null sends no event.",
+        };
+
+        id: []const u8,
+        pixels: ?f64 = null,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .scroll = "The scroll state after the event. The rows can change a moment later, when libghostty reports them." };
+
+        scroll: PaneScrollState,
+    };
+};
+
+/// A rectangle in a pane's view, in points from the top left of the view.
+pub const ViewRect = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .x = "The left edge, in points from the left of the view.",
+        .y = "The top edge, in points from the top of the view.",
+        .width = "The width, in points.",
+        .height = "The height, in points.",
+    };
+
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+};
+
+/// What `pane.explain` does before it answers.
+pub const ExplainAction = enum { start, close };
+
+/// A debug action: only a Debug build of the app does it. A Release build
+/// answers `unknown_method`. The reply of the model streams in after the
+/// action answers: send it again with no action to read it.
+pub const PaneExplain = struct {
+    pub const name = "pane.explain";
+    pub const doc = "Debug builds only. Starts or closes Explain Output in the pane that shows a session, and gives the popover's state and where it points.";
+    pub const debug_only = true;
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .id = "The id of the session.",
+            .action = "start explains the selection, or with none the last output, as the command does. close closes the popover. Null only reads.",
+        };
+
+        id: []const u8,
+        action: ?ExplainAction = null,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{
+            .shown = "True when the popover is on screen.",
+            .phase = "waiting, streaming, done or failed.",
+            .source = "selection or output: what the popover explains.",
+            .selection = "The pane's selection now. With no selection of the user's, the output that Explain selected.",
+            .text = "The reply of the model so far.",
+            .anchor = "The rectangle that the popover points at. Null while the popover is not on screen.",
+            .selection_row = "The first row of the selection, from its first cell to the right edge, where libghostty reports that it draws it. Null with no selection, or when that row is not on screen.",
+        };
+
+        shown: bool,
+        phase: []const u8,
+        source: []const u8,
+        selection: ?[]const u8 = null,
+        text: []const u8,
+        anchor: ?ViewRect = null,
+        selection_row: ?ViewRect = null,
+    };
+};
+
+/// A debug action: only a Debug build of the app does it. A Release build
+/// answers `unknown_method`. Quick Look looks up the word under the pointer,
+/// so the action puts the pointer on the first cell of the selection, and
+/// back after.
+pub const PaneQuickLook = struct {
+    pub const name = "pane.quicklook";
+    pub const doc = "Debug builds only. Opens Quick Look (Look Up) for the word at the start of the selection of the pane that shows a session, and gives where its popover points.";
+    pub const debug_only = true;
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{ .id = "The id of the session." };
+
+        id: []const u8,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{
+            .word = "The word that Quick Look shows.",
+            .anchor = "The point that the popover points at: the left end of the word's baseline, as a rectangle with no size.",
+            .selection_row = "The first row of the selection, from its first cell to the right edge, where libghostty reports that it draws it.",
+        };
+
+        word: []const u8,
+        anchor: ViewRect,
+        selection_row: ViewRect,
+    };
+};
+
+/// A debug action: only a Debug build of the app does it. The size of the
+/// pane in the layout does not change.
+pub const PaneResize = struct {
+    pub const name = "pane.resize";
+    pub const doc = "Debug builds only. Sets the terminal of the pane that shows a session to a number of columns and rows, with no layout. The layout sets it back at its next change.";
+    pub const debug_only = true;
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .id = "The id of the session.",
+            .cols = "The columns. 1 or more.",
+            .rows = "The rows. 1 or more.",
+        };
+
+        id: []const u8,
+        cols: u32,
+        rows: u32,
+    };
+    pub const Result = struct {};
+};
+
+/// The app's ssh connection to a host (`host.connect`).
+pub const HostState = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .host = "The ssh destination: [user@]host.",
+        .control_path = "The path of the connection's control socket.",
+        .users_own = "True when the connection is the user's own ControlMaster, not one of Macterm.",
+        .logins = "The logins to this host in this run of the app.",
+    };
+
+    host: []const u8,
+    control_path: []const u8,
+    users_own: bool,
+    logins: u32,
+};
+
+/// A debug action: only a Debug build of the app does it. It can wait for
+/// the login sheet.
+pub const HostConnect = struct {
+    pub const name = "host.connect";
+    pub const doc = "Debug builds only. Opens the app's ssh connection to a host, as a remote project does, or uses the connection that is open.";
+    pub const debug_only = true;
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+    /// The login can wait for the user: as long as v1 gave it.
+    pub fn answerMs(_: Args) ?i64 {
+        return 600_000;
+    }
+
+    pub const Args = struct {
+        pub const field_doc = .{ .host = "The ssh destination: [user@]host." };
+
+        host: []const u8,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .host = "The connection." };
+
+        host: HostState,
+    };
+};
+
+/// The Macterm server on a host (`host.server`).
+pub const HostServerState = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .host = "The ssh destination: [user@]host.",
+        .build = "The build of the host's server, from its hello.",
+        .level = "The protocol level of the host's server, from its hello.",
+        .installed = "True when this connect installed the server.",
+        .commands = "The ssh commands that this connect ran over the host's connection.",
+    };
+
+    host: []const u8,
+    build: []const u8,
+    level: u32,
+    installed: bool,
+    commands: u32,
+};
+
+/// A debug action: only a Debug build of the app does it. It can wait for
+/// the login sheet and for the install's consent.
+pub const HostServer = struct {
+    pub const name = "host.server";
+    pub const doc = "Debug builds only. Connects to the Macterm server of a host, after the install that it needs, reads its hello and closes the connection.";
+    pub const debug_only = true;
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+    /// The login and the consent can wait for the user: as long as v1 gave
+    /// them.
+    pub fn answerMs(_: Args) ?i64 {
+        return 600_000;
+    }
+
+    pub const Args = struct {
+        pub const field_doc = .{ .host = "The ssh destination: [user@]host." };
+
+        host: []const u8,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .server = "The host's server." };
+
+        server: HostServerState,
+    };
+};
+
+/// A debug action: only a Debug build of the app does it.
+pub const HostDisconnect = struct {
+    pub const name = "host.disconnect";
+    pub const doc = "Debug builds only. Ends the app's ssh connection to a host.";
+    pub const debug_only = true;
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{ .host = "The ssh destination: [user@]host." };
+
+        host: []const u8,
+    };
+    pub const Result = struct {};
+};
+
+/// What the app shows of one tab.
+pub const TabView = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .id = "The id of the tab.",
+        .title = "The title of the tab in the sidebar: the name that the user gave it, else the title that its program set.",
+    };
+
+    id: []const u8,
+    title: []const u8,
+};
+
+/// The run state of a pane, as the tab row shows it.
+pub const PaneRunState = enum { idle, running, done };
+
+/// What the app shows of one pane.
+pub const PaneView = struct {
+    pub const since = 3;
+    pub const field_doc = .{
+        .id = "The id of the pane.",
+        .title = "The title of the pane: the title that its program set, else the name of its process.",
+        .process = "The name of the foreground process. Null when the app does not know it.",
+        .state = "idle, running, or done: a run ended and nobody looked at the pane since. The CLI prints failed for done with failed.",
+        .failed = "True with done: the session's run that ended failed (attention.failed). It clears with done.",
+        .mirror = "True when another window of the app also shows the session of the pane.",
+        .leader = "True when this pane sets the size of the pty of its session.",
+    };
+
+    id: []const u8,
+    title: []const u8,
+    process: ?[]const u8 = null,
+    state: PaneRunState,
+    failed: bool = false,
+    mirror: bool,
+    leader: bool,
+};
+
+/// What the app shows of the tabs and panes of a project, and the server's
+/// model does not have: titles that programs set, processes, run states,
+/// mirrors and leaders (`macterm pane run`, `pane key`, `--tab`).
+pub const ProjectView = struct {
+    pub const name = "project.view";
+    pub const doc = "Gives what the app shows of the tabs and panes of a project: their titles, the foreground process and run state of each pane, and if a pane is a mirror or the leader of its session.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{ .project = "The id of the project." };
+
+        project: []const u8,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{
+            .tabs = "Each tab of the project.",
+            .panes = "Each pane of the project.",
+        };
+
+        tabs: []const TabView,
+        panes: []const PaneView,
+    };
+};
+
+/// The app's verdict on a close (`AppState.judgeClose`): the question that
+/// the GUI's close of the same pane, tab or project would ask. The CLI's
+/// `pane close`, `tab close` and `project remove` refuse when it is true.
+/// It reads `confirm-close-surface`, the views of the panes,
+/// and, for a plain shell on a host with no server, the host's answer.
+pub const CloseJudge = struct {
+    pub const name = "close.judge";
+    pub const doc = "Tells if the app would ask before it closes a pane or a tab, or removes a project and the projects in it, because a program runs there. It reads confirm-close-surface as a close in the app does.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .project = "The id of a project to remove, with the projects in it. Give one of project, tab and pane.",
+            .tab = "The id of a tab to close. Give one of project, tab and pane.",
+            .pane = "The id of a pane to close. Give one of project, tab and pane.",
+        };
+
+        project: ?[]const u8 = null,
+        tab: ?[]const u8 = null,
+        pane: ?[]const u8 = null,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .ask = "True when the app would ask before the close." };
+
+        ask: bool,
+    };
+};
+
+/// `macterm _internal askpass` (design/006 §4): the question of a login of an ssh of
+/// Macterm. The server relays it to the app, as an app action, and puts the
+/// process of the client in `pid` in place of what the client sent
+/// (`app_relay.forwardAskpass`). The app answers only a process under one of
+/// its ssh connections. The answer is a plain string, not a `Secret`: a
+/// result may hold no secret (`schema.check`), and only the local server
+/// carries it, never a host.
+pub const SshAskpass = struct {
+    pub const name = "ssh.askpass";
+    pub const doc = "Asks the user the question of a login of an ssh of Macterm, and gives the answer. Only a process that an ssh of Macterm started gets an answer.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    /// The user types the answer: the limit is the login's own
+    /// (`LoginGraceTime`).
+    pub fn answerMs(_: Args) ?i64 {
+        return 600_000;
+    }
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .prompt = "The text that ssh gave its askpass.",
+            .confirm = "True: a yes or no question (SSH_ASKPASS_PROMPT=confirm). The answer of a yes is empty.",
+            .pid = "The process that asks. The server sets it from its socket, in place of what the client sent.",
+        };
+
+        prompt: []const u8,
+        confirm: bool = false,
+        pid: ?i64 = null,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .answer = "The line that askpass prints. Empty for a yes." };
+
+        answer: []const u8,
+    };
+};
+
+/// What a window shows: a project, or a tab of a project (`macterm project
+/// select`, `tab select`). The model has no selection for each window, so
+/// the app does it (design/011, Decision).
+pub const WindowSelect = struct {
+    pub const name = "window.select";
+    pub const doc = "Makes a window show a project, or a tab of a project. The default is the key window.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .window = "The window: its index from 1 (2 or window:2), or its id. Null is the key window.",
+            .project = "The id of the project.",
+            .tab = "The id of a tab of the project. Null shows the project only, as a click on its sidebar row does.",
+        };
+
+        window: ?[]const u8 = null,
+        project: []const u8,
+        tab: ?[]const u8 = null,
+    };
+    pub const Result = struct {};
+};
+
+/// A direction from a pane, for `pane.reveal`.
+pub const PaneDirection = enum { left, down, up, right };
+
+/// Gives a pane the keyboard focus as a person does (`macterm pane focus`):
+/// the app selects its tab, brings its window to the front and makes the
+/// pane the first responder.
+pub const PaneReveal = struct {
+    pub const name = "pane.reveal";
+    pub const doc = "Selects the tab of a pane, brings its window to the front and gives the pane the keyboard focus. With a direction, the pane next to it in that direction gets the focus.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .id = "The id of the pane.",
+            .direction = "left, down, up or right: the nearest pane in this direction gets the focus. When no pane is in that direction, the pane itself gets it.",
+        };
+
+        id: []const u8,
+        direction: ?PaneDirection = null,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .id = "The id of the pane that got the focus." };
+
+        id: []const u8,
+    };
+};
+
+/// The selectors of a pane, as the CLI gives them. The app finds the pane
+/// with v1's rules.
+const pane_selector_doc = .{
+    .project = "The project: its name, UUID or index from 1. Null is the active project.",
+    .tab = "The tab: its title, UUID or index from 1. Null is the active tab.",
+    .pane = "The pane: its UUID, or its index from 1 in the tab. Null is the focused pane.",
+    .session = "The session of the pane. It finds the pane in any project.",
+};
+
+/// The app adds a project, so that it checks the folder as New Project does.
+pub const ProjectNew = struct {
+    pub const name = "project.new";
+    pub const doc = "Adds a project for a local folder or a remote [user@]host:dir. The app checks the folder; for a remote folder it connects to the host, and it can ask for the login.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+    /// A remote folder can wait for the login: it has as long as v1 gave
+    /// it. A local folder has the usual time (`app_relay.answer_ms`).
+    pub fn answerMs(args: Args) ?i64 {
+        const local = std.mem.startsWith(u8, args.path, "/") or std.mem.startsWith(u8, args.path, "~");
+        return if (local) null else 600_000;
+    }
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .path = "The folder: an absolute or ~ path, or a remote [user@]host:dir.",
+            .name = "The name, with no slash. Null is the name of the folder.",
+            .parent = "The project to put it in: its name, UUID or index from 1. Null is the top level.",
+            .select = "If true, a window shows the new project.",
+            .skip_folder_check = "If true, a Debug app does not check a remote folder. A Release app ignores it.",
+        };
+
+        path: []const u8,
+        name: ?[]const u8 = null,
+        parent: ?[]const u8 = null,
+        select: bool = false,
+        skip_folder_check: bool = false,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .id = "The id of the new project." };
+
+        id: []const u8,
+    };
+};
+
+/// The app opens the tab, so that its pane starts with the app's session
+/// name, environment and command.
+pub const TabNew = struct {
+    pub const name = "tab.new";
+    pub const doc = "Opens a new tab with one pane. It becomes the active tab unless focus is false.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .project = "The project: its name, UUID or index from 1. Null is the active project.",
+            .run = "The command to run in the shell of the new pane.",
+            .focus = "If false, the tab starts in the background, and the selection does not change.",
+        };
+
+        project: ?[]const u8 = null,
+        run: ?[]const u8 = null,
+        focus: bool = true,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .id = "The id of the new tab." };
+
+        id: []const u8,
+    };
+};
+
+/// The app splits the pane, so that the new pane starts as the app starts
+/// a pane.
+pub const PaneNew = struct {
+    pub const name = "pane.new";
+    pub const doc = "Splits a pane. The new pane gets the focus unless focus is false.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .project = pane_selector_doc.project,
+            .tab = pane_selector_doc.tab,
+            .pane = pane_selector_doc.pane,
+            .session = pane_selector_doc.session,
+            .direction = "right, left, down, up, or auto (the longer axis on the screen). Null is auto.",
+            .run = "The command to run in the shell of the new pane.",
+            .focus = "If false, the new pane starts, and the focus and the zoom do not change.",
+        };
+
+        project: ?[]const u8 = null,
+        tab: ?[]const u8 = null,
+        pane: ?[]const u8 = null,
+        session: ?[]const u8 = null,
+        direction: ?[]const u8 = null,
+        run: ?[]const u8 = null,
+        focus: bool = true,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .id = "The id of the new pane." };
+
+        id: []const u8,
+    };
+};
+
+/// The app makes the grid, so that each new pane starts as the app starts
+/// a pane.
+pub const Grid = struct {
+    pub const name = "grid";
+    pub const doc = "Splits a pane into an equal grid of rows and columns, at most 16 cells.";
+    pub const since = 3;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .project = pane_selector_doc.project,
+            .tab = pane_selector_doc.tab,
+            .pane = pane_selector_doc.pane,
+            .session = pane_selector_doc.session,
+            .rows = "The rows of the grid.",
+            .columns = "The columns of the grid.",
+            .run = "The command to run in the shell of each new pane. The first pane keeps its shell.",
+        };
+
+        project: ?[]const u8 = null,
+        tab: ?[]const u8 = null,
+        pane: ?[]const u8 = null,
+        session: ?[]const u8 = null,
+        rows: u32,
+        columns: u32,
+        run: ?[]const u8 = null,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .ids = "The ids of the new panes." };
+
+        ids: []const []const u8,
+    };
+};
+
+/// The methods that the server does not do itself: it sends each one to the
+/// app (`app.serve`) as a request, and sends the app's answer back.
+pub const app_actions = .{
+    WindowList,     WindowNew,    WidgetDone,   WindowFocus,   WindowClose, WidgetList,  WidgetNew,
+    WidgetSet,      WidgetEdit,   WidgetRemove, PaletteList,   TutorRender, LayoutApply, LayoutSave,
+    PaneSurface,    ProjectView,  PanePinch,    WindowSelect,  PaneReveal,  ProjectNew,  TabNew,
+    PaneNew,        Grid,         PaneCapture,  PaneHit,       PaneScroll,  PaneExplain, PaneQuickLook,
+    PanePassword,   PaneCopyMode, PaneReadOnly, ProjectMemory, PaneResize,  HostConnect, HostServer,
+    HostDisconnect, PaneType,     CloseJudge,   SshAskpass,
+};
+
+pub fn isAppAction(comptime M: type) bool {
+    inline for (app_actions) |A| if (A == M) return true;
+    return false;
+}
+
 /// Every request method. A new method goes here.
 pub const methods = .{
-    ControlResume,  ChannelOpen,    ChannelClose,  ChannelPause, ChannelResume, Ping,           SessionCreate,
-    SessionList,    SessionInfo,    SessionKill,   PaneSeen,     SessionSend,   SessionKey,     SessionHistory,
-    SessionInspect, ServerExit,     CommandRun,    LinkOpen,     LinkClose,     StateSubscribe, ProjectCreate,
-    ProjectSet,     ProjectReorder, ProjectRemove, TabCreate,    TabClose,      TabSet,         TabSelect,
-    TabReorder,     TabMove,        TabMerge,      PaneSplit,    PaneClose,     PaneMove,       PaneSeparate,
-    PaneFocus,      PaneZoom,       SplitRatio,    SelectSet,    ModelImport,   ModelReplace,   ModelOptions,
+    ControlResume,  ChannelOpen,    ChannelClose,  ChannelPause,  ChannelResume, Ping,           SessionCreate,
+    SessionList,    SessionInfo,    SessionKill,   PaneSeen,      SessionSend,   SessionKey,     SessionHistory,
+    SessionInspect, ServerExit,     CommandRun,    LinkOpen,      LinkClose,     StateSubscribe, ProjectCreate,
+    ProjectSet,     ProjectReorder, ProjectRemove, TabCreate,     TabClose,      TabSet,         TabSelect,
+    TabReorder,     TabMove,        TabMerge,      PaneSplit,     PaneClose,     PaneMove,       PaneSeparate,
+    PaneFocus,      PaneZoom,       SplitRatio,    SelectSet,     ModelImport,   ModelOptions,   SessionWait,
+    PaneSwap,       PaneReplace,    PaneSet,       TabLayout,     TabRebalance,  PaneGrid,       AppServe,
+    WindowList,     WindowNew,      WindowFocus,   WindowClose,   WidgetList,    WidgetNew,      WidgetSet,
+    WidgetEdit,     WidgetDone,     WidgetRemove,  PaletteList,   TutorRender,   LayoutApply,    LayoutSave,
+    PaneSurface,    ProjectView,    PanePinch,     WindowSelect,  PaneReveal,    ProjectNew,     TabNew,
+    PaneNew,        Grid,           PaneCapture,   PaneHit,       PaneScroll,    PaneExplain,    PaneQuickLook,
+    PanePassword,   PaneCopyMode,   PaneReadOnly,  ProjectMemory, PaneResize,    HostConnect,    HostServer,
+    HostDisconnect, AppInfo,        PaneType,       CloseJudge,    SshAskpass,
 };
 
 /// The methods that change the model. The server answers one of them sent
 /// again from the ring of request ids, and does it only one time.
 pub const model_writes = .{
-    ProjectCreate, ProjectSet, ProjectReorder, ProjectRemove, TabCreate, TabClose,    TabSet,
-    TabSelect,     TabReorder, TabMove,        TabMerge,      PaneSplit, PaneClose,   PaneMove,
-    PaneSeparate,  PaneFocus,  PaneZoom,       SplitRatio,    SelectSet, ModelImport, ModelReplace,
-    ModelOptions,
+    ProjectCreate, ProjectSet,  ProjectReorder, ProjectRemove, TabCreate,    TabClose,    TabSet,
+    TabSelect,     TabReorder,  TabMove,        TabMerge,      PaneSplit,    PaneClose,   PaneMove,
+    PaneSeparate,  PaneFocus,   PaneZoom,       SplitRatio,    SelectSet,    ModelImport, ModelOptions,
+    PaneSwap,      PaneReplace, PaneSet,        TabLayout,     TabRebalance, PaneGrid,
 };
 
 // ── Events ──────────────────────────────────────────────────────────────────
@@ -1353,6 +2937,12 @@ pub const SessionExit = struct {
     id: []const u8,
     code: ?u8 = null,
     signal: ?u8 = null,
+
+    pub const field_doc = .{
+        .id = "The id of the session.",
+        .code = "The exit code, when the shell exited.",
+        .signal = "The signal number, when a signal ended the shell.",
+    };
 };
 
 /// A pane's attention flags changed (the session's `attention` message,
@@ -1366,6 +2956,16 @@ pub const PaneAttention = struct {
     unseen: bool,
     failed: bool,
     bell: bool,
+    output: bool = false,
+
+    pub const field_doc = .{
+        .id = "The id of the session of the pane.",
+        .unseen = "True: a run ended, or the bell rang, and no client showed the pane since.",
+        .failed = "True with unseen: the run that ended failed.",
+        .bell = "True: the bell rang and no client showed the pane since.",
+        .output = "True: a program printed on the primary screen and no client showed the pane since.",
+    };
+    pub const field_since = .{ .output = 3 };
 };
 
 /// Every event type. A new event goes here. Each one declares `name`,
@@ -1391,6 +2991,20 @@ pub const ProjectInfo = struct {
     removable: bool = true,
     alias: ?[]const u8 = null,
 
+    pub const field_doc = .{
+        .id = "The id of the project.",
+        .name = "The name of the project.",
+        .path = "A local path, or user@host:dir. Can be empty.",
+        .color = "The color tag of the project. Null when the project has none.",
+        .sort_order = "Orders the projects that have the same parent.",
+        .created_at = "When the project was made, in Unix time in milliseconds.",
+        .parent = "The project that holds it. Null or empty is the top level.",
+        .sidebar = "Where the sidebar shows the project: tree is a row of the project tree; top and bottom show its tabs as rows above or below the tree, with no project row; none is a project that no window shows. project.create sets it, and it never changes.",
+        .single_tab = "True: the project holds at most one tab. project.create sets it, and it never changes.",
+        .removable = "True: project.remove can remove the project. project.create sets it, and it never changes.",
+        .alias = "A short word that finds the project (pinned, scratch, quick). It is unique in the model. project.create sets it, and it never changes.",
+    };
+
     pub fn of(p: model.Project) ProjectInfo {
         return .{
             .id = p.id,
@@ -1415,6 +3029,10 @@ pub const ProjectChanged = struct {
     pub const senders = everyone;
 
     project: ProjectInfo,
+
+    pub const field_doc = .{
+        .project = "The project, without its tabs.",
+    };
 };
 
 pub const ProjectRemoved = struct {
@@ -1423,6 +3041,10 @@ pub const ProjectRemoved = struct {
     pub const senders = everyone;
 
     id: ProjectId,
+
+    pub const field_doc = .{
+        .id = "The id of the project that was removed.",
+    };
 };
 
 /// The order of the children of `parent` (the top level when null).
@@ -1433,6 +3055,11 @@ pub const ProjectOrder = struct {
 
     parent: ?ProjectId = null,
     ids: []const ProjectId,
+
+    pub const field_doc = .{
+        .parent = "The project whose children are in ids. Null is the top level.",
+        .ids = "Each child project, in its order.",
+    };
 };
 
 /// A tab was made or changed: the whole tab with its tree.
@@ -1444,6 +3071,12 @@ pub const TabChanged = struct {
     project: ProjectId,
     tab: model.Tab,
     zoomed: ?PaneId = null,
+
+    pub const field_doc = .{
+        .project = "The project of the tab.",
+        .tab = "The whole tab, with its split tree.",
+        .zoomed = "The zoomed pane of the tab. Null when no pane is zoomed.",
+    };
 };
 
 pub const TabRemoved = struct {
@@ -1453,6 +3086,11 @@ pub const TabRemoved = struct {
 
     project: ProjectId,
     id: TabId,
+
+    pub const field_doc = .{
+        .project = "The project of the tab.",
+        .id = "The id of the tab that was removed.",
+    };
 };
 
 /// The tabs of a project, their order or its active tab changed.
@@ -1464,6 +3102,12 @@ pub const TabOrder = struct {
     project: ProjectId,
     ids: []const TabId,
     active_tab: ?TabId = null,
+
+    pub const field_doc = .{
+        .project = "The project of the tabs.",
+        .ids = "Each tab of the project, in its order.",
+        .active_tab = "The tab that the project shows. Null when it shows no tab.",
+    };
 };
 
 pub const SelectionChanged = struct {
@@ -1472,6 +3116,10 @@ pub const SelectionChanged = struct {
     pub const senders = everyone;
 
     active_project: ?ProjectId = null,
+
+    pub const field_doc = .{
+        .active_project = "The project that is selected. Null when no project is selected.",
+    };
 };
 
 /// A pane left the model (`RemovedPane`).
@@ -1483,6 +3131,12 @@ pub const PaneRemoved = struct {
     id: PaneId,
     session: []const u8,
     host: ?[]const u8 = null,
+
+    pub const field_doc = .{
+        .id = "The id of the pane.",
+        .session = "The id of the session of the pane.",
+        .host = "The host of the session. Null for a pane of this Mac.",
+    };
 };
 
 pub const events = .{
@@ -1532,6 +3186,11 @@ pub fn decodeResult(
 pub const PaneMessage = struct {
     t: []const u8,
     a: ?Raw = null,
+
+    pub const field_doc = .{
+        .t = "The name of the pane message. A receiver ignores a name that it does not know.",
+        .a = "The fields of the message. Null when the message has none.",
+    };
 };
 
 /// The channel of the pane on a direct session socket.
@@ -1546,18 +3205,24 @@ pub const State = struct {
     pub const since = 1;
     pub const senders = from_session;
 
-    /// The session process.
     pid: i64,
-    /// The shell (or the command) that the session started. Its parent is
-    /// the session, so the session reads its exit status.
+    /// Its parent is the session, so the session reads its exit status.
     shell_pid: i64,
-    /// The path of the pty's slave side. Not UTF-8 on every system.
     pty: msgpack.Bin,
     cols: u16,
     rows: u16,
-    /// The clients that sent `attach`. The session sends `state` again to
-    /// its other connections (the server's) each time this count changes.
+    /// The session sends `state` again to its other connections (the
+    /// server's) each time this count changes.
     clients: ?u16 = null,
+
+    pub const field_doc = .{
+        .pid = "The pid of the session process.",
+        .shell_pid = "The pid of the shell, or of the command, that the session started.",
+        .pty = "The path of the slave side of the pty. Not UTF-8 on every system.",
+        .cols = "The width of the terminal in cells.",
+        .rows = "The height of the terminal in cells.",
+        .clients = "The number of clients that sent attach.",
+    };
 };
 
 /// The first message of a client that shows the pane: its size. When the
@@ -1573,19 +3238,24 @@ pub const Attach = struct {
     rows: u16,
     xpixel: u16 = 0,
     ypixel: u16 = 0,
-    /// The client wants `foreground` messages. The session reads the pty's
-    /// foreground only while a client that asked for them is connected.
     foreground: bool = false,
-    /// The client wants `tty_mode` messages. The session reads the pty's line
-    /// modes only while a client that asked for them is connected.
     tty: bool = false,
-    /// A client that lost its link asks to resume (design/003 §7): the
-    /// `epoch` of the session's `hello` and the offset after the last output
-    /// byte that it got. If the session still holds the output after that
+    /// design/003 §7. If the session still holds the output after the
     /// offset, it answers with `Resumed` and the missing bytes, and no
-    /// snapshot. Otherwise it sends a snapshot. Both fields or none.
+    /// snapshot. Otherwise it sends a snapshot.
     resume_epoch: ?u64 = null,
     resume_offset: ?u64 = null,
+
+    pub const field_doc = .{
+        .cols = "The width of the terminal in cells.",
+        .rows = "The height of the terminal in cells.",
+        .xpixel = "The width of the terminal in pixels. 0 when the client does not know it.",
+        .ypixel = "The height of the terminal in pixels. 0 when the client does not know it.",
+        .foreground = "True: the client wants foreground messages. The session reads the foreground of the pty only while a client that asked for them is connected.",
+        .tty = "True: the client wants tty_mode messages. The session reads the line modes of the pty only while a client that asked for them is connected.",
+        .resume_epoch = "To resume after a lost link: the epoch of the hello of the session. Send both resume fields or none.",
+        .resume_offset = "To resume after a lost link: the offset after the last output byte that the client got. Send both resume fields or none.",
+    };
 
     pub const field_since = .{ .resume_epoch = 2, .resume_offset = 2, .tty = 3 };
 };
@@ -1600,6 +3270,13 @@ pub const Resize = struct {
     rows: u16,
     xpixel: u16 = 0,
     ypixel: u16 = 0,
+
+    pub const field_doc = .{
+        .cols = "The width of the terminal in cells.",
+        .rows = "The height of the terminal in cells.",
+        .xpixel = "The width of the terminal in pixels. 0 when the client does not know it.",
+        .ypixel = "The height of the terminal in pixels. 0 when the client does not know it.",
+    };
 };
 
 /// The client takes leadership without input (zmx 0003). It then sends its
@@ -1620,21 +3297,26 @@ pub const Lead = struct {
     pub const senders = from_session;
 
     leader: bool,
+
+    pub const field_doc = .{
+        .leader = "True: the client leads, and its size is the size of the pty.",
+    };
 };
 
 /// The `bytes` frames up to `SnapshotEnd` are a snapshot of the terminal,
-/// not output. `scrollback` is false for a snapshot after dropped output:
-/// it holds the screen only, and clears the old screen first.
+/// not output.
 pub const SnapshotStart = struct {
     pub const name = "snapshot.start";
     pub const since = 1;
     pub const senders = from_session;
 
     scrollback: bool,
-    /// The output offset that the screen in this snapshot shows: the output
-    /// bytes that follow it start here. A client that counts the output
-    /// bytes it gets takes this as its offset (`Attach.resume_offset`).
     offset: ?u64 = null,
+
+    pub const field_doc = .{
+        .scrollback = "True: the snapshot holds the scrollback. False after dropped output: it holds the screen only, and clears the old screen first.",
+        .offset = "The output offset that the screen in this snapshot shows: the output bytes that follow start here. A client that counts its output bytes takes this as its offset.",
+    };
 
     pub const field_since = .{ .offset = 2 };
 };
@@ -1648,8 +3330,11 @@ pub const Resumed = struct {
     pub const since = 2;
     pub const senders = from_session;
 
-    /// The offset of the first byte that follows. The client's own offset.
     offset: u64,
+
+    pub const field_doc = .{
+        .offset = "The offset of the first output byte that follows. It is the offset of the client.",
+    };
 };
 
 pub const SnapshotEnd = struct {
@@ -1665,10 +3350,13 @@ pub const Exit = struct {
     pub const since = 1;
     pub const senders = from_session;
 
-    /// The exit code, when the shell exited.
     code: ?u8 = null,
-    /// The signal number, when a signal ended the shell.
     signal: ?u8 = null,
+
+    pub const field_doc = .{
+        .code = "The exit code, when the shell exited.",
+        .signal = "The signal number, when a signal ended the shell.",
+    };
 };
 
 /// The client has the exit status. The session then ends.
@@ -1724,8 +3412,11 @@ pub const Title = struct {
     pub const since = 1;
     pub const senders = from_session;
 
-    /// As the program sent it. Not UTF-8 on every program.
     title: msgpack.Bin,
+
+    pub const field_doc = .{
+        .title = "The title, as the program sent it. Not UTF-8 from every program.",
+    };
 };
 
 /// The working directory that the shell reports (OSC 7).
@@ -1734,9 +3425,11 @@ pub const Cwd = struct {
     pub const since = 1;
     pub const senders = from_session;
 
-    /// The OSC 7 payload as the shell sent it: usually a `file://` URL,
-    /// percent-encoded. The receiver decodes it.
     url: msgpack.Bin,
+
+    pub const field_doc = .{
+        .url = "The OSC 7 payload, as the shell sent it: usually a percent-encoded file:// URL. The receiver decodes it.",
+    };
 };
 
 /// The process group that holds the pty (zmx 0010). Sent when the group or
@@ -1746,15 +3439,17 @@ pub const Foreground = struct {
     pub const since = 1;
     pub const senders = from_session;
 
-    /// The group is the session's own shell.
     idle: bool,
-    /// `comm` is in the host's `/etc/shells`. Null when the host has none.
     shell: ?bool = null,
-    /// The process name: the executable path on macOS, the kernel `comm` on
-    /// Linux.
     comm: msgpack.Bin,
-    /// The command line, its arguments joined by spaces.
     args: msgpack.Bin,
+
+    pub const field_doc = .{
+        .idle = "True: the foreground group is the own shell of the session.",
+        .shell = "True: comm is in /etc/shells of the host. Null when the host has no /etc/shells.",
+        .comm = "The name of the process: the executable path on macOS, the kernel comm on Linux.",
+        .args = "The command line, with its arguments joined by spaces.",
+    };
 };
 
 /// The server asks the session for one key press (`session.key`). The
@@ -1765,6 +3460,13 @@ pub const Key = struct {
     pub const senders = from_client;
 
     chord: []const u8,
+    /// Null: the session uses `true`, the default of the app.
+    option_as_alt: ?OptionAsAlt = null,
+
+    pub const field_doc = .{
+        .chord = "The key press, in the keybind grammar of the app: ctrl+c, for example.",
+        .option_as_alt = "The macos-option-as-alt of the pane in the app. Null: true, the default of the app.",
+    };
 };
 
 /// The server asks for the terminal's text (`session.history`). The session
@@ -1775,6 +3477,10 @@ pub const HistoryRead = struct {
     pub const senders = from_client;
 
     scrollback: bool = false,
+
+    pub const field_doc = .{
+        .scrollback = "True: the text includes the scrollback. False: the screen only.",
+    };
 };
 
 pub const History = struct {
@@ -1784,6 +3490,78 @@ pub const History = struct {
 
     text: msgpack.Bin,
     truncated: bool = false,
+
+    pub const field_doc = .{
+        .text = "The text of the terminal.",
+        .truncated = "True: the text was too long, and only its end is here.",
+    };
+};
+
+/// The server asks for the pty's line modes now, before it types for an
+/// `mcp` client (design/014 §5). The session answers with `TtyMode`, in the
+/// order of the requests, also when no client asked for `tty_mode`. A
+/// session that cannot read the modes answers a password read, so that the
+/// server refuses the input. A session has the `tty-read` cap when it
+/// answers this message.
+pub const TtyRead = struct {
+    pub const name = "tty_read";
+    pub const since = 3;
+    pub const senders = from_client;
+};
+
+/// The cap in a session's `hello` that says it answers `TtyRead`.
+pub const tty_read_cap = "tty-read";
+
+/// The cap of a session that sends `DesktopNotification`. A client takes a
+/// notification from the terminal it feeds only when the session has no
+/// such cap: a session of an older build.
+pub const notification_cap = "notification";
+
+/// The server asks the session to wait (`session.wait`). The session
+/// answers with `Waited` and the same `tag` when the wait ends. Waits end in
+/// any order.
+pub const Wait = struct {
+    pub const name = "wait";
+    pub const since = 3;
+    pub const senders = from_client;
+
+    tag: u64,
+    text: ?[]const u8 = null,
+    timeout_ms: u32,
+
+    pub const field_doc = .{
+        .tag = "The id of the wait. Waited carries the same tag.",
+        .text = "The marker. The wait ends when a line starts with it. Null: the wait ends when no command runs and the pane is quiet.",
+        .timeout_ms = "The longest time to wait, in milliseconds.",
+    };
+};
+
+/// The client of a `session.wait` left: the session stops the wait with
+/// this tag and sends no `waited`.
+pub const WaitCancel = struct {
+    pub const name = "wait_cancel";
+    pub const since = 3;
+    pub const senders = from_client;
+
+    tag: u64,
+
+    pub const field_doc = .{ .tag = "The tag of the wait to stop." };
+};
+
+pub const Waited = struct {
+    pub const name = "waited";
+    pub const since = 3;
+    pub const senders = from_session;
+
+    tag: u64,
+    end: WaitEnd,
+    line: ?msgpack.Bin = null,
+
+    pub const field_doc = .{
+        .tag = "The tag of the wait that ended.",
+        .end = "Why the wait ended: matched, done, exited or timeout.",
+        .line = "With matched: the newest line that starts with the marker, cut at 4 KiB.",
+    };
 };
 
 /// The server asks for the terminal's state (`session.inspect`). The session
@@ -1800,6 +3578,10 @@ pub const Inspect = struct {
     pub const senders = from_session;
 
     terminal: TerminalState,
+
+    pub const field_doc = .{
+        .terminal = "The state of the terminal of the session.",
+    };
 };
 
 /// How the pty reads input (`termios` `ICANON` and `ECHO`). A password read
@@ -1812,6 +3594,11 @@ pub const TtyMode = struct {
 
     canonical: bool,
     echo: bool,
+
+    pub const field_doc = .{
+        .canonical = "True: the pty reads input one line at a time (ICANON).",
+        .echo = "True: the pty echoes input (ECHO).",
+    };
 };
 
 pub const MarkKind = enum {
@@ -1836,15 +3623,17 @@ pub const Mark = struct {
     pub const field_since = .{ .output_tail = 3 };
 
     kind: MarkKind,
-    /// For `output` and `end`: the command line. The shell's own text when
-    /// it sent one, else the input cells of the prompt. Null when there is
-    /// neither.
     command: ?msgpack.Bin = null,
-    /// For `end`: the exit code, when the shell sent one.
     exit_code: ?i32 = null,
-    /// For `end` with a nonzero exit code: the last rows of the command's output,
-    /// as text (`events.outputTail`). Null when there is no output.
+    /// `events.outputTail` makes it.
     output_tail: ?msgpack.Bin = null,
+
+    pub const field_doc = .{
+        .kind = "The step: prompt, input, output or end.",
+        .command = "For output and end: the command line. It is the text of the shell when the shell sent one, else the input cells of the prompt. Null when there is neither.",
+        .exit_code = "For end: the exit code, when the shell sent one.",
+        .output_tail = "For end with a nonzero exit code: the last rows of the output of the command, as text. Null when there is no output.",
+    };
 };
 
 pub const ProgressState = enum {
@@ -1863,8 +3652,31 @@ pub const Progress = struct {
     pub const senders = from_session;
 
     state: ProgressState,
-    /// 0 to 100, when the program sent one.
     percent: ?u8 = null,
+
+    pub const field_doc = .{
+        .state = "The state of the progress report: remove, set, error, indeterminate or pause.",
+        .percent = "The progress, from 0 to 100. Null when the program sent none.",
+    };
+};
+
+/// A program asked for a desktop notification (OSC 9 or OSC 777). The
+/// session sends each one once, to each client that is attached then, and
+/// does not drop it for a client that is behind. A client that attaches
+/// later does not get it. A session with this message has the
+/// `notification_cap`.
+pub const DesktopNotification = struct {
+    pub const name = "notification";
+    pub const since = 3;
+    pub const senders = from_session;
+
+    title: msgpack.Bin,
+    body: msgpack.Bin,
+
+    pub const field_doc = .{
+        .title = "The title, as the program sent it. Empty for OSC 9, which has a body only.",
+        .body = "The body, as the program sent it. Not UTF-8 from every program.",
+    };
 };
 
 /// The program rang the bell (BEL).
@@ -1889,21 +3701,58 @@ pub const RunState = enum {
     unknown,
 };
 
+/// What started a run (`Status.source`).
+pub const RunSource = enum {
+    /// OSC 133;C: the shell says that a command runs.
+    mark,
+    /// An OSC 9;4 report of work.
+    progress,
+    /// A new group in front after a Return to a shell with no marks or to
+    /// a program (a nested shell).
+    foreground,
+    /// Output after a Return to a program in raw mode (an agent).
+    agent,
+    unknown,
+};
+
 /// The pane's run (`events.Watch`): `running` from OSC 133;C, a progress
 /// report that sets work, a new group in front after a Return to a shell
 /// with no marks or to a program (a nested shell), or output after a Return
 /// to a program in raw mode (an agent). `done` from OSC 133;D, a report that
 /// ends it, the shell or the group that took the Return back in front, or
 /// 3 s with no output while a program in raw mode is in front.
+///
+/// The session sends it again during a run when `source` or `raw` changes.
+/// A client shows a run as work only when the shell's mark started it and
+/// no program in raw mode is in front (`ProgramBadge`): the other sources
+/// are inferred, and a full-screen program draws all the time.
 pub const Status = struct {
     pub const name = "status";
     pub const since = 1;
     pub const senders = from_session;
 
     state: RunState,
-    /// With `done`: a progress report said error (v1's red dot). The exit
-    /// code does not count: it judges the command, not the run.
+    /// The red mark: the shell's end mark had an exit code other than 0
+    /// that no key of the terminal caused (Ctrl-C, Ctrl-\, Ctrl-Z), or a
+    /// progress report said error.
     failed: bool = false,
+    /// What started the run. With `idle`, the default; with `done`, the
+    /// source of the run that ended.
+    source: RunSource = .mark,
+    /// With `running`: a full-screen program or an agent is in front. The
+    /// terminal shows the alternate screen, or the program in front reads
+    /// each key (the pty is not in canonical mode). False in every other
+    /// state.
+    raw: bool = false,
+
+    pub const field_since = .{ .source = 3, .raw = 3 };
+
+    pub const field_doc = .{
+        .state = "The run state of the pane: idle (no command ran yet), running or done.",
+        .failed = "True with done: the command exited with a code other than 0 that Ctrl-C, Ctrl-\\ or Ctrl-Z did not cause, or a progress report said error.",
+        .source = "What started the run: mark (OSC 133;C), progress (OSC 9;4), foreground (a new group in front after a Return) or agent (output after a Return to a program in raw mode).",
+        .raw = "True with running: the terminal shows the alternate screen, or the program in front reads each key, as a full-screen program or an agent does.",
+    };
 };
 
 /// What the pane shows that the user did not see yet (design/004 §6). The
@@ -1911,23 +3760,32 @@ pub const Status = struct {
 /// later, with the app quit in between, gets it with the current state.
 /// `unseen` is set when a run ends (`status` goes to `done`) and when the
 /// bell rings; `failed` says that the run that ended failed. A new run
-/// clears `unseen` and `failed`. `Seen` clears all three. A client sends it
-/// when it shows the pane in the active app.
+/// clears `unseen` and `failed`. `output` is set when a program prints on
+/// the primary screen (`Watch.countsOutput`). `Seen` clears all of them. A
+/// client sends it when it shows the pane in the active app.
 pub const Attention = struct {
     pub const name = "attention";
     pub const since = 1;
     pub const senders = from_session;
 
-    /// A run ended, or the bell rang, and no client showed the pane since.
     unseen: bool = false,
-    /// With `unseen`: the ended run failed (`Status.failed`).
     failed: bool = false,
-    /// The bell rang and no client showed the pane since.
     bell: bool = false,
+    output: bool = false,
+
+    pub const field_doc = .{
+        .unseen = "True: a run ended, or the bell rang, and no client showed the pane since.",
+        .failed = "True with unseen: the run that ended failed.",
+        .bell = "True: the bell rang and no client showed the pane since.",
+        .output = "True: a program printed on the primary screen and no client showed the pane since.",
+    };
+    pub const field_since = .{ .output = 3 };
 };
 
-/// A client showed the pane to the user: clear the attention flags. The
-/// session answers with `attention`, also when nothing changed.
+/// A client showed the pane to the user: clear the attention flags and the
+/// `unseen` flag of each program status record. The session answers with
+/// `attention`, also when nothing changed, and with `program_status` when a
+/// record was unseen.
 pub const Seen = struct {
     pub const name = "seen";
     pub const since = 1;
@@ -1938,7 +3796,7 @@ pub const ProgramState = enum {
     /// At rest, waits for the user's next instruction.
     idle,
     working,
-    /// Finished work that the user did not look at yet.
+    /// Finished work. `ProgramRecord.unseen` says if the user saw it.
     done,
     /// Cannot continue until the user does something.
     blocked,
@@ -1959,30 +3817,31 @@ pub const ProgramNeed = enum {
 
 /// One record of a program's status (OSC 7501).
 pub const ProgramRecord = struct {
-    /// The record's id: names joined by `/`, where `a/b` is a child of `a`.
-    /// Empty for the root record, which is the program itself.
     id: []const u8 = "",
     state: ProgramState,
-    /// With `blocked`: what the program needs.
     kind: ?ProgramNeed = null,
-    /// With `working` or `blocked`: 0 to 100. Null when the program gave
-    /// none.
     progress: ?u8 = null,
-    /// A stable name for the program (`cargo`, `claude-code`). A record that
-    /// gave none has the `app` of its nearest ancestor that gave one, the
-    /// root record included.
     app: ?[]const u8 = null,
-    /// A short label for the record, decoded. UTF-8 with no control
-    /// characters; still the program's text.
     title: ?[]const u8 = null,
-    /// One line that says what the record does or waits for, decoded. As
-    /// `title`.
     msg: ?[]const u8 = null,
+    unseen: bool = false,
+
+    pub const field_since = .{ .unseen = 3 };
+
+    pub const field_doc = .{
+        .id = "The id of the record: names joined by /, where a/b is a child of a. Empty for the root record, which is the program itself.",
+        .state = "The state of the record: idle, working, done, blocked or error.",
+        .kind = "With blocked: what the program needs: permission, question or auth.",
+        .progress = "With working or blocked: the progress, from 0 to 100. Null when the program gave none.",
+        .app = "A stable name for the program: cargo, for example. A record that gave none has the app of its nearest ancestor that gave one, the root record included.",
+        .title = "A short label for the record, decoded: UTF-8 with no control characters. It is still the text of the program.",
+        .msg = "One line that says what the record does or waits for, decoded as title.",
+        .unseen = "True for a done or error record that no client showed since its report. Seen and a new run clear it.",
+    };
 };
 
-/// Every record of the program status protocol (OSC 7501) that the pane
-/// holds now, oldest first. Each change sends all of them, so an empty list
-/// clears them all. It coalesces as the title does.
+/// The records of the program status protocol (OSC 7501). Each change sends
+/// all of them. It coalesces as the title does.
 ///
 /// The session keeps the records as the protocol's terminal does: a report
 /// replaces its record, `clear` removes a record and the records under it, a
@@ -1990,13 +3849,18 @@ pub const ProgramRecord = struct {
 /// `blocked` and `idle` records, and a full reset removes every record. It
 /// keeps at most `max_program_records`, and removes the record that changed
 /// least recently to make space. `done` and `error` stay until the program
-/// replaces or clears them.
+/// replaces or clears them. A `done` or `error` record is `unseen` until a
+/// client sends `seen` or a new run starts. Then the records go again.
 pub const ProgramStatus = struct {
     pub const name = "program_status";
     pub const since = 1;
     pub const senders = from_session;
 
     records: []const ProgramRecord,
+
+    pub const field_doc = .{
+        .records = "Every record that the pane holds now, oldest first. An empty list clears them all.",
+    };
 };
 
 /// The most records that a pane keeps (the protocol requires 64 or more).
@@ -2004,9 +3868,10 @@ pub const max_program_records = 64;
 
 /// Every message on a pane channel. A new one goes here.
 pub const pane_messages = .{
-    State,   Attach,  Resize,     Claim,       Lead,     SnapshotStart, SnapshotEnd, Exit,   Take,          End,       Refresh,
-    Title,   Cwd,     Foreground, Mark,        Progress, Bell,          Activity,    Status, ProgramStatus, Attention, Seen,
-    Resumed, TtyMode, Key,        HistoryRead, History,  InspectRead,   Inspect,
+    State,               Attach,  Resize,     Claim,       Lead,     SnapshotStart, SnapshotEnd, Exit,   Take,          End,        Refresh,
+    Title,               Cwd,     Foreground, Mark,        Progress, Bell,          Activity,    Status, ProgramStatus, Attention,  Seen,
+    Resumed,             TtyMode, Key,        HistoryRead, History,  InspectRead,   Inspect,     Wait,   Waited,        WaitCancel, TtyRead,
+    DesktopNotification,
 };
 
 pub fn encodePane(w: *std.Io.Writer, comptime M: type, value: M) std.Io.Writer.Error!void {

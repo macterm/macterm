@@ -28,8 +28,8 @@ pub const PaneId = ids.PaneId;
 pub const SplitId = ids.SplitId;
 
 /// The version of the file that this build writes (design/010 §2). Version
-/// 1 had a list of workspaces apart from the projects; `file.zig` still
-/// reads it (design/010 §11).
+/// 1 kept the tabs in a list of its own (key `workspaces`), apart from
+/// the projects; `file.zig` still reads it (design/010 §11).
 pub const version: u32 = 2;
 
 /// Where the sidebar draws a project (design/010 §11, §2).
@@ -49,6 +49,13 @@ pub const Tab = struct {
     custom_title: ?[]const u8 = null,
     root: SplitNode,
     focused: ?PaneId = null,
+
+    pub const field_doc = .{
+        .id = "The id of the tab.",
+        .custom_title = "The name that the user gave the tab. Null when the tab has no name.",
+        .root = "The split tree of the panes of the tab.",
+        .focused = "The pane that has the focus in the tab.",
+    };
 };
 
 /// One project: a row of the tree, or a hidden project (Pinned, Scratch
@@ -58,29 +65,37 @@ pub const Tab = struct {
 pub const Project = struct {
     id: ProjectId,
     name: []const u8,
-    /// A local path, or `user@host:dir`. Can be empty (design/013, "Ethan
-    /// chose B" §1).
+    /// design/013, "Ethan chose B" §1.
     path: []const u8,
     color: ?[]const u8 = null,
-    /// Orders the children of one parent.
     sort_order: i64 = 0,
-    /// Unix time in milliseconds.
     created_at: i64 = 0,
-    /// The project that holds this one. Null or empty is the top level.
     /// A project can hold tabs and projects at the same time. `Model.parentOf`
     /// reads an unknown parent as the top level. The file stays valid
     /// (design/013, "Ethan chose B" §1).
     parent: ?ProjectId = null,
     sidebar: ProjectSidebar = .tree,
-    /// The project holds at most one tab.
     single_tab: bool = false,
-    /// `project.remove` may remove it.
     removable: bool = true,
-    /// The one short word that finds this project (`pinned`, `scratch`,
-    /// `quick`). Unique in the model.
     alias: ?[]const u8 = null,
     tabs: []Tab = &.{},
     active_tab: ?TabId = null,
+
+    pub const field_doc = .{
+        .id = "The id of the project.",
+        .name = "The name of the project.",
+        .path = "The folder of the project: a local path, or user@host:dir for a remote project. Can be empty.",
+        .color = "The color tag of the project. Null when the project has no color tag.",
+        .sort_order = "Orders the projects that have the same parent.",
+        .created_at = "When the project was made, in Unix time in milliseconds.",
+        .parent = "The project that holds this project. Null or empty is the top level.",
+        .sidebar = "Where the sidebar shows the project: tree is a row of the project tree; top and bottom show its tabs as rows above or below the tree, with no project row; none is a project that no window shows. project.create sets it, and it never changes.",
+        .single_tab = "If true, the project holds at most one tab. project.create sets it, and it never changes.",
+        .removable = "If true, project.remove can remove the project. project.create sets it, and it never changes.",
+        .alias = "A short word that finds the project (pinned, scratch, quick). It is unique in the model. project.create sets it, and it never changes.",
+        .tabs = "The tabs of the project, in their order.",
+        .active_tab = "The tab that the project shows.",
+    };
 
     /// Reads a project of `model.json`, and drops the `kind` that an older
     /// build wrote: the parser refuses an unknown key. Only the token
@@ -138,6 +153,8 @@ pub const Project = struct {
 
 pub const Selection = struct {
     active_project: ?ProjectId = null,
+
+    pub const field_doc = .{ .active_project = "The project that is selected." };
 };
 
 /// What `model.json` holds. The protocol carries it too (`state.subscribe`,
@@ -149,6 +166,14 @@ pub const ModelData = struct {
     imported_v1: bool = false,
     projects: []Project = &.{},
     selection: Selection = .{},
+
+    pub const field_doc = .{
+        .version = "The version of the format of the model.",
+        .epoch_hint = "A number that the server keeps and sends back with no change. It has no other use.",
+        .imported_v1 = "If true, the model has the import of the v1 files, and model.import is refused. The server sets it: it ignores the value that a client sends.",
+        .projects = "Every project of the model.",
+        .selection = "What is selected in the model.",
+    };
 };
 
 pub const Error = error{
@@ -164,6 +189,9 @@ pub const Error = error{
     /// in a `single_tab` project, the removal of a project that is not
     /// `removable`, the selection of a project that no window draws.
     Refused,
+    /// The name of a `tree` project contains the separator of a path of
+    /// names, `>` (`nameAllowed`).
+    SeparatorInName,
 };
 
 /// The most recent ids first, with no duplicates.
@@ -360,10 +388,11 @@ pub const Model = struct {
     /// Adds a project with no tabs (`p.tabs` and `p.active_tab` are not
     /// read). Its capability fields must keep the rules of `validate`: a
     /// unique `alias`, and a parent only for a `tree` project, in a `tree`
-    /// project.
+    /// project. The name of a `tree` project has no `>` (`nameAllowed`).
     pub fn addProject(m: *Model, p: Project) Error!void {
         const a = m.alloc();
         if (p.id.isEmpty()) return error.BadRequest;
+        if (!nameAllowed(p.sidebar, p.name)) return error.SeparatorInName;
         if (m.findProject(p.id) != null) return error.DuplicateId;
         if (p.alias) |x| {
             if (x.len == 0) return error.BadRequest;
@@ -389,6 +418,45 @@ pub const Model = struct {
             .alias = try dupeText(a, p.alias),
         };
         m.data.projects = try appendOne(Project, a, m.data.projects, copy);
+    }
+
+    /// Gives the project `id` the name `name`. The name of a `tree` project
+    /// has no `>` (`nameAllowed`).
+    pub fn renameProject(m: *Model, id: ProjectId, name: []const u8) Error!void {
+        const p = m.findProject(id) orelse return error.NotFound;
+        if (!nameAllowed(p.sidebar, name)) return error.SeparatorInName;
+        p.name = try m.alloc().dupe(u8, name);
+    }
+
+    /// The separator of a path of names (`Work > api`). A name can have a
+    /// slash.
+    pub const name_separator = '>';
+
+    /// Whether a project of `sidebar` can have the name `name`. A nested
+    /// project is named by the path of names from the top level
+    /// (`Work > api`), so a `>` in the name of a `tree` project makes that
+    /// path ambiguous. A hidden project is not on such a path: a widget
+    /// keeps the name that `widgets.yaml` gives it. `validate` does not
+    /// apply this rule; `allowOldNames` changes a name from before it.
+    pub fn nameAllowed(sidebar: ProjectSidebar, name: []const u8) bool {
+        return sidebar != .tree or std.mem.indexOfScalar(u8, name, name_separator) == null;
+    }
+
+    /// Changes each `>` in the name of a `tree` project to `-`, so that a
+    /// name from before the rule of `nameAllowed` keeps it. The file reader
+    /// calls it, for `model.json` and for `model.import`. Names can be the
+    /// same, so the change adds no suffix. Gives the count of names that
+    /// changed.
+    pub fn allowOldNames(m: *Model) Allocator.Error!usize {
+        var count: usize = 0;
+        for (m.data.projects) |*p| {
+            if (nameAllowed(p.sidebar, p.name)) continue;
+            const name = try m.alloc().dupe(u8, p.name);
+            std.mem.replaceScalar(u8, name, name_separator, '-');
+            p.name = name;
+            count += 1;
+        }
+        return count;
     }
 
     /// The project that holds `p`, or null for the top level. An unknown
@@ -751,6 +819,55 @@ pub const Model = struct {
         if (!tree.swap(&tab.root, x, y)) return error.BadRequest;
     }
 
+    /// Puts `new_pane` in the place of pane `pane_id`. The focus, the zoom
+    /// and the focus history move to the new pane. Returns the old pane: it
+    /// left the model.
+    pub fn replacePane(m: *Model, pane_id: PaneId, new_pane: Pane) Error!Pane {
+        const a = m.alloc();
+        const tab = m.findPaneTab(pane_id) orelse return error.NotFound;
+        if (new_pane.id.isEmpty() or new_pane.session.len == 0) return error.BadRequest;
+        if (m.nodeIdInUse(new_pane.id.text)) return error.DuplicateId;
+        const fresh = try tree.clonePane(a, new_pane);
+        const slot = tree.findPaneMut(&tab.root, pane_id).?;
+        const old = slot.*;
+        slot.* = fresh;
+        if (tab.focused != null and tab.focused.?.eql(old.id)) tab.focused = fresh.id;
+        if (m.zoomed.getPtr(tab.id)) |z| {
+            if (z.eql(old.id)) z.* = fresh.id;
+        }
+        if (m.pane_history.getPtr(tab.id)) |h| h.remove(old.id);
+        return old;
+    }
+
+    /// Sets the folders of a pane that are not null.
+    pub fn setPaneFolders(m: *Model, pane_id: PaneId, cwd: ?[]const u8, host_session_dir: ?[]const u8) Error!void {
+        const a = m.alloc();
+        const tab = m.findPaneTab(pane_id) orelse return error.NotFound;
+        const pane = tree.findPaneMut(&tab.root, pane_id).?;
+        if (cwd) |c| pane.cwd = try a.dupe(u8, c);
+        if (host_session_dir) |d| pane.host_session_dir = try a.dupe(u8, d);
+    }
+
+    /// Puts `root` in place of the tree of a tab. A pane or a split of the
+    /// old tree can keep its id in the new one. The focus is `focused` when
+    /// the new tree has it, else the first pane. Any zoom ends. Returns the
+    /// panes of the old tree that are not in the new one.
+    pub fn setTabRoot(m: *Model, tab_id: TabId, root: SplitNode, focused: ?PaneId) Error![]const Pane {
+        const a = m.alloc();
+        const tab = m.findTab(tab_id) orelse return error.NotFound;
+        try m.checkFreshIds(&root, &tab.root);
+        const copy = try tree.clone(a, root);
+        var old: std.ArrayList(Pane) = .empty;
+        try appendPanes(a, &tab.root, &old);
+        var gone: std.ArrayList(Pane) = .empty;
+        for (old.items) |p| if (!tree.contains(&copy, p.id)) try gone.append(a, p);
+        tab.root = copy;
+        tab.focused = if (focused) |f| (if (tree.findPane(&copy, f)) |p| p.id else tree.firstPane(&copy).id) else tree.firstPane(&copy).id;
+        _ = m.zoomed.remove(tab.id);
+        _ = m.pane_history.remove(tab.id);
+        return gone.items;
+    }
+
     pub fn setAttention(m: *Model, pane_id: PaneId, attention: tree.ModelAttention) Error!void {
         const tab = m.findPaneTab(pane_id) orelse return error.NotFound;
         tree.findPaneMut(&tab.root, pane_id).?.attention = attention;
@@ -895,9 +1012,42 @@ fn findIn(projects: []const Project, id: ProjectId) ?*const Project {
     return null;
 }
 
+/// The `tree` projects in the order of the sidebar: depth first, a parent
+/// before its children, and the children of each parent in `sort_order`.
+/// `ProjectStore.projects` has the same order, and `project:N` counts in it.
+pub fn treeOrder(a: Allocator, projects: []const Project) Allocator.Error![]const *const Project {
+    var out: std.ArrayList(*const Project) = .empty;
+    try appendChildren(a, projects, null, &out);
+    return out.items;
+}
+
+fn appendChildren(a: Allocator, projects: []const Project, parent: ?ProjectId, out: *std.ArrayList(*const Project)) Allocator.Error!void {
+    for (try childrenIn(a, projects, parent)) |p| {
+        try out.append(a, p);
+        try appendChildren(a, projects, p.id, out);
+    }
+}
+
+/// The `tree` projects whose parent is `parent` (null: the top level), in
+/// sidebar order.
+pub fn childrenIn(a: Allocator, projects: []const Project, parent: ?ProjectId) Allocator.Error![]const *const Project {
+    var children: std.ArrayList(*const Project) = .empty;
+    for (projects) |*p| {
+        const up = parentIn(projects, p);
+        const same = if (up == null or parent == null) up == null and parent == null else up.?.eql(parent.?);
+        if (p.sidebar == .tree and same) try children.append(a, p);
+    }
+    std.sort.insertion(*const Project, children.items, {}, struct {
+        fn lessThan(_: void, x: *const Project, y: *const Project) bool {
+            return x.sort_order < y.sort_order;
+        }
+    }.lessThan);
+    return children.items;
+}
+
 /// `Model.parentOf` over a list of projects, so that `validate` reads the
 /// tree as the model does.
-fn parentIn(projects: []const Project, p: *const Project) ?ProjectId {
+pub fn parentIn(projects: []const Project, p: *const Project) ?ProjectId {
     const first = topLevelIfEmpty(p.parent) orelse return null;
     if (findIn(projects, first) == null) return null;
     var at = first;

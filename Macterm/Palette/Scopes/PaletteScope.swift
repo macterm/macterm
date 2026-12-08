@@ -21,11 +21,19 @@ import Foundation
 enum PaletteScopeID: Hashable {
     case passwords
     case files
+    /// New Remote Project, step 1: the hosts of the ssh config
+    /// (`RemoteHostsPaletteScope`). The step of a command of the Projects
+    /// category, so it is not in `builtIn`.
+    case remoteHosts
     /// A screen of a custom palette (`CustomPaletteFile`): its file, node,
     /// the values exported above it and the pill naming it.
     case custom(CustomPaletteTarget)
     /// A screen that asks for one value (`PaletteInput`).
     case input(PaletteInput)
+    /// The projects that these nodes, projects or tabs, can move to
+    /// (`MoveToProjectPaletteScope`). The nodes are the selected rows, so
+    /// the pill counts them as the row's title does.
+    case moveToProject([SidebarItem])
 
     /// The screens Macterm ships.
     static let builtIn: [PaletteScopeID] = [.passwords, .files]
@@ -36,8 +44,10 @@ enum PaletteScopeID: Hashable {
         switch self {
         case .passwords: PalettePill(title: AppCommand.passwordManager.title, icon: "key.fill")
         case .files: PalettePill(title: AppCommand.files.title, icon: "doc.text.magnifyingglass")
+        case .remoteHosts: PalettePill(title: AppCommand.newRemoteProject.title, icon: RemoteHostsPaletteScope.icon)
         case let .custom(target): target.pill
         case let .input(input): input.pill
+        case let .moveToProject(items): PalettePill(title: AppCommand.moveToProjectTitle(for: items), icon: "folder")
         }
     }
 
@@ -49,8 +59,10 @@ enum PaletteScopeID: Hashable {
         switch self {
         case .passwords: String(localized: "Manage passwords")
         case .files: String(localized: "Browse files and folders in this project")
+        case .remoteHosts: String(localized: "Add a folder on an ssh host as a project")
         case .custom,
-             .input: ""
+             .moveToProject: ""
+        case let .input(input): input.summary
         }
     }
 
@@ -60,9 +72,17 @@ enum PaletteScopeID: Hashable {
         switch self {
         case .passwords: .passwordManager
         case .files: .files
+        case .remoteHosts: .newRemoteProject
         case .custom,
              .input: nil
+        case let .moveToProject(items): Self.moveCommand(for: items)
         }
+    }
+
+    /// The command of the Move to Project screen for `items`: Move Project
+    /// into Project for projects only, else Move Tab to Project.
+    private static func moveCommand(for items: [SidebarItem]) -> AppCommand {
+        items.contains(where: \.isTab) ? .moveToProject : .moveProjectToProject
     }
 
     @MainActor
@@ -70,16 +90,24 @@ enum PaletteScopeID: Hashable {
         switch self {
         case .passwords: PasswordPaletteScope()
         case .files: FilesPaletteScope()
+        case .remoteHosts: RemoteHostsPaletteScope()
         case let .custom(target): CustomPaletteScope(target: target)
         case let .input(input): InputPaletteScope(input: input)
+        case let .moveToProject(items): MoveToProjectPaletteScope(items: items)
         }
     }
 }
 
-/// A pill in the breadcrumb above the input: a frame's name and glyph.
+/// A pill in the breadcrumb above the input: a frame's name and glyph. An
+/// input screen's pill has no glyph (`PaletteInput.pill`).
 struct PalettePill: Hashable {
     let title: String
-    let icon: PaletteIcon
+    let icon: PaletteIcon?
+
+    init(title: String, icon: PaletteIcon? = nil) {
+        self.title = title
+        self.icon = icon
+    }
 }
 
 /// A listing in flight: what the scope is waiting on, shown with a spinner
@@ -87,18 +115,31 @@ struct PalettePill: Hashable {
 /// trailing edge while it refreshes rows already up.
 struct PaletteLoading: Equatable {
     let message: String
+    /// The names of the project that the Files screen indexes, or nil. The
+    /// notice then draws the message with a chevron between the names
+    /// (`ProjectPathText`); `message` keeps the plain form.
+    var indexedProject: [String]?
+
+    /// The message of the Files screen while it indexes the project of
+    /// `names`.
+    static func indexing(_ names: [String]) -> PaletteLoading {
+        PaletteLoading(
+            message: String(localized: "Indexing \(Project.displayPathText(names))…"),
+            indexedProject: names
+        )
+    }
 }
 
 /// A listing that failed — a command not found, exiting non-zero, or
-/// printing something that isn't the shape asked for. Shown as a row at
-/// the top of the results, above any rows an earlier listing left, with
-/// Retry (`PaletteScope.retry`, also ⌘R). `detail` is the reason as the
+/// printing something that isn't the shape asked for. Shown as the
+/// palette's one notice, centered, above any rows an earlier listing left,
+/// with Retry (`PaletteScope.retry`, also ⌘R). `detail` is the reason as the
 /// user can act on it: the command's stderr, or where the output stopped
 /// parsing.
 ///
 /// A failure that is not `retryable` is a refusal: an input screen's value
-/// that is not allowed (`InputPaletteScope`). It shows as one line, with no
-/// Retry, because the user acts on it by changing the text.
+/// that is not allowed (`InputPaletteScope`). It shows as the same notice,
+/// with no Retry, because the user acts on it by changing the text.
 struct PaletteFailure: Error, Equatable {
     let title: String
     let detail: String?

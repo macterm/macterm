@@ -66,71 +66,10 @@ struct PaneTests {
         #expect(p.sidebarSegmentTitle == p.processTitle)
     }
 
-    /// After an app restart, a restored pane attaches to a session whose
-    /// `sleep 300` still runs. The session sends its run status at `hello`,
-    /// before the foreground that the attach asks for. The pane has had no
-    /// input in this app, but the run is real: the name and the state agree.
-    @Test
-    func a_restored_pane_whose_session_runs_a_program_is_running() {
-        let p = Pane(projectPath: "/", projectID: UUID(), sessionName: "macterm-proj-aaaaaaaabbbb")
-        p.receiveSessionStatus(MactermProtocol.Status(state: .running))
-        report(p, "sleep")
-        #expect(p.foregroundProcessName == "sleep")
-        #expect(p.executionState == .running)
-        report(p, "zsh", shell: true)
-        #expect(p.executionState == .done)
-    }
+    // MARK: - Run state from the session
 
-    /// The same, when the foreground report comes first.
-    @Test
-    func a_running_status_after_the_report_starts_the_run() {
-        let p = Pane(projectPath: "/", projectID: UUID(), sessionName: "macterm-proj-aaaaaaaabbbb")
-        report(p, "sleep")
-        #expect(p.executionState == .idle)
-        p.receiveSessionStatus(MactermProtocol.Status(state: .running))
-        #expect(p.executionState == .running)
-    }
-
-    /// A session at its prompt trusts nothing: start-up foregrounds stay idle.
-    @Test
-    func an_idle_status_keeps_startup_foregrounds_idle() {
-        let p = Pane(projectPath: "/", projectID: UUID())
-        p.receiveSessionStatus(MactermProtocol.Status(state: .idle))
-        report(p, "login")
-        #expect(p.executionState == .idle)
-    }
-
-    /// `pane run '/bin/sh -c "…"'`: the session reports `sh`, a shell by
-    /// `/etc/shells`, with the `-c` command line. That is a run, and the
-    /// login shell's return ends it (End-to-End, issue 0484).
-    @Test
-    func a_shell_that_runs_minus_c_is_a_run() {
-        let p = Pane(projectPath: "/", projectID: UUID())
-        p.lineMode = .echoing
-        p.applyForeground(SessionForeground(comm: "bash", isIdle: true, isShell: true, command: "-bash"))
-        p.recordUserInteraction()
-        p.recordCommandSubmission(hasContent: true)
-        p.applyForeground(SessionForeground(
-            comm: "/bin/sh", isIdle: false, isShell: true, command: "/bin/sh -c sleep 1; printf started; sleep 6"
-        ))
-        #expect(p.executionState == .running)
-        p.applyForeground(SessionForeground(comm: "bash", isIdle: true, isShell: true, command: "-bash"))
-        #expect(p.executionState == .done)
-    }
-
-    /// A login shell and nushell under ghostty's wrapper own their prompt:
-    /// a Return there starts no run.
-    @Test
-    func a_shell_at_its_prompt_is_no_run() {
-        for command in ["-zsh", "/opt/homebrew/bin/nu --execute use ghostty *"] {
-            let p = Pane(projectPath: "/", projectID: UUID())
-            p.lineMode = .echoing
-            p.recordUserInteraction()
-            p.recordCommandSubmission(hasContent: true)
-            let comm = String(command.split(separator: " ")[0])
-            p.applyForeground(SessionForeground(comm: comm, isIdle: true, isShell: true, command: command))
-            #expect(p.executionState == .idle)
-        }
+    private func status(_ state: MactermProtocol.RunState, failed: Bool = false) -> MactermProtocol.Status {
+        MactermProtocol.Status(state: state, failed: failed)
     }
 
     @Test
@@ -139,144 +78,87 @@ struct PaneTests {
         #expect(p.executionState == .idle)
     }
 
+    /// The session's status starts the run, its end with the `unseen` flag
+    /// is `.done`, and the user's look is `.idle` again.
     @Test
-    func initialForegroundBeforeUserInteraction_staysIdle() {
+    func a_run_is_running_then_done_then_idle_when_seen() {
         let p = Pane(projectPath: "/", projectID: UUID())
+        p.receiveSessionStatus(status(.running))
+        #expect(p.executionState == .running)
+        // The session sends the status before the flags.
+        p.receiveSessionStatus(status(.done))
+        #expect(p.executionState == .idle)
+        p.receiveAttention(MactermProtocol.Attention(unseen: true))
+        #expect(p.executionState == .done)
+        p.markSeen()
+        #expect(p.executionState == .idle)
+    }
+
+    /// A pane with no run ignores a status that says none.
+    @Test
+    func a_done_status_with_no_run_changes_nothing() {
+        let p = Pane(projectPath: "/", projectID: UUID())
+        p.receiveSessionStatus(status(.done))
+        #expect(p.executionState == .idle)
+    }
+
+    /// Running wins over a flag that a run before it left.
+    @Test
+    func running_wins_over_an_unseen_flag() {
+        let p = Pane(projectPath: "/", projectID: UUID())
+        p.receiveAttention(MactermProtocol.Attention(unseen: true))
+        p.receiveSessionStatus(status(.running))
+        #expect(p.executionState == .running)
+    }
+
+    /// After an app restart, a restored pane attaches to a session whose
+    /// `sleep 300` still runs. The session sends its status at `hello`: the
+    /// pane is running with no input in this app, and the name agrees.
+    @Test
+    func a_restored_pane_whose_session_runs_a_program_is_running() {
+        let p = Pane(projectPath: "/", projectID: UUID(), sessionName: "macterm-proj-aaaaaaaabbbb")
+        p.receiveSessionStatus(status(.running))
         report(p, "sleep")
-        p.markTerminalActivity()
-        p.settleTerminalActivityIfQuiet(now: Date(timeIntervalSince1970: 3), quietInterval: 3)
         #expect(p.foregroundProcessName == "sleep")
+        #expect(p.executionState == .running)
+    }
+
+    /// The foreground alone is no run: only the session's status is. A
+    /// start-up foreground (login(1)) and a TUI in raw mode stay idle.
+    @Test
+    func a_foreground_report_alone_starts_no_run() {
+        let p = Pane(projectPath: "/", projectID: UUID())
+        report(p, "login")
+        #expect(p.executionState == .idle)
+        report(p, "vim", raw: true)
+        #expect(p.executionState == .idle)
+        report(p, shellName(), shell: true)
         #expect(p.executionState == .idle)
     }
 
+    /// A surface teardown ends what the channel said: the next channel's
+    /// session sends its status again.
     @Test
-    func progressBeforeUserInteraction_staysIdle() {
+    func teardown_ends_the_run_state() {
         let p = Pane(projectPath: "/", projectID: UUID())
-        p.markCommandRunning()
-        p.markProgressFinished()
+        p.receiveSessionStatus(status(.running))
+        p.surfacesWillTearDown(hadView: true)
         #expect(p.executionState == .idle)
     }
 
-    @Test
-    func layoutCommand_tracksInitialForegroundBeforeUserInteraction() {
-        let p = Pane(projectPath: "/", projectID: UUID(), start: .typed("npm test"))
-        report(p, "npm")
-        #expect(p.executionState == .running)
-    }
+    // MARK: - The prompt, from the session's marks
 
     @Test
-    func executionState_marks_running_then_done_then_idle_on_acknowledge() {
+    func the_shell_is_at_its_prompt_from_the_end_mark_until_the_next_command() {
         let p = Pane(projectPath: "/", projectID: UUID())
-        p.recordUserInteraction()
-        p.markCommandRunning()
-        #expect(p.executionState == .running)
-        p.markCommandFinished()
-        #expect(p.executionState == .done)
-        p.acknowledgeCommandCompletion()
-        #expect(p.executionState == .idle)
-    }
-
-    @Test
-    func progressFinishedFromIdle_staysIdle() {
-        let p = Pane(projectPath: "/", projectID: UUID())
-        p.markProgressFinished()
-        #expect(p.executionState == .idle)
-    }
-
-    @Test
-    func progressStartAndFinish_tracksRunningThenDone() {
-        let p = Pane(projectPath: "/", projectID: UUID())
-        p.recordUserInteraction()
-        p.markCommandRunning()
-        #expect(p.executionState == .running)
-        p.markProgressFinished()
-        #expect(p.executionState == .done)
-    }
-
-    @Test
-    func progressRunning_isNotCompletedByForegroundOrOutputActivity() {
-        let p = Pane(projectPath: "/", projectID: UUID())
-        p.recordUserInteraction()
-        p.markCommandRunning()
-        report(p, "sleep")
-        p.markTerminalActivity(at: Date(timeIntervalSince1970: 100))
-        p.settleTerminalActivityIfQuiet(now: Date(timeIntervalSince1970: 200), quietInterval: 3)
-        #expect(p.executionState == .running)
-        p.markProgressFinished()
-        #expect(p.executionState == .done)
-    }
-
-    @Test
-    func progressFinished_settlesCurrentForegroundProcess() {
-        let p = Pane(projectPath: "/", projectID: UUID())
-        p.recordUserInteraction()
-        report(p, "node")
-        p.markCommandRunning()
-        #expect(p.executionState == .running)
-        p.markProgressFinished()
-        #expect(p.executionState == .done)
-        report(p, "node")
-        #expect(p.executionState == .done)
-    }
-
-    @Test
-    func progressFinished_settlesNextForegroundProcessWhenNoneWasCaptured() {
-        let p = Pane(projectPath: "/", projectID: UUID())
-        p.recordUserInteraction()
-        p.markCommandRunning()
-        p.markProgressFinished()
-        #expect(p.executionState == .done)
-        report(p, "node")
-        #expect(p.executionState == .done)
-    }
-
-    @Test
-    func progressFinished_ignoresOutputFromSettledForegroundProcess() {
-        let p = Pane(projectPath: "/", projectID: UUID())
-        p.recordUserInteraction()
-        report(p, "node")
-        p.markCommandRunning()
-        p.markProgressFinished()
-        p.markTerminalActivity()
-        #expect(p.executionState == .done)
-    }
-
-    @Test
-    func progressFinished_allowsForegroundRestartAfterProcessChanges() {
-        let p = Pane(projectPath: "/", projectID: UUID())
-        p.recordUserInteraction()
-        report(p, "node")
-        p.markCommandRunning()
-        p.markProgressFinished()
-        report(p, "python")
-        #expect(p.executionState == .running)
-    }
-
-    // MARK: - Progress failure (OSC 9;4 ERROR)
-
-    /// The state a SET leaves a pane in once it has had input: a
-    /// progress-owned run.
-    private func progressRunningPane() -> Pane {
-        let p = Pane(projectPath: "/", projectID: UUID())
-        p.recordUserInteraction()
-        p.markCommandRunning()
-        return p
-    }
-
-    @Test
-    func progressEnd_endsTheRun() {
-        let p = progressRunningPane()
-        p.markProgressFinished()
-        #expect(p.executionState == .done)
-    }
-
-    /// An end with no run to end marks nothing.
-    @Test
-    func progressEndBeforeAnyRun_marksNothing() {
-        let p = Pane(projectPath: "/", projectID: UUID())
-        p.recordUserInteraction()
-        p.markProgressFinished()
-        #expect(p.executionState == .idle)
+        #expect(!p.isShellAtPrompt)
+        p.receiveSessionMark(MactermProtocol.Mark(kind: .end))
+        #expect(p.isShellAtPrompt)
+        p.receiveSessionMark(MactermProtocol.Mark(kind: .prompt))
+        p.receiveSessionMark(MactermProtocol.Mark(kind: .input))
+        #expect(p.isShellAtPrompt)
+        p.receiveSessionMark(MactermProtocol.Mark(kind: .output))
+        #expect(!p.isShellAtPrompt)
     }
 
     @Test
@@ -317,12 +199,28 @@ struct PaneTests {
 
     @Test
     func markSeen_clearsTheFlagsAndADoneRun() {
-        let p = progressRunningPane()
-        p.markProgressFinished()
+        let p = Pane(projectPath: "/", projectID: UUID())
+        p.receiveSessionStatus(MactermProtocol.Status(state: .running))
+        p.receiveSessionStatus(MactermProtocol.Status(state: .done))
         p.receiveAttention(MactermProtocol.Attention(unseen: true, failed: true, bell: true))
+        #expect(p.executionState == .done)
         p.markSeen()
         #expect(p.attention == MactermProtocol.Attention())
         #expect(p.executionState == .idle)
+    }
+
+    /// New output marks the pane's badge until the user looks at it.
+    @Test
+    func newOutput_marksTheBadgeUntilSeen() {
+        let p = Pane(projectPath: "/", projectID: UUID())
+        p.receiveAttention(MactermProtocol.Attention(output: true))
+        #expect(p.programBadge == .output)
+        #expect(p.pillBadge == .output)
+        #expect(p.executionState == .idle)
+        p.markSeen()
+        #expect(p.attention == MactermProtocol.Attention())
+        #expect(p.programBadge == nil)
+        #expect(p.pillBadge == nil)
     }
 
     @Test
@@ -344,235 +242,139 @@ struct PaneTests {
     }
 
     @Test
-    func commandFinishedFromIdle_staysIdle() {
-        // Shell integration emits OSC 133;D on every precmd, including empty
-        // commands (Enter, Ctrl-C, Ctrl-L on an idle prompt). A COMMAND_FINISHED
-        // with no preceding running state must not flip the pane to `.done`, or
-        // clearing an idle terminal would persist a spurious checkmark.
+    func program_status_comes_from_the_session_and_clears_with_no_records() {
         let p = Pane(projectPath: "/", projectID: UUID())
-        p.markCommandFinished()
-        #expect(p.executionState == .idle)
+        #expect(p.programStatus == nil)
+        #expect(p.programBadge == nil)
+        p.receiveLinkEvent(.programStatus([
+            MactermProtocol.ProgramRecord(id: "", state: .blocked, kind: .permission, progress: 10, msg: "Run rm?"),
+        ]))
+        #expect(p.programStatus == PaneProgramStatus(state: .blocked, kind: .permission, message: "Run rm?", progress: 10))
+        #expect(p.programBadge == .blocked(.permission))
+        p.receiveLinkEvent(.programStatus([]))
+        #expect(p.programRecords.isEmpty)
+        #expect(p.programStatus == nil)
+        #expect(p.programBadge == nil)
     }
 
     @Test
-    func commandFinishedFromRunning_marksDone() {
+    func program_status_clears_when_the_session_ends() {
         let p = Pane(projectPath: "/", projectID: UUID())
-        p.recordUserInteraction()
-        report(p, "sleep")
+        p.receiveProgramStatus([MactermProtocol.ProgramRecord(id: "", state: .working)])
+        p.receiveLinkEvent(.progress(MactermProtocol.Progress(state: .set, percent: 5)))
+        p.receiveLinkEvent(.ended)
+        #expect(p.programStatus == nil)
+        #expect(p.progressReport == nil)
+    }
+
+    @Test
+    func teardown_drops_the_program_status() {
+        let p = Pane(projectPath: "/", projectID: UUID())
+        p.receiveProgramStatus([MactermProtocol.ProgramRecord(id: "", state: .working)])
+        p.receiveLinkEvent(.progress(MactermProtocol.Progress(state: .set, percent: 5)))
+        p.surfacesWillTearDown(hadView: false)
+        #expect(p.programStatus == nil)
+        #expect(p.progressReport == nil)
+    }
+
+    /// An OSC 9;4 report is a `working` status with its percent, and the
+    /// pane pill shows it.
+    @Test
+    func a_progress_report_is_a_working_status() {
+        let p = Pane(projectPath: "/", projectID: UUID())
+        p.receiveSessionStatus(MactermProtocol.Status(state: .running))
+        p.receiveLinkEvent(.progress(MactermProtocol.Progress(state: .set, percent: 40)))
+        #expect(p.programStatus == PaneProgramStatus(state: .working, progress: 40))
+        #expect(p.pillBadge == .working)
+        p.receiveLinkEvent(.progress(nil))
+        #expect(p.programStatus == nil)
+        #expect(p.pillBadge == nil)
+        #expect(p.programBadge == .working)
+    }
+
+    /// Ethan, 2026-12-02: a full-screen program has no spinner unless it
+    /// asks. The run state stays for `pane list` and the Done mark.
+    @Test
+    func a_raw_mode_program_has_no_spinner_unless_it_sends_a_report() {
+        let p = Pane(projectPath: "/", projectID: UUID())
+        p.receiveSessionStatus(MactermProtocol.Status(state: .running))
+        #expect(p.programBadge == .working)
+        p.receiveSessionStatus(MactermProtocol.Status(state: .running, raw: true))
+        #expect(p.programBadge == nil)
         #expect(p.executionState == .running)
-        p.markCommandFinished()
-        #expect(p.executionState == .done)
+        p.receiveLinkEvent(.progress(MactermProtocol.Progress(state: .indeterminate)))
+        #expect(p.programBadge == .working)
+        p.receiveLinkEvent(.progress(nil))
+        #expect(p.programBadge == nil)
+        // It leaves raw mode while the command runs: the spinner returns.
+        p.receiveSessionStatus(MactermProtocol.Status(state: .running))
+        #expect(p.programBadge == .working)
+        // An agent's reply ends: no spinner while it runs, Done after.
+        p.receiveSessionStatus(MactermProtocol.Status(state: .running, source: .agent, raw: true))
+        #expect(p.programBadge == nil)
+        p.receiveSessionStatus(MactermProtocol.Status(state: .done, source: .agent))
+        p.receiveAttention(MactermProtocol.Attention(unseen: true))
+        #expect(p.programBadge == .done)
     }
 
+    /// A program that stops with no `remove` leaves its report behind. The
+    /// end of the run ends the status, so no spinner stays.
     @Test
-    func foregroundReport_marks_nonShell_process_as_running() {
+    func a_stale_progress_report_ends_with_the_run() {
         let p = Pane(projectPath: "/", projectID: UUID())
-        p.recordUserInteraction()
-        report(p, "sleep")
-        #expect(p.foregroundProcessName == "sleep")
-        #expect(p.executionState == .running)
+        p.receiveSessionStatus(MactermProtocol.Status(state: .running))
+        p.receiveLinkEvent(.progress(MactermProtocol.Progress(state: .set, percent: 40)))
+        p.receiveSessionStatus(MactermProtocol.Status(state: .idle))
+        #expect(p.programStatus == nil)
+        #expect(p.programBadge == nil)
+        #expect(p.pillBadge == nil)
     }
 
+    /// A `done` record that the user saw gives no badge. The run's own
+    /// `unseen` flag still gives one.
     @Test
-    func foregroundReport_marks_done_when_foreground_returns_to_shell() {
+    func a_seen_done_record_gives_no_badge_and_a_seen_run_ends_its_badge() {
         let p = Pane(projectPath: "/", projectID: UUID())
-        p.recordUserInteraction()
-        report(p, "sleep")
-        report(p, shellName(), shell: true)
-        #expect(p.foregroundProcessName == shellName())
-        #expect(p.executionState == .done)
+        p.receiveProgramStatus([MactermProtocol.ProgramRecord(id: "", state: .done)])
+        #expect(p.programBadge == nil)
+        p.receiveAttention(MactermProtocol.Attention(unseen: true))
+        #expect(p.programBadge == .done)
+        p.markSeen()
+        #expect(p.programBadge == nil)
+        #expect(p.programStatus?.state == .done)
     }
 
+    /// An unseen result shows its badge until the user looks, and a new
+    /// unseen record asks the app if the user looks at the pane now.
     @Test
-    func foregroundReport_marks_longLivedApps_as_running_without_exclusions_when_terminalIsCanonical() {
-        for process in ["claude", "pi", "node", "ssh"] {
-            let p = Pane(projectPath: "/", projectID: UUID())
-            p.recordUserInteraction()
-            report(p, process)
-            #expect(p.foregroundProcessName == process)
-            #expect(p.executionState == .running)
+    func an_unseen_record_shows_its_badge_until_markSeen() {
+        let p = Pane(projectPath: "/", projectID: UUID())
+        let count = LockedBox(0)
+        let id = p.id
+        // Filter by value, as `attention_postsOneNoticeForEachChange` does.
+        let token = NotificationCenter.default.addObserver(
+            forName: .paneAttentionDidChange,
+            object: nil,
+            queue: nil
+        ) { note in
+            guard note.object as? UUID == id else { return }
+            count.mutate { $0 += 1 }
         }
-    }
+        defer { NotificationCenter.default.removeObserver(token) }
 
-    @Test
-    func rawForegroundProcess_doesNotStartFromForegroundAlone() {
-        let p = Pane(projectPath: "/", projectID: UUID())
-        report(p, "node", raw: true)
-        #expect(p.foregroundProcessName == "node")
-        #expect(p.executionState == .idle)
-    }
+        p.receiveProgramStatus([MactermProtocol.ProgramRecord(id: "", state: .error, unseen: true)])
+        #expect(p.programBadge == .failed)
+        #expect(count.value == 1)
+        p.markSeen()
+        #expect(p.programBadge == nil)
+        #expect(p.programRecords.allSatisfy { !$0.unseen })
+        #expect(p.programStatus?.state == .error)
 
-    @Test
-    func rawForegroundProcess_demotesExistingForegroundOnlyRun_thenSettlesWhenQuiet() {
-        // A TUI that spawns canonical, prints, then goes raw (claude, pi) is
-        // *starting* its work, not finishing — the raw switch demotes the
-        // foreground-owned run to the activity source instead of completing
-        // it outright, so it stays `.running` until output actually goes
-        // quiet rather than locking the pane `.done` for the whole session.
-        let p = Pane(projectPath: "/", projectID: UUID())
-        p.recordUserInteraction()
-        report(p, "node")
-        #expect(p.executionState == .running)
-
-        report(p, "node", raw: true)
-        #expect(p.executionState == .running)
-
-        // No further output: the demoted run quiet-settles like any other
-        // activity-sourced run.
-        p.settleTerminalActivityIfQuiet(now: Date().addingTimeInterval(5), quietInterval: 3)
-        #expect(p.executionState == .done)
-    }
-
-    @Test
-    func rawForegroundProcess_usesOutputActivityUntilQuiet() {
-        let p = Pane(projectPath: "/", projectID: UUID())
-        let start = Date(timeIntervalSince1970: 100)
-        p.recordUserInteraction()
-        report(p, "node", raw: true)
-        p.markTerminalActivity(at: start)
-        #expect(p.executionState == .running)
-
-        report(p, "node", raw: true)
-        #expect(p.executionState == .running)
-        p.settleTerminalActivityIfQuiet(now: start.addingTimeInterval(3), quietInterval: 3)
-        #expect(p.executionState == .done)
-    }
-
-    @Test
-    func terminalActivityWithoutUserInteraction_staysIdle() {
-        let p = Pane(projectPath: "/", projectID: UUID())
-        p.markTerminalActivity()
-        #expect(p.executionState == .idle)
-    }
-
-    @Test
-    func terminalActivityAfterUserInteraction_marksRunningUntilQuiet() {
-        let p = Pane(projectPath: "/", projectID: UUID())
-        let start = Date(timeIntervalSince1970: 100)
-        p.recordUserInteraction()
-        p.markTerminalActivity(at: start)
-        #expect(p.executionState == .running)
-        p.settleTerminalActivityIfQuiet(now: start.addingTimeInterval(2), quietInterval: 3)
-        #expect(p.executionState == .running)
-        p.settleTerminalActivityIfQuiet(now: start.addingTimeInterval(3), quietInterval: 3)
-        #expect(p.executionState == .done)
-    }
-
-    @Test
-    func commandSubmissionStartsOnSecondInPlaceOutputHeartbeatForAgent() {
-        let p = Pane(projectPath: "/", projectID: UUID())
-        p.foregroundProcessName = "pi"
-        let submittedAt = Date(timeIntervalSince1970: 100)
-        p.recordCommandSubmission(hasContent: true, at: submittedAt)
-        p.markOutputActivity(totalRows: 10, now: submittedAt.addingTimeInterval(0.5))
-        #expect(p.executionState == .idle)
-        p.markOutputActivity(totalRows: 10, now: submittedAt.addingTimeInterval(1))
-        #expect(p.executionState == .running)
-    }
-
-    /// The view carries a programmatic payload's content evidence past the
-    /// submission that consumed it only when this is true — otherwise a
-    /// `pane run "…"` followed within the carry window by a genuinely blank
-    /// Return would report content it doesn't have.
-    @Test
-    func inPlaceOutputStartIsAllowedOnlyForAnAgentForeground() {
-        let p = Pane(projectPath: "/", projectID: UUID())
-        #expect(!p.allowsInPlaceOutputStart)
-        p.foregroundProcessName = "zsh"
-        #expect(!p.allowsInPlaceOutputStart)
-        p.foregroundProcessName = "pi"
-        #expect(p.allowsInPlaceOutputStart)
-    }
-
-    @Test
-    func commandSubmissionDoesNotArmInPlaceOutputForOrdinaryRawProgram() {
-        let p = Pane(projectPath: "/", projectID: UUID())
-        p.foregroundProcessName = "nvim"
-        let submittedAt = Date(timeIntervalSince1970: 100)
-        p.recordCommandSubmission(hasContent: true, at: submittedAt)
-        p.markOutputActivity(totalRows: 10, now: submittedAt.addingTimeInterval(0.5))
-        p.markOutputActivity(totalRows: 10, now: submittedAt.addingTimeInterval(1))
-        #expect(p.executionState == .idle)
-    }
-
-    @Test
-    func blankSubmissionSuppressesImmediateGrowthAndScrollbarActivity() {
-        let p = Pane(projectPath: "/", projectID: UUID())
-        let submittedAt = Date(timeIntervalSince1970: 100)
-        p.markOutputActivity(totalRows: 10, now: submittedAt.addingTimeInterval(-1))
-        p.recordCommandSubmission(hasContent: false, at: submittedAt)
-
-        p.markOutputActivity(totalRows: 20, now: submittedAt.addingTimeInterval(0.25))
-        p.markTerminalActivity(at: submittedAt.addingTimeInterval(0.5))
-        #expect(p.executionState == .idle)
-    }
-
-    @Test
-    func outputActivitySchedulesQuietPollWake() async {
-        let p = Pane(projectPath: "/", projectID: UUID(), activityQuietPollDelay: 0.02)
-        p.recordUserInteraction()
-        p.markOutputActivity(totalRows: 10)
-
-        await confirmation("quiet output wakes the paused poll") { confirm in
-            let fired = LockedBox(false)
-            let token = NotificationCenter.default.addObserver(
-                forName: .terminalQuietSettleDeadline,
-                object: p,
-                queue: .main
-            ) { _ in
-                fired.mutate { $0 = true }
-                confirm()
-            }
-            defer { NotificationCenter.default.removeObserver(token) }
-
-            p.markOutputActivity(totalRows: 20)
-            // Poll rather than sleeping a fixed multiple of the delay: a
-            // co-scheduled spike on a loaded CI runner can push a 20ms timer
-            // well past any fixed margin (cf. #181). The generous ceiling only
-            // bounds a genuine failure; a healthy run exits on the first tick.
-            for _ in 0 ..< 200 where !fired.value {
-                try? await Task.sleep(for: .milliseconds(25))
-            }
-        }
-    }
-
-    /// The scheduled wake must land strictly *after* the quiet threshold it
-    /// needs to observe as crossed — a wake at exactly the threshold only
-    /// settles while timer jitter runs positive, and an occluded window has no
-    /// other timer left to retry with.
-    @Test
-    func quietPollWakeLandsAfterTheSettleThreshold() {
-        #expect(TerminalActivityTiming.quietPollDelay > TerminalActivityTiming.quietInterval)
-        #expect(
-            TerminalActivityTiming.quietPollDelay
-                == TerminalActivityTiming.quietInterval + TerminalActivityTiming.quietPollMargin
-        )
-    }
-
-    @Test
-    func foregroundProcessWithOutput_remainsRunningUntilItReturnsToShell() {
-        let p = Pane(projectPath: "/", projectID: UUID())
-        let start = Date(timeIntervalSince1970: 100)
-        p.recordUserInteraction()
-        report(p, "node")
-        p.markTerminalActivity(at: start)
-        p.settleTerminalActivityIfQuiet(now: start.addingTimeInterval(30), quietInterval: 3)
-        #expect(p.executionState == .running)
-
-        report(p, shellName(), shell: true)
-        #expect(p.executionState == .done)
-    }
-
-    @Test
-    func silentForegroundProcess_doesNotSettleUntilItReturnsToShell() {
-        let p = Pane(projectPath: "/", projectID: UUID())
-        let start = Date(timeIntervalSince1970: 100)
-        p.recordUserInteraction()
-        report(p, "sleep")
-        p.settleTerminalActivityIfQuiet(now: start.addingTimeInterval(30), quietInterval: 3)
-        #expect(p.executionState == .running)
-        report(p, shellName(), shell: true)
-        #expect(p.executionState == .done)
+        // The session sends the seen records again: no change, no notice.
+        p.receiveProgramStatus([MactermProtocol.ProgramRecord(id: "", state: .error)])
+        #expect(count.value == 1)
+        p.receiveProgramStatus([MactermProtocol.ProgramRecord(id: "", state: .done)])
+        #expect(count.value == 1)
     }
 
     @Test
@@ -607,15 +409,11 @@ struct PaneTests {
     }
 
     @Test
-    func split_inherits_the_source_panes_session_slug() throws {
+    func split_inherits_the_source_panes_session_slug() {
         let source = Pane(projectPath: "/tmp", projectID: UUID(), sessionSlug: "myproj")
-        let root = SplitNode.pane(source)
-        let (newRoot, newID) = root.splitting(
-            paneID: source.id, direction: .horizontal, position: .second,
-            projectPath: "/somewhere/else", projectID: source.projectID
-        )
-        let createdID = try #require(newID)
-        let newPane = try #require(newRoot.findPane(id: createdID))
+        let newPane = TestModel.appState().newSplitPane(of: source, workingDirectory: "/somewhere/else")
+        #expect(newPane.projectPath == "/somewhere/else")
+        #expect(newPane.projectID == source.projectID)
         #expect(newPane.sessionSlug == "myproj")
         #expect(newPane.sessionName.hasPrefix("macterm-myproj-"))
         #expect(newPane.sessionName != source.sessionName)
@@ -717,17 +515,17 @@ struct PaneTests {
         let local = Pane(projectPath: "/", projectID: UUID())
         #expect(!local.needsConfirmClose)
         let remote = Pane(projectPath: "me@host.example:proj", projectID: UUID())
-        remote.executionState = .running
+        remote.receiveSessionStatus(MactermProtocol.Status(state: .running))
         remote.applyForegroundName("hx")
         #expect(!remote.needsConfirmClose)
     }
 
     @Test
     func remoteCloseVerdict_running_execution_state_is_busy() {
-        // A command mid-output (OSC 133 / activity heartbeats) is busy even
+        // A command mid-output (the session says it runs) is busy even
         // before any report lands.
         let p = Pane(projectPath: "me@host.example:proj", projectID: UUID())
-        p.executionState = .running
+        p.receiveSessionStatus(MactermProtocol.Status(state: .running))
         #expect(p.remoteNeedsConfirmClose == true)
     }
 
@@ -744,8 +542,8 @@ struct PaneTests {
 
     @Test
     func remoteCloseVerdict_program_foreground_is_busy() {
-        // A reported program is busy even when the execution tracker has
-        // quiet-settled (a silent editor produces no heartbeats).
+        // A reported program is busy even when the session says no run
+        // goes on (an editor between commands).
         let p = Pane(projectPath: "me@host.example:proj", projectID: UUID())
         p.applyForegroundName("hx")
         #expect(p.executionState != .running)
@@ -851,5 +649,24 @@ struct PaneTests {
         p.receiveLinkEvent(.plainShellRunsIn(nil))
         #expect(!p.plainShellRunsElsewhere(than: running))
         #expect(!p.plainShellRunsElsewhere(than: other))
+    }
+
+    /// The session's folder and command marks are the pane's, with no view:
+    /// Project Insights reads them (`receiveCommandMark`). An end with no
+    /// start (the command started before the attach) posts no Command
+    /// Finished notification, so this test posts none.
+    @Test
+    func the_sessions_folder_and_command_start_are_the_panes() {
+        let p = Pane(projectPath: "/", projectID: UUID())
+        #expect(p.sessionDirectory == nil)
+        p.receiveLinkEvent(.cwd("/tmp/project"))
+        #expect(p.sessionDirectory == "/tmp/project")
+        p.receiveLinkEvent(.mark(MactermProtocol.Mark(kind: .output)))
+        #expect(p.commandStartedAt != nil)
+        #expect(!p.isShellAtPrompt)
+        p.commandStartedAt = nil
+        p.receiveLinkEvent(.mark(MactermProtocol.Mark(kind: .end, exitCode: 0)))
+        #expect(p.commandStartedAt == nil)
+        #expect(p.isShellAtPrompt)
     }
 }

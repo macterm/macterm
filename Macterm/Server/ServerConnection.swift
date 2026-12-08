@@ -31,6 +31,15 @@ final class ServerConnection: @unchecked Sendable {
     private var fdIsOpen = true
     private var nextID: UInt64 = 1
     private var pending: [UInt64: CheckedContinuation<MactermProtocol.Response, Error>] = [:]
+    /// The requests of `callBlocking` that wait for a response.
+    private var blockingPending: [UInt64: BlockingReply] = [:]
+    /// Takes each event batch on the reader thread, in place of `events`
+    /// (`setBatchHandler`).
+    private var batchHandler: (@Sendable (ServerEventBatch?) -> Void)?
+    /// Takes each request that the server sends (an app action), on the
+    /// reader thread (`setRequestHandler`). With none, a request ends the
+    /// connection as a protocol error.
+    private var requestHandler: (@Sendable (MactermProtocol.Request) -> Void)?
     private var isClosed = false
     /// The open pane channels, by number (`openChannel`).
     private var channelSinks: [UInt32: PaneChannel.Sink] = [:]
@@ -56,7 +65,7 @@ final class ServerConnection: @unchecked Sendable {
 
     /// Does the handshake as the GUI on `fd`, a connected stream socket: the
     /// local server's socket, or one end of a socket pair whose other end is
-    /// the stdio of a host's `macterm proxy` (`RemoteServers`). The
+    /// the stdio of a host's `macterm _internal proxy` (`RemoteServers`). The
     /// connection owns `fd` from here, and closes it on a failure too.
     /// `peerPID` is the server's pid, when the kernel names it. `buffered`
     /// holds bytes of the stream that the caller read already. It blocks:
@@ -145,6 +154,51 @@ final class ServerConnection: @unchecked Sendable {
         }
     }
 
+    /// Sends one request and blocks the calling thread until its response
+    /// comes, or until `timeout` (`ServerClientError.noAnswer`). The reader
+    /// thread hands each event batch that comes before the response to the
+    /// batch handler first, so a caller that drains its handler's batches
+    /// after this returns has the change of its request (design/010 §4: the
+    /// server sends a request's batch before its reply).
+    func callBlocking<M: ProtocolMethod>(_ method: M.Type, _ args: M.Args, timeout: DispatchTimeInterval) throws -> M.Result {
+        let waiter = BlockingReply()
+        let id: UInt64 = try lock.withLock {
+            guard !isClosed else { throw ServerClientError.disconnected }
+            defer { nextID += 1 }
+            blockingPending[nextID] = waiter
+            return nextID
+        }
+        do {
+            try send(.request(MactermProtocol.Request(id: id, method: method, args: args)))
+        } catch {
+            _ = lock.withLock { blockingPending.removeValue(forKey: id) }
+            throw error
+        }
+        guard waiter.semaphore.wait(timeout: .now() + timeout) == .success else {
+            _ = lock.withLock { blockingPending.removeValue(forKey: id) }
+            throw ServerClientError.noAnswer
+        }
+        return try waiter.result.get().result(of: method)
+    }
+
+    /// Gives each event batch to `handler` on the reader thread, in order,
+    /// from now on, and nil when the connection ends. `events` then gets
+    /// no batch.
+    func setBatchHandler(_ handler: @escaping @Sendable (ServerEventBatch?) -> Void) {
+        lock.withLock { batchHandler = handler }
+    }
+
+    /// Takes the requests that the server sends to this connection after
+    /// `app.serve` (the app actions). Answer each one with `respond`.
+    func setRequestHandler(_ handler: @escaping @Sendable (MactermProtocol.Request) -> Void) {
+        lock.withLock { requestHandler = handler }
+    }
+
+    /// Sends the response to a request of the server.
+    func respond(_ response: MactermProtocol.Response) throws {
+        try send(.response(response))
+    }
+
     /// The requests that wait for a response. Tests read it.
     var pendingCount: Int {
         lock.withLock { pending.count }
@@ -200,7 +254,10 @@ final class ServerConnection: @unchecked Sendable {
     /// returned object. The pane sends `attach` first, to get output.
     func openChannel(session: String) async throws -> PaneChannel {
         let result = try await call(MactermProtocol.ChannelOpen.self, .init(session: session), timeout: nil)
-        let channel = PaneChannel(transport: self, number: result.channel, epoch: result.epoch)
+        let channel = PaneChannel(
+            transport: self, number: result.channel, epoch: result.epoch, caps: result.caps ?? [],
+            buffering: .skipAhead(bytes: PaneChannel.relayLimit)
+        )
         guard register(channel.sink, as: result.channel) else {
             channel.sink.finish()
             throw ServerClientError.disconnected
@@ -294,12 +351,24 @@ final class ServerConnection: @unchecked Sendable {
     private func handle(_ message: ProtocolControl) throws {
         switch message {
         case let .response(response):
-            forget(response.re)?.resume(returning: response)
+            if let continuation = forget(response.re) {
+                continuation.resume(returning: response)
+            } else if let waiter = lock.withLock({ blockingPending.removeValue(forKey: response.re) }) {
+                waiter.finish(.success(response))
+            }
         case let .events(batch):
             let events = batch.ev.compactMap(ServerEvent.init)
-            if !events.isEmpty { eventSink.yield(ServerEventBatch(seq: batch.seq, events: events)) }
+            guard !events.isEmpty else { break }
+            let value = ServerEventBatch(seq: batch.seq, events: events, cause: batch.cause)
+            if let handler = lock.withLock({ batchHandler }) {
+                handler(value)
+            } else {
+                eventSink.yield(value)
+            }
+        case let .request(request):
+            guard let handler = lock.withLock({ requestHandler }) else { throw ServerClientError.protocolError }
+            handler(request)
         case .hello,
-             .request,
              .refuse:
             throw ServerClientError.protocolError
         case .unknown:
@@ -331,9 +400,12 @@ final class ServerConnection: @unchecked Sendable {
 
     private func finish() {
         lock.lock()
+        let handler = isClosed ? nil : batchHandler
         isClosed = true
         let waiting = pending
         pending = [:]
+        let blocked = blockingPending
+        blockingPending = [:]
         let sinks = channelSinks
         channelSinks = [:]
         earlyFrames = [:]
@@ -345,7 +417,11 @@ final class ServerConnection: @unchecked Sendable {
         for continuation in waiting.values {
             continuation.resume(throwing: ServerClientError.disconnected)
         }
+        for waiter in blocked.values {
+            waiter.finish(.failure(ServerClientError.disconnected))
+        }
         eventSink.finish()
+        handler?(nil)
     }
 }
 
@@ -355,6 +431,25 @@ struct ServerEventBatch: Equatable {
     /// The batch's number in the server's `epoch` (`StateSubscribe.Result.seq`).
     var seq: UInt64
     var events: [ServerEvent]
+    /// The id of the request that caused the batch, only on the connection
+    /// that sent it.
+    var cause: UInt64?
+}
+
+/// The response that a `callBlocking` waits for.
+private final class BlockingReply: @unchecked Sendable {
+    let semaphore = DispatchSemaphore(value: 0)
+    private let lock = NSLock()
+    private var value: Result<MactermProtocol.Response, Error>?
+
+    var result: Result<MactermProtocol.Response, Error> {
+        lock.withLock { value ?? .failure(ServerClientError.disconnected) }
+    }
+
+    func finish(_ result: Result<MactermProtocol.Response, Error>) {
+        lock.withLock { value = result }
+        semaphore.signal()
+    }
 }
 
 /// An event of the server that this build reads. Events that a later build
@@ -395,7 +490,7 @@ enum ServerEvent: Equatable {
 enum ServerClientError: Error, Equatable {
     /// Nothing listens on the socket.
     case noAnswer
-    /// `macterm server` did not start. The text is its error output.
+    /// `macterm _internal server` did not start. The text is its error output.
     case startFailed(String)
     /// The server refuses this build: its level is under the server's
     /// lowest. Update Macterm.

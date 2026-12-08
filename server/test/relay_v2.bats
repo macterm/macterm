@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# `zmx proxy` and the server's relay of channels (src/proxy.zig,
+# `zmx _internal proxy` and the server's relay of channels (src/proxy.zig,
 # src/relay.zig): every pane of a host on one stream, as the app reaches a
 # host through ssh. test/v2client.py's RelayClient is the app.
 

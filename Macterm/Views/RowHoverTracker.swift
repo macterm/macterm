@@ -12,6 +12,13 @@ import SwiftUI
 /// stays lit on the wrong row for the rest of the session.
 struct RowHoverTracker: NSViewRepresentable {
     @Binding var isHovered: Bool
+    /// Set to true while the left mouse button is down after a press in the
+    /// row, outside its last `pressExcludesTrailing` points. Nil: not
+    /// tracked. A drag of a list row takes its image from the row's cell
+    /// when the drag begins, so a control that a press hides is not in the
+    /// image.
+    var isPressed: Binding<Bool>?
+    var pressExcludesTrailing: CGFloat = 0
 
     func makeNSView(context _: Context) -> TrackerView {
         let view = TrackerView()
@@ -25,11 +32,24 @@ struct RowHoverTracker: NSViewRepresentable {
 
     private func configure(_ view: TrackerView) {
         view.onHoverChanged = { hovering in isHovered = hovering }
+        view.pressExcludesTrailing = pressExcludesTrailing
+        view.onPressChanged = isPressed.map { binding in { binding.wrappedValue = $0 } }
+    }
+
+    static func dismantleNSView(_ view: TrackerView, coordinator _: ()) {
+        view.stopPressMonitor()
     }
 
     final class TrackerView: NSView {
         var onHoverChanged: ((Bool) -> Void)?
+        var onPressChanged: ((Bool) -> Void)? {
+            didSet { updatePressMonitor() }
+        }
+
+        var pressExcludesTrailing: CGFloat = 0
         private var isInside = false
+        private var isPressed = false
+        private var pressMonitor: Any?
 
         override init(frame: NSRect) {
             super.init(frame: frame)
@@ -81,6 +101,42 @@ struct RowHoverTracker: NSViewRepresentable {
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             if window == nil { report(false) }
+            updatePressMonitor()
+        }
+
+        /// A local monitor sees the press before the row gets it, so the
+        /// control goes off before the list starts a drag of the row.
+        private func updatePressMonitor() {
+            let wanted = onPressChanged != nil && window != nil
+            if wanted, pressMonitor == nil {
+                pressMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { [weak self] event in
+                    self?.handlePress(event)
+                    return event
+                }
+            } else if !wanted {
+                stopPressMonitor()
+            }
+        }
+
+        func stopPressMonitor() {
+            if let pressMonitor { NSEvent.removeMonitor(pressMonitor) }
+            pressMonitor = nil
+            reportPress(false)
+        }
+
+        func handlePress(_ event: NSEvent) {
+            guard event.type == .leftMouseDown else { return reportPress(false) }
+            guard let window, event.windowNumber == window.windowNumber else { return }
+            let point = convert(event.locationInWindow, from: nil)
+            var area = visibleRect
+            area.size.width -= pressExcludesTrailing
+            reportPress(area.contains(point))
+        }
+
+        private func reportPress(_ pressed: Bool) {
+            guard pressed != isPressed else { return }
+            isPressed = pressed
+            onPressChanged?(pressed)
         }
 
         override func mouseEntered(with _: NSEvent) {
@@ -103,6 +159,9 @@ struct RowHoverTracker: NSViewRepresentable {
         }
 
         private func report(_ inside: Bool) {
+            // A drag session takes the button's release, so the monitor can
+            // miss it. Each hover report checks the button again.
+            if isPressed, NSEvent.pressedMouseButtons & 1 == 0 { reportPress(false) }
             guard inside != isInside else { return }
             isInside = inside
             onHoverChanged?(inside)

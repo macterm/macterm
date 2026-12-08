@@ -31,8 +31,9 @@ const conn_mod = @import("conn.zig");
 const FrameConn = conn_mod.FrameConn;
 const m = protocol.messages;
 
-/// The hidden verb of the session process. The server runs it (`registry.spawn`).
-pub const command_name = "__session";
+/// The internal verb of the session process: `_internal session <id>`. The
+/// server runs it (`registry.spawn`).
+pub const command_name = "session";
 
 /// The most output that waits for one client. Over it, the session drops
 /// that client's queue and sends it a snapshot of the screen when the client
@@ -59,6 +60,19 @@ pub const max_cells = m.max_cells;
 const snapshot_chunk = 64 * 1024;
 /// The most text that `history` holds: it must fit the server's frame.
 const history_max = 960 * 1024;
+/// While output comes, a wait for a marker reads the terminal text at most
+/// this often.
+const wait_scan_ms = 100;
+
+/// A `wait` of the server (`session.wait`).
+const Wait = struct {
+    client: *Client,
+    tag: u64,
+    /// The marker, owned. Null: wait until no run is in progress and the
+    /// pane is quiet.
+    text: ?[]u8,
+    deadline: i64,
+};
 
 pub const Options = struct {
     name: []const u8,
@@ -82,7 +96,7 @@ pub fn validName(name: []const u8) bool {
     return true;
 }
 
-/// The fd on which the server gives `__session` its spec and reads the
+/// The fd on which the server gives `_internal session` its spec and reads the
 /// answer (`registry.spawn`).
 pub const spec_fd = 3;
 
@@ -90,7 +104,7 @@ pub const spec_fd = 3;
 /// other answer is the error text.
 pub const ready_answer = "ok";
 
-/// The `__session` process. The server started it with `posix_spawn`, so it
+/// The `_internal session` process. The server started it with `posix_spawn`, so it
 /// is already the leader of its own session and, on macOS, its own
 /// responsible process (server/AGENTS.md). It enters `cwd`, binds its socket
 /// and starts the shell, then writes `ready_answer` or the error on
@@ -311,6 +325,10 @@ const Session = struct {
     foreground_pgid: ?lib_posix.pid_t = null,
     foreground_read_at: i64 = 0,
     foreground_hash: u64 = 0,
+    /// The shell's group at the last read of its program, and a hash of that
+    /// program (`noteShellProgram`).
+    shell_program_pgid: lib_posix.pid_t = 0,
+    shell_program_hash: u64 = 0,
     /// The last tty mode sent (`ttyModeOf`), or null before the first read.
     tty_mode: ?m.TtyMode = null,
     etc_shells: ?[]const u8 = null,
@@ -318,6 +336,15 @@ const Session = struct {
     etc_shells_buf: [4096]u8 = undefined,
     /// A client sent `end`.
     ending: bool = false,
+    /// The waits that did not end, in the order they came.
+    waits: std.ArrayList(Wait) = .empty,
+    /// Output came since the last read of the text for a marker.
+    wait_dirty: bool = false,
+    wait_scanned_at: i64 = 0,
+    /// The last submission (`queueUserInput`). A wait with no marker counts
+    /// its quiet time from it too: the run that it starts can show only
+    /// after the shell read it.
+    submitted_at: i64 = 0,
 
     const pty_in_max = 256 * 1024;
 
@@ -383,12 +410,18 @@ const Session = struct {
             try reactor.poll(s.pollTimeout());
 
             // Held events whose window ended, and a foreground that changed
-            // while the pty was quiet.
+            // while the pty was quiet. Output that waits in the pty came
+            // before the change: a run of a group that took the front starts
+            // after `readPty` parses it.
             s.watch.flush(s.nowMs());
-            if (s.watch.watchesForeground(s.nowMs())) s.observeForeground();
+            if (s.watch.watchesForeground(s.nowMs())) {
+                s.readForeground();
+                s.settleForeground();
+            }
             s.checkForeground(null);
             s.checkTty(null);
             s.sendEvents();
+            s.checkWaits(false);
 
             for (reactor.fds.items, reactor.sources.items) |pfd, source| switch (source) {
                 .signal => if (pfd.revents & lib_posix.POLL.IN != 0) {
@@ -499,7 +532,7 @@ const Session = struct {
             .build_key = build_options.key,
             .role = .session,
             .epoch = s.epoch,
-            .caps = &.{},
+            .caps = &.{ m.tty_read_cap, m.notification_cap },
         };
     }
 
@@ -523,13 +556,16 @@ const Session = struct {
         }
         const data = buf[0..n];
         s.has_output = true;
+        s.wait_dirty = true;
         // With no leader, no terminal of a client answers the queries: the
         // session's terminal answers them (`Watch.answers_all`).
         s.watch.answers_all = s.leader == null;
 
         // A foreground change goes before the output: a report that the
-        // shell is back lands before the shell's prompt (zmx 0010).
-        s.observeForeground();
+        // shell is back lands before the shell's prompt (zmx 0010). A run
+        // of a group that took the front starts after the output
+        // (`Watch.startMovedRun`).
+        s.readForeground();
         s.checkForeground(null);
         s.checkTty(null);
         s.sendEvents();
@@ -555,6 +591,8 @@ const Session = struct {
             s.sendEvents();
         }
         s.forwardOutput(data[sent..]);
+        s.settleForeground();
+        s.sendEvents();
     }
 
     /// Sends pane output, after the bytes that the last call held. A prompt
@@ -713,15 +751,36 @@ const Session = struct {
             const parsed = chord.parse(k.chord) orelse return;
             var buf: [128]u8 = undefined;
             var w: std.Io.Writer = .fixed(&buf);
-            chord.encode(&w, parsed, &s.watch.term) catch return;
+            chord.encode(&w, parsed, &s.watch.term, chord.optionAsAlt(k.option_as_alt)) catch return;
             s.queueUserInput(w.buffered());
         } else if (std.mem.eql(u8, msg.t, m.HistoryRead.name)) {
             const r = try m.decodePane(m.HistoryRead, arena, msg);
             const text = terminal.plainText(arena, &s.watch.term, r.scrollback, history_max) catch
                 terminal.PlainText{ .text = "", .truncated = false };
             s.sendPane(c, m.History, .{ .text = .{ .bytes = text.text }, .truncated = text.truncated });
+        } else if (std.mem.eql(u8, msg.t, m.Wait.name)) {
+            const w = try m.decodePane(m.Wait, arena, msg);
+            const text = if (w.text) |t| try s.gpa.dupe(u8, t) else null;
+            errdefer if (text) |t| s.gpa.free(t);
+            try s.waits.append(s.gpa, .{
+                .client = c,
+                .tag = w.tag,
+                .text = text,
+                .deadline = s.nowMs() + w.timeout_ms,
+            });
+            // A marker that is already in the text ends the wait now.
+            s.checkWaits(true);
+        } else if (std.mem.eql(u8, msg.t, m.WaitCancel.name)) {
+            const w = try m.decodePane(m.WaitCancel, arena, msg);
+            for (s.waits.items, 0..) |pending, i| if (pending.client == c and pending.tag == w.tag) {
+                _ = s.waits.orderedRemove(i);
+                if (pending.text) |t| s.gpa.free(t);
+                break;
+            };
         } else if (std.mem.eql(u8, msg.t, m.InspectRead.name)) {
             s.sendPane(c, m.Inspect, .{ .terminal = s.terminalState(arena) });
+        } else if (std.mem.eql(u8, msg.t, m.TtyRead.name)) {
+            s.sendPane(c, m.TtyMode, s.readTtyMode());
         } else if (std.mem.eql(u8, msg.t, m.Take.name)) {
             if (s.exited() != null) {
                 std.log.info("session {s}: exit status taken", .{s.name});
@@ -747,8 +806,12 @@ const Session = struct {
     /// submission in it can start a run (`Watch.submitted`).
     fn queueUserInput(s: *Session, data: []const u8) void {
         if (!s.pty_closed and events.isSubmission(data)) {
+            s.submitted_at = s.nowMs();
+            // An exec that the timer did not see yet must not hide this
+            // command from the foreground rule.
+            s.readShellProgram();
             s.observeForeground();
-            s.watch.submitted(s.nowMs());
+            s.watch.submitted(s.submitted_at);
             s.sendEvents();
         }
         s.queueInput(data);
@@ -758,7 +821,7 @@ const Session = struct {
     /// shell in a process group of its own, and is in front before that, so
     /// login counts as the shell. The first group in front whose leader is a
     /// child of login is the shell's: login has one child. The session reads
-    /// the program that runs now, because a wrapper (`macterm palette exec`)
+    /// the program that runs now, because a wrapper (`macterm _internal palette-exec`)
     /// can run login with exec. A read that fails is not kept, so that the
     /// next read tries again.
     fn isShellGroup(s: *Session, pgrp: lib_posix.pid_t) bool {
@@ -775,11 +838,72 @@ const Session = struct {
         return true;
     }
 
-    /// Reads the foreground group and the line mode of the pty for the run
-    /// status (`Watch.foreground`), with no client. The session reads it at
-    /// each output, at each submission, and on a timer only while
-    /// `Watch.watchesForeground`, so an idle session does not wake.
+    /// The shell's group runs `comm`. Another program in the same group is
+    /// an `exec` of the shell (`exec sh` from zsh, `isShellExec`): the watch
+    /// must not wait for the old shell's marks (`Watch.shellReplaced`).
+    ///
+    /// The session reads the program at each submission
+    /// (`readShellProgram`). It also reads it each `poll_interval_ms` while
+    /// a client asks for the foreground (`checkForeground`). With no such
+    /// client and no submission, an exec is seen at the next read, also
+    /// after a detach. On Linux `comm` is the name only, so an exec of a
+    /// shell with the same name is not seen.
+    fn noteShellProgram(s: *Session, pgrp: lib_posix.pid_t, comm: []const u8) void {
+        const hash = std.hash.Wyhash.hash(0, comm);
+        const replaced = isShellExec(s.shell_program_pgid, s.shell_program_hash, pgrp, hash);
+        s.shell_program_pgid = pgrp;
+        s.shell_program_hash = hash;
+        if (!replaced) return;
+        std.log.info("session {s}: the shell's group {d} runs {s} now", .{ s.name, pgrp, comm });
+        s.watch.shellReplaced(s.nowMs());
+    }
+
+    /// Reads the program of the shell's group now, when the shell's group is
+    /// in front (`noteShellProgram`).
+    fn readShellProgram(s: *Session) void {
+        if (!foreground.supported or s.pty_closed) return;
+        var pgrp: lib_posix.pid_t = 0;
+        if (cross.ioctl(s.pty_fd, cross.TIOCGPGRP, &pgrp) != 0 or pgrp <= 0) return;
+        if (!s.isShellGroup(pgrp)) return;
+        var comm_buf: [std.fs.max_path_bytes]u8 = undefined;
+        var args_buf: [foreground.args_max]u8 = undefined;
+        var scratch: [8192]u8 = undefined;
+        const process = foreground.readProcess(s.gpa, pgrp, &comm_buf, &args_buf, &scratch, ' ') orelse return;
+        s.noteShellProgram(pgrp, process.comm);
+    }
+
+    /// Reads the foreground at a submission (`readForeground`). A run that
+    /// waits for output starts at once, also when output waits: the new
+    /// submission arms the rule again, and must not take the run of the
+    /// last one.
     fn observeForeground(s: *Session) void {
+        s.readForeground();
+        s.watch.startMovedRun();
+    }
+
+    /// Starts a run that a read of the foreground left (`Watch.startMovedRun`)
+    /// when no output waits in the pty. Output that waits was written before
+    /// the read, and a mark in it must come first: `readPty` calls this again
+    /// after it parses each chunk.
+    fn settleForeground(s: *Session) void {
+        if (!s.ptyHasOutput()) s.watch.startMovedRun();
+    }
+
+    /// Output waits in the pty. The caller reads the foreground first, so
+    /// that this check sees each byte written before the change.
+    fn ptyHasOutput(s: *Session) bool {
+        if (s.pty_closed) return false;
+        var fds = [_]lib_posix.pollfd{.{ .fd = s.pty_fd, .events = lib_posix.POLL.IN, .revents = 0 }};
+        const n = lib_posix.poll(&fds, 0) catch return false;
+        return n > 0 and fds[0].revents & lib_posix.POLL.IN != 0;
+    }
+
+    /// Reads the foreground group and the line mode of the pty for the run
+    /// status (`Watch.readForeground`), with no client. The session reads it
+    /// at each output, at each submission, and on a timer only while
+    /// `Watch.watchesForeground`, so an idle session does not wake. A run of
+    /// a group that took the front waits for `settleForeground`.
+    fn readForeground(s: *Session) void {
         if (s.pty_closed) return;
         var pgrp: lib_posix.pid_t = 0;
         if (cross.ioctl(s.pty_fd, cross.TIOCGPGRP, &pgrp) != 0 or pgrp <= 0) return;
@@ -787,7 +911,7 @@ const Session = struct {
         const raw = cross.tcgetattr(s.pty_fd, &t) == 0 and !ttyModeOf(t.c_lflag).canonical;
         const next: events.Foreground = .{ .idle = s.isShellGroup(pgrp), .raw = raw, .pgrp = pgrp };
         if (std.meta.eql(next, s.watch.fg)) return;
-        s.watch.foreground(next, s.nowMs());
+        s.watch.readForeground(next, s.nowMs());
     }
 
     fn attach(s: *Session, c: *Client, size: Resize, want: ?Resume) void {
@@ -854,6 +978,7 @@ const Session = struct {
         }
         resizeTerm(s.gpa, &s.watch.term, size) catch |err|
             std.log.warn("session {s}: resize failed: {s}", .{ s.name, @errorName(err) });
+        s.watch.resized();
     }
 
     fn setLeader(s: *Session, c: *Client) void {
@@ -958,6 +1083,10 @@ const Session = struct {
     }
 
     fn sweep(s: *Session) void {
+        var w: usize = 0;
+        while (w < s.waits.items.len) {
+            if (s.waits.items[w].client.conn.dead) s.endWait(w, .timeout, null) else w += 1;
+        }
         var i: usize = 0;
         while (i < s.clients.items.len) {
             const c = s.clients.items[i];
@@ -985,7 +1114,78 @@ const Session = struct {
 
     fn pollTimeout(s: *const Session) i32 {
         const now = s.nowMs();
-        return pollTimeoutFor((foreground.supported and s.hasForegroundClient()) or s.hasTtyClient() or s.watch.watchesForeground(now), s.watch.deadline(), now);
+        var deadline = s.watch.deadline();
+        if (s.waitDeadline()) |d| deadline = @min(deadline orelse d, d);
+        return pollTimeoutFor((foreground.supported and s.hasForegroundClient()) or s.hasTtyClient() or s.watch.watchesForeground(now), deadline, now);
+    }
+
+    /// When a wait must be checked again: its timeout, the end of the quiet
+    /// time, or the next read of the text.
+    fn waitDeadline(s: *const Session) ?i64 {
+        var next: ?i64 = null;
+        for (s.waits.items) |w| {
+            next = @min(next orelse w.deadline, w.deadline);
+            const again = if (w.text != null)
+                (if (s.wait_dirty) s.wait_scanned_at + wait_scan_ms else null)
+            else if (s.watch.status.state != .running)
+                s.quietFrom() + m.wait_quiet_ms
+            else
+                null;
+            if (again) |d| next = @min(next orelse d, d);
+        }
+        return next;
+    }
+
+    /// Ends each wait whose condition holds. A marker is looked for in the
+    /// text when output came, at most each `wait_scan_ms`, or at once with
+    /// `now_scan` (a new wait).
+    fn checkWaits(s: *Session, now_scan: bool) void {
+        if (s.waits.items.len == 0) return;
+        const now = s.nowMs();
+        var arena_state: std.heap.ArenaAllocator = .init(s.gpa);
+        defer arena_state.deinit();
+        var text: ?terminal.PlainText = null;
+        const has_marker = for (s.waits.items) |w| {
+            if (w.text != null) break true;
+        } else false;
+        const gone = s.exited() != null;
+        // The last output before the exit is read before the exit ends a wait.
+        const due = now_scan or (s.wait_dirty and (gone or now >= s.wait_scanned_at + wait_scan_ms));
+        if (has_marker and due) {
+            s.wait_dirty = false;
+            s.wait_scanned_at = now;
+            text = terminal.plainText(arena_state.allocator(), &s.watch.term, true, std.math.maxInt(usize)) catch null;
+        }
+        const quiet = s.watch.status.state != .running and now - s.quietFrom() >= m.wait_quiet_ms;
+        var i: usize = 0;
+        while (i < s.waits.items.len) {
+            const w = s.waits.items[i];
+            if (w.text) |marker| if (text) |t| if (markedLine(t.text, marker)) |line| {
+                s.endWait(i, .matched, line);
+                continue;
+            };
+            if (gone) {
+                s.endWait(i, .exited, null);
+            } else if (w.text == null and quiet) {
+                s.endWait(i, .done, null);
+            } else if (now >= w.deadline) {
+                s.endWait(i, .timeout, null);
+            } else i += 1;
+        }
+    }
+
+    /// The last output or submission.
+    fn quietFrom(s: *const Session) i64 {
+        return @max(s.watch.quiet_from, s.submitted_at);
+    }
+
+    /// Answers the wait at `i` and removes it. A client that is gone gets
+    /// nothing.
+    fn endWait(s: *Session, i: usize, end_: m.WaitEnd, line: ?[]const u8) void {
+        const w = s.waits.orderedRemove(i);
+        defer if (w.text) |t| s.gpa.free(t);
+        if (w.client.conn.dead) return;
+        s.sendPane(w.client, m.Waited, .{ .tag = w.tag, .end = end_, .line = if (line) |l| .{ .bytes = l } else null });
     }
 
     /// A live client asked for `foreground` messages. With none, the
@@ -993,6 +1193,16 @@ const Session = struct {
     fn hasForegroundClient(s: *const Session) bool {
         for (s.clients.items) |c| if (c.wants_foreground and !c.conn.dead) return true;
         return false;
+    }
+
+    /// The pty's line modes now, for `tty_read`. A pty that cannot be read
+    /// reads as a password read: the server then refuses the input.
+    fn readTtyMode(s: *const Session) m.TtyMode {
+        const password: m.TtyMode = .{ .canonical = true, .echo = false };
+        if (s.pty_closed) return password;
+        var t: cross.termios = undefined;
+        if (cross.tcgetattr(s.pty_fd, &t) != 0) return password;
+        return ttyModeOf(t.c_lflag);
     }
 
     /// A live client asked for `tty_mode` messages.
@@ -1099,8 +1309,10 @@ const Session = struct {
             std.log.info("session {s}: foreground pgid={d} has no readable leader", .{ s.name, pgrp });
             return;
         };
+        const idle = s.isShellGroup(pgrp);
+        if (idle) s.noteShellProgram(pgrp, process.comm);
         const msg: m.Foreground = .{
-            .idle = s.isShellGroup(pgrp),
+            .idle = idle,
             .shell = if (s.etc_shells) |shells| foreground.isListedShell(shells, process.comm) else null,
             .comm = .{ .bytes = process.comm },
             .args = .{ .bytes = process.args },
@@ -1135,6 +1347,10 @@ const Session = struct {
                 .output_tail = if (mk.output_tail) |t| .{ .bytes = t } else null,
             }, false),
             .progress => |p| s.broadcastPane(m.Progress, p, true),
+            .notification => |n| s.broadcastPane(m.DesktopNotification, .{
+                .title = .{ .bytes = n.title },
+                .body = .{ .bytes = n.body },
+            }, false),
             .bell => {
                 for (s.clients.items) |c| c.rang = true;
                 s.broadcastPane(m.Bell, .{}, true);
@@ -1231,6 +1447,13 @@ fn sequenceEnd(data: []const u8, from: usize) usize {
 /// interval while a client wants foreground reports: a program that takes
 /// the pty and prints nothing is still reported (zmx 0010). With neither,
 /// -1: the session sleeps until a fd is ready.
+/// Whether a read of the shell's group shows an exec: the same group runs
+/// another program. A new group (the shell under login(1), after login) is
+/// no exec.
+fn isShellExec(last_pgid: lib_posix.pid_t, last_hash: u64, pgrp: lib_posix.pid_t, hash: u64) bool {
+    return pgrp == last_pgid and hash != last_hash;
+}
+
 fn pollTimeoutFor(foreground_client: bool, deadline: ?i64, now: i64) i32 {
     var timeout: i32 = if (foreground_client) foreground.poll_interval_ms else -1;
     if (deadline) |due| {
@@ -1238,6 +1461,24 @@ fn pollTimeoutFor(foreground_client: bool, deadline: ?i64, now: i64) i32 {
         timeout = if (timeout < 0) wait else @min(timeout, wait);
     }
     return timeout;
+}
+
+/// The newest line of `text` that starts with `marker`, cut at
+/// `m.wait_line_max` bytes (at the start of a UTF-8 character).
+fn markedLine(text: []const u8, marker: []const u8) ?[]const u8 {
+    var end = text.len;
+    while (true) {
+        const start = if (std.mem.lastIndexOfScalar(u8, text[0..end], '\n')) |nl| nl + 1 else 0;
+        const line = text[start..end];
+        if (std.mem.startsWith(u8, line, marker)) {
+            if (line.len <= m.wait_line_max) return line;
+            var cut: usize = m.wait_line_max;
+            while (cut > 0 and line[cut] & 0xC0 == 0x80) cut -= 1;
+            return line[0..cut];
+        }
+        if (start == 0) return null;
+        end = start - 1;
+    }
 }
 
 /// What an `Attach` asks to resume from.
@@ -1291,6 +1532,21 @@ test "the output is cut after each BEL and ST" {
     try testing.expectEqual(data.len, sequenceEnd(data, 17));
 }
 
+test "a wait finds the newest line that starts with the marker" {
+    const text = "$ make; echo done-7f3a-$?\nbuild\ndone-7f3a-1\n$ make; echo done-7f3a-$?\ndone-7f3a-0\n$ ";
+    try testing.expectEqualStrings("done-7f3a-0", markedLine(text, "done-7f3a").?);
+    try testing.expectEqual(null, markedLine("$ echo done-7f3a\n$ ", "done-7f3a"));
+    try testing.expectEqualStrings("first", markedLine("first\nsecond", "fir").?);
+    try testing.expectEqual(null, markedLine("", "x"));
+    // A long line keeps its start, cut before a UTF-8 character.
+    var long: [m.wait_line_max + 10]u8 = undefined;
+    @memset(&long, 'a');
+    long[m.wait_line_max - 1] = 0xC3;
+    long[m.wait_line_max] = 0xA9;
+    const cut = markedLine(&long, "aaa").?;
+    try testing.expectEqual(m.wait_line_max - 1, cut.len);
+}
+
 test "a pane size is cut to the limit, and 0 is ignored" {
     try testing.expectEqual(null, paneSize(0, 24, 0, 0));
     try testing.expectEqual(null, paneSize(80, 0, 0, 0));
@@ -1298,6 +1554,17 @@ test "a pane size is cut to the limit, and 0 is ignored" {
     try testing.expectEqual(max_cells, big.cols);
     try testing.expectEqual(max_cells, big.rows);
     try testing.expectEqual(80, paneSize(80, 24, 0, 0).?.cols);
+}
+
+test "an exec is another program in the same group of the shell" {
+    // The first read records the program.
+    try std.testing.expect(!isShellExec(0, 0, 10, 1));
+    // The same program again.
+    try std.testing.expect(!isShellExec(10, 1, 10, 1));
+    // `exec sh` from zsh.
+    try std.testing.expect(isShellExec(10, 1, 10, 2));
+    // login(1) starts the shell in a new group.
+    try std.testing.expect(!isShellExec(10, 1, 20, 2));
 }
 
 test "a session polls the foreground only for a client that wants it" {

@@ -11,11 +11,16 @@ struct MactermApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self)
     var appDelegate
     @State
-    private var appState = AppState()
+    private var appState: AppState
     @State
-    private var projectStore = ProjectStore()
+    private var projectStore: ProjectStore
 
     init() {
+        // The model is on the local server (design/010): the app's state is
+        // a view of it, and the project list is that model's tree.
+        let state = AppState(modelConnection: .bundled())
+        _appState = State(initialValue: state)
+        _projectStore = State(initialValue: ProjectStore(writer: state.writer))
         // Must precede any scene construction: SwiftUI can touch
         // `GhosttyApp.shared` while building views, and every environment
         // mutation has to land before `ghostty_init` captures environ.
@@ -67,11 +72,7 @@ struct MactermApp: App {
                         delegate?.openInitialWindow()
                     }
                     appDelegate.projectStore = projectStore
-                    if ModelShadow.isEnabled, appState.modelShadow == nil {
-                        let shadow = ModelShadow(projectStore: projectStore)
-                        appState.modelShadow = shadow
-                        Task { await shadow.start() }
-                    }
+                    projectStore.onAdd = { [weak appState] project in appState?.projectAdded(project) }
                     NotificationHandler.shared.appState = appState
                     Updater.shared.presentToast = { [appState] in appState.presentToast($0) }
                     // Termination persists the snapshot AND refreshes the
@@ -118,7 +119,7 @@ struct MactermApp: App {
                 }
                 Divider()
                 AppCommandMenuItem(command: .newTab, appState: appState, projectStore: projectStore, titleOverride: "New Tab")
-                AppCommandMenuItem(command: .openProject, appState: appState, projectStore: projectStore, titleOverride: "Open Project…")
+                AppCommandMenuItem(command: .newProject, appState: appState, projectStore: projectStore, titleOverride: "New Project…")
             }
             CommandGroup(replacing: .toolbar) {
                 ToolbarVisibilityMenuItem(appState: appState, projectStore: projectStore)
@@ -150,7 +151,13 @@ struct MactermApp: App {
                 )
                 Divider()
                 AppCommandMenuItem(command: .closePane, appState: appState, projectStore: projectStore, titleOverride: "Close Pane")
-                AppCommandMenuItem(command: .closeTab, appState: appState, projectStore: projectStore, titleOverride: "Close Tab")
+                // Its title counts a set of tabs (`AppCommand.title(in:)`).
+                AppCommandMenuItem(command: .closeTab, appState: appState, projectStore: projectStore)
+                // A selection of projects is removed from where a selection
+                // of tabs is closed (Ethan, ui-review 0663). This item has
+                // the keybind: `HotkeyMenuSync` finds the first item of a
+                // title, and the File menu comes before the Project menu.
+                AppCommandMenuItem(command: .removeProject, appState: appState, projectStore: projectStore)
                 AppCommandMenuItem(command: .closeWindow, appState: appState, projectStore: projectStore, titleOverride: "Close Window")
             }
             CommandGroup(replacing: .sidebar) {
@@ -182,10 +189,10 @@ struct MactermApp: App {
                     titleOverride: "Reload Ghostty Config"
                 )
                 AppCommandMenuItem(
-                    command: .openMactermConfig,
+                    command: .openGhosttyConfig,
                     appState: appState,
                     projectStore: projectStore,
-                    titleOverride: "Open Macterm Config"
+                    titleOverride: "Open Ghostty Config"
                 )
                 AppCommandMenuItem(
                     command: .capturePaletteScreenshot,
@@ -213,19 +220,35 @@ struct MactermApp: App {
                 AppCommandMenuItem(command: .recentTab, appState: appState, projectStore: projectStore, titleOverride: "Recent Tab")
             }
             CommandMenu("Project") {
-                AppCommandMenuItem(command: .openProject, appState: appState, projectStore: projectStore, titleOverride: "New Project…")
+                AppCommandMenuItem(command: .newProject, appState: appState, projectStore: projectStore, titleOverride: "New Project…")
                 AppCommandMenuItem(
                     command: .renameProject,
                     appState: appState,
                     projectStore: projectStore,
                     titleOverride: "Rename Project…"
                 )
-                AppCommandMenuItem(command: .removeProject, appState: appState, projectStore: projectStore, titleOverride: "Remove Project")
+                AppCommandMenuItem(command: .removeProject, appState: appState, projectStore: projectStore, carriesKeybind: false)
                 AppCommandMenuItem(
-                    command: .replaceProjectPathWithCurrentDir,
+                    command: .changeProjectDirectory,
                     appState: appState,
                     projectStore: projectStore,
-                    titleOverride: "Set Project Path to Current Directory"
+                    titleOverride: "Change Project Directory…"
+                )
+                Divider()
+                AppCommandMenuItem(
+                    command: .newProjectInside,
+                    appState: appState,
+                    projectStore: projectStore,
+                    titleOverride: "New Project Inside…"
+                )
+                // Their titles count a set (`AppCommand.title(in:)`).
+                AppCommandMenuItem(command: .moveToProject, appState: appState, projectStore: projectStore)
+                AppCommandMenuItem(command: .moveProjectToProject, appState: appState, projectStore: projectStore)
+                AppCommandMenuItem(
+                    command: .moveOutOfProject,
+                    appState: appState,
+                    projectStore: projectStore,
+                    titleOverride: "Move Out of Project"
                 )
                 Divider()
                 AppCommandMenuItem(command: .nextProject, appState: appState, projectStore: projectStore, titleOverride: "Next Project")
@@ -355,14 +378,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var networkMonitor: NWPathMonitor?
     private var mainAppResponder: MainAppResponder?
     private var hasInstalledResponders = false
-    /// Exists from delegate init — NOT created in applicationDidFinishLaunching
-    /// — because SwiftUI can run the window's onAppear (which calls
-    /// `installResponders`, attaching the request handler) BEFORE
-    /// applicationDidFinishLaunching on some launches. Attaching to a
-    /// not-yet-started server is fine; the reverse order lost the handler and
-    /// left the socket answering `starting` forever.
-    private let controlServer = ControlSocketServer(socketPath: ControlSocketServer.defaultSocketPath())
-    private var controlHandler: ControlHandler?
     /// Finder's Services menu ("New Macterm Project Here"); registered as
     /// `NSApp.servicesProvider` at launch and handed its targets in
     /// `installResponders`. Requests in between are queued by the provider.
@@ -435,17 +450,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
             return
         }
-        // MACTERM_SOCKET, PATH, and the zmx-session scrub moved to
-        // EnvironmentSetup (run from MactermApp.init): environ must not be
-        // mutated after ghostty_init captures it, and SwiftUI can trigger
-        // GhosttyApp.shared before this method runs. Binding the socket
-        // itself can stay here — only the env var needed to move. Requests
-        // get a `starting` error until installResponders attaches the
-        // handler.
-        controlServer.start()
+        // PATH and the zmx-session scrub are in EnvironmentSetup (run from
+        // MactermApp.init): environ must not change after ghostty_init
+        // reads it, and SwiftUI can make GhosttyApp.shared before this
+        // method runs.
         // Connect to the session server early: this replaces a server that
         // an older build left running (design/002) before most panes ask it
-        // for their sessions. A pane's `zmx connect` starts the server too,
+        // for their sessions. A pane's `zmx _internal connect` starts the server too,
         // so nothing waits for this.
         if SessionClient.liveBypass == nil {
             Task { await LocalSessions.shared.prepare() }
@@ -744,7 +755,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Window", or a Dock click to re-front — activating the app afterwards
     /// does NOT make AppKit reconsider — so the user has to quit and relaunch.
     /// It also means `MainWindow.onAppear` never runs, so the app has no
-    /// responders and its control socket answers `starting` forever.
+    /// responders and serves no app action.
     ///
     /// The repair is the same call AppKit itself makes on a foreground launch,
     /// which was the one candidate that actually produced a window in that
@@ -794,8 +805,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     ///
     /// Accessory mode is deliberately narrower here than in Ghostty.app, which
     /// creates no window at all in it: Macterm still builds its window, because
-    /// `MainWindow.onAppear` is what installs the responders and attaches the
-    /// control-socket handler. A windowless Macterm is #241's dead end, and an
+    /// `MainWindow.onAppear` is what installs the responders and serves the
+    /// app actions. A windowless Macterm is #241's dead end, and an
     /// accessory app has no Dock click left to escape it with — the quick
     /// terminal's hotkey would be the only way in, and the CLI would answer
     /// `starting` forever.
@@ -886,9 +897,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             appState.performWhenRestored { appState.extensionAutoUpdater.start() }
         }
         RemoteHosts.shared.pane = { [weak appState] in appState?.remotePane(session: $0) }
-        let handler = ControlHandler(appState: appState, projectStore: projectStore)
-        controlHandler = handler
-        controlServer.attach { raw, peer in await handler.handle(raw, peerPID: peer) }
+        let actions = AppActions(appState: appState, projectStore: projectStore)
+        appState.modelConnection.serveAppActions { await actions.respond(to: $0) }
         // The sheets of a login, and the question before a server install.
         SSHConnections.shared.loginUI = SSHLoginPrompts.shared
         // The unit-test host must not end a master of the developer's Debug app.
@@ -897,7 +907,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         finderServices.attach(appState: appState, projectStore: projectStore)
         // A global chord fired before this point can only toggle the quick
-        // terminal; every other action needs the workspace this hands over.
+        // terminal; every other action needs the project this hands over.
         GlobalHotkeys.shared.attach(appState: appState, projectStore: projectStore)
         // App Intents are instantiated by the system, so this is the only way
         // they reach the app's state — same as the Finder service, and for the
@@ -942,7 +952,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_: Notification) {
-        controlServer.stop()
         // A master that logged in stays for the next launch.
         SSHConnections.shared.endLogins()
         onTerminate?()
@@ -951,7 +960,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if ProjectMemory.isSupported { ProjectMemory.shared.store.flush() }
         // Quit is always a DETACH: every pane's session survives and reattaches
         // on relaunch — the quick terminal's included, since the snapshot saved
-        // by onTerminate carries its tab alongside the workspaces. Nothing is
+        // by onTerminate carries its tab alongside the projects. Nothing is
         // killed here; a pane's close is what ends its session.
     }
 
@@ -959,7 +968,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Silent quit when persistence is active: sessions detach and reattach
         // next launch, so there's nothing to confirm — the quick terminal's
         // panes are persisted too, so a command running in one is no more
-        // interrupted by quit than one in a workspace pane. The full prompt
+        // interrupted by quit than one in a pane of a project. The full prompt
         // returns only when zmx is unavailable (sessions genuinely die with
         // the app).
         let persistenceActive = (appState?.sessionClient ?? .live).isBundled()
@@ -968,65 +977,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return .terminateNow
         }
 
-        let rows = collectRunningProcessRows()
-        if rows.isEmpty {
-            AppTerminationState.isTerminating = true
-            return .terminateNow
+        // A plain ssh shell's verdict comes from its host (`AppState.judgeClose`),
+        // so the rows wait for the hosts, and the reply to AppKit waits for
+        // the rows.
+        Task { @MainActor in
+            let rows = await collectRunningProcessRows()
+            let quits = rows.isEmpty || QuitConfirmation.runModal(rows: rows)
+            if quits { AppTerminationState.isTerminating = true }
+            NSApp.reply(toApplicationShouldTerminate: quits)
         }
-
-        if QuitConfirmation.runModal(rows: rows) {
-            AppTerminationState.isTerminating = true
-            return .terminateNow
-        }
-        return .terminateCancel
+        return .terminateLater
     }
 
-    /// Walk every workspace, the quick terminal and the desktop widgets, and
-    /// emit one row per pane whose ghostty surface still has a foreground
-    /// process running.
-    private func collectRunningProcessRows() -> [RunningProcessRow] {
-        var rows: [RunningProcessRow] = []
-        let projectsByID = Dictionary(
-            uniqueKeysWithValues: (projectStore?.projects ?? []).map { ($0.id, $0) }
-        )
-
-        for ws in appState?.workspaces.values ?? [:].values {
-            let project = projectsByID[ws.id]
-            let projectName = Project.synthetic(for: ws.id)?.name
-                ?? project?.name
-                ?? String(localized: "Project")
-            for tab in ws.tabs {
-                for pane in tab.splitRoot.allPanes() where pane.needsConfirmClose {
-                    rows.append(RunningProcessRow(
-                        projectName: projectName,
-                        processName: pane.processTitle
-                    ))
-                }
+    /// One row for each pane of the model — the projects, the pinned and
+    /// the scratch tabs, the quick terminal and the desktop widgets — that
+    /// would end a running program, by the verdict of
+    /// `AppState.panesThatNeedConfirmClose`.
+    private func collectRunningProcessRows() async -> [RunningProcessRow] {
+        var candidates: [(projectName: String, pane: Pane)] = []
+        guard let appState else { return [] }
+        for project in appState.model.projects {
+            let projectName = if project.alias == QuickTerminalService.alias {
+                String(localized: "Quick Terminal")
+            } else if appState.desktopWidget(id: project.id) != nil {
+                String(localized: "Desktop Widget")
+            } else if let projectStore {
+                SidebarTree.pathName(of: project, in: projectStore)
+            } else {
+                project.name
+            }
+            for tab in appState.model.tabs(of: project.id) {
+                candidates += tab.splitRoot.allPanes().map { (projectName, $0) }
             }
         }
 
-        rows += collectQuickTerminalRows()
-        for widget in appState?.desktopWidgets ?? [] {
-            for pane in widget.tab.splitRoot.allPanes() where pane.needsConfirmClose {
-                rows.append(RunningProcessRow(projectName: String(localized: "Desktop Widget"), processName: pane.processTitle))
-            }
+        let panes = candidates.map(\.pane)
+        let busy = await Set(appState.panesThatNeedConfirmClose(panes).map(\.id))
+        return candidates.filter { busy.contains($0.pane.id) }.map {
+            RunningProcessRow(projectName: $0.projectName, processName: $0.pane.processTitle)
         }
-        return rows
-    }
-
-    /// Quick-terminal panes with a running foreground process, for the
-    /// no-persistence prompt above (the panel's tab lives outside
-    /// `workspaces`, so the workspace walk never sees it).
-    private func collectQuickTerminalRows() -> [RunningProcessRow] {
-        var rows: [RunningProcessRow] = []
-        let qtTab = QuickTerminalService.shared.splitState.tab
-        for pane in qtTab.splitRoot.allPanes() where pane.needsConfirmClose {
-            rows.append(RunningProcessRow(
-                projectName: String(localized: "Quick Terminal"),
-                processName: pane.processTitle
-            ))
-        }
-        return rows
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_: NSApplication) -> Bool {

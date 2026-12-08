@@ -1,6 +1,6 @@
 ---
 name: macterm-panes
-description: Run commands in Macterm terminal panes and read what they display, with the macterm CLI. Type into a pane with pane run, press keys with pane key, read the screen and scrollback with pane dump, check the foreground process with pane inspect, and follow the idle, running and done states in pane list. Use when asked to run something in a Macterm pane or tab, to look at what a Macterm terminal shows (an error, a log, a full-screen program), to wait for a command in a pane to finish, or to drive an interactive program there (a REPL, debugger, pager, editor or installer) that a pipe cannot reach.
+description: Run commands in Macterm terminal panes and read what they display, with the macterm CLI. Type into a pane with pane run, press keys with pane key, read the screen and scrollback with pane dump, check the foreground process with pane inspect, and follow the idle, running, done and failed states in pane list. Use when asked to run something in a Macterm pane or tab, to look at what a Macterm terminal shows (an error, a log, a full-screen program), to wait for a command in a pane to finish, or to drive an interactive program there (a REPL, debugger, pager, editor or installer) that a pipe cannot reach.
 ---
 
 # Running commands in Macterm panes
@@ -34,6 +34,9 @@ result. Drive programs that never write to a pipe.
 - **`read_only` means ask.** The user can make a pane read-only. Then `pane run` and `pane key` answer
   `read_only` and type nothing. `macterm pane inspect` shows `read-only`. Do not try to turn it off. Ask
   the user.
+- **A remote pane needs its host's connection.** `pane run` and `pane key` reach a pane on a host only
+  while Macterm's ssh connection to that host is up. Otherwise they answer `is not connected` and type
+  nothing. Ask the user to open Macterm, which connects the host.
 - **Wait for a sentinel, not for a fixed time.** Make the command create a file when it ends, or print a
   marker that you assemble at run time: `printf done-%s 4f1c` prints `done-4f1c`. The echoed command line
   never contains it. Use a new random token each time. Give each wait loop a deadline.
@@ -73,6 +76,9 @@ The state:
   it keeps producing output.
 - `done`: it stopped while nobody looked at that tab. When you type into the pane, or the user opens
   the tab, the state returns to `idle`. `pane dump` and `pane inspect` do not change it.
+- `failed`: in place of `done` when the command failed. It exited with a code other than 0, or a
+  progress report said error. A stop with Ctrl-C, Ctrl-\ or Ctrl-Z is not a failure. It returns to
+  `idle` as `done` does.
 - `idle`: at a shell prompt, or finished and already seen.
 
 Work that comes from output ends about 3 seconds after the output stops. A program that Macterm does

@@ -9,6 +9,11 @@ extension Notification.Name {
     /// poll: tab switch, OSC title, user interaction, execution-state
     /// transition. Observed by `AppState.notePollEvent()`.
     static let terminalPollEvent = Notification.Name("MactermTerminalPollEvent")
+    /// The user typed or clicked in a pane. The object is the pane's
+    /// `NSWindow`. `MainWindow` collapses the sidebar selection of that
+    /// window (`AppState.collapseSidebarSelection(in:)`). A focus that code
+    /// gives back (after the palette or a dialog) does not post it.
+    static let paneUserInteraction = Notification.Name("MactermPaneUserInteraction")
     /// A remote pane became lost (its link stopped, or a try failed): the
     /// reconnect sweep runs (`AppState.reconnectDroppedRemotePanes`).
     static let remoteLinkDidStop = Notification.Name("MactermRemoteLinkDidStop")
@@ -32,10 +37,6 @@ extension Notification.Name {
     /// Observed by `AppState`, which marks the pane seen on the spot when the
     /// user already looks at it and derives the Dock badge again (`BellBadge`).
     static let paneAttentionDidChange = Notification.Name("MactermPaneAttentionDidChange")
-    /// A final IO heartbeat's quiet deadline. Unlike ordinary poll events,
-    /// this must force one poll even when coalescing and window occlusion would
-    /// otherwise leave the timer paused.
-    static let terminalQuietSettleDeadline = Notification.Name("MactermTerminalQuietSettleDeadline")
     /// A zmx session was created, killed, or reattached: the session listing
     /// is stale. Observed by `AppState`, which invalidates its
     /// `ZmxRefreshGate` and wakes the poll.

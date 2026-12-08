@@ -7,6 +7,13 @@
 
 const std = @import("std");
 
+/// The hidden group of the commands that Macterm, ssh or the server runs and
+/// a person does not: `macterm _internal <name>` (design 011). No
+/// help lists the group or its commands. A new helper goes here. The server's
+/// own verbs (`session`, `create-session`, `server`, `connect`, `proxy`) are
+/// in it too: `main.zig` runs them before the CLI.
+pub const internal_group = "_internal";
+
 pub const Option = struct {
     /// With the dashes, the long name last: `-h`, `--help`.
     names: []const []const u8,
@@ -16,8 +23,11 @@ pub const Option = struct {
     /// The value when the option is not given, for the help only: the
     /// command reads it itself.
     default: ?[]const u8 = null,
+    /// The command line must give it (ArgumentParser's non-optional
+    /// `@Option`). The usage shows it with no brackets.
+    required: bool = false,
 
-    fn long(o: Option) []const u8 {
+    pub fn long(o: Option) []const u8 {
         return o.names[o.names.len - 1];
     }
 };
@@ -25,6 +35,8 @@ pub const Option = struct {
 pub const Argument = struct {
     name: []const u8,
     abstract: []const u8,
+    /// The value when the argument is not given. Help shows it.
+    default: ?[]const u8 = null,
     optional: bool = false,
     /// Takes every word that is left. Only the last argument repeats.
     repeating: bool = false,
@@ -36,6 +48,9 @@ pub const Argument = struct {
     /// word after it, `--` and options too (ArgumentParser's
     /// `.captureForPassthrough`): `ssh` hands them on as they are.
     passthrough: bool = false,
+    /// With `passthrough`: a help flag is a word too, so the command never
+    /// prints help (`_internal palette-exec`, which reads its words itself).
+    raw: bool = false,
 };
 
 pub const Command = struct {
@@ -127,6 +142,7 @@ pub fn parse(arena: std.mem.Allocator, root: *const Command, words: []const []co
     const command = path.items[path.items.len - 1];
     const unrecognized = command.arguments.len > 0 and command.arguments[command.arguments.len - 1].unrecognized;
     const passthrough = command.arguments.len > 0 and command.arguments[command.arguments.len - 1].passthrough;
+    const raw = passthrough and command.arguments[command.arguments.len - 1].raw;
 
     const values = try arena.alloc(?[]const u8, command.options.len);
     @memset(values, null);
@@ -134,6 +150,10 @@ pub fn parse(arena: std.mem.Allocator, root: *const Command, words: []const []co
     var only_positionals = false;
     while (i < words.len) : (i += 1) {
         const word = words[i];
+        if (raw) {
+            try positionals.appendSlice(arena, words[i..]);
+            break;
+        }
         if (passthrough and positionals.items.len == 0 and !isHelpOption(word) and
             (!isOption(word) or std.mem.eql(u8, word, "--") or optionIndex(command, optionName(word)) == null))
         {
@@ -183,7 +203,10 @@ pub fn parse(arena: std.mem.Allocator, root: *const Command, words: []const []co
     if (!repeats and positionals.items.len > command.arguments.len)
         return usageError(arena, path.items, "Unexpected argument '{s}'", .{positionals.items[command.arguments.len]});
     for (command.arguments[@min(positionals.items.len, command.arguments.len)..]) |a| {
-        if (!a.optional) return usageError(arena, path.items, "Missing expected argument '<{s}>'", .{a.name});
+        if (!a.optional) return usageError(arena, path.items, "Missing expected argument '<{s}>'\nHelp:  <{s}>  {s}", .{ a.name, a.name, a.abstract });
+    }
+    for (command.options, values) |o, v| {
+        if (o.required and v == null) return usageError(arena, path.items, "Missing expected argument '{s} <{s}>'\nHelp:  {s} <{s}>  {s}", .{ o.long(), o.value.?, o.long(), o.value.?, o.abstract });
     }
     return .{ .run = .{ .path = path.items, .values = values, .positionals = positionals.items } };
 }
@@ -262,7 +285,9 @@ pub fn writeUsage(w: *std.Io.Writer, path: []const *const Command) std.Io.Writer
     const passthrough = c.arguments.len > 0 and c.arguments[c.arguments.len - 1].passthrough;
     if (!passthrough) try writeArguments(w, c);
     for (c.options) |o| {
-        if (o.value) |v| try w.print(" [{s} <{s}>]", .{ o.long(), v }) else try w.print(" [{s}]", .{o.long()});
+        if (o.required) {
+            try w.print(" {s} <{s}>", .{ o.long(), o.value.? });
+        } else if (o.value) |v| try w.print(" [{s} <{s}>]", .{ o.long(), v }) else try w.print(" [{s}]", .{o.long()});
     }
     if (passthrough) try writeArguments(w, c);
 }
@@ -283,6 +308,18 @@ pub fn writeUsageError(w: *std.Io.Writer, path: []const *const Command, message:
     try w.writeAll(" --help' for more information.\n");
 }
 
+/// Writes text as the help writes a discussion: a line that starts with a
+/// space as it is, another line wrapped at the width of the help.
+pub fn writeText(w: *std.Io.Writer, text: []const u8) std.Io.Writer.Error!void {
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    while (lines.next()) |line| {
+        if (line.len == 0 or line[0] == ' ') {
+            try w.writeAll(line);
+            try w.writeByte('\n');
+        } else try writeWrapped(w, "", line, 0, short_width, short_width);
+    }
+}
+
 /// The `--help` text of the last command of `path`.
 pub fn writeHelp(w: *std.Io.Writer, path: []const *const Command) std.Io.Writer.Error!void {
     const c = path[path.len - 1];
@@ -291,13 +328,7 @@ pub fn writeHelp(w: *std.Io.Writer, path: []const *const Command) std.Io.Writer.
     try writeWrapped(w, "OVERVIEW: ", c.abstract, 0, short_width, width);
     try w.writeByte('\n');
     if (c.discussion) |d| {
-        var lines = std.mem.splitScalar(u8, d, '\n');
-        while (lines.next()) |line| {
-            if (line.len == 0 or line[0] == ' ') {
-                try w.writeAll(line);
-                try w.writeByte('\n');
-            } else try writeWrapped(w, "", line, 0, short_width, short_width);
-        }
+        try writeText(w, d);
         try w.writeByte('\n');
     }
     try w.writeAll("USAGE: ");
@@ -308,7 +339,9 @@ pub fn writeHelp(w: *std.Io.Writer, path: []const *const Command) std.Io.Writer.
         try w.writeAll("ARGUMENTS:\n");
         for (c.arguments) |a| {
             var label: [64]u8 = undefined;
-            try writeRow(w, std.fmt.bufPrint(&label, "<{s}>", .{a.name}) catch a.name, a.abstract, short_width, width);
+            var abstract_buf: [256]u8 = undefined;
+            const abstract = if (a.default) |d| std.fmt.bufPrint(&abstract_buf, "{s} (default: {s})", .{ a.abstract, d }) catch a.abstract else a.abstract;
+            try writeRow(w, std.fmt.bufPrint(&label, "<{s}>", .{a.name}) catch a.name, abstract, short_width, width);
         }
         try w.writeByte('\n');
     }
@@ -318,13 +351,17 @@ pub fn writeHelp(w: *std.Io.Writer, path: []const *const Command) std.Io.Writer.
     try writeOption(w, help_option);
     try w.writeByte('\n');
 
-    if (c.subcommands.len > 0) {
+    // A group whose commands are all hidden (`_internal`) shows none.
+    const shown = for (c.subcommands) |sub| {
+        if (!sub.hidden) break true;
+    } else false;
+    if (shown) {
         try w.writeAll("SUBCOMMANDS:\n");
         for (c.subcommands) |sub| {
             if (sub.hidden) continue;
             var label: [64]u8 = undefined;
             const name = if (c.default == sub) std.fmt.bufPrint(&label, "{s} (default)", .{sub.name}) catch sub.name else sub.name;
-            try writeRow(w, name, sub.abstract, short_width, short_width);
+            try writeRow(w, name, sub.abstract, short_width, width);
         }
         try w.writeAll("\n  See '");
         try w.writeAll(path[0].name);
@@ -348,13 +385,14 @@ fn writeOption(w: *std.Io.Writer, o: Option) std.Io.Writer.Error!void {
 }
 
 /// One row of a section: the label at column 2 and the abstract at column
-/// 26, on the next line when the label does not leave room. A word ends at
-/// column `max` at most, and the last word at column `last_max`: in the
-/// golden help of an option, only the last word reaches column 80.
+/// 26, on the next line when the label does not leave room for one space
+/// (ArgumentParser's rule: `--direction <direction>` keeps its line). A word
+/// ends at column `max` at most, and the last word at column `last_max`: in
+/// the golden help of an option, only the last word reaches column 80.
 fn writeRow(w: *std.Io.Writer, label: []const u8, abstract: []const u8, max: usize, last_max: usize) std.Io.Writer.Error!void {
     try w.writeAll("  ");
     try w.writeAll(label);
-    if (2 + label.len + 2 > abstract_column) {
+    if (2 + label.len + 1 > abstract_column) {
         try w.writeByte('\n');
         try w.splatByteAll(' ', abstract_column);
     } else {
@@ -436,7 +474,7 @@ test "usage errors name the word" {
     // A word that names an option is not a value.
     try testing.expectEqualStrings("Missing value for '--socket <socket>'", (try parse(a, &test_root, &.{ "leaf", "--socket", "--json" })).usage_error.message);
     try testing.expectEqualStrings("-", (try parse(a, &test_root, &.{ "leaf", "--socket", "-" })).run.value("--socket").?);
-    try testing.expectEqualStrings("Missing expected argument '<id>'", (try parse(a, &test_root, &.{"needs"})).usage_error.message);
+    try testing.expectEqualStrings("Missing expected argument '<id>'\nHelp:  <id>  Id.", (try parse(a, &test_root, &.{"needs"})).usage_error.message);
 }
 
 test "a passthrough argument takes every word from the first that is not an option" {

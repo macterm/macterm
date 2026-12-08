@@ -3,10 +3,10 @@ import Foundation
 /// The short tutorials `macterm tutor <topic>` prints — plain terminal output,
 /// so a first-run pane can teach with scrollback the user can read, re-run or
 /// clear instead of chrome that has to be dismissed. Seeded into a fresh
-/// install's panes as their `run:` (see `FirstRunSeed`).
+/// install's pinned tab as its `run:` (see `FirstRunSeed`).
 ///
 /// **Rendered in the app, not in the CLI**, which is the whole reason `tutor`
-/// is a control-socket verb rather than an offline one like `ssh`: the
+/// is an app action rather than an offline verb like `ssh`: the
 /// shortcut columns come from `HotkeyRegistry` — the user's LIVE bindings,
 /// overrides included — and only the app has them. Duplicating the default
 /// table into the CLI would have printed `⌘T` at someone who rebound it.
@@ -64,7 +64,7 @@ enum Tutorial {
             (.newTab, "new tab"),
             (.splitRight, "split right"),
             (.toggleCommandPalette, "command palette"),
-            (.openProject, "open a folder"),
+            (.openProject, "new project"),
             (.splitDown, "split down"),
             (.toggleSidebar, "toggle sidebar"),
             (.renameTab, "rename tab"),

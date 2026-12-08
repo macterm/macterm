@@ -20,6 +20,9 @@ struct PanePillTests {
             ("Reconnecting", height(RemoteLinkPill(badge: .reconnecting))),
             ("Connection Lost", height(RemoteLinkPill(badge: .lost))),
             ("Secure Input", height(SecureInputBadge())),
+            ("Program Running", height(ProgramStatusPill(badge: .working, status: nil))),
+            ("Program Blocked", height(ProgramStatusPill(badge: .blocked(.question), status: nil))),
+            ("Program Done", height(ProgramStatusPill(badge: .done, status: nil))),
         ]
     }
 
@@ -61,6 +64,24 @@ struct PanePillTests {
         #expect(shown.width > rest.width + 40)
     }
 
+    /// A long title ends in an ellipsis at `maxTitleWidth`.
+    @Test
+    func a_long_title_is_cut_to_its_width() {
+        let long = String(repeating: "Building the release ", count: 15)
+        let icon = Self.size(PanePillLabel(title: long, reveal: 0) { Image(systemName: "hammer") }).width
+        let full = Self.size(PanePillLabel(title: long, reveal: 1) { Image(systemName: "hammer") }).width
+        #expect(full <= icon + 4 + PanePill<EmptyView>.maxTitleWidth + 0.5, "\(full)")
+        #expect(full > icon + 4 + PanePill<EmptyView>.maxTitleWidth - 1, "\(full)")
+    }
+
+    /// The program status pill shows its title at rest.
+    @Test
+    func the_program_status_pill_shows_its_title() {
+        let program = Self.size(ProgramStatusPill(badge: .done, status: nil)).width
+        let icon = Self.size(StatusPill(title: "Done") { Image(systemName: "checkmark.circle.fill") }).width
+        #expect(program > icon + 20, "\(program) \(icon)")
+    }
+
     /// An open pill is as wide as its own title, with no room for another
     /// title: the open `Reconnecting` pill is narrower than the open
     /// `Connection Lost` pill.
@@ -78,6 +99,27 @@ struct PanePillTests {
         let text = Self.size(Text("Reconnecting").fixedSize()).width
         // The icon, the gap of 4 pt and the title: nothing more.
         #expect(abs(widths[0] - (icon + 4 + text)) < 1, "\(widths[0]) \(icon) \(text)")
+    }
+
+    /// An open pill whose title gets shorter keeps the width of the earlier
+    /// title, so it stays under the pointer. A longer title still widens it.
+    @Test
+    func an_open_pill_keeps_the_width_of_an_earlier_title() {
+        func width(_ title: String, held: [String]) -> CGFloat {
+            Self.size(PanePillLabel(title: title, heldTitles: held, reveal: 1) {
+                Image(systemName: "character.cursor.ibeam")
+            }).width
+        }
+        #expect(width("Visual", held: ["Visual Block"]) == width("Visual Block", held: []))
+        #expect(width("Visual Block", held: ["Visual"]) == width("Visual Block", held: []))
+        #expect(width("Visual", held: []) < width("Visual Block", held: []))
+        /// At rest a held title adds no width.
+        func rest(held: [String]) -> CGFloat {
+            Self.size(PanePillLabel(title: "Visual", heldTitles: held, reveal: 0) {
+                Image(systemName: "character.cursor.ibeam")
+            }).width
+        }
+        #expect(rest(held: ["Visual Block"]) == rest(held: []))
     }
 
     /// Every whole badge at rest (chrome, padding and icon, the spinner too)

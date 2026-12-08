@@ -33,6 +33,9 @@ persistent zmx session. A window shows one project at a time.
 - **`read_only` means ask.** The user can make a pane read-only. Then `pane run` and `pane key` answer
   `read_only` and type nothing. `macterm pane inspect` shows `read-only`. Do not try to turn it off. Ask
   the user.
+- **A remote pane needs its host's connection.** `pane run` and `pane key` reach a pane on a host only
+  while Macterm's ssh connection to that host is up. Otherwise they answer `is not connected` and type
+  nothing. Ask the user to open Macterm, which connects the host.
 - **Wait for a sentinel, not for a fixed time.** Make the command create a file when it ends, or print a
   marker that you assemble at run time: `printf done-%s 4f1c` prints `done-4f1c`. The echoed command line
   never contains it. Use a new random token each time. Give each wait loop a deadline.
@@ -54,7 +57,7 @@ macterm project list --json
 ```
 
 Each project has an `id`, a `name`, a `path` and a `parent`. A project can hold other projects. The `parent`
-is the name of the project that holds it, or empty at the top level. If a project already has your
+is the project path of the project that holds it (`Work > api`), or empty at the top level. If a project already has your
 directory, select it. If not, create it one time:
 
 ```sh
@@ -63,9 +66,11 @@ macterm project create ~/dev/api --name api --select
 ```
 
 `--select` makes the new project the active project. The active project is the project that the user
-looks at. In later commands, name projects by `name` or `id` (`--project api`). If two projects have
-the same name, the answer is `ambiguous`, so pass the `id`. `macterm project remove <id>` removes a
-duplicate. It does not touch any file, but it kills the sessions of that project.
+looks at. `--parent Work` puts the new project in the project `Work`, as its last project. In later
+commands, name projects by `name`, project path or `id` (`--project api`, `--project "Work>api"`: quote a
+path, because a shell reads `>`). If two projects have the same name, the answer is `ambiguous`, so pass
+the `id`. `macterm project remove <id>` removes a duplicate. It does not touch any file, but it kills the
+sessions of that project and of every project inside it.
 
 ## 2. Open tabs, split panes
 
@@ -97,14 +102,17 @@ macterm tab rename --project api 2 server
 - `macterm tab rename --project api 2 --reset` restores the automatic title, which is the name of the
   running program.
 - `macterm tab move --project api 3 1` makes tab 3 the first tab.
+- `macterm tab move --project api 3 --to-project web` moves tab 3 to the end of the tabs of `web`. Its
+  panes and their sessions go with it. Add a slot (`3 1 --to-project web`) to make it the first tab of
+  `web`. In `macterm tab list --json`, the `parent` and the `parentID` of a tab name its project.
+- `macterm tab remove --project api 3` is the same as `macterm tab close --project api 3`.
 
 Add `--no-focus` to `tab new` or `pane split` to start the new terminal with no change to the
 selection, the focus history or the zoom. If the app is too old for `--no-focus`, the command fails
 (exit 1) before it creates anything. It does not switch the focus in silence. The shell starts also in
 a hidden tab or project. Wait for its shell prompt before you use `pane run`. Without that flag, a tab
 in another project that nobody viewed can have no terminal yet. Its `--run` command waits, and
-`pane run` answers `no_surface` until someone views the tab. The target project must already be
-loaded. A project that was not opened since the start has no workspace to add tabs to.
+`pane run` answers `no_surface` until someone views the tab.
 
 ## 3. Save the layout, apply it later
 

@@ -7,10 +7,10 @@ import Foundation
 
 /// A project in the sidebar, as Shortcuts sees it.
 ///
-/// Identity is `Project.id`, which `projects.json` persists — so a shortcut
+/// Identity is `Project.id`, which the server's model persists — so a shortcut
 /// written against a project still names it after a relaunch, a rename, or a
-/// path change. The pinned workspace appears too, under its synthetic
-/// project, because tab and pane actions work there like anywhere else.
+/// path change. The pinned project appears too, as the hidden project
+/// that it is, because tab and pane actions work there like anywhere else.
 struct MactermProjectEntity: AppEntity {
     let id: UUID
 
@@ -20,6 +20,11 @@ struct MactermProjectEntity: AppEntity {
     @Property(title: "Path")
     var path: String
 
+    /// The title of a result: the path of names (`Work › api`,
+    /// `SidebarTree.pathName`), so two projects of one name inside
+    /// different projects read apart. `name` stays the project's own name.
+    let pathName: String
+
     static var typeDisplayRepresentation: TypeDisplayRepresentation {
         TypeDisplayRepresentation(name: "Project")
     }
@@ -27,12 +32,15 @@ struct MactermProjectEntity: AppEntity {
     static let defaultQuery = MactermProjectQuery()
 
     var displayRepresentation: DisplayRepresentation {
-        DisplayRepresentation(title: "\(name)", subtitle: "\(path)")
+        DisplayRepresentation(title: "\(pathName)", subtitle: "\(path)")
     }
 
     @MainActor
-    init(_ project: Project) {
+    init(_ project: Project, store: ProjectStore) {
+        // Set before the `@Property` values, which need every stored
+        // value set first.
         id = project.id
+        pathName = SidebarTree.pathName(of: project, in: store)
         name = project.name
         path = project.path
     }
@@ -44,8 +52,8 @@ struct MactermProjectEntity: AppEntity {
 extension MactermProjectEntity: IndexedEntity {
     var attributeSet: CSSearchableItemAttributeSet {
         let set = defaultAttributeSet
-        set.title = name
-        set.displayName = name
+        set.title = pathName
+        set.displayName = pathName
         set.contentDescription = path
         // The folder's own name finds a project that the user renamed.
         set.keywords = [name, (path as NSString).lastPathComponent]
@@ -57,13 +65,11 @@ struct MactermProjectQuery: EntityStringQuery, EnumerableEntityQuery {
     @MainActor
     private func all() async throws -> [MactermProjectEntity] {
         let ctx = try await MactermIntentHost.shared.context()
-        // The pinned and the scratch workspaces are offered only once they
-        // exist — before that there is nothing to address in them.
-        let pinned = ctx.appState.workspaces[PinnedTabs.workspaceID] != nil
-            ? [MactermProjectEntity(PinnedTabs.project)]
-            : []
-        let scratch = ctx.appState.hasScratchTabs ? [MactermProjectEntity(ScratchTabs.project)] : []
-        return pinned + ctx.projectStore.projects.map(MactermProjectEntity.init) + scratch
+        // The Shortcuts rule of design/010 §11, §2: a project that a window
+        // can show, of the tree or with a tab. Pinned and Scratch Tabs are
+        // offered once they hold something to address.
+        return IntentTargets.orderedProjectIDs(in: ctx).compactMap(ctx.appState.model.project)
+            .map { MactermProjectEntity($0, store: ctx.projectStore) }
     }
 
     @MainActor
@@ -74,7 +80,7 @@ struct MactermProjectQuery: EntityStringQuery, EnumerableEntityQuery {
     @MainActor
     func entities(matching string: String) async throws -> [MactermProjectEntity] {
         // The app's one search (`Macterm/Search/`), ranked, as the palette's.
-        try await Search.rank(all(), by: string) { [$0.name] }
+        try await Search.rank(all(), by: Project.displayQuery(string)) { [$0.name, $0.pathName] }
     }
 
     @MainActor
@@ -91,7 +97,7 @@ struct MactermProjectQuery: EntityStringQuery, EnumerableEntityQuery {
 // MARK: - Tab
 
 /// A tab, as Shortcuts sees it. Identity is `TerminalTab.id`, which the
-/// workspace snapshot persists, so a saved shortcut survives a relaunch.
+/// model persists, so a saved shortcut survives a relaunch.
 struct MactermTabEntity: AppEntity {
     let id: UUID
 
@@ -211,12 +217,13 @@ extension MactermPaneEntity {
     /// `Transferable`, because the system would read the text without the
     /// `macos-shortcuts` gate, and terminal text can hold secrets. Get Pane
     /// Contents stays the one way to read it.
+    /// `addressable` is false for a pane that the pane entities cannot name:
+    /// a pane of the quick terminal or of a desktop widget, whose host is
+    /// not a window.
     @MainActor
-    static func annotate(_ view: NSView, for pane: Pane) {
+    static func annotate(_ view: NSView, for pane: Pane, addressable: Bool) {
         guard #available(macOS 15.4, *) else { return }
-        view.appEntityIdentifier = IntentTargets.isAddressablePane(projectID: pane.projectID)
-            ? identifier(forSession: pane.sessionName)
-            : nil
+        view.appEntityIdentifier = addressable ? identifier(forSession: pane.sessionName) : nil
     }
 }
 

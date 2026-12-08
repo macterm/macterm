@@ -16,11 +16,11 @@ import Observation
 /// written — there are far more of those than there are genuine selection
 /// sites — while the views that render a specific window read this instead.
 ///
-/// Deliberately NOT a place for tab or pane selection yet. `Workspace`
-/// activeTabID and `TerminalTab.focusedPaneID` stay shared, so two windows
-/// showing the SAME project still share a selected tab. That is a real
-/// limitation, and not the case #345 asks for: its motivation is one project
-/// per Space, where the windows show different projects and never collide.
+/// Deliberately NOT a place for pane selection. `TerminalTab.focusedPaneID`
+/// stays shared, so two windows that show the SAME tab share its focused
+/// pane. That is a real limitation, and not the case #345 asks for: its
+/// motivation is one project per Space, where the windows show different
+/// projects and never collide.
 @MainActor
 @Observable
 final class WindowState: Identifiable {
@@ -43,8 +43,8 @@ final class WindowState: Identifiable {
     /// Saved as `WindowSnapshot.showsProjectScreen`.
     var showsProjectScreen = false
 
-    /// The rows whose sidebar sections are open in this window: projects and
-    /// groups (design 013). The saved key keeps its old name.
+    /// The rows whose sidebar sections are open in this window: projects of
+    /// the tree (design 013). The saved key keeps its old name.
     ///
     /// Per window, and persisted (`WindowSnapshot.expandedProjectIDs`), so a
     /// relaunch keeps each section open or closed as the user left it. It
@@ -57,15 +57,29 @@ final class WindowState: Identifiable {
     /// A saved set that closed the active project therefore stays closed.
     var expandedRows: Set<UUID> = []
 
+    /// The sidebar's selection, rename draft and row order. On the window,
+    /// not on a view, because commands read the selection as their target
+    /// (`AppState.commandTarget(store:)`, design 013 §2.1). Both copies of
+    /// the sidebar (native and overlay) share it.
+    @ObservationIgnored
+    let sidebar = SidebarPresentationState()
+
+    /// The items that a command from the palette acts on, recorded when the
+    /// palette opens, before it takes the focus from the sidebar
+    /// (`AppState.commandTarget(store:)`). nil while the palette is closed.
+    @ObservationIgnored
+    var paletteTarget: [SidebarItem]?
+
     /// The tab this window shows for each project it has visited, keyed by
     /// project id.
     ///
     /// Per window so that two windows can show different tabs of one project.
-    /// `Workspace.activeTabID` stays the KEY window's selection — a mirror of
-    /// this map, the same shape as `AppState.activeProjectID` — so every "the
-    /// tab the user is working in" call site keeps working unchanged. Two
-    /// windows that select one tab draw the same panes, each with a surface of
-    /// its own (`SurfaceRegistry.surface(for:in:)`).
+    /// The project's active tab (`ModelMirror.activeTabID(of:)`) stays the KEY
+    /// window's selection — a mirror of this map, the same shape as
+    /// `AppState.activeProjectID` — so every "the tab the user is working in"
+    /// call site keeps working unchanged. Two windows that select one tab draw
+    /// the same panes, each with a surface of its own
+    /// (`SurfaceRegistry.surface(for:in:)`).
     var activeTabIDs: [UUID: UUID] = [:]
 
     /// This window's sidebar width.
@@ -104,7 +118,10 @@ final class WindowState: Identifiable {
     @ObservationIgnored
     var frame: String?
 
-    var isCommandPaletteVisible = false
+    var isCommandPaletteVisible = false {
+        didSet { if !isCommandPaletteVisible { paletteTarget = nil } }
+    }
+
     /// The view the palette and its breadcrumb row are drawn over while the
     /// palette is up — what Capture Palette frames
     /// (`PaletteScreenshot`). Unobserved; the palette sets it as it mounts.
@@ -155,10 +172,6 @@ final class WindowState: Identifiable {
         popped.forEach { $0.scope.deactivate() }
     }
 
-    var isNewRemoteProjectSheetPresented = false
-    /// The fields that the palette filled in for the sheet: it checks them
-    /// at once. nil: the sheet opens empty.
-    var newRemoteProjectDraft: NewRemoteProjectDraft?
     /// The password editor sheet up in this window — the palette's Password
     /// Manager adding an entry.
     var passwordEditor: PasswordEditorRequest?
@@ -169,9 +182,10 @@ final class WindowState: Identifiable {
         expandActiveProject()
     }
 
-    /// The pinned workspace has no section to open.
+    /// A project of a sidebar section (Pinned, Scratch Tabs) has no row to
+    /// open: its id in the set opens nothing.
     private func expandActiveProject() {
-        guard let activeProjectID, activeProjectID != PinnedTabs.workspaceID else { return }
+        guard let activeProjectID else { return }
         expandedRows.insert(activeProjectID)
     }
 }

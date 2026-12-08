@@ -25,7 +25,7 @@ import SwiftUI
 /// gesture: it has to show where the next press lands, not just confirm where
 /// the last one did.
 /// One tab in the strip: where it sits in the cycle, its 1-based number in
-/// the workspace (what the numbered tab icons show), and the tab itself.
+/// the project (what the numbered tab icons show), and the tab itself.
 struct TabSwitcherEntry {
     let index: Int
     let number: Int
@@ -37,9 +37,9 @@ struct TabSwitcherOverlay: View {
     private var appState
 
     var body: some View {
-        if let workspace = activeWorkspace, appState.tabCycleTabIDs.count > 1 {
+        if let projectID = appState.activeProjectID, appState.tabCycleTabIDs.count > 1 {
             TabSwitcherStrip(
-                entries: tabs(in: workspace),
+                entries: tabs(in: appState.model.tabs(of: projectID)),
                 selection: appState.tabCycleSelection,
                 paneAspect: appState.paneContainerAspect,
                 onHover: { appState.focusTabCycle(at: $0) },
@@ -58,19 +58,14 @@ struct TabSwitcherOverlay: View {
         }
     }
 
-    private var activeWorkspace: Workspace? {
-        guard let pid = appState.activeProjectID else { return nil }
-        return appState.workspaces[pid]
-    }
-
     /// The cycle order resolved to live tabs, dropping any that closed
     /// mid-gesture so the strip can't render a hole. Each entry carries the
-    /// tab's own 1-based position in the workspace too, because the numbered
+    /// tab's own 1-based position in the project too, because the numbered
     /// icon variants show that number — not the tab's place in the cycle.
-    private func tabs(in workspace: Workspace) -> [TabSwitcherEntry] {
+    private func tabs(in projectTabs: [TerminalTab]) -> [TabSwitcherEntry] {
         appState.tabCycleTabIDs.enumerated().compactMap { index, id in
-            guard let position = workspace.tabs.firstIndex(where: { $0.id == id }) else { return nil }
-            return TabSwitcherEntry(index: index, number: position + 1, tab: workspace.tabs[position])
+            guard let position = projectTabs.firstIndex(where: { $0.id == id }) else { return nil }
+            return TabSwitcherEntry(index: index, number: position + 1, tab: projectTabs[position])
         }
     }
 }
@@ -254,7 +249,7 @@ private struct CenteredRows: Layout {
 /// name, over the tab's title row.
 private struct TabSwitcherCard: View {
     let tab: TerminalTab
-    /// The tab's 1-based number in the workspace, for the numbered tab icons.
+    /// The tab's 1-based number in the project, for the numbered tab icons.
     let number: Int
     let isSelected: Bool
     let paneAspect: CGFloat?
@@ -273,7 +268,7 @@ private struct TabSwitcherCard: View {
     /// from the top padding as the window changed shape.
     private static let widthTarget: CGFloat = 116
     /// Aspect assumed before anything has been measured. Only reachable for a
-    /// workspace whose panes have never been on screen this run.
+    /// tab whose panes have never been on screen this run.
     static let fallbackAspect: CGFloat = 16.0 / 10.0
     private static let cornerRadius: CGFloat = 8
     /// Halo left around the preview for the selection fill to show in. Zero
@@ -344,14 +339,13 @@ private struct TabSwitcherCard: View {
                 )
 
             HStack(spacing: 6) {
-                // The sidebar's own glyph, preferences and all — the chosen
-                // tab icon, the agent logo in its brand color, the running
-                // spinner and the done dot. An earlier cut drew a hardcoded
-                // terminal symbol and its own spinner here, so three of the
-                // four preferences behind it did nothing on these cards.
-                // Deliberately unframed: when the preferences leave nothing
-                // to draw it contributes no view and no spacing, and the
-                // title stays flush with the preview's edge.
+                // The sidebar's own glyph: the chosen tab icon, the agent
+                // logo in its brand color, and the status badge. An earlier
+                // cut drew a hardcoded terminal symbol and its own spinner
+                // here, so the icon preference did nothing on these cards.
+                // Deliberately unframed: when "None" leaves nothing to draw
+                // it contributes no view and no spacing, and the title stays
+                // flush with the preview's edge.
                 // Tinted with the title, so the whole row brightens on the
                 // selected card rather than a white title beside a dim icon.
                 TabGlyph(

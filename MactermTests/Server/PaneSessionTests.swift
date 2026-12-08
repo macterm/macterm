@@ -457,7 +457,7 @@ struct PaneSessionTests {
     // MARK: - Support
 
     private func withServer(_ body: (LocalServer) async throws -> Void) async throws {
-        let bundled = try #require(LocalServer.bundled, "zmx/zmx missing from the built bundle. Run `mise run setup`.")
+        let bundled = try #require(LocalServer.bundled, "bin/macterm missing from the built bundle. Run `mise run setup`.")
         let root = URL(fileURLWithPath: "/tmp", isDirectory: true)
             .appending(path: "mt-\(UInt32.random(in: 0 ... .max))", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
@@ -560,6 +560,110 @@ struct PaneSessionEndpointTests {
         second.close()
         try await host.waitFor { $0.gone == 1 }
         #expect(await session.resumePoint == PaneSession.ResumePoint(epoch: 7, offset: 501))
+        session.stop()
+    }
+
+    @Test
+    func a_hidden_surface_pauses_its_channel_before_the_attach_and_a_show_resumes_it() async throws {
+        let link = FakeServerLink(epoch: 7)
+        let host = RecordingPaneHost()
+        let session = PaneSession(name: "s", launch: nil, wantsForeground: false, host: host, endpoint: FakeEndpoint([link]))
+        session.setVisible(false)
+        session.start()
+        try await host.waitFor { _ in link.sent(on: "s").contains(MactermProtocol.Attach.name) }
+        #expect(link.calls == [MactermProtocol.ChannelOpen.name, MactermProtocol.ChannelPause.name])
+
+        session.setVisible(true)
+        try await host.waitFor { _ in link.calls.contains(MactermProtocol.ChannelResume.name) }
+        // The same visibility again sends nothing.
+        session.setVisible(true)
+        session.setVisible(false)
+        try await host.waitFor { _ in link.calls.count == 4 }
+        #expect(link.calls == [
+            MactermProtocol.ChannelOpen.name,
+            MactermProtocol.ChannelPause.name,
+            MactermProtocol.ChannelResume.name,
+            MactermProtocol.ChannelPause.name,
+        ])
+        session.stop()
+    }
+
+    @Test
+    func a_failed_resume_ends_the_channel_and_the_session_attaches_again() async throws {
+        let first = FakeServerLink(epoch: 7) { method, args in
+            if method == MactermProtocol.ChannelResume.name { throw ServerClientError.noAnswer }
+            return try FakeServerLink.standard(method, args)
+        }
+        let second = FakeServerLink(epoch: 7)
+        let host = RecordingPaneHost()
+        let session = PaneSession(name: "s", launch: nil, wantsForeground: false, host: host, endpoint: FakeEndpoint([first, second]))
+        session.setVisible(false)
+        session.start()
+        try await host.waitFor { _ in first.sent(on: "s").contains(MactermProtocol.Attach.name) }
+        first.deliver(output: "abc", to: "s")
+        try await host.waitFor { $0.screen == "abc" }
+
+        session.setVisible(true)
+        try await host.waitFor { _ in second.sent(on: "s").contains(MactermProtocol.Attach.name) }
+        #expect(host.snapshot().linkLost == 1)
+        #expect(second.attaches(on: "s").first?.resumeOffset == 3, "the screen as the surface shows it")
+        #expect(!second.calls.contains(MactermProtocol.ChannelPause.name), "a visible surface does not pause")
+        session.stop()
+    }
+
+    /// A terminal that feeds slower than the output comes holds the reading:
+    /// the output waits in the channel, and its limit skips ahead.
+    @Test
+    func a_slow_host_holds_the_reading_so_that_the_channel_skips_ahead() async throws {
+        let link = FakeServerLink(epoch: 7, buffering: .skipAhead(bytes: 64 * 1024))
+        let gate = DispatchSemaphore(value: 0)
+        let host = GatedPaneHost(gate: gate)
+        let session = PaneSession(name: "s", launch: nil, wantsForeground: false, host: host, endpoint: FakeEndpoint([link]))
+        session.start()
+        try await host.recorder.waitFor { _ in link.sent(on: "s").contains(MactermProtocol.Attach.name) }
+        let chunk = String(repeating: "x", count: 16 * 1024)
+        // The first feed blocks. The reading takes `feedAhead` bytes, then
+        // waits; the channel holds its limit, then skips.
+        for _ in 0 ..< (PaneSession.feedAhead + 128 * 1024) / chunk.count {
+            link.deliver(output: chunk, to: "s")
+        }
+        try await host.recorder.waitFor { _ in link.sent(on: "s").contains(MactermProtocol.Refresh.name) }
+        gate.signal()
+        host.open()
+        session.stop()
+    }
+
+    @Test
+    func output_that_the_channel_skipped_leaves_no_resume_point_until_the_snapshot() async throws {
+        // A limit of 0: each output byte that is not in a snapshot skips.
+        let links = (0 ..< 3).map { _ in FakeServerLink(epoch: 7, buffering: .skipAhead(bytes: 0)) }
+        let host = RecordingPaneHost()
+        let session = PaneSession(name: "s", launch: nil, wantsForeground: false, host: host, endpoint: FakeEndpoint(links))
+        session.start()
+
+        // A skip after a drawn snapshot: the next attach does not resume.
+        try await host.waitFor { _ in links[0].sent(on: "s").contains(MactermProtocol.Attach.name) }
+        links[0].deliver(MactermProtocol.SnapshotStart(scrollback: false, offset: 100), to: "s")
+        links[0].deliver(output: "one", to: "s")
+        links[0].deliver(MactermProtocol.SnapshotEnd(), to: "s")
+        try await host.waitFor { $0.screen == "one" }
+        links[0].deliver(output: "lost", to: "s")
+        try await host.waitFor { _ in links[0].sent(on: "s").contains(MactermProtocol.Refresh.name) }
+        #expect(host.snapshot().screen == "one", "the skipped output never reaches the surface")
+        links[0].close()
+        try await host.waitFor { _ in links[1].sent(on: "s").contains(MactermProtocol.Attach.name) }
+        #expect(links[1].attaches(on: "s").first?.resumeEpoch == nil)
+
+        // The snapshot after a skip sets the count again.
+        links[1].deliver(output: "lost", to: "s")
+        try await host.waitFor { _ in links[1].sent(on: "s").contains(MactermProtocol.Refresh.name) }
+        links[1].deliver(MactermProtocol.SnapshotStart(scrollback: false, offset: 200), to: "s")
+        links[1].deliver(output: "two", to: "s")
+        links[1].deliver(MactermProtocol.SnapshotEnd(), to: "s")
+        try await host.waitFor { $0.snapshots.last == "two" }
+        links[1].close()
+        try await host.waitFor { _ in links[2].sent(on: "s").contains(MactermProtocol.Attach.name) }
+        #expect(links[2].attaches(on: "s").first?.resumeOffset == 200)
         session.stop()
     }
 
@@ -672,6 +776,64 @@ struct PaneSessionEndpointTests {
         restarted.close()
         try await host.waitFor { _ in third.sent(on: "s").contains(MactermProtocol.Attach.name) }
         #expect(third.attaches(on: "s").first?.resumeEpoch == nil)
+        session.stop()
+    }
+
+    /// The session sends its program records at an attach only when it
+    /// holds one, so a channel that ends clears the host's copy.
+    @Test
+    func a_lost_link_clears_the_program_status() async throws {
+        let link = FakeServerLink()
+        let host = RecordingPaneHost()
+        let session = PaneSession(name: "s", launch: nil, wantsForeground: false, host: host, endpoint: FakeEndpoint([link]))
+        session.start()
+        try await host.waitFor { _ in link.sent(on: "s").contains(MactermProtocol.Attach.name) }
+        Self.attach(link, "s", screen: "up")
+        let records = [MactermProtocol.ProgramRecord(id: "", state: .working, progress: 40)]
+        link.deliver(MactermProtocol.ProgramStatus(records: records), to: "s")
+        try await host.waitFor { $0.programStatus.last == records }
+
+        link.close()
+        try await host.waitFor { $0.gone == 1 }
+        #expect(host.snapshot().programStatus.last?.isEmpty == true)
+        session.stop()
+    }
+
+    /// An OSC 9;4 report of work that goes on goes to the host. Its end
+    /// (`remove`, `error`, `pause`) and a channel that ends clear the
+    /// host's copy. A state that this build does not know changes nothing.
+    @Test
+    func a_progress_report_goes_to_the_host_and_clears() async throws {
+        let link = FakeServerLink()
+        let host = RecordingPaneHost()
+        let session = PaneSession(name: "s", launch: nil, wantsForeground: false, host: host, endpoint: FakeEndpoint([link]))
+        session.start()
+        try await host.waitFor { _ in link.sent(on: "s").contains(MactermProtocol.Attach.name) }
+        Self.attach(link, "s", screen: "up")
+        let report = MactermProtocol.Progress(state: .set, percent: 40)
+        link.deliver(report, to: "s")
+        try await host.waitFor { $0.progress.last == report }
+        link.deliver(MactermProtocol.Progress(state: .remove), to: "s")
+        try await host.waitFor { $0.progress.count == 2 }
+        #expect(host.snapshot().progress.last == .some(nil))
+
+        for end: MactermProtocol.ProgressState in [.error, .pause] {
+            link.deliver(report, to: "s")
+            try await host.waitFor { $0.progress.last == report }
+            link.deliver(MactermProtocol.Progress(state: end), to: "s")
+            try await host.waitFor { $0.progress.last == .some(nil) }
+        }
+
+        link.deliver(report, to: "s")
+        try await host.waitFor { $0.progress.last == report }
+        let count = host.snapshot().progress.count
+        link.deliver(MactermProtocol.Progress(state: .unknown), to: "s")
+        link.deliver(MactermProtocol.Progress(state: .indeterminate), to: "s")
+        try await host.waitFor { $0.progress.count == count + 1 }
+        #expect(host.snapshot().progress.last == MactermProtocol.Progress(state: .indeterminate))
+        link.close()
+        try await host.waitFor { $0.gone == 1 }
+        #expect(host.snapshot().progress.last == .some(nil))
         session.stop()
     }
 
@@ -820,5 +982,48 @@ struct PaneSessionEndpointTests {
         let finished = await session.finish()
         #expect(finished.pendingInput == Data("ls\n".utf8))
         #expect(link.sent(on: "s").isEmpty)
+    }
+}
+
+/// A host whose feeds wait at a gate until `open`: a terminal that is slower
+/// than the output.
+private final class GatedPaneHost: PaneSessionHost, @unchecked Sendable {
+    let recorder = RecordingPaneHost()
+    private let gate: DispatchSemaphore
+    private let lock = NSLock()
+    private var opened = false
+
+    init(gate: DispatchSemaphore) {
+        self.gate = gate
+    }
+
+    func open() {
+        lock.withLock { opened = true }
+    }
+
+    func paneFeed(_ data: Data) {
+        if !lock.withLock({ opened }) {
+            gate.wait()
+            gate.signal()
+        }
+        recorder.paneFeed(data)
+    }
+
+    func paneGrid() -> PaneGrid {
+        recorder.paneGrid()
+    }
+
+    func paneForeground(_ foreground: MactermProtocol.Foreground) {
+        recorder.paneForeground(foreground)
+    }
+
+    func paneTtyMode(_: MactermProtocol.TtyMode) {}
+
+    func paneExited(code: UInt8?, signal: UInt8?) {
+        recorder.paneExited(code: code, signal: signal)
+    }
+
+    func paneGone() {
+        recorder.paneGone()
     }
 }

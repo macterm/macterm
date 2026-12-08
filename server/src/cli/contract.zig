@@ -1,6 +1,7 @@
 //! The v1 CLI contract (design 011 §5), as `golden/` holds it. The Swift test
-//! `MactermTests/CLI/CLIContractTests.swift` writes the files from the Swift
-//! CLI and checks the Swift CLI against them. The Zig CLI reads the same files.
+//! `CLIContractTests` wrote the files from the Swift CLI. That CLI is gone
+//! (issue 0236), so a change to the contract is now an edit of these files by
+//! hand, as for `status`.
 //!
 //! - `golden/contract.json`: each command, its options and its positional
 //!   arguments, and the usage line of its help.

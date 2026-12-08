@@ -4,7 +4,7 @@ A macOS terminal emulator built with SwiftUI and libghostty. It has a project-ba
 
 This file is the map: the build, the architecture, the folders and the conventions. Each area has its own `AGENTS.md` with the rules of that area, and it loads when you work in its folder (`CLAUDE.md` is a symlink to it in each folder). A rule has no backstory. The reason for a rule is in the doc comment on the symbol that the rule names and in the PR that introduced it. When you change a rule, change its doc comment too.
 
-`scripts/check-agents.py` checks that each symbol and path in backticks in an `AGENTS.md` exists in the tree (CI job `Checks / Agents Map`). Run it after you rename or remove a symbol that a file names.
+`scripts/check-agents.py` checks that each symbol and path in backticks in an `AGENTS.md` exists in the tree (CI job `Checks / Agents Map`). Run it after you rename or remove a symbol that a file names. `scripts/check-words.py` (the same job) fails on the old word for a project, outside its exceptions. The one word is "project" (`WRITING.md`).
 
 ## Area files
 
@@ -19,17 +19,17 @@ This file is the map: the build, the architecture, the folders and the conventio
 | `Macterm/Remote/` | remote projects, a host's server, the roaming link's app part, one ssh connection for each host |
 | `Macterm/System/` | system helpers |
 | `Macterm/Protocol/` | the v2 protocol and its generated code |
-| `Macterm/Control/` | the control CLI and its socket (`CLI/` links to it) |
+| `Macterm/Control/` | the app's side of the CLI: the app actions |
 | `Macterm/Intents/` | App Intents, Shortcuts, Spotlight |
 | `Macterm/Palette/` | the palette, its screens, and extensions |
 | `Macterm/Config/` | the ghostty config pipeline |
 | `Macterm/Ghostty/` | the GhosttyKit header, bundled resources, adaptive background |
-| `Macterm/Persistence/` | workspaces, projects, layouts |
+| `Macterm/Persistence/` | the GUI state, the v1 files, projects, layouts |
 | `Macterm/Settings/` | Settings panes |
 | `IconRenderer/` | the adaptive icon and its helper |
 | `server/` | the session server: build key, macOS attribution, the roaming link |
-| `scripts/` | setup, e2e, older-macOS smoke, session benchmark |
-| `scripts/record-demos/` | the demo clips of the website |
+| `scripts/` | setup, e2e, older-macOS smoke, session benchmark, the macOS VM |
+| `scripts/record-demos/` | the demo clips of the website, the takes in the VM |
 | `.github/` | CI, required checks, releases, the website |
 | `MactermTests/` | unit test conventions |
 
@@ -37,7 +37,7 @@ This file is the map: the build, the architecture, the folders and the conventio
 
 ```bash
 mise install          # Install tools (gh, swiftformat, swiftlint, xcodegen, xcbeautify)
-mise run setup        # Download pre-built GhosttyKit.xcframework + ghostty resources + zmx
+mise run setup        # Download pre-built GhosttyKit.xcframework + ghostty resources + the server
 mise run run          # Build and launch (debug)
 mise run logs         # Stream live logs from the debug app (--release for release app)
 mise run format       # Auto-fix formatting with swiftformat
@@ -50,7 +50,7 @@ mise run install      # Copy the built app to /Applications
 
 `format`, `lint`, `test` and `e2e` show a spinner. They print output only when they fail. **Always pass `--verbose`** (`mise run test --verbose`) to stream the raw output.
 
-**The Debug app signs ad-hoc, unless `Configs/Local.xcconfig` names an identity.** An ad-hoc designated requirement is the cdhash, and the cdhash changes at each build. TCC (Screen Recording, Accessibility, Full Disk Access, Local Network) therefore refuses each new `Macterm Debug.app`. Git ignores `Configs/Local.xcconfig`. A line `CODE_SIGN_IDENTITY = <name>` in it gives every Debug target a stable requirement. `Configs/Debug.xcconfig` includes it with `#include?`. `scripts/embed-zmx.sh` signs the bundled zmx with the same identity. The recipe for the self-signed certificate is in CONTRIBUTING.md ("Keeping macOS permissions across Debug builds").
+**The Debug app signs ad-hoc, unless `Configs/Local.xcconfig` names an identity.** An ad-hoc designated requirement is the cdhash, and the cdhash changes at each build. TCC (Screen Recording, Accessibility, Full Disk Access, Local Network) therefore refuses each new `Macterm Debug.app`. Git ignores `Configs/Local.xcconfig`. A line `CODE_SIGN_IDENTITY = <name>` in it gives every Debug target a stable requirement. `Configs/Debug.xcconfig` includes it with `#include?`. `scripts/embed-server.sh` signs the bundled server with the same identity. The recipe for the self-signed certificate is in CONTRIBUTING.md ("Keeping macOS permissions across Debug builds").
 
 - Keep `CODE_SIGN_IDENTITY` out of `settings.base` in `project.yml`. Project settings override the project xcconfig, so a value there hides the local identity. Release sets it in `settings.configs.Release`.
 - A Release build takes its identity from `MACTERM_CODESIGN_IDENTITY` (`scripts/build.sh`, the release certificate in CI). The local file does not change it.
@@ -62,7 +62,7 @@ Macterm needs macOS 14 or later and Swift 6.0 or later. Liquid glass and some ch
 ### The terminal core
 
 - **"libghostty" here means `ghostty-internal`**. Upstream marks it "not for external use". `libghostty-vt` (the public library) has no surface API, so it is not a fallback. Treat every `ghostty_*` symbol as a symbol that can change without notice. Pin it, probe it and diff it. Do not assume it.
-- `GhosttyKit.xcframework` and `Macterm/Resources/{ghostty,terminfo}` are artifacts of the `macterm/ghostty` fork. The bundled `zmx` is the build of `server/` at the same commit. Git ignores them. **Run `mise run setup` in every new checkout, including a git worktree**. Never make a symlink to them from another checkout. The presence check of setup would then never refresh them.
+- `GhosttyKit.xcframework` and `Macterm/Resources/{ghostty,terminfo}` are artifacts of the `macterm/ghostty` fork. The bundled server (`Macterm/Resources/server/`, in the app at `Contents/Resources/bin/macterm`) is the build of `server/` at the same commit. Git ignores them. **Run `mise run setup` in every new checkout, including a git worktree**. Never make a symlink to them from another checkout. The presence check of setup would then never refresh them.
 - The GhosttyKit release is **pinned** (`GHOSTTYKIT_TAG` in `scripts/setup.sh`). Setup records it in the stamp `.ghosttykit-tag`, which git ignores. A change of a pin is its own commit that a reviewer can check.
 - The session server is `server/` in this tree (a fork of zmx v1.0.1). `server/AGENTS.md` has its build rules.
 - If a tree looks stale (a stamp does not match reality), run `rm -rf GhosttyKit.xcframework Macterm/Resources/terminfo && mise run setup`.
@@ -74,7 +74,7 @@ MactermApp (SwiftUI @main)
   └─ WindowGroup                       one scene, N windows (#353)
        └─ MainWindow  ── WindowState   per window: project, tab per project, sidebar, sheets
             ├─ SidebarContent          List with native selection
-            └─ WorkspaceView
+            └─ TabContentView
                  └─ SplitTreeView      recursive
                       └─ TerminalPane
                            └─ TerminalSurface (NSViewRepresentable)
@@ -85,27 +85,30 @@ MactermApp (SwiftUI @main)
 
 A `Pane` is the record of one terminal: its identity, its session, and the state that the session's output decides (titles, foreground, run state, bells). It holds no view. A `PaneSurface` is one host's view of it. `SurfaceRegistry.shared` owns every surface, keyed by its host and the pane id (`SurfaceHost`: `.window(id)`, `.incubator`, `.quickTerminal`, `.widget(id)`, design 010 §5), and it makes, finds and destroys the views. The surface owns the `GhosttyTerminalNSView`, its scroll view and the UI state of that view (search, copy mode, read-only, hover link, adaptive background, closing ghost). `TerminalSurface.makeNSView` returns `surface.ensureScrollView()`, a cached instance that lives as long as the surface. `dismantleNSView` does nothing. The view dies only through `PaneSurface.destroy()`, which `SurfaceRegistry.destroySurfaces(of:)` calls for every surface of a pane. A Ghostty surface is welded to its `NSView` and `CAMetalLayer`. If SwiftUI made the view again when the tree changes shape or you switch tabs, the surface would die. `SurfaceIncubator` is a window that is always invisible. It gives a pane that is off screen a window with a size, so that `createSurface()` can succeed early. A body asks `SurfaceRegistry.surface(for: pane, in: host)`; the host is `\.paneHost` (a window, the quick terminal or a widget sets it; the default `.incubator` gets the first surface). The first host takes the incubator's surface. That call makes the model object only: no view and no client exist before `ensureNSView`. Code with no host in hand (the CLI, intents, persistence) asks `SurfaceRegistry.view(of:)` or `preferredSurface(of:)`: the surface in the key window, else one in a visible window, else the first that has a view. `Pane` has no getter that passes through to a surface.
 
-**The pane connects the callbacks of its view when it makes the view** (`Pane.connectViewCallbacks`, from `PaneSurface.ensureNSView`): the session's messages (foreground, title, marks, state, attention), execution tracking, notifications and project memory. A pane that no window drew (a `tab new --no-focus` tab, a background tab that a launch warmed) therefore records its submissions and output, and `pane list` follows its runs. `TerminalSurface.configure` sets only the callbacks that need the window that draws the pane: focus, splits, zoom, process exit, tab titles, links, the adaptive background, and `onRunEnded` (it marks a run seen when the user looks at the pane). The poll pauses while the app is inactive and no window is visible (`PollCadence`), so the output heartbeat can be the only signal of a run in such a pane.
+**The pane gets its session's messages from its link, not from a view** (`Pane.receiveLinkEvent`, `PaneLink`): foreground, title, marks, state, status and attention. A pane that no window drew (a `tab new --no-focus` tab, a background tab that a launch warmed) therefore follows its runs in `pane list`. The pane connects the callbacks of its view when it makes the view (`Pane.connectViewCallbacks`, from `PaneSurface.ensureNSView`): notifications, and project memory on a surface with no session. `TerminalSurface.configure` sets only the callbacks that need the window that draws the pane: focus, splits, zoom, process exit, tab titles, links and the adaptive background.
 
 ### State
 
-- **`AppState`** is the single `@Observable` root. It is passed with `.environment()`. You can inject `WorkspaceStore` for tests. The parts that are apart from the model are their own objects, so the model cut-over (design 010) does not touch them: `WindowRegistry` (the open windows, the key window, the `NSWindow` table), `TabCycler` (the Recent Tab cycle and the switcher's previews) and `LayoutFileService` (read and write the project layout files).
-- **`ModelState`** holds the workspaces (`AppState.model`). The `ModelMirror` of design 010 replaces it as one unit. The project list joins it at the cut-over, when the `ProjectStore` writers go.
-- **`ModelWriter`** (`Macterm/Model/Workspace.swift`) is the one writer of the tab model. `SplitBranch`, `TerminalTab` and `Workspace` are in the same file, and their setters and mutators are `fileprivate`, so the compiler refuses a change from any other file. Its verbs are the requests of design 010 §3 (`tabSet`, `paneSplit`, `splitRatio`). At the cut-over to the server's model, only their bodies change. Persistence stays the caller's: `AppState` saves after a change.
-- **`ProjectStore`** is the project list (`projects.json`). It is saved on its own.
-- **`Workspace`** is the collection of tabs of one workspace, `AppState.workspaces[id]`. Its `kind` is `project`, `pinned` or `scratch` (`WorkspaceKind`; `quick` and `widget` are for the cut-over, when those tabs join `workspaces`). A project's workspace has the project's id; the pinned and scratch tabs are sentinel workspaces with fixed ids (`PinnedTabs.workspaceID`, `ScratchTabs.workspaceID`, see Pinned Tabs).
-- **`TerminalTab`** is a `SplitNode` tree plus the IDs of the focused pane and the zoomed pane. **`SplitNode`** is `.pane(Pane)` or `.split(SplitBranch)`. The tree operations of `SplitNode` are pure: they build new branches and keep each branch's `id`. Only a divider drag changes a branch in place (its ratio).
+- **The model is on the Mac server** (design/010). The server holds the projects, their tabs, the split trees, focus and zoom, writes `model.json` next to the v1 files (`MACTERM_STATE_DIR`), and sends a batch of events for each change to every client. The GUI keeps only what a window needs (`gui-state.json`, `GUIStateStore`).
+- **`AppState`** is the single `@Observable` root. It is passed with `.environment()`. `AppState.model` is the `ModelMirror`, and `AppState.writer` the `ModelWriter`. The parts that are apart from the model are their own objects: `WindowRegistry` (the open windows, the key window, the `NSWindow` table), `TabCycler` (the Recent Tab cycle and the switcher's previews) and `LayoutFileService` (read and write the project layout files).
+- **`ModelConnection`** (`Macterm/Server/`) is the app's own connection to the server's model. **A request blocks the main actor until its reply** (`ModelConnection.send`): the server sends a request's batch before its reply, so the mirror has the change when the request returns, and a caller reads its own change. The local round trip is under 1 ms (issue 0223). A batch of another client (the CLI) comes in a main-queue turn of its own.
+- **`ModelMirror`** (`Macterm/Model/ModelMirror.swift`) is the copy of the server's model and the objects that the views draw from it: `Project`s, the `TerminalTab`s of each project, `SplitBranch`es and `Pane`s. An object with the same id is the same object across batches, so SwiftUI animates a change of the tree and a pane keeps its surfaces. `SplitBranch` and `TerminalTab` are in the same file, and their setters are `fileprivate`: the mirror is their one writer. A pane that leaves the model goes to `ModelMirror.onPanesRemoved`.
+- **`ModelWriter`** (`Macterm/Model/ModelWriter.swift`) is the one way to change the model: each verb is a request of design 010 §3. The app makes every id. A new `Pane` is registered with the mirror before its request, so it keeps its start command and environment. A refused request changes nothing and shows a toast. Swift keeps no code that changes a tree: the tree operations are the server's (`server/src/model/`).
+- **`ProjectStore`** is the read view of the mirror's tree projects (`Project.isTreeProject`), in tree order, and its mutators send requests. v1's `projects.json` is read only by the import.
+- **One project type** (design/010 §11). Pinned (`alias: pinned`, `sidebar: top`), Scratch Tabs (`alias: scratch`, `sidebar: bottom`), the quick terminal (`alias: quick`, `sidebar: none`, `single_tab`) and each desktop widget (id = widget id, `sidebar: none`, `single_tab`) are hidden projects of the same list. Code asks the capability fields (`sidebar`, `singleTab`, `removable`, `alias`, and the derived `isTreeProject`, `isSelectable`, `hasFolder`). An alias is a lookup, never a behavior. No code tests an id or a kind.
+- **`TerminalTab`** is a `SplitNode` tree plus the IDs of the focused pane and the zoomed pane. **`SplitNode`** is `.pane(Pane)` or `.split(SplitBranch)`. Its helpers only read the tree (`allPanes`, `paneFrames`, `nearestPane`, `nearestBranch`).
+- **The v1 import** (design/010 §8, `AppState.importV1Files`, `ModelConversion`) runs once, at the first launch whose model has no `imported_v1`: it converts `projects.json` and `workspaces_v3.json` and sends `model.import`. The v1 files are never written.
 - **`WindowState`** (`Macterm/App/WindowState.swift`) exists once for each window. It holds the project that the window shows, its tab for each project (`activeTabIDs`), and whether it shows the project screen in place of a tab (`showsProjectScreen`). It also holds the width and visibility of the sidebar, and the flags of the palette and sheets. Macterm saves it as `WindowSnapshot`.
 - **`Preferences`** is an observable wrapper for UserDefaults. Never touch `UserDefaults.standard` in app code. Under tests, `Preferences.defaults` resolves to a side suite that Macterm wipes.
 
 ## Layout
 
 - `Macterm/App/`: `AppState` (with `AppState+…` extensions for pinned tabs, the first run, the quick terminal, desktop widgets, text files and the bell badge), `WindowState`, `WindowRegistry`, `TabCycler`, `Preferences`, `Hotkeys`, `KeyRouter`, `Responders`, `KeybindPassthrough`, `GlobalHotkeys`, `AppCommand` with `AppCommandActions` and `AppCommandMenu` (the one source of the actions that a user can invoke: the palette, the menus and Settings render from `AppCommand.allCases`), `FocusRestoration`, `Updater` (Sparkle, with its own update UI), `FirstRunSeed`, `Tutorial`, `FinderServices`, `OpenFolder`, `TextFileDefaults`, `DockMenu`, `BellBadge`, `AdaptiveIcon…`, `PasswordPromptMonitor`, `BenchmarkControl`, `PollCadence`, `RecencyStack`.
-- `Macterm/Views/`: `MainWindow`, `Sidebar…`, `SplitTreeView`, `AnimatedSplitView` with `SplitLayout`, `TerminalPane`, `TerminalSurface`, `PaneDragDrop`, `CommandPalette`, `TabSwitcherOverlay`, `QuickTerminal`, `DesktopWidgetWindows`, `SurfaceIncubator`, `QuitConfirmation`, `NewRemoteProjectDialog`, `Toast`, `PasswordBubble`, `WindowAppearance`. `Terminal/` has `GhosttyTerminalNSView`, `PaneSurface` with `SurfaceRegistry`, and what the pane view needs.
+- `Macterm/Views/`: `MainWindow`, `Sidebar…`, `SplitTreeView`, `AnimatedSplitView` with `SplitLayout`, `TerminalPane`, `TerminalSurface`, `PaneDragDrop`, `CommandPalette`, `TabSwitcherOverlay`, `QuickTerminal`, `DesktopWidgetWindows`, `SurfaceIncubator`, `QuitConfirmation`, `RemoteServerConsent`, `Toast`, `PasswordBubble`, `WindowAppearance`. `Terminal/` has `GhosttyTerminalNSView`, `PaneSurface` with `SurfaceRegistry`, and what the pane view needs.
 - `Macterm/Ghostty/`: `GhosttyApp` (init, config, tick), `GhosttyCallbacks`, `ThemeResolver`, `Theme` (all UI colors), `AdaptiveTerminalBackground`, `AdaptiveTerminalChrome`.
-- `Macterm/Model/`: `ModelState`, `SplitNode`, `Pane`, `Workspace` (with `WorkspaceKind`), `TerminalTab`, `Project`, `ProjectPath`, `PinnedTabs`, `DesktopWidget`, `ForegroundSample`, `TerminalExecutionTracker`, `CopyMode`, `OutputExplanation`, `PasswordPrompt`, `FileLink`, `TextFileEditor`.
+- `Macterm/Model/`: `ModelMirror` (with `TerminalTab` and `SplitBranch`), `ModelWriter`, `ModelConversion`, `SplitNode`, `Pane`, `Project`, `ProjectPath`, `PinnedTabs`, `ScratchTabs`, `DesktopWidget`, `ForegroundSample`, `TerminalExecutionState`, `CopyMode`, `OutputExplanation`, `PasswordPrompt`, `FileLink`, `TextFileEditor`.
 - `Macterm/Memory/`: Project Insights.
-- `Macterm/Persistence/`: `WorkspacePersistence`, `ProjectStore`, `LayoutFileService`, `ProjectFileStore`, the layout files, `PinnedLayoutStore`, `WidgetLayoutStore`, `PasswordStore`.
+- `Macterm/Persistence/`: `GUIStateStore`, `V1TabsFile` (v1's file, read by the import), `ProjectStore`, `LayoutFileService`, `ProjectFileStore`, the layout files, `PinnedLayoutStore`, `WidgetLayoutStore`, `PasswordStore`.
 - `Macterm/System/`: `ProcessInspector`, `SSHWrapper`, `OnDeviceModel`, `ProcessRunner` and other wrappers of system services.
 - `Macterm/Config/`: `MactermConfig`, `MactermConfigFile`, `GhosttyConfigSource` and the readers of single ghostty keys.
 - `Macterm/Settings/`: the Settings panes.
@@ -113,13 +116,12 @@ A `Pane` is the record of one terminal: its identity, its session, and the state
 - `Macterm/Remote/`: remote projects: `RemoteHosts`, `RemoteHost`, `RemoteServers`, `SSHConnections`, `SSHPrompt`, `LoginUI`, `HostCommands`.
 - `Macterm/Protocol/`: the v2 protocol (`MessagePack`, `ProtocolFrame`, the generated `MactermProtocol`).
 - `Macterm/Link/`: the packet layer of the roaming link.
-- `Macterm/Control/`: the control socket, its handler and the agent skills.
+- `Macterm/Control/`: the app actions that the server relays to the app.
 - `Macterm/Intents/`: App Intents.
 - `Macterm/Palette/`: the palette engine, its screens (`Scopes/`) and extensions (`Custom/`).
 - `Macterm/Search/`: the search engine.
 - `IconRenderer/`: `macterm-icon-renderer`, the adaptive icon's helper.
-- `CLI/`: the `macterm` binary (ArgumentParser).
-- `server/`: the session server (Zig), and the host scripts in `server/host/`.
+- `server/`: the session server and the `macterm` CLI in one Zig binary (`Contents/Resources/bin/macterm`), and the host scripts in `server/host/`.
 - `extensions/`: the extensions that users install from Settings.
 - `scripts/`: setup, build, release, the e2e suite and the benchmarks.
 - The user docs are in the `macterm/website` repository. `.github/AGENTS.md` says how a feature and its docs PR go together.
@@ -149,7 +151,7 @@ The GUI text is in three String Catalogs: `Macterm/Localizable.xcstrings` (the a
 - **A catalog keys an entry by its text, not by its comment.** One English word with two meanings ("Show" as a heading and as a button) is one entry with one translation. Give the second meaning a semantic key with the English as its value: `String(localized: "toolbar.tabSwitcher.show", defaultValue: "Show", comment: …)`. `mise run strings` prints a notice for a key with two different comments.
 - **Use `Text(verbatim:)` for text that is not language**: a path, a config key, a number, a symbol.
 - **Never compare, persist or parse a localized string.** Split the value: an English or raw value for the logic, and a localized display property. `HotkeyRegistry.isUnbound` replaced a comparison of `displayString` against "None". A raw value is an identifier. `AppCommand.Category.title` is its label.
-- **These stay English**: the CLI and the control socket, agent skills, logs, `macterm tutor`, the first-run seed, the YAML validator errors (`macterm palette list` prints them), ghostty config text, and text that Macterm types into a pane or matches against its output.
+- **These stay English**: the CLI and the protocol, agent skills, logs, `macterm tutor`, the first-run seed, the YAML validator errors (`macterm palette list` prints them), ghostty config text, and text that Macterm types into a pane or matches against its output.
 - **Never send `error.localizedDescription` to the CLI or a log.** The bundle has translations, so Foundation localizes its own errors (Cocoa, POSIX, `DecodingError`). Use `EnglishErrorText.describe(error)`. Our own error with a localized message adopts `EnglishDescribedError` (`LayoutFileError`, `CustomPaletteError`): it defines each message one time as a `LocalizedStringResource`, and resolves it with `String(localized:)` for the GUI and `String(english:)` for the CLI. `BilingualMessage` carries a message in both forms where one value goes to an alert and to the log.
 - **The palette and Keymaps also match a command by its English title** (`AppCommand.searchAliases`, through `PaletteItem.searchAliases`), so `split` finds the row in every language. The English titles are resolved one time.
 - **xcodebuild does not update the catalog**. `mise run strings` (`scripts/strings.sh`) builds Debug, merges the `.stringsdata` of the compiler into the catalog with `xcstringstool sync`, and removes unused entries. It writes the exact format of Xcode, so a build in the IDE does not rewrite the file. It reads only the `arm64` `.stringsdata` whose source file exists, because xcodebuild keeps the output of a removed Swift file and CI restores DerivedData from older builds. CI runs `mise run strings --check --no-build` after the unit tests.
@@ -171,7 +173,7 @@ The GUI text is in three String Catalogs: `Macterm/Localizable.xcstrings` (the a
 
 ### UI principles
 
-- **The GUI never shows the concept of unloading.** Macterm starts the shells of a project when a window selects it, so the user never loads or unloads a project. There is no action that stops a whole project and keeps its layout: no Unload command, menu item or Settings badge. Remove ends the sessions of a project for good. The CLI keeps the `loaded` field of `project list` (`not loaded` means that no workspace exists yet), because scripts read it.
+- **The GUI never shows the concept of unloading.** Macterm starts the shells of a project when a window selects it, so the user never loads or unloads a project. There is no action that stops a whole project and keeps its layout: no Unload command, menu item or Settings badge. Remove ends the sessions of a project for good. A project with a folder has its first tab from the moment it is added (`AppState.projectAdded`), so `project list` has no `loaded` field.
 - **A pane dims only when it is an unfocused split** (ghostty `unfocused-split-opacity` and `unfocused-split-fill`). No other state dims a pane: not a mirror, not a lost remote pane, not a card of the tab switcher. A dimmed sidebar row is a different thing and can stay.
 - **Use native SwiftUI and AppKit components only**. Accept a native limitation. Do not mimic the behavior.
 - All colors come from `MactermTheme`. Fixed system colors are allowed only for identity labels (`ProjectColor`, `AgentIcon.brandColor`).
@@ -184,7 +186,7 @@ The GUI text is in three String Catalogs: `Macterm/Localizable.xcstrings` (the a
   - The new-tab button of `SidebarProjectHeader` is one `isRevealed` Bool. It drives padding, opacity and hit testing. An `if/else` in the label of a `List` row tears the row down and corrupts the reuse of `NSTableView`.
   - Hover comes from an `NSTrackingArea` (`RowHoverTracker`, `.activeInActiveApp`).
 - With stacked `.dropDestination`s, only the first one that you apply wins.
-- The closure of `.contextMenu(forSelectionType:)` in the sidebar runs one time for each open of the menu. It never runs on a redraw of a row. A cheap read such as `GitWorktrees.list` therefore belongs there. Inside it, `.disabled` on a `Menu` is dropped. The item then renders enabled over an empty submenu. A disabled submenu must therefore be a disabled `Button` (`SidebarContent.worktreesMenu`).
+- The closure of `.contextMenu(forSelectionType:)` in the sidebar runs one time for each open of the menu. It never runs on a redraw of a row. A cheap read (`SidebarMenu.rows`) therefore belongs there. Inside it, `.disabled` on a `Menu` is dropped. The item then renders enabled over an empty submenu. A disabled submenu must therefore be a disabled `Button` (`SidebarContent.menuRow`, a move with no destinations).
 - **Anything that takes mouse input over a pane needs an AppKit view**. `GhosttyTerminalNSView` wins the hit test. SwiftUI gestures over a pane therefore never see the press. `PaneDragSource` and `ResizeDragBand` are `NSViewRepresentable`s. They forward what they do not own to `viewBeneath`. `NSHostingView` swallows hit tests even with `allowsHitTesting(false)`. Override `hitTest`.
 
 ### Adding a new feature
@@ -212,7 +214,7 @@ Macterm-side settings go through `Preferences`. Settings that have the shape of 
 3. Add UI to the matching pane in `Macterm/Settings/`. A new pane also needs a `SettingsPane` case and a line in `SettingsView.detail`.
 ## Known Limitations
 
-- **Local sessions do not keep running after a restart of the Mac. Remote sessions do**. Every pane (workspace, pinned, quick terminal) persists as a session of the local server. It connects again after a quit.
+- **Local sessions do not keep running after a restart of the Mac. Remote sessions do**. Every pane (of a project, pinned, quick terminal, widget) persists as a session of the local server. It connects again after a quit.
 - **Remote sessions need Macterm's server on the host**. Macterm installs it at the first connection, after one consent, for Linux x86_64 and aarch64 and for macOS. Any other host, and a host where the user declined, gets plain ssh shells that end with the connection. **Windows hosts are not supported.** When the attach command ends with no line of the script and not with 255, the app runs one probe (`HostCheck.windowsProbe`, `echo %OS% $env:OS`: `Windows_NT` in cmd.exe and PowerShell). If it answers, the connect fails with `Failure.windowsHost`, the log says so, and the pane shows its `Connection Lost` badge. That failure gets no plain shells, because the plain-shell command is POSIX. The probe never reads the host's error text, which is in the host's language.
 - **A remote session whose pane closed while no connection was up stays on the host.** Nothing reaps remote sessions.
 - **A second window on the same tab draws the same panes**. Its surface is blurred where the pty has the size of the other view.

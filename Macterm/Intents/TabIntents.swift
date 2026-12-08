@@ -55,7 +55,7 @@ struct NewMactermTabIntent: AppIntent {
             projects: ctx.projectStore.projects,
             command: trimmed.flatMap { $0.isEmpty ? nil : .typed($0) }
         ),
-            let tab = ctx.appState.workspaces[target.id]?.tabs.first(where: { $0.id == tabID })
+            let tab = ctx.appState.model.tab(tabID)
         else {
             throw MactermIntentError.notFound
         }
@@ -87,14 +87,13 @@ struct FocusMactermTabIntent: AppIntent {
         let (projectID, target) = try IntentTargets.tab(tab.id, in: ctx)
         ctx.appState.appDelegate?.showWindow()
         // Selecting the tab's project first: a tab in a project no window is
-        // showing would otherwise be selected into a workspace nobody is
+        // showing would otherwise be selected into a project nobody is
         // looking at.
-        if projectID == PinnedTabs.workspaceID {
-            ctx.appState.selectPinnedProject()
-        } else if projectID == ScratchTabs.workspaceID {
-            ctx.appState.selectScratchTabs()
-        } else {
+        let project = try IntentTargets.project(projectID, in: ctx)
+        if project.isTreeProject {
             ctx.appState.revealProject(projectID)
+        } else {
+            ctx.appState.select(project: project)
         }
         ctx.appState.selectTab(target.id, projectID: projectID)
         return .result()
@@ -129,10 +128,10 @@ struct CloseMactermTabIntent: AppIntent {
     func perform() async throws -> some IntentResult {
         let ctx = try await MactermIntentHost.shared.authorizedContext()
         let (projectID, target) = try IntentTargets.tab(tab.id, in: ctx)
-        // The same predicate `AppState.requestCloseTab` evaluates before it
+        // The same verdict `AppState.requestCloseTab` waits for before it
         // decides to ask, so an intent refuses exactly when the app would have
         // put a dialog up.
-        guard !ctx.appState.closeNeedsConfirmation(tab: target) else {
+        guard await !ctx.appState.judgeClose(target.splitRoot.allPanes()) else {
             throw MactermIntentError.busy
         }
         logger.info("intent: close tab \(target.sidebarTitle, privacy: .public)")

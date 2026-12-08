@@ -9,17 +9,13 @@ struct ProjectSourceTests {
     /// A PaletteContext backed entirely by tempdirs (never the developer's real
     /// projects.json or ~/.config/macterm/projects/), with `projects` seeded.
     private func makeContext(_ projects: [Project]) -> (PaletteContext, AppState, ProjectStore) {
-        let wsTmp = FileManager.default.temporaryDirectory
-            .appendingPathComponent("macterm-ps-tests-\(UUID().uuidString).json")
-        let storeTmp = FileManager.default.temporaryDirectory
-            .appendingPathComponent("macterm-ps-tests-\(UUID().uuidString).json")
         let filesDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("macterm-ps-tests-projects-\(UUID().uuidString)", isDirectory: true)
-        let state = AppState(
-            workspaceStore: WorkspaceStore(fileURL: wsTmp),
+        let state = TestModel.appState(
             projectFiles: ProjectFileStore(directoryURL: filesDir)
         )
-        let store = ProjectStore(fileURL: storeTmp)
+        let store = TestModel.projectStore(state)
+        store.onAdd = { [weak state] in state?.projectAdded($0) }
         for project in projects {
             store.add(project)
         }
@@ -79,11 +75,14 @@ struct ProjectSourceTests {
         #expect(store.move(handlers.id, into: api.id))
 
         let deep = try #require(ProjectSource().items(query: "handlers", context: ctx).first)
-        #expect(deep.subtitle == "Work / api")
+        #expect(deep.subtitle == "Work \u{203A} api")
+        // The row draws the names with a chevron between them.
+        #expect(deep.subtitlePath == ["Work", "api"])
         let child = try #require(ProjectSource().items(query: "api", context: ctx).first { $0.title == "api" })
         #expect(child.subtitle == "Work")
         let top = try #require(ProjectSource().items(query: "Work", context: ctx).first { $0.title == "Work" })
         #expect(top.subtitle == "/tmp/work")
+        #expect(top.subtitlePath == nil, "a folder is not a project path")
     }
 
     @Test
@@ -93,7 +92,12 @@ struct ProjectSourceTests {
         let (ctx, _, store) = makeContext([work, api, Project(name: "app", path: "/tmp/b")])
         #expect(store.move(api.id, into: work.id))
 
-        #expect(ProjectSource().items(query: "work api", context: ctx).map(\.title) == ["api"])
+        // The path is shown as "Work › api". A query typed with ">" or
+        // "〉", with no spaces or with no separator finds it too (Ethan,
+        // 2026-11-30, ui-review 0719).
+        for query in ["work api", "work>api", "workapi", "Work > api", "work\u{3009}api", "Work \u{3009} api", "work\u{203A}api"] {
+            #expect(ProjectSource().items(query: query, context: ctx).map(\.title) == ["api"], "\(query)")
+        }
         // A parent is a row of its own, and its children match its name.
         #expect(Set(ProjectSource().items(query: "work", context: ctx).map(\.title)) == ["Work", "api"])
     }

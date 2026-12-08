@@ -25,7 +25,7 @@ Arms:
   ssh        `ssh -tt <host> /bin/cat`. The floor for a remote pane.
   remote-v1  `ssh -tt <host> zmx attach <s> /bin/cat`: a remote pane of v1,
              one ssh login for each pane.
-  remote-v2  a channel of `ssh -S <master> <host> zmx proxy`: every pane of
+  remote-v2  a channel of `ssh -S <master> <host> zmx _internal proxy`: every pane of
              the host on one stream over the host's one ssh connection
              (RemoteServers.Link, relay.zig).
 
@@ -212,7 +212,7 @@ class RelayStream(RelayClient):
     with these changes for a benchmark: each channel keeps only the tail of
     its output, so a flood costs no memory, and every wait has a monotonic
     deadline. With `argv`, the stream is the stdio of that command (`ssh …
-    zmx proxy`); with `path`, it is a connection to the server's socket, as
+    zmx _internal proxy`); with `path`, it is a connection to the server's socket, as
     the app's own to the local server."""
 
     TAIL = 64 * 1024
@@ -560,12 +560,12 @@ class Bench:
         self.master = None
 
     def relay(self):
-        """A stream of `zmx proxy` on the host, over the host's connection.
+        """A stream of `zmx _internal proxy` on the host, over the host's connection.
         Its first one starts the host's server."""
         stream = RelayStream(
             ["ssh", "-S", self.control_path, "-o", "BatchMode=yes",
              "-o", "ProxyCommand=/usr/bin/false", self.args.ssh_host,
-             self.remote_zmx(self.args.zmx, "proxy")]
+             self.remote_zmx(self.args.zmx, "_internal", "proxy")]
         )
         stream.wait(lambda: stream.control, 30, "the server's hello")
         return stream
@@ -580,7 +580,7 @@ class Bench:
         """The app's stream to the local server: it starts the server, then
         connects to its socket (LocalServer.connect)."""
         if not self.local:
-            subprocess.run([self.args.zmx, "server"], env=self.env, capture_output=True,
+            subprocess.run([self.args.zmx, "_internal", "server"], env=self.env, capture_output=True,
                            timeout=30, check=True)
             self.local = RelayStream(path=os.path.join(self.runtime_dir, ".server"))
             self.local.wait(lambda: self.local.control, 30, "the server's hello")
@@ -851,7 +851,7 @@ class Bench:
 
     def session_pids(self, binary, entry, names):
         """The pids of the session processes (`<binary> <entry> <name> …`)
-        of these names: v1's `__daemon`, v2's `__session`."""
+        of these names: v1's `__daemon`, v2's `_internal session`."""
         listing = subprocess.run(
             ["ps", "-axo", "pid=,command="], capture_output=True, text=True, check=True
         ).stdout
@@ -861,10 +861,11 @@ class Bench:
             if not command.startswith(binary + " "):
                 continue
             words = command[len(binary):].split()
-            if len(words) >= 2 and words[0] == entry and words[1] in names:
+            n = len(entry)
+            if len(words) > n and words[:n] == entry and words[n] in names:
                 pids.append(int(pid))
         if len(pids) != len(names):
-            raise BenchError(f"found {len(pids)} {entry} processes for {len(names)} sessions")
+            raise BenchError(f"found {len(pids)} {' '.join(entry)} processes for {len(names)} sessions")
         return pids
 
     def idle_groups(self, panes, names):
@@ -872,9 +873,9 @@ class Bench:
         clients. v2 has no client process: the app reads the channels. The
         programs in the panes are left out."""
         return {
-            ("v1", "session"): self.session_pids(self.args.v1_zmx, "__daemon", names["v1"]),
+            ("v1", "session"): self.session_pids(self.args.v1_zmx, ["__daemon"], names["v1"]),
             ("v2", "session"): [self.server_pid(),
-                                *self.session_pids(self.args.zmx, "__session", names["v2"])],
+                                *self.session_pids(self.args.zmx, ["_internal", "session"], names["v2"])],
             ("v1", "client"): [pane.program.pid for pane in panes["v1"]],
             ("v2", "client"): [],
         }

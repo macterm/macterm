@@ -20,6 +20,7 @@ const server = @import("server.zig");
 const registry = @import("registry.zig");
 const runs = @import("runs.zig");
 const model_ipc = @import("model_ipc.zig");
+const app_relay = @import("app_relay.zig");
 const Server = server.Server;
 
 const frame_max = server.frame_max;
@@ -56,6 +57,9 @@ pub const Peer = struct {
     /// `relay.fill` moves frames into it from `control` and the channels.
     conn: FrameConn,
     connected_at: i64,
+    /// The role of its `hello`. It gives no trust (design/006 §2): it only
+    /// adds the password rule for `mcp` (`registry.send`).
+    role: m.Role = .unknown,
     /// Channel 0's frames that wait.
     control: FrameQueue = .{},
     channels: std.ArrayList(*Channel) = .empty,
@@ -194,12 +198,16 @@ pub fn handlePeerFrame(s: *Server, p: *Peer, f: frame.Frame, arena: std.mem.Allo
                 sendControl(s, p, r);
                 p.conn.closing = true;
             },
-            .speak => p.conn.greeted = true,
+            .speak => {
+                p.conn.greeted = true;
+                p.role = theirs.role;
+            },
         }
         return;
     }
     switch (msg) {
         .request => |req| handleRequest(s, p, arena, req),
+        .response => |res| app_relay.answer(s, p, res),
         else => {},
     }
 }
@@ -214,6 +222,8 @@ pub fn handleRequest(s: *Server, p: *Peer, arena: std.mem.Allocator, req: m.Requ
             }
             const args = m.decodeArgs(M, arena, req) catch
                 return replyError(s, p.id, req.id, .invalid_args, "The arguments do not decode.");
+            if (comptime M == m.SshAskpass) return app_relay.forwardAskpass(s, p, req.id, args);
+            if (comptime m.isAppAction(M)) return app_relay.forward(s, p, req, app_relay.answerMs(M, args));
             if (comptime model_ipc.isWrite(M)) return model_ipc.call(s, M, p, req.id, req.a, args);
             return call(s, M, p, req.id, args);
         }
@@ -238,6 +248,7 @@ pub fn call(s: *Server, comptime M: type, p: *Peer, re: u64, args: M.Args) void 
         m.SessionSend => registry.send(s, p, re, args),
         m.SessionKey => registry.sendKey(s, p, re, args),
         m.SessionHistory => registry.readHistory(s, p, re, args),
+        m.SessionWait => registry.startWait(s, p, re, args),
         m.SessionInspect => registry.readInspect(s, p, re, args.id),
         m.PaneSeen => {
             const e = registry.findEntry(s, args.id) orelse
@@ -264,7 +275,7 @@ pub fn call(s: *Server, comptime M: type, p: *Peer, re: u64, args: M.Args) void 
             p.conn.closing = true;
         },
         m.ControlResume => resumeControl(s, p, re, args),
-        m.StateSubscribe => model_ipc.subscribe(s, p, re),
+        m.StateSubscribe => model_ipc.subscribe(s, p, re, args.status_read),
         m.ChannelOpen => openChannel(s, p, re, args.session),
         m.ChannelClose => {
             const ch = p.findChannel(args.channel) orelse
@@ -291,6 +302,8 @@ pub fn call(s: *Server, comptime M: type, p: *Peer, re: u64, args: M.Args) void 
             reply(s, p.id, re, m.ChannelResume, .{});
         },
         m.Ping => reply(s, p.id, re, m.Ping, .{}),
+        m.AppServe => app_relay.serve(s, p, re, args),
+        m.AppInfo => app_relay.info(s, p, re),
         m.CommandRun => runs.runCommand(s, p, re, args),
         m.LinkOpen => linkOpen(s, p, re, args),
         m.LinkClose => {
@@ -354,6 +367,12 @@ pub fn reply(s: *Server, peer: u64, re: u64, comptime M: type, result: M.Result)
 pub fn replyError(s: *Server, peer: u64, re: u64, code: m.ErrorCode, message: []const u8) void {
     const p = findPeer(s, peer) orelse return;
     sendControl(s, p, m.Response{ .re = re, .err = .{ .code = @tagName(code), .message = message } });
+}
+
+/// An error with what to do next (`ErrorInfo.hint`).
+pub fn replyErrorHint(s: *Server, peer: u64, re: u64, code: m.ErrorCode, message: []const u8, hint: []const u8) void {
+    const p = findPeer(s, peer) orelse return;
+    sendControl(s, p, m.Response{ .re = re, .err = .{ .code = @tagName(code), .message = message, .hint = hint } });
 }
 
 /// One event is one batch: one consistent state (design/003 §5).
@@ -541,7 +560,7 @@ pub fn handleChannelFrame(s: *Server, p: *Peer, ch: *Channel, t: i64, f: frame.F
             .hello => |h| if (!ch.conn.greeted) switch (m.negotiate(s.hello(), h)) {
                 .speak => {
                     ch.conn.greeted = true;
-                    if (ch.open_re) |re| reply(s, p.id, re, m.ChannelOpen, .{ .channel = ch.id, .epoch = h.epoch });
+                    if (ch.open_re) |re| reply(s, p.id, re, m.ChannelOpen, .{ .channel = ch.id, .epoch = h.epoch, .caps = h.caps });
                     ch.open_re = null;
                 },
                 .refuse => |r| {

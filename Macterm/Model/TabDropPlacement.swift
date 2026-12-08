@@ -1,16 +1,15 @@
 import CoreGraphics
 import Foundation
 
-/// Where a drag over the workspace would land (#227): a resolved drop target
-/// plus the workspace-normalized rect it would occupy.
+/// Where a drag over the tab area would land (#227): a resolved drop target
+/// plus the tab-normalized rect it would occupy.
 struct TabDropResolution: Equatable {
-    /// The placement grammar shared by pane drags, sidebar-tab merges, and
-    /// the headless debug verbs (`pane move`, `tab merge`). Drags resolve
+    /// The placement grammar shared by pane drags and sidebar-tab merges. Drags resolve
     /// only to `.pane` — `TabDropPlacer` mirrors Ghostty's pane-local
     /// algorithm — while `.rootEdge` and `.divider` stay expressible for the
     /// CLI and `ModelWriter.tabMerge`.
     enum Target: Equatable {
-        /// Split the whole workspace on this side: the dropped tree becomes a
+        /// Split the whole tab area on this side: the dropped tree becomes a
         /// new top-level sibling, equalized along that axis.
         case rootEdge(PaneDropZone)
         /// Insert beside this pane at its shared divider, equalizing the axis
@@ -21,19 +20,19 @@ struct TabDropResolution: Equatable {
     }
 
     let target: Target
-    /// Workspace-normalized rect the dropped tree would occupy — the drop
+    /// Tab-normalized rect the dropped tree would occupy — the drop
     /// preview highlights exactly this region, so the user sees the outcome
     /// before releasing.
     let preview: CGRect
 }
 
-/// Resolves a workspace-normalized cursor point against the split tree,
+/// Resolves a tab-normalized cursor point against the split tree,
 /// mirroring Ghostty's drop-zone algorithm (`TerminalSplitDropZone`): the
 /// drop is always LOCAL to the hovered pane. Its four triangular regions —
 /// formed by the pane's diagonals — pick the closest edge, and the preview
 /// is the half of that pane the drop would occupy.
 ///
-/// Deliberately NO workspace-edge or divider escalation (an earlier revision
+/// Deliberately NO tab-edge or divider escalation (an earlier revision
 /// had root-level and divider bands): every cursor position maps to exactly
 /// one pane + zone, so no two overlay shapes can describe the same final
 /// tree. The old root-edge band duplicated the local split whenever removing

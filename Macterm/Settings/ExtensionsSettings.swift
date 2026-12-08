@@ -49,7 +49,7 @@ struct ExtensionsSettings: View {
                         containers. Install one from the list, or write your own.
                         """
                     ),
-                    docs: .extensionsSettings
+                    docs: .extensions
                 )
             }
             Section {

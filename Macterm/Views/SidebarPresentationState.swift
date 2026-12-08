@@ -4,13 +4,10 @@ import Observation
 
 enum SidebarItem: Hashable {
     case project(UUID)
-    /// A group row (design 013). It is never selected: the tag only gives
-    /// the row its context menu. A click opens or closes it.
-    case group(UUID)
     case tab(projectID: UUID, tabID: UUID)
 
-    var isGroup: Bool {
-        if case .group = self { true } else { false }
+    var isTab: Bool {
+        if case .tab = self { true } else { false }
     }
 }
 
@@ -47,6 +44,11 @@ final class SidebarPresentationState {
     /// switch). AppKit keeps the same anchor for the List's own rows, so
     /// tracking single-selection is what keeps the two in step.
     var selectionAnchor: SidebarItem?
+
+    /// True while `OutlineDropGuard` is on the outline view of this
+    /// sidebar (`SidebarDragFeedback`). The project `ForEach`s take project
+    /// drops only then.
+    var hasProjectDropSlots = false
 
     private(set) var renameTarget: SidebarRenameTarget?
     private(set) var originalCustomTitle: String?

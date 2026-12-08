@@ -1,6 +1,7 @@
 """Tab and split-tree semantics over the control plane: creation, splits,
 grids, focus, and the busy-close contract."""
 
+import time
 import uuid
 
 from _harness import wait_for
@@ -125,8 +126,9 @@ def test_tab_move_places_tab_at_its_final_slot(app, fresh_tab):
 
 
 def test_tab_close_follows_the_running_program_signal(app):
-    """`tab close` without --force succeeds iff libghostty reports no running
-    program (needsConfirmQuit) — the exact signal the close guard reads.
+    """`tab close` without --force succeeds iff `pane inspect` reports no
+    running program (needsConfirmQuit). Both read the app's verdict
+    (`close.judge`), so the two cannot disagree.
     Which branch runs is environment-dependent BY DESIGN: where shell
     integration reaches the zmx session shell (dev machines) an idle pane
     reads false and closes freely; where it can't (CI's bash 3.2 login shell
@@ -174,10 +176,10 @@ def test_busy_tab_close_refused_then_forced(app, fresh_tab, live_pane):
 
 
 def test_pane_list_reports_running_then_done(app, fresh_tab, live_pane):
-    """`pane list` reports a command as running, then done, whatever the
-    status indicator setting is (#705). Agents wait on these states. The
-    pane's tab was shown, then another tab took its place: looking at the
-    active tab acknowledges `done` at once and sets the pane back to idle."""
+    """`pane list` reports a command as running, then done (#705). Agents
+    wait on these states. The pane's tab was shown, then another tab took
+    its place: looking at the active tab acknowledges `done` at once and
+    sets the pane back to idle."""
     app.cli_json("tab", "new")
 
     def state():
@@ -224,6 +226,24 @@ def _unreachable_remote_pane(app, name):
     return pane
 
 
+def test_pane_key_at_unconnected_remote_pane_fails_at_once(app):
+    """`pane key` goes to the local server, which sends it to the host's
+    server over the host's ssh master (design/011 §8). With no master, the
+    verb fails at once with the host error, and the pane stays."""
+    projects = app.cli_json("project", "list")["projects"]
+    original = next(p for p in projects if p.get("active"))
+    try:
+        pane = _unreachable_remote_pane(app, "deadremotecli")
+        started = time.monotonic()
+        result = app.cli("pane", "key", "return", "--pane", pane["id"], check=False)
+        assert result.returncode == 1, (result.returncode, result.stderr)
+        assert f"The host {BAD_HOST} is not connected." in result.stderr, result.stderr
+        assert time.monotonic() - started < 10
+        assert pane["id"] in {p["id"] for p in app.panes()}
+    finally:
+        app.cli("project", "select", original["name"], check=False)
+
+
 def test_unreachable_remote_pane_tries_again_on_project_select(app):
     """A remote pane that cannot connect stays, shows its badge, and tries
     again (#281, 0057, 0304). The project's selection is a trigger that a test
@@ -250,16 +270,18 @@ def test_unreachable_remote_pane_tries_again_on_project_select(app):
         app.cli("project", "select", original["name"], check=False)
 
 
-def test_key_at_unreachable_remote_pane_tries_again(app):
-    """A key in a pane that cannot connect starts a try at once: the pane
-    stays, and the connect fails a second time. The key goes nowhere."""
+def test_typing_at_unreachable_remote_pane_tries_again(app):
+    """Typing in a pane that cannot connect starts a try at once: the pane
+    stays, and the connect fails a second time. The text goes nowhere. This
+    is a rule of the keyboard, so `pane type` (the surface's `sendText`)
+    drives it: the CLI's `pane key` goes to the server (design/011 §8)."""
     projects = app.cli_json("project", "list")["projects"]
     original = next(p for p in projects if p.get("active"))
     try:
         pane = _unreachable_remote_pane(app, "deadremotekey")
         before = _failed_connects(app)
 
-        app.cli("pane", "key", "return", "--pane", pane["id"])
+        app.pane_type("\n", pane["id"])
 
         wait_for(
             lambda: _failed_connects(app) > before,

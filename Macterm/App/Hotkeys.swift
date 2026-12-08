@@ -49,10 +49,13 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
     case settings
     case toggleCommandPalette = "toggle_command_palette"
     case reloadGhosttyConfig = "reload_ghostty_config"
-    case openMactermConfig = "open_macterm_config"
+    /// The raw value is the name from before the rename. Stored keybinds and Shortcuts use it.
+    case openGhosttyConfig = "open_macterm_config"
     case toggleQuickTerminal = "toggle_quick_terminal"
     case renameTab = "rename_tab"
     case renameProject = "rename_project"
+    case removeProject = "remove_project"
+    case changeProjectDirectory = "change_project_directory"
     case copySessionID = "copy_session_id"
     case capturePane = "capture_pane"
     case copyMode = "copy_mode"
@@ -70,6 +73,12 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
     case autofillPassword = "autofill_password"
     case passwordManager = "password_manager"
     case files
+    case newProjectInside = "new_project_inside"
+    case moveToProject = "move_to_project"
+    case moveProjectToProject = "move_project_to_project"
+    case moveProjectUp = "move_project_up"
+    case moveProjectDown = "move_project_down"
+    case moveOutOfProject = "move_out_of_project"
     case capturePaletteScreenshot = "capture_palette_screenshot"
 
     var id: String { rawValue }
@@ -123,6 +132,9 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
         // a whole-tab close on a stray chord ends every session in it (busy
         // panes still confirm; a pinned tab only unloads).
         case .closeTab: "none"
+        // Unbound by default, as Close Tab: a stray chord would end every
+        // session of the project (a project with tabs still asks first).
+        case .removeProject: "none"
         case .splitRight: "cmd+d"
         case .splitDown: "cmd+shift+d"
         case .splitAuto: "none"
@@ -140,7 +152,7 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
         case .nextProject: "cmd+]"
         case .previousProject: "cmd+["
         // ctrl+]/ctrl+[ drive the project-scoped pair: cycling stops at the
-        // project's own tabs, which is what a workspace boundary implies. The
+        // project's own tabs, which is what a project boundary implies. The
         // cross-project pair keeps the chord's old job but ships unbound —
         // both pairs on one chord would register as a conflict in Settings,
         // and the responder's global branch runs first, so it would simply
@@ -159,11 +171,11 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
         case .resizePaneDown: "cmd+shift+j"
         case .resizePaneUp: "cmd+shift+k"
         case .resizePaneRight: "cmd+shift+l"
-        // The arrow row of the same families: ⌃←/⌃→ step the tab through the
-        // sidebar's list (it runs top to bottom), and ⌘⌃ + an arrow moves the
-        // pane the way ⌘⌃ + h/j/k/l moves focus.
-        case .moveTabUp: "ctrl+left"
-        case .moveTabDown: "ctrl+right"
+        // ⌃⇧[/⌃⇧] move the tab through the sidebar's list, next to ⌃[/⌃]
+        // that step through it. No ghostty default binds them.
+        case .moveTabUp: "ctrl+shift+["
+        case .moveTabDown: "ctrl+shift+]"
+        // ⌘⌃ + an arrow moves the pane as ⌘⌃ + h/j/k/l moves focus.
         case .movePaneLeft: "cmd+ctrl+left"
         case .movePaneDown: "cmd+ctrl+down"
         case .movePaneUp: "cmd+ctrl+up"
@@ -179,10 +191,11 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
         case .reloadGhosttyConfig: "cmd+shift+,"
         // Unbound by default: it opens an editor pane, which is a palette
         // action rather than a reflex, and ⌘, already belongs to Settings.
-        case .openMactermConfig: "none"
+        case .openGhosttyConfig: "none"
         case .toggleQuickTerminal: "ctrl+`"
         case .renameTab: "cmd+r"
         case .renameProject: "none"
+        case .changeProjectDirectory: "none"
         case .copySessionID: "none"
         case .capturePane: "none"
         // Space is the one key that no ghostty default binds with ⌘⇧, and
@@ -221,6 +234,14 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
         // Unbound by default: ⌥⌘F, the obvious chord, is Autofill Password's.
         case .passwordManager: "none"
         case .files: "none"
+        // Unbound by default: the project tree changes rarely, and no
+        // chord near the project commands is free.
+        case .newProjectInside: "none"
+        case .moveToProject: "none"
+        case .moveProjectToProject: "none"
+        case .moveProjectUp: "none"
+        case .moveProjectDown: "none"
+        case .moveOutOfProject: "none"
         // Unbound by default: only someone making an extension's screenshots
         // needs it, and it acts on the palette as it stands, so it's bound
         // to be pressed with the palette up.
@@ -354,15 +375,6 @@ enum HotkeyRegistry {
         if let shifted = shiftedSymbols[token] { return shifted }
         let upper = token.uppercased()
         return upper == token ? token : upper
-    }
-
-    /// The hardware key code for a base key token (`"c"` → 8), or nil for a
-    /// token we don't map — the inverse of `baseToken(forKeyCode:)`. Lets code
-    /// that carries its own key codes (`TerminalCommandSubmission`, which stays
-    /// isolation-free and so can't read this `@MainActor` map at runtime) pin
-    /// them to this vocabulary in a test.
-    static func keyCode(forToken token: String) -> UInt16? {
-        keyCodes[token]
     }
 
     /// Every key token the chord grammar accepts. Lets a test sweep the whole

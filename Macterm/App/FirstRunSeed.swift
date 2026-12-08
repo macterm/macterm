@@ -1,17 +1,19 @@
 import Foundation
 
-/// The first-run workspace: a pinned "Welcome" tab and a project on the user's
-/// home directory, each with a short tutorial printed as ordinary terminal
-/// output (`macterm tutor`, the bundled CLI already on every pane's PATH).
+/// The first-run seed: a pinned "Welcome" tab and a project on the user's
+/// home directory. The pinned tab prints a short tutorial as ordinary terminal
+/// output (`macterm tutor`, the bundled CLI already on every pane's PATH). The
+/// project's tab is a plain shell that runs no command, as in every project
+/// that the user adds.
 ///
 /// A fresh install otherwise opens on `WelcomeView` with an empty sidebar —
 /// nothing to click, and no hint that projects, tabs and pinned rows are the
 /// three things the sidebar holds. Seeding one of each makes the shape of the
-/// app visible, and the tutorials ride in as `run:` commands so they are plain
+/// app visible, and the tutorial rides in as a `run:` command so they are plain
 /// scrollback the user can read, re-run (`macterm tutor project`) or clear —
 /// not chrome that has to be dismissed.
 ///
-/// Pure by design: the decision and the two declarations are values, so the
+/// Pure by design: the decision and the declaration are values, so the
 /// side-effecting half (`AppState.seedFirstRunIfNeeded`) has nothing to test
 /// but the wiring. See `AppState+FirstRun.swift`.
 enum FirstRunSeed {
@@ -29,7 +31,7 @@ enum FirstRunSeed {
     static var projectPath: String { ProjectPath.currentHome }
 
     /// The name a folder-picked project would get — the directory's own
-    /// basename, exactly as `AppState.openProject` derives it. Deliberately
+    /// basename, exactly as `AppState.newProjectFromFolderPanel` derives it. Deliberately
     /// not a friendlier label like "Home": a seeded project should be
     /// indistinguishable from one the user added, so nothing about it needs
     /// explaining or un-doing.
@@ -56,14 +58,14 @@ enum FirstRunSeed {
     /// snapshot to disagree with, and never twice.
     ///
     /// `snapshotLoadFailed` is the `postpone` case: a failed load looks
-    /// exactly like a fresh install (no workspaces) while the user's real
-    /// workspaces sit unread on disk, so seeding there would bolt a Home
-    /// project onto a workspace that is about to come back. It is also why
+    /// exactly like a fresh install (no projects) while the user's real
+    /// projects sit unread on disk, so seeding there would bolt a Home
+    /// project onto a model that is about to come back. It is also why
     /// the flag isn't recorded — the next good launch decides properly.
     /// `isHarnessRun` is the benchmark/e2e launch (`MACTERM_BENCHMARK=1`).
     /// Those runs get a throwaway `$HOME` and data dir, so they look like a
     /// fresh install on every launch — but seeding one would add a project,
-    /// a pinned row and two shells to a measured or asserted-on workspace.
+    /// a pinned row and two shells to a measured or asserted-on model.
     /// It `postpone`s rather than `skip`s because the flag lives in the app's
     /// UserDefaults domain, which the harness does NOT isolate: recording it
     /// there would silently spend the real user's one first run.
@@ -71,14 +73,14 @@ enum FirstRunSeed {
         alreadySeeded: Bool,
         projectCount: Int,
         pinnedRecordCount: Int,
-        workspaceCount: Int,
+        projectsWithTabs: Int,
         snapshotLoadFailed: Bool,
         isHarnessRun: Bool = false
     ) -> Decision {
         if alreadySeeded { return .skip }
         if isHarnessRun { return .postpone }
         if snapshotLoadFailed { return .postpone }
-        guard projectCount == 0, pinnedRecordCount == 0, workspaceCount == 0 else { return .skip }
+        guard projectCount == 0, pinnedRecordCount == 0, projectsWithTabs == 0 else { return .skip }
         return .seed
     }
 
@@ -94,18 +96,6 @@ enum FirstRunSeed {
         LayoutTab(
             name: pinnedTabName,
             layout: .pane(LayoutPane(cwd: nil, run: run(.pinned), shell: nil))
-        )
-    }
-
-    /// The home project's single tab. Declared rather than built by hand
-    /// because `Pane.start` is `let`-bound at init: going through the
-    /// reconciler is how the tutorial becomes the pane's typed
-    /// `PaneStartCommand` instead of text typed at a prompt that may not
-    /// exist yet.
-    static var projectLayout: LayoutFile {
-        LayoutFile(
-            name: projectName,
-            tabs: [LayoutTab(layout: .pane(LayoutPane(cwd: nil, run: run(.project), shell: nil)))]
         )
     }
 }

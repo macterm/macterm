@@ -128,9 +128,6 @@ final class DesktopWidgetPanel: NSPanel {
         widgetContent.onShellExit = { [weak appState, id = widget.id] in
             appState?.desktopWidgetShellExited(id: id)
         }
-        widgetContent.onRunEnded = { [weak appState] paneID in
-            appState?.markSeenIfInKeyPanel(paneID: paneID)
-        }
         widgetContent.onDragEnded = { [weak self] in self?.settle() }
         widgetContent.onDone = { [weak appState] in appState?.endEditingDesktopWidget() }
     }
@@ -196,8 +193,8 @@ final class DesktopWidgetPanel: NSPanel {
             // edit state instead.
             hasShadow = false
             makeKeyAndOrderFront(nil)
-            if let paneID = widget.pane?.id {
-                FocusRestoration.restoreFocus(to: paneID, in: widget.tab.splitRoot, window: self)
+            if let paneID = widget.pane?.id, let root = widget.tab?.splitRoot {
+                FocusRestoration.restoreFocus(to: paneID, in: root, window: self)
             }
         } else {
             hasShadow = true
@@ -342,7 +339,6 @@ enum DesktopWidgetRemoval {
 final class DesktopWidgetContentView: NSView {
     var menuProvider: () -> NSMenu = { NSMenu() }
     var onShellExit: () -> Void = {}
-    var onRunEnded: (UUID) -> Void = { _ in }
     var onDragEnded: () -> Void = {}
     var onDone: () -> Void = {}
     var isEditing = false {
@@ -376,8 +372,7 @@ final class DesktopWidgetContentView: NSView {
         let hosting = NSHostingView(rootView: DesktopWidgetTerminalView(
             widget: widget,
             state: viewState,
-            onShellExit: { [weak self] in self?.onShellExit() },
-            onRunEnded: { [weak self] in self?.onRunEnded($0) }
+            onShellExit: { [weak self] in self?.onShellExit() }
         ))
         let margin = DesktopWidgetMetrics.contentMargin
         hosting.frame = bounds.insetBy(dx: margin, dy: margin)
@@ -684,10 +679,14 @@ private struct DesktopWidgetTerminalView: View {
     let widget: DesktopWidget
     let state: DesktopWidgetViewState
     let onShellExit: () -> Void
-    let onRunEnded: (UUID) -> Void
 
     var body: some View {
-        let tab = widget.tab
+        if let tab = widget.tab {
+            terminal(tab)
+        }
+    }
+
+    private func terminal(_ tab: TerminalTab) -> some View {
         SplitRootView(
             tabID: tab.id,
             root: tab.splitRoot,
@@ -698,11 +697,11 @@ private struct DesktopWidgetTerminalView: View {
             focusedPaneID: state.isEditing ? tab.focusedPaneID : nil,
             zoomedPaneID: nil,
             isActiveProject: true,
-            projectID: DesktopWidget.projectID,
-            onFocusPane: { ModelWriter.paneFocus(tab, paneID: $0) },
+            projectID: widget.id,
+            // One pane: it is always the focused pane of its tab.
+            onFocusPane: { _ in },
             onSplit: { _, _, _ in },
             onClosePane: { _ in onShellExit() },
-            onCommandFinished: onRunEnded,
             onAdaptiveBackgroundChange: { paneID, color in
                 guard let pane = tab.splitRoot.findPane(id: paneID) else { return }
                 let surface = SurfaceRegistry.shared.surface(for: pane, in: .widget(widget.id))

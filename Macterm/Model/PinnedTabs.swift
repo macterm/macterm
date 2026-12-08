@@ -1,26 +1,17 @@
 import Foundation
 
-/// The pinned-tabs sentinel: a special workspace that lives outside the
-/// project list. Pinned tabs belong to no project — their workspace is keyed
-/// by this fixed UUID, which is deliberately NOT a `ProjectStore` row, so
-/// everything that iterates real projects (Settings → Projects, the palette's
-/// project source, CLI `project list`, sidebar reordering, layout save/apply)
-/// never sees it by construction. Only the narrower set of
-/// `activeProjectID → Project` lookups needs the synthetic `project` below.
+/// The pinned tabs: a hidden project of the model (design/010 §11) with
+/// `sidebar: top` (its tabs are rows above the tree), `removable: false` and
+/// the alias `pinned`. The app makes it at the first pin, or at a launch that
+/// has `pinned.yaml` entries. Code finds it by its alias, never by an id.
 enum PinnedTabs {
-    /// Fixed across launches and machines — the workspace snapshot and the
-    /// panes' routing identity both key on it. Spelled as raw bytes (not a
-    /// force-unwrapped `UUID(uuidString:)`) purely for the linter; this is
-    /// `F1E0D0D0-0000-4000-8000-4D6163506E64`.
-    static let workspaceID = UUID(uuid: (
-        0xF1, 0xE0, 0xD0, 0xD0, 0x00, 0x00, 0x40, 0x00,
-        0x80, 0x00, 0x4D, 0x61, 0x63, 0x50, 0x6E, 0x64
-    ))
+    /// The alias of the pinned project: `--project pinned` resolves it.
+    static let alias = "pinned"
 
     static let displayName = "Pinned"
 
-    /// Whether `name` is this workspace's, which no project may carry:
-    /// `ControlHandler.resolveProject` reads `pinned` as the pinned workspace
+    /// Whether `name` is this project's, which no project may carry:
+    /// `AppActions.resolveProject` reads `pinned` as the pinned project
     /// before it looks at any project, so a project given the name could be
     /// reached by UUID or `project:N` but never by name. Case-insensitive like
     /// that lookup, and blind to surrounding whitespace: a padded name reads
@@ -29,15 +20,15 @@ enum PinnedTabs {
     ///
     /// The one test every naming path applies. A name somebody typed is
     /// refused where they typed it (`project create --name`,
-    /// `project rename`, the sidebar's rename, the New Project intent, the
-    /// remote sheet); a name nobody chose — the folder's own, which most
+    /// `project rename`, the sidebar's rename, the New Project intent); a
+    /// name nobody chose — the folder's own, which most
     /// creation paths default to — is suffixed instead (`ProjectStore.create`).
     static func reservesName(_ name: String) -> Bool {
         name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == displayName.lowercased()
     }
 
-    /// Why a typed name was refused, as the app says it. The CLI words its
-    /// `bad_request` the same (`ControlHandler.reservedNameError`).
+    /// Why a typed name was refused, as the app says it. The CLI says the
+    /// same in English (`AppActions.createProject`).
     /// `displayName` stays as it is in every language, because it is the
     /// name that the user must not type.
     static let reservedNameMessage = String(
@@ -53,23 +44,30 @@ enum PinnedTabs {
     /// so `ProjectPath.matches` can never pair it with a project's path.
     static let pathMarker = "<pinned>"
 
-    /// Where a NEW pinned tab (Cmd+T while the pinned workspace is active, a
+    /// Where a NEW pinned tab (Cmd+T while the pinned project is active, a
     /// declared cwd-less leaf) starts: the user's home. Pinned tabs carry no
     /// project directory; each pane's own `projectPath` is its cwd.
     /// `$HOME`-env-first so the benchmark harness's throwaway home isolates it.
     static var fallbackRoot: String { ProjectPath.currentHome }
 
-    /// Synthetic `Project` value for the call sites that render or route by a
-    /// `Project` (MainWindow's workspace view, global tab cycling, the CLI's
-    /// project resolution). Never inserted into `ProjectStore`.
-    static var project: Project {
-        Project(id: workspaceID, name: displayName, path: fallbackRoot)
+    /// The request of the pinned project (design/010 §11, §2).
+    static func newProject(id: String) -> MactermProtocol.Project {
+        .init(id: id, name: displayName, path: "", sidebar: .top, removable: false, alias: alias)
+    }
+
+    /// The pinned project as the app makes it: a new id.
+    static func newProject() -> Project {
+        var project = Project(id: UUID(), name: displayName, path: "")
+        project.sidebar = .top
+        project.removable = false
+        project.alias = alias
+        return project
     }
 }
 
 /// One pinned tab's durable identity: a declaration (splits + per-pane
 /// cwd/run/shell — the respawn recipe) that outlives the live tab. A record
-/// with a matching live `TerminalTab` in the pinned workspace is "loaded";
+/// with a matching live `TerminalTab` in the pinned project is "loaded";
 /// one without is "unloaded" (its sessions died) and is rebuilt from the
 /// declaration when selected.
 struct PinnedTabRecord: Identifiable, Equatable {
@@ -82,7 +80,7 @@ struct PinnedTabRecord: Identifiable, Equatable {
     /// self-contained (absolute / `~` / scp-spec) — there is no project root.
     var declaration: LayoutTab
     /// The project the tab was pinned from — where "Unpin" returns it.
-    /// nil for tabs born pinned (Cmd+T in the pinned workspace, a hand-added
+    /// nil for tabs born pinned (Cmd+T in the pinned project, a hand-added
     /// file entry); unpin then falls back to the first project.
     var originProjectID: UUID?
 

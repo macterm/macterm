@@ -13,7 +13,7 @@ private let logger = Logger(subsystem: appBundleID, category: "ProjectMemory")
 ///
 /// macOS 26 and later only (`isSupported`), needs Apple Intelligence
 /// (`modelAvailability`), and is off until the user turns it on
-/// (`isEnabled`). The pinned and scratch workspaces, the
+/// (`isEnabled`). The pinned and scratch projects, the
 /// quick terminal and desktop widgets are not projects, and are never
 /// recorded.
 @MainActor @Observable
@@ -94,11 +94,11 @@ final class ProjectMemory {
         isEnabled && window.projectMemoryPanelVisible
     }
 
-    /// Whether a workspace is a project that memory covers.
-    static func covers(_ projectID: UUID) -> Bool {
-        !Project.isSynthetic(projectID)
-            && projectID != QuickTerminalService.projectID
-            && projectID != DesktopWidget.projectID
+    /// Whether memory covers a project: a project with a folder
+    /// (design/010 §11, §2). Pinned, Scratch Tabs, the quick terminal and the
+    /// widgets have none.
+    static func covers(_ project: Project?) -> Bool {
+        project?.hasFolder == true
     }
 
     // MARK: - Recording
@@ -114,7 +114,7 @@ final class ProjectMemory {
         // Any command can move the branch (`git switch`, a commit), recorded
         // or not: a command with no text changes the Git state just as well.
         if panelShows(end.projectID) { refreshGit(end.projectID, after: Self.gitReadAfterCommand) }
-        guard Self.isEnabled, Self.covers(end.projectID) else { return }
+        guard Self.isEnabled, Self.covers(projectLookup(end.projectID)) else { return }
         guard let entry = Self.makeEntry(end) else { return }
         store.append(entry, to: end.projectID)
         logger.debug("recorded a command in \(end.projectID, privacy: .public)")
@@ -276,7 +276,7 @@ final class ProjectMemory {
     /// Hand the feature the project list, and delete the memory of projects
     /// that were removed while Macterm was not running. A project list that
     /// did not load is not the user's: nothing is pruned against it, as the
-    /// reapers skip a workspace file that did not load.
+    /// reapers skip a model that did not load.
     func attach(projectStore: ProjectStore, panelShows: @escaping (UUID) -> Bool) {
         projectLookup = { [weak projectStore] id in projectStore?.projects.first { $0.id == id } }
         self.panelShows = panelShows

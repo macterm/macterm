@@ -358,6 +358,8 @@ struct CustomPalette: Equatable, Identifiable {
     let condition: CustomPaletteCondition?
     let root: String
     let nodes: [String: Node]
+    /// What `iconProblems(of:)` found.
+    let iconProblems: [String]
 
     struct Node: Equatable {
         let placeholder: String?
@@ -420,6 +422,7 @@ struct CustomPalette: Equatable, Identifiable {
             nodes[name] = try Self.validate(node, named: name, nodeNames: Set(file.nodes.keys))
         }
         self.nodes = nodes
+        iconProblems = Self.iconProblems(of: file)
     }
 
     private static func validate(_ node: CustomPaletteFile.Node, named name: String, nodeNames: Set<String>) throws -> Node {
@@ -489,6 +492,27 @@ struct CustomPalette: Equatable, Identifiable {
             alt: alt(node.alt, at: name)
         )
         return Node(placeholder: node.placeholder, items: items, listing: listing, icon: node.icon)
+    }
+
+    /// The icons of the file that are not an SF Symbol on this Mac, each
+    /// with its place: they draw an empty icon. They do not stop the
+    /// palette, because an icon is only a glyph, and a symbol of a newer
+    /// macOS is missing on an older Mac (`SFSymbolNames.exists`).
+    /// A listing's `icon:` that starts with `.` is a path into each row, and
+    /// the value is not known here.
+    static func iconProblems(of file: CustomPaletteFile) -> [String] {
+        file.nodes.sorted { $0.key < $1.key }.flatMap { name, node in
+            var problems: [String] = []
+            if let icon = node.icon, node.list == nil || !icon.hasPrefix("."), let problem = SFSymbolNames.problem(icon) {
+                problems.append("\(name): \(problem)")
+            }
+            for (index, item) in (node.items ?? []).enumerated() {
+                if let icon = item.icon, let problem = SFSymbolNames.problem(icon) {
+                    problems.append("\(name) item \(index + 1) (\(item.title)): \(problem)")
+                }
+            }
+            return problems
+        }
     }
 }
 

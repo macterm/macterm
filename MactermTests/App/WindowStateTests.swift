@@ -14,13 +14,36 @@ struct WindowStateTests {
     /// Tempdir-backed, like every other AppState test — never the developer's
     /// real Application Support.
     private func makeAppState() -> AppState {
-        let tmp = FileManager.default.temporaryDirectory
-            .appendingPathComponent("macterm-window-tests-\(UUID().uuidString).json")
-        let projects = FileManager.default.temporaryDirectory
-            .appendingPathComponent("macterm-window-tests-projects-\(UUID().uuidString)", isDirectory: true)
-        return AppState(
-            workspaceStore: WorkspaceStore(fileURL: tmp),
-            projectFiles: ProjectFileStore(directoryURL: projects)
+        TestModel.appState()
+    }
+
+    /// Put `projects` in the model of `state`, with their ids, each with its
+    /// first tab, as the app does when it adds a project.
+    private func addToModel(_ projects: [Project], _ state: AppState) {
+        for project in projects where state.model.project(project.id) == nil {
+            guard state.writer.projectCreate(project), let stored = state.model.project(project.id) else {
+                Issue.record("the test server refused project \(project.name)")
+                continue
+            }
+            state.projectAdded(stored)
+        }
+    }
+
+    /// A relaunch: a new AppState on the server of `writer`, with the GUI
+    /// state file `gui` and the project files `files`.
+    private func relaunch(
+        _ writer: AppState,
+        gui: URL,
+        files: ProjectFileStore,
+        legacyPanelVisible: @escaping () -> Bool = { false }
+    ) -> AppState {
+        AppState(
+            modelConnection: TestModel.reconnect(writer),
+            v1TabsStore: V1TabsStore(fileURL: TestModel.folder("state").appending(path: "workspaces_v3.json")),
+            guiStateStore: GUIStateStore(fileURL: gui),
+            projectFiles: files,
+            quickTerminal: QuickTerminalSplitState(),
+            legacyPanelVisible: legacyPanelVisible
         )
     }
 
@@ -213,9 +236,10 @@ struct WindowStateTests {
             .appendingPathComponent("macterm-window-tests-\(UUID().uuidString).json")
         let projects = FileManager.default.temporaryDirectory
             .appendingPathComponent("macterm-window-tests-projects-\(UUID().uuidString)", isDirectory: true)
-        let store = WorkspaceStore(fileURL: tmp)
-        let state = AppState(workspaceStore: store, projectFiles: ProjectFileStore(directoryURL: projects))
+        let store = GUIStateStore(fileURL: tmp)
+        let state = TestModel.appState(guiStateStore: store, projectFiles: ProjectFileStore(directoryURL: projects))
         let project = Project(name: "p", path: "/tmp", sortOrder: 0)
+        addToModel([project], state)
         state.restoreSelection(projects: [project])
         state.selectProject(project)
         let a = WindowState(activeProjectID: project.id)
@@ -224,18 +248,19 @@ struct WindowStateTests {
         state.registerWindow(b)
         state.noteKeyWindow(b)
 
-        state.saveWorkspaces()
+        state.persistState()
 
-        let saved = store.load().windows
+        let saved = GUIStateStore(fileURL: tmp).load()?.windows ?? []
         #expect(saved.map(\.isKey) == [false, true])
     }
 
     @Test
     func vacating_a_project_clears_every_window_showing_it() {
         // Removal tears the shells down; a window still showing the project
-        // would render a workspace that no longer exists.
+        // would render a project that no longer exists.
         let state = makeAppState()
         let project = Project(name: "p", path: "/tmp", sortOrder: 0)
+        addToModel([project], state)
         state.restoreSelection(projects: [project])
         state.selectProject(project)
         let a = WindowState(activeProjectID: project.id)
@@ -288,13 +313,14 @@ struct WindowStateTests {
     // MARK: - Per-window tab selection
 
     /// A project with `count` tabs, selected in `state`.
-    private func seedProject(_ state: AppState, tabs count: Int, path: String = "/tmp") throws -> (Project, Workspace) {
+    private func seedProject(_ state: AppState, tabs count: Int, path: String = "/tmp") throws -> (Project, LiveTabs) {
         let project = Project(name: "p", path: path, sortOrder: 0)
+        addToModel([project], state)
         state.restoreSelection(projects: [project])
         state.selectProject(project)
-        let ws = try #require(state.workspaces[project.id])
+        let ws = try #require(state.liveTabs[project.id])
         for _ in 1 ..< count {
-            _ = ModelWriter.tabCreate(in: ws, projectPath: "/tmp")
+            _ = try #require(state.createTab(projectID: project.id, projectPath: "/tmp", focus: false))
         }
         return (project, ws)
     }
@@ -447,7 +473,7 @@ struct WindowStateTests {
         state.unregisterWindow(b)
 
         #expect(SurfaceRegistry.shared.surfaces(of: pane).count == 1)
-        #expect(!state.isMirrored(pane), "one client per session again")
+        #expect(state.clients(of: pane.sessionName).count == 1, "one client per session again")
     }
 
     /// The model makes no surface on its own for a window that never asks. A
@@ -474,7 +500,7 @@ struct WindowStateTests {
 
         for pane in tab.splitRoot.allPanes() {
             #expect(SurfaceRegistry.shared.surfaces(of: pane).count == 1)
-            #expect(!state.isMirrored(pane), "one client per session")
+            #expect(state.clients(of: pane.sessionName).count == 1, "one client per session")
         }
     }
 
@@ -496,7 +522,7 @@ struct WindowStateTests {
         let forA = SurfaceRegistry.shared.surface(for: pane, in: .window(a.id))
         let forB = SurfaceRegistry.shared.surface(for: pane, in: .window(b.id))
         session.attach([forA, forB])
-        #expect(state.isMirrored(pane))
+        #expect(state.clients(of: pane.sessionName).count > 1)
         #expect(forA.isLeader, "a's view leads until b's is used")
 
         state.noteKeyWindow(b)
@@ -510,16 +536,20 @@ struct WindowStateTests {
 
     @Test
     func creating_a_tab_in_the_key_window_records_it_there() throws {
-        // Every writer of Workspace.activeTabID — create, close, cycle, the
-        // CLI — reaches the key window's record through the workspace hook.
+        // Every change of a project's active tab — create, close, cycle, the
+        // CLI — reaches the key window's record through the model's hook.
         let state = makeAppState()
         let (project, ws) = try seedProject(state, tabs: 1)
         let a = WindowState(activeProjectID: project.id)
         state.registerWindow(a)
         state.noteKeyWindow(a)
 
-        let created = ModelWriter.tabCreate(in: ws, projectPath: "/tmp")
+        let created = try #require(state.writer.tabCreate(
+            in: project.id,
+            root: .pane(Pane(projectPath: "/tmp", projectID: project.id))
+        ))
 
+        #expect(ws.activeTabID == created.id)
         #expect(a.activeTabIDs[project.id] == created.id)
         #expect(state.selectedTab(for: project.id, in: a)?.id == created.id)
     }
@@ -554,7 +584,8 @@ struct WindowStateTests {
         let p = Project(name: "p", path: "/tmp", sortOrder: 0)
         let q = Project(name: "q", path: "/tmp/q", sortOrder: 1)
 
-        let writer = AppState(workspaceStore: WorkspaceStore(fileURL: tmp), projectFiles: files)
+        let writer = TestModel.appState(guiStateStore: GUIStateStore(fileURL: tmp), projectFiles: files)
+        addToModel([p, q], writer)
         writer.restoreSelection(projects: [p, q])
         writer.selectProject(p)
         writer.selectProject(q)
@@ -564,9 +595,9 @@ struct WindowStateTests {
         writer.registerWindow(w1)
         writer.registerWindow(w2)
         writer.noteKeyWindow(w2)
-        writer.saveWorkspaces()
+        writer.persistState()
 
-        let reader = AppState(workspaceStore: WorkspaceStore(fileURL: tmp), projectFiles: files)
+        let reader = relaunch(writer, gui: tmp, files: files)
         reader.restoreSelection(projects: [p, q])
         let first = WindowState()
         reader.registerWindow(first)
@@ -593,7 +624,8 @@ struct WindowStateTests {
         let p = Project(name: "p", path: "/tmp", sortOrder: 0)
         let q = Project(name: "q", path: "/tmp/q", sortOrder: 1)
 
-        let writer = AppState(workspaceStore: WorkspaceStore(fileURL: tmp), projectFiles: files, legacyPanelVisible: { false })
+        let writer = TestModel.appState(guiStateStore: GUIStateStore(fileURL: tmp), projectFiles: files)
+        addToModel([p, q], writer)
         writer.restoreSelection(projects: [p, q])
         writer.selectProject(p)
         writer.selectProject(q)
@@ -605,9 +637,9 @@ struct WindowStateTests {
         writer.projectMemoryPanelVisible.toggle()
         #expect(w1.projectMemoryPanelVisible)
         #expect(!w2.projectMemoryPanelVisible, "the toggle acts on the key window only")
-        writer.saveWorkspaces()
+        writer.persistState()
 
-        let reader = AppState(workspaceStore: WorkspaceStore(fileURL: tmp), projectFiles: files, legacyPanelVisible: { true })
+        let reader = relaunch(writer, gui: tmp, files: files, legacyPanelVisible: { true })
         reader.restoreSelection(projects: [p, q])
         let first = WindowState()
         reader.registerWindow(first)
@@ -635,7 +667,8 @@ struct WindowStateTests {
         let files = ProjectFileStore(directoryURL: projects)
         let p = Project(name: "p", path: "/tmp", sortOrder: 0)
 
-        let writer = AppState(workspaceStore: WorkspaceStore(fileURL: tmp), projectFiles: files, legacyPanelVisible: { false })
+        let writer = TestModel.appState(guiStateStore: GUIStateStore(fileURL: tmp), projectFiles: files)
+        addToModel([p], writer)
         writer.restoreSelection(projects: [p])
         writer.selectProject(p)
         let w1 = WindowState(activeProjectID: p.id)
@@ -643,7 +676,7 @@ struct WindowStateTests {
         writer.registerWindow(w1)
         writer.registerWindow(w2)
         writer.noteKeyWindow(w1)
-        writer.saveWorkspaces()
+        writer.persistState()
         // The file as the app-wide builds wrote it.
         var file = try JSONSerialization.jsonObject(with: Data(contentsOf: tmp)) as? [String: Any] ?? [:]
         var windows = file["windows"] as? [[String: Any]] ?? []
@@ -656,7 +689,7 @@ struct WindowStateTests {
         try JSONSerialization.data(withJSONObject: file).write(to: tmp)
 
         var reads = 0
-        let reader = AppState(workspaceStore: WorkspaceStore(fileURL: tmp), projectFiles: files, legacyPanelVisible: {
+        let reader = relaunch(writer, gui: tmp, files: files, legacyPanelVisible: {
             reads += 1
             return true
         })
@@ -696,7 +729,8 @@ struct WindowStateTests {
         let firstFrame = "100 200 1400 900 0 0 3008 1662 "
         let secondFrame = "1508 9 1492 1645 0 0 3008 1662 "
 
-        let writer = AppState(workspaceStore: WorkspaceStore(fileURL: tmp), projectFiles: files)
+        let writer = TestModel.appState(guiStateStore: GUIStateStore(fileURL: tmp), projectFiles: files)
+        addToModel([p], writer)
         writer.restoreSelection(projects: [p])
         writer.selectProject(p)
         let w1 = WindowState(activeProjectID: p.id)
@@ -705,9 +739,9 @@ struct WindowStateTests {
         w2.frame = secondFrame
         writer.registerWindow(w1)
         writer.registerWindow(w2)
-        writer.saveWorkspaces()
+        writer.persistState()
 
-        let reader = AppState(workspaceStore: WorkspaceStore(fileURL: tmp), projectFiles: files)
+        let reader = relaunch(writer, gui: tmp, files: files)
         reader.restoreSelection(projects: [p])
         let first = WindowState()
         reader.registerWindow(first)
@@ -740,16 +774,17 @@ struct WindowStateTests {
         let p = Project(name: "p", path: "/tmp", sortOrder: 0)
         let q = Project(name: "q", path: "/tmp/q", sortOrder: 1)
 
-        let writer = AppState(workspaceStore: WorkspaceStore(fileURL: tmp), projectFiles: files)
+        let writer = TestModel.appState(guiStateStore: GUIStateStore(fileURL: tmp), projectFiles: files)
+        addToModel([p, q], writer)
         writer.restoreSelection(projects: [p, q])
         let w1 = WindowState(activeProjectID: p.id, sidebarWidth: 320)
         w1.sidebarVisible = false
         let w2 = WindowState(activeProjectID: q.id, sidebarWidth: 280)
         writer.registerWindow(w1)
         writer.registerWindow(w2)
-        writer.saveWorkspaces()
+        writer.persistState()
 
-        let reader = AppState(workspaceStore: WorkspaceStore(fileURL: tmp), projectFiles: files)
+        let reader = relaunch(writer, gui: tmp, files: files)
         reader.restoreSelection(projects: [p, q])
         let first = WindowState()
         reader.restoreWindows(adopting: first)
@@ -779,13 +814,14 @@ struct WindowStateTests {
         let files = ProjectFileStore(directoryURL: projects)
         let p = Project(name: "p", path: "/tmp", sortOrder: 0)
 
-        let writer = AppState(workspaceStore: WorkspaceStore(fileURL: tmp), projectFiles: files)
+        let writer = TestModel.appState(guiStateStore: GUIStateStore(fileURL: tmp), projectFiles: files)
+        addToModel([p], writer)
         writer.restoreSelection(projects: [p])
         writer.selectProject(p)
         writer.registerWindow(WindowState(activeProjectID: p.id))
-        writer.saveWorkspaces()
+        writer.persistState()
 
-        let reader = AppState(workspaceStore: WorkspaceStore(fileURL: tmp), projectFiles: files)
+        let reader = relaunch(writer, gui: tmp, files: files)
         reader.restoreSelection(projects: [p])
         return (reader, p)
     }
@@ -837,7 +873,8 @@ struct WindowStateTests {
         let q = Project(name: "q", path: "/tmp/q", sortOrder: 1)
         let r = Project(name: "r", path: "/tmp/r", sortOrder: 2)
 
-        let writer = AppState(workspaceStore: WorkspaceStore(fileURL: tmp), projectFiles: files)
+        let writer = TestModel.appState(guiStateStore: GUIStateStore(fileURL: tmp), projectFiles: files)
+        addToModel([p, q, r], writer)
         writer.restoreSelection(projects: [p, q, r])
         let w1 = WindowState(activeProjectID: p.id)
         w1.expandedRows = [q.id, r.id]
@@ -845,9 +882,9 @@ struct WindowStateTests {
         w2.expandedRows = [q.id, p.id]
         writer.registerWindow(w1)
         writer.registerWindow(w2)
-        writer.saveWorkspaces()
+        writer.persistState()
 
-        let reader = AppState(workspaceStore: WorkspaceStore(fileURL: tmp), projectFiles: files)
+        let reader = relaunch(writer, gui: tmp, files: files)
         reader.restoreSelection(projects: [p, q, r])
         let first = WindowState()
         reader.restoreWindows(adopting: first)
@@ -870,6 +907,7 @@ struct WindowStateTests {
         let state = makeAppState()
         let p = Project(name: "p", path: "/tmp", sortOrder: 0)
         let q = Project(name: "q", path: "/tmp/q", sortOrder: 1)
+        addToModel([p, q], state)
         state.restoreSelection(projects: [p, q])
         let window = WindowState(activeProjectID: p.id)
         state.registerWindow(window)
@@ -878,9 +916,6 @@ struct WindowStateTests {
         window.expandedRows.remove(p.id)
         window.activeProjectID = q.id
         #expect(window.expandedRows == [q.id], "only a change of project opens a section")
-
-        window.activeProjectID = PinnedTabs.workspaceID
-        #expect(window.expandedRows == [q.id], "the pinned workspace has no section")
 
         state.removeProject(q.id)
         #expect(!window.expandedRows.contains(q.id))
@@ -912,6 +947,7 @@ struct WindowStateTests {
         Preferences.shared.sidebarWidth = 333
         let state = makeAppState()
         let project = Project(name: "p", path: "/tmp", sortOrder: 0)
+        addToModel([project], state)
         state.restoreSelection(projects: [project])
         let first = WindowState()
         state.registerWindow(first)
@@ -984,7 +1020,7 @@ struct WindowStateTests {
     @Test
     func a_window_keeps_its_tab_when_the_key_window_switches_tabs() throws {
         // A window with no record of its own used to fall back to the
-        // workspace's active tab — the KEY window's — and so followed every
+        // project's active tab — the KEY window's — and so followed every
         // tab switch made in the other window, rebuilding its mirror each time.
         let state = makeAppState()
         let (project, ws) = try seedProject(state, tabs: 2)
@@ -1112,7 +1148,7 @@ struct WindowStateTests {
         #expect(forB.isLeader)
     }
 
-    /// A client that the model does not know of (a `zmx connect` from
+    /// A client that the model does not know of (a `zmx _internal connect` from
     /// another terminal) can lead. The session says so, and the key window's
     /// pane claims on its next size or key change.
     @Test
@@ -1125,7 +1161,7 @@ struct WindowStateTests {
         state.registerWindow(a)
         let surface = SurfaceRegistry.shared.surface(for: pane, in: .window(a.id))
         surface.receiveLead(false)
-        #expect(!state.isMirrored(pane))
+        #expect(state.clients(of: pane.sessionName).count == 1)
 
         state.noteKeyWindow(a)
 
@@ -1252,37 +1288,37 @@ struct WindowStateTests {
     }
 
     @Test
-    func a_window_on_the_pinned_workspace_follows_its_active_tab() throws {
+    func a_window_on_the_pinned_project_follows_its_active_tab() throws {
         // Cmd+T on a pinned tab created the tab and the sidebar selected it,
         // but the window kept rendering the old one: a per-window record for
         // the sentinel (seeded by the restore paths) was read by
-        // `selectedTab` while nothing maintained it — the workspace hook,
-        // reconcile and align all skip the pinned workspace.
+        // `selectedTab` while nothing maintained it — the selection hook,
+        // reconcile and align all skip the pinned project.
         let state = makeAppState()
         state.sessionClient = .noop
         state.incubatePane = { _ in }
         _ = try seedProject(state, tabs: 1)
-        state.ensurePinnedWorkspace()
+        let pinnedID = try #require(state.ensurePinnedProject())
         // Through AppState so the tabs get pinned records (selection is
         // record-aware), as Cmd+T's `createTab` does.
-        let first = try #require(state.createTab(projectID: PinnedTabs.workspaceID, projectPath: "/tmp"))
-        let window = WindowState(activeProjectID: PinnedTabs.workspaceID)
+        let first = try #require(state.createTab(projectID: pinnedID, projectPath: "/tmp"))
+        let window = WindowState(activeProjectID: pinnedID)
         state.registerWindow(window)
         state.noteKeyWindow(window)
-        window.activeTabIDs[PinnedTabs.workspaceID] = first
+        window.activeTabIDs[pinnedID] = first
 
-        let created = try #require(state.createTab(projectID: PinnedTabs.workspaceID, projectPath: "/tmp"))
+        let created = try #require(state.createTab(projectID: pinnedID, projectPath: "/tmp"))
 
-        #expect(state.selectedTab(for: PinnedTabs.workspaceID, in: window)?.id == created)
-        state.selectTab(first, projectID: PinnedTabs.workspaceID, in: window)
-        #expect(state.selectedTab(for: PinnedTabs.workspaceID, in: window)?.id == first)
+        #expect(state.selectedTab(for: pinnedID, in: window)?.id == created)
+        state.selectTab(first, projectID: pinnedID, in: window)
+        #expect(state.selectedTab(for: pinnedID, in: window)?.id == first)
     }
 
     @Test
-    func restoring_a_window_on_the_pinned_workspace_records_no_tab_for_it() async throws {
-        // The pinned selection is restored through the workspace
-        // (`pinnedActiveTabID`); the window snapshot's copy of it must not
-        // become a stale per-window record.
+    func restoring_a_window_on_the_pinned_project_records_no_tab_for_it() async throws {
+        // The pinned selection is the server's active tab of the pinned
+        // project; the window snapshot's copy of it must not become a stale
+        // per-window record.
         let tmp = FileManager.default.temporaryDirectory
             .appendingPathComponent("macterm-window-tests-\(UUID().uuidString).json")
         let projects = FileManager.default.temporaryDirectory
@@ -1290,21 +1326,22 @@ struct WindowStateTests {
         let files = ProjectFileStore(directoryURL: projects)
         let p = Project(name: "p", path: "/tmp", sortOrder: 0)
 
-        let writer = AppState(workspaceStore: WorkspaceStore(fileURL: tmp), projectFiles: files)
+        let writer = TestModel.appState(guiStateStore: GUIStateStore(fileURL: tmp), projectFiles: files)
         writer.sessionClient = .noop
         writer.incubatePane = { _ in }
+        addToModel([p], writer)
         writer.restoreSelection(projects: [p])
         writer.selectProject(p)
-        writer.ensurePinnedWorkspace()
-        let firstPinned = try #require(writer.createTab(projectID: PinnedTabs.workspaceID, projectPath: "/tmp"))
-        _ = try #require(writer.createTab(projectID: PinnedTabs.workspaceID, projectPath: "/tmp"))
-        writer.selectTab(firstPinned, projectID: PinnedTabs.workspaceID)
-        let w = WindowState(activeProjectID: PinnedTabs.workspaceID)
+        let pinnedID = try #require(writer.ensurePinnedProject())
+        let firstPinned = try #require(writer.createTab(projectID: pinnedID, projectPath: "/tmp"))
+        _ = try #require(writer.createTab(projectID: pinnedID, projectPath: "/tmp"))
+        writer.selectTab(firstPinned, projectID: pinnedID)
+        let w = WindowState(activeProjectID: pinnedID)
         writer.registerWindow(w)
         writer.noteKeyWindow(w)
-        writer.saveWorkspaces()
+        writer.persistState()
 
-        let reader = AppState(workspaceStore: WorkspaceStore(fileURL: tmp), projectFiles: files)
+        let reader = relaunch(writer, gui: tmp, files: files)
         reader.sessionClient = .noop
         reader.incubatePane = { _ in }
         reader.restoreSelection(projects: [p])
@@ -1314,14 +1351,14 @@ struct WindowStateTests {
         reader.noteKeyWindow(restored)
         reader.restoreWindows(adopting: restored)
 
-        #expect(restored.activeProjectID == PinnedTabs.workspaceID)
-        #expect(restored.activeTabIDs[PinnedTabs.workspaceID] == nil)
-        let pinned = try #require(reader.pinnedWorkspace)
+        #expect(restored.activeProjectID == pinnedID)
+        #expect(restored.activeTabIDs[pinnedID] == nil)
+        let pinned = try #require(reader.liveTabs[pinnedID])
         #expect(pinned.tabs.count == 2)
-        #expect(reader.selectedTab(for: PinnedTabs.workspaceID, in: restored)?.id == pinned.activeTabID)
+        #expect(reader.selectedTab(for: pinnedID, in: restored)?.id == pinned.activeTabID)
 
-        let created = ModelWriter.tabCreate(in: pinned, projectPath: "/tmp")
-        #expect(reader.selectedTab(for: PinnedTabs.workspaceID, in: restored)?.id == created.id)
+        let created = try #require(reader.createTab(projectID: pinnedID, projectPath: "/tmp"))
+        #expect(reader.selectedTab(for: pinnedID, in: restored)?.id == created)
     }
 
     // MARK: - Project screen (0362)
@@ -1329,7 +1366,7 @@ struct WindowStateTests {
     /// A project with two tabs in a key window, the second tab shown. A
     /// project selection warms the other tab, so no real surface is made in
     /// the test host.
-    private func keyWindowOnTwoTabs(_ state: AppState) throws -> (Project, Workspace, WindowState) {
+    private func keyWindowOnTwoTabs(_ state: AppState) throws -> (Project, LiveTabs, WindowState) {
         state.incubatePane = { _ in }
         let (project, ws) = try seedProject(state, tabs: 2)
         let window = WindowState(activeProjectID: project.id)
@@ -1349,8 +1386,77 @@ struct WindowStateTests {
         #expect(window.showsProjectScreen)
         #expect(state.selectedTab(for: project.id, in: window) == nil, "the window shows no tab")
         #expect(state.keyWindowShowsProjectScreen)
-        #expect(ws.activeTabID == ws.tabs[1].id, "the workspace keeps the tab that the screen replaced")
+        #expect(ws.activeTabID == ws.tabs[1].id, "the project keeps the tab that the screen replaced")
         #expect(ws.tabs.count == 2, "the tabs stay")
+    }
+
+    /// The palette row of `project`, run as the palette runs it.
+    private func runPaletteRow(of project: Project, in state: AppState) throws {
+        let store = TestModel.projectStore(state)
+        let item = try #require(ProjectSource().items(
+            query: project.name,
+            context: PaletteContext(appState: state, projectStore: store)
+        ).first)
+        item.action()
+    }
+
+    @Test
+    func a_palette_project_row_shows_the_last_tab_of_the_project() throws {
+        let state = makeAppState()
+        let (project, ws, window) = try keyWindowOnTwoTabs(state)
+        let other = TestModel.project(state, name: "q", select: false)
+        state.selectProject(other, in: window)
+        // The project's active tab moves while the window is away, so the
+        // window's own record and the project disagree.
+        state.writer.tabSelect(ws.tabs[0].id, in: project.id)
+
+        try runPaletteRow(of: project, in: state)
+
+        #expect(window.activeProjectID == project.id)
+        #expect(!window.showsProjectScreen)
+        #expect(state.selectedTab(for: project.id, in: window) === ws.tabs[1], "the tab the window last showed")
+    }
+
+    @Test
+    func a_palette_project_row_ends_the_project_screen_of_the_same_project() throws {
+        let state = makeAppState()
+        let (project, ws, window) = try keyWindowOnTwoTabs(state)
+        state.showProjectScreen(project, in: window)
+
+        try runPaletteRow(of: project, in: state)
+
+        #expect(!window.showsProjectScreen)
+        #expect(state.selectedTab(for: project.id, in: window) === ws.tabs[1])
+    }
+
+    @Test
+    func a_palette_project_row_shows_the_project_screen_of_a_project_with_no_tabs() throws {
+        let state = makeAppState()
+        let (project, ws, window) = try keyWindowOnTwoTabs(state)
+        for tab in ws.tabs {
+            state.closeTab(tab.id, projectID: project.id)
+        }
+        #expect(ws.tabs.isEmpty)
+        let other = TestModel.project(state, name: "q", select: false)
+        state.selectProject(other, in: window)
+
+        try runPaletteRow(of: project, in: state)
+
+        #expect(window.activeProjectID == project.id)
+        #expect(state.selectedTab(for: project.id, in: window) == nil, "the window shows EmptyProjectView")
+        #expect(ws.tabs.isEmpty, "the palette makes no tab")
+    }
+
+    @Test
+    func a_sidebar_project_row_still_shows_the_project_screen_after_a_palette_switch() throws {
+        let state = makeAppState()
+        let (project, _, window) = try keyWindowOnTwoTabs(state)
+        try runPaletteRow(of: project, in: state)
+
+        state.showProjectScreen(project, in: window)
+
+        #expect(window.showsProjectScreen)
+        #expect(state.selectedTab(for: project.id, in: window) == nil)
     }
 
     @Test
@@ -1359,8 +1465,7 @@ struct WindowStateTests {
         let (project, _, window) = try keyWindowOnTwoTabs(state)
         let ctx = AppCommandContext(
             appState: state,
-            projectStore: ProjectStore(fileURL: FileManager.default.temporaryDirectory
-                .appendingPathComponent("macterm-window-tests-store-\(UUID().uuidString).json"))
+            projectStore: TestModel.projectStore(state)
         )
         #expect(AppCommand.closeTab.action(in: ctx) != nil)
 
@@ -1417,7 +1522,7 @@ struct WindowStateTests {
         let state = makeAppState()
         let (project, _, window) = try keyWindowOnTwoTabs(state)
         state.showProjectScreen(project, in: window)
-        let other = Project(name: "q", path: "/tmp", sortOrder: 1)
+        let other = TestModel.project(state, name: "q", select: false)
 
         state.selectProject(other, in: window)
 
@@ -1430,7 +1535,7 @@ struct WindowStateTests {
         let state = makeAppState()
         let (project, ws, window) = try keyWindowOnTwoTabs(state)
         state.showProjectScreen(project, in: window)
-        let other = Project(name: "q", path: "/tmp", sortOrder: 1)
+        let other = TestModel.project(state, name: "q", select: false)
         state.selectProject(other, in: window)
 
         state.selectProject(project, in: window)
@@ -1491,13 +1596,13 @@ struct WindowStateTests {
         let projects = FileManager.default.temporaryDirectory
             .appendingPathComponent("macterm-window-tests-projects-\(UUID().uuidString)", isDirectory: true)
         let files = ProjectFileStore(directoryURL: projects)
-        let writer = AppState(workspaceStore: WorkspaceStore(fileURL: tmp), projectFiles: files)
+        let writer = TestModel.appState(guiStateStore: GUIStateStore(fileURL: tmp), projectFiles: files)
         let (project, ws, window) = try keyWindowOnTwoTabs(writer)
         let behind = ws.tabs[1].id
         writer.showProjectScreen(project, in: window)
-        writer.saveWorkspaces()
+        writer.persistState()
 
-        let reader = AppState(workspaceStore: WorkspaceStore(fileURL: tmp), projectFiles: files)
+        let reader = relaunch(writer, gui: tmp, files: files)
         reader.incubatePane = { _ in }
         reader.restoreSelection(projects: [project])
         let first = WindowState()
@@ -1508,10 +1613,120 @@ struct WindowStateTests {
         #expect(first.activeProjectID == project.id)
         #expect(first.showsProjectScreen)
         #expect(reader.selectedTab(for: project.id, in: first) == nil)
-        #expect(reader.workspaces[project.id]?.activeTabID == behind)
+        #expect(reader.liveTabs[project.id]?.activeTabID == behind)
 
         reader.cycleRecentTab(projectID: project.id)
         #expect(reader.selectedTab(for: project.id, in: first)?.id == behind)
+    }
+
+    /// Another client of the server: the Zig CLI sends its requests
+    /// straight to the model. Its batches come to the app in a main-queue
+    /// turn of their own.
+    private func otherClient(_ state: AppState) -> ModelWriter {
+        ModelWriter(connection: TestModel.reconnect(state))
+    }
+
+    private func waitUntil(_ condition: @MainActor () -> Bool) async {
+        for _ in 0 ..< 300 where !condition() {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    @Test
+    func a_project_that_another_client_removes_leaves_every_window_as_the_apps_own_removal_does() async {
+        let state = makeAppState()
+        let p = Project(name: "p", path: "/tmp", sortOrder: 0)
+        let q = Project(name: "q", path: "/tmp/q", sortOrder: 1)
+        addToModel([p, q], state)
+        state.restoreSelection(projects: [p, q])
+        let a = WindowState(activeProjectID: q.id)
+        let b = WindowState(activeProjectID: q.id)
+        let other = WindowState(activeProjectID: p.id)
+        state.registerWindow(a)
+        state.registerWindow(b)
+        state.registerWindow(other)
+        state.noteKeyWindow(a)
+        other.expandedRows.insert(q.id)
+
+        #expect(otherClient(state).projectRemove(q.id))
+        await waitUntil { state.model.project(q.id) == nil && a.activeProjectID == nil }
+
+        #expect(a.activeProjectID == nil)
+        #expect(b.activeProjectID == nil)
+        #expect(state.activeProjectID == nil)
+        #expect(other.activeProjectID == p.id, "a window on another project keeps it")
+        #expect(!other.expandedRows.contains(q.id))
+        #expect(!a.expandedRows.contains(q.id))
+    }
+
+    @Test
+    func a_tab_that_another_client_moves_shows_in_the_key_window_as_move_to_project_does() async throws {
+        let state = makeAppState()
+        let source = TestModel.project(state, name: "source", path: "/tmp")
+        let parent = TestModel.project(state, name: "parent", path: "/tmp/a", select: false)
+        let dest = TestModel.project(state, name: "dest", path: "/tmp/b", parent: parent.id, select: false)
+        let window = WindowState(activeProjectID: source.id)
+        state.registerWindow(window)
+        state.noteKeyWindow(window)
+        window.expandedRows = [source.id]
+        let tab = try #require(state.liveTabs[source.id]?.activeTab)
+
+        #expect(otherClient(state).tabMove(tab.id, to: dest.id))
+        await waitUntil { window.activeProjectID == dest.id }
+
+        #expect(state.model.projectID(ofTab: tab.id) == dest.id)
+        #expect(window.activeProjectID == dest.id)
+        #expect(state.activeProjectID == dest.id)
+        #expect(state.selectedTab(for: dest.id, in: window)?.id == tab.id)
+        #expect(window.expandedRows.isSuperset(of: [dest.id, parent.id]))
+    }
+
+    @Test
+    func a_project_that_another_client_moves_shows_in_the_key_window_as_the_sidebar_drop_does() async {
+        let state = makeAppState()
+        let source = TestModel.project(state, name: "source", path: "/tmp")
+        let top = TestModel.project(state, name: "top", path: "/tmp/a", select: false)
+        let dest = TestModel.project(state, name: "dest", path: "/tmp/b", parent: top.id, select: false)
+        let moved = TestModel.project(state, name: "moved", path: "/tmp/c", select: false)
+        let window = WindowState(activeProjectID: source.id)
+        let other = WindowState(activeProjectID: source.id)
+        state.registerWindow(window)
+        state.registerWindow(other)
+        state.noteKeyWindow(window)
+        window.expandedRows = [source.id]
+        other.expandedRows = [source.id]
+
+        #expect(otherClient(state).projectSet(moved.id, parent: .some(dest.id)))
+        await waitUntil { window.expandedRows.contains(dest.id) }
+
+        #expect(state.model.project(moved.id)?.parent == dest.id)
+        #expect(window.expandedRows == [source.id, dest.id, top.id])
+        #expect(window.activeProjectID == source.id, "the key window keeps its project")
+        #expect(other.expandedRows == [source.id], "only the key window opens rows")
+
+        // A move to the top level opens nothing.
+        #expect(otherClient(state).projectSet(moved.id, parent: .some(nil)))
+        await waitUntil { state.model.project(moved.id)?.parent == nil }
+        #expect(window.expandedRows == [source.id, dest.id, top.id])
+    }
+
+    @Test
+    func the_apps_own_project_move_opens_rows_only_in_the_window_of_its_command() {
+        let state = makeAppState()
+        let source = TestModel.project(state, name: "source", path: "/tmp")
+        let dest = TestModel.project(state, name: "dest", path: "/tmp/b", select: false)
+        let moved = TestModel.project(state, name: "moved", path: "/tmp/c", select: false)
+        let key = WindowState(activeProjectID: source.id)
+        let commandWindow = WindowState(activeProjectID: source.id)
+        state.registerWindow(key)
+        state.registerWindow(commandWindow)
+        state.noteKeyWindow(key)
+
+        #expect(state.moveProject(moved.id, into: dest.id, store: TestModel.projectStore(state), in: commandWindow))
+
+        #expect(state.model.project(moved.id)?.parent == dest.id)
+        #expect(commandWindow.expandedRows.contains(dest.id))
+        #expect(!key.expandedRows.contains(dest.id), "the app's own move is not foreign")
     }
 }
 
@@ -1519,14 +1734,7 @@ struct WindowStateTests {
 @MainActor
 struct PaletteScopeWindowTests {
     private func makeAppState() -> AppState {
-        let tmp = FileManager.default.temporaryDirectory
-            .appendingPathComponent("macterm-window-tests-\(UUID().uuidString).json")
-        let projects = FileManager.default.temporaryDirectory
-            .appendingPathComponent("macterm-window-tests-projects-\(UUID().uuidString)", isDirectory: true)
-        return AppState(
-            workspaceStore: WorkspaceStore(fileURL: tmp),
-            projectFiles: ProjectFileStore(directoryURL: projects)
-        )
+        TestModel.appState()
     }
 
     @Test

@@ -39,10 +39,10 @@ struct CustomPaletteLaunchTests {
     @Test
     func the_runner_reads_back_the_shell_it_was_given_and_the_argv_ghostty_appended() throws {
         let wrapper = CustomPaletteLaunch.wrapperArgv(cli: "/App/bin/macterm", shell: "/opt/homebrew/bin/nu")
-        #expect(wrapper == ["/App/bin/macterm", "palette", "exec", "/opt/homebrew/bin/nu", "-i", "-l", "-c", "--"])
+        #expect(wrapper == ["/App/bin/macterm", "_internal", "palette-exec", "/opt/homebrew/bin/nu", "-i", "-l", "-c", "--"])
 
         // What the runner's own arguments are once ghostty has appended the
-        // resolved launch: everything after `palette exec`.
+        // resolved launch: everything after `_internal palette-exec`.
         let resolved = ["/usr/bin/login", "-flp", "me", "/bin/bash", "--noprofile", "--norc", "-c", "exec -l /opt/homebrew/bin/nu"]
         let launch = try #require(CustomPaletteLaunch.parse(Array(wrapper.dropFirst(3)) + resolved))
         #expect(launch.shell == ["/opt/homebrew/bin/nu", "-i", "-l", "-c"])
@@ -54,5 +54,18 @@ struct CustomPaletteLaunchTests {
         #expect(CustomPaletteLaunch.parse(["/bin/zsh", "-c"]) == nil, "no separator")
         #expect(CustomPaletteLaunch.parse(["--", "/bin/zsh"]) == nil, "no shell")
         #expect(CustomPaletteLaunch.parse(["/bin/zsh", "--"]) == nil, "nothing to exec")
+    }
+
+    /// The Zig runner (`server/src/cli/palette_exec.zig`) embeds the
+    /// trampoline from `fixtures/palette-trampoline.txt`, so the two runners
+    /// run the same line.
+    @Test
+    func the_zig_runner_has_the_same_trampoline() throws {
+        let fixture = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent() // Palette
+            .deletingLastPathComponent() // MactermTests
+            .deletingLastPathComponent() // repo root
+            .appendingPathComponent("server/src/cli/fixtures/palette-trampoline.txt")
+        #expect(try String(contentsOf: fixture, encoding: .utf8) == CustomPaletteScript.trampoline)
     }
 }

@@ -1,13 +1,16 @@
-OVERVIEW: Remove a project. This kills the zmx sessions of its panes.
+OVERVIEW: Remove a project and every project inside it. This kills the zmx
+sessions of their panes.
 
 USAGE: macterm project remove <project> [--force] [--socket <socket>] [--json]
 
 ARGUMENTS:
-  <project>               Project name, UUID, or index.
+  <project>               Project name, path of names (quote it: "Work>api"),
+                          UUID, or index.
 
 OPTIONS:
-  --force                 Remove even if a pane has a running program.
-  --socket <socket>       Control socket path. It overrides discovery.
+  --force                 Remove even if a pane of one of them has a running
+                          program.
+  --socket <socket>       Server socket path. It overrides discovery.
   --json                  Print the raw JSON payload instead of a table.
   -h, --help              Show help information.
 

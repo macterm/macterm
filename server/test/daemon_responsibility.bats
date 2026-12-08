@@ -39,9 +39,9 @@ responsible_for() {
 
   # A session with no command runs $SHELL, so the session's argv ends at the
   # session name.
-  "$ZMX" __create-session resp-test
+  "$ZMX" _internal create-session resp-test
   local session shell i=0
-  session=$(pgrep -f "__session resp-test$")
+  session=$(pgrep -f "_internal session resp-test$")
   [[ -n "$session" ]]
   until shell=$(pgrep -P "$session"); do
     (( i++ < 50 )) || { echo "no shell under the session"; return 1; }

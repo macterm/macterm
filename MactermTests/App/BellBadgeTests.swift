@@ -57,7 +57,7 @@ struct BellBadgeTests {
         let quiet = tab()
         let ringing = tab(ringing: 1)
         let seen = tab(ringing: 1)
-        seen.markSeen()
+        seen.markFocusedPaneSeen()
         #expect(BellBadge.tabCount([quiet, ringing, seen]) == 1)
         #expect(BellBadge.tabCount([TerminalTab]()) == 0)
     }
@@ -72,11 +72,18 @@ struct BellBadgeTests {
         #expect(!ringing.hasUnseenBell)
     }
 
+    /// Ethan, UI review 0751: a look at the tab marks its focused pane seen.
+    /// A split pane that rang keeps its bell until it gets the focus.
     @Test
-    func a_tab_marks_every_pane_that_rang_seen_not_just_the_focused_one() {
+    func a_tab_marks_only_its_focused_pane_seen() throws {
         let ringing = tab(ringing: 2)
-        ringing.markSeen()
-        #expect(ringing.splitRoot.allPanes().allSatisfy { !$0.attention.bell })
+        ringing.markFocusedPaneSeen()
+        let focused = try #require(ringing.focusedPane)
+        #expect(!focused.attention.bell)
+        let others = ringing.splitRoot.allPanes().filter { $0.id != focused.id }
+        let othersRing = others.allSatisfy(\.attention.bell)
+        #expect(othersRing)
+        #expect(BellBadge.tabCount([ringing]) == 1)
     }
 
     @Test
@@ -102,27 +109,19 @@ struct BellBadgeAppStateTests {
         features: GhosttyApp.BellFeatures = [.attention],
         appActive: Bool = true
     ) -> (AppState, Recorder, Project) {
-        let tmp = FileManager.default.temporaryDirectory
-            .appendingPathComponent("macterm-tests-\(UUID().uuidString).json")
-        let projectsDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("macterm-tests-projects-\(UUID().uuidString)", isDirectory: true)
-        let state = AppState(
-            workspaceStore: WorkspaceStore(fileURL: tmp),
-            projectFiles: ProjectFileStore(directoryURL: projectsDir)
-        )
+        let state = TestModel.appState()
         let recorder = Recorder()
         state.bellFeatures = { features }
         state.dockBadgeWriter = { recorder.labels.append($0) }
         state.isAppActive = { appActive }
         // No views in tests: the active tab counts as drawn in the key window.
         state.paneIsInKeyWindow = { _ in true }
-        let project = Project(name: "proj", path: "/tmp", sortOrder: 0)
-        state.selectProject(project)
+        let project = TestModel.project(state, name: "proj", path: "/tmp")
         return (state, recorder, project)
     }
 
     private func ringingPane(_ state: AppState, _ project: Project) throws -> Pane {
-        let pane = try #require(state.workspaces[project.id]?.activeTab?.focusedPane)
+        let pane = try #require(state.liveTabs[project.id]?.activeTab?.focusedPane)
         pane.receiveAttention(MactermProtocol.Attention(bell: true))
         return pane
     }
@@ -143,9 +142,9 @@ struct BellBadgeAppStateTests {
     @Test
     func a_bell_in_a_background_tab_badges_and_clears_when_that_tab_is_selected() throws {
         let (state, recorder, project) = makeAppState(appActive: true)
-        let background = try #require(state.workspaces[project.id]?.activeTab)
+        let background = try #require(state.liveTabs[project.id]?.activeTab)
         state.createTab(projectID: project.id, projects: [project])
-        let foreground = try #require(state.workspaces[project.id]?.activeTab)
+        let foreground = try #require(state.liveTabs[project.id]?.activeTab)
         #expect(foreground.id != background.id)
 
         let pane = try #require(background.focusedPane)
@@ -184,11 +183,10 @@ struct BellBadgeAppStateTests {
     }
 
     @Test
-    func the_badge_counts_tabs_across_every_workspace() throws {
+    func the_badge_counts_tabs_across_every_project() throws {
         let (state, _, first) = makeAppState(appActive: false)
         let firstPane = try ringingPane(state, first)
-        let second = Project(name: "other", path: "/tmp/other", sortOrder: 1)
-        state.selectProject(second)
+        let second = TestModel.project(state, name: "other", path: "/tmp/other")
         let secondPane = try ringingPane(state, second)
 
         state.syncDockBadge()

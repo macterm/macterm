@@ -14,6 +14,7 @@ const v2attach = @import("attach.zig");
 const socket = @import("socket.zig");
 const protocol = @import("protocol/protocol.zig");
 const cli = @import("cli/cli.zig");
+const cli_command = @import("cli/command.zig");
 const version = build_options.version;
 const ghostty_version = build_options.ghostty_version;
 
@@ -58,22 +59,25 @@ fn mainImpl(init: std.process.Init) !void {
     log.log_system.io = io;
 
     const cmd = first_arg orelse return cliCommand(init, &.{});
-    if (std.mem.eql(u8, cmd, create_session_command)) return sessionCommand(gpa, io, init.environ_map, &args);
-    if (std.mem.eql(u8, cmd, v2session.command_name)) return sessionEntry(gpa, io, init.environ_map, &args);
-    if (std.mem.eql(u8, cmd, "server")) return serverCommand(gpa, io, init.environ_map, &args);
-    if (std.mem.eql(u8, cmd, "connect")) return connectCommand(gpa, io, init.environ_map, &args);
-    if (std.mem.eql(u8, cmd, "proxy")) return proxyCommand(gpa, io, init.environ_map, &args);
     if (std.mem.eql(u8, cmd, "version") or std.mem.eql(u8, cmd, "v") or std.mem.eql(u8, cmd, "-v") or std.mem.eql(u8, cmd, "--version")) return printVersion(io);
     var words: std.ArrayList([]const u8) = .empty;
     defer words.deinit(gpa);
     try words.append(gpa, cmd);
+    if (std.mem.eql(u8, cmd, cli_command.internal_group)) {
+        const verb = args.next() orelse return cliCommand(init, words.items);
+        if (std.mem.eql(u8, verb, create_session_command)) return sessionCommand(gpa, io, init.environ_map, &args);
+        if (std.mem.eql(u8, verb, v2session.command_name)) return sessionEntry(gpa, io, init.environ_map, &args);
+        if (std.mem.eql(u8, verb, "server")) return serverCommand(gpa, io, init.environ_map, &args);
+        if (std.mem.eql(u8, verb, "connect")) return connectCommand(gpa, io, init.environ_map, &args);
+        if (std.mem.eql(u8, verb, "proxy")) return proxyCommand(gpa, io, init.environ_map, &args);
+        try words.append(gpa, verb);
+    }
     while (args.next()) |arg| try words.append(gpa, arg);
     return cliCommand(init, words.items);
 }
 
-/// The hidden verb that makes a session through the server, for tests. It
-/// is not `session`: that noun is the CLI's (`session list/info/kill`).
-const create_session_command = "__create-session";
+/// The internal verb that makes a session through the server, for tests.
+const create_session_command = "create-session";
 
 /// The `macterm` CLI (`cli/cli.zig`): every word that is not a verb of the
 /// server's own. Exits with the CLI's code.
@@ -95,6 +99,7 @@ fn cliCommand(init: std.process.Init, words: []const []const u8) !void {
         .out = &out.interface,
         .err = &err.interface,
         .in = &in.interface,
+        .tty = std.c.isatty(1) == 1,
     }, words) catch |e| switch (e) {
         error.OutOfMemory => return e,
         error.WriteFailed => 1,
@@ -108,7 +113,7 @@ fn cliCommand(init: std.process.Init, words: []const []const u8) !void {
     std.process.exit(code);
 }
 
-/// `__create-session [--cols N] [--rows N] [--cwd DIR] <name> [--]
+/// `_internal create-session [--cols N] [--rows N] [--cwd DIR] <name> [--]
 /// [command...]`: asks the server to start a session, and starts the server
 /// when its socket does not answer. Returns once the session's socket
 /// accepts connections. Tests run it.
@@ -167,7 +172,7 @@ fn sessionCommand(gpa: std.mem.Allocator, io: std.Io, env: *const std.process.En
     };
 }
 
-/// `server`: starts the v2 server (src/server.zig) unless one answers, and
+/// `_internal server`: starts the v2 server (src/server.zig) unless one answers, and
 /// returns when its socket accepts connections.
 fn serverCommand(gpa: std.mem.Allocator, io: std.Io, env: *const std.process.Environ.Map, args: anytype) !void {
     if (args.next()) |arg| return printError(io, "unexpected argument \"{s}\"", .{arg});
@@ -183,10 +188,10 @@ fn serverCommand(gpa: std.mem.Allocator, io: std.Io, env: *const std.process.Env
     };
 }
 
-/// `proxy`: joins stdin and stdout to the server's socket, and starts the
+/// `_internal proxy`: joins stdin and stdout to the server's socket, and starts the
 /// server first when its socket does not answer (design/005, step 3). The
 /// app runs it on a host through ssh, and so reaches every pane of the host
-/// on one stream. Not in `help`: the app runs it.
+/// on one stream.
 fn proxyCommand(gpa: std.mem.Allocator, io: std.Io, env: *const std.process.Environ.Map, args: anytype) !void {
     if (args.next()) |arg| return printError(io, "unexpected argument \"{s}\"", .{arg});
     const dir = runtime.resolveDir(gpa, env) catch return printError(io, "no runtime directory: set {s}", .{runtime.dir_env});
@@ -201,7 +206,7 @@ fn proxyCommand(gpa: std.mem.Allocator, io: std.Io, env: *const std.process.Envi
     v2proxy.pump(fd, lib_posix.STDIN_FILENO, lib_posix.STDOUT_FILENO);
 }
 
-/// `zmx connect <name> [-- command...]`: the pane's client of a v2 session
+/// `_internal connect <name> [-- command...]`: the pane's client of a v2 session
 /// (attach.zig). With `--`, a missing session is made through the server
 /// and runs the command.
 fn connectCommand(gpa: std.mem.Allocator, io: std.Io, env: *const std.process.Environ.Map, args: anytype) !void {
@@ -240,7 +245,7 @@ fn connectCommand(gpa: std.mem.Allocator, io: std.Io, env: *const std.process.En
 }
 
 /// The session process; not a user command. The server starts it
-/// (`registry.spawn`) with argv `__session <name>` and its spec, one msgpack
+/// (`registry.spawn`) with argv `_internal session <name>` and its spec, one msgpack
 /// `SessionCreate.Args`, on `session.spec_fd`.
 fn sessionEntry(gpa: std.mem.Allocator, io: std.Io, env: *const std.process.Environ.Map, args: anytype) !void {
     const name = args.next() orelse return printError(io, "{s}: session name required", .{v2session.command_name});
@@ -277,7 +282,7 @@ fn sessionEntry(gpa: std.mem.Allocator, io: std.Io, env: *const std.process.Envi
     }, if (create.cwd) |c| c.bytes else null, fd);
 }
 
-/// The largest spec that `__session` reads.
+/// The largest spec that `_internal session` reads.
 const spec_max = 1024 * 1024;
 
 fn printVersion(io: std.Io) !void {

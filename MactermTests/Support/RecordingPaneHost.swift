@@ -13,10 +13,15 @@ final class RecordingPaneHost: PaneSessionHost, @unchecked Sendable {
         var undelivered = Data()
         var resets = 0
         var foreground: MactermProtocol.Foreground?
+        /// The shell's pid of the last `state` message.
+        var shellPid: Int64?
         /// Each `lead` message, in order. A nil is an end of the channel.
         var leads: [Bool?] = []
         /// Each set of attention flags, in order.
         var attention: [MactermProtocol.Attention] = []
+        /// Each set of program status records, in order.
+        var programStatus: [[MactermProtocol.ProgramRecord]] = []
+        var progress: [MactermProtocol.Progress?] = []
         /// The bytes of each snapshot that was drawn, in order.
         var snapshots: [String] = []
     }
@@ -95,6 +100,18 @@ final class RecordingPaneHost: PaneSessionHost, @unchecked Sendable {
         lock.unlock()
     }
 
+    func paneProgramStatus(_ records: [MactermProtocol.ProgramRecord]) {
+        lock.lock()
+        state.programStatus.append(records)
+        lock.unlock()
+    }
+
+    func paneProgress(_ progress: MactermProtocol.Progress?) {
+        lock.lock()
+        state.progress.append(progress)
+        lock.unlock()
+    }
+
     func paneLead(_ leader: Bool?) {
         lock.lock()
         state.leads.append(leader)
@@ -104,6 +121,12 @@ final class RecordingPaneHost: PaneSessionHost, @unchecked Sendable {
     func paneForeground(_ foreground: MactermProtocol.Foreground) {
         lock.lock()
         state.foreground = foreground
+        lock.unlock()
+    }
+
+    func paneState(_ state: MactermProtocol.State) {
+        lock.lock()
+        self.state.shellPid = state.shellPid
         lock.unlock()
     }
 

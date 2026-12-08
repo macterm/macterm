@@ -4,9 +4,8 @@ import Foundation
 /// bundle's compiled asset catalog, with its fills replaced by theme colors.
 ///
 /// The wire contract between the app (`AdaptiveIconRenderer`) and the helper
-/// (`IconRenderer/main.swift`). Compiled into both targets, as
-/// `ControlProtocol` is into the app and the CLI, so the two can never read
-/// different shapes. The request is JSON in the helper's only argument; the
+/// (`IconRenderer/main.swift`). Compiled into both targets, so the two can
+/// never read different shapes. The request is JSON in the helper's only argument; the
 /// answer is a PNG on its stdout, or an `AdaptiveIconRenderExit` code.
 struct AdaptiveIconRequest: Codable, Equatable, Hashable {
     /// Which of the catalog's two icon stacks to draw: the light one or the

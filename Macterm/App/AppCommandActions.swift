@@ -11,14 +11,12 @@ struct AppCommandContext {
 extension AppCommand {
     /// Whether the command acts on the tab or pane that the key window shows.
     /// On the project screen no tab shows, so it does nothing there, as in a
-    /// project with no tabs (`AppState.keyWindowShowsProjectScreen`).
+    /// project with no tabs (`AppState.keyWindowShowsProjectScreen`). While
+    /// the target is a set of rows, the palette has no row for it
+    /// (`CommandSource`): the rows of the palette are the actions of the set.
     var actsOnShownTab: Bool {
         switch self {
         case .closePane,
-             .closeTab,
-             .renameTab,
-             .moveTabUp,
-             .moveTabDown,
              .separateAllPanes,
              .pinTab,
              .separateCurrentPane,
@@ -47,22 +45,83 @@ extension AppCommand {
              .resetZoom,
              .restartSession,
              .explainOutput,
-             .autofillPassword,
-             .replaceProjectPathWithCurrentDir:
+             .autofillPassword:
             true
         default:
             false
         }
     }
 
+    /// Whether the command acts on one node of the tree (design 013 §2):
+    /// Rename Tab, Rename Project and the other actions of one node. It does
+    /// nothing while the target holds more than one node (§2.6).
+    var actsOnOneNode: Bool {
+        switch self {
+        case .renameTab,
+             .renameProject,
+             .pinTab,
+             .unpinTab,
+             .separateAllPanes,
+             .newProjectInside,
+             .moveOutOfProject,
+             .changeProjectDirectory,
+             .applyLayout,
+             .saveLayout:
+            true
+        default:
+            false
+        }
+    }
+
+    /// True when the command acts on one node and the target holds more.
+    @MainActor
+    private func targetHasMoreThanOneNode(in ctx: AppCommandContext) -> Bool {
+        actsOnOneNode && ctx.appState.commandTarget(store: ctx.projectStore).count > 1
+    }
+
+    /// The input screen this command asks its value on (`PaletteInput`), or
+    /// nil when it asks none or has no target. Unlike `paletteScope`, the
+    /// screen is about one thing (the active tab, the current project), so
+    /// it depends on the context. Its palette row enters it in place; a
+    /// keybind or the menu opens the palette on it.
+    @MainActor
+    func inputScope(in ctx: AppCommandContext) -> PaletteScopeID? {
+        guard let projectID = ctx.appState.activeProjectID, !targetHasMoreThanOneNode(in: ctx) else { return nil }
+        let input: PaletteInput? = switch self {
+        // The one tab of the target, or the one project: the project of
+        // the target, or the project of a target of one tab
+        // (`AppState.projectTarget`).
+        case .renameTab:
+            if case let .tab(owner, tabID) = ctx.appState.singleTarget(store: ctx.projectStore) {
+                PaletteInput.renameTab(tabID, in: owner, appState: ctx.appState)
+            } else {
+                nil
+            }
+        case .renameProject:
+            if case let .project(id) = singleNode(in: ctx) {
+                PaletteInput.renameProject(id, appState: ctx.appState, store: ctx.projectStore)
+            } else {
+                nil
+            }
+        case .changeProjectDirectory:
+            ctx.projectStore.projects.first { $0.id == projectID }.map { project in
+                ctx.appState.changeProjectDirectoryInput(for: project, projectStore: ctx.projectStore)
+            }
+        default:
+            nil
+        }
+        return input.map { .input($0) }
+    }
+
     /// Returns the closure that performs this command, or nil if the command
     /// doesn't apply in the current context (e.g. tab/pane commands when no
-    /// project is active, "Replace path" when the pane's pwd matches the
-    /// project's). Single source of truth for execution — used by both the
-    /// command palette and the menu bar so the two stay in sync.
+    /// project is active).
+    /// Single source of truth for execution — used by both the command
+    /// palette and the menu bar so the two stay in sync.
     @MainActor
     func action(in ctx: AppCommandContext) -> (@MainActor () -> Void)? {
         if actsOnShownTab, ctx.appState.keyWindowShowsProjectScreen { return nil }
+        if targetHasMoreThanOneNode(in: ctx) { return nil }
         let projectID = ctx.appState.activeProjectID
         let current = projectID.flatMap { id in ctx.projectStore.projects.first(where: { $0.id == id }) }
 
@@ -82,13 +141,13 @@ extension AppCommand {
                 }
             }
         case .closeTab:
-            // Close the active tab — pinned or normal. `requestCloseTab` owns
-            // the busy confirmation and routes a pinned tab to the unload path
-            // (sessions end, the record stays), so one command serves both.
-            guard let projectID,
-                  let tab = ctx.appState.workspaces[projectID]?.activeTab
-            else { return nil }
-            return { ctx.appState.requestCloseTab(tab.id, projectID: projectID) }
+            // The tabs of the target (design 013 §2.1): the shown tab, or
+            // the tabs of a sidebar selection. A pinned tab only closes: its
+            // row stays. `requestRemove` is the one engine of Close Tab and
+            // Remove Project: one dialog shape, the busy check, the counts.
+            let items = ctx.appState.tabTarget(store: ctx.projectStore)
+            guard !items.isEmpty else { return nil }
+            return { ctx.appState.requestRemove(items, store: ctx.projectStore) }
         case .nextTab:
             return { ctx.appState.selectGlobalTab(.next, projects: ctx.projectStore.projects) }
         case .previousTab:
@@ -108,45 +167,40 @@ extension AppCommand {
             return { ctx.appState.cycleRecentTab(projectID: projectID) }
         // nil at either end of the list, so the palette hides the row and
         // the menu disables it.
-        case .moveTabUp:
-            guard let projectID, ctx.appState.activeTabMoveOffset(step: -1, projectID: projectID) != nil else { return nil }
-            return { ctx.appState.moveActiveTab(step: -1, projectID: projectID) }
-        case .moveTabDown:
-            guard let projectID, ctx.appState.activeTabMoveOffset(step: 1, projectID: projectID) != nil else { return nil }
-            return { ctx.appState.moveActiveTab(step: 1, projectID: projectID) }
-        case .renameTab:
-            guard let projectID,
-                  let tab = ctx.appState.workspaces[projectID]?.activeTab
-            else { return nil }
-            let tabID = tab.id
-            return {
-                ctx.appState.sidebarVisible = true
-                // Defer a tick so the sidebar (and its row's TextField) is in
-                // the hierarchy before we ask it to begin editing — otherwise,
-                // when the sidebar was collapsed, the field can't take first
-                // responder. Applies to every caller (palette, menu, hotkey).
-                DispatchQueue.main.async { ctx.appState.renamingTabID = tabID }
-            }
+        // The tabs of the target (of one project), or its projects (of one
+        // parent) or the project of its one tab. A mixed target has no one
+        // order, so it has neither.
+        case .moveTabUp,
+             .moveTabDown:
+            let step = self == .moveTabUp ? -1 : 1
+            let items = nodes(in: ctx)
+            guard ctx.appState.canMove(items, step: step, store: ctx.projectStore) else { return nil }
+            return { ctx.appState.move(items, step: step, store: ctx.projectStore) }
+        case .renameTab,
+             .renameProject:
+            guard let scope = inputScope(in: ctx) else { return nil }
+            return { ctx.appState.openCommandPalette(scope: scope) }
         case .pinTab:
-            // Pin the active tab. Only from a real project — the
-            // pinned workspace's own tabs are already pinned.
-            guard let projectID, projectID != PinnedTabs.workspaceID,
-                  let tab = ctx.appState.workspaces[projectID]?.activeTab
+            // The tab of the target, through the move of Move to Project
+            // (`AppState.pin`). Not from the pinned project: its own tabs
+            // are already pinned.
+            guard case let .tab(owner, tabID) = ctx.appState.singleTarget(store: ctx.projectStore),
+                  !ctx.appState.showsPinnedRecords(owner)
             else { return nil }
-            return { ctx.appState.pinTab(tab.id, fromProject: projectID) }
+            return { ctx.appState.pin(tabID, fromProject: owner, store: ctx.projectStore, in: ctx.appState.keyWindow) }
         case .unpinTab:
-            // Unpin the active pinned tab — back to its origin project.
-            guard projectID == PinnedTabs.workspaceID,
-                  let tab = ctx.appState.workspaces[PinnedTabs.workspaceID]?.activeTab
+            // The pinned tab of the target, back to its origin project.
+            guard case let .tab(_, tabID) = ctx.appState.singleTarget(store: ctx.projectStore),
+                  ctx.appState.pinnedRecord(tabID) != nil
             else { return nil }
-            return { ctx.appState.unpinTab(tab.id, projects: ctx.projectStore.projects) }
+            return { ctx.appState.unpinTab(tabID, projects: ctx.projectStore.projects) }
         case .separateAllPanes:
             // The palette/keybind form of the tab context menu's "Separate
             // Panes": every pane of the active tab after the first opens in
             // its own tab, shells intact. nil (hidden/fall-through) on a
             // single-pane tab — there is nothing to separate.
             guard let projectID,
-                  let tab = ctx.appState.workspaces[projectID]?.activeTab,
+                  let tab = ctx.appState.model.activeTab(of: projectID),
                   tab.splitRoot.allPanes().count > 1
             else { return nil }
             return { ctx.appState.separateTabPanes(tab.id, projectID: projectID) }
@@ -154,17 +208,15 @@ extension AppCommand {
             // Split just the focused pane out of the active tab into its own
             // tab, landing right after the source tab (mirroring where
             // "Separate All Panes" puts them). Same single-pane guard. Works
-            // in the pinned workspace too (the separated tab is pinned from
+            // in the pinned project too (the separated tab is pinned from
             // birth); its destPath is only a fallback — the pane keeps its cwd.
             guard let projectID,
-                  let ws = ctx.appState.workspaces[projectID],
-                  let tab = ws.activeTab,
+                  let tab = ctx.appState.model.activeTab(of: projectID),
                   tab.splitRoot.allPanes().count > 1,
                   let paneID = tab.focusedPaneID
             else { return nil }
-            guard let destPath = Project.synthetic(for: projectID)?.path ?? current?.path else { return nil }
-            let index = ws.tabs.firstIndex(where: { $0.id == tab.id }).map { $0 + 1 }
-            return { ctx.appState.separatePane(paneID, toProject: projectID, destPath: destPath, at: index) }
+            let index = ctx.appState.model.tabs(of: projectID).firstIndex(where: { $0.id == tab.id }).map { $0 + 1 }
+            return { ctx.appState.separatePane(paneID, toProject: projectID, at: index) }
         case .splitRight:
             guard let projectID else { return nil }
             return {
@@ -235,8 +287,7 @@ extension AppCommand {
         case .copySessionID:
             // The focused pane's zmx session name (`macterm-<slug>-<hex>`) — the
             // id `macterm session list` prints and `zmx attach` takes. Useful for
-            // pointing an LLM at a pane's live output. Copies silently, matching
-            // the sidebar's "Copy Path".
+            // pointing an LLM at a pane's live output. Copies silently.
             guard let projectID, let pane = ctx.appState.focusedPane(for: projectID) else { return nil }
             let sessionName = pane.sessionName
             return {
@@ -270,7 +321,7 @@ extension AppCommand {
         case .restartSession:
             // The active tab, when one of its sessions runs an older build
             // than the app. Without one there is nothing to restart.
-            guard let projectID, let tab = ctx.appState.workspaces[projectID]?.activeTab,
+            guard let projectID, let tab = ctx.appState.model.activeTab(of: projectID),
                   ctx.appState.tabRunsOlderSession(tab)
             else { return nil }
             return { ctx.appState.requestRestartSessions(tabID: tab.id, projectID: projectID) }
@@ -282,36 +333,42 @@ extension AppCommand {
                   let view = SurfaceRegistry.shared.view(of: pane), view.surface != nil
             else { return nil }
             return { view.explainOutput() }
-        case .openProject:
-            return { _ = ctx.appState.openProject(store: ctx.projectStore) }
-        case .newRemoteProject:
-            return { ctx.appState.isNewRemoteProjectSheetPresented = true }
-        case .renameProject:
+        case .newProject:
+            return { ctx.appState.toggleCommandPalette(scope: .input(.newProject)) }
+        // The tree of projects and tabs (design 013). The moves act on the
+        // nodes of the target; the others act on the active project, as the
+        // items of its sidebar menu do.
+        case .newProjectInside:
             guard let current else { return nil }
-            let projectID = current.id
-            return {
-                ctx.appState.sidebarVisible = true
-                // See .renameTab: defer so the sidebar row exists first.
-                DispatchQueue.main.async { ctx.appState.renamingProjectID = projectID }
-            }
+            return { ctx.appState.newProject(inside: current, store: ctx.projectStore, in: ctx.appState.keyWindow) }
+        case .moveProjectUp,
+             .moveProjectDown:
+            let step = self == .moveProjectUp ? -1 : 1
+            let items = nodes(in: ctx)
+            guard ctx.appState.canMove(items, step: step, store: ctx.projectStore) else { return nil }
+            return { ctx.appState.move(items, step: step, store: ctx.projectStore) }
+        case .moveToProject,
+             .moveProjectToProject:
+            guard let scope = paletteScope(in: ctx) else { return nil }
+            return { ctx.appState.toggleCommandPalette(scope: scope) }
+        case .moveOutOfProject:
+            guard let current, current.parent != nil else { return nil }
+            return { ctx.projectStore.moveOut(current.id) }
+        case .newRemoteProject:
+            return { ctx.appState.openCommandPalette(scope: .remoteHosts) }
         case .removeProject:
-            guard let projectID, !Project.isSynthetic(projectID) else { return nil }
-            return {
-                ctx.appState.requestRemoveProject(projectID) {
-                    ctx.appState.removeProject(projectID)
-                    ctx.projectStore.remove(id: projectID)
-                }
-            }
-        case .replaceProjectPathWithCurrentDir:
-            // Remote projects (#104): OSC 7 reports a directory on the REMOTE
-            // host — writing it into `Project.path` would corrupt the
-            // project's identity into a local-looking path.
-            guard let current, !current.isRemote,
-                  let pane = ctx.appState.focusedPane(for: current.id),
-                  let pwd = SurfaceRegistry.shared.view(of: pane)?.currentPwd, !pwd.isEmpty,
-                  current.path != pwd
-            else { return nil }
-            return { ctx.appState.replaceProjectPathWithCurrentDir(projectStore: ctx.projectStore) }
+            // The projects of the target: the project on its project
+            // screen or of the shown tab, or the projects of a sidebar
+            // selection (`AppState.projectTarget`).
+            let items = ctx.appState.projectTarget(store: ctx.projectStore)
+            guard !items.isEmpty else { return nil }
+            return { ctx.appState.requestRemove(items, store: ctx.projectStore) }
+        case .changeProjectDirectory:
+            // Always there for a project, local or remote, also when the pane
+            // is in the project's folder: only the screen's pane row hides
+            // then.
+            guard let scope = paletteScreen(in: ctx) else { return nil }
+            return { ctx.appState.toggleCommandPalette(scope: scope) }
         case .applyLayout:
             // Requires an applicable central file. `.invalid` stays enabled on
             // purpose: invoking it surfaces the parse-error dialog instead of
@@ -370,7 +427,7 @@ extension AppCommand {
                 guard GhosttyApp.shared.reloadAndReport() else { return }
                 ctx.appState.presentToast(String(localized: "Ghostty config reloaded"))
             }
-        case .openMactermConfig:
+        case .openGhosttyConfig:
             // The user's own file, in their terminal editor, the way a text
             // file from Finder opens. Seeded again first: a deleted file
             // comes back as the template on request only. A row the user
@@ -454,18 +511,52 @@ extension AppCommand {
                 ? String(localized: "Turn on Apple Intelligence in System Settings to explain output")
                 : nil
         }
-        guard self == .files,
-              let projectID = ctx.appState.activeProjectID,
+        guard let projectID = ctx.appState.activeProjectID,
               let current = ctx.projectStore.projects.first(where: { $0.id == projectID })
         else { return nil }
-        return Self.filesUnavailableReason(for: current)
+        switch self {
+        case .files: return Self.filesUnavailableReason(for: current)
+        default: return nil
+        }
+    }
+
+    /// The glyph of the command's palette row, also when the row is muted:
+    /// the pill glyph of the built-in screen that it opens. An input screen
+    /// has none.
+    var paletteIcon: PaletteIcon? {
+        paletteScope?.pill.icon
+    }
+
+    /// The palette screen that this command opens now: a built-in screen
+    /// (`paletteScope(in:)`), or the input screen that it asks its value
+    /// on (`inputScope(in:)`). Nil when the command opens no screen.
+    @MainActor
+    func paletteScreen(in ctx: AppCommandContext) -> PaletteScopeID? {
+        paletteScope(in: ctx) ?? inputScope(in: ctx)
     }
 
     /// Why `project` has no Files screen, or nil when it has one: the index
-    /// walks the local file system, which a remote project's files aren't on.
+    /// walks the project's folder on the local file system. A remote
+    /// project's files aren't on it, and a project with no folder (design
+    /// 013, `Project.hasFolder`) has nothing to walk.
     @MainActor
     static func filesUnavailableReason(for project: Project) -> String? {
-        project.isRemote ? String(localized: "The Files screen is not available for remote projects") : nil
+        if project.isRemote {
+            return String(localized: "The Files screen is not available for remote projects")
+        }
+        if !project.hasFolder {
+            return String(localized: "The Files screen is not available for a project with no folder")
+        }
+        return nil
+    }
+
+    /// The names of the project path that `paletteSubtitle` is, or nil: the
+    /// project that a node command acts on. The row draws them with a dim
+    /// separator (`ProjectPathText`).
+    @MainActor
+    func paletteSubtitlePath(in ctx: AppCommandContext) -> [String]? {
+        guard actsOnNodes, case let .project(id) = singleNode(in: ctx), let project = ctx.projectStore.row(id) else { return nil }
+        return SidebarTree.names(of: project, in: ctx.projectStore)
     }
 
     /// Secondary line for an *enabled* palette row. Only "Apply Layout" uses
@@ -476,6 +567,12 @@ extension AppCommand {
     /// left out.
     @MainActor
     func paletteSubtitle(in ctx: AppCommandContext) -> String? {
+        if actsOnNodes {
+            // The node that the command acts on, so that the row says which
+            // (design 013 §2.2): a tab offers the actions of its project
+            // too, and their row names that project.
+            return singleNode(in: ctx).flatMap { ctx.appState.displayName(of: $0, store: ctx.projectStore) }
+        }
         guard self == .applyLayout,
               let projectID = ctx.appState.activeProjectID,
               let current = ctx.projectStore.projects.first(where: { $0.id == projectID })
@@ -486,5 +583,130 @@ extension AppCommand {
         guard mine.count > 1 else { return nil }
         let ignored = mine.dropFirst().map(\.url.lastPathComponent).joined(separator: ", ")
         return String(localized: "Using \(mine[0].url.lastPathComponent) and ignoring the duplicate \(ignored)")
+    }
+
+    /// The title that the palette and the menu bar show now: the title
+    /// for the nodes of the target (`title(for:)`). `title` is the
+    /// name in Keymaps and Shortcuts.
+    @MainActor
+    func title(in ctx: AppCommandContext) -> String {
+        switch self {
+        case .closeTab,
+             .removeProject,
+             .moveToProject,
+             .moveProjectToProject,
+             .moveTabUp,
+             .moveTabDown,
+             .moveProjectUp,
+             .moveProjectDown: break
+        default: return title
+        }
+        return title(for: nodes(in: ctx))
+    }
+
+    /// The title of the command for the nodes `items`. Close Tab, Remove
+    /// Project, the moves up and down and the moves to a project count a
+    /// set of more than one node ("Close 2 Tabs", "Move 2 Projects Down").
+    /// The palette gives it the command target, the sidebar's menu the
+    /// rows it opens on (`SidebarMenu`), so that both say the same words.
+    @MainActor
+    func title(for items: [SidebarItem]) -> String {
+        switch self {
+        case .moveToProject,
+             .moveProjectToProject:
+            // A move names the selected rows, as Remove does (Ethan,
+            // ui-review 0697: "Move Tab to Project should say how many
+            // items"): a project and its own tab are "Move 2 Items to
+            // Project", although the tab goes with the project.
+            return items.isEmpty ? title : Self.moveToProjectTitle(for: items)
+        default:
+            break
+        }
+        let count = items.count
+        guard count > 1 else { return title }
+        return switch self {
+        case .closeTab,
+             .removeProject: Self.removeTitle(for: items)
+        case .moveTabUp: String(localized: "Move \(count) Tabs Up")
+        case .moveTabDown: String(localized: "Move \(count) Tabs Down")
+        case .moveProjectUp: String(localized: "Move \(count) Projects Up")
+        case .moveProjectDown: String(localized: "Move \(count) Projects Down")
+        default: title
+        }
+    }
+
+    /// The title of Remove for the nodes `items`: Close Tab or Remove
+    /// Project for one node, else the count of a set of tabs, of projects,
+    /// or of both.
+    static func removeTitle(for items: [SidebarItem]) -> String {
+        let count = items.count
+        let tabs = items.count(where: \.isTab)
+        if count <= 1 { return tabs == 1 ? AppCommand.closeTab.title : AppCommand.removeProject.title }
+        if tabs == count { return String(localized: "Close \(count) Tabs") }
+        if tabs == 0 { return String(localized: "Remove \(count) Projects") }
+        return String(localized: "Remove \(count) Items")
+    }
+
+    /// The title of a move to a project for the selected rows `nodes`: the
+    /// command's own title for one node of its kind, else the count of tabs
+    /// only, projects only, or tabs and projects. The pill of the Move to
+    /// Project screen uses it too (`PaletteScopeID.pill`), so the pill names
+    /// the row that opened it.
+    static func moveToProjectTitle(for nodes: [SidebarItem]) -> String {
+        let count = nodes.count
+        if nodes.allSatisfy(\.isTab) {
+            return count > 1 ? String(localized: "Move \(count) Tabs to Project") : moveToProject.title
+        }
+        if !nodes.contains(where: \.isTab) {
+            return count > 1 ? String(localized: "Move \(count) Projects into Project") : moveProjectToProject.title
+        }
+        return String(localized: "Move \(count) Items to Project")
+    }
+
+    /// Whether the command acts on nodes of the tree, so that its palette
+    /// row names the one node as its subtitle.
+    private var actsOnNodes: Bool {
+        switch self {
+        case .closeTab,
+             .removeProject,
+             .renameTab,
+             .renameProject,
+             .moveTabUp,
+             .moveTabDown,
+             .moveProjectUp,
+             .moveProjectDown,
+             .moveToProject,
+             .moveProjectToProject: true
+        default: false
+        }
+    }
+
+    /// The nodes that the command acts on now (Ethan, ui-review 0673): the
+    /// tabs of the target for a tab action, the projects of the target (or
+    /// the project of its one tab) for a project action, and for Move Tab to
+    /// Project the target when it holds a tab.
+    @MainActor
+    private func nodes(in ctx: AppCommandContext) -> [SidebarItem] {
+        let state = ctx.appState, store = ctx.projectStore
+        return switch self {
+        case .closeTab,
+             .renameTab,
+             .moveTabUp,
+             .moveTabDown: state.tabTarget(store: store)
+        case .removeProject,
+             .renameProject,
+             .moveProjectUp,
+             .moveProjectDown: state.projectTarget(store: store)
+        case .moveToProject: state.moveToProjectTarget(store: store)
+        case .moveProjectToProject: state.moveProjectToProjectTarget(store: store)
+        default: []
+        }
+    }
+
+    /// The one node that the command acts on, or nil for none or more.
+    @MainActor
+    private func singleNode(in ctx: AppCommandContext) -> SidebarItem? {
+        let items = nodes(in: ctx)
+        return items.count == 1 ? items.first : nil
     }
 }

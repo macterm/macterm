@@ -16,11 +16,10 @@ struct SplitTreeView: View {
     let onFocusPane: (UUID) -> Void
     let onSplit: (UUID, SplitDirection, SplitPosition) -> Void
     let onClosePane: (UUID) -> Void
-    let onCommandFinished: (UUID) -> Void
     let onAdaptiveBackgroundChange: (UUID, CGColor?) -> Void
     let onToggleZoom: (UUID) -> Void
     /// When present, each leaf (except the dragged pane's own) becomes a drop
-    /// target for grab-handle pane drags, reporting into the shared workspace
+    /// target for grab-handle pane drags, reporting into the shared tab area
     /// resolution (see `PaneDropContext`).
     let paneDrop: PaneDropContext?
 
@@ -35,7 +34,6 @@ struct SplitTreeView: View {
         onFocusPane: @escaping (UUID) -> Void,
         onSplit: @escaping (UUID, SplitDirection, SplitPosition) -> Void,
         onClosePane: @escaping (UUID) -> Void,
-        onCommandFinished: @escaping (UUID) -> Void = { _ in },
         onAdaptiveBackgroundChange: @escaping (UUID, CGColor?) -> Void = { _, _ in },
         onToggleZoom: @escaping (UUID) -> Void = { _ in },
         paneDrop: PaneDropContext? = nil
@@ -50,7 +48,6 @@ struct SplitTreeView: View {
         self.onFocusPane = onFocusPane
         self.onSplit = onSplit
         self.onClosePane = onClosePane
-        self.onCommandFinished = onCommandFinished
         self.onAdaptiveBackgroundChange = onAdaptiveBackgroundChange
         self.onToggleZoom = onToggleZoom
         self.paneDrop = paneDrop
@@ -67,7 +64,6 @@ struct SplitTreeView: View {
                 isNonLeaderMirror: nonLeaderPaneIDs.contains(pane.id),
                 onFocus: { onFocusPane(pane.id) },
                 onProcessExit: { onClosePane(pane.id) },
-                onCommandFinished: { onCommandFinished(pane.id) },
                 onAdaptiveBackgroundChange: { onAdaptiveBackgroundChange(pane.id, $0) },
                 onSplitRequest: { dir, position in onSplit(pane.id, dir, position) },
                 onZoomRequest: { onToggleZoom(pane.id) },
@@ -87,7 +83,6 @@ struct SplitTreeView: View {
                     onFocusPane: onFocusPane,
                     onSplit: onSplit,
                     onClosePane: onClosePane,
-                    onCommandFinished: onCommandFinished,
                     onAdaptiveBackgroundChange: onAdaptiveBackgroundChange,
                     onToggleZoom: onToggleZoom,
                     paneDrop: paneDrop
@@ -105,7 +100,6 @@ struct SplitTreeView: View {
                     onFocusPane: onFocusPane,
                     onSplit: onSplit,
                     onClosePane: onClosePane,
-                    onCommandFinished: onCommandFinished,
                     onAdaptiveBackgroundChange: onAdaptiveBackgroundChange,
                     onToggleZoom: onToggleZoom,
                     paneDrop: paneDrop
@@ -118,7 +112,7 @@ struct SplitTreeView: View {
 
 /// One leaf of the split tree: the terminal pane plus the grab handle that
 /// starts a pane drag and the leaf's own pane-drop capture, which reports
-/// into the shared workspace resolution (see `PaneDropContext`). Shared with
+/// into the shared tab area resolution (see `PaneDropContext`). Shared with
 /// `AnimatedSplitView`, which lays the same leaves out flat.
 struct SplitLeafView: View {
     let pane: Pane
@@ -128,7 +122,6 @@ struct SplitLeafView: View {
     let isNonLeaderMirror: Bool
     let onFocus: () -> Void
     let onProcessExit: () -> Void
-    let onCommandFinished: () -> Void
     let onAdaptiveBackgroundChange: (CGColor?) -> Void
     let onSplitRequest: (SplitDirection, SplitPosition) -> Void
     let onZoomRequest: () -> Void
@@ -140,7 +133,7 @@ struct SplitLeafView: View {
     /// Whether the dim applies: an unfocused split. A zoomed or single pane
     /// is not "a split", and a pane painting its own adaptive background is
     /// left color-accurate. A remote pane whose connection is lost does not
-    /// dim: its cursor and its badge say so (`Pane.isRemoteLinkLost`).
+    /// dim: its cursor and its badge say so (`Pane.looksRemoteLinkLost`).
     private var isSplitDimmed: Bool {
         !isFocused && isSplit && SurfaceRegistry.shared.surface(for: pane, in: host).adaptiveBackgroundColor == nil
     }
@@ -153,7 +146,6 @@ struct SplitLeafView: View {
             isNonLeaderMirror: isNonLeaderMirror,
             onFocus: onFocus,
             onProcessExit: onProcessExit,
-            onCommandFinished: onCommandFinished,
             onAdaptiveBackgroundChange: onAdaptiveBackgroundChange,
             onSplitRequest: onSplitRequest,
             onZoomRequest: onZoomRequest
@@ -194,7 +186,7 @@ struct SplitLeafView: View {
         .background {
             // Pane-drag drop capture, one target per leaf: AppKit only fires
             // dragging-entered on a transition INTO a destination, so a
-            // whole-workspace target never hears about a drag that started
+            // whole-tab target never hears about a drag that started
             // inside it. The dragged pane's own leaf carries no target.
             if let paneDrop, paneDrop.draggedPaneID != pane.id {
                 GeometryReader { geo in
@@ -218,6 +210,8 @@ struct SplitLeafView: View {
 
 /// A resizable split container with a draggable divider.
 struct SplitDividerView<First: View, Second: View>: View {
+    @Environment(\.modelWriter)
+    private var writer
     let branch: SplitBranch
     @ViewBuilder
     let first: First
@@ -263,7 +257,7 @@ struct SplitDividerView<First: View, Second: View>: View {
                         resizedValue: { start, delta in
                             SplitDividerMetrics.draggedRatio(start: start, delta: delta, total: total)
                         },
-                        onResize: { ModelWriter.splitRatio(branch, ratio: $0) }
+                        onResize: { writer?.splitRatio(branch.id, ratio: $0) }
                     )
                     .frame(
                         width: h ? SplitDividerMetrics.bandThickness : nil,

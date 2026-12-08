@@ -11,7 +11,7 @@ OPTIONS:
   --panel <panel>         show or hide the key window's project memory panel.
   --summary <summary>     write: write the summary now, as the panel's button
                           does.
-  --socket <socket>       Control socket path. It overrides discovery.
+  --socket <socket>       Server socket path. It overrides discovery.
   --json                  Print the raw JSON payload instead of a table.
   -h, --help              Show help information.
 

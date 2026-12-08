@@ -7,8 +7,9 @@ import Testing
 @MainActor
 struct ProjectsSettingsTests {
     private func store() -> ProjectStore {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        return ProjectStore(fileURL: dir.appendingPathComponent("projects.json"))
+        let store = ProjectStore(writer: ModelWriter(connection: TestModel.connection()))
+        store.autoAssignsColors = { false }
+        return store
     }
 
     private func listing(path: String?, name: String? = "api") -> ProjectFileStore.Listing {
@@ -27,9 +28,9 @@ struct ProjectsSettingsTests {
         var asked: [String] = []
         let outcome = await ProjectsSettings.createProject(from: listing(path: "box:~/gone"), in: projects) {
             asked.append($0)
-            return "There is no path ~/gone on box."
+            return "Path ~/gone doesn't exist"
         }
-        #expect(outcome == .refused("There is no path ~/gone on box."))
+        #expect(outcome == .refused("Path ~/gone doesn't exist"))
         #expect(asked == ["box:~/gone"])
         #expect(projects.projects.isEmpty)
     }
@@ -48,12 +49,12 @@ struct ProjectsSettingsTests {
     }
 
     @Test
-    func a_declared_name_with_a_slash_gets_a_hyphen() async {
+    func a_declared_name_with_a_separator_gets_a_hyphen() async {
         // The `name:` of a layout file is a recorded name, not one the user
         // typed here: it is changed, not refused (`ProjectStore.allowedName`).
         let projects = store()
         let outcome = await ProjectsSettings.createProject(
-            from: listing(path: "box:~/api", name: "Work/api"),
+            from: listing(path: "box:~/api", name: "Work>api"),
             in: projects
         ) { _ in nil }
         guard case let .created(project) = outcome else {

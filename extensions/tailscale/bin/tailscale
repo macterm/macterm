@@ -1,0 +1,14 @@
+#!/bin/sh
+# Runs the Tailscale CLI. Use the `tailscale` on PATH (the CLI that the
+# Standalone app installs, or Homebrew's). Else use the CLI in the app bundle
+# (the Mac App Store app puts it only there). TAILSCALE_BE_CLI=1 makes the
+# app binary act as the CLI, not as the app.
+if command -v tailscale >/dev/null 2>&1; then
+    exec tailscale "$@"
+fi
+app=/Applications/Tailscale.app/Contents/MacOS/Tailscale
+if [ -x "$app" ]; then
+    TAILSCALE_BE_CLI=1 exec "$app" "$@"
+fi
+echo "Tailscale CLI not found. Install the Tailscale app, or put tailscale on PATH." >&2
+exit 127

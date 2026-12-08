@@ -337,18 +337,417 @@ extension MactermProtocol {
 }
 
 extension MactermProtocol {
-    enum ModelReplace: ProtocolMethod {
-        static let name = "model.replace"
+    enum ModelOptions: ProtocolMethod {
+        static let name = "model.options"
         static let since: UInt32 = 3
         static let senders: [MactermProtocol.Trust] = [.local]
     }
 }
 
 extension MactermProtocol {
-    enum ModelOptions: ProtocolMethod {
-        static let name = "model.options"
+    enum SessionWait: ProtocolMethod {
+        static let name = "session.wait"
         static let since: UInt32 = 3
         static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum PaneSwap: ProtocolMethod {
+        static let name = "pane.swap"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum PaneReplace: ProtocolMethod {
+        static let name = "pane.replace"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum PaneSet: ProtocolMethod {
+        static let name = "pane.set"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum TabLayout: ProtocolMethod {
+        static let name = "tab.layout"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum TabRebalance: ProtocolMethod {
+        static let name = "tab.rebalance"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum PaneGrid: ProtocolMethod {
+        static let name = "pane.grid"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum AppServe: ProtocolMethod {
+        static let name = "app.serve"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum WindowList: ProtocolMethod {
+        static let name = "window.list"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum WindowNew: ProtocolMethod {
+        static let name = "window.new"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum WindowFocus: ProtocolMethod {
+        static let name = "window.focus"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum WindowClose: ProtocolMethod {
+        static let name = "window.close"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum WidgetList: ProtocolMethod {
+        static let name = "widget.list"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum WidgetNew: ProtocolMethod {
+        static let name = "widget.new"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum WidgetSet: ProtocolMethod {
+        static let name = "widget.set"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum WidgetEdit: ProtocolMethod {
+        static let name = "widget.edit"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum WidgetDone: ProtocolMethod {
+        static let name = "widget.done"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum WidgetRemove: ProtocolMethod {
+        static let name = "widget.remove"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum PaletteList: ProtocolMethod {
+        static let name = "palette.list"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum TutorRender: ProtocolMethod {
+        static let name = "tutor.render"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum LayoutApply: ProtocolMethod {
+        static let name = "layout.apply"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum LayoutSave: ProtocolMethod {
+        static let name = "layout.save"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum PaneSurface: ProtocolMethod {
+        static let name = "pane.surface"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum ProjectView: ProtocolMethod {
+        static let name = "project.view"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum PanePinch: ProtocolMethod {
+        static let name = "pane.pinch"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum WindowSelect: ProtocolMethod {
+        static let name = "window.select"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum PaneReveal: ProtocolMethod {
+        static let name = "pane.reveal"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum ProjectNew: ProtocolMethod {
+        static let name = "project.new"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum TabNew: ProtocolMethod {
+        static let name = "tab.new"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum PaneNew: ProtocolMethod {
+        static let name = "pane.new"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum Grid: ProtocolMethod {
+        static let name = "grid"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum PaneCapture: ProtocolMethod {
+        static let name = "pane.capture"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum PaneHit: ProtocolMethod {
+        static let name = "pane.hit"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum PaneScroll: ProtocolMethod {
+        static let name = "pane.scroll"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum PaneExplain: ProtocolMethod {
+        static let name = "pane.explain"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum PaneQuickLook: ProtocolMethod {
+        static let name = "pane.quicklook"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum PanePassword: ProtocolMethod {
+        static let name = "pane.password"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum PaneCopyMode: ProtocolMethod {
+        static let name = "pane.copy_mode"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum PaneReadOnly: ProtocolMethod {
+        static let name = "pane.read_only"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum ProjectMemory: ProtocolMethod {
+        static let name = "project.memory"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum PaneResize: ProtocolMethod {
+        static let name = "pane.resize"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum HostConnect: ProtocolMethod {
+        static let name = "host.connect"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum HostServer: ProtocolMethod {
+        static let name = "host.server"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum HostDisconnect: ProtocolMethod {
+        static let name = "host.disconnect"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum AppInfo: ProtocolMethod {
+        static let name = "app.info"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum PaneType: ProtocolMethod {
+        static let name = "pane.type"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum CloseJudge: ProtocolMethod {
+        static let name = "close.judge"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum SshAskpass: ProtocolMethod {
+        static let name = "ssh.askpass"
+        static let since: UInt32 = 3
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    /// The app actions that only a Debug build of the app does (`debug_only`
+    /// on the method). The app refuses each one in a Release build, and a
+    /// Debug build switches over every case (`AppActions`).
+    enum DebugAction: String, CaseIterable {
+        case panePinch = "pane.pinch"
+        case paneCapture = "pane.capture"
+        case paneHit = "pane.hit"
+        case paneScroll = "pane.scroll"
+        case paneExplain = "pane.explain"
+        case paneQuickLook = "pane.quicklook"
+        case panePassword = "pane.password"
+        case paneCopyMode = "pane.copy_mode"
+        case paneReadOnly = "pane.read_only"
+        case projectMemory = "project.memory"
+        case paneResize = "pane.resize"
+        case hostConnect = "host.connect"
+        case hostServer = "host.server"
+        case hostDisconnect = "host.disconnect"
+        case paneType = "pane.type"
     }
 }
 
@@ -424,6 +823,7 @@ extension MactermProtocol {
         case cli
         case server
         case session
+        case mcp
         case unknown
     }
 }
@@ -563,6 +963,7 @@ extension MactermProtocol {
         var code: String
         var message: String
         var level: UInt32?
+        var hint: String?
     }
 }
 
@@ -571,11 +972,13 @@ extension MactermProtocol.ErrorInfo: ProtocolValue {
         var code: String?
         var message: String?
         var level: UInt32?
+        var hint: String?
         try reader.readMap { key, reader in
             switch key {
             case "code": code = try String(from: &reader)
             case "message": message = try String(from: &reader)
             case "level": level = try reader.readOptional(UInt32.self)
+            case "hint": hint = try reader.readOptional(String.self)
             default: return false
             }
             return true
@@ -583,11 +986,13 @@ extension MactermProtocol.ErrorInfo: ProtocolValue {
         self.code = try MessagePackReader.required(code, "code")
         self.message = try MessagePackReader.required(message, "message")
         self.level = level
+        self.hint = hint
     }
 
     func encode(to writer: inout MessagePackWriter) {
         var keyCount = 2
         if level != nil { keyCount += 1 }
+        if hint != nil { keyCount += 1 }
         writer.writeMapHeader(keyCount)
         writer.writeString("code")
         code.encode(to: &writer)
@@ -596,6 +1001,10 @@ extension MactermProtocol.ErrorInfo: ProtocolValue {
         if let level {
             writer.writeString("level")
             level.encode(to: &writer)
+        }
+        if let hint {
+            writer.writeString("hint")
+            hint.encode(to: &writer)
         }
     }
 }
@@ -818,6 +1227,7 @@ extension MactermProtocol.ChannelOpen {
     struct Result: Equatable {
         var channel: UInt32
         var epoch: UInt64?
+        var caps: [String]?
     }
 }
 
@@ -825,27 +1235,35 @@ extension MactermProtocol.ChannelOpen.Result: ProtocolValue {
     init(from reader: inout MessagePackReader) throws {
         var channel: UInt32?
         var epoch: UInt64?
+        var caps: [String]?
         try reader.readMap { key, reader in
             switch key {
             case "channel": channel = try UInt32(from: &reader)
             case "epoch": epoch = try reader.readOptional(UInt64.self)
+            case "caps": caps = try reader.readOptional([String].self)
             default: return false
             }
             return true
         }
         self.channel = try MessagePackReader.required(channel, "channel")
         self.epoch = epoch
+        self.caps = caps
     }
 
     func encode(to writer: inout MessagePackWriter) {
         var keyCount = 1
         if epoch != nil { keyCount += 1 }
+        if caps != nil { keyCount += 1 }
         writer.writeMapHeader(keyCount)
         writer.writeString("channel")
         channel.encode(to: &writer)
         if let epoch {
             writer.writeString("epoch")
             epoch.encode(to: &writer)
+        }
+        if let caps {
+            writer.writeString("caps")
+            caps.encode(to: &writer)
         }
     }
 }
@@ -1114,6 +1532,7 @@ extension MactermProtocol {
         var unseen: Bool = false
         var failed: Bool = false
         var bell: Bool = false
+        var output: Bool = false
     }
 }
 
@@ -1135,6 +1554,7 @@ extension MactermProtocol.Session: ProtocolValue {
         var unseen: Bool?
         var failed: Bool?
         var bell: Bool?
+        var output: Bool?
         try reader.readMap { key, reader in
             switch key {
             case "id": id = try String(from: &reader)
@@ -1153,6 +1573,7 @@ extension MactermProtocol.Session: ProtocolValue {
             case "unseen": unseen = try Bool(from: &reader)
             case "failed": failed = try Bool(from: &reader)
             case "bell": bell = try Bool(from: &reader)
+            case "output": output = try Bool(from: &reader)
             default: return false
             }
             return true
@@ -1173,10 +1594,11 @@ extension MactermProtocol.Session: ProtocolValue {
         self.unseen = unseen ?? false
         self.failed = failed ?? false
         self.bell = bell ?? false
+        self.output = output ?? false
     }
 
     func encode(to writer: inout MessagePackWriter) {
-        var keyCount = 7
+        var keyCount = 8
         if buildKey != nil { keyCount += 1 }
         if pid != nil { keyCount += 1 }
         if shellPid != nil { keyCount += 1 }
@@ -1237,6 +1659,8 @@ extension MactermProtocol.Session: ProtocolValue {
         failed.encode(to: &writer)
         writer.writeString("bell")
         bell.encode(to: &writer)
+        writer.writeString("output")
+        output.encode(to: &writer)
     }
 }
 
@@ -1488,6 +1912,7 @@ extension MactermProtocol.SessionKey {
     struct Args: Equatable {
         var id: String
         var chord: String
+        var optionAsAlt: MactermProtocol.OptionAsAlt?
     }
 }
 
@@ -1495,24 +1920,54 @@ extension MactermProtocol.SessionKey.Args: ProtocolValue {
     init(from reader: inout MessagePackReader) throws {
         var id: String?
         var chord: String?
+        var optionAsAlt: MactermProtocol.OptionAsAlt?
         try reader.readMap { key, reader in
             switch key {
             case "id": id = try String(from: &reader)
             case "chord": chord = try String(from: &reader)
+            case "option_as_alt": optionAsAlt = try reader.readOptional(MactermProtocol.OptionAsAlt.self)
             default: return false
             }
             return true
         }
         self.id = try MessagePackReader.required(id, "id")
         self.chord = try MessagePackReader.required(chord, "chord")
+        self.optionAsAlt = optionAsAlt
     }
 
     func encode(to writer: inout MessagePackWriter) {
-        writer.writeMapHeader(2)
+        var keyCount = 2
+        if optionAsAlt != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
         writer.writeString("id")
         id.encode(to: &writer)
         writer.writeString("chord")
         chord.encode(to: &writer)
+        if let optionAsAlt {
+            writer.writeString("option_as_alt")
+            optionAsAlt.encode(to: &writer)
+        }
+    }
+}
+
+extension MactermProtocol {
+    enum OptionAsAlt: String, Equatable {
+        case `false`
+        case `true`
+        case left
+        case right
+    }
+}
+
+extension MactermProtocol.OptionAsAlt: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        let tag = try reader.readString()
+        guard let value = Self(rawValue: tag) else { throw MessagePackError.unknownEnumTag(tag) }
+        self = value
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeString(rawValue)
     }
 }
 
@@ -1534,6 +1989,7 @@ extension MactermProtocol.SessionHistory {
     struct Args: Equatable {
         var id: String
         var scrollback: Bool = false
+        var tailLines: UInt32?
     }
 }
 
@@ -1541,24 +1997,33 @@ extension MactermProtocol.SessionHistory.Args: ProtocolValue {
     init(from reader: inout MessagePackReader) throws {
         var id: String?
         var scrollback: Bool?
+        var tailLines: UInt32?
         try reader.readMap { key, reader in
             switch key {
             case "id": id = try String(from: &reader)
             case "scrollback": scrollback = try Bool(from: &reader)
+            case "tail_lines": tailLines = try reader.readOptional(UInt32.self)
             default: return false
             }
             return true
         }
         self.id = try MessagePackReader.required(id, "id")
         self.scrollback = scrollback ?? false
+        self.tailLines = tailLines
     }
 
     func encode(to writer: inout MessagePackWriter) {
-        writer.writeMapHeader(2)
+        var keyCount = 2
+        if tailLines != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
         writer.writeString("id")
         id.encode(to: &writer)
         writer.writeString("scrollback")
         scrollback.encode(to: &writer)
+        if let tailLines {
+            writer.writeString("tail_lines")
+            tailLines.encode(to: &writer)
+        }
     }
 }
 
@@ -1566,6 +2031,7 @@ extension MactermProtocol.SessionHistory {
     struct Result: Equatable {
         var text: ProtocolBin
         var truncated: Bool = false
+        var linesCut: UInt64 = 0
     }
 }
 
@@ -1573,24 +2039,29 @@ extension MactermProtocol.SessionHistory.Result: ProtocolValue {
     init(from reader: inout MessagePackReader) throws {
         var text: ProtocolBin?
         var truncated: Bool?
+        var linesCut: UInt64?
         try reader.readMap { key, reader in
             switch key {
             case "text": text = try ProtocolBin(from: &reader)
             case "truncated": truncated = try Bool(from: &reader)
+            case "lines_cut": linesCut = try UInt64(from: &reader)
             default: return false
             }
             return true
         }
         self.text = try MessagePackReader.required(text, "text")
         self.truncated = truncated ?? false
+        self.linesCut = linesCut ?? 0
     }
 
     func encode(to writer: inout MessagePackWriter) {
-        writer.writeMapHeader(2)
+        writer.writeMapHeader(3)
         writer.writeString("text")
         text.encode(to: &writer)
         writer.writeString("truncated")
         truncated.encode(to: &writer)
+        writer.writeString("lines_cut")
+        linesCut.encode(to: &writer)
     }
 }
 
@@ -1623,26 +2094,36 @@ extension MactermProtocol.SessionInspect.Args: ProtocolValue {
 extension MactermProtocol.SessionInspect {
     struct Result: Equatable {
         var terminal: MactermProtocol.TerminalState
+        var surface: MactermProtocol.SurfaceState?
     }
 }
 
 extension MactermProtocol.SessionInspect.Result: ProtocolValue {
     init(from reader: inout MessagePackReader) throws {
         var terminal: MactermProtocol.TerminalState?
+        var surface: MactermProtocol.SurfaceState?
         try reader.readMap { key, reader in
             switch key {
             case "terminal": terminal = try MactermProtocol.TerminalState(from: &reader)
+            case "surface": surface = try reader.readOptional(MactermProtocol.SurfaceState.self)
             default: return false
             }
             return true
         }
         self.terminal = try MessagePackReader.required(terminal, "terminal")
+        self.surface = surface
     }
 
     func encode(to writer: inout MessagePackWriter) {
-        writer.writeMapHeader(1)
+        var keyCount = 1
+        if surface != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
         writer.writeString("terminal")
         terminal.encode(to: &writer)
+        if let surface {
+            writer.writeString("surface")
+            surface.encode(to: &writer)
+        }
     }
 }
 
@@ -1733,6 +2214,84 @@ extension MactermProtocol.TerminalState: ProtocolValue {
         }
         writer.writeString("exited")
         exited.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol {
+    struct SurfaceState: Equatable {
+        var readOnly: Bool
+        var cellWidthPx: UInt32?
+        var cellHeightPx: UInt32?
+        var widthPx: UInt32?
+        var heightPx: UInt32?
+        var contentScale: Double?
+        var optionAsAlt: MactermProtocol.OptionAsAlt
+    }
+}
+
+extension MactermProtocol.SurfaceState: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var readOnly: Bool?
+        var cellWidthPx: UInt32?
+        var cellHeightPx: UInt32?
+        var widthPx: UInt32?
+        var heightPx: UInt32?
+        var contentScale: Double?
+        var optionAsAlt: MactermProtocol.OptionAsAlt?
+        try reader.readMap { key, reader in
+            switch key {
+            case "read_only": readOnly = try Bool(from: &reader)
+            case "cell_width_px": cellWidthPx = try reader.readOptional(UInt32.self)
+            case "cell_height_px": cellHeightPx = try reader.readOptional(UInt32.self)
+            case "width_px": widthPx = try reader.readOptional(UInt32.self)
+            case "height_px": heightPx = try reader.readOptional(UInt32.self)
+            case "content_scale": contentScale = try reader.readOptional(Double.self)
+            case "option_as_alt": optionAsAlt = try MactermProtocol.OptionAsAlt(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.readOnly = try MessagePackReader.required(readOnly, "read_only")
+        self.cellWidthPx = cellWidthPx
+        self.cellHeightPx = cellHeightPx
+        self.widthPx = widthPx
+        self.heightPx = heightPx
+        self.contentScale = contentScale
+        self.optionAsAlt = try MessagePackReader.required(optionAsAlt, "option_as_alt")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 2
+        if cellWidthPx != nil { keyCount += 1 }
+        if cellHeightPx != nil { keyCount += 1 }
+        if widthPx != nil { keyCount += 1 }
+        if heightPx != nil { keyCount += 1 }
+        if contentScale != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        writer.writeString("read_only")
+        readOnly.encode(to: &writer)
+        if let cellWidthPx {
+            writer.writeString("cell_width_px")
+            cellWidthPx.encode(to: &writer)
+        }
+        if let cellHeightPx {
+            writer.writeString("cell_height_px")
+            cellHeightPx.encode(to: &writer)
+        }
+        if let widthPx {
+            writer.writeString("width_px")
+            widthPx.encode(to: &writer)
+        }
+        if let heightPx {
+            writer.writeString("height_px")
+            heightPx.encode(to: &writer)
+        }
+        if let contentScale {
+            writer.writeString("content_scale")
+            contentScale.encode(to: &writer)
+        }
+        writer.writeString("option_as_alt")
+        optionAsAlt.encode(to: &writer)
     }
 }
 
@@ -1956,16 +2515,28 @@ extension MactermProtocol.LinkClose.Result: ProtocolValue {
 }
 
 extension MactermProtocol.StateSubscribe {
-    struct Args: Equatable {}
+    struct Args: Equatable {
+        var statusRead: Bool = true
+    }
 }
 
 extension MactermProtocol.StateSubscribe.Args: ProtocolValue {
     init(from reader: inout MessagePackReader) throws {
-        try reader.readMap { _, _ in false }
+        var statusRead: Bool?
+        try reader.readMap { key, reader in
+            switch key {
+            case "status_read": statusRead = try Bool(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.statusRead = statusRead ?? true
     }
 
     func encode(to writer: inout MessagePackWriter) {
-        writer.writeMapHeader(0)
+        writer.writeMapHeader(1)
+        writer.writeString("status_read")
+        statusRead.encode(to: &writer)
     }
 }
 
@@ -3852,46 +4423,6 @@ extension MactermProtocol.ModelImport.Result: ProtocolValue {
     }
 }
 
-extension MactermProtocol.ModelReplace {
-    struct Args: Equatable {
-        var model: MactermProtocol.ModelData
-    }
-}
-
-extension MactermProtocol.ModelReplace.Args: ProtocolValue {
-    init(from reader: inout MessagePackReader) throws {
-        var model: MactermProtocol.ModelData?
-        try reader.readMap { key, reader in
-            switch key {
-            case "model": model = try MactermProtocol.ModelData(from: &reader)
-            default: return false
-            }
-            return true
-        }
-        self.model = try MessagePackReader.required(model, "model")
-    }
-
-    func encode(to writer: inout MessagePackWriter) {
-        writer.writeMapHeader(1)
-        writer.writeString("model")
-        model.encode(to: &writer)
-    }
-}
-
-extension MactermProtocol.ModelReplace {
-    struct Result: Equatable {}
-}
-
-extension MactermProtocol.ModelReplace.Result: ProtocolValue {
-    init(from reader: inout MessagePackReader) throws {
-        try reader.readMap { _, _ in false }
-    }
-
-    func encode(to writer: inout MessagePackWriter) {
-        writer.writeMapHeader(0)
-    }
-}
-
 extension MactermProtocol.ModelOptions {
     struct Args: Equatable {
         var autoTiling: Bool
@@ -3929,6 +4460,3864 @@ extension MactermProtocol.ModelOptions.Result: ProtocolValue {
 
     func encode(to writer: inout MessagePackWriter) {
         writer.writeMapHeader(0)
+    }
+}
+
+extension MactermProtocol.SessionWait {
+    struct Args: Equatable {
+        var id: String
+        var text: String?
+        var timeoutMs: UInt32 = 30000
+    }
+}
+
+extension MactermProtocol.SessionWait.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var id: String?
+        var text: String?
+        var timeoutMs: UInt32?
+        try reader.readMap { key, reader in
+            switch key {
+            case "id": id = try String(from: &reader)
+            case "text": text = try reader.readOptional(String.self)
+            case "timeout_ms": timeoutMs = try UInt32(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.id = try MessagePackReader.required(id, "id")
+        self.text = text
+        self.timeoutMs = timeoutMs ?? 30000
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 2
+        if text != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        writer.writeString("id")
+        id.encode(to: &writer)
+        if let text {
+            writer.writeString("text")
+            text.encode(to: &writer)
+        }
+        writer.writeString("timeout_ms")
+        timeoutMs.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.SessionWait {
+    struct Result: Equatable {
+        var end: MactermProtocol.WaitEnd
+        var line: ProtocolBin?
+    }
+}
+
+extension MactermProtocol.SessionWait.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var end: MactermProtocol.WaitEnd?
+        var line: ProtocolBin?
+        try reader.readMap { key, reader in
+            switch key {
+            case "end": end = try MactermProtocol.WaitEnd(from: &reader)
+            case "line": line = try reader.readOptional(ProtocolBin.self)
+            default: return false
+            }
+            return true
+        }
+        self.end = try MessagePackReader.required(end, "end")
+        self.line = line
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 1
+        if line != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        writer.writeString("end")
+        end.encode(to: &writer)
+        if let line {
+            writer.writeString("line")
+            line.encode(to: &writer)
+        }
+    }
+}
+
+extension MactermProtocol {
+    enum WaitEnd: String, Equatable {
+        case matched
+        case done
+        case exited
+        case timeout
+        case unknown
+    }
+}
+
+extension MactermProtocol.WaitEnd: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        let tag = try reader.readString()
+        self = Self(rawValue: tag) ?? .unknown
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeString(rawValue)
+    }
+}
+
+extension MactermProtocol.PaneSwap {
+    struct Args: Equatable {
+        var id: String
+        var other: String
+    }
+}
+
+extension MactermProtocol.PaneSwap.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var id: String?
+        var other: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "id": id = try String(from: &reader)
+            case "other": other = try String(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.id = try MessagePackReader.required(id, "id")
+        self.other = try MessagePackReader.required(other, "other")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(2)
+        writer.writeString("id")
+        id.encode(to: &writer)
+        writer.writeString("other")
+        other.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.PaneSwap {
+    struct Result: Equatable {}
+}
+
+extension MactermProtocol.PaneSwap.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        try reader.readMap { _, _ in false }
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(0)
+    }
+}
+
+extension MactermProtocol.PaneReplace {
+    struct Args: Equatable {
+        var id: String
+        var new: MactermProtocol.Pane
+    }
+}
+
+extension MactermProtocol.PaneReplace.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var id: String?
+        var new: MactermProtocol.Pane?
+        try reader.readMap { key, reader in
+            switch key {
+            case "id": id = try String(from: &reader)
+            case "new": new = try MactermProtocol.Pane(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.id = try MessagePackReader.required(id, "id")
+        self.new = try MessagePackReader.required(new, "new")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(2)
+        writer.writeString("id")
+        id.encode(to: &writer)
+        writer.writeString("new")
+        new.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.PaneReplace {
+    struct Result: Equatable {
+        var panes: [MactermProtocol.RemovedPane] = []
+    }
+}
+
+extension MactermProtocol.PaneReplace.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var panes: [MactermProtocol.RemovedPane]?
+        try reader.readMap { key, reader in
+            switch key {
+            case "panes": panes = try [MactermProtocol.RemovedPane](from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.panes = panes ?? []
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("panes")
+        panes.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.PaneSet {
+    struct Args: Equatable {
+        var id: String
+        var cwd: String?
+        var hostSessionDir: String?
+    }
+}
+
+extension MactermProtocol.PaneSet.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var id: String?
+        var cwd: String?
+        var hostSessionDir: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "id": id = try String(from: &reader)
+            case "cwd": cwd = try reader.readOptional(String.self)
+            case "host_session_dir": hostSessionDir = try reader.readOptional(String.self)
+            default: return false
+            }
+            return true
+        }
+        self.id = try MessagePackReader.required(id, "id")
+        self.cwd = cwd
+        self.hostSessionDir = hostSessionDir
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 1
+        if cwd != nil { keyCount += 1 }
+        if hostSessionDir != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        writer.writeString("id")
+        id.encode(to: &writer)
+        if let cwd {
+            writer.writeString("cwd")
+            cwd.encode(to: &writer)
+        }
+        if let hostSessionDir {
+            writer.writeString("host_session_dir")
+            hostSessionDir.encode(to: &writer)
+        }
+    }
+}
+
+extension MactermProtocol.PaneSet {
+    struct Result: Equatable {}
+}
+
+extension MactermProtocol.PaneSet.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        try reader.readMap { _, _ in false }
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(0)
+    }
+}
+
+extension MactermProtocol.TabLayout {
+    struct Args: Equatable {
+        var id: String
+        var root: MactermProtocol.SplitNode
+        var focused: String?
+    }
+}
+
+extension MactermProtocol.TabLayout.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var id: String?
+        var root: MactermProtocol.SplitNode?
+        var focused: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "id": id = try String(from: &reader)
+            case "root": root = try MactermProtocol.SplitNode(from: &reader)
+            case "focused": focused = try reader.readOptional(String.self)
+            default: return false
+            }
+            return true
+        }
+        self.id = try MessagePackReader.required(id, "id")
+        self.root = try MessagePackReader.required(root, "root")
+        self.focused = focused
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 2
+        if focused != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        writer.writeString("id")
+        id.encode(to: &writer)
+        writer.writeString("root")
+        root.encode(to: &writer)
+        if let focused {
+            writer.writeString("focused")
+            focused.encode(to: &writer)
+        }
+    }
+}
+
+extension MactermProtocol.TabLayout {
+    struct Result: Equatable {
+        var panes: [MactermProtocol.RemovedPane] = []
+    }
+}
+
+extension MactermProtocol.TabLayout.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var panes: [MactermProtocol.RemovedPane]?
+        try reader.readMap { key, reader in
+            switch key {
+            case "panes": panes = try [MactermProtocol.RemovedPane](from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.panes = panes ?? []
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("panes")
+        panes.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.TabRebalance {
+    struct Args: Equatable {
+        var id: String
+    }
+}
+
+extension MactermProtocol.TabRebalance.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var id: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "id": id = try String(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.id = try MessagePackReader.required(id, "id")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("id")
+        id.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.TabRebalance {
+    struct Result: Equatable {}
+}
+
+extension MactermProtocol.TabRebalance.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        try reader.readMap { _, _ in false }
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(0)
+    }
+}
+
+extension MactermProtocol.PaneGrid {
+    struct Args: Equatable {
+        var tab: String
+        var target: String
+        var rows: UInt32
+        var columns: UInt32
+        var new: [MactermProtocol.Pane]
+        var splitIds: [String]
+    }
+}
+
+extension MactermProtocol.PaneGrid.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var tab: String?
+        var target: String?
+        var rows: UInt32?
+        var columns: UInt32?
+        var new: [MactermProtocol.Pane]?
+        var splitIds: [String]?
+        try reader.readMap { key, reader in
+            switch key {
+            case "tab": tab = try String(from: &reader)
+            case "target": target = try String(from: &reader)
+            case "rows": rows = try UInt32(from: &reader)
+            case "columns": columns = try UInt32(from: &reader)
+            case "new": new = try [MactermProtocol.Pane](from: &reader)
+            case "split_ids": splitIds = try [String](from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.tab = try MessagePackReader.required(tab, "tab")
+        self.target = try MessagePackReader.required(target, "target")
+        self.rows = try MessagePackReader.required(rows, "rows")
+        self.columns = try MessagePackReader.required(columns, "columns")
+        self.new = try MessagePackReader.required(new, "new")
+        self.splitIds = try MessagePackReader.required(splitIds, "split_ids")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(6)
+        writer.writeString("tab")
+        tab.encode(to: &writer)
+        writer.writeString("target")
+        target.encode(to: &writer)
+        writer.writeString("rows")
+        rows.encode(to: &writer)
+        writer.writeString("columns")
+        columns.encode(to: &writer)
+        writer.writeString("new")
+        new.encode(to: &writer)
+        writer.writeString("split_ids")
+        splitIds.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.PaneGrid {
+    struct Result: Equatable {}
+}
+
+extension MactermProtocol.PaneGrid.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        try reader.readMap { _, _ in false }
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(0)
+    }
+}
+
+extension MactermProtocol.AppServe {
+    struct Args: Equatable {
+        var version: String?
+    }
+}
+
+extension MactermProtocol.AppServe.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var version: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "version": version = try reader.readOptional(String.self)
+            default: return false
+            }
+            return true
+        }
+        self.version = version
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 0
+        if version != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        if let version {
+            writer.writeString("version")
+            version.encode(to: &writer)
+        }
+    }
+}
+
+extension MactermProtocol.AppServe {
+    struct Result: Equatable {}
+}
+
+extension MactermProtocol.AppServe.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        try reader.readMap { _, _ in false }
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(0)
+    }
+}
+
+extension MactermProtocol.WindowList {
+    struct Args: Equatable {}
+}
+
+extension MactermProtocol.WindowList.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        try reader.readMap { _, _ in false }
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(0)
+    }
+}
+
+extension MactermProtocol.WindowList {
+    struct Result: Equatable {
+        var windows: [MactermProtocol.WindowInfo]
+    }
+}
+
+extension MactermProtocol.WindowList.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var windows: [MactermProtocol.WindowInfo]?
+        try reader.readMap { key, reader in
+            switch key {
+            case "windows": windows = try [MactermProtocol.WindowInfo](from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.windows = try MessagePackReader.required(windows, "windows")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("windows")
+        windows.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol {
+    struct WindowInfo: Equatable {
+        var index: UInt32
+        var id: String
+        var projectId: String?
+        var project: String?
+        var focused: Bool
+        var sidebarWidth: Double?
+        var tabId: String?
+        var mirrored: Bool?
+    }
+}
+
+extension MactermProtocol.WindowInfo: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var index: UInt32?
+        var id: String?
+        var projectId: String?
+        var project: String?
+        var focused: Bool?
+        var sidebarWidth: Double?
+        var tabId: String?
+        var mirrored: Bool?
+        try reader.readMap { key, reader in
+            switch key {
+            case "index": index = try UInt32(from: &reader)
+            case "id": id = try String(from: &reader)
+            case "project_id": projectId = try reader.readOptional(String.self)
+            case "project": project = try reader.readOptional(String.self)
+            case "focused": focused = try Bool(from: &reader)
+            case "sidebar_width": sidebarWidth = try reader.readOptional(Double.self)
+            case "tab_id": tabId = try reader.readOptional(String.self)
+            case "mirrored": mirrored = try reader.readOptional(Bool.self)
+            default: return false
+            }
+            return true
+        }
+        self.index = try MessagePackReader.required(index, "index")
+        self.id = try MessagePackReader.required(id, "id")
+        self.projectId = projectId
+        self.project = project
+        self.focused = try MessagePackReader.required(focused, "focused")
+        self.sidebarWidth = sidebarWidth
+        self.tabId = tabId
+        self.mirrored = mirrored
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 3
+        if projectId != nil { keyCount += 1 }
+        if project != nil { keyCount += 1 }
+        if sidebarWidth != nil { keyCount += 1 }
+        if tabId != nil { keyCount += 1 }
+        if mirrored != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        writer.writeString("index")
+        index.encode(to: &writer)
+        writer.writeString("id")
+        id.encode(to: &writer)
+        if let projectId {
+            writer.writeString("project_id")
+            projectId.encode(to: &writer)
+        }
+        if let project {
+            writer.writeString("project")
+            project.encode(to: &writer)
+        }
+        writer.writeString("focused")
+        focused.encode(to: &writer)
+        if let sidebarWidth {
+            writer.writeString("sidebar_width")
+            sidebarWidth.encode(to: &writer)
+        }
+        if let tabId {
+            writer.writeString("tab_id")
+            tabId.encode(to: &writer)
+        }
+        if let mirrored {
+            writer.writeString("mirrored")
+            mirrored.encode(to: &writer)
+        }
+    }
+}
+
+extension MactermProtocol.WindowNew {
+    struct Args: Equatable {}
+}
+
+extension MactermProtocol.WindowNew.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        try reader.readMap { _, _ in false }
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(0)
+    }
+}
+
+extension MactermProtocol.WindowNew {
+    struct Result: Equatable {}
+}
+
+extension MactermProtocol.WindowNew.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        try reader.readMap { _, _ in false }
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(0)
+    }
+}
+
+extension MactermProtocol.WindowFocus {
+    struct Args: Equatable {
+        var window: String
+    }
+}
+
+extension MactermProtocol.WindowFocus.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var window: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "window": window = try String(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.window = try MessagePackReader.required(window, "window")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("window")
+        window.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.WindowFocus {
+    struct Result: Equatable {}
+}
+
+extension MactermProtocol.WindowFocus.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        try reader.readMap { _, _ in false }
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(0)
+    }
+}
+
+extension MactermProtocol.WindowClose {
+    struct Args: Equatable {
+        var window: String?
+    }
+}
+
+extension MactermProtocol.WindowClose.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var window: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "window": window = try reader.readOptional(String.self)
+            default: return false
+            }
+            return true
+        }
+        self.window = window
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 0
+        if window != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        if let window {
+            writer.writeString("window")
+            window.encode(to: &writer)
+        }
+    }
+}
+
+extension MactermProtocol.WindowClose {
+    struct Result: Equatable {}
+}
+
+extension MactermProtocol.WindowClose.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        try reader.readMap { _, _ in false }
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(0)
+    }
+}
+
+extension MactermProtocol.WidgetList {
+    struct Args: Equatable {}
+}
+
+extension MactermProtocol.WidgetList.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        try reader.readMap { _, _ in false }
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(0)
+    }
+}
+
+extension MactermProtocol.WidgetList {
+    struct Result: Equatable {
+        var widgets: [MactermProtocol.WidgetInfo]
+    }
+}
+
+extension MactermProtocol.WidgetList.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var widgets: [MactermProtocol.WidgetInfo]?
+        try reader.readMap { key, reader in
+            switch key {
+            case "widgets": widgets = try [MactermProtocol.WidgetInfo](from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.widgets = try MessagePackReader.required(widgets, "widgets")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("widgets")
+        widgets.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol {
+    struct WidgetInfo: Equatable {
+        var index: UInt32
+        var id: String
+        var name: String?
+        var session: String
+        var size: String
+        var columns: UInt32
+        var rows: UInt32
+        var editing: Bool
+        var x: Double
+        var y: Double
+        var command: String?
+    }
+}
+
+extension MactermProtocol.WidgetInfo: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var index: UInt32?
+        var id: String?
+        var name: String?
+        var session: String?
+        var size: String?
+        var columns: UInt32?
+        var rows: UInt32?
+        var editing: Bool?
+        var x: Double?
+        var y: Double?
+        var command: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "index": index = try UInt32(from: &reader)
+            case "id": id = try String(from: &reader)
+            case "name": name = try reader.readOptional(String.self)
+            case "session": session = try String(from: &reader)
+            case "size": size = try String(from: &reader)
+            case "columns": columns = try UInt32(from: &reader)
+            case "rows": rows = try UInt32(from: &reader)
+            case "editing": editing = try Bool(from: &reader)
+            case "x": x = try Double(from: &reader)
+            case "y": y = try Double(from: &reader)
+            case "command": command = try reader.readOptional(String.self)
+            default: return false
+            }
+            return true
+        }
+        self.index = try MessagePackReader.required(index, "index")
+        self.id = try MessagePackReader.required(id, "id")
+        self.name = name
+        self.session = try MessagePackReader.required(session, "session")
+        self.size = try MessagePackReader.required(size, "size")
+        self.columns = try MessagePackReader.required(columns, "columns")
+        self.rows = try MessagePackReader.required(rows, "rows")
+        self.editing = try MessagePackReader.required(editing, "editing")
+        self.x = try MessagePackReader.required(x, "x")
+        self.y = try MessagePackReader.required(y, "y")
+        self.command = command
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 9
+        if name != nil { keyCount += 1 }
+        if command != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        writer.writeString("index")
+        index.encode(to: &writer)
+        writer.writeString("id")
+        id.encode(to: &writer)
+        if let name {
+            writer.writeString("name")
+            name.encode(to: &writer)
+        }
+        writer.writeString("session")
+        session.encode(to: &writer)
+        writer.writeString("size")
+        size.encode(to: &writer)
+        writer.writeString("columns")
+        columns.encode(to: &writer)
+        writer.writeString("rows")
+        rows.encode(to: &writer)
+        writer.writeString("editing")
+        editing.encode(to: &writer)
+        writer.writeString("x")
+        x.encode(to: &writer)
+        writer.writeString("y")
+        y.encode(to: &writer)
+        if let command {
+            writer.writeString("command")
+            command.encode(to: &writer)
+        }
+    }
+}
+
+extension MactermProtocol.WidgetNew {
+    struct Args: Equatable {
+        var size: String?
+        var name: String?
+        var run: String?
+    }
+}
+
+extension MactermProtocol.WidgetNew.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var size: String?
+        var name: String?
+        var run: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "size": size = try reader.readOptional(String.self)
+            case "name": name = try reader.readOptional(String.self)
+            case "run": run = try reader.readOptional(String.self)
+            default: return false
+            }
+            return true
+        }
+        self.size = size
+        self.name = name
+        self.run = run
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 0
+        if size != nil { keyCount += 1 }
+        if name != nil { keyCount += 1 }
+        if run != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        if let size {
+            writer.writeString("size")
+            size.encode(to: &writer)
+        }
+        if let name {
+            writer.writeString("name")
+            name.encode(to: &writer)
+        }
+        if let run {
+            writer.writeString("run")
+            run.encode(to: &writer)
+        }
+    }
+}
+
+extension MactermProtocol.WidgetNew {
+    struct Result: Equatable {
+        var widget: MactermProtocol.WidgetInfo
+    }
+}
+
+extension MactermProtocol.WidgetNew.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var widget: MactermProtocol.WidgetInfo?
+        try reader.readMap { key, reader in
+            switch key {
+            case "widget": widget = try MactermProtocol.WidgetInfo(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.widget = try MessagePackReader.required(widget, "widget")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("widget")
+        widget.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.WidgetSet {
+    struct Args: Equatable {
+        var widget: String
+        var size: String?
+    }
+}
+
+extension MactermProtocol.WidgetSet.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var widget: String?
+        var size: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "widget": widget = try String(from: &reader)
+            case "size": size = try reader.readOptional(String.self)
+            default: return false
+            }
+            return true
+        }
+        self.widget = try MessagePackReader.required(widget, "widget")
+        self.size = size
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 1
+        if size != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        writer.writeString("widget")
+        widget.encode(to: &writer)
+        if let size {
+            writer.writeString("size")
+            size.encode(to: &writer)
+        }
+    }
+}
+
+extension MactermProtocol.WidgetSet {
+    struct Result: Equatable {
+        var widget: MactermProtocol.WidgetInfo
+    }
+}
+
+extension MactermProtocol.WidgetSet.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var widget: MactermProtocol.WidgetInfo?
+        try reader.readMap { key, reader in
+            switch key {
+            case "widget": widget = try MactermProtocol.WidgetInfo(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.widget = try MessagePackReader.required(widget, "widget")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("widget")
+        widget.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.WidgetEdit {
+    struct Args: Equatable {
+        var widget: String
+    }
+}
+
+extension MactermProtocol.WidgetEdit.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var widget: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "widget": widget = try String(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.widget = try MessagePackReader.required(widget, "widget")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("widget")
+        widget.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.WidgetEdit {
+    struct Result: Equatable {
+        var widget: MactermProtocol.WidgetInfo
+    }
+}
+
+extension MactermProtocol.WidgetEdit.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var widget: MactermProtocol.WidgetInfo?
+        try reader.readMap { key, reader in
+            switch key {
+            case "widget": widget = try MactermProtocol.WidgetInfo(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.widget = try MessagePackReader.required(widget, "widget")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("widget")
+        widget.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.WidgetDone {
+    struct Args: Equatable {}
+}
+
+extension MactermProtocol.WidgetDone.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        try reader.readMap { _, _ in false }
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(0)
+    }
+}
+
+extension MactermProtocol.WidgetDone {
+    struct Result: Equatable {}
+}
+
+extension MactermProtocol.WidgetDone.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        try reader.readMap { _, _ in false }
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(0)
+    }
+}
+
+extension MactermProtocol.WidgetRemove {
+    struct Args: Equatable {
+        var widget: String
+        var force: Bool = false
+    }
+}
+
+extension MactermProtocol.WidgetRemove.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var widget: String?
+        var force: Bool?
+        try reader.readMap { key, reader in
+            switch key {
+            case "widget": widget = try String(from: &reader)
+            case "force": force = try Bool(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.widget = try MessagePackReader.required(widget, "widget")
+        self.force = force ?? false
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(2)
+        writer.writeString("widget")
+        widget.encode(to: &writer)
+        writer.writeString("force")
+        force.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.WidgetRemove {
+    struct Result: Equatable {}
+}
+
+extension MactermProtocol.WidgetRemove.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        try reader.readMap { _, _ in false }
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(0)
+    }
+}
+
+extension MactermProtocol.PaletteList {
+    struct Args: Equatable {}
+}
+
+extension MactermProtocol.PaletteList.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        try reader.readMap { _, _ in false }
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(0)
+    }
+}
+
+extension MactermProtocol.PaletteList {
+    struct Result: Equatable {
+        var palettes: [MactermProtocol.PaletteInfo]
+    }
+}
+
+extension MactermProtocol.PaletteList.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var palettes: [MactermProtocol.PaletteInfo]?
+        try reader.readMap { key, reader in
+            switch key {
+            case "palettes": palettes = try [MactermProtocol.PaletteInfo](from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.palettes = try MessagePackReader.required(palettes, "palettes")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("palettes")
+        palettes.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol {
+    struct PaletteInfo: Equatable {
+        var id: String
+        var file: String
+        var name: String?
+        var description: String?
+        var keybind: String?
+        var error: String?
+        var problems: [String]?
+    }
+}
+
+extension MactermProtocol.PaletteInfo: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var id: String?
+        var file: String?
+        var name: String?
+        var description: String?
+        var keybind: String?
+        var error: String?
+        var problems: [String]?
+        try reader.readMap { key, reader in
+            switch key {
+            case "id": id = try String(from: &reader)
+            case "file": file = try String(from: &reader)
+            case "name": name = try reader.readOptional(String.self)
+            case "description": description = try reader.readOptional(String.self)
+            case "keybind": keybind = try reader.readOptional(String.self)
+            case "error": error = try reader.readOptional(String.self)
+            case "problems": problems = try reader.readOptional([String].self)
+            default: return false
+            }
+            return true
+        }
+        self.id = try MessagePackReader.required(id, "id")
+        self.file = try MessagePackReader.required(file, "file")
+        self.name = name
+        self.description = description
+        self.keybind = keybind
+        self.error = error
+        self.problems = problems
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 2
+        if name != nil { keyCount += 1 }
+        if description != nil { keyCount += 1 }
+        if keybind != nil { keyCount += 1 }
+        if error != nil { keyCount += 1 }
+        if problems != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        writer.writeString("id")
+        id.encode(to: &writer)
+        writer.writeString("file")
+        file.encode(to: &writer)
+        if let name {
+            writer.writeString("name")
+            name.encode(to: &writer)
+        }
+        if let description {
+            writer.writeString("description")
+            description.encode(to: &writer)
+        }
+        if let keybind {
+            writer.writeString("keybind")
+            keybind.encode(to: &writer)
+        }
+        if let error {
+            writer.writeString("error")
+            error.encode(to: &writer)
+        }
+        if let problems {
+            writer.writeString("problems")
+            problems.encode(to: &writer)
+        }
+    }
+}
+
+extension MactermProtocol.TutorRender {
+    struct Args: Equatable {
+        var topic: String?
+        var styled: Bool = false
+    }
+}
+
+extension MactermProtocol.TutorRender.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var topic: String?
+        var styled: Bool?
+        try reader.readMap { key, reader in
+            switch key {
+            case "topic": topic = try reader.readOptional(String.self)
+            case "styled": styled = try Bool(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.topic = topic
+        self.styled = styled ?? false
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 1
+        if topic != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        if let topic {
+            writer.writeString("topic")
+            topic.encode(to: &writer)
+        }
+        writer.writeString("styled")
+        styled.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.TutorRender {
+    struct Result: Equatable {
+        var topic: String
+        var text: String
+    }
+}
+
+extension MactermProtocol.TutorRender.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var topic: String?
+        var text: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "topic": topic = try String(from: &reader)
+            case "text": text = try String(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.topic = try MessagePackReader.required(topic, "topic")
+        self.text = try MessagePackReader.required(text, "text")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(2)
+        writer.writeString("topic")
+        topic.encode(to: &writer)
+        writer.writeString("text")
+        text.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.LayoutApply {
+    struct Args: Equatable {
+        var project: String?
+        var force: Bool = false
+    }
+}
+
+extension MactermProtocol.LayoutApply.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var project: String?
+        var force: Bool?
+        try reader.readMap { key, reader in
+            switch key {
+            case "project": project = try reader.readOptional(String.self)
+            case "force": force = try Bool(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.project = project
+        self.force = force ?? false
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 1
+        if project != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        if let project {
+            writer.writeString("project")
+            project.encode(to: &writer)
+        }
+        writer.writeString("force")
+        force.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.LayoutApply {
+    struct Result: Equatable {}
+}
+
+extension MactermProtocol.LayoutApply.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        try reader.readMap { _, _ in false }
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(0)
+    }
+}
+
+extension MactermProtocol.LayoutSave {
+    struct Args: Equatable {
+        var project: String?
+    }
+}
+
+extension MactermProtocol.LayoutSave.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var project: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "project": project = try reader.readOptional(String.self)
+            default: return false
+            }
+            return true
+        }
+        self.project = project
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 0
+        if project != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        if let project {
+            writer.writeString("project")
+            project.encode(to: &writer)
+        }
+    }
+}
+
+extension MactermProtocol.LayoutSave {
+    struct Result: Equatable {}
+}
+
+extension MactermProtocol.LayoutSave.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        try reader.readMap { _, _ in false }
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(0)
+    }
+}
+
+extension MactermProtocol.PaneSurface {
+    struct Args: Equatable {
+        var id: String
+    }
+}
+
+extension MactermProtocol.PaneSurface.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var id: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "id": id = try String(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.id = try MessagePackReader.required(id, "id")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("id")
+        id.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.PaneSurface {
+    struct Result: Equatable {
+        var surface: MactermProtocol.SurfaceState
+    }
+}
+
+extension MactermProtocol.PaneSurface.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var surface: MactermProtocol.SurfaceState?
+        try reader.readMap { key, reader in
+            switch key {
+            case "surface": surface = try MactermProtocol.SurfaceState(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.surface = try MessagePackReader.required(surface, "surface")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("surface")
+        surface.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.ProjectView {
+    struct Args: Equatable {
+        var project: String
+    }
+}
+
+extension MactermProtocol.ProjectView.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var project: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "project": project = try String(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.project = try MessagePackReader.required(project, "project")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("project")
+        project.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.ProjectView {
+    struct Result: Equatable {
+        var tabs: [MactermProtocol.TabView]
+        var panes: [MactermProtocol.PaneView]
+    }
+}
+
+extension MactermProtocol.ProjectView.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var tabs: [MactermProtocol.TabView]?
+        var panes: [MactermProtocol.PaneView]?
+        try reader.readMap { key, reader in
+            switch key {
+            case "tabs": tabs = try [MactermProtocol.TabView](from: &reader)
+            case "panes": panes = try [MactermProtocol.PaneView](from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.tabs = try MessagePackReader.required(tabs, "tabs")
+        self.panes = try MessagePackReader.required(panes, "panes")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(2)
+        writer.writeString("tabs")
+        tabs.encode(to: &writer)
+        writer.writeString("panes")
+        panes.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol {
+    struct TabView: Equatable {
+        var id: String
+        var title: String
+    }
+}
+
+extension MactermProtocol.TabView: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var id: String?
+        var title: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "id": id = try String(from: &reader)
+            case "title": title = try String(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.id = try MessagePackReader.required(id, "id")
+        self.title = try MessagePackReader.required(title, "title")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(2)
+        writer.writeString("id")
+        id.encode(to: &writer)
+        writer.writeString("title")
+        title.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol {
+    struct PaneView: Equatable {
+        var id: String
+        var title: String
+        var process: String?
+        var state: MactermProtocol.PaneRunState
+        var failed: Bool = false
+        var mirror: Bool
+        var leader: Bool
+    }
+}
+
+extension MactermProtocol.PaneView: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var id: String?
+        var title: String?
+        var process: String?
+        var state: MactermProtocol.PaneRunState?
+        var failed: Bool?
+        var mirror: Bool?
+        var leader: Bool?
+        try reader.readMap { key, reader in
+            switch key {
+            case "id": id = try String(from: &reader)
+            case "title": title = try String(from: &reader)
+            case "process": process = try reader.readOptional(String.self)
+            case "state": state = try MactermProtocol.PaneRunState(from: &reader)
+            case "failed": failed = try Bool(from: &reader)
+            case "mirror": mirror = try Bool(from: &reader)
+            case "leader": leader = try Bool(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.id = try MessagePackReader.required(id, "id")
+        self.title = try MessagePackReader.required(title, "title")
+        self.process = process
+        self.state = try MessagePackReader.required(state, "state")
+        self.failed = failed ?? false
+        self.mirror = try MessagePackReader.required(mirror, "mirror")
+        self.leader = try MessagePackReader.required(leader, "leader")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 6
+        if process != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        writer.writeString("id")
+        id.encode(to: &writer)
+        writer.writeString("title")
+        title.encode(to: &writer)
+        if let process {
+            writer.writeString("process")
+            process.encode(to: &writer)
+        }
+        writer.writeString("state")
+        state.encode(to: &writer)
+        writer.writeString("failed")
+        failed.encode(to: &writer)
+        writer.writeString("mirror")
+        mirror.encode(to: &writer)
+        writer.writeString("leader")
+        leader.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol {
+    enum PaneRunState: String, Equatable {
+        case idle
+        case running
+        case done
+    }
+}
+
+extension MactermProtocol.PaneRunState: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        let tag = try reader.readString()
+        guard let value = Self(rawValue: tag) else { throw MessagePackError.unknownEnumTag(tag) }
+        self = value
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeString(rawValue)
+    }
+}
+
+extension MactermProtocol.PanePinch {
+    struct Args: Equatable {
+        var id: String
+        var factor: Double?
+        var x: Double = 0
+        var y: Double = 0
+        var reset: Bool = false
+    }
+}
+
+extension MactermProtocol.PanePinch.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var id: String?
+        var factor: Double?
+        var x: Double?
+        var y: Double?
+        var reset: Bool?
+        try reader.readMap { key, reader in
+            switch key {
+            case "id": id = try String(from: &reader)
+            case "factor": factor = try reader.readOptional(Double.self)
+            case "x": x = try Double(from: &reader)
+            case "y": y = try Double(from: &reader)
+            case "reset": reset = try Bool(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.id = try MessagePackReader.required(id, "id")
+        self.factor = factor
+        self.x = x ?? 0
+        self.y = y ?? 0
+        self.reset = reset ?? false
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 4
+        if factor != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        writer.writeString("id")
+        id.encode(to: &writer)
+        if let factor {
+            writer.writeString("factor")
+            factor.encode(to: &writer)
+        }
+        writer.writeString("x")
+        x.encode(to: &writer)
+        writer.writeString("y")
+        y.encode(to: &writer)
+        writer.writeString("reset")
+        reset.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.PanePinch {
+    struct Result: Equatable {
+        var zoom: MactermProtocol.PictureZoom
+    }
+}
+
+extension MactermProtocol.PanePinch.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var zoom: MactermProtocol.PictureZoom?
+        try reader.readMap { key, reader in
+            switch key {
+            case "zoom": zoom = try MactermProtocol.PictureZoom(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.zoom = try MessagePackReader.required(zoom, "zoom")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("zoom")
+        zoom.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol {
+    struct PictureZoom: Equatable {
+        var scale: Double
+        var offsetX: Double
+        var offsetY: Double
+    }
+}
+
+extension MactermProtocol.PictureZoom: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var scale: Double?
+        var offsetX: Double?
+        var offsetY: Double?
+        try reader.readMap { key, reader in
+            switch key {
+            case "scale": scale = try Double(from: &reader)
+            case "offset_x": offsetX = try Double(from: &reader)
+            case "offset_y": offsetY = try Double(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.scale = try MessagePackReader.required(scale, "scale")
+        self.offsetX = try MessagePackReader.required(offsetX, "offset_x")
+        self.offsetY = try MessagePackReader.required(offsetY, "offset_y")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(3)
+        writer.writeString("scale")
+        scale.encode(to: &writer)
+        writer.writeString("offset_x")
+        offsetX.encode(to: &writer)
+        writer.writeString("offset_y")
+        offsetY.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.WindowSelect {
+    struct Args: Equatable {
+        var window: String?
+        var project: String
+        var tab: String?
+    }
+}
+
+extension MactermProtocol.WindowSelect.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var window: String?
+        var project: String?
+        var tab: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "window": window = try reader.readOptional(String.self)
+            case "project": project = try String(from: &reader)
+            case "tab": tab = try reader.readOptional(String.self)
+            default: return false
+            }
+            return true
+        }
+        self.window = window
+        self.project = try MessagePackReader.required(project, "project")
+        self.tab = tab
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 1
+        if window != nil { keyCount += 1 }
+        if tab != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        if let window {
+            writer.writeString("window")
+            window.encode(to: &writer)
+        }
+        writer.writeString("project")
+        project.encode(to: &writer)
+        if let tab {
+            writer.writeString("tab")
+            tab.encode(to: &writer)
+        }
+    }
+}
+
+extension MactermProtocol.WindowSelect {
+    struct Result: Equatable {}
+}
+
+extension MactermProtocol.WindowSelect.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        try reader.readMap { _, _ in false }
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(0)
+    }
+}
+
+extension MactermProtocol.PaneReveal {
+    struct Args: Equatable {
+        var id: String
+        var direction: MactermProtocol.PaneDirection?
+    }
+}
+
+extension MactermProtocol.PaneReveal.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var id: String?
+        var direction: MactermProtocol.PaneDirection?
+        try reader.readMap { key, reader in
+            switch key {
+            case "id": id = try String(from: &reader)
+            case "direction": direction = try reader.readOptional(MactermProtocol.PaneDirection.self)
+            default: return false
+            }
+            return true
+        }
+        self.id = try MessagePackReader.required(id, "id")
+        self.direction = direction
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 1
+        if direction != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        writer.writeString("id")
+        id.encode(to: &writer)
+        if let direction {
+            writer.writeString("direction")
+            direction.encode(to: &writer)
+        }
+    }
+}
+
+extension MactermProtocol {
+    enum PaneDirection: String, Equatable {
+        case left
+        case down
+        case up
+        case right
+    }
+}
+
+extension MactermProtocol.PaneDirection: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        let tag = try reader.readString()
+        guard let value = Self(rawValue: tag) else { throw MessagePackError.unknownEnumTag(tag) }
+        self = value
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeString(rawValue)
+    }
+}
+
+extension MactermProtocol.PaneReveal {
+    struct Result: Equatable {
+        var id: String
+    }
+}
+
+extension MactermProtocol.PaneReveal.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var id: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "id": id = try String(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.id = try MessagePackReader.required(id, "id")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("id")
+        id.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.ProjectNew {
+    struct Args: Equatable {
+        var path: String
+        var name: String?
+        var parent: String?
+        var select: Bool = false
+        var skipFolderCheck: Bool = false
+    }
+}
+
+extension MactermProtocol.ProjectNew.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var path: String?
+        var name: String?
+        var parent: String?
+        var select: Bool?
+        var skipFolderCheck: Bool?
+        try reader.readMap { key, reader in
+            switch key {
+            case "path": path = try String(from: &reader)
+            case "name": name = try reader.readOptional(String.self)
+            case "parent": parent = try reader.readOptional(String.self)
+            case "select": select = try Bool(from: &reader)
+            case "skip_folder_check": skipFolderCheck = try Bool(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.path = try MessagePackReader.required(path, "path")
+        self.name = name
+        self.parent = parent
+        self.select = select ?? false
+        self.skipFolderCheck = skipFolderCheck ?? false
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 3
+        if name != nil { keyCount += 1 }
+        if parent != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        writer.writeString("path")
+        path.encode(to: &writer)
+        if let name {
+            writer.writeString("name")
+            name.encode(to: &writer)
+        }
+        if let parent {
+            writer.writeString("parent")
+            parent.encode(to: &writer)
+        }
+        writer.writeString("select")
+        select.encode(to: &writer)
+        writer.writeString("skip_folder_check")
+        skipFolderCheck.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.ProjectNew {
+    struct Result: Equatable {
+        var id: String
+    }
+}
+
+extension MactermProtocol.ProjectNew.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var id: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "id": id = try String(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.id = try MessagePackReader.required(id, "id")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("id")
+        id.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.TabNew {
+    struct Args: Equatable {
+        var project: String?
+        var run: String?
+        var focus: Bool = true
+    }
+}
+
+extension MactermProtocol.TabNew.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var project: String?
+        var run: String?
+        var focus: Bool?
+        try reader.readMap { key, reader in
+            switch key {
+            case "project": project = try reader.readOptional(String.self)
+            case "run": run = try reader.readOptional(String.self)
+            case "focus": focus = try Bool(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.project = project
+        self.run = run
+        self.focus = focus ?? true
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 1
+        if project != nil { keyCount += 1 }
+        if run != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        if let project {
+            writer.writeString("project")
+            project.encode(to: &writer)
+        }
+        if let run {
+            writer.writeString("run")
+            run.encode(to: &writer)
+        }
+        writer.writeString("focus")
+        focus.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.TabNew {
+    struct Result: Equatable {
+        var id: String
+    }
+}
+
+extension MactermProtocol.TabNew.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var id: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "id": id = try String(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.id = try MessagePackReader.required(id, "id")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("id")
+        id.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.PaneNew {
+    struct Args: Equatable {
+        var project: String?
+        var tab: String?
+        var pane: String?
+        var session: String?
+        var direction: String?
+        var run: String?
+        var focus: Bool = true
+    }
+}
+
+extension MactermProtocol.PaneNew.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var project: String?
+        var tab: String?
+        var pane: String?
+        var session: String?
+        var direction: String?
+        var run: String?
+        var focus: Bool?
+        try reader.readMap { key, reader in
+            switch key {
+            case "project": project = try reader.readOptional(String.self)
+            case "tab": tab = try reader.readOptional(String.self)
+            case "pane": pane = try reader.readOptional(String.self)
+            case "session": session = try reader.readOptional(String.self)
+            case "direction": direction = try reader.readOptional(String.self)
+            case "run": run = try reader.readOptional(String.self)
+            case "focus": focus = try Bool(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.project = project
+        self.tab = tab
+        self.pane = pane
+        self.session = session
+        self.direction = direction
+        self.run = run
+        self.focus = focus ?? true
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 1
+        if project != nil { keyCount += 1 }
+        if tab != nil { keyCount += 1 }
+        if pane != nil { keyCount += 1 }
+        if session != nil { keyCount += 1 }
+        if direction != nil { keyCount += 1 }
+        if run != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        if let project {
+            writer.writeString("project")
+            project.encode(to: &writer)
+        }
+        if let tab {
+            writer.writeString("tab")
+            tab.encode(to: &writer)
+        }
+        if let pane {
+            writer.writeString("pane")
+            pane.encode(to: &writer)
+        }
+        if let session {
+            writer.writeString("session")
+            session.encode(to: &writer)
+        }
+        if let direction {
+            writer.writeString("direction")
+            direction.encode(to: &writer)
+        }
+        if let run {
+            writer.writeString("run")
+            run.encode(to: &writer)
+        }
+        writer.writeString("focus")
+        focus.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.PaneNew {
+    struct Result: Equatable {
+        var id: String
+    }
+}
+
+extension MactermProtocol.PaneNew.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var id: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "id": id = try String(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.id = try MessagePackReader.required(id, "id")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("id")
+        id.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.Grid {
+    struct Args: Equatable {
+        var project: String?
+        var tab: String?
+        var pane: String?
+        var session: String?
+        var rows: UInt32
+        var columns: UInt32
+        var run: String?
+    }
+}
+
+extension MactermProtocol.Grid.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var project: String?
+        var tab: String?
+        var pane: String?
+        var session: String?
+        var rows: UInt32?
+        var columns: UInt32?
+        var run: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "project": project = try reader.readOptional(String.self)
+            case "tab": tab = try reader.readOptional(String.self)
+            case "pane": pane = try reader.readOptional(String.self)
+            case "session": session = try reader.readOptional(String.self)
+            case "rows": rows = try UInt32(from: &reader)
+            case "columns": columns = try UInt32(from: &reader)
+            case "run": run = try reader.readOptional(String.self)
+            default: return false
+            }
+            return true
+        }
+        self.project = project
+        self.tab = tab
+        self.pane = pane
+        self.session = session
+        self.rows = try MessagePackReader.required(rows, "rows")
+        self.columns = try MessagePackReader.required(columns, "columns")
+        self.run = run
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 2
+        if project != nil { keyCount += 1 }
+        if tab != nil { keyCount += 1 }
+        if pane != nil { keyCount += 1 }
+        if session != nil { keyCount += 1 }
+        if run != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        if let project {
+            writer.writeString("project")
+            project.encode(to: &writer)
+        }
+        if let tab {
+            writer.writeString("tab")
+            tab.encode(to: &writer)
+        }
+        if let pane {
+            writer.writeString("pane")
+            pane.encode(to: &writer)
+        }
+        if let session {
+            writer.writeString("session")
+            session.encode(to: &writer)
+        }
+        writer.writeString("rows")
+        rows.encode(to: &writer)
+        writer.writeString("columns")
+        columns.encode(to: &writer)
+        if let run {
+            writer.writeString("run")
+            run.encode(to: &writer)
+        }
+    }
+}
+
+extension MactermProtocol.Grid {
+    struct Result: Equatable {
+        var ids: [String]
+    }
+}
+
+extension MactermProtocol.Grid.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var ids: [String]?
+        try reader.readMap { key, reader in
+            switch key {
+            case "ids": ids = try [String](from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.ids = try MessagePackReader.required(ids, "ids")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("ids")
+        ids.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.PaneCapture {
+    struct Args: Equatable {
+        var id: String
+        var path: String
+        var fontSize: Double?
+        var cellWidth: UInt32?
+        var cellHeight: UInt32?
+    }
+}
+
+extension MactermProtocol.PaneCapture.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var id: String?
+        var path: String?
+        var fontSize: Double?
+        var cellWidth: UInt32?
+        var cellHeight: UInt32?
+        try reader.readMap { key, reader in
+            switch key {
+            case "id": id = try String(from: &reader)
+            case "path": path = try String(from: &reader)
+            case "font_size": fontSize = try reader.readOptional(Double.self)
+            case "cell_width": cellWidth = try reader.readOptional(UInt32.self)
+            case "cell_height": cellHeight = try reader.readOptional(UInt32.self)
+            default: return false
+            }
+            return true
+        }
+        self.id = try MessagePackReader.required(id, "id")
+        self.path = try MessagePackReader.required(path, "path")
+        self.fontSize = fontSize
+        self.cellWidth = cellWidth
+        self.cellHeight = cellHeight
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 2
+        if fontSize != nil { keyCount += 1 }
+        if cellWidth != nil { keyCount += 1 }
+        if cellHeight != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        writer.writeString("id")
+        id.encode(to: &writer)
+        writer.writeString("path")
+        path.encode(to: &writer)
+        if let fontSize {
+            writer.writeString("font_size")
+            fontSize.encode(to: &writer)
+        }
+        if let cellWidth {
+            writer.writeString("cell_width")
+            cellWidth.encode(to: &writer)
+        }
+        if let cellHeight {
+            writer.writeString("cell_height")
+            cellHeight.encode(to: &writer)
+        }
+    }
+}
+
+extension MactermProtocol.PaneCapture {
+    struct Result: Equatable {
+        var width: UInt32
+        var height: UInt32
+        var scale: Double
+    }
+}
+
+extension MactermProtocol.PaneCapture.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var width: UInt32?
+        var height: UInt32?
+        var scale: Double?
+        try reader.readMap { key, reader in
+            switch key {
+            case "width": width = try UInt32(from: &reader)
+            case "height": height = try UInt32(from: &reader)
+            case "scale": scale = try Double(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.width = try MessagePackReader.required(width, "width")
+        self.height = try MessagePackReader.required(height, "height")
+        self.scale = try MessagePackReader.required(scale, "scale")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(3)
+        writer.writeString("width")
+        width.encode(to: &writer)
+        writer.writeString("height")
+        height.encode(to: &writer)
+        writer.writeString("scale")
+        scale.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.PaneHit {
+    struct Args: Equatable {
+        var id: String
+        var x: Double
+        var y: Double
+    }
+}
+
+extension MactermProtocol.PaneHit.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var id: String?
+        var x: Double?
+        var y: Double?
+        try reader.readMap { key, reader in
+            switch key {
+            case "id": id = try String(from: &reader)
+            case "x": x = try Double(from: &reader)
+            case "y": y = try Double(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.id = try MessagePackReader.required(id, "id")
+        self.x = try MessagePackReader.required(x, "x")
+        self.y = try MessagePackReader.required(y, "y")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(3)
+        writer.writeString("id")
+        id.encode(to: &writer)
+        writer.writeString("x")
+        x.encode(to: &writer)
+        writer.writeString("y")
+        y.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.PaneHit {
+    struct Result: Equatable {
+        var text: String
+        var x: Double
+        var y: Double
+    }
+}
+
+extension MactermProtocol.PaneHit.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var text: String?
+        var x: Double?
+        var y: Double?
+        try reader.readMap { key, reader in
+            switch key {
+            case "text": text = try String(from: &reader)
+            case "x": x = try Double(from: &reader)
+            case "y": y = try Double(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.text = try MessagePackReader.required(text, "text")
+        self.x = try MessagePackReader.required(x, "x")
+        self.y = try MessagePackReader.required(y, "y")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(3)
+        writer.writeString("text")
+        text.encode(to: &writer)
+        writer.writeString("x")
+        x.encode(to: &writer)
+        writer.writeString("y")
+        y.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.PaneScroll {
+    struct Args: Equatable {
+        var id: String
+        var pixels: Double?
+    }
+}
+
+extension MactermProtocol.PaneScroll.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var id: String?
+        var pixels: Double?
+        try reader.readMap { key, reader in
+            switch key {
+            case "id": id = try String(from: &reader)
+            case "pixels": pixels = try reader.readOptional(Double.self)
+            default: return false
+            }
+            return true
+        }
+        self.id = try MessagePackReader.required(id, "id")
+        self.pixels = pixels
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 1
+        if pixels != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        writer.writeString("id")
+        id.encode(to: &writer)
+        if let pixels {
+            writer.writeString("pixels")
+            pixels.encode(to: &writer)
+        }
+    }
+}
+
+extension MactermProtocol.PaneScroll {
+    struct Result: Equatable {
+        var scroll: MactermProtocol.PaneScrollState
+    }
+}
+
+extension MactermProtocol.PaneScroll.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var scroll: MactermProtocol.PaneScrollState?
+        try reader.readMap { key, reader in
+            switch key {
+            case "scroll": scroll = try MactermProtocol.PaneScrollState(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.scroll = try MessagePackReader.required(scroll, "scroll")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("scroll")
+        scroll.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol {
+    struct PaneScrollState: Equatable {
+        var total: UInt64?
+        var offset: UInt64?
+        var visible: UInt64?
+        var subRow: Double
+        var cellHeight: Double
+    }
+}
+
+extension MactermProtocol.PaneScrollState: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var total: UInt64?
+        var offset: UInt64?
+        var visible: UInt64?
+        var subRow: Double?
+        var cellHeight: Double?
+        try reader.readMap { key, reader in
+            switch key {
+            case "total": total = try reader.readOptional(UInt64.self)
+            case "offset": offset = try reader.readOptional(UInt64.self)
+            case "visible": visible = try reader.readOptional(UInt64.self)
+            case "sub_row": subRow = try Double(from: &reader)
+            case "cell_height": cellHeight = try Double(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.total = total
+        self.offset = offset
+        self.visible = visible
+        self.subRow = try MessagePackReader.required(subRow, "sub_row")
+        self.cellHeight = try MessagePackReader.required(cellHeight, "cell_height")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 2
+        if total != nil { keyCount += 1 }
+        if offset != nil { keyCount += 1 }
+        if visible != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        if let total {
+            writer.writeString("total")
+            total.encode(to: &writer)
+        }
+        if let offset {
+            writer.writeString("offset")
+            offset.encode(to: &writer)
+        }
+        if let visible {
+            writer.writeString("visible")
+            visible.encode(to: &writer)
+        }
+        writer.writeString("sub_row")
+        subRow.encode(to: &writer)
+        writer.writeString("cell_height")
+        cellHeight.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.PaneExplain {
+    struct Args: Equatable {
+        var id: String
+        var action: MactermProtocol.ExplainAction?
+    }
+}
+
+extension MactermProtocol.PaneExplain.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var id: String?
+        var action: MactermProtocol.ExplainAction?
+        try reader.readMap { key, reader in
+            switch key {
+            case "id": id = try String(from: &reader)
+            case "action": action = try reader.readOptional(MactermProtocol.ExplainAction.self)
+            default: return false
+            }
+            return true
+        }
+        self.id = try MessagePackReader.required(id, "id")
+        self.action = action
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 1
+        if action != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        writer.writeString("id")
+        id.encode(to: &writer)
+        if let action {
+            writer.writeString("action")
+            action.encode(to: &writer)
+        }
+    }
+}
+
+extension MactermProtocol {
+    enum ExplainAction: String, Equatable {
+        case start
+        case close
+    }
+}
+
+extension MactermProtocol.ExplainAction: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        let tag = try reader.readString()
+        guard let value = Self(rawValue: tag) else { throw MessagePackError.unknownEnumTag(tag) }
+        self = value
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeString(rawValue)
+    }
+}
+
+extension MactermProtocol.PaneExplain {
+    struct Result: Equatable {
+        var shown: Bool
+        var phase: String
+        var source: String
+        var selection: String?
+        var text: String
+        var anchor: MactermProtocol.ViewRect?
+        var selectionRow: MactermProtocol.ViewRect?
+    }
+}
+
+extension MactermProtocol.PaneExplain.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var shown: Bool?
+        var phase: String?
+        var source: String?
+        var selection: String?
+        var text: String?
+        var anchor: MactermProtocol.ViewRect?
+        var selectionRow: MactermProtocol.ViewRect?
+        try reader.readMap { key, reader in
+            switch key {
+            case "shown": shown = try Bool(from: &reader)
+            case "phase": phase = try String(from: &reader)
+            case "source": source = try String(from: &reader)
+            case "selection": selection = try reader.readOptional(String.self)
+            case "text": text = try String(from: &reader)
+            case "anchor": anchor = try reader.readOptional(MactermProtocol.ViewRect.self)
+            case "selection_row": selectionRow = try reader.readOptional(MactermProtocol.ViewRect.self)
+            default: return false
+            }
+            return true
+        }
+        self.shown = try MessagePackReader.required(shown, "shown")
+        self.phase = try MessagePackReader.required(phase, "phase")
+        self.source = try MessagePackReader.required(source, "source")
+        self.selection = selection
+        self.text = try MessagePackReader.required(text, "text")
+        self.anchor = anchor
+        self.selectionRow = selectionRow
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 4
+        if selection != nil { keyCount += 1 }
+        if anchor != nil { keyCount += 1 }
+        if selectionRow != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        writer.writeString("shown")
+        shown.encode(to: &writer)
+        writer.writeString("phase")
+        phase.encode(to: &writer)
+        writer.writeString("source")
+        source.encode(to: &writer)
+        if let selection {
+            writer.writeString("selection")
+            selection.encode(to: &writer)
+        }
+        writer.writeString("text")
+        text.encode(to: &writer)
+        if let anchor {
+            writer.writeString("anchor")
+            anchor.encode(to: &writer)
+        }
+        if let selectionRow {
+            writer.writeString("selection_row")
+            selectionRow.encode(to: &writer)
+        }
+    }
+}
+
+extension MactermProtocol {
+    struct ViewRect: Equatable {
+        var x: Double
+        var y: Double
+        var width: Double
+        var height: Double
+    }
+}
+
+extension MactermProtocol.ViewRect: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var x: Double?
+        var y: Double?
+        var width: Double?
+        var height: Double?
+        try reader.readMap { key, reader in
+            switch key {
+            case "x": x = try Double(from: &reader)
+            case "y": y = try Double(from: &reader)
+            case "width": width = try Double(from: &reader)
+            case "height": height = try Double(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.x = try MessagePackReader.required(x, "x")
+        self.y = try MessagePackReader.required(y, "y")
+        self.width = try MessagePackReader.required(width, "width")
+        self.height = try MessagePackReader.required(height, "height")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(4)
+        writer.writeString("x")
+        x.encode(to: &writer)
+        writer.writeString("y")
+        y.encode(to: &writer)
+        writer.writeString("width")
+        width.encode(to: &writer)
+        writer.writeString("height")
+        height.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.PaneQuickLook {
+    struct Args: Equatable {
+        var id: String
+    }
+}
+
+extension MactermProtocol.PaneQuickLook.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var id: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "id": id = try String(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.id = try MessagePackReader.required(id, "id")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("id")
+        id.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.PaneQuickLook {
+    struct Result: Equatable {
+        var word: String
+        var anchor: MactermProtocol.ViewRect
+        var selectionRow: MactermProtocol.ViewRect
+    }
+}
+
+extension MactermProtocol.PaneQuickLook.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var word: String?
+        var anchor: MactermProtocol.ViewRect?
+        var selectionRow: MactermProtocol.ViewRect?
+        try reader.readMap { key, reader in
+            switch key {
+            case "word": word = try String(from: &reader)
+            case "anchor": anchor = try MactermProtocol.ViewRect(from: &reader)
+            case "selection_row": selectionRow = try MactermProtocol.ViewRect(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.word = try MessagePackReader.required(word, "word")
+        self.anchor = try MessagePackReader.required(anchor, "anchor")
+        self.selectionRow = try MessagePackReader.required(selectionRow, "selection_row")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(3)
+        writer.writeString("word")
+        word.encode(to: &writer)
+        writer.writeString("anchor")
+        anchor.encode(to: &writer)
+        writer.writeString("selection_row")
+        selectionRow.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.PanePassword {
+    struct Args: Equatable {
+        var id: String
+        var answer: String?
+    }
+}
+
+extension MactermProtocol.PanePassword.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var id: String?
+        var answer: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "id": id = try String(from: &reader)
+            case "answer": answer = try reader.readOptional(String.self)
+            default: return false
+            }
+            return true
+        }
+        self.id = try MessagePackReader.required(id, "id")
+        self.answer = answer
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 1
+        if answer != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        writer.writeString("id")
+        id.encode(to: &writer)
+        if let answer {
+            writer.writeString("answer")
+            answer.encode(to: &writer)
+        }
+    }
+}
+
+extension MactermProtocol.PanePassword {
+    struct Result: Equatable {
+        var password: MactermProtocol.PasswordState
+    }
+}
+
+extension MactermProtocol.PanePassword.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var password: MactermProtocol.PasswordState?
+        try reader.readMap { key, reader in
+            switch key {
+            case "password": password = try MactermProtocol.PasswordState(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.password = try MessagePackReader.required(password, "password")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("password")
+        password.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol {
+    struct PasswordState: Equatable {
+        var phase: String
+        var prompt: String?
+        var command: String?
+        var saved: Bool
+        var bubble: String?
+    }
+}
+
+extension MactermProtocol.PasswordState: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var phase: String?
+        var prompt: String?
+        var command: String?
+        var saved: Bool?
+        var bubble: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "phase": phase = try String(from: &reader)
+            case "prompt": prompt = try reader.readOptional(String.self)
+            case "command": command = try reader.readOptional(String.self)
+            case "saved": saved = try Bool(from: &reader)
+            case "bubble": bubble = try reader.readOptional(String.self)
+            default: return false
+            }
+            return true
+        }
+        self.phase = try MessagePackReader.required(phase, "phase")
+        self.prompt = prompt
+        self.command = command
+        self.saved = try MessagePackReader.required(saved, "saved")
+        self.bubble = bubble
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 2
+        if prompt != nil { keyCount += 1 }
+        if command != nil { keyCount += 1 }
+        if bubble != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        writer.writeString("phase")
+        phase.encode(to: &writer)
+        if let prompt {
+            writer.writeString("prompt")
+            prompt.encode(to: &writer)
+        }
+        if let command {
+            writer.writeString("command")
+            command.encode(to: &writer)
+        }
+        writer.writeString("saved")
+        saved.encode(to: &writer)
+        if let bubble {
+            writer.writeString("bubble")
+            bubble.encode(to: &writer)
+        }
+    }
+}
+
+extension MactermProtocol.PaneCopyMode {
+    struct Args: Equatable {
+        var id: String
+        var action: String?
+        var keymap: String?
+        var chord: String?
+    }
+}
+
+extension MactermProtocol.PaneCopyMode.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var id: String?
+        var action: String?
+        var keymap: String?
+        var chord: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "id": id = try String(from: &reader)
+            case "action": action = try reader.readOptional(String.self)
+            case "keymap": keymap = try reader.readOptional(String.self)
+            case "chord": chord = try reader.readOptional(String.self)
+            default: return false
+            }
+            return true
+        }
+        self.id = try MessagePackReader.required(id, "id")
+        self.action = action
+        self.keymap = keymap
+        self.chord = chord
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 1
+        if action != nil { keyCount += 1 }
+        if keymap != nil { keyCount += 1 }
+        if chord != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        writer.writeString("id")
+        id.encode(to: &writer)
+        if let action {
+            writer.writeString("action")
+            action.encode(to: &writer)
+        }
+        if let keymap {
+            writer.writeString("keymap")
+            keymap.encode(to: &writer)
+        }
+        if let chord {
+            writer.writeString("chord")
+            chord.encode(to: &writer)
+        }
+    }
+}
+
+extension MactermProtocol.PaneCopyMode {
+    struct Result: Equatable {
+        var copyMode: MactermProtocol.CopyModeState
+    }
+}
+
+extension MactermProtocol.PaneCopyMode.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var copyMode: MactermProtocol.CopyModeState?
+        try reader.readMap { key, reader in
+            switch key {
+            case "copy_mode": copyMode = try MactermProtocol.CopyModeState(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.copyMode = try MessagePackReader.required(copyMode, "copy_mode")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("copy_mode")
+        copyMode.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol {
+    struct CopyModeState: Equatable {
+        var active: Bool
+        var selectMode: Bool
+        var selection: String?
+    }
+}
+
+extension MactermProtocol.CopyModeState: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var active: Bool?
+        var selectMode: Bool?
+        var selection: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "active": active = try Bool(from: &reader)
+            case "select_mode": selectMode = try Bool(from: &reader)
+            case "selection": selection = try reader.readOptional(String.self)
+            default: return false
+            }
+            return true
+        }
+        self.active = try MessagePackReader.required(active, "active")
+        self.selectMode = try MessagePackReader.required(selectMode, "select_mode")
+        self.selection = selection
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 2
+        if selection != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        writer.writeString("active")
+        active.encode(to: &writer)
+        writer.writeString("select_mode")
+        selectMode.encode(to: &writer)
+        if let selection {
+            writer.writeString("selection")
+            selection.encode(to: &writer)
+        }
+    }
+}
+
+extension MactermProtocol.PaneReadOnly {
+    struct Args: Equatable {
+        var id: String
+    }
+}
+
+extension MactermProtocol.PaneReadOnly.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var id: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "id": id = try String(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.id = try MessagePackReader.required(id, "id")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("id")
+        id.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.PaneReadOnly {
+    struct Result: Equatable {}
+}
+
+extension MactermProtocol.PaneReadOnly.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        try reader.readMap { _, _ in false }
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(0)
+    }
+}
+
+extension MactermProtocol.ProjectMemory {
+    struct Args: Equatable {
+        var project: String
+        var set: String?
+        var panel: String?
+        var summary: String?
+    }
+}
+
+extension MactermProtocol.ProjectMemory.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var project: String?
+        var set: String?
+        var panel: String?
+        var summary: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "project": project = try String(from: &reader)
+            case "set": set = try reader.readOptional(String.self)
+            case "panel": panel = try reader.readOptional(String.self)
+            case "summary": summary = try reader.readOptional(String.self)
+            default: return false
+            }
+            return true
+        }
+        self.project = try MessagePackReader.required(project, "project")
+        self.set = set
+        self.panel = panel
+        self.summary = summary
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 1
+        if set != nil { keyCount += 1 }
+        if panel != nil { keyCount += 1 }
+        if summary != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        writer.writeString("project")
+        project.encode(to: &writer)
+        if let set {
+            writer.writeString("set")
+            set.encode(to: &writer)
+        }
+        if let panel {
+            writer.writeString("panel")
+            panel.encode(to: &writer)
+        }
+        if let summary {
+            writer.writeString("summary")
+            summary.encode(to: &writer)
+        }
+    }
+}
+
+extension MactermProtocol.ProjectMemory {
+    struct Result: Equatable {
+        var memory: MactermProtocol.MemoryState
+    }
+}
+
+extension MactermProtocol.ProjectMemory.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var memory: MactermProtocol.MemoryState?
+        try reader.readMap { key, reader in
+            switch key {
+            case "memory": memory = try MactermProtocol.MemoryState(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.memory = try MessagePackReader.required(memory, "memory")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("memory")
+        memory.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol {
+    struct MemoryState: Equatable {
+        var recording: Bool
+        var entries: [MactermProtocol.MemoryEntry]
+        var unresolvedFailure: String?
+        var actions: [MactermProtocol.MemoryAction]
+        var summary: MactermProtocol.MemorySummary?
+    }
+}
+
+extension MactermProtocol.MemoryState: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var recording: Bool?
+        var entries: [MactermProtocol.MemoryEntry]?
+        var unresolvedFailure: String?
+        var actions: [MactermProtocol.MemoryAction]?
+        var summary: MactermProtocol.MemorySummary?
+        try reader.readMap { key, reader in
+            switch key {
+            case "recording": recording = try Bool(from: &reader)
+            case "entries": entries = try [MactermProtocol.MemoryEntry](from: &reader)
+            case "unresolved_failure": unresolvedFailure = try reader.readOptional(String.self)
+            case "actions": actions = try [MactermProtocol.MemoryAction](from: &reader)
+            case "summary": summary = try reader.readOptional(MactermProtocol.MemorySummary.self)
+            default: return false
+            }
+            return true
+        }
+        self.recording = try MessagePackReader.required(recording, "recording")
+        self.entries = try MessagePackReader.required(entries, "entries")
+        self.unresolvedFailure = unresolvedFailure
+        self.actions = try MessagePackReader.required(actions, "actions")
+        self.summary = summary
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 3
+        if unresolvedFailure != nil { keyCount += 1 }
+        if summary != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        writer.writeString("recording")
+        recording.encode(to: &writer)
+        writer.writeString("entries")
+        entries.encode(to: &writer)
+        if let unresolvedFailure {
+            writer.writeString("unresolved_failure")
+            unresolvedFailure.encode(to: &writer)
+        }
+        writer.writeString("actions")
+        actions.encode(to: &writer)
+        if let summary {
+            writer.writeString("summary")
+            summary.encode(to: &writer)
+        }
+    }
+}
+
+extension MactermProtocol {
+    struct MemoryEntry: Equatable {
+        var command: String?
+        var directory: String?
+        var exitCode: Int64?
+        var failureTail: String?
+    }
+}
+
+extension MactermProtocol.MemoryEntry: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var command: String?
+        var directory: String?
+        var exitCode: Int64?
+        var failureTail: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "command": command = try reader.readOptional(String.self)
+            case "directory": directory = try reader.readOptional(String.self)
+            case "exit_code": exitCode = try reader.readOptional(Int64.self)
+            case "failure_tail": failureTail = try reader.readOptional(String.self)
+            default: return false
+            }
+            return true
+        }
+        self.command = command
+        self.directory = directory
+        self.exitCode = exitCode
+        self.failureTail = failureTail
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 0
+        if command != nil { keyCount += 1 }
+        if directory != nil { keyCount += 1 }
+        if exitCode != nil { keyCount += 1 }
+        if failureTail != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        if let command {
+            writer.writeString("command")
+            command.encode(to: &writer)
+        }
+        if let directory {
+            writer.writeString("directory")
+            directory.encode(to: &writer)
+        }
+        if let exitCode {
+            writer.writeString("exit_code")
+            exitCode.encode(to: &writer)
+        }
+        if let failureTail {
+            writer.writeString("failure_tail")
+            failureTail.encode(to: &writer)
+        }
+    }
+}
+
+extension MactermProtocol {
+    struct MemoryAction: Equatable {
+        var kind: String
+        var title: String
+        var command: String
+    }
+}
+
+extension MactermProtocol.MemoryAction: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var kind: String?
+        var title: String?
+        var command: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "kind": kind = try String(from: &reader)
+            case "title": title = try String(from: &reader)
+            case "command": command = try String(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.kind = try MessagePackReader.required(kind, "kind")
+        self.title = try MessagePackReader.required(title, "title")
+        self.command = try MessagePackReader.required(command, "command")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(3)
+        writer.writeString("kind")
+        kind.encode(to: &writer)
+        writer.writeString("title")
+        title.encode(to: &writer)
+        writer.writeString("command")
+        command.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol {
+    struct MemorySummary: Equatable {
+        var phase: String
+        var text: String
+    }
+}
+
+extension MactermProtocol.MemorySummary: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var phase: String?
+        var text: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "phase": phase = try String(from: &reader)
+            case "text": text = try String(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.phase = try MessagePackReader.required(phase, "phase")
+        self.text = try MessagePackReader.required(text, "text")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(2)
+        writer.writeString("phase")
+        phase.encode(to: &writer)
+        writer.writeString("text")
+        text.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.PaneResize {
+    struct Args: Equatable {
+        var id: String
+        var cols: UInt32
+        var rows: UInt32
+    }
+}
+
+extension MactermProtocol.PaneResize.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var id: String?
+        var cols: UInt32?
+        var rows: UInt32?
+        try reader.readMap { key, reader in
+            switch key {
+            case "id": id = try String(from: &reader)
+            case "cols": cols = try UInt32(from: &reader)
+            case "rows": rows = try UInt32(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.id = try MessagePackReader.required(id, "id")
+        self.cols = try MessagePackReader.required(cols, "cols")
+        self.rows = try MessagePackReader.required(rows, "rows")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(3)
+        writer.writeString("id")
+        id.encode(to: &writer)
+        writer.writeString("cols")
+        cols.encode(to: &writer)
+        writer.writeString("rows")
+        rows.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.PaneResize {
+    struct Result: Equatable {}
+}
+
+extension MactermProtocol.PaneResize.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        try reader.readMap { _, _ in false }
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(0)
+    }
+}
+
+extension MactermProtocol.HostConnect {
+    struct Args: Equatable {
+        var host: String
+    }
+}
+
+extension MactermProtocol.HostConnect.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var host: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "host": host = try String(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.host = try MessagePackReader.required(host, "host")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("host")
+        host.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.HostConnect {
+    struct Result: Equatable {
+        var host: MactermProtocol.HostState
+    }
+}
+
+extension MactermProtocol.HostConnect.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var host: MactermProtocol.HostState?
+        try reader.readMap { key, reader in
+            switch key {
+            case "host": host = try MactermProtocol.HostState(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.host = try MessagePackReader.required(host, "host")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("host")
+        host.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol {
+    struct HostState: Equatable {
+        var host: String
+        var controlPath: String
+        var usersOwn: Bool
+        var logins: UInt32
+    }
+}
+
+extension MactermProtocol.HostState: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var host: String?
+        var controlPath: String?
+        var usersOwn: Bool?
+        var logins: UInt32?
+        try reader.readMap { key, reader in
+            switch key {
+            case "host": host = try String(from: &reader)
+            case "control_path": controlPath = try String(from: &reader)
+            case "users_own": usersOwn = try Bool(from: &reader)
+            case "logins": logins = try UInt32(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.host = try MessagePackReader.required(host, "host")
+        self.controlPath = try MessagePackReader.required(controlPath, "control_path")
+        self.usersOwn = try MessagePackReader.required(usersOwn, "users_own")
+        self.logins = try MessagePackReader.required(logins, "logins")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(4)
+        writer.writeString("host")
+        host.encode(to: &writer)
+        writer.writeString("control_path")
+        controlPath.encode(to: &writer)
+        writer.writeString("users_own")
+        usersOwn.encode(to: &writer)
+        writer.writeString("logins")
+        logins.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.HostServer {
+    struct Args: Equatable {
+        var host: String
+    }
+}
+
+extension MactermProtocol.HostServer.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var host: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "host": host = try String(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.host = try MessagePackReader.required(host, "host")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("host")
+        host.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.HostServer {
+    struct Result: Equatable {
+        var server: MactermProtocol.HostServerState
+    }
+}
+
+extension MactermProtocol.HostServer.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var server: MactermProtocol.HostServerState?
+        try reader.readMap { key, reader in
+            switch key {
+            case "server": server = try MactermProtocol.HostServerState(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.server = try MessagePackReader.required(server, "server")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("server")
+        server.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol {
+    struct HostServerState: Equatable {
+        var host: String
+        var build: String
+        var level: UInt32
+        var installed: Bool
+        var commands: UInt32
+    }
+}
+
+extension MactermProtocol.HostServerState: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var host: String?
+        var build: String?
+        var level: UInt32?
+        var installed: Bool?
+        var commands: UInt32?
+        try reader.readMap { key, reader in
+            switch key {
+            case "host": host = try String(from: &reader)
+            case "build": build = try String(from: &reader)
+            case "level": level = try UInt32(from: &reader)
+            case "installed": installed = try Bool(from: &reader)
+            case "commands": commands = try UInt32(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.host = try MessagePackReader.required(host, "host")
+        self.build = try MessagePackReader.required(build, "build")
+        self.level = try MessagePackReader.required(level, "level")
+        self.installed = try MessagePackReader.required(installed, "installed")
+        self.commands = try MessagePackReader.required(commands, "commands")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(5)
+        writer.writeString("host")
+        host.encode(to: &writer)
+        writer.writeString("build")
+        build.encode(to: &writer)
+        writer.writeString("level")
+        level.encode(to: &writer)
+        writer.writeString("installed")
+        installed.encode(to: &writer)
+        writer.writeString("commands")
+        commands.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.HostDisconnect {
+    struct Args: Equatable {
+        var host: String
+    }
+}
+
+extension MactermProtocol.HostDisconnect.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var host: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "host": host = try String(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.host = try MessagePackReader.required(host, "host")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("host")
+        host.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.HostDisconnect {
+    struct Result: Equatable {}
+}
+
+extension MactermProtocol.HostDisconnect.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        try reader.readMap { _, _ in false }
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(0)
+    }
+}
+
+extension MactermProtocol.AppInfo {
+    struct Args: Equatable {}
+}
+
+extension MactermProtocol.AppInfo.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        try reader.readMap { _, _ in false }
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(0)
+    }
+}
+
+extension MactermProtocol.AppInfo {
+    struct Result: Equatable {
+        var version: String?
+        var pid: Int64?
+    }
+}
+
+extension MactermProtocol.AppInfo.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var version: String?
+        var pid: Int64?
+        try reader.readMap { key, reader in
+            switch key {
+            case "version": version = try reader.readOptional(String.self)
+            case "pid": pid = try reader.readOptional(Int64.self)
+            default: return false
+            }
+            return true
+        }
+        self.version = version
+        self.pid = pid
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 0
+        if version != nil { keyCount += 1 }
+        if pid != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        if let version {
+            writer.writeString("version")
+            version.encode(to: &writer)
+        }
+        if let pid {
+            writer.writeString("pid")
+            pid.encode(to: &writer)
+        }
+    }
+}
+
+extension MactermProtocol.PaneType {
+    struct Args: Equatable {
+        var id: String
+        var text: String
+    }
+}
+
+extension MactermProtocol.PaneType.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var id: String?
+        var text: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "id": id = try String(from: &reader)
+            case "text": text = try String(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.id = try MessagePackReader.required(id, "id")
+        self.text = try MessagePackReader.required(text, "text")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(2)
+        writer.writeString("id")
+        id.encode(to: &writer)
+        writer.writeString("text")
+        text.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.PaneType {
+    struct Result: Equatable {}
+}
+
+extension MactermProtocol.PaneType.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        try reader.readMap { _, _ in false }
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(0)
+    }
+}
+
+extension MactermProtocol.CloseJudge {
+    struct Args: Equatable {
+        var project: String?
+        var tab: String?
+        var pane: String?
+    }
+}
+
+extension MactermProtocol.CloseJudge.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var project: String?
+        var tab: String?
+        var pane: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "project": project = try reader.readOptional(String.self)
+            case "tab": tab = try reader.readOptional(String.self)
+            case "pane": pane = try reader.readOptional(String.self)
+            default: return false
+            }
+            return true
+        }
+        self.project = project
+        self.tab = tab
+        self.pane = pane
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 0
+        if project != nil { keyCount += 1 }
+        if tab != nil { keyCount += 1 }
+        if pane != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        if let project {
+            writer.writeString("project")
+            project.encode(to: &writer)
+        }
+        if let tab {
+            writer.writeString("tab")
+            tab.encode(to: &writer)
+        }
+        if let pane {
+            writer.writeString("pane")
+            pane.encode(to: &writer)
+        }
+    }
+}
+
+extension MactermProtocol.CloseJudge {
+    struct Result: Equatable {
+        var ask: Bool
+    }
+}
+
+extension MactermProtocol.CloseJudge.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var ask: Bool?
+        try reader.readMap { key, reader in
+            switch key {
+            case "ask": ask = try Bool(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.ask = try MessagePackReader.required(ask, "ask")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("ask")
+        ask.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.SshAskpass {
+    struct Args: Equatable {
+        var prompt: String
+        var confirm: Bool = false
+        var pid: Int64?
+    }
+}
+
+extension MactermProtocol.SshAskpass.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var prompt: String?
+        var confirm: Bool?
+        var pid: Int64?
+        try reader.readMap { key, reader in
+            switch key {
+            case "prompt": prompt = try String(from: &reader)
+            case "confirm": confirm = try Bool(from: &reader)
+            case "pid": pid = try reader.readOptional(Int64.self)
+            default: return false
+            }
+            return true
+        }
+        self.prompt = try MessagePackReader.required(prompt, "prompt")
+        self.confirm = confirm ?? false
+        self.pid = pid
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 2
+        if pid != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        writer.writeString("prompt")
+        prompt.encode(to: &writer)
+        writer.writeString("confirm")
+        confirm.encode(to: &writer)
+        if let pid {
+            writer.writeString("pid")
+            pid.encode(to: &writer)
+        }
+    }
+}
+
+extension MactermProtocol.SshAskpass {
+    struct Result: Equatable {
+        var answer: String
+    }
+}
+
+extension MactermProtocol.SshAskpass.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var answer: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "answer": answer = try String(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.answer = try MessagePackReader.required(answer, "answer")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("answer")
+        answer.encode(to: &writer)
     }
 }
 
@@ -3983,6 +8372,7 @@ extension MactermProtocol {
         var unseen: Bool
         var failed: Bool
         var bell: Bool
+        var output: Bool = false
     }
 }
 
@@ -3992,12 +8382,14 @@ extension MactermProtocol.PaneAttention: ProtocolValue {
         var unseen: Bool?
         var failed: Bool?
         var bell: Bool?
+        var output: Bool?
         try reader.readMap { key, reader in
             switch key {
             case "id": id = try String(from: &reader)
             case "unseen": unseen = try Bool(from: &reader)
             case "failed": failed = try Bool(from: &reader)
             case "bell": bell = try Bool(from: &reader)
+            case "output": output = try Bool(from: &reader)
             default: return false
             }
             return true
@@ -4006,10 +8398,11 @@ extension MactermProtocol.PaneAttention: ProtocolValue {
         self.unseen = try MessagePackReader.required(unseen, "unseen")
         self.failed = try MessagePackReader.required(failed, "failed")
         self.bell = try MessagePackReader.required(bell, "bell")
+        self.output = output ?? false
     }
 
     func encode(to writer: inout MessagePackWriter) {
-        writer.writeMapHeader(4)
+        writer.writeMapHeader(5)
         writer.writeString("id")
         id.encode(to: &writer)
         writer.writeString("unseen")
@@ -4018,6 +8411,8 @@ extension MactermProtocol.PaneAttention: ProtocolValue {
         failed.encode(to: &writer)
         writer.writeString("bell")
         bell.encode(to: &writer)
+        writer.writeString("output")
+        output.encode(to: &writer)
     }
 }
 
@@ -5008,6 +9403,8 @@ extension MactermProtocol {
     struct Status: Equatable {
         var state: MactermProtocol.RunState
         var failed: Bool = false
+        var source: MactermProtocol.RunSource = .mark
+        var raw: Bool = false
     }
 }
 
@@ -5015,24 +9412,34 @@ extension MactermProtocol.Status: ProtocolValue {
     init(from reader: inout MessagePackReader) throws {
         var state: MactermProtocol.RunState?
         var failed: Bool?
+        var source: MactermProtocol.RunSource?
+        var raw: Bool?
         try reader.readMap { key, reader in
             switch key {
             case "state": state = try MactermProtocol.RunState(from: &reader)
             case "failed": failed = try Bool(from: &reader)
+            case "source": source = try MactermProtocol.RunSource(from: &reader)
+            case "raw": raw = try Bool(from: &reader)
             default: return false
             }
             return true
         }
         self.state = try MessagePackReader.required(state, "state")
         self.failed = failed ?? false
+        self.source = source ?? .mark
+        self.raw = raw ?? false
     }
 
     func encode(to writer: inout MessagePackWriter) {
-        writer.writeMapHeader(2)
+        writer.writeMapHeader(4)
         writer.writeString("state")
         state.encode(to: &writer)
         writer.writeString("failed")
         failed.encode(to: &writer)
+        writer.writeString("source")
+        source.encode(to: &writer)
+        writer.writeString("raw")
+        raw.encode(to: &writer)
     }
 }
 
@@ -5046,6 +9453,27 @@ extension MactermProtocol {
 }
 
 extension MactermProtocol.RunState: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        let tag = try reader.readString()
+        self = Self(rawValue: tag) ?? .unknown
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeString(rawValue)
+    }
+}
+
+extension MactermProtocol {
+    enum RunSource: String, Equatable {
+        case mark
+        case progress
+        case foreground
+        case agent
+        case unknown
+    }
+}
+
+extension MactermProtocol.RunSource: ProtocolValue {
     init(from reader: inout MessagePackReader) throws {
         let tag = try reader.readString()
         self = Self(rawValue: tag) ?? .unknown
@@ -5091,6 +9519,7 @@ extension MactermProtocol {
         var app: String?
         var title: String?
         var msg: String?
+        var unseen: Bool = false
     }
 }
 
@@ -5103,6 +9532,7 @@ extension MactermProtocol.ProgramRecord: ProtocolValue {
         var app: String?
         var title: String?
         var msg: String?
+        var unseen: Bool?
         try reader.readMap { key, reader in
             switch key {
             case "id": id = try String(from: &reader)
@@ -5112,6 +9542,7 @@ extension MactermProtocol.ProgramRecord: ProtocolValue {
             case "app": app = try reader.readOptional(String.self)
             case "title": title = try reader.readOptional(String.self)
             case "msg": msg = try reader.readOptional(String.self)
+            case "unseen": unseen = try Bool(from: &reader)
             default: return false
             }
             return true
@@ -5123,10 +9554,11 @@ extension MactermProtocol.ProgramRecord: ProtocolValue {
         self.app = app
         self.title = title
         self.msg = msg
+        self.unseen = unseen ?? false
     }
 
     func encode(to writer: inout MessagePackWriter) {
-        var keyCount = 2
+        var keyCount = 3
         if kind != nil { keyCount += 1 }
         if progress != nil { keyCount += 1 }
         if app != nil { keyCount += 1 }
@@ -5157,6 +9589,8 @@ extension MactermProtocol.ProgramRecord: ProtocolValue {
             writer.writeString("msg")
             msg.encode(to: &writer)
         }
+        writer.writeString("unseen")
+        unseen.encode(to: &writer)
     }
 }
 
@@ -5207,6 +9641,7 @@ extension MactermProtocol {
         var unseen: Bool = false
         var failed: Bool = false
         var bell: Bool = false
+        var output: Bool = false
     }
 }
 
@@ -5215,11 +9650,13 @@ extension MactermProtocol.Attention: ProtocolValue {
         var unseen: Bool?
         var failed: Bool?
         var bell: Bool?
+        var output: Bool?
         try reader.readMap { key, reader in
             switch key {
             case "unseen": unseen = try Bool(from: &reader)
             case "failed": failed = try Bool(from: &reader)
             case "bell": bell = try Bool(from: &reader)
+            case "output": output = try Bool(from: &reader)
             default: return false
             }
             return true
@@ -5227,16 +9664,19 @@ extension MactermProtocol.Attention: ProtocolValue {
         self.unseen = unseen ?? false
         self.failed = failed ?? false
         self.bell = bell ?? false
+        self.output = output ?? false
     }
 
     func encode(to writer: inout MessagePackWriter) {
-        writer.writeMapHeader(3)
+        writer.writeMapHeader(4)
         writer.writeString("unseen")
         unseen.encode(to: &writer)
         writer.writeString("failed")
         failed.encode(to: &writer)
         writer.writeString("bell")
         bell.encode(to: &writer)
+        writer.writeString("output")
+        output.encode(to: &writer)
     }
 }
 
@@ -5315,26 +9755,36 @@ extension MactermProtocol.TtyMode: ProtocolValue {
 extension MactermProtocol {
     struct Key: Equatable {
         var chord: String
+        var optionAsAlt: MactermProtocol.OptionAsAlt?
     }
 }
 
 extension MactermProtocol.Key: ProtocolValue {
     init(from reader: inout MessagePackReader) throws {
         var chord: String?
+        var optionAsAlt: MactermProtocol.OptionAsAlt?
         try reader.readMap { key, reader in
             switch key {
             case "chord": chord = try String(from: &reader)
+            case "option_as_alt": optionAsAlt = try reader.readOptional(MactermProtocol.OptionAsAlt.self)
             default: return false
             }
             return true
         }
         self.chord = try MessagePackReader.required(chord, "chord")
+        self.optionAsAlt = optionAsAlt
     }
 
     func encode(to writer: inout MessagePackWriter) {
-        writer.writeMapHeader(1)
+        var keyCount = 1
+        if optionAsAlt != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
         writer.writeString("chord")
         chord.encode(to: &writer)
+        if let optionAsAlt {
+            writer.writeString("option_as_alt")
+            optionAsAlt.encode(to: &writer)
+        }
     }
 }
 
@@ -5433,6 +9883,162 @@ extension MactermProtocol.Inspect: ProtocolValue {
         writer.writeMapHeader(1)
         writer.writeString("terminal")
         terminal.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol {
+    struct Wait: Equatable {
+        var tag: UInt64
+        var text: String?
+        var timeoutMs: UInt32
+    }
+}
+
+extension MactermProtocol.Wait: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var tag: UInt64?
+        var text: String?
+        var timeoutMs: UInt32?
+        try reader.readMap { key, reader in
+            switch key {
+            case "tag": tag = try UInt64(from: &reader)
+            case "text": text = try reader.readOptional(String.self)
+            case "timeout_ms": timeoutMs = try UInt32(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.tag = try MessagePackReader.required(tag, "tag")
+        self.text = text
+        self.timeoutMs = try MessagePackReader.required(timeoutMs, "timeout_ms")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 2
+        if text != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        writer.writeString("tag")
+        tag.encode(to: &writer)
+        if let text {
+            writer.writeString("text")
+            text.encode(to: &writer)
+        }
+        writer.writeString("timeout_ms")
+        timeoutMs.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol {
+    struct Waited: Equatable {
+        var tag: UInt64
+        var end: MactermProtocol.WaitEnd
+        var line: ProtocolBin?
+    }
+}
+
+extension MactermProtocol.Waited: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var tag: UInt64?
+        var end: MactermProtocol.WaitEnd?
+        var line: ProtocolBin?
+        try reader.readMap { key, reader in
+            switch key {
+            case "tag": tag = try UInt64(from: &reader)
+            case "end": end = try MactermProtocol.WaitEnd(from: &reader)
+            case "line": line = try reader.readOptional(ProtocolBin.self)
+            default: return false
+            }
+            return true
+        }
+        self.tag = try MessagePackReader.required(tag, "tag")
+        self.end = try MessagePackReader.required(end, "end")
+        self.line = line
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 2
+        if line != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        writer.writeString("tag")
+        tag.encode(to: &writer)
+        writer.writeString("end")
+        end.encode(to: &writer)
+        if let line {
+            writer.writeString("line")
+            line.encode(to: &writer)
+        }
+    }
+}
+
+extension MactermProtocol {
+    struct WaitCancel: Equatable {
+        var tag: UInt64
+    }
+}
+
+extension MactermProtocol.WaitCancel: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var tag: UInt64?
+        try reader.readMap { key, reader in
+            switch key {
+            case "tag": tag = try UInt64(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.tag = try MessagePackReader.required(tag, "tag")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("tag")
+        tag.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol {
+    struct TtyRead: Equatable {}
+}
+
+extension MactermProtocol.TtyRead: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        try reader.readMap { _, _ in false }
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(0)
+    }
+}
+
+extension MactermProtocol {
+    struct DesktopNotification: Equatable {
+        var title: ProtocolBin
+        var body: ProtocolBin
+    }
+}
+
+extension MactermProtocol.DesktopNotification: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var title: ProtocolBin?
+        var body: ProtocolBin?
+        try reader.readMap { key, reader in
+            switch key {
+            case "title": title = try ProtocolBin(from: &reader)
+            case "body": body = try ProtocolBin(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.title = try MessagePackReader.required(title, "title")
+        self.body = try MessagePackReader.required(body, "body")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(2)
+        writer.writeString("title")
+        title.encode(to: &writer)
+        writer.writeString("body")
+        body.encode(to: &writer)
     }
 }
 
@@ -5682,6 +10288,36 @@ extension MactermProtocol.Inspect: ProtocolMessage {
     static let senders: [MactermProtocol.Trust] = [.session]
 }
 
+extension MactermProtocol.Wait: ProtocolMessage {
+    static let name = "wait"
+    static let since: UInt32 = 3
+    static let senders: [MactermProtocol.Trust] = [.local]
+}
+
+extension MactermProtocol.Waited: ProtocolMessage {
+    static let name = "waited"
+    static let since: UInt32 = 3
+    static let senders: [MactermProtocol.Trust] = [.session]
+}
+
+extension MactermProtocol.WaitCancel: ProtocolMessage {
+    static let name = "wait_cancel"
+    static let since: UInt32 = 3
+    static let senders: [MactermProtocol.Trust] = [.local]
+}
+
+extension MactermProtocol.TtyRead: ProtocolMessage {
+    static let name = "tty_read"
+    static let since: UInt32 = 3
+    static let senders: [MactermProtocol.Trust] = [.local]
+}
+
+extension MactermProtocol.DesktopNotification: ProtocolMessage {
+    static let name = "notification"
+    static let since: UInt32 = 3
+    static let senders: [MactermProtocol.Trust] = [.session]
+}
+
 extension MactermProtocol {
     /// The codes of `ErrorInfo.code`. `unknown` holds a code that a later build added.
     enum ErrorCode: Equatable {
@@ -5698,6 +10334,8 @@ extension MactermProtocol {
         case unknownMethod
         case duplicateId
         case modelReadonly
+        case noApp
+        case readOnly
         case unknown(String)
 
         init(_ code: String) {
@@ -5715,6 +10353,8 @@ extension MactermProtocol {
             case "unknown_method": self = .unknownMethod
             case "duplicate_id": self = .duplicateId
             case "model_readonly": self = .modelReadonly
+            case "no_app": self = .noApp
+            case "read_only": self = .readOnly
             default: self = .unknown(code)
             }
         }
@@ -5759,6 +10399,11 @@ extension MactermProtocol {
         case history(History)
         case inspectRead(InspectRead)
         case inspect(Inspect)
+        case wait(Wait)
+        case waited(Waited)
+        case waitCancel(WaitCancel)
+        case ttyRead(TtyRead)
+        case desktopNotification(DesktopNotification)
         case unknown(String)
     }
 }
@@ -5796,6 +10441,11 @@ extension MactermProtocol.PaneMessage {
         case MactermProtocol.History.name: try .history(message(of: MactermProtocol.History.self))
         case MactermProtocol.InspectRead.name: try .inspectRead(message(of: MactermProtocol.InspectRead.self))
         case MactermProtocol.Inspect.name: try .inspect(message(of: MactermProtocol.Inspect.self))
+        case MactermProtocol.Wait.name: try .wait(message(of: MactermProtocol.Wait.self))
+        case MactermProtocol.Waited.name: try .waited(message(of: MactermProtocol.Waited.self))
+        case MactermProtocol.WaitCancel.name: try .waitCancel(message(of: MactermProtocol.WaitCancel.self))
+        case MactermProtocol.TtyRead.name: try .ttyRead(message(of: MactermProtocol.TtyRead.self))
+        case MactermProtocol.DesktopNotification.name: try .desktopNotification(message(of: MactermProtocol.DesktopNotification.self))
         default: .unknown(t)
         }
     }

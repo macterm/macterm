@@ -14,7 +14,7 @@ struct FirstRunSeedTests {
             alreadySeeded: false,
             projectCount: 0,
             pinnedRecordCount: 0,
-            workspaceCount: 0,
+            projectsWithTabs: 0,
             snapshotLoadFailed: false
         ) == .seed)
     }
@@ -27,19 +27,19 @@ struct FirstRunSeedTests {
             alreadySeeded: true,
             projectCount: 0,
             pinnedRecordCount: 0,
-            workspaceCount: 0,
+            projectsWithTabs: 0,
             snapshotLoadFailed: false
         ) == .skip)
     }
 
     @Test
     func decide_skips_when_anything_already_exists() {
-        for (projects, pinned, workspaces) in [(1, 0, 0), (0, 1, 0), (0, 0, 1)] {
+        for (projects, pinned, projectTabs) in [(1, 0, 0), (0, 1, 0), (0, 0, 1)] {
             #expect(FirstRunSeed.decide(
                 alreadySeeded: false,
                 projectCount: projects,
                 pinnedRecordCount: pinned,
-                workspaceCount: workspaces,
+                projectsWithTabs: projectTabs,
                 snapshotLoadFailed: false
             ) == .skip)
         }
@@ -48,13 +48,13 @@ struct FirstRunSeedTests {
     @Test
     func decide_postpones_when_the_snapshot_failed_to_load() {
         // A failed load looks exactly like a fresh install while the user's
-        // real workspaces sit unread on disk — so don't seed, and (unlike
+        // real projects sit unread on disk — so don't seed, and (unlike
         // `.skip`) don't record the flag either: the next good launch decides.
         #expect(FirstRunSeed.decide(
             alreadySeeded: false,
             projectCount: 0,
             pinnedRecordCount: 0,
-            workspaceCount: 0,
+            projectsWithTabs: 0,
             snapshotLoadFailed: true
         ) == .postpone)
     }
@@ -64,12 +64,12 @@ struct FirstRunSeedTests {
         // The benchmark/e2e harness gets a throwaway $HOME and data dir, so
         // every launch looks fresh — but its UserDefaults domain is the REAL
         // one, so recording the flag there would spend the user's one first
-        // run, and seeding would add panes to a measured workspace.
+        // run, and seeding would add panes to a measured project.
         #expect(FirstRunSeed.decide(
             alreadySeeded: false,
             projectCount: 0,
             pinnedRecordCount: 0,
-            workspaceCount: 0,
+            projectsWithTabs: 0,
             snapshotLoadFailed: false,
             isHarnessRun: true
         ) == .postpone)
@@ -78,7 +78,7 @@ struct FirstRunSeedTests {
             alreadySeeded: true,
             projectCount: 0,
             pinnedRecordCount: 0,
-            workspaceCount: 0,
+            projectsWithTabs: 0,
             snapshotLoadFailed: false,
             isHarnessRun: true
         ) == .skip)
@@ -87,34 +87,25 @@ struct FirstRunSeedTests {
     // MARK: - Declarations
 
     @Test
-    func declarations_run_the_tutorial_as_bare_words() throws {
+    func the_pinned_row_runs_the_tutorial_as_bare_words() throws {
         // The `run:` is TYPED into the user's login shell, so it must stay
         // quoting-free — bare words tokenize identically in bash, zsh, fish
         // and nushell. Anything else belongs inside the app-side renderer.
-        for run in try [#require(pinnedRun), #require(projectRun)] {
-            #expect(run.hasPrefix(FirstRunSeed.command + " "))
-            #expect(
-                !run.contains(where: { "'\"\\;|&$`()<>".contains($0) }),
-                "run: must carry no shell metacharacters, got \(run)"
-            )
-        }
+        let run = try #require(pinnedRun)
+        #expect(run.hasPrefix(FirstRunSeed.command + " "))
+        #expect(
+            !run.contains(where: { "'\"\\;|&$`()<>".contains($0) }),
+            "run: must carry no shell metacharacters, got \(run)"
+        )
     }
 
     @Test
-    func declared_topics_are_ones_the_tutor_can_render() throws {
-        // The failure mode: a renamed topic in the declarations only, which
+    func the_pinned_topic_is_one_the_tutor_can_render() throws {
+        // The failure mode: a renamed topic in the declaration only, which
         // would print an error into the pane the tutorial is meant to teach in.
-        for run in try [#require(pinnedRun), #require(projectRun)] {
-            let topic = try String(#require(run.split(separator: " ").last))
-            #expect(Tutorial.Topic(rawValue: topic) != nil, "no tutorial topic named \(topic)")
-        }
-    }
-
-    @Test
-    func the_two_seeded_panes_teach_different_things() throws {
-        // A project pane and a pinned pane exist to explain different halves
-        // of the sidebar; the same topic in both would waste one of them.
-        #expect(try #require(pinnedRun) != #require(projectRun))
+        let run = try #require(pinnedRun)
+        let topic = try String(#require(run.split(separator: " ").last))
+        #expect(Tutorial.Topic(rawValue: topic) != nil, "no tutorial topic named \(topic)")
     }
 
     @Test
@@ -143,11 +134,10 @@ struct FirstRunSeedTests {
         try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tmp) }
 
-        let state = AppState(
-            workspaceStore: WorkspaceStore(fileURL: tmp.appendingPathComponent("workspaces.json")),
+        let state = TestModel.appState(
             projectFiles: ProjectFileStore(directoryURL: tmp.appendingPathComponent("projects", isDirectory: true))
         )
-        let store = ProjectStore(fileURL: tmp.appendingPathComponent("projects.json"))
+        let store = TestModel.projectStore(state)
 
         #expect(state.seedFirstRunIfNeeded(projectStore: store))
 
@@ -159,11 +149,11 @@ struct FirstRunSeedTests {
         #expect(project.name == URL(fileURLWithPath: ProjectPath.currentHome).lastPathComponent)
         #expect(project.path == ProjectPath.currentHome)
         #expect(state.activeProjectID == project.id)
-        // One tab whose pane carries the tutorial as its spawn-time command.
-        let ws = try #require(state.workspaces[project.id])
+        // One tab with a plain shell: no tutorial, no command.
+        let ws = try #require(state.liveTabs[project.id])
         #expect(ws.tabs.count == 1)
         let pane = try #require(ws.tabs.first?.splitRoot.allPanes().first)
-        #expect(pane.start == projectRun.map(PaneStartCommand.typed))
+        #expect(pane.start == nil)
         // And one pinned record — unloaded, so the materialize path builds it.
         #expect(state.pinnedRecords.count == 1)
         #expect(state.pinnedRecords.first?.declaration == FirstRunSeed.pinnedDeclaration)
@@ -176,6 +166,54 @@ struct FirstRunSeedTests {
         #expect(state.pinnedRecords.count == 1)
     }
 
+    /// A first start makes one session for each pane, and no session
+    /// without a pane. The server does not list a new session as running
+    /// at once, so a second start of the pinned tabs took the new Welcome
+    /// tab for dead and made its pane again: three sessions for two panes.
+    @Test
+    func the_first_launch_warms_each_pane_once_and_keeps_every_warmed_pane() async throws {
+        let prior = Preferences.shared.hasSeededFirstRun
+        let priorActive = Preferences.shared.activeProjectID
+        defer {
+            Preferences.shared.hasSeededFirstRun = prior
+            Preferences.shared.activeProjectID = priorActive
+        }
+        Preferences.shared.hasSeededFirstRun = false
+
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("macterm-firstrun-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+
+        let state = TestModel.appState(
+            projectFiles: ProjectFileStore(directoryURL: tmp.appendingPathComponent("projects", isDirectory: true))
+        )
+        // A bundled server that lists no session yet: the state just after
+        // a new pane asks for its session.
+        var server = SessionClient.noop
+        server.isBundled = { true }
+        server.listSessions = { [] }
+        state.sessionClient = server
+        var warmed: [UUID] = []
+        state.incubatePane = { warmed.append($0.id) }
+        let store = TestModel.projectStore(state)
+
+        await state.restoreAtLaunch(projectStore: store).value
+
+        let pinned = try #require(state.pinnedProjectID)
+        let pinnedPanes = state.model.tabs(of: pinned).flatMap { $0.splitRoot.allPanes() }
+        #expect(pinnedPanes.count == 1)
+        let inModel = Set(
+            state.model.projects
+                .flatMap { state.model.tabs(of: $0.id) }
+                .flatMap { $0.splitRoot.allPanes() }
+                .map(\.id)
+        )
+        #expect(Set(warmed).isSubset(of: inModel), "a warmed pane that left the model leaves its session with no pane")
+        #expect(warmed.count == Set(warmed).count)
+        #expect(warmed.contains(pinnedPanes[0].id))
+    }
+
     @Test
     func seeding_does_not_record_the_flag_when_the_snapshot_failed_to_load() throws {
         let prior = Preferences.shared.hasSeededFirstRun
@@ -186,17 +224,17 @@ struct FirstRunSeedTests {
             .appendingPathComponent("macterm-firstrun-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tmp) }
-        // A present-but-undecodable snapshot is what sets `loadFailed`.
-        let snapshot = tmp.appendingPathComponent("workspaces.json")
+        // A present-but-undecodable `gui-state.json` is what sets `loadFailed`.
+        let snapshot = tmp.appendingPathComponent("gui-state.json")
         try Data("{ not json".utf8).write(to: snapshot)
-        let store = WorkspaceStore(fileURL: snapshot)
+        let store = GUIStateStore(fileURL: snapshot)
         _ = store.load()
 
-        let state = AppState(
-            workspaceStore: store,
+        let state = TestModel.appState(
+            guiStateStore: store,
             projectFiles: ProjectFileStore(directoryURL: tmp.appendingPathComponent("projects", isDirectory: true))
         )
-        let projects = ProjectStore(fileURL: tmp.appendingPathComponent("projects.json"))
+        let projects = TestModel.projectStore(state)
 
         #expect(!state.seedFirstRunIfNeeded(projectStore: projects))
         #expect(projects.projects.isEmpty)
@@ -213,11 +251,4 @@ struct FirstRunSeedTests {
     }
 
     private var pinnedRun: String? { pinnedLeaf?.run }
-
-    private var projectRun: String? {
-        guard let tab = FirstRunSeed.projectLayout.tabs.first,
-              case let .pane(leaf) = tab.layout
-        else { return nil }
-        return leaf.run
-    }
 }

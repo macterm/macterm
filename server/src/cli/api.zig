@@ -56,6 +56,7 @@ pub fn listJson(arena: std.mem.Allocator) error{OutOfMemory}!Value {
         try o.put(arena, "name", .{ .string = method.name });
         try o.put(arena, "since", .{ .integer = method.since });
         if (method.doc) |d| try o.put(arena, "doc", .{ .string = d });
+        if (method.debug_only) try o.put(arena, "debug_only", .{ .bool = true });
         try list.append(.{ .object = o });
     }
     var data: ObjectMap = .empty;
@@ -73,6 +74,7 @@ pub fn describe(arena: std.mem.Allocator, method: metadata.Method) error{OutOfMe
     try o.put(arena, "name", .{ .string = method.name });
     try o.put(arena, "since", .{ .integer = method.since });
     if (method.doc) |d| try o.put(arena, "doc", .{ .string = d });
+    if (method.debug_only) try o.put(arena, "debug_only", .{ .bool = true });
     var senders: std.json.Array = .init(arena);
     for (method.senders) |s| try senders.append(.{ .string = s });
     try o.put(arena, "senders", .{ .array = senders });
@@ -460,6 +462,23 @@ test "api lists only the methods that a local client may send, each with a doc" 
     }
 }
 
+test "api list and describe mark the debug actions, and only them" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    var marked: usize = 0;
+    for ((try listJson(a)).object.get("methods").?.array.items) |item| {
+        const o = item.object;
+        const method = find(o.get("name").?.string).?;
+        const debug = if (o.get("debug_only")) |v| v.bool else false;
+        try testing.expectEqual(method.debug_only, debug);
+        if (debug) marked += 1;
+    }
+    try testing.expect(marked >= 6);
+    try testing.expect((try describe(a, find("pane.scroll").?)).object.get("debug_only").?.bool);
+    try testing.expectEqual(null, (try describe(a, find("session.send").?)).object.get("debug_only"));
+}
+
 test "describe gives a JSON Schema with the required keys and the defaults" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
@@ -505,24 +524,22 @@ test "describe gives the doc of each field as description, and its limits" {
     try testing.expectEqualStrings("The new session.", create.get("session").?.object.get("description").?.string);
 }
 
-test "every field of the args and the result of a listed method has a doc" {
-    for (methods) |method| {
-        for ([_][]const u8{ method.args, method.result }) |name| {
-            for (typeDef(name).fields) |f| {
-                if (f.doc == null) std.debug.print("{s}: {s}.{s} has no doc\n", .{ method.name, name, f.name });
-                try testing.expect(f.doc != null);
-            }
-        }
-    }
-}
+test "every field of every type of the schema has a doc" {
+    // The methods' args and results, the events, the envelopes, the pane
+    // messages and the model.
+    var missing: usize = 0;
+    for (metadata.metadata.types) |t| for (t.fields) |f| if (f.doc == null) {
+        std.debug.print("{s}.{s} has no doc\n", .{ t.name, f.name });
+        missing += 1;
+    };
+    try testing.expectEqual(0, missing);
 
-test "every field of a type of messages.zig in a result has a doc" {
-    inline for (.{ m.Session, m.TerminalState, m.Zoom, m.RemovedPane }) |T| {
-        inline for (comptime std.meta.fieldNames(T)) |name| {
-            if (!@hasField(@TypeOf(T.field_doc), name)) std.debug.print("{s}.{s} has no doc\n", .{ @typeName(T), name });
-            try testing.expect(@hasField(@TypeOf(T.field_doc), name));
-        }
-    }
+    // A model type in `$defs` has its descriptions too.
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const defs = (try describe(arena_state.allocator(), find("state.subscribe").?)).object.get("$defs").?.object;
+    const path = defs.get("Project").?.object.get("properties").?.object.get("path").?.object;
+    try testing.expect(path.get("description") != null);
 }
 
 test "describe gives a schema for every method" {

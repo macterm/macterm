@@ -9,7 +9,7 @@ private let logger = Logger(subsystem: appBundleID, category: "RemoteServers")
 /// host's one ssh connection (`SSHConnections`).
 ///
 /// 1. One command checks and attaches (`server/host/attach.sh`): it execs
-///    `~/.local/share/macterm/bin/macterm-<key> proxy` when the file is
+///    `~/.local/share/macterm/bin/macterm-<key> _internal proxy` when the file is
 ///    there, and the proxy's stdio is the protocol stream. A current host
 ///    costs this one command.
 /// 2. Exit 3: no server of this build. The first install on a host asks the
@@ -579,7 +579,7 @@ actor ServerBuilds {
     }
 
     /// The build key of the bundled server, from the name of its macOS file
-    /// (`macterm-<key>-universal-macos.gz`): `scripts/embed-zmx.sh` names the
+    /// (`macterm-<key>-universal-macos.gz`): `scripts/embed-server.sh` names the
     /// files for the key, and `scripts/build.sh` refuses a bundle whose files
     /// are not the build of the tree. nil with no file, or with two.
     nonisolated static let bundledKey: String? = bundledDirectory.flatMap { directory in

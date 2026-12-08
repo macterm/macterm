@@ -18,8 +18,27 @@ load test_helper
   done
 }
 
+@test "the internal commands are only under _internal, and no help names them" {
+  for cmd in askpass server connect proxy __session __create-session; do
+    run "$ZMX" "$cmd" x
+    [ "$status" -eq 64 ]
+    [[ "$output" == *"Unexpected argument '$cmd'"* ]]
+  done
+  run "$ZMX" palette exec /bin/sh -c -- /bin/echo x
+  [ "$status" -eq 64 ]
+  for args in --help "_internal --help"; do
+    run "$ZMX" $args
+    [ "$status" -eq 0 ]
+    for cmd in askpass palette-exec create-session proxy; do
+      [[ "$output" != *"$cmd"* ]]
+    done
+  done
+  run "$ZMX" --help
+  [[ "$output" != *"_internal"* ]]
+}
+
 @test "connect with no session name exits non-zero" {
-  run "$ZMX" connect
+  run "$ZMX" _internal connect
   [ "$status" -ne 0 ]
   [[ "$output" == *"session name required"* ]]
 }
@@ -48,18 +67,67 @@ load test_helper
   [ ! -S "$MACTERM_RUNTIME_DIR/.server" ]
 }
 
-@test "status names the server's build and pid" {
-  "$ZMX" server
+@test "status names the server's build and pid, and exits 2 with no app" {
+  "$ZMX" _internal server
   pid=$(python3 "$BATS_TEST_DIRNAME/v2client.py" server-pid)
   build=$("$ZMX" version | head -1 | cut -f3)
   run "$ZMX" status
-  [ "$status" -eq 0 ]
-  [ "$output" = "Macterm $build (pid $pid)" ]
+  [ "$status" -eq 2 ]
+  [ "$output" = "Server $build (pid $pid)" ]
   run "$ZMX" status --json
-  [ "$status" -eq 0 ]
-  [ "$(printf '%s' "$output" | python3 -c 'import json,sys; print(json.load(sys.stdin)["status"]["pid"])')" = "$pid" ]
+  [ "$status" -eq 2 ]
+  [ "$(printf '%s' "$output" | python3 -c 'import json,sys; s=json.load(sys.stdin)["status"]; print(s["server"]["pid"], "version" in s)')" = "$pid False" ]
   run "$ZMX" status --socket "$MACTERM_RUNTIME_DIR/.server"
+  [ "$status" -eq 2 ]
+}
+
+@test "status names the app's version and pid, then the server" {
+  "$ZMX" _internal server
+  pid=$(python3 "$BATS_TEST_DIRNAME/v2client.py" server-pid)
+  build=$("$ZMX" version | head -1 | cut -f3)
+  # A stand-in app: it serves with a version until the test ends.
+  PYTHONPATH="$BATS_TEST_DIRNAME" python3 -c '
+import os, sys, time
+from v2client import ServerClient
+app = ServerClient(level=3)
+app.call("app.serve", version="1.34.0")
+open(sys.argv[1], "w").write(str(os.getpid()))
+time.sleep(30)
+' "$RT/app.pid" &
+  app_job=$!
+  for _ in $(seq 100); do [ -s "$RT/app.pid" ] && break; sleep 0.1; done
+  app_pid=$(<"$RT/app.pid")
+  run "$ZMX" status
+  kill "$app_job"
+  echo "status $status: $output"
   [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "Macterm 1.34.0 (pid $app_pid)" ]
+  [ "${lines[1]}" = "Server $build (pid $pid)" ]
+}
+
+@test "ssh: a leading help flag prints help, and the help flags that the relay passes reach ssh" {
+  # `macterm ssh` answers a help flag before the destination itself. The
+  # shell integration's relay calls `ghostty +ssh <flags> -- "$@"` (the shim
+  # gives that to `macterm ssh`), so a help flag after `--` goes to ssh.
+  # A script that prints its arguments stands in for ssh: GNU /bin/echo
+  # answers --help itself.
+  printf '#!/bin/sh\necho "$*"\n' > "$BATS_TEST_TMPDIR/ssh"
+  chmod +x "$BATS_TEST_TMPDIR/ssh"
+  help=$("$ZMX" help ssh)
+  for args in "--help" "-h" "--verbose --help"; do
+    run "$ZMX" ssh $args
+    [ "$status" -eq 0 ]
+    [ "$output" = "$help" ]
+  done
+  echo_ssh=(ssh --forward-env=false --terminfo=false --ssh "$BATS_TEST_TMPDIR/ssh")
+  run "$ZMX" "${echo_ssh[@]}" -- --help
+  [ "$status" -eq 0 ]
+  [ "$output" = "--help" ]
+  run "$ZMX" "${echo_ssh[@]}" -- -p 2222 prod
+  [ "$output" = "-p 2222 prod" ]
+  run "$ZMX" "${echo_ssh[@]}" user@example.com -h
+  [ "$status" -eq 0 ]
+  [ "$output" = "user@example.com -h" ]
 }
 
 @test "version names the build" {
@@ -81,7 +149,7 @@ wait_dump() {
 }
 
 @test "pane run, key, dump and inspect reach a session with no GUI" {
-  "$ZMX" __create-session cli1 -- /bin/sh
+  "$ZMX" _internal create-session cli1 -- /bin/sh
   run "$ZMX" pane run --session cli1 -- echo ran-it
   [ "$status" -eq 0 ]
   [ "$output" = "" ]
@@ -120,7 +188,7 @@ wait_dump() {
 }
 
 @test "session list, info and kill" {
-  "$ZMX" __create-session cli2 -- /bin/sh
+  "$ZMX" _internal create-session cli2 -- /bin/sh
   run "$ZMX" session list
   [ "$status" -eq 0 ]
   [[ "$output" == "cli2  clients:0  pid:"*"  -" ]]
@@ -135,7 +203,7 @@ wait_dump() {
 }
 
 @test "pane verbs name the session that the server does not have" {
-  "$ZMX" server
+  "$ZMX" _internal server
   run "$ZMX" pane dump --session nope
   [ "$status" -eq 1 ]
   [[ "$output" == *'no zmx session named "nope"'* ]]
@@ -161,7 +229,7 @@ wait_dump() {
 @test "api call sends a request to the server and prints the result" {
   run "$ZMX" api call ping
   [ "$status" -eq 2 ]
-  "$ZMX" __create-session api1 -- /bin/sh
+  "$ZMX" _internal create-session api1 -- /bin/sh
   run "$ZMX" api call session.info --args '{"id": "api1"}'
   [ "$status" -eq 0 ]
   [ "$(printf '%s' "$output" | python3 -c 'import json,sys; s=json.load(sys.stdin)["session"]; print(s["id"], s["state"])')" = "api1 running" ]
@@ -181,4 +249,157 @@ wait_dump() {
   [ "$status" -eq 0 ]
   run "$ZMX" session info api1
   [ "$status" -eq 1 ]
+}
+
+# Prints the value at the Python expression $1 of the JSON on stdin (`r`).
+json_py() {
+  python3 -c "import json, sys; r = json.load(sys.stdin); print($1)"
+}
+
+@test "api call session.history with tail_lines gives the last lines and counts the cut" {
+  "$ZMX" _internal create-session tail1 -- /bin/sh
+  "$ZMX" api call session.send --args '{"id": "tail1", "text": "for i in 1 2 3 4 5 6; do echo tail-$i; done"}'
+  wait_dump tail1 tail-6
+  run "$ZMX" api call session.history --args '{"id": "tail1", "scrollback": true, "tail_lines": 2}'
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s' "$output" | json_py 'len(r["text"].rstrip("\n").split("\n")) <= 2 and r["truncated"] and r["lines_cut"] > 0')" = "True" ]
+  # All lines: nothing cut.
+  run "$ZMX" api call session.history --args '{"id": "tail1", "scrollback": true, "tail_lines": 100000}'
+  [ "$(printf '%s' "$output" | json_py '"tail-1" in r["text"] and not r["truncated"] and r["lines_cut"] == 0')" = "True" ]
+  run "$ZMX" api call session.history --args '{"id": "tail1", "tail_lines": 0}'
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"(invalid_args)"* ]]
+}
+
+@test "api call session.wait ends at the marker, at the timeout, when the shell is quiet, and at the exit" {
+  "$ZMX" _internal create-session wait1 -- /bin/sh
+  # The typed command line holds the marker, but does not start with it.
+  "$ZMX" api call session.send --args '{"id": "wait1", "text": "sleep 1; echo w-$((40+2))-done"}'
+  start=$(date +%s)
+  run "$ZMX" api call session.wait --args '{"id": "wait1", "text": "w-42", "timeout_ms": 10000}'
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s' "$output" | json_py 'r["end"], r["line"]')" = "matched w-42-done" ]
+  [ $(($(date +%s) - start)) -ge 1 ]
+  # A marker that is already in the text ends the wait at once.
+  run "$ZMX" api call session.wait --args '{"id": "wait1", "text": "w-42", "timeout_ms": 10000}'
+  [ "$(printf '%s' "$output" | json_py 'r["end"]')" = "matched" ]
+
+  run "$ZMX" api call session.wait --args '{"id": "wait1", "text": "never-here", "timeout_ms": 300}'
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s' "$output" | json_py 'r["end"], r.get("line")')" = "timeout None" ]
+
+  # With no marker: no run and 500 ms with no output. A command that prints
+  # nothing is a run.
+  "$ZMX" api call session.send --args '{"id": "wait1", "text": "sleep 2"}'
+  start=$(date +%s)
+  run "$ZMX" api call session.wait --args '{"id": "wait1", "timeout_ms": 10000}'
+  [ "$(printf '%s' "$output" | json_py 'r["end"]')" = "done" ]
+  [ $(($(date +%s) - start)) -ge 2 ]
+
+  "$ZMX" api call session.send --args '{"id": "wait1", "text": "exit"}'
+  run "$ZMX" api call session.wait --args '{"id": "wait1", "text": "never-here", "timeout_ms": 5000}'
+  [ "$(printf '%s' "$output" | json_py 'r["end"]')" = "exited" ]
+}
+
+@test "api call session.wait refuses a bad marker or timeout before it waits" {
+  "$ZMX" _internal create-session wait2 -- /bin/sh
+  run "$ZMX" api call session.wait --args '{"id": "wait2", "timeout_ms": 600001}'
+  [ "$status" -eq 1 ]
+  run "$ZMX" api call session.wait --args '{"id": "wait2", "text": ""}'
+  [ "$status" -eq 1 ]
+  run "$ZMX" api call session.wait --args '{"id": "nope"}'
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"(not_found)"* ]]
+  run "$ZMX" api describe session.wait
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s' "$output" | json_py 'sorted(r["args"]["properties"]), r["args"]["properties"]["timeout_ms"]["maximum"]')" = "['id', 'text', 'timeout_ms'] 600000" ]
+}
+
+# The runner of a palette `run:` action (src/cli/palette_exec.zig). It runs
+# MACTERM_PALETTE_COMMAND through the shell, then becomes the launch.
+@test "_internal palette-exec runs the command, then becomes the launch without the command in its environment" {
+  run env MACTERM_PALETTE_COMMAND='echo first' "$ZMX" _internal palette-exec /bin/sh -c -- \
+    /bin/sh -c 'echo "second ${MACTERM_PALETTE_COMMAND-unset}"; exit 7'
+  [ "$status" -eq 7 ]
+  [ "$output" = "first
+second unset" ]
+}
+
+@test "_internal palette-exec runs a #! command as a script, and a failed command still starts the launch" {
+  run env MACTERM_PALETTE_COMMAND='echo "failed"; exit 3' "$ZMX" _internal palette-exec /bin/sh -c -- /bin/echo launch
+  [ "$status" -eq 0 ]
+  [ "$output" = "failed
+launch" ]
+  # The trampoline is the app's, and its #! path uses the mktemp of macOS.
+  if [[ "$(uname)" == Darwin ]]; then
+    run env MACTERM_PALETTE_COMMAND='#!/bin/sh
+echo "from a script"; exit 3' "$ZMX" _internal palette-exec /bin/sh -c -- /bin/echo launch
+    [ "$status" -eq 0 ]
+    [ "$output" = "from a script
+launch" ]
+  fi
+}
+
+@test "_internal palette-exec with no command becomes the launch, and the launch gets the default SIGPIPE" {
+  command -v perl >/dev/null || skip "no perl"
+  run env -u MACTERM_PALETTE_COMMAND "$ZMX" _internal palette-exec /bin/sh -c -- \
+    perl -e 'print defined $SIG{PIPE} && $SIG{PIPE} eq "IGNORE" ? "ignored" : "default"'
+  [ "$status" -eq 0 ]
+  [ "$output" = "default" ]
+}
+
+@test "_internal palette-exec says what it cannot run" {
+  run "$ZMX" _internal palette-exec
+  [ "$status" -eq 2 ]
+  [ "$output" = "macterm: _internal palette-exec: expected <shell> <flags…> -- <command…>" ]
+  # Through sh, because bats warns on a bare exit of 127.
+  run sh -c '"$0" _internal palette-exec /bin/sh -c -- /nonexistent/launch 2>&1; echo "exit $?"' "$ZMX"
+  [[ "$output" == "macterm: _internal palette-exec: could not run /nonexistent/launch: "*"
+exit 127" ]]
+  run env MACTERM_PALETTE_COMMAND='echo x' "$ZMX" _internal palette-exec /nonexistent/shell -c -- /bin/echo launch
+  [ "$status" -eq 0 ]
+  [[ "$output" == "macterm: _internal palette-exec: could not start /nonexistent/shell: "*"
+launch" ]]
+}
+
+@test "_internal palette-exec turns ⌃Z off for the command, then gives the launch the terminal and its settings back" {
+  command -v python3 >/dev/null || skip "no python3"
+  command -v bash >/dev/null || skip "no bash"
+  run python3 - "$ZMX" <<'PY'
+import os, pty, signal, sys
+zmx = sys.argv[1]
+# A runner that hangs fails the test, not the job.
+signal.alarm(20)
+susp = "stty -a | tr ';' '\\n' | grep -o 'susp = [^ ]*'"
+# The launch says if its process group has the terminal. Without the
+# tcsetpgrp of the runner, bash -i keeps it and the launch is in the background.
+launch = susp + '; if [ "$(ps -o tpgid= -p $$ | tr -d " ")" = "$(ps -o pgid= -p $$ | tr -d " ")" ]; then echo FOREGROUND; else echo BACKGROUND; fi'
+os.environ["MACTERM_PALETTE_COMMAND"] = "echo COMMAND; " + susp
+os.environ["HOME"] = os.environ.get("BATS_TEST_TMPDIR", "/tmp")
+pid, fd = pty.fork()
+if pid == 0:
+    os.execv(zmx, [zmx, "_internal", "palette-exec", "/bin/bash", "--norc", "-i", "-c", "--", "/bin/sh", "-c", launch])
+out = b""
+while True:
+    try:
+        chunk = os.read(fd, 4096)
+    except OSError:
+        break
+    if not chunk:
+        break
+    out += chunk
+_, code = os.waitpid(pid, 0)
+print(out.decode(errors="replace").replace("\r", ""))
+print("runner wait status", code)
+PY
+  # bats shows this only when the test fails.
+  echo "status $status: $output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"COMMAND"*"susp = <undef>"*"susp = ^Z"*"FOREGROUND"* ]]
+}
+
+@test "_internal palette-exec takes no help flag" {
+  run "$ZMX" _internal palette-exec -h
+  [ "$status" -eq 2 ]
+  [ "$output" = "macterm: _internal palette-exec: expected <shell> <flags…> -- <command…>" ]
 }

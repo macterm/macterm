@@ -17,6 +17,9 @@ struct ProjectMemoryPanel: View {
     private var projectStore
 
     static let width: CGFloat = 320
+    /// The panel's padding.
+    static let panelPadding: CGFloat = 16
+
     /// The failure card's corner: the rows are cards like it.
     static let rowCornerRadius: CGFloat = 12
     static let recentLimit = 8
@@ -36,7 +39,7 @@ struct ProjectMemoryPanel: View {
                 header
                 content
             }
-            .padding(16)
+            .padding(Self.panelPadding)
         }
         .scrollIndicators(.never)
         .frame(width: Self.width)
@@ -84,7 +87,7 @@ struct ProjectMemoryPanel: View {
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             projectIcon
-            Text(verbatim: project.name)
+            ProjectPathText.text(SidebarTree.names(of: project, in: projectStore))
                 .font(.title2.weight(.semibold))
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -173,7 +176,7 @@ struct ProjectMemoryPanel: View {
                         .foregroundStyle(MactermTheme.fgMuted)
                 }
                 if let failure = summary.unresolvedFailure {
-                    failureCard(failure)
+                    ProjectMemoryFailureCard(entry: failure)
                 }
             }
         }
@@ -240,34 +243,6 @@ struct ProjectMemoryPanel: View {
 
     private func writeSummary() {
         Task { await memory.writeSummary(project.id, force: true) }
-    }
-
-    private func failureCard(_ entry: MemoryEntry) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                outcomeGlyph(.failure)
-                Text(verbatim: entry.command ?? "")
-                    .font(.callout.monospaced())
-                    .lineLimit(2)
-                    .truncationMode(.middle)
-            }
-            if let code = entry.exitCode {
-                Text("Failed with exit code \(code)")
-                    .font(.caption)
-                    .foregroundStyle(MactermTheme.failure)
-            }
-            if let tail = entry.failureTail {
-                Text(verbatim: tail)
-                    .font(.caption.monospaced())
-                    .foregroundStyle(MactermTheme.fgMuted)
-                    .lineLimit(6)
-                    .truncationMode(.head)
-                    .textSelection(.enabled)
-            }
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(MactermTheme.failure.opacity(0.12), in: .rect(cornerRadius: 12))
     }
 
     private func actionRow(_ action: QuickAction) -> some View {
@@ -477,5 +452,55 @@ private struct RowButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .opacity(configuration.isPressed ? 0.6 : 1)
+    }
+}
+
+/// The failure card of the panel: the command, its exit code and the end of
+/// its output tail (`ProjectMemorySummary.unresolvedFailure`).
+@available(macOS 26.0, *)
+struct ProjectMemoryFailureCard: View {
+    let entry: MemoryEntry
+
+    static let padding: CGFloat = 10
+    /// The rows of the tail: the card stays this tall.
+    static let tailRows = 6
+    /// The cells on one row of the tail: the card's text width over the
+    /// advance of the font that `.caption.monospaced()` resolves to,
+    /// measured.
+    static let tailColumns: Int = {
+        let size = NSFont.preferredFont(forTextStyle: .caption1).pointSize
+        let font = NSFont.monospacedSystemFont(ofSize: size, weight: .regular)
+        let advance = ("0" as NSString).size(withAttributes: [.font: font]).width
+        let textWidth = ProjectMemoryPanel.width - 2 * ProjectMemoryPanel.panelPadding - 2 * padding
+        return max(1, Int(textWidth / advance))
+    }()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "xmark.circle.fill").foregroundStyle(MactermTheme.failure)
+                Text(verbatim: entry.command ?? "")
+                    .font(.callout.monospaced())
+                    .lineLimit(2)
+                    .truncationMode(.middle)
+            }
+            if let code = entry.exitCode {
+                Text("Failed with exit code \(code)")
+                    .font(.caption)
+                    .foregroundStyle(MactermTheme.failure)
+            }
+            if let tail = entry.failureTail {
+                // The end of the tail: the error is the last line. The text
+                // already fits the card's rows (`MemoryEntry.cardTail`), so
+                // no `lineLimit` cuts the end of it.
+                Text(verbatim: MemoryEntry.cardTail(tail, rows: Self.tailRows, columns: Self.tailColumns))
+                    .font(.caption.monospaced())
+                    .foregroundStyle(MactermTheme.fgMuted)
+                    .textSelection(.enabled)
+            }
+        }
+        .padding(Self.padding)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(MactermTheme.failure.opacity(0.12), in: .rect(cornerRadius: ProjectMemoryPanel.rowCornerRadius))
     }
 }

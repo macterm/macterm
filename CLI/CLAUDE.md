@@ -1,1 +1,0 @@
-../Macterm/Control/AGENTS.md

@@ -5,11 +5,11 @@ private let logger = Logger(subsystem: appBundleID, category: "FirstRunSeed")
 
 extension AppState {
     /// Give a genuinely fresh install something to look at: a pinned
-    /// "Welcome" row and a Home project with one tab, each printing a short
-    /// tutorial as terminal output. See `FirstRunSeed` for the policy and
+    /// "Welcome" row that prints a short tutorial as terminal output, and a
+    /// Home project with one plain shell tab. See `FirstRunSeed` for the policy and
     /// `Tutorial` for the text.
     ///
-    /// Runs from `MainWindow`'s launch task, AFTER `restoreSelection` — which
+    /// Runs from `restoreAtLaunch`, AFTER `restoreSelection` — which
     /// is what makes "empty" answerable: the snapshot is loaded, the pinned
     /// records are reconciled against `pinned.yaml`, and `loadFailed` is
     /// known. `AppState` doesn't own the `ProjectStore` (the same reason
@@ -22,7 +22,7 @@ extension AppState {
             alreadySeeded: Preferences.shared.hasSeededFirstRun,
             projectCount: projectStore.projects.count,
             pinnedRecordCount: pinnedRecords.count,
-            workspaceCount: workspaces.count,
+            projectsWithTabs: model.projects.count(where: { $0.isSelectable && !model.tabs(of: $0.id).isEmpty }),
             snapshotLoadFailed: snapshotLoadFailed,
             isHarnessRun: BenchmarkControl.isEnabled
         )
@@ -41,30 +41,18 @@ extension AppState {
         // retried on the next launch on top of what it did manage to create.
         Preferences.shared.hasSeededFirstRun = true
 
-        let project = projectStore.create(name: FirstRunSeed.projectName, path: FirstRunSeed.projectPath)
-        // A pure-spawn reconcile (no live workspace → nothing to destroy) is
-        // how the declared `run:` reaches the pane as a typed `PaneStartCommand`.
-        let plan = LayoutReconciler.plan(
-            layout: FirstRunSeed.projectLayout,
-            workspace: nil,
-            projectRoot: project.path,
-            projectID: project.id
-        )
-        if let planned = plan.tabs.first {
-            let tab = TerminalTab(
-                id: UUID(),
-                splitRoot: planned.root,
-                focusedPaneID: planned.focusedPaneID,
-                customTitle: planned.title
-            )
-            workspaces[project.id] = Workspace(id: project.id, tabs: [tab], activeTabID: tab.id)
-        }
+        guard let project = projectStore.create(name: FirstRunSeed.projectName, path: FirstRunSeed.projectPath) else { return false }
+        // The project's first tab is a plain shell with no `run:`, the same
+        // tab that every added project gets. `projectAdded` does nothing when
+        // the `onAdd` hook of the store already gave the tab.
+        projectAdded(project)
 
         // The pinned half is added as a record with no live tab — exactly the
         // state a relaunch restores from a declaration-only `pinned.yaml`
-        // entry — so `materializeRestoredPinnedTabs` builds and warms it
-        // through the one path that already knows how.
-        ensurePinnedWorkspace()
+        // entry — so `materializeRestoredPinnedTabs`, which the launch runs
+        // after the seed, builds and warms it through the one path that
+        // already knows how.
+        ensurePinnedProject()
         pinnedRecords.append(PinnedTabRecord(
             id: UUID(),
             declaration: FirstRunSeed.pinnedDeclaration,
@@ -73,11 +61,11 @@ extension AppState {
         ))
 
         // Selects, warms and (via the pinned membership change) writes
-        // `pinned.yaml`. The project tab is the one on screen; the pinned row
-        // sits above it with its own tutorial already printed.
+        // `pinned.yaml`. The project tab is the one on screen. The launch
+        // starts the pinned row after the seed (`restoreAtLaunch`), so it
+        // sits above the tab with its tutorial already printed.
         selectProject(project)
-        saveWorkspaces()
-        Task { await materializeRestoredPinnedTabs() }
+        persistState()
         return true
     }
 }

@@ -15,6 +15,16 @@ struct PaletteItem: Identifiable {
     let id: String
     let title: String
     let subtitle: String?
+    /// The subtitle ends in a path (`PathRow`): a long one is cut in the
+    /// middle, so the end of the path stays. Other subtitles are cut at the
+    /// end.
+    let subtitleIsPath: Bool
+    /// The names of the project path that `title` is
+    /// (`Project.displayPathText`), or nil. The row draws them with a dim
+    /// separator (`ProjectPathText`).
+    let titlePath: [String]?
+    /// The same for `subtitle`.
+    let subtitlePath: [String]?
     let category: String?
     let keybind: String?
     /// The keybind split into individual glyphs (e.g. `["⇧", "⌘", "A"]`) so the
@@ -54,6 +64,9 @@ struct PaletteItem: Identifiable {
         id: String? = nil,
         title: String,
         subtitle: String? = nil,
+        subtitleIsPath: Bool = false,
+        titlePath: [String]? = nil,
+        subtitlePath: [String]? = nil,
         category: String? = nil,
         keybind: String? = nil,
         keybindSymbols: [String]? = nil,
@@ -70,6 +83,9 @@ struct PaletteItem: Identifiable {
         self.id = id ?? "\(category ?? "")/\(title)"
         self.title = title
         self.subtitle = subtitle
+        self.subtitleIsPath = subtitleIsPath
+        self.titlePath = titlePath
+        self.subtitlePath = subtitlePath
         self.category = category
         self.keybind = keybind
         self.keybindSymbols = keybindSymbols
@@ -93,6 +109,9 @@ struct PaletteItem: Identifiable {
             id: id,
             title: title,
             subtitle: subtitle,
+            subtitleIsPath: subtitleIsPath,
+            titlePath: titlePath,
+            subtitlePath: subtitlePath,
             category: category,
             keybind: keybind,
             keybindSymbols: keybindSymbols,

@@ -193,28 +193,6 @@ struct GhosttyTerminalNSViewTests {
         #expect(input.enabled)
     }
 
-    // MARK: - Progress report routing
-
-    /// ERROR, REMOVE and PAUSE all end the run. The session keeps the
-    /// failure, not the view.
-    @Test
-    func progressReport_routesToStartAndFinish() {
-        let view = GhosttyTerminalNSView(
-            paneID: UUID(),
-            workingDirectory: "/tmp",
-            sessionName: "progress-test"
-        )
-        var events: [String] = []
-        view.onProgressStarted = { events.append("started") }
-        view.onProgressFinished = { events.append("finished") }
-
-        view.surfaceDidReportProgress(.running)
-        view.surfaceDidReportProgress(.failed)
-        view.surfaceDidReportProgress(.ended)
-
-        #expect(events == ["started", "finished", "finished"])
-    }
-
     // MARK: - Context-menu scroll navigation
 
     private typealias Snapshot = GhosttyTerminalNSView.ScrollbarSnapshot
@@ -249,6 +227,48 @@ struct GhosttyTerminalNSViewTests {
         #expect(middle.canScrollUp)
         #expect(middle.canScrollDown)
     }
+
+    // MARK: - Interaction
+
+    /// A modifier key alone is not input to the pane. After Escape closes
+    /// the palette, the pane has the focus, and the ⌘ of the next palette
+    /// chord comes to it first. That key must not post
+    /// `.paneUserInteraction`, which collapses the sidebar's set of rows
+    /// (`AppState.collapseSidebarSelection(in:)`) before the palette
+    /// records its target. A typed key still posts it.
+    @Test
+    func a_modifier_key_alone_does_not_collapse_the_sidebar_set() throws {
+        let view = makeView()
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [], backing: .buffered, defer: true)
+        window.contentView?.addSubview(view)
+        let pane = Pane(projectPath: "/tmp", projectID: UUID())
+        pane.connectViewCallbacks(view)
+        let posts = PostCounter()
+        let token = NotificationCenter.default.addObserver(forName: .paneUserInteraction, object: window, queue: nil) { _ in
+            posts.posted += 1
+        }
+        defer { NotificationCenter.default.removeObserver(token) }
+
+        let command = try #require(NSEvent.keyEvent(
+            with: .flagsChanged,
+            location: .zero,
+            modifierFlags: .command,
+            timestamp: 0,
+            windowNumber: window.windowNumber,
+            context: nil,
+            characters: "",
+            charactersIgnoringModifiers: "",
+            isARepeat: false,
+            keyCode: 55
+        ))
+        view.flagsChanged(with: command)
+        #expect(posts.posted == 0, "the ⌘ of a chord is not input to the pane")
+
+        view.onInteraction?()
+        #expect(posts.posted == 1, "a typed key or a click still collapses the set")
+    }
+
+    // MARK: - IME composition state
 
     // MARK: - IME composition state
 
@@ -373,4 +393,9 @@ struct GhosttyTerminalNSViewTests {
     func commandQ_onACyrillicKey_isGhosttysQuitOnceItCarriesItsText() throws {
         #expect(try defaultKeybindsClaimCommand(keyCode: 12, unshifted: "\u{0439}", text: "q"))
     }
+}
+
+/// Counts the posts of a notification in a test.
+private final class PostCounter: @unchecked Sendable {
+    var posted = 0
 }

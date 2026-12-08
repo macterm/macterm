@@ -163,7 +163,7 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
     /// A manual surface with writes that go nowhere. `nonisolated`, because
     /// libghostty calls the callbacks on its IO thread (see
     /// `GhosttyApp.makeRuntimeConfig`).
-    nonisolated private static func enableManualIO(_ config: inout ghostty_surface_config_s) {
+    nonisolated static func enableManualIO(_ config: inout ghostty_surface_config_s) {
         config.manual_io = true
         config.manual_write = { _, _, _ in }
         config.manual_resize = { _, _, _, _, _ in }

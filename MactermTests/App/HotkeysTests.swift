@@ -4,6 +4,50 @@ import Testing
 
 @MainActor
 struct HotkeysTests {
+    // MARK: - Close Tab and Remove Project
+
+    /// Close Tab keeps its id, so a binding, a flag and a Shortcuts action
+    /// saved under it still work. Remove Project is bindable now, with no
+    /// default keybind (⌘W stays Close Pane).
+    @Test
+    func close_tab_keeps_its_id_and_remove_project_is_bindable() {
+        #expect(HotkeyAction(rawValue: "close_tab") == .closeTab)
+        #expect(HotkeyAction.closeTab.defaultsKey == "macterm.hotkey.close_tab")
+        #expect(MactermKeybind(rawValue: "close_tab")?.hotkeyAction == .closeTab)
+        #expect(AppCommand.removeProject.hotkeyAction == .removeProject)
+        #expect(HotkeyAction.removeProject.appCommand == .removeProject)
+        #expect(MactermKeybind(rawValue: "remove_project")?.hotkeyAction == .removeProject)
+        #expect(HotkeyAction.closeTab.defaultShortcut == "none")
+        #expect(HotkeyAction.removeProject.defaultShortcut == "none")
+        #expect(HotkeyAction.closePane.defaultShortcut == "cmd+w")
+        #expect(AppCommand.removeProject.searchAliases.contains("Remove Current Project"))
+    }
+
+    // MARK: - Open Ghostty Config
+
+    /// The rename keeps the old id, so a binding and a Shortcuts action
+    /// saved under it still work, and a search for the old title finds it.
+    @Test
+    func open_ghostty_config_keeps_the_stored_name_and_the_old_title() {
+        #expect(HotkeyAction(rawValue: "open_macterm_config") == .openGhosttyConfig)
+        #expect(MactermKeybind(rawValue: "open_macterm_config")?.hotkeyAction == .openGhosttyConfig)
+        #expect(AppCommand.openGhosttyConfig.englishTitle == "Open Ghostty Config")
+        #expect(AppCommand.openGhosttyConfig.searchAliases.contains("Open Macterm Config"))
+    }
+
+    @Test
+    func a_close_tab_keybind_saved_before_still_matches() throws {
+        let action = HotkeyAction.closeTab
+        let prior = Preferences.defaults.string(forKey: "macterm.hotkey.close_tab")
+        defer { HotkeyRegistry.setShortcutString(prior ?? action.defaultShortcut, for: action) }
+        // A keybind saved by an earlier build, under the old key.
+        Preferences.defaults.set("cmd+shift+k", forKey: "macterm.hotkey.close_tab")
+        HotkeyRegistry.setShortcutString("cmd+shift+k", for: action)
+        #expect(HotkeyRegistry.selectedShortcutString(for: action) == "cmd+shift+k")
+        let chord = try keyEvent("K", [.command, .shift], keyCode: 40)
+        #expect(HotkeyRegistry.matches(chord, action: .closeTab))
+    }
+
     // MARK: - parseShortcut
 
     @Test
@@ -389,16 +433,45 @@ struct HotkeysTests {
     }
 
     @Test
-    func move_tab_and_move_pane_ship_on_the_arrow_keys() {
-        #expect(HotkeyAction.moveTabUp.defaultShortcut == "ctrl+left")
-        #expect(HotkeyAction.moveTabDown.defaultShortcut == "ctrl+right")
+    func move_tab_ships_on_control_shift_brackets() throws {
+        #expect(HotkeyAction.moveTabUp.defaultShortcut == "ctrl+shift+[")
+        #expect(HotkeyAction.moveTabDown.defaultShortcut == "ctrl+shift+]")
+        #expect(HotkeyRegistry.displayString(for: HotkeyAction.moveTabUp.defaultShortcut) == "⌃⇧[")
+        #expect(HotkeyRegistry.displayString(for: HotkeyAction.moveTabDown.defaultShortcut) == "⌃⇧]")
+        let up = try #require(HotkeyRegistry.parseShortcut(HotkeyAction.moveTabUp.defaultShortcut))
+        #expect(up.keyToken == "[")
+        #expect(up.modifiers == [.control, .shift])
+        // ⇧ makes the key type { and }, which are not key tokens: the event
+        // names the key by its position, so the chord reaches the binding.
+        #expect(HotkeyRegistry.eventToken(charactersIgnoringModifiers: "{", keyCode: 33, commandCharacter: nil) == "[")
+        #expect(HotkeyRegistry.eventToken(charactersIgnoringModifiers: "}", keyCode: 30, commandCharacter: nil) == "]")
+        #expect(AppCommand.moveTabUp.category == .tabs)
+        #expect(HotkeyAction.moveTabUp.title == "Move Tab Up")
+    }
+
+    /// Each kind of node has its own actions (Ethan, ui-review 0673). The
+    /// keys stay with the tab actions, as before; the project actions are
+    /// new and unbound, and each keeps its own Keymaps row and id.
+    @Test
+    func the_project_actions_are_their_own_unbound_rows() {
+        #expect(HotkeyAction.renameTab.defaultShortcut == "cmd+r")
+        for action in [HotkeyAction.renameProject, .moveProjectUp, .moveProjectDown, .moveToProject, .moveProjectToProject] {
+            #expect(action.defaultShortcut == "none", "\(action.rawValue)")
+        }
+        #expect(HotkeyAction.moveProjectToProject.rawValue == "move_project_to_project")
+        #expect(HotkeyAction.moveToProject.title == "Move Tab to Project")
+        #expect(HotkeyAction.moveProjectToProject.title == "Move into Project")
+        #expect(Search.matches("move project", in: [AppCommand.moveProjectToProject.englishTitle]))
+        #expect(AppCommand.moveProjectUp.category == .projects)
+    }
+
+    @Test
+    func move_pane_ships_on_the_arrow_keys() {
         #expect(HotkeyAction.movePaneLeft.defaultShortcut == "cmd+ctrl+left")
         #expect(HotkeyAction.movePaneRight.defaultShortcut == "cmd+ctrl+right")
         #expect(HotkeyAction.movePaneUp.defaultShortcut == "cmd+ctrl+up")
         #expect(HotkeyAction.movePaneDown.defaultShortcut == "cmd+ctrl+down")
-        #expect(AppCommand.moveTabUp.category == .tabs)
         #expect(AppCommand.movePaneLeft.category == .panes)
-        #expect(HotkeyAction.moveTabUp.title == "Move Tab Up")
         #expect(HotkeyAction.movePaneRight.title == "Move Pane Right")
     }
 

@@ -39,6 +39,9 @@ error. ⌘R reads the file again.
 - **`read_only` means ask.** The user can make a pane read-only. Then `pane run` and `pane key` answer
   `read_only` and type nothing. `macterm pane inspect` shows `read-only`. Do not try to turn it off. Ask
   the user.
+- **A remote pane needs its host's connection.** `pane run` and `pane key` reach a pane on a host only
+  while Macterm's ssh connection to that host is up. Otherwise they answer `is not connected` and type
+  nothing. Ask the user to open Macterm, which connects the host.
 - **Wait for a sentinel, not for a fixed time.** Make the command create a file when it ends, or print a
   marker that you assemble at run time: `printf done-%s 4f1c` prints `done-4f1c`. The echoed command line
   never contains it. Use a new random token each time. Give each wait loop a deadline.
@@ -164,8 +167,13 @@ macterm palette list
 
 This prints the id of each palette, its keybind (or `-`), and its name. For a file that Macterm
 could not read, it prints `error:` and the reason. The reason names the node and the field, for
-example `pods: enter: no node named pod`. Fix the file and run the command again. The palette itself
-opens with ⌘P. There is no CLI verb for that. If a listing has side effects, never run its command yourself to test
+example `pods: enter: no node named pod`. Fix the file and run the command again.
+
+A file that reads can still have problems. Each problem is a line under the palette that starts
+with `problem:`, for example `problem: root item 1 (One): icon: pluss is not an SF Symbol on this Mac`.
+The palette works, but that icon is empty. Fix the name. In `--json`, the problems are in `problems`.
+
+The palette itself opens with ⌘P. There is no CLI verb for that. If a listing has side effects, never run its command yourself to test
 it. The shell of the user runs it.
 
 ## Keeping it theirs

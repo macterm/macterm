@@ -139,12 +139,14 @@ fn ensureParent(path: []const u8) void {
 
 // ── state.subscribe ─────────────────────────────────────────────────────────
 
-pub fn subscribe(s: *Server, p: *Peer, re: u64) void {
-    if (registry.allSettled(s)) return replySubscribe(s, p.id, re);
-    registry.wait(s, &s.list_waiters, .{ .peer = p.id, .re = re, .kind = .subscribe });
+pub fn subscribe(s: *Server, p: *Peer, re: u64, status_read: bool) void {
+    if (registry.allSettled(s)) return replySubscribe(s, p.id, re, status_read);
+    registry.wait(s, &s.list_waiters, .{ .peer = p.id, .re = re, .kind = .subscribe, .status_read = status_read });
 }
 
-pub fn replySubscribe(s: *Server, peer: u64, re: u64) void {
+/// With `status_read`, each exited session in the reply is a status read
+/// (`registry.listRead`).
+pub fn replySubscribe(s: *Server, peer: u64, re: u64, status_read: bool) void {
     const p = peers.findPeer(s, peer) orelse return;
     var list = registry.sessions(s) catch return peers.replyError(s, peer, re, .unavailable, "The server is out of memory.");
     defer list.deinit(s.gpa);
@@ -164,12 +166,13 @@ pub fn replySubscribe(s: *Server, peer: u64, re: u64) void {
         .sessions = list.items,
         .client = p.client,
     });
-    registry.listRead(s);
+    if (status_read) registry.listRead(s);
 }
 
 // ── Requests ────────────────────────────────────────────────────────────────
 
 pub fn isWrite(comptime M: type) bool {
+    @setEvalBranchQuota(10_000);
     inline for (m.model_writes) |W| if (W == M) return true;
     return false;
 }
@@ -238,10 +241,8 @@ fn change(s: *Server, comptime M: type, a: std.mem.Allocator, p: *Peer, re: u64,
     const after = try Snapshot.take(a, now_model);
     var events: std.ArrayList(m.Event) = .empty;
     var removed: std.ArrayList(m.RemovedPane) = .empty;
-    try diff(a, &before, &after, &events, &removed, M != m.ModelImport and M != m.ModelReplace);
-    // The app sends a replace after each save, mostly with no change: such
-    // a replace writes no file.
-    if (M != m.ModelReplace or events.items.len > 0) s.model.dirty_since = s.model.dirty_since orelse s.now();
+    try diff(a, &before, &after, &events, &removed, M != m.ModelImport);
+    s.model.dirty_since = s.model.dirty_since orelse s.now();
     if (events.items.len > 0) peers.emitBatch(s, events.items, .{ .peer = p.id, .re = re });
     // A session that a pane of the model still names stays (fail closed).
     for (removed.items) |pane| if (pane.host == null and !after.sessions.contains(pane.session)) registry.endSession(s, pane.session);
@@ -257,6 +258,7 @@ fn modelError(err: model.Error) Outcome {
         error.DuplicateId => fail(.duplicate_id, "An object has this id."),
         error.BadRequest => fail(.invalid_args, "The model refuses this change."),
         error.Refused => fail(.refused, "The project does not allow this change."),
+        error.SeparatorInName => fail(.invalid_args, "A project name cannot contain \">\"."),
         error.OutOfMemory => fail(.unavailable, "The server is out of memory."),
     };
 }
@@ -284,9 +286,20 @@ fn apply(s: *Server, comptime M: type, mo: *Model, a: std.mem.Allocator, args: M
         }) catch |err| return modelError(err),
         m.ProjectSet => {
             const p = mo.findProject(args.id) orelse return modelError(error.NotFound);
-            if (args.parent) |parent| mo.setParent(args.id, parent) catch |err| return modelError(err);
+            // Check the name before a change: a request changes all or nothing.
+            if (args.name) |n| if (!Model.nameAllowed(p.sidebar, n)) return modelError(error.SeparatorInName);
+            if (args.parent) |parent| {
+                // A project that changes parent goes to the end of its new
+                // parent, so that one request moves it to a known place.
+                const before = mo.parentOf(p);
+                const next = nextSortOrder(mo, parent);
+                mo.setParent(args.id, parent) catch |err| return modelError(err);
+                const after = mo.parentOf(p);
+                const same = if (before == null or after == null) before == null and after == null else before.?.eql(after.?);
+                if (!same) p.sort_order = next;
+            }
+            if (args.name) |n| mo.renameProject(args.id, n) catch |err| return modelError(err);
             const al = mo.arena.allocator();
-            if (args.name) |n| p.name = try al.dupe(u8, n);
             if (args.path) |path| p.path = try al.dupe(u8, path);
             if (args.color) |c| p.color = if (c.len == 0) null else try al.dupe(u8, c);
         },
@@ -328,12 +341,47 @@ fn apply(s: *Server, comptime M: type, mo: *Model, a: std.mem.Allocator, args: M
             }
             if (holder) |h| mo.selectTab(h.id, args.tab.?) catch |err| return modelError(err);
         },
-        m.ModelImport => return putModel(s, a, args.model, .{ .import = args.source }),
-        m.ModelReplace => return putModel(s, a, args.model, .replace),
+        m.PaneSwap => mo.swapPanes(args.id, args.other) catch |err| return modelError(err),
+        m.PaneReplace => _ = mo.replacePane(args.id, args.new) catch |err| return modelError(err),
+        m.PaneSet => mo.setPaneFolders(args.id, args.cwd, args.host_session_dir) catch |err| return modelError(err),
+        m.TabLayout => _ = mo.setTabRoot(args.id, args.root, args.focused) catch |err| return modelError(err),
+        m.TabRebalance => mo.rebalanceTab(args.id) catch |err| return modelError(err),
+        m.PaneGrid => {
+            const cells = @as(usize, args.rows) * @as(usize, args.columns);
+            if (cells < 2 or args.new.len != cells - 1 or args.split_ids.len != cells - 1) return modelError(error.BadRequest);
+            var gen: GridIds = .{ .a = mo.arena.allocator(), .panes = args.new, .splits = args.split_ids };
+            _ = mo.makeGrid(args.tab, args.target, args.rows, args.columns, &gen) catch |err| return switch (err) {
+                error.OutOfMemory => error.OutOfMemory,
+                else => modelError(err),
+            };
+        },
+        m.ModelImport => return importModel(s, a, args.model, args.source),
         else => @compileError("not a model request: " ++ M.name),
     }
     return done;
 }
+
+/// The ids of `pane.grid`, in the order that `tree.makeGrid` asks for them.
+/// The ids are copied into the model's arena: the request's memory goes.
+const GridIds = struct {
+    a: std.mem.Allocator,
+    panes: []const model.Pane,
+    splits: []const model.SplitId,
+    next_pane: usize = 0,
+    next_split: usize = 0,
+
+    pub fn newPane(g: *GridIds) !model.Pane {
+        if (g.next_pane >= g.panes.len) return error.BadRequest;
+        defer g.next_pane += 1;
+        return tree.clonePane(g.a, g.panes[g.next_pane]);
+    }
+
+    pub fn newSplitId(g: *GridIds) !model.SplitId {
+        if (g.next_split >= g.splits.len) return error.BadRequest;
+        defer g.next_split += 1;
+        return g.splits[g.next_split].dupe(g.a);
+    }
+};
 
 /// The `sort_order` after the last `tree` child of `parent`.
 fn nextSortOrder(mo: *const Model, parent: ?model.ProjectId) i64 {
@@ -367,11 +415,10 @@ fn splitDir(s: *Server, mo: *const Model, target: model.PaneId, dir: m.SplitDir)
     };
 }
 
-/// `model.import` (once, and the model gets `imported_v1`) and
-/// `model.replace` (the shadow stage, design/010 §9 step 3): the client's
-/// model in place of this one. Both are refused once the model has
-/// `imported_v1`.
-fn putModel(s: *Server, a: std.mem.Allocator, data: model.ModelData, how: union(enum) { import: []const u8, replace }) !Outcome {
+/// `model.import`: the client's conversion of the v1 files in place of this
+/// model, one time. The model then has `imported_v1`, and a second import is
+/// refused.
+fn importModel(s: *Server, a: std.mem.Allocator, data: model.ModelData, source: []const u8) !Outcome {
     const st = &s.model;
     if (st.model.?.data.imported_v1) return fail(.refused, "The model has an import.");
     // Through JSON: the file's reader copies, validates and refuses a newer
@@ -385,15 +432,12 @@ fn putModel(s: *Server, a: std.mem.Allocator, data: model.ModelData, how: union(
         error.NewerVersion => return fail(.invalid_args, "The model version is newer than this server."),
         error.Syntax => return fail(.invalid_args, "The model does not decode."),
     };
-    fresh.data.imported_v1 = how == .import;
+    fresh.data.imported_v1 = true;
     // The panes of the old model stay in the scratch snapshot, which holds
     // copies: the old arena can go.
     st.model.?.deinit();
     st.model = fresh;
-    switch (how) {
-        .import => |source| std.log.info("server: model imported from {s}: {d} projects", .{ source, fresh.data.projects.len }),
-        .replace => {},
-    }
+    std.log.info("server: model imported from {s}: {d} projects", .{ source, fresh.data.projects.len });
     return .ok;
 }
 

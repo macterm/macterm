@@ -44,7 +44,8 @@
       ],
       "args": "ControlResume.Args",
       "result": "ControlResume.Result",
-      "doc": "Asks for the event batches that this client missed after a lost link."
+      "doc": "Asks for the event batches that this client missed after a lost link.",
+      "debug_only": false
     },
     {
       "name": "channel.open",
@@ -55,7 +56,8 @@
       ],
       "args": "ChannelOpen.Args",
       "result": "ChannelOpen.Result",
-      "doc": "Opens a channel for the pane of a session."
+      "doc": "Opens a channel for the pane of a session.",
+      "debug_only": false
     },
     {
       "name": "channel.close",
@@ -66,7 +68,8 @@
       ],
       "args": "ChannelClose.Args",
       "result": "ChannelClose.Result",
-      "doc": "Closes a channel."
+      "doc": "Closes a channel.",
+      "debug_only": false
     },
     {
       "name": "channel.pause",
@@ -77,7 +80,8 @@
       ],
       "args": "ChannelPause.Args",
       "result": "ChannelPause.Result",
-      "doc": "Stops the pane output of a channel. The messages of the session still come."
+      "doc": "Stops the pane output of a channel. The messages of the session still come.",
+      "debug_only": false
     },
     {
       "name": "channel.resume",
@@ -88,7 +92,8 @@
       ],
       "args": "ChannelResume.Args",
       "result": "ChannelResume.Result",
-      "doc": "Starts the output of a paused channel again, after a snapshot of the screen."
+      "doc": "Starts the output of a paused channel again, after a snapshot of the screen.",
+      "debug_only": false
     },
     {
       "name": "ping",
@@ -101,7 +106,8 @@
       ],
       "args": "Ping.Args",
       "result": "Ping.Result",
-      "doc": "Answers when the server is up."
+      "doc": "Answers when the server is up.",
+      "debug_only": false
     },
     {
       "name": "session.create",
@@ -112,7 +118,8 @@
       ],
       "args": "SessionCreate.Args",
       "result": "SessionCreate.Result",
-      "doc": "Starts a session. The reply comes when the session accepts connections."
+      "doc": "Starts a session. The reply comes when the session accepts connections.",
+      "debug_only": false
     },
     {
       "name": "session.list",
@@ -123,7 +130,8 @@
       ],
       "args": "SessionList.Args",
       "result": "SessionList.Result",
-      "doc": "Lists the sessions of the server."
+      "doc": "Lists the sessions of the server.",
+      "debug_only": false
     },
     {
       "name": "session.info",
@@ -134,7 +142,8 @@
       ],
       "args": "SessionInfo.Args",
       "result": "SessionInfo.Result",
-      "doc": "Shows one session."
+      "doc": "Shows one session.",
+      "debug_only": false
     },
     {
       "name": "session.kill",
@@ -145,7 +154,8 @@
       ],
       "args": "SessionKill.Args",
       "result": "SessionKill.Result",
-      "doc": "Ends a session and its shell."
+      "doc": "Ends a session and its shell.",
+      "debug_only": false
     },
     {
       "name": "pane.seen",
@@ -156,7 +166,8 @@
       ],
       "args": "PaneSeen.Args",
       "result": "PaneSeen.Result",
-      "doc": "Clears the attention flags of a session."
+      "doc": "Clears the attention flags of a session.",
+      "debug_only": false
     },
     {
       "name": "session.send",
@@ -167,7 +178,8 @@
       ],
       "args": "SessionSend.Args",
       "result": "SessionSend.Result",
-      "doc": "Types text into a session as it is. With submit, a newline follows."
+      "doc": "Types text into a session as it is. With submit, a newline follows.",
+      "debug_only": false
     },
     {
       "name": "session.key",
@@ -178,7 +190,8 @@
       ],
       "args": "SessionKey.Args",
       "result": "SessionKey.Result",
-      "doc": "Sends one key press to a session, for example ctrl+c."
+      "doc": "Sends one key press to a session, for example ctrl+c.",
+      "debug_only": false
     },
     {
       "name": "session.history",
@@ -189,7 +202,8 @@
       ],
       "args": "SessionHistory.Args",
       "result": "SessionHistory.Result",
-      "doc": "Gives the text of the screen of a session, or of its scrollback and screen."
+      "doc": "Gives the text of the screen of a session, or of its scrollback and screen.",
+      "debug_only": false
     },
     {
       "name": "session.inspect",
@@ -200,7 +214,8 @@
       ],
       "args": "SessionInspect.Args",
       "result": "SessionInspect.Result",
-      "doc": "Gives the state of the terminal of a session."
+      "doc": "Gives the state of the terminal of a session.",
+      "debug_only": false
     },
     {
       "name": "server.exit",
@@ -211,7 +226,8 @@
       ],
       "args": "ServerExit.Args",
       "result": "ServerExit.Result",
-      "doc": "Stops the server. The sessions continue to run."
+      "doc": "Stops the server. The sessions continue to run.",
+      "debug_only": false
     },
     {
       "name": "command.run",
@@ -222,7 +238,8 @@
       ],
       "args": "CommandRun.Args",
       "result": "CommandRun.Result",
-      "doc": "Runs a command on the machine of the server to its end, and gives its stdout."
+      "doc": "Runs a command on the machine of the server to its end, and gives its stdout.",
+      "debug_only": false
     },
     {
       "name": "link.open",
@@ -233,7 +250,8 @@
       ],
       "args": "LinkOpen.Args",
       "result": "LinkOpen.Result",
-      "doc": "Opens a roaming link on a UDP port."
+      "doc": "Opens a roaming link on a UDP port.",
+      "debug_only": false
     },
     {
       "name": "link.close",
@@ -244,7 +262,8 @@
       ],
       "args": "LinkClose.Args",
       "result": "LinkClose.Result",
-      "doc": "Ends a roaming link that this connection opened."
+      "doc": "Ends a roaming link that this connection opened.",
+      "debug_only": false
     },
     {
       "name": "state.subscribe",
@@ -255,7 +274,8 @@
       ],
       "args": "StateSubscribe.Args",
       "result": "StateSubscribe.Result",
-      "doc": "Gives the full state: the model and the sessions."
+      "doc": "Gives the full state: the model and the sessions.",
+      "debug_only": false
     },
     {
       "name": "project.create",
@@ -266,7 +286,8 @@
       ],
       "args": "ProjectCreate.Args",
       "result": "ProjectCreate.Result",
-      "doc": "Makes a project with capability fields that never change."
+      "doc": "Makes a project with capability fields that never change.",
+      "debug_only": false
     },
     {
       "name": "project.set",
@@ -277,7 +298,8 @@
       ],
       "args": "ProjectSet.Args",
       "result": "ProjectSet.Result",
-      "doc": "Changes the fields of a project that are not null."
+      "doc": "Changes the fields of a project that are not null.",
+      "debug_only": false
     },
     {
       "name": "project.reorder",
@@ -288,7 +310,8 @@
       ],
       "args": "ProjectReorder.Args",
       "result": "ProjectReorder.Result",
-      "doc": "Sets the order of the child projects of a project, or of the top level."
+      "doc": "Sets the order of the child projects of a project, or of the top level.",
+      "debug_only": false
     },
     {
       "name": "project.remove",
@@ -299,7 +322,8 @@
       ],
       "args": "ProjectRemove.Args",
       "result": "ProjectRemove.Result",
-      "doc": "Removes a project that holds no projects, with its tabs."
+      "doc": "Removes a project that holds no projects, with its tabs.",
+      "debug_only": false
     },
     {
       "name": "tab.create",
@@ -310,7 +334,8 @@
       ],
       "args": "TabCreate.Args",
       "result": "TabCreate.Result",
-      "doc": "Makes a tab with one pane or a tree of panes."
+      "doc": "Makes a tab with one pane or a tree of panes.",
+      "debug_only": false
     },
     {
       "name": "tab.close",
@@ -321,7 +346,8 @@
       ],
       "args": "TabClose.Args",
       "result": "TabClose.Result",
-      "doc": "Closes a tab."
+      "doc": "Closes a tab.",
+      "debug_only": false
     },
     {
       "name": "tab.set",
@@ -332,7 +358,8 @@
       ],
       "args": "TabSet.Args",
       "result": "TabSet.Result",
-      "doc": "Sets the title of a tab. Null removes it."
+      "doc": "Sets the title of a tab. Null removes it.",
+      "debug_only": false
     },
     {
       "name": "tab.select",
@@ -343,7 +370,8 @@
       ],
       "args": "TabSelect.Args",
       "result": "TabSelect.Result",
-      "doc": "Sets the active tab of a project."
+      "doc": "Sets the active tab of a project.",
+      "debug_only": false
     },
     {
       "name": "tab.reorder",
@@ -354,7 +382,8 @@
       ],
       "args": "TabReorder.Args",
       "result": "TabReorder.Result",
-      "doc": "Moves a tab to a position in its project."
+      "doc": "Moves a tab to a position in its project.",
+      "debug_only": false
     },
     {
       "name": "tab.move",
@@ -365,7 +394,8 @@
       ],
       "args": "TabMove.Args",
       "result": "TabMove.Result",
-      "doc": "Moves a tab to another project and makes it the active tab there."
+      "doc": "Moves a tab to another project and makes it the active tab there.",
+      "debug_only": false
     },
     {
       "name": "tab.merge",
@@ -376,7 +406,8 @@
       ],
       "args": "TabMerge.Args",
       "result": "TabMerge.Result",
-      "doc": "Puts the panes of one tab into another tab, and closes the first tab."
+      "doc": "Puts the panes of one tab into another tab, and closes the first tab.",
+      "debug_only": false
     },
     {
       "name": "pane.split",
@@ -387,7 +418,8 @@
       ],
       "args": "PaneSplit.Args",
       "result": "PaneSplit.Result",
-      "doc": "Splits a pane and puts a new pane next to it."
+      "doc": "Splits a pane and puts a new pane next to it.",
+      "debug_only": false
     },
     {
       "name": "pane.close",
@@ -398,7 +430,8 @@
       ],
       "args": "PaneClose.Args",
       "result": "PaneClose.Result",
-      "doc": "Closes a pane. The last pane of a tab closes the tab."
+      "doc": "Closes a pane. The last pane of a tab closes the tab.",
+      "debug_only": false
     },
     {
       "name": "pane.move",
@@ -409,7 +442,8 @@
       ],
       "args": "PaneMove.Args",
       "result": "PaneMove.Result",
-      "doc": "Moves a pane next to another pane."
+      "doc": "Moves a pane next to another pane.",
+      "debug_only": false
     },
     {
       "name": "pane.separate",
@@ -420,7 +454,8 @@
       ],
       "args": "PaneSeparate.Args",
       "result": "PaneSeparate.Result",
-      "doc": "Moves a pane out of its tab into a new tab."
+      "doc": "Moves a pane out of its tab into a new tab.",
+      "debug_only": false
     },
     {
       "name": "pane.focus",
@@ -431,7 +466,8 @@
       ],
       "args": "PaneFocus.Args",
       "result": "PaneFocus.Result",
-      "doc": "Sets the focused pane of a tab."
+      "doc": "Sets the focused pane of a tab.",
+      "debug_only": false
     },
     {
       "name": "pane.zoom",
@@ -442,7 +478,8 @@
       ],
       "args": "PaneZoom.Args",
       "result": "PaneZoom.Result",
-      "doc": "Zooms a pane of a tab. A null pane ends the zoom."
+      "doc": "Zooms a pane of a tab. A null pane ends the zoom.",
+      "debug_only": false
     },
     {
       "name": "split.ratio",
@@ -453,7 +490,8 @@
       ],
       "args": "SplitRatio.Args",
       "result": "SplitRatio.Result",
-      "doc": "Sets the ratio of a split, from 0.15 to 0.85."
+      "doc": "Sets the ratio of a split, from 0.15 to 0.85.",
+      "debug_only": false
     },
     {
       "name": "select.set",
@@ -464,7 +502,8 @@
       ],
       "args": "SelectSet.Args",
       "result": "SelectSet.Result",
-      "doc": "Sets the selection of the key window."
+      "doc": "Sets the selection of the key window.",
+      "debug_only": false
     },
     {
       "name": "model.import",
@@ -475,18 +514,8 @@
       ],
       "args": "ModelImport.Args",
       "result": "ModelImport.Result",
-      "doc": "Puts the conversion of the v1 files in place of the model, one time."
-    },
-    {
-      "name": "model.replace",
-      "type": "ModelReplace",
-      "since": 3,
-      "senders": [
-        "local"
-      ],
-      "args": "ModelReplace.Args",
-      "result": "ModelReplace.Result",
-      "doc": "Puts the copy of the model of the client in place of the model of the server."
+      "doc": "Puts the conversion of the v1 files in place of the model, one time.",
+      "debug_only": false
     },
     {
       "name": "model.options",
@@ -497,7 +526,584 @@
       ],
       "args": "ModelOptions.Args",
       "result": "ModelOptions.Result",
-      "doc": "Sets the defaults of this client for requests that do not give them."
+      "doc": "Sets the defaults of this client for requests that do not give them.",
+      "debug_only": false
+    },
+    {
+      "name": "session.wait",
+      "type": "SessionWait",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "SessionWait.Args",
+      "result": "SessionWait.Result",
+      "doc": "Waits until a line of the terminal of a session starts with a marker, or until no command runs in it.",
+      "debug_only": false
+    },
+    {
+      "name": "pane.swap",
+      "type": "PaneSwap",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "PaneSwap.Args",
+      "result": "PaneSwap.Result",
+      "doc": "Swaps the places of two panes of one tab.",
+      "debug_only": false
+    },
+    {
+      "name": "pane.replace",
+      "type": "PaneReplace",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "PaneReplace.Args",
+      "result": "PaneReplace.Result",
+      "doc": "Puts a new pane in the place of a pane.",
+      "debug_only": false
+    },
+    {
+      "name": "pane.set",
+      "type": "PaneSet",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "PaneSet.Args",
+      "result": "PaneSet.Result",
+      "doc": "Sets the working directory of a pane.",
+      "debug_only": false
+    },
+    {
+      "name": "tab.layout",
+      "type": "TabLayout",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "TabLayout.Args",
+      "result": "TabLayout.Result",
+      "doc": "Puts a new tree of panes in a tab.",
+      "debug_only": false
+    },
+    {
+      "name": "tab.rebalance",
+      "type": "TabRebalance",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "TabRebalance.Args",
+      "result": "TabRebalance.Result",
+      "doc": "Makes every ratio of the splits of a tab even.",
+      "debug_only": false
+    },
+    {
+      "name": "pane.grid",
+      "type": "PaneGrid",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "PaneGrid.Args",
+      "result": "PaneGrid.Result",
+      "doc": "Splits a pane into a grid of equal cells.",
+      "debug_only": false
+    },
+    {
+      "name": "app.serve",
+      "type": "AppServe",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "AppServe.Args",
+      "result": "AppServe.Result",
+      "doc": "Makes this connection the app that answers the app actions.",
+      "debug_only": false
+    },
+    {
+      "name": "window.list",
+      "type": "WindowList",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "WindowList.Args",
+      "result": "WindowList.Result",
+      "doc": "Lists the open windows of the app and the project that each one shows.",
+      "debug_only": false
+    },
+    {
+      "name": "window.new",
+      "type": "WindowNew",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "WindowNew.Args",
+      "result": "WindowNew.Result",
+      "doc": "Opens a new window of the app.",
+      "debug_only": false
+    },
+    {
+      "name": "window.focus",
+      "type": "WindowFocus",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "WindowFocus.Args",
+      "result": "WindowFocus.Result",
+      "doc": "Brings a window to the front. It becomes the key window.",
+      "debug_only": false
+    },
+    {
+      "name": "window.close",
+      "type": "WindowClose",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "WindowClose.Args",
+      "result": "WindowClose.Result",
+      "doc": "Closes a window. The last visible window hides.",
+      "debug_only": false
+    },
+    {
+      "name": "widget.list",
+      "type": "WidgetList",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "WidgetList.Args",
+      "result": "WidgetList.Result",
+      "doc": "Lists the desktop widgets.",
+      "debug_only": false
+    },
+    {
+      "name": "widget.new",
+      "type": "WidgetNew",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "WidgetNew.Args",
+      "result": "WidgetNew.Result",
+      "doc": "Adds a locked desktop widget that runs the login shell, in the middle of the desktop.",
+      "debug_only": false
+    },
+    {
+      "name": "widget.set",
+      "type": "WidgetSet",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "WidgetSet.Args",
+      "result": "WidgetSet.Result",
+      "doc": "Changes the size of a desktop widget. It snaps to the grid of the desktop.",
+      "debug_only": false
+    },
+    {
+      "name": "widget.edit",
+      "type": "WidgetEdit",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "WidgetEdit.Args",
+      "result": "WidgetEdit.Result",
+      "doc": "Unlocks a desktop widget, so that it takes input and can move and change size.",
+      "debug_only": false
+    },
+    {
+      "name": "widget.done",
+      "type": "WidgetDone",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "WidgetDone.Args",
+      "result": "WidgetDone.Result",
+      "doc": "Locks the desktop widget that is unlocked, if there is one.",
+      "debug_only": false
+    },
+    {
+      "name": "widget.remove",
+      "type": "WidgetRemove",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "WidgetRemove.Args",
+      "result": "WidgetRemove.Result",
+      "doc": "Removes a desktop widget and ends its session.",
+      "debug_only": false
+    },
+    {
+      "name": "palette.list",
+      "type": "PaletteList",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "PaletteList.Args",
+      "result": "PaletteList.Result",
+      "doc": "Lists the palette files of the installed extensions, with the error of each file that does not read and the problems of each file that reads.",
+      "debug_only": false
+    },
+    {
+      "name": "tutor.render",
+      "type": "TutorRender",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "TutorRender.Args",
+      "result": "TutorRender.Result",
+      "doc": "Gives the text of a short tutorial, with the keybinds of the user.",
+      "debug_only": false
+    },
+    {
+      "name": "layout.apply",
+      "type": "LayoutApply",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "LayoutApply.Args",
+      "result": "LayoutApply.Result",
+      "doc": "Changes the tabs and panes of a project to match its layout file.",
+      "debug_only": false
+    },
+    {
+      "name": "layout.save",
+      "type": "LayoutSave",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "LayoutSave.Args",
+      "result": "LayoutSave.Result",
+      "doc": "Writes the tabs and panes of a project to its layout file.",
+      "debug_only": false
+    },
+    {
+      "name": "pane.surface",
+      "type": "PaneSurface",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "PaneSurface.Args",
+      "result": "PaneSurface.Result",
+      "doc": "Gives the state of the view of the pane that shows a session in the app: read-only, the cell and view sizes, the content scale and Option as Alt.",
+      "debug_only": false
+    },
+    {
+      "name": "project.view",
+      "type": "ProjectView",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "ProjectView.Args",
+      "result": "ProjectView.Result",
+      "doc": "Gives what the app shows of the tabs and panes of a project: their titles, the foreground process and run state of each pane, and if a pane is a mirror or the leader of its session.",
+      "debug_only": false
+    },
+    {
+      "name": "pane.pinch",
+      "type": "PanePinch",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "PanePinch.Args",
+      "result": "PanePinch.Result",
+      "doc": "Debug builds only. Zooms the picture of the pane that shows a session, as a pinch does, then makes it sharp at once. Or sets it back to 1x.",
+      "debug_only": true
+    },
+    {
+      "name": "window.select",
+      "type": "WindowSelect",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "WindowSelect.Args",
+      "result": "WindowSelect.Result",
+      "doc": "Makes a window show a project, or a tab of a project. The default is the key window.",
+      "debug_only": false
+    },
+    {
+      "name": "pane.reveal",
+      "type": "PaneReveal",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "PaneReveal.Args",
+      "result": "PaneReveal.Result",
+      "doc": "Selects the tab of a pane, brings its window to the front and gives the pane the keyboard focus. With a direction, the pane next to it in that direction gets the focus.",
+      "debug_only": false
+    },
+    {
+      "name": "project.new",
+      "type": "ProjectNew",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "ProjectNew.Args",
+      "result": "ProjectNew.Result",
+      "doc": "Adds a project for a local folder or a remote [user@]host:dir. The app checks the folder; for a remote folder it connects to the host, and it can ask for the login.",
+      "debug_only": false
+    },
+    {
+      "name": "tab.new",
+      "type": "TabNew",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "TabNew.Args",
+      "result": "TabNew.Result",
+      "doc": "Opens a new tab with one pane. It becomes the active tab unless focus is false.",
+      "debug_only": false
+    },
+    {
+      "name": "pane.new",
+      "type": "PaneNew",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "PaneNew.Args",
+      "result": "PaneNew.Result",
+      "doc": "Splits a pane. The new pane gets the focus unless focus is false.",
+      "debug_only": false
+    },
+    {
+      "name": "grid",
+      "type": "Grid",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "Grid.Args",
+      "result": "Grid.Result",
+      "doc": "Splits a pane into an equal grid of rows and columns, at most 16 cells.",
+      "debug_only": false
+    },
+    {
+      "name": "pane.capture",
+      "type": "PaneCapture",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "PaneCapture.Args",
+      "result": "PaneCapture.Result",
+      "doc": "Debug builds only. Writes the next frame that the pane of a session draws to a file, as a binary PPM (P6) with the pixels of the frame. It can first set the font size of the pane and the size of its cells, and then sets the pane back to its config.",
+      "debug_only": true
+    },
+    {
+      "name": "pane.hit",
+      "type": "PaneHit",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "PaneHit.Args",
+      "result": "PaneHit.Result",
+      "doc": "Debug builds only. Moves the mouse of the pane of a session to a point, and gives the word that the terminal finds under that point, as for a mouse event. The zoom of the picture applies.",
+      "debug_only": true
+    },
+    {
+      "name": "pane.scroll",
+      "type": "PaneScroll",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "PaneScroll.Args",
+      "result": "PaneScroll.Result",
+      "doc": "Debug builds only. Sends one precise (pixel) scroll event to the view of the pane that shows a session, and gives its scroll state. With no pixels, it only gives the state.",
+      "debug_only": true
+    },
+    {
+      "name": "pane.explain",
+      "type": "PaneExplain",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "PaneExplain.Args",
+      "result": "PaneExplain.Result",
+      "doc": "Debug builds only. Starts or closes Explain Output in the pane that shows a session, and gives the popover's state and where it points.",
+      "debug_only": true
+    },
+    {
+      "name": "pane.quicklook",
+      "type": "PaneQuickLook",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "PaneQuickLook.Args",
+      "result": "PaneQuickLook.Result",
+      "doc": "Debug builds only. Opens Quick Look (Look Up) for the word at the start of the selection of the pane that shows a session, and gives where its popover points.",
+      "debug_only": true
+    },
+    {
+      "name": "pane.password",
+      "type": "PanePassword",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "PanePassword.Args",
+      "result": "PanePassword.Result",
+      "doc": "Debug builds only. Gives the state of the password monitor for the pane that shows a session, or answers its bubble.",
+      "debug_only": true
+    },
+    {
+      "name": "pane.copy_mode",
+      "type": "PaneCopyMode",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "PaneCopyMode.Args",
+      "result": "PaneCopyMode.Result",
+      "doc": "Debug builds only. Gives the copy mode of the pane that shows a session, starts or ends it, or gives it a key as the keyboard does.",
+      "debug_only": true
+    },
+    {
+      "name": "pane.read_only",
+      "type": "PaneReadOnly",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "PaneReadOnly.Args",
+      "result": "PaneReadOnly.Result",
+      "doc": "Debug builds only. Toggles read-only on the pane that shows a session, as the Read-Only Mode command does.",
+      "debug_only": true
+    },
+    {
+      "name": "project.memory",
+      "type": "ProjectMemory",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "ProjectMemory.Args",
+      "result": "ProjectMemory.Result",
+      "doc": "Debug builds only. Gives the Project Insights record of a project, or changes the setting, the record or the panel.",
+      "debug_only": true
+    },
+    {
+      "name": "pane.resize",
+      "type": "PaneResize",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "PaneResize.Args",
+      "result": "PaneResize.Result",
+      "doc": "Debug builds only. Sets the terminal of the pane that shows a session to a number of columns and rows, with no layout. The layout sets it back at its next change.",
+      "debug_only": true
+    },
+    {
+      "name": "host.connect",
+      "type": "HostConnect",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "HostConnect.Args",
+      "result": "HostConnect.Result",
+      "doc": "Debug builds only. Opens the app's ssh connection to a host, as a remote project does, or uses the connection that is open.",
+      "debug_only": true
+    },
+    {
+      "name": "host.server",
+      "type": "HostServer",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "HostServer.Args",
+      "result": "HostServer.Result",
+      "doc": "Debug builds only. Connects to the Macterm server of a host, after the install that it needs, reads its hello and closes the connection.",
+      "debug_only": true
+    },
+    {
+      "name": "host.disconnect",
+      "type": "HostDisconnect",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "HostDisconnect.Args",
+      "result": "HostDisconnect.Result",
+      "doc": "Debug builds only. Ends the app's ssh connection to a host.",
+      "debug_only": true
+    },
+    {
+      "name": "app.info",
+      "type": "AppInfo",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "AppInfo.Args",
+      "result": "AppInfo.Result",
+      "doc": "Gives the version and the process of the Macterm app that serves.",
+      "debug_only": false
+    },
+    {
+      "name": "pane.type",
+      "type": "PaneType",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "PaneType.Args",
+      "result": "PaneType.Result",
+      "doc": "Debug builds only. Types text into the pane that shows a session through its surface, as the keyboard does.",
+      "debug_only": true
+    },
+    {
+      "name": "close.judge",
+      "type": "CloseJudge",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "CloseJudge.Args",
+      "result": "CloseJudge.Result",
+      "doc": "Tells if the app would ask before it closes a pane or a tab, or removes a project and the projects in it, because a program runs there. It reads confirm-close-surface as a close in the app does.",
+      "debug_only": false
+    },
+    {
+      "name": "ssh.askpass",
+      "type": "SshAskpass",
+      "since": 3,
+      "senders": [
+        "local"
+      ],
+      "args": "SshAskpass.Args",
+      "result": "SshAskpass.Result",
+      "doc": "Asks the user the question of a login of an ssh of Macterm, and gives the answer. Only a process that an ssh of Macterm started gets an answer.",
+      "debug_only": false
     }
   ],
   "events": [
@@ -834,6 +1440,46 @@
       "senders": [
         "session"
       ]
+    },
+    {
+      "name": "wait",
+      "type": "Wait",
+      "since": 3,
+      "senders": [
+        "local"
+      ]
+    },
+    {
+      "name": "waited",
+      "type": "Waited",
+      "since": 3,
+      "senders": [
+        "session"
+      ]
+    },
+    {
+      "name": "wait_cancel",
+      "type": "WaitCancel",
+      "since": 3,
+      "senders": [
+        "local"
+      ]
+    },
+    {
+      "name": "tty_read",
+      "type": "TtyRead",
+      "since": 3,
+      "senders": [
+        "local"
+      ]
+    },
+    {
+      "name": "notification",
+      "type": "DesktopNotification",
+      "since": 3,
+      "senders": [
+        "session"
+      ]
     }
   ],
   "types": [
@@ -845,43 +1491,50 @@
           "name": "level",
           "type": "u32",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "The highest protocol level that the sender speaks."
         },
         {
           "name": "min_level",
           "type": "u32",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "The lowest protocol level that the sender accepts."
         },
         {
           "name": "build",
           "type": "str",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "The build of the sender, as text for people."
         },
         {
           "name": "role",
           "type": "Role",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "What the sender is: gui, cli, server or session."
         },
         {
           "name": "epoch",
           "type": "u64",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "A random id for each start of the sender. A new epoch tells a client that the server started again."
         },
         {
           "name": "caps",
           "type": "[str]",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "What the build or its platform can do apart from its level (tcc, password-tty). A peer ignores a cap that it does not know."
         },
         {
           "name": "build_key",
           "type": "str",
           "optional": true,
-          "since": 3
+          "since": 3,
+          "doc": "The build key, in lowercase hex. Two builds are the same build only when their keys are equal. Null for a build with no key (a development build)."
         }
       ],
       "cases": [],
@@ -896,6 +1549,7 @@
         "cli",
         "server",
         "session",
+        "mcp",
         "unknown"
       ],
       "variants": []
@@ -908,13 +1562,15 @@
           "name": "reason",
           "type": "str",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "Why the sender refuses, as a code and not text for people: level_too_low or build_mismatch."
         },
         {
           "name": "needs_level",
           "type": "u32",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "For level_too_low: the lowest protocol level that the sender accepts. For build_mismatch: the protocol level of the sender."
         }
       ],
       "cases": [],
@@ -928,19 +1584,22 @@
           "name": "id",
           "type": "u64",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "The id of the request. It is unique for the connection epoch of the client."
         },
         {
           "name": "m",
           "type": "str",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "The name of the method."
         },
         {
           "name": "a",
           "type": "raw",
           "optional": true,
-          "since": 1
+          "since": 1,
+          "doc": "The arguments of the method. Null for an empty argument map."
         }
       ],
       "cases": [],
@@ -954,19 +1613,22 @@
           "name": "re",
           "type": "u64",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "The id of the request that this response answers."
         },
         {
           "name": "ok",
           "type": "raw",
           "optional": true,
-          "since": 1
+          "since": 1,
+          "doc": "The result of the method. Null when the request failed."
         },
         {
           "name": "err",
           "type": "ErrorInfo",
           "optional": true,
-          "since": 1
+          "since": 1,
+          "doc": "The error. Null when the request worked."
         }
       ],
       "cases": [],
@@ -980,19 +1642,29 @@
           "name": "code",
           "type": "str",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "The error code: one of error_codes. A receiver reads a code that it does not know as an error with no special handling."
         },
         {
           "name": "message",
           "type": "str",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "The error, as text for people."
         },
         {
           "name": "level",
           "type": "u32",
           "optional": true,
-          "since": 1
+          "since": 1,
+          "doc": "The protocol level that the request needs, when the peer speaks a lower one."
+        },
+        {
+          "name": "hint",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "What to do next, as text for people. The CLI shows it under the message."
         }
       ],
       "cases": [],
@@ -1006,19 +1678,22 @@
           "name": "seq",
           "type": "u64",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "The number of the batch in the epoch of the server."
         },
         {
           "name": "ev",
           "type": "[Event]",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "The events of the batch. The receiver applies them all at once."
         },
         {
           "name": "cause",
           "type": "u64",
           "optional": true,
-          "since": 3
+          "since": 3,
+          "doc": "The id of the request that caused the batch, only on the connection that sent the request. Null on every other connection, and in a batch that control.resume sends again."
         }
       ],
       "cases": [],
@@ -1032,13 +1707,15 @@
           "name": "e",
           "type": "str",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "The name of the event."
         },
         {
           "name": "a",
           "type": "raw",
           "optional": true,
-          "since": 1
+          "since": 1,
+          "doc": "The fields of the event. Null when the event has none."
         }
       ],
       "cases": [],
@@ -1052,13 +1729,15 @@
           "name": "t",
           "type": "str",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "The name of the pane message. A receiver ignores a name that it does not know."
         },
         {
           "name": "a",
           "type": "raw",
           "optional": true,
-          "since": 1
+          "since": 1,
+          "doc": "The fields of the message. Null when the message has none."
         }
       ],
       "cases": [],
@@ -1147,6 +1826,13 @@
           "optional": true,
           "since": 3,
           "doc": "The epoch of the hello of the session. Null from a session of an older build."
+        },
+        {
+          "name": "caps",
+          "type": "[str]",
+          "optional": true,
+          "since": 3,
+          "doc": "The caps of the hello of the session (notification, tty-read). Null from a server of an older build."
         }
       ],
       "cases": [],
@@ -1427,6 +2113,14 @@
           "default": "false",
           "since": 1,
           "doc": "The pane rang the bell."
+        },
+        {
+          "name": "output",
+          "type": "bool",
+          "optional": false,
+          "default": "false",
+          "since": 3,
+          "doc": "A program printed in the pane, and no one saw it."
         }
       ],
       "cases": [],
@@ -1595,9 +2289,28 @@
           "optional": false,
           "since": 3,
           "doc": "The key press: ctrl+c, escape, up or shift+1, for example."
+        },
+        {
+          "name": "option_as_alt",
+          "type": "OptionAsAlt",
+          "optional": true,
+          "since": 3,
+          "doc": "Which Option key is Alt, as the app's view of the pane says. The app's own answer wins over it. Null: both Option keys are Alt."
         }
       ],
       "cases": [],
+      "variants": []
+    },
+    {
+      "name": "OptionAsAlt",
+      "kind": "enum",
+      "fields": [],
+      "cases": [
+        "false",
+        "true",
+        "left",
+        "right"
+      ],
       "variants": []
     },
     {
@@ -1625,6 +2338,14 @@
           "default": "false",
           "since": 3,
           "doc": "True: the scrollback and the screen. False: the screen only."
+        },
+        {
+          "name": "tail_lines",
+          "type": "u32",
+          "optional": true,
+          "since": 3,
+          "doc": "The last lines of the text only. With no value, all the lines.",
+          "minimum": 1
         }
       ],
       "cases": [],
@@ -1647,7 +2368,15 @@
           "optional": false,
           "default": "false",
           "since": 3,
-          "doc": "The text was longer than a frame holds: text is its end."
+          "doc": "Only the end of the text is here, because the text was longer than a frame holds or than tail_lines."
+        },
+        {
+          "name": "lines_cut",
+          "type": "u64",
+          "optional": false,
+          "default": "0",
+          "since": 3,
+          "doc": "The lines that tail_lines removed. Lines that the frame limit removed are not counted."
         }
       ],
       "cases": [],
@@ -1678,6 +2407,13 @@
           "optional": false,
           "since": 3,
           "doc": "The state of the terminal of the session."
+        },
+        {
+          "name": "surface",
+          "type": "SurfaceState",
+          "optional": true,
+          "since": 3,
+          "doc": "The state of the view of the pane in the app. Null when no app answers, or no pane of the app shows the session."
         }
       ],
       "cases": [],
@@ -1757,6 +2493,63 @@
           "default": "false",
           "since": 3,
           "doc": "The shell exited."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "SurfaceState",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "read_only",
+          "type": "bool",
+          "optional": false,
+          "since": 3,
+          "doc": "The pane is read-only: its terminal sends no input to its program."
+        },
+        {
+          "name": "cell_width_px",
+          "type": "u32",
+          "optional": true,
+          "since": 3,
+          "doc": "The width of a cell, in pixels. Null when the pane has no view yet."
+        },
+        {
+          "name": "cell_height_px",
+          "type": "u32",
+          "optional": true,
+          "since": 3,
+          "doc": "The height of a cell, in pixels. Null when the pane has no view yet."
+        },
+        {
+          "name": "width_px",
+          "type": "u32",
+          "optional": true,
+          "since": 3,
+          "doc": "The width of the view, in pixels. Null when the pane has no view yet."
+        },
+        {
+          "name": "height_px",
+          "type": "u32",
+          "optional": true,
+          "since": 3,
+          "doc": "The height of the view, in pixels. Null when the pane has no view yet."
+        },
+        {
+          "name": "content_scale",
+          "type": "f64",
+          "optional": true,
+          "since": 3,
+          "doc": "The backing scale of the window of the view. Null when the view is in no window."
+        },
+        {
+          "name": "option_as_alt",
+          "type": "OptionAsAlt",
+          "optional": false,
+          "since": 3,
+          "doc": "The macos-option-as-alt of the pane, with ghostty's default for the keyboard layout when the config does not set it."
         }
       ],
       "cases": [],
@@ -1910,7 +2703,16 @@
     {
       "name": "StateSubscribe.Args",
       "kind": "struct",
-      "fields": [],
+      "fields": [
+        {
+          "name": "status_read",
+          "type": "bool",
+          "optional": false,
+          "default": "true",
+          "since": 3,
+          "doc": "True: each exited session in the reply counts as a read of its exit status, and the server ends it. A client that shows the exit status to no one (the CLI) sends false."
+        }
+      ],
       "cases": [],
       "variants": []
     },
@@ -1982,35 +2784,40 @@
           "type": "u32",
           "optional": false,
           "default": "2",
-          "since": 3
+          "since": 3,
+          "doc": "The version of the format of the model."
         },
         {
           "name": "epoch_hint",
           "type": "u64",
           "optional": false,
           "default": "0",
-          "since": 3
+          "since": 3,
+          "doc": "A number that the server keeps and sends back with no change. It has no other use."
         },
         {
           "name": "imported_v1",
           "type": "bool",
           "optional": false,
           "default": "false",
-          "since": 3
+          "since": 3,
+          "doc": "If true, the model has the import of the v1 files, and model.import is refused. The server sets it: it ignores the value that a client sends."
         },
         {
           "name": "projects",
           "type": "[Project]",
           "optional": false,
           "default": "[]",
-          "since": 3
+          "since": 3,
+          "doc": "Every project of the model."
         },
         {
           "name": "selection",
           "type": "Selection",
           "optional": false,
           "default": "{}",
-          "since": 3
+          "since": 3,
+          "doc": "What is selected in the model."
         }
       ],
       "cases": [],
@@ -2024,85 +2831,98 @@
           "name": "id",
           "type": "str",
           "optional": false,
-          "since": 3
+          "since": 3,
+          "doc": "The id of the project."
         },
         {
           "name": "name",
           "type": "str",
           "optional": false,
-          "since": 3
+          "since": 3,
+          "doc": "The name of the project."
         },
         {
           "name": "path",
           "type": "str",
           "optional": false,
-          "since": 3
+          "since": 3,
+          "doc": "The folder of the project: a local path, or user@host:dir for a remote project. Can be empty."
         },
         {
           "name": "color",
           "type": "str",
           "optional": true,
-          "since": 3
+          "since": 3,
+          "doc": "The color tag of the project. Null when the project has no color tag."
         },
         {
           "name": "sort_order",
           "type": "i64",
           "optional": false,
           "default": "0",
-          "since": 3
+          "since": 3,
+          "doc": "Orders the projects that have the same parent."
         },
         {
           "name": "created_at",
           "type": "i64",
           "optional": false,
           "default": "0",
-          "since": 3
+          "since": 3,
+          "doc": "When the project was made, in Unix time in milliseconds."
         },
         {
           "name": "parent",
           "type": "str",
           "optional": true,
-          "since": 3
+          "since": 3,
+          "doc": "The project that holds this project. Null or empty is the top level."
         },
         {
           "name": "sidebar",
           "type": "ProjectSidebar",
           "optional": false,
           "default": "tree",
-          "since": 3
+          "since": 3,
+          "doc": "Where the sidebar shows the project: tree is a row of the project tree; top and bottom show its tabs as rows above or below the tree, with no project row; none is a project that no window shows. project.create sets it, and it never changes."
         },
         {
           "name": "single_tab",
           "type": "bool",
           "optional": false,
           "default": "false",
-          "since": 3
+          "since": 3,
+          "doc": "If true, the project holds at most one tab. project.create sets it, and it never changes."
         },
         {
           "name": "removable",
           "type": "bool",
           "optional": false,
           "default": "true",
-          "since": 3
+          "since": 3,
+          "doc": "If true, project.remove can remove the project. project.create sets it, and it never changes."
         },
         {
           "name": "alias",
           "type": "str",
           "optional": true,
-          "since": 3
+          "since": 3,
+          "doc": "A short word that finds the project (pinned, scratch, quick). It is unique in the model. project.create sets it, and it never changes."
         },
         {
           "name": "tabs",
           "type": "[Tab]",
           "optional": false,
           "default": "[]",
-          "since": 3
+          "since": 3,
+          "doc": "The tabs of the project, in their order."
         },
         {
           "name": "active_tab",
           "type": "str",
           "optional": true,
-          "since": 3
+          "since": 3,
+          "doc": "The tab that the project shows."
         }
       ],
       "cases": [],
@@ -2128,25 +2948,29 @@
           "name": "id",
           "type": "str",
           "optional": false,
-          "since": 3
+          "since": 3,
+          "doc": "The id of the tab."
         },
         {
           "name": "custom_title",
           "type": "str",
           "optional": true,
-          "since": 3
+          "since": 3,
+          "doc": "The name that the user gave the tab. Null when the tab has no name."
         },
         {
           "name": "root",
           "type": "SplitNode",
           "optional": false,
-          "since": 3
+          "since": 3,
+          "doc": "The split tree of the panes of the tab."
         },
         {
           "name": "focused",
           "type": "str",
           "optional": true,
-          "since": 3
+          "since": 3,
+          "doc": "The pane that has the focus in the tab."
         }
       ],
       "cases": [],
@@ -2176,52 +3000,60 @@
           "name": "id",
           "type": "str",
           "optional": false,
-          "since": 3
+          "since": 3,
+          "doc": "The id of the pane. It is the id of its session."
         },
         {
           "name": "session",
           "type": "str",
           "optional": false,
-          "since": 3
+          "since": 3,
+          "doc": "The name of the session of the pane, as the session has it. It never changes."
         },
         {
           "name": "host",
           "type": "str",
           "optional": true,
-          "since": 3
+          "since": 3,
+          "doc": "The ssh destination of a remote pane. Null for a pane on this Mac."
         },
         {
           "name": "slug",
           "type": "str",
           "optional": false,
           "default": "\"\"",
-          "since": 3
+          "since": 3,
+          "doc": "The slug part of the session name."
         },
         {
           "name": "origin_path",
           "type": "str",
           "optional": false,
           "default": "\"\"",
-          "since": 3
+          "since": 3,
+          "doc": "The path of the project when the pane was made."
         },
         {
           "name": "cwd",
           "type": "str",
           "optional": true,
-          "since": 3
+          "since": 3,
+          "doc": "The working directory that a client last gave for the pane."
         },
         {
           "name": "host_session_dir",
           "type": "str",
           "optional": true,
-          "since": 3
+          "since": 3,
+          "doc": "For a remote pane, the folder of its shell on the host after its session started there."
         },
         {
           "name": "attention",
           "type": "ModelAttention",
           "optional": false,
           "default": "none",
-          "since": 3
+          "since": 3,
+          "doc": "A mark of the pane: none, done or failed. Nothing sets it yet: the session of the pane holds its marks (pane.attention)."
         }
       ],
       "cases": [],
@@ -2246,32 +3078,37 @@
           "name": "id",
           "type": "str",
           "optional": false,
-          "since": 3
+          "since": 3,
+          "doc": "The id of the split."
         },
         {
           "name": "dir",
           "type": "Dir",
           "optional": false,
-          "since": 3
+          "since": 3,
+          "doc": "The axis of the split: horizontal puts the nodes side by side, vertical puts one above the other."
         },
         {
           "name": "ratio",
           "type": "f64",
           "optional": false,
           "default": "0.5",
-          "since": 3
+          "since": 3,
+          "doc": "The part of the split that the first node takes, more than 0 and less than 1. split.ratio keeps it from 0.15 to 0.85."
         },
         {
           "name": "first",
           "type": "SplitNode",
           "optional": false,
-          "since": 3
+          "since": 3,
+          "doc": "The left node of a horizontal split, or the top node of a vertical split."
         },
         {
           "name": "second",
           "type": "SplitNode",
           "optional": false,
-          "since": 3
+          "since": 3,
+          "doc": "The right node of a horizontal split, or the bottom node of a vertical split."
         }
       ],
       "cases": [],
@@ -2295,7 +3132,8 @@
           "name": "active_project",
           "type": "str",
           "optional": true,
-          "since": 3
+          "since": 3,
+          "doc": "The project that is selected."
         }
       ],
       "cases": [],
@@ -2450,7 +3288,7 @@
           "type": "str",
           "optional": true,
           "since": 3,
-          "doc": "The new parent project. An empty string moves the project to the top level."
+          "doc": "The new parent project. An empty string moves the project to the top level. A project with a new parent goes to the end of it."
         }
       ],
       "cases": [],
@@ -3206,28 +4044,6 @@
       "variants": []
     },
     {
-      "name": "ModelReplace.Args",
-      "kind": "struct",
-      "fields": [
-        {
-          "name": "model",
-          "type": "ModelData",
-          "optional": false,
-          "since": 3,
-          "doc": "The model of the client."
-        }
-      ],
-      "cases": [],
-      "variants": []
-    },
-    {
-      "name": "ModelReplace.Result",
-      "kind": "struct",
-      "fields": [],
-      "cases": [],
-      "variants": []
-    },
-    {
       "name": "ModelOptions.Args",
       "kind": "struct",
       "fields": [
@@ -3250,6 +4066,2578 @@
       "variants": []
     },
     {
+      "name": "SessionWait.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the session."
+        },
+        {
+          "name": "text",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The marker. The wait ends when a line of the scrollback or the screen starts with it. The line of the typed command starts with the prompt, so it does not match. With no marker, the wait ends when no command runs and the pane printed nothing for 500 ms.",
+          "min_length": 1,
+          "max_length": 1024
+        },
+        {
+          "name": "timeout_ms",
+          "type": "u32",
+          "optional": false,
+          "default": "30000",
+          "since": 3,
+          "doc": "The longest time to wait, in milliseconds.",
+          "maximum": 600000
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "SessionWait.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "end",
+          "type": "WaitEnd",
+          "optional": false,
+          "since": 3,
+          "doc": "Why the wait ended: matched (a line starts with the marker), done (no command runs), exited (the shell exited) or timeout."
+        },
+        {
+          "name": "line",
+          "type": "bin",
+          "optional": true,
+          "since": 3,
+          "doc": "With matched: the newest line that starts with the marker, cut at 4 KiB."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WaitEnd",
+      "kind": "enum",
+      "fields": [],
+      "cases": [
+        "matched",
+        "done",
+        "exited",
+        "timeout",
+        "unknown"
+      ],
+      "variants": []
+    },
+    {
+      "name": "PaneSwap.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "One pane."
+        },
+        {
+          "name": "other",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The other pane. It must be in the same tab."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneSwap.Result",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneReplace.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The pane to replace."
+        },
+        {
+          "name": "new",
+          "type": "Pane",
+          "optional": false,
+          "since": 3,
+          "doc": "The new pane, with the id that the client made."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneReplace.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "panes",
+          "type": "[RemovedPane]",
+          "optional": false,
+          "default": "[]",
+          "since": 3,
+          "doc": "The panes that left the model."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneSet.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The pane."
+        },
+        {
+          "name": "cwd",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The working directory of the shell of the pane."
+        },
+        {
+          "name": "host_session_dir",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "For a remote pane, the folder of its shell on the host."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneSet.Result",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "TabLayout.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The tab."
+        },
+        {
+          "name": "root",
+          "type": "SplitNode",
+          "optional": false,
+          "since": 3,
+          "doc": "The new tree. New panes and splits have ids that the client made."
+        },
+        {
+          "name": "focused",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The pane that gets the focus. Null is the first pane."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "TabLayout.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "panes",
+          "type": "[RemovedPane]",
+          "optional": false,
+          "default": "[]",
+          "since": 3,
+          "doc": "The panes that left the model."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "TabRebalance.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The tab."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "TabRebalance.Result",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneGrid.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "tab",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The tab of the pane."
+        },
+        {
+          "name": "target",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The pane to split. It becomes the top-left cell."
+        },
+        {
+          "name": "rows",
+          "type": "u32",
+          "optional": false,
+          "since": 3,
+          "doc": "The count of rows.",
+          "minimum": 1,
+          "maximum": 16
+        },
+        {
+          "name": "columns",
+          "type": "u32",
+          "optional": false,
+          "since": 3,
+          "doc": "The count of columns.",
+          "minimum": 1,
+          "maximum": 16
+        },
+        {
+          "name": "new",
+          "type": "[Pane]",
+          "optional": false,
+          "since": 3,
+          "doc": "The new panes, one for each cell after the first, with the ids that the client made."
+        },
+        {
+          "name": "split_ids",
+          "type": "[str]",
+          "optional": false,
+          "since": 3,
+          "doc": "The ids of the new splits, one for each new pane. The client makes them."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneGrid.Result",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "AppServe.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "version",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The version of the app, as its About window shows it."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "AppServe.Result",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WindowList.Args",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WindowList.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "windows",
+          "type": "[WindowInfo]",
+          "optional": false,
+          "since": 3,
+          "doc": "The open windows, in the order in which they opened."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WindowInfo",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "index",
+          "type": "u32",
+          "optional": false,
+          "since": 3,
+          "doc": "The position of the window in the order in which it opened, from 1. The CLI shows it as window:N."
+        },
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the window."
+        },
+        {
+          "name": "project_id",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The project that the window shows. Null when it shows none."
+        },
+        {
+          "name": "project",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The name of the project that the window shows, as its title bar shows it."
+        },
+        {
+          "name": "focused",
+          "type": "bool",
+          "optional": false,
+          "since": 3,
+          "doc": "True for the key window."
+        },
+        {
+          "name": "sidebar_width",
+          "type": "f64",
+          "optional": true,
+          "since": 3,
+          "doc": "The width of the sidebar of the window, in points."
+        },
+        {
+          "name": "tab_id",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The tab that the window shows in its project."
+        },
+        {
+          "name": "mirrored",
+          "type": "bool",
+          "optional": true,
+          "since": 3,
+          "doc": "True when a window that opened before this one shows the same tab."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WindowNew.Args",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WindowNew.Result",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WindowFocus.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "window",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The window: its index from 1 (2 or window:2), or its id."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WindowFocus.Result",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WindowClose.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "window",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The window: its index from 1 (2 or window:2), or its id. Null is the key window."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WindowClose.Result",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WidgetList.Args",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WidgetList.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "widgets",
+          "type": "[WidgetInfo]",
+          "optional": false,
+          "since": 3,
+          "doc": "The widgets, in the order in which they were made."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WidgetInfo",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "index",
+          "type": "u32",
+          "optional": false,
+          "since": 3,
+          "doc": "The position of the widget in the order in which it was made, from 1. The CLI shows it as widget:N."
+        },
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the widget."
+        },
+        {
+          "name": "name",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The name of the widget."
+        },
+        {
+          "name": "session",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the session of the pane of the widget."
+        },
+        {
+          "name": "size",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The size as a grid span, COLUMNSxROWS."
+        },
+        {
+          "name": "columns",
+          "type": "u32",
+          "optional": false,
+          "since": 3,
+          "doc": "The count of grid columns that the widget covers."
+        },
+        {
+          "name": "rows",
+          "type": "u32",
+          "optional": false,
+          "since": 3,
+          "doc": "The count of grid rows that the widget covers."
+        },
+        {
+          "name": "editing",
+          "type": "bool",
+          "optional": false,
+          "since": 3,
+          "doc": "True for the widget that is unlocked for editing. At most one widget is."
+        },
+        {
+          "name": "x",
+          "type": "f64",
+          "optional": false,
+          "since": 3,
+          "doc": "The left edge of the widget, in global screen points."
+        },
+        {
+          "name": "y",
+          "type": "f64",
+          "optional": false,
+          "since": 3,
+          "doc": "The top edge of the widget, in global screen points, with y up (AppKit)."
+        },
+        {
+          "name": "command",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The command that the widget types into each new shell."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WidgetNew.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "size",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The size as a grid span, COLUMNSxROWS: 3x2, for example. Null is the size of Settings, Widgets."
+        },
+        {
+          "name": "name",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The name of the widget."
+        },
+        {
+          "name": "run",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The command to type into each new shell of the widget."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WidgetNew.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "widget",
+          "type": "WidgetInfo",
+          "optional": false,
+          "since": 3,
+          "doc": "The new widget."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WidgetSet.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "widget",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The widget: its index from 1 (2 or widget:2), or its id."
+        },
+        {
+          "name": "size",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The size as a grid span, COLUMNSxROWS: 3x2, for example. Null keeps the size."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WidgetSet.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "widget",
+          "type": "WidgetInfo",
+          "optional": false,
+          "since": 3,
+          "doc": "The widget."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WidgetEdit.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "widget",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The widget: its index from 1 (2 or widget:2), or its id."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WidgetEdit.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "widget",
+          "type": "WidgetInfo",
+          "optional": false,
+          "since": 3,
+          "doc": "The widget."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WidgetDone.Args",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WidgetDone.Result",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WidgetRemove.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "widget",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The widget: its index from 1 (2 or widget:2), or its id."
+        },
+        {
+          "name": "force",
+          "type": "bool",
+          "optional": false,
+          "default": "false",
+          "since": 3,
+          "doc": "True: remove the widget also while a program runs in it."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WidgetRemove.Result",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaletteList.Args",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaletteList.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "palettes",
+          "type": "[PaletteInfo]",
+          "optional": false,
+          "since": 3,
+          "doc": "The palette files."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaletteInfo",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the palette: the extension and the file name with no extension, as git/branches."
+        },
+        {
+          "name": "file",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The path of the palette file."
+        },
+        {
+          "name": "name",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The name of the palette. Null when the file does not read."
+        },
+        {
+          "name": "description",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The description of the palette."
+        },
+        {
+          "name": "keybind",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The keybind of the palette, as the user wrote it."
+        },
+        {
+          "name": "error",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "Why the app cannot read the file. Null when it reads."
+        },
+        {
+          "name": "problems",
+          "type": "[str]",
+          "optional": true,
+          "since": 3,
+          "doc": "What is wrong in a file that reads, for example an icon that is not an SF Symbol on this Mac. Null when nothing is wrong."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "TutorRender.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "topic",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The topic: project or pinned. Null is project."
+        },
+        {
+          "name": "styled",
+          "type": "bool",
+          "optional": false,
+          "default": "false",
+          "since": 3,
+          "doc": "True: the text has terminal styles (bold, dim)."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "TutorRender.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "topic",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The topic of the text."
+        },
+        {
+          "name": "text",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The text of the tutorial."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "LayoutApply.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "project",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The project: its name, its id or its index from 1. Null is the active project."
+        },
+        {
+          "name": "force",
+          "type": "bool",
+          "optional": false,
+          "default": "false",
+          "since": 3,
+          "doc": "True: apply the file also when it closes panes and ends their programs."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "LayoutApply.Result",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "LayoutSave.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "project",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The project: its name, its id or its index from 1. Null is the active project."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "LayoutSave.Result",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneSurface.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the session."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneSurface.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "surface",
+          "type": "SurfaceState",
+          "optional": false,
+          "since": 3,
+          "doc": "The state of the view of the pane."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "ProjectView.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "project",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the project."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "ProjectView.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "tabs",
+          "type": "[TabView]",
+          "optional": false,
+          "since": 3,
+          "doc": "Each tab of the project."
+        },
+        {
+          "name": "panes",
+          "type": "[PaneView]",
+          "optional": false,
+          "since": 3,
+          "doc": "Each pane of the project."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "TabView",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the tab."
+        },
+        {
+          "name": "title",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The title of the tab in the sidebar: the name that the user gave it, else the title that its program set."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneView",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the pane."
+        },
+        {
+          "name": "title",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The title of the pane: the title that its program set, else the name of its process."
+        },
+        {
+          "name": "process",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The name of the foreground process. Null when the app does not know it."
+        },
+        {
+          "name": "state",
+          "type": "PaneRunState",
+          "optional": false,
+          "since": 3,
+          "doc": "idle, running, or done: a run ended and nobody looked at the pane since. The CLI prints failed for done with failed."
+        },
+        {
+          "name": "failed",
+          "type": "bool",
+          "optional": false,
+          "default": "false",
+          "since": 3,
+          "doc": "True with done: the session's run that ended failed (attention.failed). It clears with done."
+        },
+        {
+          "name": "mirror",
+          "type": "bool",
+          "optional": false,
+          "since": 3,
+          "doc": "True when another window of the app also shows the session of the pane."
+        },
+        {
+          "name": "leader",
+          "type": "bool",
+          "optional": false,
+          "since": 3,
+          "doc": "True when this pane sets the size of the pty of its session."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneRunState",
+      "kind": "enum",
+      "fields": [],
+      "cases": [
+        "idle",
+        "running",
+        "done"
+      ],
+      "variants": []
+    },
+    {
+      "name": "PanePinch.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the session."
+        },
+        {
+          "name": "factor",
+          "type": "f64",
+          "optional": true,
+          "since": 3,
+          "doc": "Multiplies the scale by this value, about the point x, y. Null with reset."
+        },
+        {
+          "name": "x",
+          "type": "f64",
+          "optional": false,
+          "default": "0",
+          "since": 3,
+          "doc": "The point that stays in place, in points from the left of the view."
+        },
+        {
+          "name": "y",
+          "type": "f64",
+          "optional": false,
+          "default": "0",
+          "since": 3,
+          "doc": "The point that stays in place, in points from the top of the view."
+        },
+        {
+          "name": "reset",
+          "type": "bool",
+          "optional": false,
+          "default": "false",
+          "since": 3,
+          "doc": "True: set the zoom back to 1x. The other fields are not used."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PanePinch.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "zoom",
+          "type": "PictureZoom",
+          "optional": false,
+          "since": 3,
+          "doc": "The zoom after the action."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PictureZoom",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "scale",
+          "type": "f64",
+          "optional": false,
+          "since": 3,
+          "doc": "The scale of the picture: 1 is no zoom, 3 is the largest."
+        },
+        {
+          "name": "offset_x",
+          "type": "f64",
+          "optional": false,
+          "since": 3,
+          "doc": "The horizontal offset of the picture, in points. It is 0 or less."
+        },
+        {
+          "name": "offset_y",
+          "type": "f64",
+          "optional": false,
+          "since": 3,
+          "doc": "The vertical offset of the picture, in points. It is 0 or less."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WindowSelect.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "window",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The window: its index from 1 (2 or window:2), or its id. Null is the key window."
+        },
+        {
+          "name": "project",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the project."
+        },
+        {
+          "name": "tab",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The id of a tab of the project. Null shows the project only, as a click on its sidebar row does."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WindowSelect.Result",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneReveal.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the pane."
+        },
+        {
+          "name": "direction",
+          "type": "PaneDirection",
+          "optional": true,
+          "since": 3,
+          "doc": "left, down, up or right: the nearest pane in this direction gets the focus. When no pane is in that direction, the pane itself gets it."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneDirection",
+      "kind": "enum",
+      "fields": [],
+      "cases": [
+        "left",
+        "down",
+        "up",
+        "right"
+      ],
+      "variants": []
+    },
+    {
+      "name": "PaneReveal.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the pane that got the focus."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "ProjectNew.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "path",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The folder: an absolute or ~ path, or a remote [user@]host:dir."
+        },
+        {
+          "name": "name",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The name, with no slash. Null is the name of the folder."
+        },
+        {
+          "name": "parent",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The project to put it in: its name, UUID or index from 1. Null is the top level."
+        },
+        {
+          "name": "select",
+          "type": "bool",
+          "optional": false,
+          "default": "false",
+          "since": 3,
+          "doc": "If true, a window shows the new project."
+        },
+        {
+          "name": "skip_folder_check",
+          "type": "bool",
+          "optional": false,
+          "default": "false",
+          "since": 3,
+          "doc": "If true, a Debug app does not check a remote folder. A Release app ignores it."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "ProjectNew.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the new project."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "TabNew.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "project",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The project: its name, UUID or index from 1. Null is the active project."
+        },
+        {
+          "name": "run",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The command to run in the shell of the new pane."
+        },
+        {
+          "name": "focus",
+          "type": "bool",
+          "optional": false,
+          "default": "true",
+          "since": 3,
+          "doc": "If false, the tab starts in the background, and the selection does not change."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "TabNew.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the new tab."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneNew.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "project",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The project: its name, UUID or index from 1. Null is the active project."
+        },
+        {
+          "name": "tab",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The tab: its title, UUID or index from 1. Null is the active tab."
+        },
+        {
+          "name": "pane",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The pane: its UUID, or its index from 1 in the tab. Null is the focused pane."
+        },
+        {
+          "name": "session",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The session of the pane. It finds the pane in any project."
+        },
+        {
+          "name": "direction",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "right, left, down, up, or auto (the longer axis on the screen). Null is auto."
+        },
+        {
+          "name": "run",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The command to run in the shell of the new pane."
+        },
+        {
+          "name": "focus",
+          "type": "bool",
+          "optional": false,
+          "default": "true",
+          "since": 3,
+          "doc": "If false, the new pane starts, and the focus and the zoom do not change."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneNew.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the new pane."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "Grid.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "project",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The project: its name, UUID or index from 1. Null is the active project."
+        },
+        {
+          "name": "tab",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The tab: its title, UUID or index from 1. Null is the active tab."
+        },
+        {
+          "name": "pane",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The pane: its UUID, or its index from 1 in the tab. Null is the focused pane."
+        },
+        {
+          "name": "session",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The session of the pane. It finds the pane in any project."
+        },
+        {
+          "name": "rows",
+          "type": "u32",
+          "optional": false,
+          "since": 3,
+          "doc": "The rows of the grid."
+        },
+        {
+          "name": "columns",
+          "type": "u32",
+          "optional": false,
+          "since": 3,
+          "doc": "The columns of the grid."
+        },
+        {
+          "name": "run",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The command to run in the shell of each new pane. The first pane keeps its shell."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "Grid.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "ids",
+          "type": "[str]",
+          "optional": false,
+          "since": 3,
+          "doc": "The ids of the new panes."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneCapture.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the session."
+        },
+        {
+          "name": "path",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The absolute path of the file to write. The app replaces a file that is there."
+        },
+        {
+          "name": "font_size",
+          "type": "f64",
+          "optional": true,
+          "since": 3,
+          "doc": "The font size, in points, to draw the frame at. After the capture, the pane gets the font size of the config again. Null: the font size does not change."
+        },
+        {
+          "name": "cell_width",
+          "type": "u32",
+          "optional": true,
+          "since": 3,
+          "doc": "The width of a cell, in pixels. The app sets adjust-cell-width to the difference from the cell of the font. After the capture, the pane gets its config again. Null: the cell of the font. Only with font_size."
+        },
+        {
+          "name": "cell_height",
+          "type": "u32",
+          "optional": true,
+          "since": 3,
+          "doc": "The height of a cell, in pixels, as cell_width does for the width (adjust-cell-height). Only with font_size."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneCapture.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "width",
+          "type": "u32",
+          "optional": false,
+          "since": 3,
+          "doc": "The width of the frame, in pixels."
+        },
+        {
+          "name": "height",
+          "type": "u32",
+          "optional": false,
+          "since": 3,
+          "doc": "The height of the frame, in pixels."
+        },
+        {
+          "name": "scale",
+          "type": "f64",
+          "optional": false,
+          "since": 3,
+          "doc": "The pixels in one point."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneHit.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the session."
+        },
+        {
+          "name": "x",
+          "type": "f64",
+          "optional": false,
+          "since": 3,
+          "doc": "The point, in points from the left of the view."
+        },
+        {
+          "name": "y",
+          "type": "f64",
+          "optional": false,
+          "since": 3,
+          "doc": "The point, in points from the top of the view."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneHit.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "text",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The word under the point."
+        },
+        {
+          "name": "x",
+          "type": "f64",
+          "optional": false,
+          "since": 3,
+          "doc": "The left edge of the word as the picture draws it, in points from the left of the view."
+        },
+        {
+          "name": "y",
+          "type": "f64",
+          "optional": false,
+          "since": 3,
+          "doc": "The bottom edge of the row of the word as the picture draws it, in points from the top of the view."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneScroll.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the session."
+        },
+        {
+          "name": "pixels",
+          "type": "f64",
+          "optional": true,
+          "since": 3,
+          "doc": "The vertical delta of the event, in points, as a trackpad reports it. The app rounds it to whole points, because a precise event carries whole points. The view doubles a precise delta, as Ghostty.app does. Positive scrolls back into the scrollback. Null sends no event."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneScroll.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "scroll",
+          "type": "PaneScrollState",
+          "optional": false,
+          "since": 3,
+          "doc": "The scroll state after the event. The rows can change a moment later, when libghostty reports them."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneScrollState",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "total",
+          "type": "u64",
+          "optional": true,
+          "since": 3,
+          "doc": "All the rows, with the scrollback, as libghostty last reported them. Null before its first report."
+        },
+        {
+          "name": "offset",
+          "type": "u64",
+          "optional": true,
+          "since": 3,
+          "doc": "The first row on screen, from the top of the scrollback. Null before the first report."
+        },
+        {
+          "name": "visible",
+          "type": "u64",
+          "optional": true,
+          "since": 3,
+          "doc": "The rows on screen. Null before the first report."
+        },
+        {
+          "name": "sub_row",
+          "type": "f64",
+          "optional": false,
+          "since": 3,
+          "doc": "The part of a row that the core keeps from the precise scrolls, in points. Positive moves the text down. The view draws it only with smooth-scroll on."
+        },
+        {
+          "name": "cell_height",
+          "type": "f64",
+          "optional": false,
+          "since": 3,
+          "doc": "The height of a row, in points. 0 when the view has no surface."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneExplain.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the session."
+        },
+        {
+          "name": "action",
+          "type": "ExplainAction",
+          "optional": true,
+          "since": 3,
+          "doc": "start explains the selection, or with none the last output, as the command does. close closes the popover. Null only reads."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "ExplainAction",
+      "kind": "enum",
+      "fields": [],
+      "cases": [
+        "start",
+        "close"
+      ],
+      "variants": []
+    },
+    {
+      "name": "PaneExplain.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "shown",
+          "type": "bool",
+          "optional": false,
+          "since": 3,
+          "doc": "True when the popover is on screen."
+        },
+        {
+          "name": "phase",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "waiting, streaming, done or failed."
+        },
+        {
+          "name": "source",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "selection or output: what the popover explains."
+        },
+        {
+          "name": "selection",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The pane's selection now. With no selection of the user's, the output that Explain selected."
+        },
+        {
+          "name": "text",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The reply of the model so far."
+        },
+        {
+          "name": "anchor",
+          "type": "ViewRect",
+          "optional": true,
+          "since": 3,
+          "doc": "The rectangle that the popover points at. Null while the popover is not on screen."
+        },
+        {
+          "name": "selection_row",
+          "type": "ViewRect",
+          "optional": true,
+          "since": 3,
+          "doc": "The first row of the selection, from its first cell to the right edge, where libghostty reports that it draws it. Null with no selection, or when that row is not on screen."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "ViewRect",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "x",
+          "type": "f64",
+          "optional": false,
+          "since": 3,
+          "doc": "The left edge, in points from the left of the view."
+        },
+        {
+          "name": "y",
+          "type": "f64",
+          "optional": false,
+          "since": 3,
+          "doc": "The top edge, in points from the top of the view."
+        },
+        {
+          "name": "width",
+          "type": "f64",
+          "optional": false,
+          "since": 3,
+          "doc": "The width, in points."
+        },
+        {
+          "name": "height",
+          "type": "f64",
+          "optional": false,
+          "since": 3,
+          "doc": "The height, in points."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneQuickLook.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the session."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneQuickLook.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "word",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The word that Quick Look shows."
+        },
+        {
+          "name": "anchor",
+          "type": "ViewRect",
+          "optional": false,
+          "since": 3,
+          "doc": "The point that the popover points at: the left end of the word's baseline, as a rectangle with no size."
+        },
+        {
+          "name": "selection_row",
+          "type": "ViewRect",
+          "optional": false,
+          "since": 3,
+          "doc": "The first row of the selection, from its first cell to the right edge, where libghostty reports that it draws it."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PanePassword.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the session."
+        },
+        {
+          "name": "answer",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "accept (Save or Update), dismiss or autofill: push this button of the bubble. Null: only read the state."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PanePassword.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "password",
+          "type": "PasswordState",
+          "optional": false,
+          "since": 3,
+          "doc": "The state after the answer."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PasswordState",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "phase",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "idle, sighted, prompting or verifying."
+        },
+        {
+          "name": "prompt",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The prompt line that the monitor confirmed, while prompting."
+        },
+        {
+          "name": "command",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The command that asks for the password, while prompting."
+        },
+        {
+          "name": "saved",
+          "type": "bool",
+          "optional": false,
+          "since": 3,
+          "doc": "True: a password is saved for the confirmed prompt."
+        },
+        {
+          "name": "bubble",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "autofill, rejected, save or update. Null: no bubble is up."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneCopyMode.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the session."
+        },
+        {
+          "name": "action",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "enter, exit or key. Null: only read the state."
+        },
+        {
+          "name": "keymap",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The keymap for enter: helix or vim. Null: the setting."
+        },
+        {
+          "name": "chord",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The chord for key, in the keybind grammar (k, shift+v, escape). The copy mode must be on."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneCopyMode.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "copy_mode",
+          "type": "CopyModeState",
+          "optional": false,
+          "since": 3,
+          "doc": "The copy mode after the action."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "CopyModeState",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "active",
+          "type": "bool",
+          "optional": false,
+          "since": 3,
+          "doc": "True: the pane is in copy mode."
+        },
+        {
+          "name": "select_mode",
+          "type": "bool",
+          "optional": false,
+          "since": 3,
+          "doc": "True: select mode is on."
+        },
+        {
+          "name": "selection",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The text of the selection. Null: no selection."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneReadOnly.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the session."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneReadOnly.Result",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "ProjectMemory.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "project",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the project."
+        },
+        {
+          "name": "set",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "on or off (the setting), or forget (delete the records of the project)."
+        },
+        {
+          "name": "panel",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "show or hide the Project Insights panel of the key window."
+        },
+        {
+          "name": "summary",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "write: write the summary now, as the button of the panel does."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "ProjectMemory.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "memory",
+          "type": "MemoryState",
+          "optional": false,
+          "since": 3,
+          "doc": "The record after the change."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "MemoryState",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "recording",
+          "type": "bool",
+          "optional": false,
+          "since": 3,
+          "doc": "True: Project Insights records commands."
+        },
+        {
+          "name": "entries",
+          "type": "[MemoryEntry]",
+          "optional": false,
+          "since": 3,
+          "doc": "The recorded commands, the oldest first."
+        },
+        {
+          "name": "unresolved_failure",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The command of the failure that no later run fixed."
+        },
+        {
+          "name": "actions",
+          "type": "[MemoryAction]",
+          "optional": false,
+          "since": 3,
+          "doc": "The quick actions of the panel."
+        },
+        {
+          "name": "summary",
+          "type": "MemorySummary",
+          "optional": true,
+          "since": 3,
+          "doc": "The paragraph of the on-device model. Null where it cannot run."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "MemoryEntry",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "command",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The command, with secrets removed."
+        },
+        {
+          "name": "directory",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The folder that the command ran in."
+        },
+        {
+          "name": "exit_code",
+          "type": "i64",
+          "optional": true,
+          "since": 3,
+          "doc": "The exit code of the command."
+        },
+        {
+          "name": "failure_tail",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The last lines of the output of a command that failed."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "MemoryAction",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "kind",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The kind of the action."
+        },
+        {
+          "name": "title",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The title of the action."
+        },
+        {
+          "name": "command",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The command that the action runs."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "MemorySummary",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "phase",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "idle, waiting, streaming, done or failed."
+        },
+        {
+          "name": "text",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The text so far."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneResize.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the session."
+        },
+        {
+          "name": "cols",
+          "type": "u32",
+          "optional": false,
+          "since": 3,
+          "doc": "The columns. 1 or more."
+        },
+        {
+          "name": "rows",
+          "type": "u32",
+          "optional": false,
+          "since": 3,
+          "doc": "The rows. 1 or more."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneResize.Result",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "HostConnect.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "host",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The ssh destination: [user@]host."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "HostConnect.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "host",
+          "type": "HostState",
+          "optional": false,
+          "since": 3,
+          "doc": "The connection."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "HostState",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "host",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The ssh destination: [user@]host."
+        },
+        {
+          "name": "control_path",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The path of the connection's control socket."
+        },
+        {
+          "name": "users_own",
+          "type": "bool",
+          "optional": false,
+          "since": 3,
+          "doc": "True when the connection is the user's own ControlMaster, not one of Macterm."
+        },
+        {
+          "name": "logins",
+          "type": "u32",
+          "optional": false,
+          "since": 3,
+          "doc": "The logins to this host in this run of the app."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "HostServer.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "host",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The ssh destination: [user@]host."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "HostServer.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "server",
+          "type": "HostServerState",
+          "optional": false,
+          "since": 3,
+          "doc": "The host's server."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "HostServerState",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "host",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The ssh destination: [user@]host."
+        },
+        {
+          "name": "build",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The build of the host's server, from its hello."
+        },
+        {
+          "name": "level",
+          "type": "u32",
+          "optional": false,
+          "since": 3,
+          "doc": "The protocol level of the host's server, from its hello."
+        },
+        {
+          "name": "installed",
+          "type": "bool",
+          "optional": false,
+          "since": 3,
+          "doc": "True when this connect installed the server."
+        },
+        {
+          "name": "commands",
+          "type": "u32",
+          "optional": false,
+          "since": 3,
+          "doc": "The ssh commands that this connect ran over the host's connection."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "HostDisconnect.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "host",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The ssh destination: [user@]host."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "HostDisconnect.Result",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "AppInfo.Args",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "AppInfo.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "version",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The version that the app gave in app.serve. Null when it gave none."
+        },
+        {
+          "name": "pid",
+          "type": "i64",
+          "optional": true,
+          "since": 3,
+          "doc": "The process of the app. Null when the server cannot read it."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneType.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the session."
+        },
+        {
+          "name": "text",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The text, as it is. A newline ends the line, as the text of Return does."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneType.Result",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "CloseJudge.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "project",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The id of a project to remove, with the projects in it. Give one of project, tab and pane."
+        },
+        {
+          "name": "tab",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The id of a tab to close. Give one of project, tab and pane."
+        },
+        {
+          "name": "pane",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The id of a pane to close. Give one of project, tab and pane."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "CloseJudge.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "ask",
+          "type": "bool",
+          "optional": false,
+          "since": 3,
+          "doc": "True when the app would ask before the close."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "SshAskpass.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "prompt",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The text that ssh gave its askpass."
+        },
+        {
+          "name": "confirm",
+          "type": "bool",
+          "optional": false,
+          "default": "false",
+          "since": 3,
+          "doc": "True: a yes or no question (SSH_ASKPASS_PROMPT=confirm). The answer of a yes is empty."
+        },
+        {
+          "name": "pid",
+          "type": "i64",
+          "optional": true,
+          "since": 3,
+          "doc": "The process that asks. The server sets it from its socket, in place of what the client sent."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "SshAskpass.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "answer",
+          "type": "str",
+          "optional": false,
+          "since": 3,
+          "doc": "The line that askpass prints. Empty for a yes."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
       "name": "SessionExit",
       "kind": "struct",
       "fields": [
@@ -3257,19 +6645,22 @@
           "name": "id",
           "type": "str",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "The id of the session."
         },
         {
           "name": "code",
           "type": "u8",
           "optional": true,
-          "since": 1
+          "since": 1,
+          "doc": "The exit code, when the shell exited."
         },
         {
           "name": "signal",
           "type": "u8",
           "optional": true,
-          "since": 1
+          "since": 1,
+          "doc": "The signal number, when a signal ended the shell."
         }
       ],
       "cases": [],
@@ -3283,25 +6674,37 @@
           "name": "id",
           "type": "str",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "The id of the session of the pane."
         },
         {
           "name": "unseen",
           "type": "bool",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "True: a run ended, or the bell rang, and no client showed the pane since."
         },
         {
           "name": "failed",
           "type": "bool",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "True with unseen: the run that ended failed."
         },
         {
           "name": "bell",
           "type": "bool",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "True: the bell rang and no client showed the pane since."
+        },
+        {
+          "name": "output",
+          "type": "bool",
+          "optional": false,
+          "default": "false",
+          "since": 3,
+          "doc": "True: a program printed on the primary screen and no client showed the pane since."
         }
       ],
       "cases": [],
@@ -3315,7 +6718,8 @@
           "name": "project",
           "type": "ProjectInfo",
           "optional": false,
-          "since": 3
+          "since": 3,
+          "doc": "The project, without its tabs."
         }
       ],
       "cases": [],
@@ -3329,72 +6733,83 @@
           "name": "id",
           "type": "str",
           "optional": false,
-          "since": 3
+          "since": 3,
+          "doc": "The id of the project."
         },
         {
           "name": "name",
           "type": "str",
           "optional": false,
-          "since": 3
+          "since": 3,
+          "doc": "The name of the project."
         },
         {
           "name": "path",
           "type": "str",
           "optional": false,
-          "since": 3
+          "since": 3,
+          "doc": "A local path, or user@host:dir. Can be empty."
         },
         {
           "name": "color",
           "type": "str",
           "optional": true,
-          "since": 3
+          "since": 3,
+          "doc": "The color tag of the project. Null when the project has none."
         },
         {
           "name": "sort_order",
           "type": "i64",
           "optional": false,
           "default": "0",
-          "since": 3
+          "since": 3,
+          "doc": "Orders the projects that have the same parent."
         },
         {
           "name": "created_at",
           "type": "i64",
           "optional": false,
           "default": "0",
-          "since": 3
+          "since": 3,
+          "doc": "When the project was made, in Unix time in milliseconds."
         },
         {
           "name": "parent",
           "type": "str",
           "optional": true,
-          "since": 3
+          "since": 3,
+          "doc": "The project that holds it. Null or empty is the top level."
         },
         {
           "name": "sidebar",
           "type": "ProjectSidebar",
           "optional": false,
           "default": "tree",
-          "since": 3
+          "since": 3,
+          "doc": "Where the sidebar shows the project: tree is a row of the project tree; top and bottom show its tabs as rows above or below the tree, with no project row; none is a project that no window shows. project.create sets it, and it never changes."
         },
         {
           "name": "single_tab",
           "type": "bool",
           "optional": false,
           "default": "false",
-          "since": 3
+          "since": 3,
+          "doc": "True: the project holds at most one tab. project.create sets it, and it never changes."
         },
         {
           "name": "removable",
           "type": "bool",
           "optional": false,
           "default": "true",
-          "since": 3
+          "since": 3,
+          "doc": "True: project.remove can remove the project. project.create sets it, and it never changes."
         },
         {
           "name": "alias",
           "type": "str",
           "optional": true,
-          "since": 3
+          "since": 3,
+          "doc": "A short word that finds the project (pinned, scratch, quick). It is unique in the model. project.create sets it, and it never changes."
         }
       ],
       "cases": [],
@@ -3408,7 +6823,8 @@
           "name": "id",
           "type": "str",
           "optional": false,
-          "since": 3
+          "since": 3,
+          "doc": "The id of the project that was removed."
         }
       ],
       "cases": [],
@@ -3422,13 +6838,15 @@
           "name": "parent",
           "type": "str",
           "optional": true,
-          "since": 3
+          "since": 3,
+          "doc": "The project whose children are in ids. Null is the top level."
         },
         {
           "name": "ids",
           "type": "[str]",
           "optional": false,
-          "since": 3
+          "since": 3,
+          "doc": "Each child project, in its order."
         }
       ],
       "cases": [],
@@ -3442,19 +6860,22 @@
           "name": "project",
           "type": "str",
           "optional": false,
-          "since": 3
+          "since": 3,
+          "doc": "The project of the tab."
         },
         {
           "name": "tab",
           "type": "Tab",
           "optional": false,
-          "since": 3
+          "since": 3,
+          "doc": "The whole tab, with its split tree."
         },
         {
           "name": "zoomed",
           "type": "str",
           "optional": true,
-          "since": 3
+          "since": 3,
+          "doc": "The zoomed pane of the tab. Null when no pane is zoomed."
         }
       ],
       "cases": [],
@@ -3468,13 +6889,15 @@
           "name": "project",
           "type": "str",
           "optional": false,
-          "since": 3
+          "since": 3,
+          "doc": "The project of the tab."
         },
         {
           "name": "id",
           "type": "str",
           "optional": false,
-          "since": 3
+          "since": 3,
+          "doc": "The id of the tab that was removed."
         }
       ],
       "cases": [],
@@ -3488,19 +6911,22 @@
           "name": "project",
           "type": "str",
           "optional": false,
-          "since": 3
+          "since": 3,
+          "doc": "The project of the tabs."
         },
         {
           "name": "ids",
           "type": "[str]",
           "optional": false,
-          "since": 3
+          "since": 3,
+          "doc": "Each tab of the project, in its order."
         },
         {
           "name": "active_tab",
           "type": "str",
           "optional": true,
-          "since": 3
+          "since": 3,
+          "doc": "The tab that the project shows. Null when it shows no tab."
         }
       ],
       "cases": [],
@@ -3514,7 +6940,8 @@
           "name": "active_project",
           "type": "str",
           "optional": true,
-          "since": 3
+          "since": 3,
+          "doc": "The project that is selected. Null when no project is selected."
         }
       ],
       "cases": [],
@@ -3528,19 +6955,22 @@
           "name": "id",
           "type": "str",
           "optional": false,
-          "since": 3
+          "since": 3,
+          "doc": "The id of the pane."
         },
         {
           "name": "session",
           "type": "str",
           "optional": false,
-          "since": 3
+          "since": 3,
+          "doc": "The id of the session of the pane."
         },
         {
           "name": "host",
           "type": "str",
           "optional": true,
-          "since": 3
+          "since": 3,
+          "doc": "The host of the session. Null for a pane of this Mac."
         }
       ],
       "cases": [],
@@ -3554,37 +6984,43 @@
           "name": "pid",
           "type": "i64",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "The pid of the session process."
         },
         {
           "name": "shell_pid",
           "type": "i64",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "The pid of the shell, or of the command, that the session started."
         },
         {
           "name": "pty",
           "type": "bin",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "The path of the slave side of the pty. Not UTF-8 on every system."
         },
         {
           "name": "cols",
           "type": "u16",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "The width of the terminal in cells."
         },
         {
           "name": "rows",
           "type": "u16",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "The height of the terminal in cells."
         },
         {
           "name": "clients",
           "type": "u16",
           "optional": true,
-          "since": 1
+          "since": 1,
+          "doc": "The number of clients that sent attach."
         }
       ],
       "cases": [],
@@ -3598,53 +7034,61 @@
           "name": "cols",
           "type": "u16",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "The width of the terminal in cells."
         },
         {
           "name": "rows",
           "type": "u16",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "The height of the terminal in cells."
         },
         {
           "name": "xpixel",
           "type": "u16",
           "optional": false,
           "default": "0",
-          "since": 1
+          "since": 1,
+          "doc": "The width of the terminal in pixels. 0 when the client does not know it."
         },
         {
           "name": "ypixel",
           "type": "u16",
           "optional": false,
           "default": "0",
-          "since": 1
+          "since": 1,
+          "doc": "The height of the terminal in pixels. 0 when the client does not know it."
         },
         {
           "name": "foreground",
           "type": "bool",
           "optional": false,
           "default": "false",
-          "since": 1
+          "since": 1,
+          "doc": "True: the client wants foreground messages. The session reads the foreground of the pty only while a client that asked for them is connected."
         },
         {
           "name": "tty",
           "type": "bool",
           "optional": false,
           "default": "false",
-          "since": 3
+          "since": 3,
+          "doc": "True: the client wants tty_mode messages. The session reads the line modes of the pty only while a client that asked for them is connected."
         },
         {
           "name": "resume_epoch",
           "type": "u64",
           "optional": true,
-          "since": 2
+          "since": 2,
+          "doc": "To resume after a lost link: the epoch of the hello of the session. Send both resume fields or none."
         },
         {
           "name": "resume_offset",
           "type": "u64",
           "optional": true,
-          "since": 2
+          "since": 2,
+          "doc": "To resume after a lost link: the offset after the last output byte that the client got. Send both resume fields or none."
         }
       ],
       "cases": [],
@@ -3658,27 +7102,31 @@
           "name": "cols",
           "type": "u16",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "The width of the terminal in cells."
         },
         {
           "name": "rows",
           "type": "u16",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "The height of the terminal in cells."
         },
         {
           "name": "xpixel",
           "type": "u16",
           "optional": false,
           "default": "0",
-          "since": 1
+          "since": 1,
+          "doc": "The width of the terminal in pixels. 0 when the client does not know it."
         },
         {
           "name": "ypixel",
           "type": "u16",
           "optional": false,
           "default": "0",
-          "since": 1
+          "since": 1,
+          "doc": "The height of the terminal in pixels. 0 when the client does not know it."
         }
       ],
       "cases": [],
@@ -3699,7 +7147,8 @@
           "name": "leader",
           "type": "bool",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "True: the client leads, and its size is the size of the pty."
         }
       ],
       "cases": [],
@@ -3713,13 +7162,15 @@
           "name": "scrollback",
           "type": "bool",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "True: the snapshot holds the scrollback. False after dropped output: it holds the screen only, and clears the old screen first."
         },
         {
           "name": "offset",
           "type": "u64",
           "optional": true,
-          "since": 2
+          "since": 2,
+          "doc": "The output offset that the screen in this snapshot shows: the output bytes that follow start here. A client that counts its output bytes takes this as its offset."
         }
       ],
       "cases": [],
@@ -3740,13 +7191,15 @@
           "name": "code",
           "type": "u8",
           "optional": true,
-          "since": 1
+          "since": 1,
+          "doc": "The exit code, when the shell exited."
         },
         {
           "name": "signal",
           "type": "u8",
           "optional": true,
-          "since": 1
+          "since": 1,
+          "doc": "The signal number, when a signal ended the shell."
         }
       ],
       "cases": [],
@@ -3781,7 +7234,8 @@
           "name": "title",
           "type": "bin",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "The title, as the program sent it. Not UTF-8 from every program."
         }
       ],
       "cases": [],
@@ -3795,7 +7249,8 @@
           "name": "url",
           "type": "bin",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "The OSC 7 payload, as the shell sent it: usually a percent-encoded file:// URL. The receiver decodes it."
         }
       ],
       "cases": [],
@@ -3809,25 +7264,29 @@
           "name": "idle",
           "type": "bool",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "True: the foreground group is the own shell of the session."
         },
         {
           "name": "shell",
           "type": "bool",
           "optional": true,
-          "since": 1
+          "since": 1,
+          "doc": "True: comm is in /etc/shells of the host. Null when the host has no /etc/shells."
         },
         {
           "name": "comm",
           "type": "bin",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "The name of the process: the executable path on macOS, the kernel comm on Linux."
         },
         {
           "name": "args",
           "type": "bin",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "The command line, with its arguments joined by spaces."
         }
       ],
       "cases": [],
@@ -3841,25 +7300,29 @@
           "name": "kind",
           "type": "MarkKind",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "The step: prompt, input, output or end."
         },
         {
           "name": "command",
           "type": "bin",
           "optional": true,
-          "since": 1
+          "since": 1,
+          "doc": "For output and end: the command line. It is the text of the shell when the shell sent one, else the input cells of the prompt. Null when there is neither."
         },
         {
           "name": "exit_code",
           "type": "i32",
           "optional": true,
-          "since": 1
+          "since": 1,
+          "doc": "For end: the exit code, when the shell sent one."
         },
         {
           "name": "output_tail",
           "type": "bin",
           "optional": true,
-          "since": 3
+          "since": 3,
+          "doc": "For end with a nonzero exit code: the last rows of the output of the command, as text. Null when there is no output."
         }
       ],
       "cases": [],
@@ -3886,13 +7349,15 @@
           "name": "state",
           "type": "ProgressState",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "The state of the progress report: remove, set, error, indeterminate or pause."
         },
         {
           "name": "percent",
           "type": "u8",
           "optional": true,
-          "since": 1
+          "since": 1,
+          "doc": "The progress, from 0 to 100. Null when the program sent none."
         }
       ],
       "cases": [],
@@ -3934,14 +7399,32 @@
           "name": "state",
           "type": "RunState",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "The run state of the pane: idle (no command ran yet), running or done."
         },
         {
           "name": "failed",
           "type": "bool",
           "optional": false,
           "default": "false",
-          "since": 1
+          "since": 1,
+          "doc": "True with done: the command exited with a code other than 0 that Ctrl-C, Ctrl-\\ or Ctrl-Z did not cause, or a progress report said error."
+        },
+        {
+          "name": "source",
+          "type": "RunSource",
+          "optional": false,
+          "default": "mark",
+          "since": 3,
+          "doc": "What started the run: mark (OSC 133;C), progress (OSC 9;4), foreground (a new group in front after a Return) or agent (output after a Return to a program in raw mode)."
+        },
+        {
+          "name": "raw",
+          "type": "bool",
+          "optional": false,
+          "default": "false",
+          "since": 3,
+          "doc": "True with running: the terminal shows the alternate screen, or the program in front reads each key, as a full-screen program or an agent does."
         }
       ],
       "cases": [],
@@ -3960,6 +7443,19 @@
       "variants": []
     },
     {
+      "name": "RunSource",
+      "kind": "enum",
+      "fields": [],
+      "cases": [
+        "mark",
+        "progress",
+        "foreground",
+        "agent",
+        "unknown"
+      ],
+      "variants": []
+    },
+    {
       "name": "ProgramStatus",
       "kind": "struct",
       "fields": [
@@ -3967,7 +7463,8 @@
           "name": "records",
           "type": "[ProgramRecord]",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "Every record that the pane holds now, oldest first. An empty list clears them all."
         }
       ],
       "cases": [],
@@ -3982,43 +7479,58 @@
           "type": "str",
           "optional": false,
           "default": "\"\"",
-          "since": 1
+          "since": 1,
+          "doc": "The id of the record: names joined by /, where a/b is a child of a. Empty for the root record, which is the program itself."
         },
         {
           "name": "state",
           "type": "ProgramState",
           "optional": false,
-          "since": 1
+          "since": 1,
+          "doc": "The state of the record: idle, working, done, blocked or error."
         },
         {
           "name": "kind",
           "type": "ProgramNeed",
           "optional": true,
-          "since": 1
+          "since": 1,
+          "doc": "With blocked: what the program needs: permission, question or auth."
         },
         {
           "name": "progress",
           "type": "u8",
           "optional": true,
-          "since": 1
+          "since": 1,
+          "doc": "With working or blocked: the progress, from 0 to 100. Null when the program gave none."
         },
         {
           "name": "app",
           "type": "str",
           "optional": true,
-          "since": 1
+          "since": 1,
+          "doc": "A stable name for the program: cargo, for example. A record that gave none has the app of its nearest ancestor that gave one, the root record included."
         },
         {
           "name": "title",
           "type": "str",
           "optional": true,
-          "since": 1
+          "since": 1,
+          "doc": "A short label for the record, decoded: UTF-8 with no control characters. It is still the text of the program."
         },
         {
           "name": "msg",
           "type": "str",
           "optional": true,
-          "since": 1
+          "since": 1,
+          "doc": "One line that says what the record does or waits for, decoded as title."
+        },
+        {
+          "name": "unseen",
+          "type": "bool",
+          "optional": false,
+          "default": "false",
+          "since": 3,
+          "doc": "True for a done or error record that no client showed since its report. Seen and a new run clear it."
         }
       ],
       "cases": [],
@@ -4059,21 +7571,32 @@
           "type": "bool",
           "optional": false,
           "default": "false",
-          "since": 1
+          "since": 1,
+          "doc": "True: a run ended, or the bell rang, and no client showed the pane since."
         },
         {
           "name": "failed",
           "type": "bool",
           "optional": false,
           "default": "false",
-          "since": 1
+          "since": 1,
+          "doc": "True with unseen: the run that ended failed."
         },
         {
           "name": "bell",
           "type": "bool",
           "optional": false,
           "default": "false",
-          "since": 1
+          "since": 1,
+          "doc": "True: the bell rang and no client showed the pane since."
+        },
+        {
+          "name": "output",
+          "type": "bool",
+          "optional": false,
+          "default": "false",
+          "since": 3,
+          "doc": "True: a program printed on the primary screen and no client showed the pane since."
         }
       ],
       "cases": [],
@@ -4094,7 +7617,8 @@
           "name": "offset",
           "type": "u64",
           "optional": false,
-          "since": 2
+          "since": 2,
+          "doc": "The offset of the first output byte that follows. It is the offset of the client."
         }
       ],
       "cases": [],
@@ -4108,13 +7632,15 @@
           "name": "canonical",
           "type": "bool",
           "optional": false,
-          "since": 3
+          "since": 3,
+          "doc": "True: the pty reads input one line at a time (ICANON)."
         },
         {
           "name": "echo",
           "type": "bool",
           "optional": false,
-          "since": 3
+          "since": 3,
+          "doc": "True: the pty echoes input (ECHO)."
         }
       ],
       "cases": [],
@@ -4128,7 +7654,15 @@
           "name": "chord",
           "type": "str",
           "optional": false,
-          "since": 3
+          "since": 3,
+          "doc": "The key press, in the keybind grammar of the app: ctrl+c, for example."
+        },
+        {
+          "name": "option_as_alt",
+          "type": "OptionAsAlt",
+          "optional": true,
+          "since": 3,
+          "doc": "The macos-option-as-alt of the pane in the app. Null: true, the default of the app."
         }
       ],
       "cases": [],
@@ -4143,7 +7677,8 @@
           "type": "bool",
           "optional": false,
           "default": "false",
-          "since": 3
+          "since": 3,
+          "doc": "True: the text includes the scrollback. False: the screen only."
         }
       ],
       "cases": [],
@@ -4157,14 +7692,16 @@
           "name": "text",
           "type": "bin",
           "optional": false,
-          "since": 3
+          "since": 3,
+          "doc": "The text of the terminal."
         },
         {
           "name": "truncated",
           "type": "bool",
           "optional": false,
           "default": "false",
-          "since": 3
+          "since": 3,
+          "doc": "True: the text was too long, and only its end is here."
         }
       ],
       "cases": [],
@@ -4185,7 +7722,110 @@
           "name": "terminal",
           "type": "TerminalState",
           "optional": false,
-          "since": 3
+          "since": 3,
+          "doc": "The state of the terminal of the session."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "Wait",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "tag",
+          "type": "u64",
+          "optional": false,
+          "since": 3,
+          "doc": "The id of the wait. Waited carries the same tag."
+        },
+        {
+          "name": "text",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The marker. The wait ends when a line starts with it. Null: the wait ends when no command runs and the pane is quiet."
+        },
+        {
+          "name": "timeout_ms",
+          "type": "u32",
+          "optional": false,
+          "since": 3,
+          "doc": "The longest time to wait, in milliseconds."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "Waited",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "tag",
+          "type": "u64",
+          "optional": false,
+          "since": 3,
+          "doc": "The tag of the wait that ended."
+        },
+        {
+          "name": "end",
+          "type": "WaitEnd",
+          "optional": false,
+          "since": 3,
+          "doc": "Why the wait ended: matched, done, exited or timeout."
+        },
+        {
+          "name": "line",
+          "type": "bin",
+          "optional": true,
+          "since": 3,
+          "doc": "With matched: the newest line that starts with the marker, cut at 4 KiB."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "WaitCancel",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "tag",
+          "type": "u64",
+          "optional": false,
+          "since": 3,
+          "doc": "The tag of the wait to stop."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "TtyRead",
+      "kind": "struct",
+      "fields": [],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "DesktopNotification",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "title",
+          "type": "bin",
+          "optional": false,
+          "since": 3,
+          "doc": "The title, as the program sent it. Empty for OSC 9, which has a body only."
+        },
+        {
+          "name": "body",
+          "type": "bin",
+          "optional": false,
+          "since": 3,
+          "doc": "The body, as the program sent it. Not UTF-8 from every program."
         }
       ],
       "cases": [],
@@ -4205,6 +7845,8 @@
     "unavailable",
     "unknown_method",
     "duplicate_id",
-    "model_readonly"
+    "model_readonly",
+    "no_app",
+    "read_only"
   ]
 }

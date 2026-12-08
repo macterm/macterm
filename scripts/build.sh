@@ -14,13 +14,17 @@ source "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
 # string can't be used, and why a commit count can't either: it can stay equal
 # across two tags built from the same commit and trip "You're up to date").
 # CFBundleShortVersionString keeps the human-readable $VERSION for display.
-BUILD_NUMBER="$(sparkle_comparison_version "$VERSION")"
+# A tip passes BUILD_NUMBER from macterm_tip_version: its name does not say if
+# it is built on a beta, and sparkle_comparison_version refuses it.
+if [[ -z "${BUILD_NUMBER:-}" ]]; then
+  BUILD_NUMBER="$(sparkle_comparison_version "$VERSION")"
+fi
 GIT_COMMIT=$(git -C "$PROJECT_ROOT" rev-parse --short HEAD 2>/dev/null || echo "unknown")
 # Baked into Info.plist as MactermUpdateChannel and used as the DEFAULT update
 # channel when the user has never picked one (Preferences.init). A tip DMG
 # installed by hand would otherwise sit on the stable channel and, because a tip
-# version outranks every stable release of the same base, see "You're up to
-# date" forever. See macterm_update_channel in _lib.sh for why beta needs no
+# outranks every stable release whose code it has, see "You're up to date"
+# until the next one. See macterm_update_channel in _lib.sh for why beta needs no
 # such treatment.
 MACTERM_UPDATE_CHANNEL="$(macterm_update_channel "$VERSION")"
 SPARKLE_ED_PUBLIC_KEY="${SPARKLE_ED_PUBLIC_KEY:-SPARKLE_ED_PUBLIC_KEY_PLACEHOLDER}"
@@ -108,46 +112,51 @@ if [[ -n "$CODESIGN_IDENTITY" ]] && grep -q "Signature=adhoc" <<<"$APP_SIGNATURE
   echo "ERROR: $APP_BUNDLE has an ad-hoc signature, but MACTERM_CODESIGN_IDENTITY is set" >&2
   exit 1
 fi
-# The bundled zmx is signed separately, as the app's own identity
-# (scripts/embed-zmx.sh), because it, not the app process, is what macOS holds
-# responsible for the programs in every pane; the same regression — an ad-hoc
-# identity resetting users' grants — applies to it.
-ZMX_BINARY="$APP_BUNDLE/Contents/Resources/zmx/zmx"
-ZMX_SIGNATURE="$(codesign --display --verbose "$ZMX_BINARY" 2>&1 || true)"
-if [[ -n "$CODESIGN_IDENTITY" ]] && grep -q "Signature=adhoc" <<<"$ZMX_SIGNATURE"; then
-  echo "ERROR: $ZMX_BINARY has an ad-hoc signature, but MACTERM_CODESIGN_IDENTITY is set" >&2
+# The bundled server (also the macterm CLI) is signed separately, as the app's
+# own identity (scripts/embed-server.sh), because it, not the app process, is
+# what macOS holds responsible for the programs in every pane; the same
+# regression — an ad-hoc identity resetting users' grants — applies to it.
+SERVER_BINARY="$APP_BUNDLE/Contents/Resources/bin/macterm"
+SERVER_SIGNATURE="$(codesign --display --verbose "$SERVER_BINARY" 2>&1 || true)"
+if [[ -n "$CODESIGN_IDENTITY" ]] && grep -q "Signature=adhoc" <<<"$SERVER_SIGNATURE"; then
+  echo "ERROR: $SERVER_BINARY has an ad-hoc signature, but MACTERM_CODESIGN_IDENTITY is set" >&2
   exit 1
 fi
-if ! grep -q "^Identifier=com.thdxg.macterm$" <<<"$ZMX_SIGNATURE"; then
-  echo "ERROR: $ZMX_BINARY is not signed as com.thdxg.macterm. Pane programs would ask for permission as a second app" >&2
+if ! grep -q "^Identifier=com.thdxg.macterm$" <<<"$SERVER_SIGNATURE"; then
+  echo "ERROR: $SERVER_BINARY is not signed as com.thdxg.macterm. Pane programs would ask for permission as a second app" >&2
   exit 1
 fi
-# The MIT licence of zmx needs its notice with every copy (scripts/embed-zmx.sh).
-if ! cmp -s "$PROJECT_ROOT/server/LICENSE" "$APP_BUNDLE/Contents/Resources/zmx/LICENSE"; then
-  echo "ERROR: $APP_BUNDLE has no copy of server/LICENSE at Contents/Resources/zmx/LICENSE" >&2
+# The MIT licence of zmx needs its notice with every copy (scripts/embed-server.sh).
+if ! cmp -s "$PROJECT_ROOT/server/LICENSE" "$APP_BUNDLE/Contents/Resources/server/LICENSE"; then
+  echo "ERROR: $APP_BUNDLE has no copy of server/LICENSE at Contents/Resources/server/LICENSE" >&2
+  exit 1
+fi
+# The folder of the server before the CLI swap (issue 0236) must not ship.
+if [[ -e "$APP_BUNDLE/Contents/Resources/zmx" ]]; then
+  echo "ERROR: $APP_BUNDLE has the old server folder Contents/Resources/zmx" >&2
   exit 1
 fi
 # The bundled server must be the one built from server/ at this commit: its
 # key is the tree's, and `zmx version` names that key. The app reads the key
 # from the names of the server files below (`ServerBuilds.bundledKey`).
-ZMX_KEY="$(scripts/build-server.sh key)"
-ZMX_VERSION_OUTPUT="$("$ZMX_BINARY" version 2>&1 || true)"
-if ! grep -qF "+thdxg.$ZMX_KEY" <<<"$ZMX_VERSION_OUTPUT"; then
-  echo "ERROR: $ZMX_BINARY does not report build $ZMX_KEY" >&2
+SERVER_KEY="$(scripts/build-server.sh key)"
+SERVER_VERSION_OUTPUT="$("$SERVER_BINARY" version 2>&1 || true)"
+if ! grep -qF "+thdxg.$SERVER_KEY" <<<"$SERVER_VERSION_OUTPUT"; then
+  echo "ERROR: $SERVER_BINARY does not report build $SERVER_KEY" >&2
   exit 1
 fi
 # The server builds for an install on a host with no download: one gzip file
-# for each target, named for this build. The macOS one must be the bundled zmx
-# itself, so it carries the same signature that the checks above require.
+# for each target, named for this build. The macOS one must be the bundled
+# server itself, so it carries the same signature that the checks above require.
 SERVER_BUILDS="$APP_BUNDLE/Contents/Resources/server"
 for target in $(scripts/build-server.sh targets); do
-  if ! gzip -t "$SERVER_BUILDS/macterm-$ZMX_KEY-$target.gz" 2>/dev/null; then
-    echo "ERROR: $SERVER_BUILDS/macterm-$ZMX_KEY-$target.gz is missing or is not gzip. Run scripts/setup.sh" >&2
+  if ! gzip -t "$SERVER_BUILDS/macterm-$SERVER_KEY-$target.gz" 2>/dev/null; then
+    echo "ERROR: $SERVER_BUILDS/macterm-$SERVER_KEY-$target.gz is missing or is not gzip. Run scripts/setup.sh" >&2
     exit 1
   fi
 done
-if ! gzip -dc "$SERVER_BUILDS/macterm-$ZMX_KEY-universal-macos.gz" | cmp -s - "$ZMX_BINARY"; then
-  echo "ERROR: $SERVER_BUILDS/macterm-$ZMX_KEY-universal-macos.gz is not the bundled zmx" >&2
+if ! gzip -dc "$SERVER_BUILDS/macterm-$SERVER_KEY-universal-macos.gz" | cmp -s - "$SERVER_BINARY"; then
+  echo "ERROR: $SERVER_BUILDS/macterm-$SERVER_KEY-universal-macos.gz is not the bundled server" >&2
   exit 1
 fi
 # Each Linux file must be an ELF binary for the machine its name says
@@ -155,20 +164,20 @@ fi
 # build never ships.
 for entry in x86_64-linux:62 aarch64-linux:183; do
   target="${entry%%:*}"
-  if ! gzip -dc "$SERVER_BUILDS/macterm-$ZMX_KEY-$target.gz" | python3 -c '
+  if ! gzip -dc "$SERVER_BUILDS/macterm-$SERVER_KEY-$target.gz" | python3 -c '
 import sys
 head = sys.stdin.buffer.read(20)
 sys.stdin.buffer.read()
 sys.exit(0 if head[:4] == b"\x7fELF" and len(head) == 20 and int.from_bytes(head[18:20], "little") == int(sys.argv[1]) else 1)
 ' "${entry##*:}"; then
-    echo "ERROR: $SERVER_BUILDS/macterm-$ZMX_KEY-$target.gz is not a Linux build for $target" >&2
+    echo "ERROR: $SERVER_BUILDS/macterm-$SERVER_KEY-$target.gz is not a Linux build for $target" >&2
     exit 1
   fi
 done
 # The adaptive icon's renderer is copied into Contents/Helpers with the
 # signature that its own target gave it. When a stable identity was requested,
 # an ad-hoc helper means that target was signed apart from the app, so refuse
-# it as for the app and zmx.
+# it as for the app and the server.
 ICON_RENDERER="$APP_BUNDLE/Contents/Helpers/macterm-icon-renderer"
 ICON_RENDERER_SIGNATURE="$(codesign --display --verbose "$ICON_RENDERER" 2>&1 || true)"
 if [[ -n "$CODESIGN_IDENTITY" ]] && grep -q "Signature=adhoc" <<<"$ICON_RENDERER_SIGNATURE"; then
@@ -183,7 +192,30 @@ mkdir -p "$DMG_STAGING"
 cp -R "$APP_BUNDLE" "$DMG_STAGING/"
 ln -s /Applications "$DMG_STAGING/Applications"
 rm -f "$BUILD_DIR/$DMG_NAME"
-hdiutil create -volname "Macterm" -srcfolder "$DMG_STAGING" -ov -format UDZO "$BUILD_DIR/$DMG_NAME"
+# hdiutil -srcfolder copies the folder into a temporary volume. On a loaded
+# GitHub runner this fails some of the time ("No such file or directory",
+# "Resource busy"). Try three times. Before a new try, detach the image of a
+# failed try if it is still attached (only that image, not another volume
+# with the name Macterm).
+for try in 1 2 3; do
+  if hdiutil create -volname "Macterm" -srcfolder "$DMG_STAGING" -ov -format UDZO "$BUILD_DIR/$DMG_NAME"; then
+    break
+  fi
+  if [[ "$try" == 3 ]]; then
+    echo "ERROR: hdiutil create failed 3 times" >&2
+    exit 1
+  fi
+  echo "hdiutil create failed (try $try of 3). Try again in 10 seconds." >&2
+  sleep 10
+  stuck_disk="$(hdiutil info | awk -v image="$BUILD_DIR/$DMG_NAME" '
+    $1 == "image-path" { path = $0; sub(/^image-path[ \t]*: /, "", path); found = (path == image) }
+    found && $1 ~ /^\/dev\/disk[0-9]+$/ { print $1; exit }
+  ')"
+  if [[ -n "$stuck_disk" ]]; then
+    hdiutil detach -force "$stuck_disk" || true
+  fi
+  rm -f "$BUILD_DIR/$DMG_NAME"
+done
 rm -rf "$DMG_STAGING"
 
 echo "Done: build/$DMG_NAME"

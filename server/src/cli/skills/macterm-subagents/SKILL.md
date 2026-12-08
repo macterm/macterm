@@ -33,6 +33,9 @@ Macterm quits, because its zmx session keeps running. You can drive it fully wit
 - **`read_only` means ask.** The user can make a pane read-only. Then `pane run` and `pane key` answer
   `read_only` and type nothing. `macterm pane inspect` shows `read-only`. Do not try to turn it off. Ask
   the user.
+- **A remote pane needs its host's connection.** `pane run` and `pane key` reach a pane on a host only
+  while Macterm's ssh connection to that host is up. Otherwise they answer `is not connected` and type
+  nothing. Ask the user to open Macterm, which connects the host.
 - **Wait for a sentinel, not for a fixed time.** Make the command create a file when it ends, or print a
   marker that you assemble at run time: `printf done-%s 4f1c` prints `done-4f1c`. The echoed command line
   never contains it. Use a new random token each time. Give each wait loop a deadline.
@@ -54,7 +57,7 @@ macterm tab new --project api --no-focus --run "claude" --json
 macterm pane list --project api --tab 4 --json
 ```
 
-Choose a loaded project whose `path` holds the work. `--no-focus` starts the terminal also if that
+Choose a project whose `path` holds the work. `--no-focus` starts the terminal also if that
 project is not on the screen. Without it, a tab in another project can wait until someone views it. If
 the app is too old for `--no-focus`, the command fails (exit 1) before it creates anything. It does not
 take the focus in silence. `tab new` uses the active project by default. It does not use the project
@@ -105,7 +108,8 @@ macterm pane dump --session macterm-api-2a6f7e69fb6e | tail -40
 ```
 
 Find the session of the agent in the list and read its `state`. `running` means that it produces
-output. About 3 seconds after its output stops, the state changes to `done`. If the user looks at that
+output. About 3 seconds after its output stops, the state changes to `done` (`failed` when the command
+failed, for example when the agent CLI exited with an error). If the user looks at that
 tab, it changes to `idle`. This means that the agent finished, or that it waits for you. It can wait for
 a question, a choice or a permission prompt. The dump shows which. Check every 10 to 30 seconds. Do not
 use a tight loop.

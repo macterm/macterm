@@ -27,9 +27,9 @@ final class PaneSurface: Identifiable {
     var windowID: UUID? { host.windowID }
 
     let searchState = TerminalSearchState()
-    /// What the copy-mode pill says (`Copy Mode`, `Select Mode`), nil while the
-    /// mode is off. The view's `CopyModeController` owns the mode and reports
-    /// it here. Live UI state only — never persisted.
+    /// What the copy-mode pill says (`CopyModeKeymap.label(for:)`), nil
+    /// while the mode is off. The view's `CopyModeController` owns the mode
+    /// and reports it here. Live UI state only — never persisted.
     var copyModeLabel: String?
     /// The surface is read-only (ghostty's `toggle_readonly`): libghostty sends
     /// no input to the pty. Drives the Read-Only pill. A new surface starts
@@ -87,17 +87,6 @@ final class PaneSurface: Identifiable {
         self.host = host
     }
 
-    /// Whether this surface's libghostty callbacks count what it parses for
-    /// the pane (runs, notifications, project memory). Every surface parses
-    /// the same output, so one counts: the pane's link decides
-    /// (`PaneLink.counts`), and a plain ssh shell counts in the view that
-    /// shows it. A surface with no session counts its own output. Each
-    /// callback asks when it fires (`Pane.connectViewCallbacks`).
-    var countsOutput: Bool {
-        guard let host = nsView?.channelRuntime?.host, let link = host.link else { return true }
-        return link.showsPlainShell(in: host) ?? link.counts(host)
-    }
-
     /// The live terminal NSView. Created lazily the first time it's requested,
     /// destroyed explicitly with the pane or when its window goes. Owning the
     /// view here (not in a cache or inside SwiftUI) keeps the underlying
@@ -116,7 +105,10 @@ final class PaneSurface: Identifiable {
         _nsView = view
         connectUICallbacks(view)
         pane.connectViewCallbacks(view)
-        MactermPaneEntity.annotate(view, for: pane)
+        // The quick terminal's and the widgets' panes are in projects that
+        // no window selects: the pane entities do not name them.
+        let addressable = NotificationHandler.shared.appState?.model.project(pane.projectID)?.isSelectable ?? true
+        MactermPaneEntity.annotate(view, for: pane, addressable: addressable)
         return view
     }
 
@@ -254,14 +246,11 @@ final class PaneSurface: Identifiable {
         view.onSearchSelected = nil
         view.onFocus = nil
         view.onInteraction = nil
-        view.onCommandSubmitted = nil
+        view.onModifierKeys = nil
         view.onSplitRequest = nil
         view.onOpenLink = nil
         view.onDesktopNotification = nil
         view.onCommandFinished = nil
-        view.onProgressStarted = nil
-        view.onProgressFinished = nil
-        view.onRunEnded = nil
         view.onTerminalRender = nil
         view.onBackgroundColorChange = nil
         view.onAdaptiveBackgroundChange = nil
@@ -436,7 +425,7 @@ final class SurfaceRegistry {
         // Our value wins over a layout-declared duplicate: this is identity,
         // not configuration.
         var mergedEnv = pane.env ?? [:]
-        mergedEnv[ControlProtocol.sessionEnvVar] = pane.sessionName
+        mergedEnv["MACTERM_SESSION"] = pane.sessionName
         let view = GhosttyTerminalNSView(
             paneID: pane.id,
             workingDirectory: pane.projectPath,
@@ -520,10 +509,10 @@ final class SurfaceRegistry {
 
 extension Pane {
     /// Whether closing this pane must be confirmed first because a foreground
-    /// program is running. Every busy-close guard reads it (pane/tab close,
-    /// project removal, the CLI's `busy` error, the quit dialog rows). For a
-    /// plain shell (a host with no server), the GUI's close asks the host
-    /// first (`AppState.judgeClose`), and the host's answer replaces it.
+    /// program is running. Every busy-close guard reads it, through
+    /// `AppState.judgeClose` for a pane in a project. For a plain shell (a
+    /// host with no server) under `confirm-close-surface = true`,
+    /// `judgeClose` asks the host first, and the host's answer replaces it.
     ///
     /// The verdict itself is `ForegroundPolicy.needsConfirmClose` — a pure
     /// function over the pane's sample, so the local/remote asymmetry lives
@@ -535,8 +524,8 @@ extension Pane {
             sample: foregroundSample,
             executionState: executionState,
             isRemote: isRemote,
-            hasSurface: view != nil,
-            surfaceBusy: view?.needsConfirmQuit() == true
+            confirmClose: GhosttyApp.shared.confirmCloseSurface,
+            surfaceBusy: view.map { view in { view.needsConfirmQuit() } }
         )
     }
 

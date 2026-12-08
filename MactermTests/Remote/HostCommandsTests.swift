@@ -65,6 +65,11 @@ struct HostCommandsTests {
             ["HOME": url.path, "SHELL": shell, "TERM": "dumb", "PATH": "/usr/bin:/bin"]
         }
 
+        /// Make an empty file at `path` under the home folder.
+        func makeFile(_ path: String) throws {
+            try Data().write(to: url.appendingPathComponent(path))
+        }
+
         /// No folder named `pwned` came from a command in a folder name.
         var nothingRan: Bool {
             !FileManager.default.fileExists(atPath: url.deletingLastPathComponent().appendingPathComponent("pwned").path)
@@ -294,6 +299,10 @@ struct HostCommandsTests {
             let command = try #require(HostCommands.folderCheckCommand(directory: sent))
             #expect(try Self.run([loginShell, "-c", command], environment: home.environment, in: home.url).status == 3, "\(sent)")
         }
+        // A file is not a folder (0583).
+        try home.makeFile("a b/notes.txt")
+        let command = try #require(HostCommands.folderCheckCommand(directory: "~/a b/notes.txt"))
+        #expect(try Self.run([loginShell, "-c", command], environment: home.environment, in: home.url).status == 4)
         #expect(home.nothingRan)
     }
 
@@ -313,13 +322,83 @@ struct HostCommandsTests {
                 "\(sent)"
             )
         }
+        // A file is not a folder (0583).
+        try home.makeFile("it's/notes.txt")
+        #expect(
+            try Self.run(HostCommands.folderCheckArgv(directory: "~/it's/notes.txt"), environment: home.environment, in: home.url)
+                .status == 4
+        )
         #expect(home.nothingRan)
+    }
+
+    // MARK: - The folder list of a remote folder field (0614)
+
+    @Test(arguments: ["/bin/sh", "/bin/csh"])
+    func the_folder_list_names_the_folders_under_a_login_shell(_ loginShell: String) throws {
+        let home = try Home()
+        try home.makeFile("notes.txt")
+        try FileManager.default.createDirectory(at: home.url.appendingPathComponent(".hidden"), withIntermediateDirectories: true)
+        let command = try #require(HostCommands.folderListCommand(directory: "~/"))
+        let result = try Self.run([loginShell, "-c", command], environment: home.environment, in: home.url)
+        let list = try #require(HostCommands.folderList(status: result.status, output: result.output))
+        #expect(list.path == home.url.path, "the first line is the folder from /, with ~ resolved")
+        let expected = HostCommandsTests.folders.compactMap(\.made) + [".hidden"]
+        #expect(Set(list.names) == Set(expected), "folders only, hidden ones too: \(result.output)")
+        // A folder with an odd name is listed from inside it too.
+        for (sent, made) in Self.folders where made != nil {
+            let inner = try #require(HostCommands.folderListCommand(directory: sent))
+            let answer = try Self.run([loginShell, "-c", inner], environment: home.environment, in: home.url)
+            #expect(HostCommands.folderList(status: answer.status, output: answer.output)?.path == home.expected(made), "\(sent)")
+        }
+        for sent in ["~/none", "/nonexistent;touch pwned", "~$(touch pwned)/x", "-n", "~/notes.txt"] {
+            let missing = try #require(HostCommands.folderListCommand(directory: sent))
+            #expect(try Self.run([loginShell, "-c", missing], environment: home.environment, in: home.url).status == 3, "\(sent)")
+        }
+        #expect(home.nothingRan)
+    }
+
+    @Test
+    func the_process_folder_is_the_folder_of_the_process() throws {
+        let home = try Home()
+        let folder = home.url.appendingPathComponent("a b")
+        let sleeper = Process()
+        sleeper.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        sleeper.arguments = ["5"]
+        sleeper.currentDirectoryURL = folder
+        try sleeper.run()
+        defer { sleeper.terminate() }
+        let argv = HostCommands.processFolderArgv(pid: sleeper.processIdentifier)
+        let result = try Self.run(argv, environment: home.environment, in: home.url)
+        let code = UInt8(truncatingIfNeeded: result.status)
+        #expect(HostCommands.processFolder(code: code, output: result.output) == folder.path)
+        // A pid with no process gives no folder.
+        let none = try Self.run(HostCommands.processFolderArgv(pid: Int32.max), environment: home.environment, in: home.url)
+        #expect(none.status != 0)
+        #expect(HostCommands.processFolder(code: 0, output: "lsof: no such\n") == nil)
+        #expect(HostCommands.processFolder(code: 1, output: "/srv\n") == nil)
+        #expect(HostCommands.processFolder(code: nil, output: "/srv\n") == nil)
+        #expect(HostCommands.processFolder(code: 0, output: "/srv/a\nb\n") == nil, "a folder with a newline in its name")
+        #expect(HostCommands.processFolder(code: 0, output: "/srv/a\n") == "/srv/a")
+    }
+
+    @Test
+    func the_folder_list_keeps_only_names_under_the_cap() {
+        let names = (0 ..< HostCommands.folderListCap + 5).map { "f\($0)" }
+        let output = "/srv\n" + names.joined(separator: "\n") + "\n"
+        let list = HostCommands.folderList(status: 0, output: output)
+        #expect(list?.path == "/srv")
+        #expect(list?.names.count == HostCommands.folderListCap)
+        #expect(HostCommands.folderList(status: 0, output: "/srv\n\na\n.\n..\nb/c\n")?.names == ["a"])
+        #expect(HostCommands.folderList(status: 3, output: "/srv\na\n") == nil, "a folder that is not there")
+        #expect(HostCommands.folderList(status: nil, output: "/srv\na\n") == nil, "no answer in time")
+        #expect(HostCommands.folderList(status: 0, output: "motd text\n") == nil, "the first line must be a path")
     }
 
     @Test
     func only_the_scripts_own_answers_count() {
         #expect(RemoteHosts.folderCheck(status: 0) == .exists)
         #expect(RemoteHosts.folderCheck(status: 3) == .missing)
+        #expect(RemoteHosts.folderCheck(status: 4) == .notDirectory)
         // A shell that failed to parse the script, a lost connection, a signal.
         for status: Int32? in [1, 2, 127, 255, nil] {
             #expect(RemoteHosts.folderCheck(status: status) == .unreachable)
@@ -396,7 +475,7 @@ struct HostCommandsTests {
 
     @Test
     func pane_command_declares_the_terminal_program_host_side() throws {
-        // Claude Code sends OSC 9;4 progress — the agent's busy/done dot —
+        // Claude Code sends OSC 9;4 progress — the agent's status badge —
         // only to TERM_PROGRAM=ghostty at 1.2.0 or later, and ssh carries
         // neither variable on its own.
         #expect(create().contains(HostCommands.remoteTerminalProgramPreamble))

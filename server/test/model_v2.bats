@@ -24,7 +24,7 @@ setup() {
 
 @test "model: a server with no state folder has no model" {
   unset MACTERM_STATE_DIR
-  "$ZMX" server
+  "$ZMX" _internal server
   python3 - <<'PY'
 from v2client import ServerClient
 c = ServerClient(level=3)
@@ -38,7 +38,7 @@ PY
 }
 
 @test "model: requests make one batch each, with cause on the requester's connection" {
-  "$ZMX" server
+  "$ZMX" _internal server
   python3 - <<'PY'
 from v2client import ServerClient, CONTROL
 c = ServerClient(level=3)
@@ -108,6 +108,12 @@ assert c.call("project.remove", id="p2").get("panes", []) == []
 assert c.request("tab.create", project="p1", id="t2", root=pane("a"))["err"]["code"] == "duplicate_id"
 assert c.request("pane.focus", id="nope")["err"]["code"] == "not_found"
 assert c.request("project.reorder", ids=["p1", "p1"])["err"]["code"] == "invalid_args"
+# A ">" in the name of a tree project: refused, with nothing changed.
+res = c.request("project.create", id="p3", name="a>b", path="/tmp/three")
+assert res["err"] == {"code": "invalid_args", "message": "A project name cannot contain \">\"."}, res
+res = c.request("project.set", id="p1", name="a>b", path="/tmp/moved")
+assert res["err"]["code"] == "invalid_args", res
+assert [p for p in c.call("state.subscribe")["model"]["projects"] if p["id"] == "p1"][0]["path"] == "/tmp/one"
 assert c.request("pane.split", tab="t1", target="b", new={"id": "d", "session": "x"}, split_id="s3", dir="sideways")["err"]["code"] == "invalid_args"
 # A refused request sends no batch.
 before = len([v for v in c.control() if isinstance(v, dict) and "seq" in v])
@@ -129,7 +135,7 @@ PY
 }
 
 @test "model: a request sent again gets its first reply, also after a resume" {
-  "$ZMX" server
+  "$ZMX" _internal server
   python3 - <<'PY'
 from v2client import ServerClient, CONTROL
 c = ServerClient(level=3)
@@ -162,7 +168,7 @@ PY
 }
 
 @test "model: model.json survives a new server, and is on disk 100 ms after a change" {
-  "$ZMX" server
+  "$ZMX" _internal server
   python3 - <<'PY'
 import json, os, time
 from v2client import ServerClient
@@ -183,7 +189,7 @@ assert saved["projects"][0]["tabs"][0]["id"] == "t1"
 # answers, and the new one reads it.
 c.call("tab.set", id="t1", title="kept")
 assert c.call("server.exit") == {}
-assert os.system(os.environ["ZMX"] + " server") == 0
+assert os.system(os.environ["ZMX"] + " _internal server") == 0
 n = ServerClient(level=3)
 model = n.call("state.subscribe")["model"]
 assert model["projects"][0]["id"] == "p1"
@@ -192,7 +198,7 @@ PY
 }
 
 @test "model: SIGTERM writes the model" {
-  "$ZMX" server
+  "$ZMX" _internal server
   python3 - <<'PY'
 import json, os, signal
 from v2client import ServerClient, wait_dead
@@ -210,7 +216,7 @@ PY
   mkdir -p "$RT/state"
   printf '{"version": 99, "projects": []}\n' > "$RT/state/model.json"
   cp "$RT/state/model.json" "$RT/before.json"
-  "$ZMX" server
+  "$ZMX" _internal server
   python3 - <<'PY'
 import os, signal
 from v2client import ServerClient, wait_dead
@@ -225,7 +231,7 @@ PY
 }
 
 @test "model: model.import replaces the model once" {
-  "$ZMX" server
+  "$ZMX" _internal server
   python3 - <<'PY'
 from v2client import ServerClient
 c = ServerClient(level=3)
@@ -245,35 +251,8 @@ assert c.request("model.import", model=good, source="test")["err"]["code"] == "r
 PY
 }
 
-@test "model: model.replace replaces the model each time, and ends no session" {
-  "$ZMX" server
-  "$ZMX" __create-session macterm-x-a -- /bin/sh
-  python3 - <<'PY'
-from v2client import ServerClient
-c = ServerClient(level=3)
-c.call("state.subscribe")
-bad = {"projects": [{"id": "p1", "name": "One", "path": "/a", "active_tab": "zz"}]}
-assert c.request("model.replace", model=bad)["err"]["code"] == "invalid_args"
-def model(tab):
-    return {
-        "projects": [{"id": "p1", "name": "One", "path": "/a", "tabs": [
-            {"id": tab, "root": {"t": "pane", "a": {"id": "a", "session": "macterm-x-a"}}, "focused": "a"}], "active_tab": tab}],
-    }
-c.call("model.replace", model=model("t1"))
-c.call("model.replace", model=model("t2"))
-st = c.call("state.subscribe")
-assert st["model"]["imported_v1"] is False and st["model"]["projects"][0]["tabs"][0]["id"] == "t2", st
-# The pane of t1 left with its tab, and its session stays.
-assert c.call("model.replace", model={}) == {}
-assert any(s["id"] == "macterm-x-a" for s in c.call("session.list")["sessions"])
-# After an import, the model is the server's: a replace is refused.
-c.call("model.import", model=model("t3"), source="test")
-assert c.request("model.replace", model=model("t4"))["err"]["code"] == "refused"
-PY
-}
-
 @test "model: a pane that leaves the model ends its local session" {
-  "$ZMX" server
+  "$ZMX" _internal server
   python3 - <<'PY'
 from v2client import ServerClient, wait_dead
 c = ServerClient(level=3)
@@ -287,7 +266,7 @@ PY
 }
 
 @test "model: a session that another pane names, and a remote pane's session, stay" {
-  "$ZMX" server
+  "$ZMX" _internal server
   python3 - <<'PY'
 import time
 from v2client import ServerClient, alive
@@ -308,7 +287,7 @@ PY
 }
 
 @test "model: tabs and panes move between tabs and projects with no pane lost" {
-  "$ZMX" server
+  "$ZMX" _internal server
   python3 - <<'PY'
 from v2client import ServerClient
 c = ServerClient(level=3)
@@ -331,8 +310,58 @@ assert "pane.removed" not in [e["e"] for e in c.events()]
 PY
 }
 
+@test "model: swap, replace, folders, a new tree and an even tab" {
+  "$ZMX" _internal server
+  python3 - <<'PY'
+from v2client import ServerClient
+c = ServerClient(level=3)
+pane = lambda pid: {"t": "pane", "a": {"id": pid, "session": "macterm-x-" + pid}}
+split = lambda sid, d, r, a, b: {"t": "split", "a": {"id": sid, "dir": d, "ratio": r, "first": a, "second": b}}
+c.call("project.create", id="p1", name="One", path="/tmp/one")
+c.call("tab.create", project="p1", id="t1", root=split("s1", "horizontal", 0.3, pane("a"), pane("b")))
+
+def tab():
+    m = c.call("state.subscribe")["model"]
+    return next(p for p in m["projects"] if p["id"] == "p1")["tabs"][0]
+
+c.call("pane.swap", id="a", other="b")
+root = tab()["root"]
+assert [root["a"]["first"]["a"]["id"], root["a"]["second"]["a"]["id"]] == ["b", "a"], root
+
+res = c.call("pane.replace", id="a", new={"id": "n", "session": "macterm-x-n"})
+assert [p["id"] for p in res["panes"]] == ["a"], res
+assert tab()["root"]["a"]["second"]["a"]["id"] == "n"
+
+c.call("pane.set", id="n", cwd="/tmp/one/src")
+assert tab()["root"]["a"]["second"]["a"]["cwd"] == "/tmp/one/src"
+
+c.call("tab.rebalance", id="t1")
+assert tab()["root"]["a"]["ratio"] == 0.5
+
+res = c.call("tab.layout", id="t1", root=split("s9", "vertical", 0.5, pane("n"), pane("z")), focused="z")
+assert [p["id"] for p in res["panes"]] == ["b"], res
+t = tab()
+assert t["focused"] == "z" and t["root"]["a"]["id"] == "s9", t
+bad = c.request("pane.swap", id="n", other="nope")
+assert bad["err"]["code"] == "invalid_args", bad
+
+# A grid is one change: the target is the top-left cell, every cell is even.
+c.call("tab.create", project="p1", id="t2", root=pane("g"))
+new = [{"id": "g%d" % i, "session": "macterm-x-g%d" % i} for i in range(1, 6)]
+c.call("pane.grid", tab="t2", target="g", rows=2, columns=3, new=new, split_ids=["q%d" % i for i in range(1, 6)])
+m = c.call("state.subscribe")["model"]
+t2 = next(t for t in next(p for p in m["projects"] if p["id"] == "p1")["tabs"] if t["id"] == "t2")
+def leaves(n):
+    return [n["a"]["id"]] if n["t"] == "pane" else leaves(n["a"]["first"]) + leaves(n["a"]["second"])
+assert leaves(t2["root"]) == ["g", "g2", "g3", "g1", "g4", "g5"], leaves(t2["root"])
+assert t2["focused"] == "g"
+short = c.request("pane.grid", tab="t2", target="g", rows=2, columns=2, new=new[:1], split_ids=["x"])
+assert short["err"]["code"] == "invalid_args", short
+PY
+}
+
 @test "model: the capability fields of a project refuse what they do not allow" {
-  "$ZMX" server
+  "$ZMX" _internal server
   python3 - <<'PY'
 from v2client import ServerClient
 c = ServerClient(level=3)
@@ -380,7 +409,7 @@ PY
                 {"id": "q", "kind": "quick", "tabs": [{"id": "t2", "root": {"pane": {"id": "b", "session": "macterm-x-b"}}}]}],
  "selection": {"active_project": "p1"}}
 JSON
-  "$ZMX" server
+  "$ZMX" _internal server
   python3 - <<'PY'
 import json, os, time
 from v2client import ServerClient
@@ -404,7 +433,7 @@ PY
 }
 
 @test "model: model.options sets the rebalance of a request that does not say" {
-  "$ZMX" server
+  "$ZMX" _internal server
   python3 - <<'PY'
 from v2client import ServerClient
 c = ServerClient(level=3)
@@ -425,7 +454,7 @@ PY
 @test "model: a file that does not parse is read-only and stays as it was" {
   mkdir -p "$RT/state"
   printf 'not json\n' > "$RT/state/model.json"
-  "$ZMX" server
+  "$ZMX" _internal server
   python3 - <<'PY'
 import os, signal
 from v2client import ServerClient, wait_dead
@@ -438,4 +467,265 @@ os.kill(pid, signal.SIGTERM)
 wait_dead(pid)
 PY
   [ "$(cat "$RT/state/model.json")" = "not json" ]
+}
+
+@test "model: the CLI finds a pane by project, tab and pane, and names the pane of a session" {
+  unset MACTERM_SESSION
+  "$ZMX" _internal server
+  python3 - <<'PY'
+from v2client import ServerClient
+c = ServerClient(level=3)
+c.call("session.create", id="macterm-cli-a", command=[b"/bin/sh"])
+c.call("session.create", id="macterm-cli-b", command=[b"/bin/sh"])
+c.call("session.create", id="macterm-cli-orphan", command=[b"/bin/sh"])
+c.call("project.create", id="p1", name="One", path="/tmp/one")
+c.call("tab.create", project="p1", id="t1", root={"t": "pane", "a": {"id": "a", "session": "macterm-cli-a"}})
+c.call("tab.create", project="p1", id="t2", root={"t": "pane", "a": {"id": "b", "session": "macterm-cli-b", "cwd": "/tmp/b"}})
+c.call("select.set", project="p1", tab="t2")
+PY
+  run "$ZMX" pane inspect --project One --tab 1 --json
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s' "$output" | python3 -c 'import json,sys; i=json.load(sys.stdin)["inspect"]; print(i["id"], i["session"])')" = "a macterm-cli-a" ]
+  # No selector: the focused pane of the active tab of the active project.
+  run "$ZMX" pane key return
+  [ "$status" -eq 0 ]
+  [ "$output" = "tab:2  pane:1  *  macterm-cli-b  -  /tmp/b  -" ]
+  run "$ZMX" pane run --project One --tab 3 -- ls
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'no tab matches "3"'* ]]
+  run "$ZMX" session list
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"macterm-cli-a "*"attached-pane"* ]]
+  [[ "$output" == *"macterm-cli-orphan "*"orphan"* ]]
+}
+
+@test "model: the CLI reads the model and ends no session whose shell exited" {
+  unset MACTERM_SESSION
+  "$ZMX" _internal server
+  python3 - <<'PY'
+import time
+from v2client import ServerClient
+c = ServerClient(level=3)
+c.call("state.subscribe", status_read=False)
+c.call("session.create", id="macterm-cli-done", command=[b"/bin/sh", b"-c", b"echo last-words; exit 3"])
+c.wait_event("session.exit", lambda a: a["id"] == "macterm-cli-done")
+PY
+  for _ in 1 2; do
+    run "$ZMX" pane dump --session macterm-cli-done
+    [ "$status" -eq 0 ]
+    [[ "$output" == *last-words* ]]
+  done
+  run "$ZMX" session list
+  [ "$status" -eq 0 ]
+  run "$ZMX" pane dump --session macterm-cli-done
+  [ "$status" -eq 0 ]
+}
+
+@test "model: the CLI lists, renames, moves, zooms, resizes, closes and removes" {
+  unset MACTERM_SESSION
+  "$ZMX" _internal server
+  python3 - <<'PY'
+from v2client import ServerClient
+c = ServerClient(level=3)
+for s in ("a", "b", "c"):
+    c.call("session.create", id="macterm-mv-" + s, command=[b"/bin/sh"])
+c.call("project.create", id="p1", name="One", path="/tmp/one")
+c.call("project.create", id="p2", name="Two", path="/tmp/two", parent="p1")
+c.call("tab.create", project="p1", id="t1", root={"t": "pane", "a": {"id": "a", "session": "macterm-mv-a"}})
+c.call("tab.create", project="p1", id="t2", root={"t": "pane", "a": {"id": "b", "session": "macterm-mv-b"}})
+c.call("pane.split", tab="t2", target="b", new={"id": "c", "session": "macterm-mv-c"}, split_id="s1", dir="horizontal")
+c.call("select.set", project="p1", tab="t2")
+PY
+  run "$ZMX" project list
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "project:1  *  One  -    2 tabs  /tmp/one" ]
+  [ "${lines[1]}" = "project:2     Two  One  0 tabs  /tmp/two" ]
+  run "$ZMX" project rename 2 Three
+  [ "$status" -eq 0 ]
+  [[ "$output" == *Three* ]]
+  run "$ZMX" tab rename 1 first
+  [ "$output" = "tab:1     first  One  1 pane" ]
+  run "$ZMX" tab move first 2
+  [ "$output" = "tab:2     first  One  1 pane" ]
+  run "$ZMX" pane zoom --session macterm-mv-c
+  [ "$status" -eq 0 ]
+  run "$ZMX" pane resize-split --session macterm-mv-c --axis horizontal --ratio 0.3
+  [ "$status" -eq 0 ]
+  run "$ZMX" api call state.subscribe --args '{"status_read": false}'
+  [ "$status" -eq 0 ]
+  printf '%s' "$output" | python3 -c '
+import json, sys
+st = json.load(sys.stdin)
+tab = [t for p in st["model"]["projects"] for t in p["tabs"] if t["id"] == "t2"][0]
+assert abs(tab["root"]["a"]["ratio"] - 0.3) < 1e-9, tab
+assert {"tab": "t2", "pane": "c"} in st["zoomed"], st["zoomed"]
+' 
+  run "$ZMX" pane list --tab 1 --json
+  [ "$(printf '%s' "$output" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)["panes"]))')" = "2" ]
+  # An idle shell is not busy: no --force is needed.
+  run "$ZMX" pane close --session macterm-mv-c
+  [ "$status" -eq 0 ]
+  run "$ZMX" tab close first
+  [ "$status" -eq 0 ]
+  run "$ZMX" project remove One
+  [ "$status" -eq 0 ]
+  run "$ZMX" project list
+  [ "$output" = "" ]
+}
+
+@test "model: the verbs that make panes ask the app, and print the rows of the model" {
+  unset MACTERM_SESSION
+  "$ZMX" _internal server
+  # With no app, a verb that makes a pane exits 2, as for no server.
+  run "$ZMX" tab new
+  [ "$status" -eq 2 ]
+  python3 - <<'PY'
+from v2client import ServerClient
+c = ServerClient(level=3)
+c.call("session.create", id="macterm-mk-a", command=[b"/bin/sh"])
+c.call("project.create", id="p1", name="One", path="/tmp/one")
+c.call("tab.create", project="p1", id="t1", root={"t": "pane", "a": {"id": "a", "session": "macterm-mk-a"}})
+c.call("select.set", project="p1", tab="t1")
+PY
+  # A stand-in app: it makes what the app makes, and answers the new ids.
+  python3 - "$RT/ready" 2>"$RT/app.log" <<'PY' &
+import sys
+from v2client import ServerClient, CONTROL
+app = ServerClient(level=3)
+app.call("app.serve")
+open(sys.argv[1], "w").close()
+done = set()
+made = 0
+pending = lambda: [v for v in app.control() if isinstance(v, dict) and "m" in v and v["id"] not in done]
+while made < 4:
+    app.wait(pending, what="a relayed request", timeout=30)
+    for req in pending():
+        done.add(req["id"])
+        a = req.get("a") or {}
+        if req["m"] == "project.view":
+            # No titles: the rows show what the model has.
+            app.send_msg(CONTROL, {"re": req["id"], "err": {"code": "unknown_method", "message": "no"}})
+            continue
+        made += 1
+        if req["m"] == "tab.new":
+            assert a.get("project") == "One" and a.get("run") == "ls" and a.get("focus") is False, a
+            app.call("session.create", id="macterm-mk-b", command=[b"/bin/sh"])
+            app.call("tab.create", project="p1", id="t2", root={"t": "pane", "a": {"id": "b", "session": "macterm-mk-b", "cwd": "/tmp/b"}}, focus=False)
+            app.send_msg(CONTROL, {"re": req["id"], "ok": {"id": "t2"}})
+        elif req["m"] == "pane.new":
+            assert a.get("session") == "macterm-mk-a" and a.get("direction") == "right", a
+            app.call("session.create", id="macterm-mk-c", command=[b"/bin/sh"])
+            app.call("pane.split", tab="t1", target="a", new={"id": "c", "session": "macterm-mk-c"}, split_id="s1", dir="horizontal")
+            app.send_msg(CONTROL, {"re": req["id"], "ok": {"id": "c"}})
+        elif req["m"] == "grid":
+            assert a.get("pane") == "1" and a.get("rows") == 2 and a.get("columns") == 1 and a.get("run") == "top", a
+            app.send_msg(CONTROL, {"re": req["id"], "ok": {"ids": ["c"]}})
+        elif req["m"] == "project.new":
+            assert (a["path"], a["name"], a["parent"], a["select"], a.get("skip_folder_check", False)) == ("/tmp/two", "Two", "One", True, False), a
+            app.call("project.create", id="p2", name="Two", path="/tmp/two", parent="p1")
+            app.send_msg(CONTROL, {"re": req["id"], "ok": {"id": "p2"}})
+        else:
+            app.send_msg(CONTROL, {"re": req["id"], "err": {"code": "unknown_method", "message": "no"}})
+PY
+  for _ in $(seq 100); do [ -e "$RT/ready" ] && break; sleep 0.05; done
+  run "$ZMX" tab new --project One --run ls --no-focus
+  [ "$status" -eq 0 ]
+  [ "$output" = "tab:2     -  One  1 pane" ]
+  run "$ZMX" pane split --session macterm-mk-a --direction right
+  [ "$status" -eq 0 ]
+  [[ "$output" == "tab:1  pane:2  "*"macterm-mk-c"* ]]
+  run "$ZMX" grid 2x1 --pane 1 --run top
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"macterm-mk-c"* ]]
+  run "$ZMX" project create /tmp/two --name Two --parent One --select
+  [ "$status" -eq 0 ]
+  [ "$output" = "project:2     Two  One  0 tabs  /tmp/two" ]
+  # The CLI refuses a grid over 16 cells before it asks the app.
+  run "$ZMX" grid 5x4
+  [ "$status" -eq 1 ]
+  [ "$output" = "macterm: grid caps at 16 cells" ]
+  wait
+}
+
+@test "model: project move changes the parent and the slot, as the sidebar does" {
+  unset MACTERM_SESSION
+  "$ZMX" _internal server
+  python3 - <<'PY2'
+from v2client import ServerClient
+c = ServerClient(level=3)
+c.call("project.create", id="p1", name="One", path="/tmp/one")
+c.call("project.create", id="p2", name="Two", path="/tmp/two")
+c.call("project.create", id="p3", name="Three", path="/tmp/three")
+c.call("project.create", id="p4", name="Four", path="/tmp/four", parent="p1")
+c.call("project.create", id="pq", name="Quick", path="/tmp", sidebar="none", alias="quick")
+PY2
+  # --to alone: the end of the destination.
+  run "$ZMX" project move Three --to One
+  [ "$status" -eq 0 ]
+  [ "$output" = "project:3     Three  One  0 tabs  /tmp/three" ]
+  run "$ZMX" project move Three --to One --slot 1
+  [ "$status" -eq 0 ]
+  run "$ZMX" project list
+  [ "${lines[1]}" = "project:2     Three  One  0 tabs  /tmp/three" ]
+  [ "${lines[2]}" = "project:3     Four   One  0 tabs  /tmp/four" ]
+  run "$ZMX" project move Four --to root --slot 1
+  [ "$status" -eq 0 ]
+  run "$ZMX" project list
+  [ "${lines[0]}" = "project:1     Four   -    0 tabs  /tmp/four" ]
+  [ "${lines[3]}" = "project:4     Two    -    0 tabs  /tmp/two" ]
+  # A move to the place where the project is changes nothing and works.
+  run "$ZMX" project move Three --to One
+  [ "$status" -eq 0 ]
+  [ "$output" = "project:3     Three  One  0 tabs  /tmp/three" ]
+  run "$ZMX" project move project:4 --slot 2 --json
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s' "$output" | python3 -c 'import json,sys; r=json.load(sys.stdin)["projects"]; print(r[0]["id"], r[0]["index"])')" = "p2 2" ]
+  run "$ZMX" project list
+  before="$output"
+  # Refusals change nothing.
+  run "$ZMX" project move One --to Three
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'cannot move "One" into "One > Three": "One > Three" is inside "One"'* ]]
+  run "$ZMX" project move One --to One
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'cannot move "One" into itself'* ]]
+  run "$ZMX" project move Two --slot 9
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"slot must be between 1 and 3"* ]]
+  run "$ZMX" project move Two --slot 0
+  [ "$status" -eq 1 ]
+  run "$ZMX" project move Two
+  [ "$status" -eq 1 ]
+  run "$ZMX" project move Two --to ""
+  [ "$status" -eq 1 ]
+  run "$ZMX" project move Two --slot x
+  [ "$status" -eq 64 ]
+  run "$ZMX" project move quick --to One
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"the Quick section cannot be moved"* ]]
+  run "$ZMX" project move Two --to quick
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"Quick is not a project of the tree"* ]]
+  run "$ZMX" project list
+  [ "$output" = "$before" ]
+  # A name that two projects have stays ambiguous, for each selector.
+  run "$ZMX" api call project.create --args '{"id": "p5", "name": "Two", "path": "/tmp/two2", "parent": "p1"}'
+  [ "$status" -eq 0 ]
+  run "$ZMX" project move Two --to root
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'2 projects are named "Two"'* ]]
+  run "$ZMX" project move Four --to Two
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'2 projects are named "Two"'* ]]
+  # One request moves the project to the end of its new parent.
+  run "$ZMX" api call project.set --args '{"id": "p4", "parent": "p1"}'
+  [ "$status" -eq 0 ]
+  run "$ZMX" api call state.subscribe --args '{"status_read": false}'
+  printf '%s' "$output" | python3 -c '
+import json, sys
+st = json.load(sys.stdin)
+order = {p["id"]: p.get("sort_order") for p in st["model"]["projects"]}
+inside = sorted((v, k) for k, v in order.items() if k in ("p3", "p5", "p4"))
+assert [k for _, k in inside] == ["p3", "p5", "p4"], order
+'
 }

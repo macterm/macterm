@@ -4,8 +4,8 @@ import SwiftUI
 /// Projects settings: the runtime project list and the layout files on disk,
 /// each manageable without touching a file or the CLI.
 ///
-/// The two lists are deliberately separate because the model is: `projects.json`
-/// owns which projects exist, and `~/.config/macterm/projects/*.yaml` owns their
+/// The two lists are deliberately separate because the model is: the server's
+/// model owns which projects exist, and `~/.config/macterm/projects/*.yaml` owns their
 /// declared layouts — matched by path, not identity. A layout file can exist
 /// with no project backing it (hand-authored, or left behind by a removed
 /// project); those orphans are invisible anywhere else in the UI, so the
@@ -61,11 +61,14 @@ struct ProjectsSettings: View {
                     //
                     // The cost is `.onMove`, which exists only on `List`, so
                     // reordering moved into the row menu.
-                    ForEach(topLevelProjects) { project in
+                    //
+                    // The rows are the sidebar's tree (design 013), in tree
+                    // order, with one indent step for each parent above.
+                    ForEach(projectStore.projects) { project in
                         projectRow(project)
                     }
                 }
-                Text("Change the order in the menu of a row. Each group of the sidebar has a section below.")
+                Text("Change the order in the menu of a row.")
                     .settingsSecondaryText()
             } header: {
                 HStack {
@@ -84,24 +87,6 @@ struct ProjectsSettings: View {
                     .menuIndicator(.hidden)
                     .fixedSize()
                     .help("Add a project")
-                }
-            }
-
-            // Each sidebar group (a project with no folder) is a section of
-            // its own projects (design 013), in the order of the sidebar.
-            ForEach(projectStore.projects.filter { !$0.hasFolder }) { group in
-                Section {
-                    let projects = projectStore.children(of: group.id).filter(\.hasFolder)
-                    if projects.isEmpty {
-                        Text("No projects.")
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ForEach(projects) { project in
-                            projectRow(project)
-                        }
-                    }
-                } header: {
-                    Text(verbatim: SidebarTree.pathName(of: group, in: projectStore))
                 }
             }
 
@@ -202,30 +187,31 @@ struct ProjectsSettings: View {
             onMoveUp: { projectStore.moveAmongSiblings(project.id, by: -1) },
             onMoveDown: { projectStore.moveAmongSiblings(project.id, by: 1) }
         )
+        .padding(.leading, CGFloat(projectStore.ancestors(of: project.id).count) * Self.indent)
     }
 
-    /// The projects outside every group. A new project goes here.
-    private var topLevelProjects: [Project] {
-        projectStore.children(of: nil).filter(\.hasFolder)
-    }
+    /// The indent of a project row for each parent above it: the width of
+    /// the row's glyph and the gap after it, so a child's glyph is under
+    /// its parent's name.
+    private static let indent: CGFloat = 24
 
-    /// Folder picker → new project → select it, the same as the sidebar's
-    /// "Local Folder…". Picking a directory that already backs a project makes
+    /// Folder picker → new project → select it, the same as Select in Finder
+    /// on the New Project screen. Picking a directory that already backs a project makes
     /// a second, independent one (a directory is not an identity).
     private func addLocalProject() {
-        appState.openProject(store: projectStore)
+        appState.newProjectFromFolderPanel(store: projectStore)
     }
 
-    /// The remote sheet is attached to `MainWindow`, so it would open behind the
-    /// settings window. Front the terminal window first — the sheet is where the
-    /// host/dir get entered, and it has to be visible to be filled in.
+    /// New Remote Project is a palette flow in a terminal window, so it
+    /// would open behind the settings window. Front the terminal window
+    /// first.
     private func addRemoteProject() {
         for window in NSApp.windows where window.isVisible && !(window is NSPanel) {
             guard window.contentViewController != nil, window.canBecomeMain else { continue }
             window.makeKeyAndOrderFront(nil)
             break
         }
-        appState.isNewRemoteProjectSheetPresented = true
+        appState.openCommandPalette(scope: .remoteHosts)
     }
 
     // MARK: - Layouts
@@ -244,7 +230,7 @@ struct ProjectsSettings: View {
     }
 
     /// Add a project for this file's declaration and select it. The new
-    /// project opens with the default workspace. The file's layout takes
+    /// project opens with the default tab. The file's layout takes
     /// effect through Apply Layout (the row menu beside it), never on
     /// selection. A remote path gets the folder check of New Remote Project
     /// first (`RemoteHosts.refusal`, 0366). A refusal shows in an alert and
@@ -253,7 +239,7 @@ struct ProjectsSettings: View {
     private func createProject(from layout: ProjectFileStore.Listing) {
         guard folderCheck == nil, let path = layout.declaredPath else { return }
         guard ProjectPath.isRemote(path) else {
-            appState.selectProject(Self.addProject(from: layout, path: path, in: projectStore))
+            if let project = Self.addProject(from: layout, path: path, in: projectStore) { appState.selectProject(project) }
             return
         }
         checkingLayout = layout.id
@@ -293,10 +279,12 @@ struct ProjectsSettings: View {
         guard let path = layout.declaredPath else { return .noPath }
         if let line = await refusal(path) { return .refused(line) }
         guard !Task.isCancelled else { return .cancelled }
-        return .created(addProject(from: layout, path: path, in: store))
+        guard let project = addProject(from: layout, path: path, in: store)
+        else { return .refused(String(localized: "Macterm could not add the project.")) }
+        return .created(project)
     }
 
-    private static func addProject(from layout: ProjectFileStore.Listing, path: String, in store: ProjectStore) -> Project {
+    private static func addProject(from layout: ProjectFileStore.Listing, path: String, in store: ProjectStore) -> Project? {
         // `name:` is optional in a project file; fall back to the filename,
         // which is the slug of a name Macterm itself wrote.
         let declared = layout.declaredName?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -365,10 +353,12 @@ private struct ProjectRow: View {
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(project.name)
-                Text(project.path)
-                    .settingsSecondaryText()
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                if project.hasFolder {
+                    Text(project.path)
+                        .settingsSecondaryText()
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
             }
 
             Spacer(minLength: 8)
@@ -390,7 +380,15 @@ private struct ProjectRow: View {
                     )
                     appState.noteLayoutFilesChanged()
                 }
-                .disabled(appState.workspaces[project.id] == nil)
+                // A layout file matches a project by its folder.
+                .disabled(!project.hasFolder)
+
+                // A row that a dev build made can have no folder
+                // (design 013 §1): its shells start in the home folder
+                // until the user chooses one here.
+                if !project.hasFolder {
+                    Button("Select Folder…") { selectFolder() }
+                }
 
                 // Only after the user declined the server on this host: its
                 // panes are plain ssh shells until then (0057).
@@ -419,10 +417,7 @@ private struct ProjectRow: View {
                 Divider()
 
                 Button("Remove", role: .destructive) {
-                    appState.requestRemoveProject(project.id, host: .settings) {
-                        appState.removeProject(project.id)
-                        projectStore.remove(id: project.id)
-                    }
+                    appState.requestRemoveProject(project.id, store: projectStore, host: .settings)
                 }
             } label: {
                 Image(systemName: "ellipsis.circle")
@@ -432,6 +427,17 @@ private struct ProjectRow: View {
             .fixedSize()
         }
         .padding(.vertical, 2)
+    }
+
+    /// Give a project with no folder the folder that the user selects.
+    private func selectFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.message = String(localized: "Select a project folder")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        projectStore.setPath(id: project.id, to: url.path(percentEncoded: false))
     }
 
     /// Mirrors the palette's muted state: a file that declares no tabs has

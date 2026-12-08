@@ -58,17 +58,12 @@ struct PaletteScopeTests {
     }
 
     private func makeContext() -> PaletteContext {
-        let tmp = FileManager.default.temporaryDirectory
-            .appendingPathComponent("macterm-tests-\(UUID().uuidString).json")
-        let storeTmp = FileManager.default.temporaryDirectory
-            .appendingPathComponent("macterm-tests-\(UUID().uuidString).json")
         let filesDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("macterm-tests-projects-\(UUID().uuidString)", isDirectory: true)
-        let state = AppState(
-            workspaceStore: WorkspaceStore(fileURL: tmp),
+        let state = TestModel.appState(
             projectFiles: ProjectFileStore(directoryURL: filesDir)
         )
-        return PaletteContext(appState: state, projectStore: ProjectStore(fileURL: storeTmp))
+        return PaletteContext(appState: state, projectStore: TestModel.projectStore(state))
     }
 
     @Test
@@ -78,7 +73,9 @@ struct PaletteScopeTests {
             #expect(frame.scope.loading == nil)
             #expect(frame.scope.failure == nil)
             #expect(frame.pill == id.pill)
+            #expect(id.pill.icon != nil, "only an input screen's pill has no icon")
         }
+        #expect(PaletteScopeID.remoteHosts.pill.icon != nil)
         // Passwords reads live state, so activating it loads nothing; Files
         // indexes, and with no local project says so.
         let passwords = PaletteFrame(.passwords)
@@ -184,5 +181,15 @@ struct PaletteScopeTests {
         #expect(item.with(score: 7).icon == "doc.text.magnifyingglass")
         #expect(PaletteItem(title: "Pods", icon: "shippingbox", action: {}).icon == "shippingbox")
         #expect(PaletteItem(title: "Split Right", action: {}).icon == nil, "a thing to do has no glyph")
+    }
+
+    @Test
+    func the_files_loading_message_keeps_the_names_of_its_project() {
+        // The notice draws the names with a chevron; the message is the
+        // plain form.
+        let loading = PaletteLoading.indexing(["Work", "api"])
+        #expect(loading.message == "Indexing Work \u{203A} api\u{2026}")
+        #expect(loading.indexedProject == ["Work", "api"])
+        #expect(PaletteLoading(message: "Listing folders\u{2026}").indexedProject == nil)
     }
 }

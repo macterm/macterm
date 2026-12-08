@@ -31,12 +31,17 @@ Define a term only when it is Macterm-specific or when it is ambiguous. Do not d
 
 | Term | Meaning |
 |---|---|
-| **project** | A folder, or a folder on a remote host. It has an entry in the sidebar. It holds tabs. |
+| **project** | A folder, a folder on a remote host, or a project with no folder, in the project tree of the sidebar. It holds tabs, and it can hold other projects ("inside" a project: New Project Inside, Move to Project). The pinned tabs, the scratch tabs, the quick terminal and each desktop widget are hidden projects: the sidebar does not show them as project rows. Write "hidden project" only in code and in design text. |
+| **project path** | The names of a project and of the projects above it, from the top level, joined with a space on each side of the separator. The GUI uses `›` (U+203A), in the dim color where a view draws it: `Work › api`. The CLI, the docs of the CLI and typed text use `>`: `Work > api`. Show a project as text with its project path. A project name cannot contain `>`, and it can contain a slash. A typed path can omit the spaces (`Work>api`). |
 | **tab** | One row under a project. It holds one or more panes. |
+| **Close Tab**, **Remove Project** | Two commands on one engine. A tab closes: its processes end. A project is removed with its tabs and the projects inside it. A set of rows is "Close N Tabs", "Remove N Projects" or "Remove N Items". A pinned tab only closes: its row stays. |
+| **node** | A tab or a project: a row of the project tree. Write "node" only in code and in design text. A user reads "tab" or "project". |
+| **Rename Tab**, **Rename Project**, **Move Tab Up**, **Move Project Up**, **Move Tab Down**, **Move Project Down**, **Move Tab to Project**, **Move into Project** | Each kind of row has its own commands. A tab offers its own commands and the commands of its project. A project offers only the project commands. They act on the selected rows, else on the tab that the window shows, else on the project on its project screen. The palette row shows the name of the tab or project as its subtitle. Do not write "Current" in these titles. A set of tabs and projects together is "Move N Items to Project". Pin Tab and Move to Scratch Tabs are commands of their own. |
 | **pane** | One terminal. A tab can have several panes. |
+| **tab area** | The part of a window that draws the panes of a tab. A pane or a tab dropped there splits a pane or the whole tab. Use it in code and in design text. |
 | **split** | The division of a tab into panes. As a verb, "split a pane" makes a new pane. |
 | **session** | A shell that keeps running in the background, with its programs. Each pane has one session. Use "session" for this only. |
-| **pinned tab** | A tab that belongs to no project. It sits above all projects. |
+| **pinned tab** | A tab above all projects in the sidebar. In code, it is a tab of the hidden pinned project. |
 | **unload** | Do not use in user text. Macterm starts and stops shells by itself. Say what happens: the processes end, and the row stays. |
 | **layout** | A YAML file that lists the tabs, splits and commands of a project. |
 | **remote project** | A project whose folder is on another machine. Its sessions run on that machine. |
@@ -60,6 +65,7 @@ Each row has one word to use. The words in the second column have more than one 
 
 | Use | Do not use | Note |
 |---|---|---|
+| project | workspace, node, group | One word for a row of the project tree and for a hidden project. Write "node" only for a split tree of panes (`SplitNode`). `scripts/check-words.py` refuses "workspace" outside its list of exceptions. |
 | keep running | persist, survive | "Persist" and "survive" have other meanings. |
 | disconnect, connect | detach, attach, reattach | These are `zmx` words. Write them only inside a command or a quotation. |
 | connect again | reconnect, reattach | Use for a network drop and for a relaunch. |
@@ -79,7 +85,7 @@ Each row has one word to use. The words in the second column have more than one 
 | command | action | Use "action" only for an App Intent in Shortcuts, and for the `action:` key in a palette file. |
 | grid cell | cell | Use "character cell" for a cell in a terminal. |
 | display | screen, monitor | |
-| folder | directory | Use "directory" only in a file path, a key name or a command. |
+| folder | directory | Use "directory" only in a file path, a key name or a command. The command **Change Project Directory**, its row **Current Pane's Directory** and the path notice "~/… is not a directory" (`PathProblem`) keep the word "directory". |
 | setting | option, preference | |
 | Settings | Preferences | |
 | use | utilize, leverage | |

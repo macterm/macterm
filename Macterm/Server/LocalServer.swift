@@ -3,14 +3,14 @@ import os
 
 private let logger = Logger(subsystem: appBundleID, category: "LocalServer")
 
-/// The app's way to the local `macterm server` (design/001, A): it connects
+/// The app's way to the local `macterm _internal server` (design/001, A): it connects
 /// to the server's socket, and starts the bundled server when nothing
 /// answers. It replaces a server that an older app started (design/002, "The
 /// update, step by step").
 ///
 /// Nothing in the app calls it yet: v1's panes still run their own zmx.
 struct LocalServer {
-    /// The server binary (`Contents/Resources/zmx/zmx` for now).
+    /// The server binary (`bundledExecutable`, or a test's own).
     var executable: URL
     /// The runtime directory that holds the server's and the sessions'
     /// sockets. The app gives it to the server, so the two agree.
@@ -28,21 +28,28 @@ struct LocalServer {
     static let directoryVariable = "MACTERM_RUNTIME_DIR"
     /// The variable that names the model's folder (`model_ipc.zig`).
     static let stateDirectoryVariable = "MACTERM_STATE_DIR"
-    /// How long `macterm server` may take to listen.
+    /// How long `macterm _internal server` may take to listen.
     static let startTimeout: DispatchTimeInterval = .seconds(10)
+
+    /// The bundled server: `Contents/Resources/bin/macterm`, the binary that
+    /// is also the `macterm` CLI (`scripts/embed-server.sh`). Nil when setup
+    /// put none in the bundle.
+    static var bundledExecutable: URL? {
+        Bundle.main.url(forResource: "macterm", withExtension: nil, subdirectory: "bin")
+    }
 
     /// The bundled server, or nil when setup put none in the bundle.
     static var bundled: LocalServer? {
-        guard let executable = Bundle.main.url(forResource: "zmx", withExtension: nil, subdirectory: "zmx"),
+        guard let executable = bundledExecutable,
               let directory = runtimeDirectory(environment: ProcessInfo.processInfo.environment)
         else { return nil }
         return LocalServer(
             executable: executable,
             directory: directory,
             buildTag: ServerBuilds.bundledKey,
-            // The folder of the v1 files (design/010 §2), only while the
-            // shadow stage runs: a release server has no model yet.
-            stateDirectory: ModelShadow.isEnabled ? FileStorage.appSupportDirectory() : nil
+            // The folder of the v1 files (design/010 §2): `model.json` is
+            // next to them.
+            stateDirectory: FileStorage.appSupportDirectory()
         )
     }
 
@@ -52,7 +59,7 @@ struct LocalServer {
     /// app and the Release app never share a server, and a Release pane's
     /// session never runs from the Debug binary (whose signature is not the
     /// app's). The app gives the directory to the server and to every
-    /// `zmx connect` in `MACTERM_RUNTIME_DIR`, so the server's own default
+    /// `zmx _internal connect` in `MACTERM_RUNTIME_DIR`, so the server's own default
     /// never decides.
     static func runtimeDirectory(
         environment: [String: String],
@@ -111,6 +118,17 @@ struct LocalServer {
         }
     }
 
+    /// `connect` with no replacement, blocking the calling thread: the unit
+    /// tests, which run a server of their own in a folder of their own.
+    func connectBlocking() throws -> ServerConnection {
+        do {
+            return try ServerConnection.connect(path: socketPath)
+        } catch ServerClientError.noAnswer {
+            try runServerCommand().get()
+            return try ServerConnection.connect(path: socketPath)
+        }
+    }
+
     private func open() async throws -> ServerConnection {
         let path = socketPath
         return try await withCheckedThrowingContinuation { continuation in
@@ -145,7 +163,7 @@ struct LocalServer {
         return ServerReplacement(key: buildTag, ownsServer: owns).replaces(hello)
     }
 
-    /// Runs `<executable> server`. It returns when the server listens, or at
+    /// Runs `<executable> _internal server`. It returns when the server listens, or at
     /// once when a server answers.
     func start() async throws {
         let result = await withCheckedContinuation { continuation in
@@ -159,7 +177,7 @@ struct LocalServer {
     private func runServerCommand() -> Result<Void, ServerClientError> {
         let process = Process()
         process.executableURL = executable
-        process.arguments = ["server"]
+        process.arguments = ["_internal", "server"]
         var environment = ProcessInfo.processInfo.environment
         environment[Self.directoryVariable] = directory.path
         environment[Self.stateDirectoryVariable] = stateDirectory?.path

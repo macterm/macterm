@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 /// The intents' `perform()` paths, driven against injected stores the way
-/// `ControlHandlerTests` drives the CLI's handler.
+/// `AppActionsMakeTests` drives the app actions.
 ///
 /// Serialized as a suite: `MactermIntentHost.shared` and
 /// `IntentPermissionGate.shared` are singletons (App Intents are instantiated
@@ -18,26 +18,20 @@ struct MactermIntentsTests {
     // MARK: - Fixtures
 
     private func makeAppState() -> AppState {
-        let tmp = FileManager.default.temporaryDirectory
-            .appendingPathComponent("macterm-intent-tests-\(UUID().uuidString).json")
-        let projectsDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("macterm-intent-tests-projects-\(UUID().uuidString)", isDirectory: true)
-        return AppState(
-            workspaceStore: WorkspaceStore(fileURL: tmp),
-            projectFiles: ProjectFileStore(directoryURL: projectsDir)
-        )
+        TestModel.appState()
     }
 
-    private func makeProjectStore() -> ProjectStore {
-        ProjectStore(fileURL: FileManager.default.temporaryDirectory
-            .appendingPathComponent("macterm-intent-tests-store-\(UUID().uuidString).json"))
+    private func makeProjectStore(_ appState: AppState) -> ProjectStore {
+        let store = TestModel.projectStore(appState)
+        store.onAdd = { [weak appState] in appState?.projectAdded($0) }
+        return store
     }
 
     /// Attach the host and open the permission gate — the state a running app
     /// is in once `installResponders` has run and the user has allowed.
     private func makeHost() -> (AppState, ProjectStore) {
         let appState = makeAppState()
-        let projectStore = makeProjectStore()
+        let projectStore = makeProjectStore(appState)
         MactermIntentHost.shared.attachForTesting(appState: appState, projectStore: projectStore)
         IntentPermissionGate.shared.resetForTesting()
         IntentPermissionGate.shared.access = { .allow }
@@ -54,8 +48,9 @@ struct MactermIntentsTests {
         name: String = "demo",
         path: String = "/tmp"
     ) -> Project {
-        let project = Project(name: name, path: path, sortOrder: projectStore.projects.count)
-        projectStore.add(project)
+        guard let project = projectStore.add(Project(name: name, path: path)) else {
+            preconditionFailure("the test server refused the project")
+        }
         appState.selectProject(project)
         return project
     }
@@ -88,7 +83,7 @@ struct MactermIntentsTests {
         let before = projectStore.projects.count
 
         let intent = FocusMactermProjectIntent()
-        intent.project = MactermProjectEntity(projectStore.projects[0])
+        intent.project = MactermProjectEntity(projectStore.projects[0], store: projectStore)
 
         await #expect(throws: MactermIntentError.self) { try await intent.perform() }
         #expect(projectStore.projects.count == before)
@@ -166,20 +161,20 @@ struct MactermIntentsTests {
     }
 
     @Test
-    func new_project_refuses_a_typed_name_with_a_slash() async throws {
+    func new_project_refuses_a_typed_name_with_a_separator() async throws {
         let (appState, projectStore) = makeHost()
         defer { teardown() }
         let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("intent-slash-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("intent-separator-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
 
         let named = NewMactermProjectIntent()
         named.folder = IntentFile(fileURL: dir)
-        named.name = "Work/api"
+        named.name = "Work>api"
         let refusal = await #expect(throws: MactermIntentError.self) { try await named.perform() }
         if case let .badInput(detail)? = refusal {
-            #expect(detail == Project.slashMessage)
+            #expect(detail == Project.separatorMessage)
         } else {
             Issue.record("expected badInput, got \(String(describing: refusal))")
         }
@@ -199,7 +194,7 @@ struct MactermIntentsTests {
 
         await #expect(throws: MactermIntentError.self) { try await intent.perform() }
         #expect(projectStore.projects.isEmpty)
-        #expect(appState.workspaces.isEmpty)
+        #expect(appState.model.projects.isEmpty)
     }
 
     @Test
@@ -207,9 +202,8 @@ struct MactermIntentsTests {
         let (appState, projectStore) = makeHost()
         defer { teardown() }
         let project = seedProject(appState, projectStore)
-        let entity = MactermProjectEntity(project)
+        let entity = MactermProjectEntity(project, store: projectStore)
         appState.removeProject(project.id)
-        projectStore.remove(id: project.id)
 
         let intent = FocusMactermProjectIntent()
         intent.project = entity
@@ -227,7 +221,7 @@ struct MactermIntentsTests {
         _ = seedProject(appState, projectStore, name: "second")
 
         let intent = OpenMactermProjectIntent()
-        intent.target = MactermProjectEntity(first)
+        intent.target = MactermProjectEntity(first, store: projectStore)
         _ = try await intent.perform()
 
         #expect(appState.activeProjectID == first.id)
@@ -242,32 +236,61 @@ struct MactermIntentsTests {
         IntentPermissionGate.shared.access = { .deny }
 
         let intent = OpenMactermProjectIntent()
-        intent.target = MactermProjectEntity(first)
+        intent.target = MactermProjectEntity(first, store: projectStore)
 
         await #expect(throws: MactermIntentError.self) { try await intent.perform() }
         #expect(appState.activeProjectID == second.id)
     }
 
     @Test
-    func a_project_is_indexed_under_its_name_and_its_folder() {
+    func a_project_is_indexed_under_its_path_and_its_folder() throws {
         guard #available(macOS 15.0, *) else { return }
-        let project = Project(name: "Website", path: "/Users/me/dev/acme-site", sortOrder: 0)
-        let set = MactermProjectEntity(project).attributeSet
+        let (_, projectStore) = makeHost()
+        defer { teardown() }
+        let work = try #require(projectStore.create(name: "Work", path: "/Users/me/dev/work"))
+        let project = try #require(projectStore.create(name: "Website", path: "/Users/me/dev/acme-site", parent: work.id))
+        let set = MactermProjectEntity(project, store: projectStore).attributeSet
 
-        #expect(set.title == "Website")
+        // The title is the project path, so two projects of one name read
+        // apart. The name and the folder's name are keywords.
+        #expect(set.title == "Work \u{203A} Website")
         #expect(set.contentDescription == "/Users/me/dev/acme-site")
         #expect(set.keywords == ["Website", "acme-site"])
     }
 
+    /// Spotlight gets the tree projects only: the hidden projects of the
+    /// model (Pinned, Scratch Tabs, the quick terminal, the widgets) are
+    /// never in the list that `ProjectSpotlightIndex` indexes.
     @Test
-    func a_save_hands_the_saved_list_to_the_spotlight_hook() {
-        let projectStore = makeProjectStore()
+    func the_spotlight_list_has_no_hidden_project() throws {
+        let appState = makeAppState()
+        appState.desktopScreens = { [DesktopScreen(name: "Test", visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 875))] }
+        appState.nativeDesktopWidgetFrames = { [] }
+        let projectStore = makeProjectStore(appState)
+        var saved: [[String]] = []
+        projectStore.onSave = { saved.append($0.map(\.name)) }
+        _ = try #require(appState.ensurePinnedProject())
+        _ = try #require(appState.createScratchTab(focus: false))
+        _ = try #require(appState.quickTerminal.ensureTab())
+        _ = appState.createDesktopWidget()
+        #expect(appState.model.projects.count == 4)
+
+        _ = try #require(projectStore.create(name: "api", path: "/tmp"))
+
+        #expect(saved == [["api"]])
+        #expect(projectStore.projects.map(\.name) == ["api"])
+    }
+
+    @Test
+    func a_save_hands_the_saved_list_to_the_spotlight_hook() throws {
+        let appState = makeAppState()
+        let projectStore = makeProjectStore(appState)
         var saved: [[String]] = []
         projectStore.onSave = { saved.append($0.map(\.name)) }
 
-        let project = projectStore.create(name: "api", path: "/tmp")
+        let project = try #require(projectStore.create(name: "api", path: "/tmp"))
         projectStore.rename(id: project.id, to: "backend")
-        projectStore.remove(id: project.id)
+        appState.removeProject(project.id, store: projectStore)
 
         #expect(saved == [["api"], ["backend"], []])
     }
@@ -284,13 +307,13 @@ struct MactermIntentsTests {
         let (appState, projectStore) = makeHost()
         defer { teardown() }
         let project = seedProject(appState, projectStore)
-        let before = appState.workspaces[project.id]?.tabs.count ?? 0
+        let before = appState.liveTabs[project.id]?.tabs.count ?? 0
 
         let intent = NewMactermTabIntent()
-        intent.project = MactermProjectEntity(project)
+        intent.project = MactermProjectEntity(project, store: projectStore)
         let result = try await intent.perform()
 
-        let tabs = try #require(appState.workspaces[project.id]?.tabs)
+        let tabs = try #require(appState.liveTabs[project.id]?.tabs)
         #expect(tabs.count == before + 1)
         #expect(result.value?.id == tabs.last?.id)
     }
@@ -302,11 +325,11 @@ struct MactermIntentsTests {
         let project = seedProject(appState, projectStore)
 
         let intent = NewMactermTabIntent()
-        intent.project = MactermProjectEntity(project)
+        intent.project = MactermProjectEntity(project, store: projectStore)
         intent.command = "  npm run dev  "
         _ = try await intent.perform()
 
-        let tab = try #require(appState.workspaces[project.id]?.tabs.last)
+        let tab = try #require(appState.liveTabs[project.id]?.tabs.last)
         let pane = try #require(tab.splitRoot.allPanes().first)
         // The command is a typed `PaneStartCommand`, the layout `run:`
         // path, not a paste — trimmed, because a trailing space in a Shortcuts
@@ -321,11 +344,11 @@ struct MactermIntentsTests {
         let project = seedProject(appState, projectStore)
 
         let intent = NewMactermTabIntent()
-        intent.project = MactermProjectEntity(project)
+        intent.project = MactermProjectEntity(project, store: projectStore)
         intent.command = "   "
         _ = try await intent.perform()
 
-        let pane = try #require(appState.workspaces[project.id]?.tabs.last?.splitRoot.allPanes().first)
+        let pane = try #require(appState.liveTabs[project.id]?.tabs.last?.splitRoot.allPanes().first)
         #expect(pane.start == nil)
     }
 
@@ -335,9 +358,9 @@ struct MactermIntentsTests {
         defer { teardown() }
         let project = seedProject(appState, projectStore)
         _ = appState.createTab(projectID: project.id, projects: projectStore.projects)
-        let workspace = try #require(appState.workspaces[project.id])
-        let first = try #require(workspace.tabs.first)
-        try appState.selectTab(#require(workspace.tabs.last).id, projectID: project.id)
+        let projectTabs = try #require(appState.liveTabs[project.id])
+        let first = try #require(projectTabs.tabs.first)
+        try appState.selectTab(#require(projectTabs.tabs.last).id, projectID: project.id)
 
         let intent = FocusMactermTabIntent()
         intent.tab = MactermTabEntity(
@@ -347,7 +370,7 @@ struct MactermIntentsTests {
         )
         _ = try await intent.perform()
 
-        #expect(workspace.activeTabID == first.id)
+        #expect(projectTabs.activeTabID == first.id)
     }
 
     @Test
@@ -356,9 +379,9 @@ struct MactermIntentsTests {
         defer { teardown() }
         let project = seedProject(appState, projectStore)
         _ = appState.createTab(projectID: project.id, projects: projectStore.projects)
-        let workspace = try #require(appState.workspaces[project.id])
-        let doomed = try #require(workspace.tabs.last)
-        let before = workspace.tabs.count
+        let projectTabs = try #require(appState.liveTabs[project.id])
+        let doomed = try #require(projectTabs.tabs.last)
+        let before = projectTabs.tabs.count
 
         let intent = CloseMactermTabIntent()
         intent.tab = MactermTabEntity(
@@ -368,8 +391,8 @@ struct MactermIntentsTests {
         )
         _ = try await intent.perform()
 
-        #expect(workspace.tabs.count == before - 1)
-        #expect(!workspace.tabs.contains { $0.id == doomed.id })
+        #expect(projectTabs.tabs.count == before - 1)
+        #expect(!projectTabs.tabs.contains { $0.id == doomed.id })
     }
 
     @Test
@@ -382,7 +405,7 @@ struct MactermIntentsTests {
         // without `--force`.
         //
         // It is asserted here rather than through `perform()` because
-        // `needsConfirmClose` short-circuits on `hasSurface`: a pane in a
+        // `needsConfirmClose` short-circuits on a missing surface: a pane in a
         // windowless test never builds a surface and so always reads idle,
         // which is why the close test above closes instead of refusing.
         let busy = ForegroundSample(
@@ -394,15 +417,15 @@ struct MactermIntentsTests {
             sample: busy,
             executionState: .running,
             isRemote: false,
-            hasSurface: true,
-            surfaceBusy: true
+            confirmClose: .true,
+            surfaceBusy: { true }
         ))
         #expect(!ForegroundPolicy.needsConfirmClose(
             sample: busy,
             executionState: .running,
             isRemote: false,
-            hasSurface: false,
-            surfaceBusy: true
+            confirmClose: .true,
+            surfaceBusy: nil
         ))
     }
 
@@ -413,7 +436,7 @@ struct MactermIntentsTests {
         let (appState, projectStore) = makeHost()
         defer { teardown() }
         let project = seedProject(appState, projectStore)
-        let pane = try #require(appState.workspaces[project.id]?.tabs.first?.splitRoot.allPanes().first)
+        let pane = try #require(appState.liveTabs[project.id]?.tabs.first?.splitRoot.allPanes().first)
         let ctx = AppCommandContext(appState: appState, projectStore: projectStore)
 
         let entity = MactermPaneEntity(pane, projectID: project.id, in: ctx)
@@ -426,15 +449,15 @@ struct MactermIntentsTests {
     }
 
     @Test
-    func a_workspace_panes_view_names_its_pane_entity_for_siri() throws {
+    func a_project_panes_view_names_its_pane_entity_for_siri() throws {
         guard #available(macOS 15.4, *) else { return }
         let (appState, projectStore) = makeHost()
         defer { teardown() }
         let project = seedProject(appState, projectStore)
-        let pane = try #require(appState.workspaces[project.id]?.tabs.first?.splitRoot.allPanes().first)
+        let pane = try #require(appState.liveTabs[project.id]?.tabs.first?.splitRoot.allPanes().first)
         let view = NSView()
 
-        MactermPaneEntity.annotate(view, for: pane)
+        MactermPaneEntity.annotate(view, for: pane, addressable: true)
 
         let identifier = try #require(view.appEntityIdentifier)
         #expect(identifier == MactermPaneEntity.identifier(forSession: pane.sessionName))
@@ -444,14 +467,27 @@ struct MactermIntentsTests {
     }
 
     @Test
-    func quick_terminal_and_widget_panes_name_no_entity() {
+    func quick_terminal_and_widget_panes_name_no_entity() throws {
         guard #available(macOS 15.4, *) else { return }
-        for projectID in [QuickTerminalService.projectID, DesktopWidget.projectID] {
+        let (appState, projectStore) = makeHost()
+        defer { teardown() }
+        appState.desktopScreens = { [DesktopScreen(name: "Test", visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 875))] }
+        appState.nativeDesktopWidgetFrames = { [] }
+        let quick = try #require(appState.quickTerminal.ensureTab()?.focusedPane)
+        let widget = try #require(appState.createDesktopWidget().pane)
+        let ctx = AppCommandContext(appState: appState, projectStore: projectStore)
+        for pane in [quick, widget] {
+            // `PaneSurface` asks whether a window can show the pane's
+            // project. The hidden projects of these panes are not.
+            let project = try #require(appState.model.project(pane.projectID))
+            #expect(!project.isSelectable)
             let view = NSView()
-            MactermPaneEntity.annotate(view, for: Pane(projectPath: "/tmp", projectID: projectID))
-            // `allPanes` walks the workspaces only, so an identifier here
-            // would name a pane that every pane intent reports as not found.
+            MactermPaneEntity.annotate(view, for: pane, addressable: project.isSelectable)
+            // `allPanes` walks the projects that Shortcuts can address only,
+            // so an identifier here would name a pane that every pane intent
+            // reports as not found.
             #expect(view.appEntityIdentifier == nil)
+            #expect(!IntentTargets.allPanes(in: ctx).contains { $0.pane === pane })
         }
     }
 
@@ -460,7 +496,7 @@ struct MactermIntentsTests {
         let (appState, projectStore) = makeHost()
         defer { teardown() }
         let project = seedProject(appState, projectStore)
-        let pane = try #require(appState.workspaces[project.id]?.tabs.first?.splitRoot.allPanes().first)
+        let pane = try #require(appState.liveTabs[project.id]?.tabs.first?.splitRoot.allPanes().first)
         let ctx = AppCommandContext(appState: appState, projectStore: projectStore)
 
         let intent = RunCommandInMactermPaneIntent()
@@ -476,7 +512,7 @@ struct MactermIntentsTests {
         let (appState, projectStore) = makeHost()
         defer { teardown() }
         let project = seedProject(appState, projectStore)
-        let pane = try #require(appState.workspaces[project.id]?.tabs.first?.splitRoot.allPanes().first)
+        let pane = try #require(appState.liveTabs[project.id]?.tabs.first?.splitRoot.allPanes().first)
 
         let intent = RunCommandInMactermPaneIntent()
         intent.command = ""
@@ -495,7 +531,7 @@ struct MactermIntentsTests {
         let (appState, projectStore) = makeHost()
         defer { teardown() }
         let project = seedProject(appState, projectStore)
-        let pane = try #require(appState.workspaces[project.id]?.tabs.first?.splitRoot.allPanes().first)
+        let pane = try #require(appState.liveTabs[project.id]?.tabs.first?.splitRoot.allPanes().first)
 
         let intent = SendKeyToMactermPaneIntent()
         intent.key = "ctrl+nonsense"
@@ -522,7 +558,7 @@ struct MactermIntentsTests {
         let (appState, projectStore) = makeHost()
         defer { teardown() }
         let project = seedProject(appState, projectStore)
-        let pane = try #require(appState.workspaces[project.id]?.tabs.first?.splitRoot.allPanes().first)
+        let pane = try #require(appState.liveTabs[project.id]?.tabs.first?.splitRoot.allPanes().first)
         pane.foregroundProcessName = "hx"
 
         #expect(GetMactermPaneDetailsIntent.value(of: .id, for: pane) == pane.id.uuidString)
@@ -540,7 +576,7 @@ struct MactermIntentsTests {
         let (appState, projectStore) = makeHost()
         defer { teardown() }
         let project = seedProject(appState, projectStore)
-        let pane = try #require(appState.workspaces[project.id]?.tabs.first?.splitRoot.allPanes().first)
+        let pane = try #require(appState.liveTabs[project.id]?.tabs.first?.splitRoot.allPanes().first)
 
         let intent = GetMactermPaneContentsIntent()
         intent.scrollback = false
@@ -582,7 +618,7 @@ struct MactermIntentsTests {
         defer { teardown() }
         let project = seedProject(appState, projectStore)
         let delegate = attachDelegate(appState, projectStore)
-        let before = appState.workspaces[project.id]?.tabs.count ?? 0
+        let before = appState.liveTabs[project.id]?.tabs.count ?? 0
 
         let intent = InvokeMactermKeybindIntent()
         intent.keybind = .newTab
@@ -591,7 +627,7 @@ struct MactermIntentsTests {
         #expect(result.value == true)
         // The action ran through `AppCommand.newTab.action(in:)` — the same
         // closure the palette, the menu bar and the Dock menu run.
-        #expect(appState.workspaces[project.id]?.tabs.count == before + 1)
+        #expect(appState.liveTabs[project.id]?.tabs.count == before + 1)
         #expect(appState.appDelegate === delegate)
     }
 
@@ -644,7 +680,7 @@ struct MactermIntentsTests {
         }
 
         let intent = GetMactermProjectMemoryIntent()
-        intent.project = MactermProjectEntity(project)
+        intent.project = MactermProjectEntity(project, store: projectStore)
 
         ProjectMemory.shared.modelReader = { .available }
         ProjectMemory.shared.refreshModelAvailability()
@@ -677,9 +713,10 @@ struct MactermIntentsTests {
         let result = try await intent.perform()
         #expect(String(describing: result.value).contains("The last command, make test, failed with exit code 2"))
 
-        // The pinned workspace is not a project, so it has no memory.
+        // The pinned project is not a project, so it has no memory.
         let pinned = GetMactermProjectMemoryIntent()
-        pinned.project = MactermProjectEntity(PinnedTabs.project)
+        let pinnedID = try #require(appState.ensurePinnedProject())
+        pinned.project = try MactermProjectEntity(#require(appState.model.project(pinnedID)), store: projectStore)
         await #expect(throws: MactermIntentError.self) { try await pinned.perform() }
     }
 }

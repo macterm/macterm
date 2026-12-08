@@ -100,9 +100,8 @@ final class PasswordPromptMonitor {
             $0.isRemote ? nil : ProcessInspector.terminalLineMode(forPane: $0)
         }
 
-        /// Types a secret for an on-demand fill: the text path minus
-        /// command-submission evidence; ⌃U before and Return after only at a
-        /// verified read.
+        /// Types a secret for an on-demand fill (`sendSecret`); ⌃U before
+        /// and Return after only at a verified read.
         var typeSecret: @MainActor (GhosttyTerminalNSView, String, OnDemandPasswordFill) -> Void = { view, secret, plan in
             // ⌃U, the tty's line kill, so a half-typed line can't prefix it.
             if plan.isVerified { view.sendKey(keyCode: 32, mods: .control) }
@@ -474,12 +473,12 @@ final class PasswordPromptMonitor {
         }
     }
 
-    /// The monitor's view of a pane, for the debug control verb.
-    func state(for view: GhosttyTerminalNSView?) -> ControlPasswordState {
+    /// The monitor's view of a pane, for the debug action `pane.password`.
+    func state(for view: GhosttyTerminalNSView?) -> MactermProtocol.PasswordState {
         guard let view, let tracker = trackers[ObjectIdentifier(view)] else {
-            return ControlPasswordState(phase: "idle", saved: false)
+            return MactermProtocol.PasswordState(phase: "idle", saved: false)
         }
-        var state = ControlPasswordState(phase: tracker.phase.name, saved: false)
+        var state = MactermProtocol.PasswordState(phase: tracker.phase.name, saved: false)
         if case let .prompting(prompt) = tracker.phase {
             state.prompt = prompt.id.prompt
             state.command = prompt.id.command

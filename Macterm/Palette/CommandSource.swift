@@ -33,6 +33,7 @@ struct CommandSource: PaletteSource {
     private func allItems(_ ctx: PaletteContext) -> [PaletteItem] {
         var items: [PaletteItem] = []
         var customAdded = false
+        let actsOnSet = ctx.appState.commandTarget(store: ctx.projectStore).count > 1
         for command in AppCommand.allCases {
             // The custom palettes join the Palettes section right after the
             // built-in screens, before the first command of another kind.
@@ -40,6 +41,12 @@ struct CommandSource: PaletteSource {
                 items += customPaletteItems(ctx)
                 customAdded = true
             }
+            // A set of rows is the target, so the rows of the palette are
+            // the actions of the set. The actions of the shown tab or pane
+            // (`AppCommand.actsOnShownTab`) are not there: Return on Close
+            // Pane must not close one pane of a set of tabs. Their keys and
+            // menu items still act on the shown pane.
+            if actsOnSet, command.actsOnShownTab { continue }
             if let item = make(command: command, ctx: ctx) { items.append(item) }
         }
         if !customAdded { items += customPaletteItems(ctx) }
@@ -99,37 +106,27 @@ struct CommandSource: PaletteSource {
                 category: command.category.title,
                 score: 0,
                 isEnabled: false,
-                icon: command.paletteScope?.pill.icon,
+                icon: command.paletteIcon,
                 searchAliases: command.searchAliases,
                 action: {}
             )
         }
 
-        // Rename actions need to wait until the palette has dismissed so the
-        // textfield in the sidebar can take first responder. Defer via
-        // postPaletteAction; `MainWindow` fires it once the palette closes.
-        let action: () -> Void = switch command {
-        case .renameTab,
-             .renameProject:
-            { ctx.appState.postPaletteAction = rawAction }
-        default:
-            rawAction
-        }
-
         return PaletteItem(
-            title: command.title,
+            title: command.title(in: commandCtx),
             // A palette screen says what it lists, as a custom palette's
             // `description:` does.
             subtitle: command.paletteSubtitle(in: commandCtx) ?? command.paletteScope?.summary,
+            subtitlePath: command.paletteSubtitlePath(in: commandCtx),
             category: command.category.title,
             keybind: command.hotkeyAction.flatMap(keybindDisplay),
             keybindSymbols: command.hotkeyAction.flatMap(keybindSymbols),
             score: 0,
-            // A command that is a palette screen opens it in place rather
-            // than closing the palette to reopen it.
-            opensScope: command.paletteScope,
+            // A command that is a palette screen, or asks its value on one,
+            // opens it in place rather than closing the palette to reopen it.
+            opensScope: command.paletteScreen(in: commandCtx),
             searchAliases: command.searchAliases,
-            action: action
+            action: rawAction
         )
     }
 

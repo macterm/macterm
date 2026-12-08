@@ -10,7 +10,7 @@ OPTIONS:
                           it.
   --run <run>             Command to type into the shell of the widget each
                           time that it starts a shell.
-  --socket <socket>       Control socket path. It overrides discovery.
+  --socket <socket>       Server socket path. It overrides discovery.
   --json                  Print the raw JSON payload instead of a table.
   -h, --help              Show help information.
 

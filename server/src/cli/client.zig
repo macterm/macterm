@@ -12,8 +12,8 @@
 //!   3. If there is no `MACTERM_RUNTIME_DIR`, the CLI tries the folder of
 //!      each build flavor, Release first, as `LocalServer.runtimeDirectory`
 //!      makes it.
-//!   The CLI does not read `MACTERM_SOCKET`. That variable names the app's v1
-//!   `control.sock`, and this CLI does not speak that protocol.
+//!   The CLI does not read `MACTERM_SOCKET`, v1's variable for the app's
+//!   `control.sock`, which is gone.
 //! - **The first server that answers is the target.** When that server
 //!   refuses the CLI, the CLI stops. It does not try the next socket.
 
@@ -80,8 +80,13 @@ pub const Connect = union(enum) {
 };
 
 /// Connects to the first socket of `paths` whose server answers the
-/// handshake.
+/// handshake, with the role `cli`.
 pub fn connect(arena: std.mem.Allocator, paths: []const []const u8) error{OutOfMemory}!Connect {
+    return connectAs(arena, paths, .cli);
+}
+
+/// `connect` with the role of the `hello`: `cli`, or `mcp` for `macterm mcp`.
+pub fn connectAs(arena: std.mem.Allocator, paths: []const []const u8, role: m.Role) error{OutOfMemory}!Connect {
     var attempts: std.ArrayList(Attempt) = .empty;
     for (paths) |path| {
         const fd = open(path) catch |err| {
@@ -99,7 +104,7 @@ pub fn connect(arena: std.mem.Allocator, paths: []const []const u8) error{OutOfM
             try attempts.append(arena, .{ .path = path, .reason = "the socket belongs to another user" });
             continue;
         }
-        var c: Connection = .{ .arena = arena, .fd = fd, .path = path, .pid = runtime.peerPid(fd) };
+        var c: Connection = .{ .arena = arena, .fd = fd, .path = path, .pid = runtime.peerPid(fd), .role = role };
         switch (try c.handshake()) {
             .ok => return .{ .ok = c },
             .no_answer => {
@@ -131,13 +136,13 @@ fn open(path: []const u8) error{ NoFile, NotASocket, Unreadable, Refused, Failed
 }
 
 /// The `hello` of this CLI. The server refuses any other build (`negotiate`).
-pub fn helloMessage() m.Hello {
+pub fn helloMessage(role: m.Role) m.Hello {
     return .{
         .level = m.level,
         .min_level = m.min_level,
         .build = build_options.version,
         .build_key = build_options.key,
-        .role = .cli,
+        .role = role,
         .epoch = 0,
         .caps = &.{},
     };
@@ -149,6 +154,8 @@ pub const Connection = struct {
     path: []const u8,
     /// The server process, from the socket.
     pid: ?std.c.pid_t,
+    /// The role of its `hello`.
+    role: m.Role = .cli,
     /// The server's `hello`.
     hello: m.Hello = undefined,
     in: std.ArrayList(u8) = .empty,
@@ -158,7 +165,7 @@ pub const Connection = struct {
     const Handshake = union(enum) { ok, no_answer, failed: []const u8 };
 
     fn handshake(c: *Connection) error{OutOfMemory}!Handshake {
-        const mine = helloMessage();
+        const mine = helloMessage(c.role);
         c.sendControl(mine) catch return .no_answer;
         while (true) {
             const body = (c.nextMessage(handshake_timeout_ms) catch |err| switch (err) {
@@ -201,8 +208,7 @@ pub const Connection = struct {
     };
 
     /// Sends one request and waits for its reply. Events are skipped. The
-    /// strings of the reply point into the connection's buffer: they are
-    /// valid until the next request. Copy what must stay.
+    /// strings of the reply stay valid as long as the arena.
     pub fn request(c: *Connection, comptime M: type, args: M.Args) RequestError!Reply(M) {
         const id = c.next_id;
         c.next_id += 1;
@@ -210,7 +216,7 @@ pub const Connection = struct {
         m.encodeRequest(&out.writer, id, M, args) catch return error.OutOfMemory;
         c.sendFrame(out.written()) catch return error.NoReply;
         while (true) {
-            const body = (try c.nextMessage(request_timeout_ms)) orelse return error.NoReply;
+            const body = (try c.nextMessage(replyTimeoutMs(M, args))) orelse return error.NoReply;
             switch (m.decodeControl(c.arena, body) catch return error.Protocol) {
                 .response => |res| {
                     if (res.re != id) continue;
@@ -220,6 +226,15 @@ pub const Connection = struct {
                 else => {},
             }
         }
+    }
+
+    /// A method with a `timeout_ms` (`session.wait`, `command.run`) can
+    /// reply that late: the client waits that long, and then the usual time.
+    fn replyTimeoutMs(comptime M: type, args: M.Args) i32 {
+        // An app action that can wait for a login waits that long too.
+        if (@hasDecl(M, "answerMs")) if (M.answerMs(args)) |ms| return @intCast(ms + request_timeout_ms);
+        if (!@hasField(M.Args, "timeout_ms")) return request_timeout_ms;
+        return @intCast(@min(@as(u64, args.timeout_ms) + request_timeout_ms, std.math.maxInt(i32)));
     }
 
     pub fn close(c: *Connection) void {
@@ -247,7 +262,9 @@ pub const Connection = struct {
             if (frame.parse(c.in.items) catch return error.Protocol) |p| {
                 c.consumed = p.len;
                 if (p.frame.channel != frame.control_channel) continue;
-                return p.frame.body;
+                // A copy: the buffer moves at the next read, and the strings
+                // of a decoded reply point into the body.
+                return try c.arena.dupe(u8, p.frame.body);
             }
             var fds = [_]lib_posix.pollfd{.{ .fd = c.fd, .events = lib_posix.POLL.IN, .revents = 0 }};
             const ready = lib_posix.poll(&fds, timeout_ms) catch return null;

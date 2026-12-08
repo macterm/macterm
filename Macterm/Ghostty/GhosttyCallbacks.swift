@@ -44,10 +44,10 @@ final class GhosttyCallbacks: @unchecked Sendable {
         case GHOSTTY_ACTION_PWD:
             guard let view = surfaceView(from: target) else { return true }
             let pwd = String(cString: action.action.pwd.pwd)
-            // A surface on a channel takes the session's folder
-            // (`SurfaceChannelHost.paneCwd`).
+            // A surface whose session sends the folder takes the session's
+            // (`SurfaceChannelHost.paneCwd`). A plain ssh shell has none.
             DispatchQueue.main.async {
-                guard view.channelRuntime == nil else { return }
+                guard !view.sessionSendsFacts else { return }
                 view.currentPwd = pwd
             }
             return true
@@ -74,10 +74,9 @@ final class GhosttyCallbacks: @unchecked Sendable {
             }
             return true
         case GHOSTTY_ACTION_PROGRESS_REPORT:
-            // OSC 9;4. Only the state is read — the percentage is never shown.
-            guard let view = surfaceView(from: target) else { return true }
-            let report = Self.progressReport(for: action.action.progress_report.state)
-            DispatchQueue.main.async { view.surfaceDidReportProgress(report) }
+            // OSC 9;4. The session reads the report: it says when a run
+            // starts and ends (its `status` message), and it sends the
+            // report to the pane (`Pane.progressReport`).
             return true
         case GHOSTTY_ACTION_SCROLLBAR:
             let s = action.action.scrollbar
@@ -127,7 +126,9 @@ final class GhosttyCallbacks: @unchecked Sendable {
         case GHOSTTY_ACTION_OUTPUT_ACTIVITY:
             // Throttled heartbeat from the pty IO path — fires while the
             // program produces output, even when the surface is occluded and
-            // the renderer (and thus the scrollbar action) is parked. Carries
+            // the renderer (and thus the scrollbar action) is parked. A remote
+            // pane that no window shows gets no output: its channel pauses
+            // (`PaneInputRoute.setVisible`). Carries
             // the same geometry as GHOSTTY_ACTION_SCROLLBAR so the tracker can
             // tell real output growth from in-place redraws.
             guard let view = surfaceView(from: target) else { return true }
@@ -286,11 +287,16 @@ final class GhosttyCallbacks: @unchecked Sendable {
         case GHOSTTY_ACTION_RING_BELL:
             // BEL. The `title`/`border` bell-features are per-tab UI Macterm
             // doesn't implement; the app-level features (beep, custom sound,
-            // dock bounce) are handled here for any surface. The Dock badge,
-            // the `attention` feature's other half, reads the session's bell
-            // flag (`Pane.attention`).
+            // dock bounce) ring once for the pane: from the session's `bell`
+            // message (`Pane.ringBell`), or here for a surface whose session
+            // does not send it. The Dock badge, the `attention` feature's other
+            // half, reads the session's bell flag (`Pane.attention`).
             guard target.tag == GHOSTTY_TARGET_SURFACE else { return false }
-            DispatchQueue.main.async { Self.ringBell() }
+            guard let view = surfaceView(from: target) else { return true }
+            DispatchQueue.main.async {
+                guard !view.sessionSendsFacts else { return }
+                Self.ringBell()
+            }
             return true
         case GHOSTTY_ACTION_OPEN_CONFIG:
             // The `open_config` keybind. Macterm's source of truth is the
@@ -401,26 +407,13 @@ final class GhosttyCallbacks: @unchecked Sendable {
         }
     }
 
-    /// What an OSC 9;4 state says about the pane's run. SET and INDETERMINATE
-    /// are work under way, ERROR ends the run as a failure, and REMOVE and
-    /// PAUSE end it as they always have. A state this build doesn't know ends
-    /// the run too, the reading that can't leave a spinner up. Pure, for tests.
-    static func progressReport(for state: ghostty_action_progress_report_state_e) -> TerminalProgressReport {
-        switch state {
-        case GHOSTTY_PROGRESS_STATE_SET,
-             GHOSTTY_PROGRESS_STATE_INDETERMINATE: .running
-        case GHOSTTY_PROGRESS_STATE_ERROR: .failed
-        default: .ended
-        }
-    }
-
     /// Ring the terminal bell per the user's `bell-features`: the system
     /// beep, an optional custom sound, and a dock-bounce attention request
     /// (which macOS shows only while the app is inactive). `attention`'s Dock
     /// badge is not rung from here — it is derived state, kept current by
     /// `AppState.syncDockBadge` from the panes' bell flags.
     @MainActor
-    private static func ringBell() {
+    static func ringBell() {
         let features = GhosttyApp.shared.bellFeatures
         if features.contains(.system) {
             NSSound.beep()

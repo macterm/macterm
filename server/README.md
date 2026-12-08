@@ -15,16 +15,18 @@ has changes that are not committed or no prebuilt exists.
 
 ## Commands
 
-`server`, `connect`, `proxy` and `version`. The hidden `__session` is the
-session process that the server spawns, and `__create-session` makes a
-session for tests. Every other word goes to the `macterm` CLI in
+`version`, and the hidden group `_internal` of the commands that Macterm
+runs: `_internal server`, `_internal connect`, `_internal proxy`,
+`_internal session` (the session process that the server spawns) and
+`_internal create-session` (it makes a session for tests). Every other word
+goes to the `macterm` CLI in
 `src/cli/` (design/011): `help` and `status` for now. The server has no v1
 code: v1's verbs (`attach`, `list`, `get`, `set`, `clear`, `history`,
 `send`, `kill`) and its daemon (`__daemon`) are gone (design/007 §6).
 
 ## The v2 session
 
-`zmx __create-session [--cols N] [--rows N] [--cwd DIR] <name> [--]
+`zmx _internal create-session [--cols N] [--rows N] [--cwd DIR] <name> [--]
 [command...]` asks the server to start a v2 session process (`src/session.zig`), and
 returns when its socket accepts connections. The session process is the
 shell's parent, and it speaks the v2 frames (`src/protocol/`). Tests run the
@@ -47,11 +49,11 @@ verb.
 - **Exit status.** The session keeps the shell's status and sends `exit` to
   each client until one sends `take`. Then it ends.
 - On macOS it starts itself again disclaimed (change 0004), as
-  `__session <name>`.
+  `_internal session <name>`.
 
 ## The v2 server
 
-`zmx server` starts the server (`src/server.zig`; also `registry.zig`, `peers.zig` and `runs.zig`) unless one answers on its
+`zmx _internal server` starts the server (`src/server.zig`; also `registry.zig`, `peers.zig` and `runs.zig`) unless one answers on its
 socket, and returns when the socket accepts connections. There is one for
 each user and machine. It holds no pty, and local pane bytes do not go
 through it: a client attaches to the session's own socket. The app will
@@ -64,7 +66,7 @@ start it (design/001, A). Nothing calls it yet.
   same id again finds the same session), `session.list`, `session.info`,
   `session.kill` and `server.exit`, and the event `session.exit`. The types
   are in `src/protocol/messages.zig`.
-- **Sessions.** `session.create` spawns `zmx __session` with one
+- **Sessions.** `session.create` spawns `zmx _internal session` with one
   `posix_spawn` (the new session and, on macOS, the disclaim), and gives it
   the spec on a socket pair. At start the
   server connects to every session socket in the directory and reads each
@@ -103,13 +105,13 @@ and sends each one as one line, `sh -c '<script>' macterm <arguments>`, so
 they have no single quote and no two backslashes in a row, and each line
 ends where a join is valid. `plain.sh` starts a login shell in a folder on
 a host with no server; it gets the folder hex-encoded. `attach.sh` prints
-`macterm-host proxy` and execs `macterm-<key> proxy`, or exits 3 when that
+`macterm-host proxy` and execs `macterm-<key> _internal proxy`, or exits 3 when that
 build is not there. `install.sh` reads the gzip build on stdin, checks its SHA-256 and
 moves it into place. `test/host_install.bats` runs both over a real sshd.
 
 ## The v2 attach client
 
-`zmx connect <name> [-- command...]` (`src/attach.zig`) joins the terminal
+`zmx _internal connect <name> [-- command...]` (`src/attach.zig`) joins the terminal
 on its stdin and stdout to a v2 session. With `--`, it asks the server to
 make a missing session that runs the command.
 

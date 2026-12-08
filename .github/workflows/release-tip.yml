@@ -1,8 +1,10 @@
 name: Release Tip
 
-# The `tip` channel: a universal Release build of every CI-passing commit on
-# main, published to a rolling `tip` prerelease and offered by Sparkle to anyone
-# who set Settings → Updates → Channel to Tip.
+# The `tip` channel: a universal Release build of the newest CI-passing commit
+# on main, published to a rolling `tip` prerelease and offered by Sparkle to
+# anyone who set Settings → Updates → Channel to Tip. A push to main cancels
+# the Test and Checks runs of older main commits, so an older commit gets a
+# tip build only when its Test run passed before the next push.
 #
 # Modelled on ghostty's release-tip.yml (workflow_run after Test, a force-moved
 # `tip` tag, one permanent prerelease whose assets are overwritten in place), with
@@ -68,8 +70,8 @@ jobs:
 
       - uses: useblacksmith/checkout@v1
         with:
-          # Full history AND tags: macterm_tip_version needs the newest vX.Y.Z
-          # tag plus the commit count on top of it, and the skip checks below
+          # Full history AND tags: macterm_tip_version needs the newest release
+          # tag and the commit count of HEAD, and the skip checks below
           # diff against the current `tip` tag. `fetch-tags` is explicit rather
           # than relying on fetch-depth: 0 implying it — with no tags,
           # macterm_tip_version has no base and the whole channel is dead.
@@ -93,7 +95,12 @@ jobs:
       # `skipped` counts as passing: both workflows' paths filters skip their
       # jobs for a change touching no Swift, and the workflow conclusion is then
       # `success` with nothing having run. That is a legitimately green commit.
+      #
+      # `cancelled`: a push of a newer commit to main cancelled this Checks run
+      # (the concurrency group of checks.yml). This commit gets no tip build;
+      # the newer commit's Checks run decides for it.
       - name: Require Checks green for this commit
+        id: checks
         env:
           SHA: ${{ steps.target.outputs.sha }}
         run: |
@@ -104,6 +111,11 @@ jobs:
             case "$CONCLUSION" in
               success|skipped)
                 echo "Checks: $CONCLUSION"
+                exit 0
+                ;;
+              cancelled)
+                echo "Checks of $SHA was cancelled by a newer commit on main."
+                echo "superseded=true" >> "$GITHUB_OUTPUT"
                 exit 0
                 ;;
               "" | null)
@@ -123,9 +135,12 @@ jobs:
         id: decide
         env:
           SHA: ${{ steps.target.outputs.sha }}
+          SUPERSEDED: ${{ steps.checks.outputs.superseded }}
         run: |
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
           skip() { echo "build=false" >> "$GITHUB_OUTPUT"; echo "SKIP: $1"; exit 0; }
+
+          [[ "$SUPERSEDED" != "true" ]] || skip "a newer commit on main cancelled the Checks run of $SHA"
 
           # Already built? The `tip` tag IS the ledger — the publish job moves it
           # only after the release itself lands, so it points at the commit of
@@ -246,10 +261,15 @@ jobs:
         id: version
         run: |
           source scripts/_lib.sh
-          VERSION="$(macterm_tip_version)"
+          # The name and the comparison version come from one call: the name
+          # does not say if the tip is built on a beta, so the comparison
+          # version cannot be read back from it.
+          TIP="$(macterm_tip_version)"
+          read -r VERSION COMPARISON <<< "$TIP"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "comparison=$COMPARISON" >> "$GITHUB_OUTPUT"
           echo "commit=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
-          echo "Tip version: $VERSION  ($(sparkle_comparison_version "$VERSION"))"
+          echo "Tip version: $VERSION  ($COMPARISON)"
 
       # Is this exact build already in the feed? Then publishing it again
       # would break it, so only the tag move below runs.
@@ -257,12 +277,17 @@ jobs:
       # The tag moves LAST, so a run that dies at the tag push (run 36758971974:
       # `! [remote rejected] tip -> tip (failed)`) has already shipped: DMG on
       # the release, item in the appcast. Re-running that commit derives the
-      # same version (it counts commits since the last vX.Y.Z tag, and main is
+      # same comparison version (it counts all the commits of HEAD, and main is
       # linear, so a version names exactly one commit), rebuilds a DMG whose
       # bytes differ (new signature, new image), and `--clobber`s the published
       # asset of the same name — while publish-appcast.sh refuses to republish
       # an equal version and keeps the OLD edSignature and length. Every tip
       # follower's update then fails Sparkle's signature check.
+      #
+      # A release tag added between the two runs gives a higher comparison
+      # version for the same name. That run builds and publishes in full: the
+      # new DMG replaces the old one, and the new item, with its own signature,
+      # replaces the old item.
       #
       # Read from the macterm/appcast repository (public), not the served feed: that is what
       # publish-appcast.sh itself reads and writes, and the CDNs in front of the
@@ -273,9 +298,8 @@ jobs:
         id: published
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          COMPARISON: ${{ steps.version.outputs.comparison }}
         run: |
-          source scripts/_lib.sh
-          COMPARISON="$(sparkle_comparison_version "$VERSION")"
           if ! git fetch --depth=1 https://github.com/macterm/appcast.git main; then
             echo "published=false" >> "$GITHUB_OUTPUT"
             echo "No appcast to read; building."
@@ -299,6 +323,7 @@ jobs:
         uses: ./.github/actions/build-release
         with:
           version: ${{ steps.version.outputs.version }}
+          build-number: ${{ steps.version.outputs.comparison }}
           certificate-p12: ${{ secrets.MACTERM_SIGNING_CERT_P12 }}
           certificate-password: ${{ secrets.MACTERM_SIGNING_CERT_PASSWORD }}
           sparkle-public-key: ${{ secrets.SPARKLE_ED_PUBLIC_KEY }}
@@ -443,6 +468,7 @@ jobs:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
           VERSION: ${{ steps.version.outputs.version }}
+          COMPARISON_VERSION: ${{ steps.version.outputs.comparison }}
           PRERELEASE: "true"
           CHANNEL: tip
           ROLLING: "true"

@@ -15,6 +15,21 @@ enum PaletteMotion {
     static var transition: BlurReplaceTransition { .blurReplace }
 }
 
+// MARK: - Insets
+
+/// The horizontal insets of a result row, and the edge that the text of the
+/// list starts at. A section header and a one-line notice start at `text`,
+/// so the label lines up with the title of a row with no icon. A row with an
+/// icon puts its title after the icon.
+enum PaletteRowInsets {
+    /// From the list's edge to the selection highlight.
+    static let highlight: CGFloat = 6
+    /// From the highlight's edge to the row's content.
+    static let content: CGFloat = 14
+    /// From the list's edge to the row's content.
+    static let text: CGFloat = highlight + content
+}
+
 // MARK: - Mount
 
 /// Puts the palette over a window while it is visible, in one frame, and
@@ -105,6 +120,11 @@ struct CommandPalettePanel: View {
 
     @State
     private var selectedIndex = 0
+    /// True when `refresh` put the selection on an input screen's resting
+    /// row: that is not navigation, so the list does not scroll to it (a
+    /// Cancel row under many completions stays out of view).
+    @State
+    private var selectionIsResting = false
     @State
     private var sections: [PaletteSection] = []
     /// The top screen's listing in flight, read off its scope on every
@@ -156,7 +176,7 @@ struct CommandPalettePanel: View {
     private var engine: PaletteEngine {
         let context = PaletteContext(appState: appState, projectStore: projectStore)
         return PaletteEngine(
-            sources: [ProjectSource(), CommandSource(unavailablePalettes: availability.unavailable)],
+            sources: [ProjectSource(), TabSource(), CommandSource(unavailablePalettes: availability.unavailable)],
             context: context,
             pathSource: DirectorySource()
         )
@@ -166,12 +186,13 @@ struct CommandPalettePanel: View {
     /// instance is the top frame's, kept for as long as the frame is up.
     private var scope: (any PaletteScope)? { windowState.paletteStack.last?.scope }
 
-    /// The screen showing when it asks for a value: Return commits the
-    /// field, and its rows complete it (`InputPaletteScope`).
+    /// The screen showing when it asks for a value: its first row may be
+    /// the action row, and its other rows complete the field
+    /// (`InputPaletteScope`).
     private var inputScope: InputPaletteScope? { scope as? InputPaletteScope }
 
     /// Where the selection rests on a new list: the top row, or no row on
-    /// an input screen, whose Return commits the field and not a row.
+    /// an input screen until `refresh` finds its action row.
     private var restingIndex: Int { inputScope == nil ? 0 : -1 }
 
     private var flatItems: [PaletteItem] { sections.flatMap(\.items) }
@@ -233,45 +254,31 @@ struct CommandPalettePanel: View {
                         // query lists every command, and an eager stack built
                         // all of them on each open and on the first keystroke.
                         LazyVStack(alignment: .leading, spacing: 0) {
-                            // A screen's notices: centered in the results, and
-                            // filling them when there are no rows — a compact
-                            // strip above rows an earlier listing left.
-                            if let failure {
-                                // A refusal is one line under the field, never
-                                // a notice that fills the list.
-                                PaletteFailureNotice(failure: failure) { scope?.retry() }
-                                    .frame(
-                                        maxWidth: .infinity,
-                                        minHeight: sections.isEmpty && failure.retryable ? noticeHeight : 0
-                                    )
-                            }
-                            if sections.isEmpty, failure == nil, let loading {
-                                PaletteLoadingNotice(loading: loading)
-                                    .frame(maxWidth: .infinity, minHeight: noticeHeight)
-                            }
-                            // An input screen's field is a value, not a
-                            // search, so no completion is not "no matches".
-                            if sections.isEmpty, failure == nil, loading == nil, inputScope == nil,
-                               !PaletteQuery(raw: query).isEmpty
-                            {
-                                PaletteNoMatchesNotice()
-                                    .frame(maxWidth: .infinity, minHeight: noticeHeight)
+                            // The one notice. It is centered. It fills the
+                            // results when there are no rows, and else it is
+                            // above the rows.
+                            if let notice {
+                                PaletteNoticeView(notice: notice) { scope?.retry() }
+                                    .frame(maxWidth: .infinity, minHeight: sections.isEmpty ? noticeHeight : 0)
                             }
                             ForEach(Array(sections.enumerated()), id: \.offset) { sectionIndex, section in
                                 if let header = section.header {
                                     Text(header)
                                         .font(.system(size: 11, weight: .semibold))
                                         .foregroundStyle(MactermTheme.fgDim)
-                                        .padding(.horizontal, 14)
+                                        .padding(.horizontal, PaletteRowInsets.text)
                                         .padding(.top, sectionIndex == 0 ? 8 : 12)
                                         .padding(.bottom, 4)
                                 }
                                 ForEach(section.items) { item in
                                     let idx = indexByID[item.id] ?? 0
                                     Button {
-                                        selectedIndex = idx
-                                        if inputScope != nil {
-                                            _ = completeQuery()
+                                        // Read the index at the click. SwiftUI can keep the
+                                        // action of a row whose item did not change.
+                                        guard let index = flatIndexByID[item.id] else { return }
+                                        selectedIndex = index
+                                        if let inputScope {
+                                            runInputRow(inputScope)
                                         } else {
                                             execute(alt: NSEvent.modifierFlags.contains(.option))
                                         }
@@ -302,7 +309,7 @@ struct CommandPalettePanel: View {
                         .padding(.vertical, Self.listPadding)
                     }
                 }
-                .frame(maxHeight: 340)
+                .frame(maxHeight: Self.listHeight)
                 .coordinateSpace(name: rowSpace)
                 .background(
                     GeometryReader { geo in
@@ -324,7 +331,7 @@ struct CommandPalettePanel: View {
                 }
                 .onChange(of: selectedIndex) { old, idx in
                     // Only follow keyboard navigation; hovering shouldn't scroll.
-                    guard !hoverTracker.isHoverSelection(idx) else { return }
+                    guard !hoverTracker.isHoverSelection(idx), !selectionIsResting else { return }
                     scrollSelectionIntoView(idx, from: old, proxy: proxy)
                 }
                 // A new screen or a new query is a new list, and it starts at
@@ -370,7 +377,7 @@ struct CommandPalettePanel: View {
                 isFieldFocused = true
                 // Select the preserved text so a fresh keystroke replaces it
                 // while arrows/edits still work — Spotlight/Raycast behavior.
-                selectFieldText()
+                selectFieldText(once: query)
             }
         }
         .onChange(of: query) {
@@ -388,7 +395,7 @@ struct CommandPalettePanel: View {
             // wipe.
             if let inputScope, inputScope.isFirstShow {
                 inputScope.isFirstShow = false
-                DispatchQueue.main.async { selectFieldText() }
+                selectFieldText(once: query)
             }
         }
         .onChange(of: availability.unavailable) {
@@ -419,10 +426,11 @@ struct CommandPalettePanel: View {
         }
         // Return runs the selected row — with ⌥, its alt action. Read off
         // the press rather than `optionHeld`, which is display state. On an
-        // input screen it commits the field.
+        // input screen it runs the action row or takes a completion, and
+        // with no row selected it does nothing.
         .onKeyPress(keys: [.return]) { press in
             if let inputScope {
-                commit(inputScope)
+                runInputRow(inputScope)
             } else {
                 execute(alt: press.modifiers.contains(.option))
             }
@@ -431,9 +439,10 @@ struct CommandPalettePanel: View {
         .onKeyPress(.tab) {
             completeQuery()
         }
-        // ⌘R runs a screen's listing again. Rename Tab's chord, but the app
-        // responder stands aside while the palette is up, and on the root
-        // it stays ignored.
+        // ⌘R runs a screen's listing again. It is also Rename Tab's
+        // default chord: `PaletteResponder` lets it through to here only
+        // while the screen shows Retry, or when no binding uses ⌘R. On the
+        // root it stays ignored.
         .onKeyPress(characters: .init(charactersIn: "r")) { press in
             guard press.chordModifiers == .command, let scope else { return .ignored }
             scope.retry()
@@ -468,6 +477,13 @@ struct CommandPalettePanel: View {
     }
 
     private func refresh() {
+        // An input action ran after its check (a host said yes): close.
+        if inputScope?.takeCloseRequest() == true {
+            query = ""
+            windowState.isCommandPaletteVisible = false
+            return
+        }
+        let selectedID = flatItems.indices.contains(selectedIndex) ? flatItems[selectedIndex].id : nil
         if let scope {
             let context = PaletteContext(appState: appState, projectStore: projectStore)
             sections = scope.sections(for: PaletteQuery(raw: query), context: context)
@@ -482,9 +498,17 @@ struct CommandPalettePanel: View {
         // match after a query change), nor past the end of a list that just
         // got shorter (a screen's redraw, a hover resolved against the old
         // rows) — Return would have nothing to run. An input screen's
-        // selection may rest on no row: its Return commits the field.
-        if inputScope != nil, !flatItems.indices.contains(selectedIndex) {
-            selectedIndex = -1
+        // selection stays on the row it was on, by its id, so a redraw never
+        // moves it to another row that Return would then take. Else it
+        // rests on the action row, the first row, or on no row when the
+        // text has none.
+        if let inputScope {
+            if let selectedID, let index = flatItems.firstIndex(where: { $0.id == selectedID }) {
+                selectedIndex = index
+            } else {
+                selectionIsResting = true
+                selectedIndex = inputScope.restingItemID.flatMap { id in flatItems.firstIndex { $0.id == id } } ?? -1
+            }
         } else if !flatItems.indices.contains(selectedIndex) || !flatItems[selectedIndex].isEnabled,
                   let firstEnabled = flatItems.indices.first(where: { flatItems[$0].isEnabled })
         {
@@ -496,6 +520,7 @@ struct CommandPalettePanel: View {
     /// Enter can never land on one. When only disabled rows remain in that
     /// direction, the selection stays put.
     private func moveSelection(_ delta: Int) {
+        selectionIsResting = false
         var idx = min(selectedIndex, flatItems.count) + delta
         while idx >= 0, idx < flatItems.count, !flatItems[idx].isEnabled {
             idx += delta
@@ -505,31 +530,48 @@ struct CommandPalettePanel: View {
         }
     }
 
-    /// Select all text in the focused search field via the window's field
-    /// editor, so reopening the palette with a preserved query highlights it.
-    private func selectFieldText() {
-        guard !query.isEmpty,
-              let window = NSApp.keyWindow,
-              let editor = window.fieldEditor(false, for: nil)
-        else { return }
-        editor.selectAll(nil)
+    /// Select `text` in the palette field, so that a keystroke replaces it.
+    /// The palette uses it for a kept query when it opens, and for the value
+    /// of an input screen when the screen opens.
+    ///
+    /// The select uses the first responder of the palette's window. SwiftUI's
+    /// `TextField` has a field editor of its own. The window's shared field
+    /// editor (`fieldEditor(_:for:)`) is not that editor, so a select there
+    /// does nothing (measured in `CommandPaletteTests`). A field that takes
+    /// focus selects its text itself. A screen that opens from a palette row
+    /// changes the text of a field that already has focus, so that field
+    /// needs this select.
+    ///
+    /// The field holds the new text 10 ms later in the tests. The select
+    /// tries again every 10 ms, 5 times at most. It does nothing when the
+    /// user changed the query.
+    private func selectFieldText(once text: String, attempts: Int = 5) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(10)) {
+            guard !text.isEmpty, query == text else { return }
+            let editor = appState.nsWindow(for: windowState)?.firstResponder as? NSTextView
+            if let editor, editor.isFieldEditor, editor.string == text {
+                editor.selectAll(nil)
+            } else if attempts > 1 {
+                selectFieldText(once: text, attempts: attempts - 1)
+            }
+        }
     }
 
     /// Tab autocompletes the input with the top result. Commands and projects
-    /// complete to their title; in path mode the directory item completes to its
-    /// full path (with a trailing slash) so a second Tab descends into it. Does
-    /// nothing when the query is empty or the completion wouldn't change the
-    /// input — letting the keypress fall through (`.ignored`) to default focus
-    /// traversal in that case.
+    /// complete to their title. In path mode, Tab completes to the first
+    /// directory row that changes the input (`DirectorySource.tabCompletion`),
+    /// so a second Tab descends into the directory. Does nothing when the
+    /// query is empty or the completion wouldn't change the input — letting
+    /// the keypress fall through (`.ignored`) to default focus traversal in
+    /// that case.
     private func completeQuery() -> KeyPress.Result {
-        // An input screen's rows are its completions: the selected one, or
-        // the top one when none is selected.
+        // An input screen's completion and choice rows
+        // (`InputPaletteScope.tabText`).
         if let inputScope {
-            let index = flatItems.indices.contains(selectedIndex) ? selectedIndex : 0
-            guard flatItems.indices.contains(index),
-                  let completion = inputScope.completion(for: flatItems[index]),
-                  completion != query
-            else { return .ignored }
+            let selected = flatItems.indices.contains(selectedIndex) ? flatItems[selectedIndex] : nil
+            // With no new value, Tab still stays in the field: it has
+            // nowhere to go, and the focus must not leave the field.
+            guard let completion = inputScope.tabText(selected: selected, rows: flatItems) else { return .handled }
             query = completion
             return .handled
         }
@@ -538,35 +580,39 @@ struct CommandPalettePanel: View {
         // there.
         guard scope == nil, !flatItems.isEmpty else { return .ignored }
         let top = flatItems[0]
-        let completion: String = if let path = directoryPath(for: top) {
-            // Re-expand a `~` query to keep the displayed prefix the user typed.
-            query.hasPrefix("~") ? abbreviateTilde(path) : path
+        let completion: String? = if DirectorySource.path(of: top) != nil {
+            DirectorySource.tabCompletion(query: query, items: flatItems)
         } else {
             top.title
         }
-        guard completion != query else { return .ignored }
+        guard let completion, completion != query else { return .ignored }
         query = completion
         return .handled
     }
 
-    /// Full path a directory item points at, parsed from its id
-    /// (`dir-open:/abs/path` or `dir-switch:/abs/path`). `nil` for non-path items.
-    private func directoryPath(for item: PaletteItem) -> String? {
-        for prefix in ["dir-open:", "dir-switch:"] where item.id.hasPrefix(prefix) {
-            let path = String(item.id.dropFirst(prefix.count))
-            return path.hasSuffix("/") ? path : path + "/"
-        }
-        return nil
-    }
-
-    private func abbreviateTilde(_ path: String) -> String {
-        (path as NSString).abbreviatingWithTildeInPath
-    }
+    /// The most height of the results under the field. The scroll view
+    /// takes all the height that it gets, so the list has this height on
+    /// every screen and in every state. The panel therefore does not grow or
+    /// shrink while the user types. Do not size the list to its rows: an
+    /// input screen with one row has the height of the root palette. Only a
+    /// window that is too short makes the list shorter.
+    static let listHeight: CGFloat = 340
 
     /// The id of the zero-height view at the top of the results.
     private static let listTop = "list-top"
-    /// The list's padding above the first row and below the last.
-    private static let listPadding: CGFloat = 6
+    /// The list's padding above the first row and below the last: the rows'
+    /// side inset, so the gap above the first row equals the side gap.
+    private static let listPadding = PaletteRowInsets.highlight
+
+    private var notice: PaletteNotice? {
+        PaletteNotice.resolve(
+            failure: failure,
+            loading: loading,
+            hasRows: !sections.isEmpty,
+            isInput: inputScope != nil,
+            queryIsEmpty: PaletteQuery(raw: query).isEmpty
+        )
+    }
 
     /// The height of a notice that fills a list with no rows: the viewport
     /// less the list's padding. A notice of the full viewport height made the
@@ -621,15 +667,28 @@ struct CommandPalettePanel: View {
         let itemID: String
     }
 
-    /// Commit an input screen's field: the palette closes when the action
-    /// ran, and stays with the reason when the value was refused.
-    private func commit(_ inputScope: InputPaletteScope) {
-        guard inputScope.commit(query) else {
+    /// Return or a click on an input screen: the action row and a choice
+    /// run their action, a completion row goes into the field, and no row
+    /// does nothing. The palette closes when the action ran, and stays with the
+    /// reason when it refused.
+    private func runInputRow(_ inputScope: InputPaletteScope) {
+        let item = flatItems.indices.contains(selectedIndex) ? flatItems[selectedIndex] : nil
+        switch inputScope.press(item) {
+        case .nothing:
+            break
+        case let .fill(text):
+            query = text
+        case .refused,
+             .checking:
             refresh()
-            return
+        case .cancelled:
+            leaveScope()
+        case let .opens(next):
+            enterScope(next)
+        case .closed:
+            query = ""
+            windowState.isCommandPaletteVisible = false
         }
-        query = ""
-        windowState.isCommandPaletteVisible = false
     }
 
     /// Run the selected row: its alt action when `alt` and it has one, else
@@ -788,10 +847,16 @@ private struct PaletteScopePill: View {
     let isCurrent: Bool
 
     var body: some View {
-        Label {
-            Text(pill.title)
-        } icon: {
-            PaletteIconImage(icon: pill.icon, side: 14)
+        Group {
+            if let icon = pill.icon {
+                Label {
+                    Text(pill.title)
+                } icon: {
+                    PaletteIconImage(icon: icon, side: 14)
+                }
+            } else {
+                Text(pill.title)
+            }
         }
         .font(.system(size: 12, weight: .medium))
         .foregroundStyle(isCurrent ? MactermTheme.fg : MactermTheme.fgMuted)
@@ -818,92 +883,97 @@ private struct PaletteScopePill: View {
     }
 }
 
-// MARK: - Loading
+// MARK: - Notice
 
-/// The results while a screen's first listing is in flight: a spinner and
-/// what it waits on, centered.
-private struct PaletteLoadingNotice: View {
-    let loading: PaletteLoading
+/// The one message of the results, never a row: it is never selected and
+/// Enter never lands on it.
+enum PaletteNotice: Equatable {
+    /// A first listing in flight: a spinner and what it waits on.
+    case loading(PaletteLoading)
+    /// A search with no match.
+    case noMatches
+    /// A listing that failed (with Retry), or a value that an input screen
+    /// refused (Retry only when the refusal can change, as no connection;
+    /// else the user changes the text).
+    case failure(PaletteFailure)
 
-    var body: some View {
-        HStack(spacing: 8) {
-            ProgressView()
-                .controlSize(.small)
-            Text(loading.message)
-                .font(.system(size: 13))
-                .foregroundStyle(MactermTheme.fgMuted)
-                .lineLimit(1)
-        }
-        .padding(20)
+    /// The notice of the results, nil for none. A failure wins. Then a
+    /// first listing in flight (with rows up, the field's spinner shows
+    /// it). Then a search with no match. An input screen's field is a
+    /// value, not a search, so no completion is not "no matches".
+    static func resolve(
+        failure: PaletteFailure?,
+        loading: PaletteLoading?,
+        hasRows: Bool,
+        isInput: Bool,
+        queryIsEmpty: Bool
+    ) -> PaletteNotice? {
+        if let failure { return .failure(failure) }
+        if !hasRows, let loading { return .loading(loading) }
+        if !hasRows, !isInput, !queryIsEmpty { return .noMatches }
+        return nil
     }
 }
 
-/// The results when a query matches no row: one muted line, centered.
-private struct PaletteNoMatchesNotice: View {
-    var body: some View {
-        Text("No matches.")
-            .font(.system(size: 13))
-            .foregroundStyle(MactermTheme.fgMuted)
-            .padding(20)
-    }
-}
-
-/// A screen's listing that failed: the failure color's warning glyph, what
-/// failed over why, and Retry, centered — or a value that an input screen
-/// refused, as one line. Not a result row — it is never selected and Enter
-/// never lands on it — so it is a notice.
-private struct PaletteFailureNotice: View {
-    let failure: PaletteFailure
+/// Every notice of the palette draws here, centered, in one style: a
+/// failure has the failure color's warning glyph over what failed, then
+/// why, then Retry when the listing can run again.
+private struct PaletteNoticeView: View {
+    let notice: PaletteNotice
     let retry: () -> Void
 
     var body: some View {
-        if failure.retryable {
-            listingFailure
-        } else {
-            refusal
-        }
+        content
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 40)
+            .padding(.vertical, 20)
     }
 
-    /// A refused value: one line, the glyph and the reason, and no Retry —
-    /// the user acts on it by changing the text.
-    private var refusal: some View {
-        Label {
-            Text(failure.title)
-                .foregroundStyle(MactermTheme.fg)
-                .lineLimit(1)
-                .truncationMode(.tail)
-        } icon: {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(MactermTheme.failure)
-        }
-        .font(.system(size: 13))
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 6)
+    /// The text of a loading notice. The Files screen's message names its
+    /// project with a dim separator between the names (`ProjectPathText`).
+    private func loadingText(_ loading: PaletteLoading) -> Text {
+        guard let names = loading.indexedProject else { return Text(loading.message) }
+        return Text("Indexing \(ProjectPathText.text(names))…")
     }
 
-    private var listingFailure: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 22))
-                .foregroundStyle(MactermTheme.failure)
-            Text(failure.title)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(MactermTheme.fg)
-            if let detail = failure.detail {
-                Text(detail)
-                    .font(.system(size: 11, design: .monospaced))
+    @ViewBuilder
+    private var content: some View {
+        switch notice {
+        case let .loading(loading):
+            HStack(spacing: 8) {
+                ProgressView()
+                    .controlSize(.small)
+                loadingText(loading)
+                    .font(.system(size: 13))
                     .foregroundStyle(MactermTheme.fgMuted)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(4)
-                    .textSelection(.enabled)
+                    .lineLimit(1)
             }
-            Button("Retry", action: retry)
-                .controlSize(.small)
-                .padding(.top, 4)
+        case .noMatches:
+            Text("No matches.")
+                .font(.system(size: 13))
+                .foregroundStyle(MactermTheme.fgMuted)
+        case let .failure(failure):
+            VStack(spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 22))
+                    .foregroundStyle(MactermTheme.failure)
+                Text(failure.title)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(MactermTheme.fg)
+                if let detail = failure.detail {
+                    Text(detail)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(MactermTheme.fgMuted)
+                        .lineLimit(4)
+                        .textSelection(.enabled)
+                }
+                if failure.retryable {
+                    Button("Retry", action: retry)
+                        .controlSize(.small)
+                        .padding(.top, 4)
+                }
+            }
         }
-        .padding(.horizontal, 40)
-        .padding(.vertical, 20)
     }
 }
 
@@ -940,14 +1010,15 @@ private struct CommandPaletteRow: View {
                     .frame(width: 18)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(highlightedTitle)
+                titleText
                     .font(.system(size: 13))
                     .foregroundStyle(item.isEnabled ? MactermTheme.fg : MactermTheme.fgDim)
-                if let subtitle = showsAlt ? item.alt?.title : item.subtitle {
-                    Text(subtitle)
+                if let subtitle = subtitleText {
+                    subtitle
                         .font(.system(size: 11))
                         .foregroundStyle(item.isEnabled ? MactermTheme.fgMuted : MactermTheme.fgDim)
                         .lineLimit(1)
+                        .truncationMode(item.subtitleIsPath && !showsAlt ? .middle : .tail)
                 }
             }
             // At least a key-cap tall, so a row with a keybind and one
@@ -970,44 +1041,33 @@ private struct CommandPaletteRow: View {
                     .foregroundStyle(MactermTheme.fgDim)
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, PaletteRowInsets.content)
         .padding(.vertical, 8)
         .background(isSelected ? MactermTheme.fg.opacity(0.12) : .clear)
         // Radius is concentric with the palette container (16) minus the 6pt
         // inset below, so the highlight's curve aligns with the palette's edge.
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .padding(.horizontal, 6)
+        .padding(.horizontal, PaletteRowInsets.highlight)
     }
 
     /// The title with the characters the query matched in semibold — what
-    /// `Search` lined up, so the user sees why a row ranked where it did.
-    private var highlightedTitle: AttributedString {
-        guard !item.highlights.isEmpty else { return AttributedString(item.title) }
+    /// `Search` lined up, so the user sees why a row ranked where it did. A
+    /// project path has a dim separator between its names (`ProjectPathText`).
+    private var titleText: Text {
         let matched = Set(item.highlights)
-        var out = AttributedString()
-        var run = ""
-        var runMatched = false
-        var offset = 0
-        func flush() {
-            guard !run.isEmpty else { return }
-            var part = AttributedString(run)
-            if runMatched { part.font = .system(size: 13, weight: .semibold) }
-            out += part
-            run = ""
+        let font = Font.system(size: 13, weight: .semibold)
+        if let names = item.titlePath {
+            return ProjectPathText.text(names, matched: matched, matchedFont: font)
         }
-        for character in item.title {
-            // A character is matched when any of its scalars was.
-            let scalars = character.unicodeScalars.count
-            let isMatched = (offset ..< offset + scalars).contains { matched.contains($0) }
-            if isMatched != runMatched {
-                flush()
-                runMatched = isMatched
-            }
-            run.append(character)
-            offset += scalars
-        }
-        flush()
-        return out
+        return Text(ProjectPathText.highlighted(item.title, matched: matched, font: font))
+    }
+
+    /// The subtitle, or the ⌥ action's title while Option is down. A
+    /// project path has a dim separator between its names.
+    private var subtitleText: Text? {
+        if showsAlt, let title = item.alt?.title { return Text(title) }
+        if let names = item.subtitlePath { return ProjectPathText.text(names) }
+        return item.subtitle.map { Text($0) }
     }
 
     @ViewBuilder
@@ -1043,10 +1103,6 @@ private struct KeyCap: View {
             .frame(height: Self.height)
             .padding(.horizontal, 4)
             .background(MactermTheme.surface, in: .rect(cornerRadius: 5))
-            .overlay(
-                RoundedRectangle(cornerRadius: 5)
-                    .strokeBorder(MactermTheme.border, lineWidth: 1)
-            )
     }
 }
 

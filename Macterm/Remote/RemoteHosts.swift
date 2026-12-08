@@ -17,7 +17,8 @@ private let logger = Logger(subsystem: appBundleID, category: "RemoteHosts")
 ///   (`AppState.reconnectDroppedRemotePanes` → `reconnect`, with the host's
 ///   backoff): such a try never asks the user anything. A key in the pane
 ///   connects at once, and may ask for the login. The attach replays the
-///   session's screen.
+///   session's screen. A pane on a roaming link that is quiet looks lost
+///   too (`Pane.isRemoteLinkQuiet`), but no try runs for it.
 /// - **Gone.** A pane whose session ran on the host
 ///   (`Pane.hostSessionDirectory`) and is gone there (a host restart) closes:
 ///   the pane exists only while its session exists. A server is never
@@ -76,6 +77,9 @@ final class RemoteHosts {
         /// Whether to open a roaming link (design/009) after a connect. Off
         /// by default, so that a test never opens a UDP port.
         var roamingEnabled: @MainActor () -> Bool = { false }
+        /// The time limit of the roaming link's handshake over UDP, for each
+        /// try of one ssh link (from 0). Tests make a try fail.
+        var roamingHandshakeTimeout: @MainActor (_ attempt: Int) -> TimeInterval = { _ in RoamingLink.handshakeTimeout }
         /// The host scripts: the plain shell of a host with no server.
         var scripts: HostCommands.Scripts? = .bundled
 
@@ -237,6 +241,8 @@ final class RemoteHosts {
     enum FolderCheck: Equatable {
         case exists
         case missing
+        /// The path is there and is a file.
+        case notDirectory
         /// No connection, or the check did not run to its end.
         case unreachable
     }
@@ -271,7 +277,8 @@ final class RemoteHosts {
             return .unreachable
         }
         guard found == .exists else { return found }
-        // A dialog that closed adds nothing: no install question for it.
+        // A check that the palette cancelled adds nothing: no install
+        // question for it.
         guard !Task.isCancelled else { return .unreachable }
         let host = host(destination)
         await host.connectAsking()
@@ -304,17 +311,64 @@ final class RemoteHosts {
         return nil
     }
 
+    /// The folders in `directory` on the host, for the path completion of
+    /// a remote folder field (0614, `HostCommands.folderListScript`). Over
+    /// the host's ssh connection, only one that is up: a keystroke never
+    /// asks for a login. nil when no connection is up, the folder is not
+    /// there, or no answer came in `timeout`; the field then shows no rows.
+    func listFolders(_ directory: String, destination: String, timeout: Duration = .seconds(2)) async -> FolderListing? {
+        guard SSHConnections.isValidDestination(destination),
+              let command = HostCommands.folderListCommand(directory: directory),
+              let outcome = try? await connections.run(destination, command, login: false, timeout: timeout),
+              let list = HostCommands.folderList(status: outcome.status, output: outcome.stdout)
+        else { return nil }
+        return FolderListing(path: list.path, names: list.names)
+    }
+
+    /// The folder of the process `pid` on the host (a session's shell), from
+    /// the host's server (`HostCommands.processFolderScript`, `run`). It
+    /// uses only a connection that is up, as every background read. nil
+    /// when no server is up, or no clear answer came in `timeout`.
+    func processFolder(pid: Int32, destination: String, timeout: Duration = .seconds(2)) async -> String? {
+        guard let result = await run(HostCommands.processFolderArgv(pid: pid), destination: destination, timeout: timeout) else {
+            return nil
+        }
+        return HostCommands.processFolder(code: result.code, output: String(decoding: result.output.bytes, as: UTF8.self))
+    }
+
+    /// What `directory` is on the host, for a remote folder field as the
+    /// user types (`HostFolderLister.check`). Over the host's ssh
+    /// connection, only one that is up, as `listFolders`: a keystroke never
+    /// asks for a login and never connects. nil when no connection is up or
+    /// no answer came in `timeout`.
+    func probeFolder(_ directory: String, destination: String, timeout: Duration = .seconds(2)) async -> FolderCheck? {
+        guard SSHConnections.isValidDestination(destination),
+              let command = HostCommands.folderCheckCommand(directory: directory),
+              let outcome = try? await connections.run(destination, command, login: false, timeout: timeout)
+        else { return nil }
+        let answer = Self.folderCheck(status: outcome.status)
+        return answer == .unreachable ? nil : answer
+    }
+
     /// `checkFolder` for the scp-style path of a new remote project in the
-    /// GUI (the sheet, the palette, Create Project of a layout file in
+    /// GUI (New Remote Project in the palette, Create Project of a layout file in
     /// Settings): nil when the folder is there, else the
-    /// line that says why nothing is added.
+    /// line that says why nothing is added. A path that is not a folder has
+    /// the notice of a local path (`PathProblem`), with the folder as typed.
     func refusal(forNewProjectPath path: String) async -> String? {
         guard case let .remote(user, host, directory) = ProjectPath.parse(path) else { return nil }
         let destination = HostCommands.destination(user: user, host: host)
-        switch await checkFolder(directory, destination: destination) {
-        case .exists: return nil
-        case .missing: return String(localized: "There is no path \(directory) on \(destination).")
-        case .unreachable: return String(localized: "Macterm cannot connect to \(destination).")
+        return await Self.refusal(checkFolder(directory, destination: destination), directory: directory, destination: destination)
+    }
+
+    /// The line for an answer of `checkFolder`, nil when the folder is
+    /// there. Pure.
+    nonisolated static func refusal(_ check: FolderCheck, directory: String, destination: String) -> String? {
+        switch check {
+        case .exists: nil
+        case .missing: PathProblem.missing.notice(for: directory)
+        case .notDirectory: PathProblem.notDirectory.notice(for: directory)
+        case .unreachable: String(localized: "Macterm cannot connect to \(destination).")
         }
     }
 
@@ -323,6 +377,7 @@ final class RemoteHosts {
         switch status {
         case 0: .exists
         case 3: .missing
+        case 4: .notDirectory
         default: .unreachable
         }
     }

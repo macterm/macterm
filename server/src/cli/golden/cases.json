@@ -12,7 +12,7 @@
       }
     ],
     "stderr" : "",
-    "stdout" : "Macterm 1.34.0 (pid 4242) — active project: api\n"
+    "stdout" : "Macterm 1.34.0 (pid 4242)\nServer 1.0.1+thdxg.3f9a (pid 5120)\n"
   },
   {
     "arguments" : [
@@ -28,13 +28,13 @@
       }
     ],
     "stderr" : "",
-    "stdout" : "{\n  \"status\" : {\n    \"activeProject\" : \"api\",\n    \"activeProjectID\" : \"P1\",\n    \"pid\" : 4242,\n    \"version\" : \"1.34.0\"\n  }\n}\n"
+    "stdout" : "{\n  \"status\" : {\n    \"pid\" : 4242,\n    \"server\" : {\n      \"pid\" : 5120,\n      \"version\" : \"1.0.1+thdxg.3f9a\"\n    },\n    \"version\" : \"1.34.0\"\n  }\n}\n"
   },
   {
     "arguments" : [
       "status"
     ],
-    "exit" : 0,
+    "exit" : 2,
     "requests" : [
       {
         "command" : "status",
@@ -43,7 +43,7 @@
       }
     ],
     "stderr" : "",
-    "stdout" : "Macterm 1.34.0 (pid 4242)\n"
+    "stdout" : "Server 1.0.1+thdxg.3f9a (pid 5120)\n"
   },
   {
     "arguments" : [
@@ -59,7 +59,7 @@
       }
     ],
     "stderr" : "",
-    "stdout" : "project:1  *  api  -  2 tabs      \/tmp\/api\nproject:2     web  -  not loaded  me@box:\/srv\/web\n"
+    "stdout" : "project:1  *  api  -  2 tabs  \/tmp\/api\nproject:2     web  -  1 tab   me@box:\/srv\/web\n"
   },
   {
     "arguments" : [
@@ -76,7 +76,7 @@
       }
     ],
     "stderr" : "",
-    "stdout" : "{\n  \"projects\" : [\n    {\n      \"active\" : true,\n      \"id\" : \"P1\",\n      \"index\" : 1,\n      \"loaded\" : true,\n      \"name\" : \"api\",\n      \"path\" : \"\\\/tmp\\\/api\",\n      \"tabCount\" : 2\n    },\n    {\n      \"active\" : false,\n      \"id\" : \"P2\",\n      \"index\" : 2,\n      \"loaded\" : false,\n      \"name\" : \"web\",\n      \"path\" : \"me@box:\\\/srv\\\/web\"\n    }\n  ]\n}\n"
+    "stdout" : "{\n  \"projects\" : [\n    {\n      \"active\" : true,\n      \"id\" : \"P1\",\n      \"index\" : 1,\n      \"name\" : \"api\",\n      \"path\" : \"\\\/tmp\\\/api\",\n      \"tabCount\" : 2\n    },\n    {\n      \"active\" : false,\n      \"id\" : \"P2\",\n      \"index\" : 2,\n      \"name\" : \"web\",\n      \"path\" : \"me@box:\\\/srv\\\/web\",\n      \"tabCount\" : 1\n    }\n  ]\n}\n"
   },
   {
     "arguments" : [
@@ -101,7 +101,7 @@
       }
     ],
     "stderr" : "",
-    "stdout" : "project:1  *  api  -  2 tabs      \/tmp\/api\nproject:2     web  -  not loaded  me@box:\/srv\/web\n"
+    "stdout" : "project:1  *  api  -  2 tabs  \/tmp\/api\nproject:2     web  -  1 tab   me@box:\/srv\/web\n"
   },
   {
     "arguments" : [
@@ -122,7 +122,7 @@
       }
     ],
     "stderr" : "",
-    "stdout" : "project:1  *  api  -  2 tabs      \/tmp\/api\nproject:2     web  -  not loaded  me@box:\/srv\/web\n"
+    "stdout" : "project:1  *  api  -  2 tabs  \/tmp\/api\nproject:2     web  -  1 tab   me@box:\/srv\/web\n"
   },
   {
     "arguments" : [
@@ -130,13 +130,13 @@
       "create",
       "\/tmp\/api",
       "--name",
-      "Work\/api"
+      "Work>api"
     ],
     "exit" : 1,
     "requests" : [
       {
         "args" : {
-          "name" : "Work\/api",
+          "name" : "Work>api",
           "path" : "\/tmp\/api",
           "select" : false
         },
@@ -145,8 +145,37 @@
         "v" : 1
       }
     ],
-    "stderr" : "macterm: a project name cannot contain a slash\n  hint: select another name\n",
+    "stderr" : "macterm: a project name cannot contain \">\"\n  hint: select another name\n",
     "stdout" : ""
+  },
+  {
+    "arguments" : [
+      "project",
+      "create",
+      "\/tmp\/api",
+      "--parent",
+      "Work"
+    ],
+    "exit" : 0,
+    "requests" : [
+      {
+        "command" : "status",
+        "id" : "-",
+        "v" : 1
+      },
+      {
+        "args" : {
+          "parent" : "Work",
+          "path" : "\/tmp\/api",
+          "select" : false
+        },
+        "command" : "project.create",
+        "id" : "-",
+        "v" : 3
+      }
+    ],
+    "stderr" : "",
+    "stdout" : "project:3     api  Work  1 tab  \/tmp\/api\n"
   },
   {
     "arguments" : [
@@ -166,7 +195,7 @@
       }
     ],
     "stderr" : "",
-    "stdout" : "project:1  *  api  -  2 tabs      \/tmp\/api\nproject:2     web  -  not loaded  me@box:\/srv\/web\n"
+    "stdout" : "project:1  *  api  -  2 tabs  \/tmp\/api\nproject:2     web  -  1 tab   me@box:\/srv\/web\n"
   },
   {
     "arguments" : [
@@ -189,7 +218,7 @@
       }
     ],
     "stderr" : "",
-    "stdout" : "project:1  *  api  -  2 tabs      \/tmp\/api\nproject:2     web  -  not loaded  me@box:\/srv\/web\n"
+    "stdout" : "project:1  *  api  -  2 tabs  \/tmp\/api\nproject:2     web  -  1 tab   me@box:\/srv\/web\n"
   },
   {
     "arguments" : [
@@ -211,20 +240,20 @@
       }
     ],
     "stderr" : "",
-    "stdout" : "project:1  *  api  -  2 tabs      \/tmp\/api\nproject:2     web  -  not loaded  me@box:\/srv\/web\n"
+    "stdout" : "project:1  *  api  -  2 tabs  \/tmp\/api\nproject:2     web  -  1 tab   me@box:\/srv\/web\n"
   },
   {
     "arguments" : [
       "project",
       "rename",
       "api",
-      "Work\/api"
+      "client\/server"
     ],
-    "exit" : 1,
+    "exit" : 0,
     "requests" : [
       {
         "args" : {
-          "name" : "Work\/api",
+          "name" : "client\/server",
           "project" : "api"
         },
         "command" : "project.rename",
@@ -232,7 +261,29 @@
         "v" : 1
       }
     ],
-    "stderr" : "macterm: a project name cannot contain a slash\n  hint: select another name\n",
+    "stderr" : "",
+    "stdout" : "project:1  *  api  -  2 tabs  \/tmp\/api\nproject:2     web  -  1 tab   me@box:\/srv\/web\n"
+  },
+  {
+    "arguments" : [
+      "project",
+      "rename",
+      "api",
+      "Work>api"
+    ],
+    "exit" : 1,
+    "requests" : [
+      {
+        "args" : {
+          "name" : "Work>api",
+          "project" : "api"
+        },
+        "command" : "project.rename",
+        "id" : "-",
+        "v" : 1
+      }
+    ],
+    "stderr" : "macterm: a project name cannot contain \">\"\n  hint: select another name\n",
     "stdout" : ""
   },
   {
@@ -295,7 +346,7 @@
       }
     ],
     "stderr" : "",
-    "stdout" : "tab:1  *  zsh    1 pane\ntab:2     build  3 panes\n"
+    "stdout" : "tab:1  *  zsh    -  1 pane\ntab:2     build  -  3 panes\n"
   },
   {
     "arguments" : [
@@ -322,6 +373,25 @@
   {
     "arguments" : [
       "tab",
+      "list"
+    ],
+    "exit" : 0,
+    "requests" : [
+      {
+        "args" : {
+
+        },
+        "command" : "tab.list",
+        "id" : "-",
+        "v" : 1
+      }
+    ],
+    "stderr" : "",
+    "stdout" : "tab:1  *  zsh  api  1 pane\n"
+  },
+  {
+    "arguments" : [
+      "tab",
       "new",
       "--project",
       "api",
@@ -341,7 +411,7 @@
       }
     ],
     "stderr" : "",
-    "stdout" : "tab:1  *  zsh    1 pane\ntab:2     build  3 panes\n"
+    "stdout" : "tab:1  *  zsh    -  1 pane\ntab:2     build  -  3 panes\n"
   },
   {
     "arguments" : [
@@ -366,7 +436,7 @@
       }
     ],
     "stderr" : "",
-    "stdout" : "tab:1  *  zsh    1 pane\ntab:2     build  3 panes\n"
+    "stdout" : "tab:1  *  zsh    -  1 pane\ntab:2     build  -  3 panes\n"
   },
   {
     "arguments" : [
@@ -386,7 +456,7 @@
       }
     ],
     "stderr" : "",
-    "stdout" : "tab:1  *  zsh    1 pane\ntab:2     build  3 panes\n"
+    "stdout" : "tab:1  *  zsh    -  1 pane\ntab:2     build  -  3 panes\n"
   },
   {
     "arguments" : [
@@ -409,7 +479,7 @@
       }
     ],
     "stderr" : "",
-    "stdout" : "tab:1  *  zsh    1 pane\ntab:2     build  3 panes\n"
+    "stdout" : "tab:1  *  zsh    -  1 pane\ntab:2     build  -  3 panes\n"
   },
   {
     "arguments" : [
@@ -431,7 +501,7 @@
       }
     ],
     "stderr" : "",
-    "stdout" : "tab:1  *  zsh    1 pane\ntab:2     build  3 panes\n"
+    "stdout" : "tab:1  *  zsh    -  1 pane\ntab:2     build  -  3 panes\n"
   },
   {
     "arguments" : [
@@ -453,7 +523,87 @@
       }
     ],
     "stderr" : "",
-    "stdout" : "tab:1  *  zsh    1 pane\ntab:2     build  3 panes\n"
+    "stdout" : "tab:1  *  zsh    -  1 pane\ntab:2     build  -  3 panes\n"
+  },
+  {
+    "arguments" : [
+      "tab",
+      "move",
+      "2",
+      "--to-project",
+      "web"
+    ],
+    "exit" : 0,
+    "requests" : [
+      {
+        "command" : "status",
+        "id" : "-",
+        "v" : 1
+      },
+      {
+        "args" : {
+          "tab" : "2",
+          "toProject" : "web"
+        },
+        "command" : "tab.move",
+        "id" : "-",
+        "v" : 3
+      }
+    ],
+    "stderr" : "",
+    "stdout" : "tab:3  *  build  web  3 panes\n"
+  },
+  {
+    "arguments" : [
+      "tab",
+      "move",
+      "2",
+      "1",
+      "--to-project",
+      "web",
+      "--project",
+      "api"
+    ],
+    "exit" : 0,
+    "requests" : [
+      {
+        "command" : "status",
+        "id" : "-",
+        "v" : 1
+      },
+      {
+        "args" : {
+          "project" : "api",
+          "slot" : 1,
+          "tab" : "2",
+          "toProject" : "web"
+        },
+        "command" : "tab.move",
+        "id" : "-",
+        "v" : 3
+      }
+    ],
+    "stderr" : "",
+    "stdout" : "tab:3  *  build  web  3 panes\n"
+  },
+  {
+    "arguments" : [
+      "tab",
+      "move",
+      "2",
+      "--to-project",
+      "web"
+    ],
+    "exit" : 1,
+    "requests" : [
+      {
+        "command" : "status",
+        "id" : "-",
+        "v" : 1
+      }
+    ],
+    "stderr" : "macterm: Macterm speaks control protocol v2, but this command needs v3. Update Macterm.\n",
+    "stdout" : ""
   },
   {
     "arguments" : [
@@ -496,6 +646,28 @@
       }
     ],
     "stderr" : "macterm: no tab 9\n",
+    "stdout" : ""
+  },
+  {
+    "arguments" : [
+      "tab",
+      "remove",
+      "2",
+      "--force"
+    ],
+    "exit" : 0,
+    "requests" : [
+      {
+        "args" : {
+          "force" : true,
+          "tab" : "2"
+        },
+        "command" : "tab.close",
+        "id" : "-",
+        "v" : 1
+      }
+    ],
+    "stderr" : "",
     "stdout" : ""
   },
   {
@@ -1473,14 +1645,14 @@
   },
   {
     "arguments" : [
-      "palette",
-      "exec"
+      "_internal",
+      "palette-exec"
     ],
     "exit" : 2,
     "requests" : [
 
     ],
-    "stderr" : "macterm: palette exec: expected <shell> <flags…> -- <command…>\n",
+    "stderr" : "macterm: _internal palette-exec: expected <shell> <flags…> -- <command…>\n",
     "stdout" : ""
   },
   {
@@ -1635,7 +1807,7 @@
       }
     ],
     "stderr" : "",
-    "stdout" : "tab:1  *  zsh    1 pane\ntab:2     build  3 panes\n"
+    "stdout" : "tab:1  *  zsh    -  1 pane\ntab:2     build  -  3 panes\n"
   },
   {
     "arguments" : [
@@ -1731,5 +1903,347 @@
     ],
     "stderr" : "macterm: Macterm speaks control protocol v1, but this command needs v2. Update Macterm.\n",
     "stdout" : ""
+  },
+  {
+    "arguments" : [
+      "pane",
+      "password",
+      "--answer",
+      "accept",
+      "--session",
+      "macterm-api-8f327ce4a3f8"
+    ],
+    "exit" : 0,
+    "requests" : [
+      {
+        "args" : {
+          "answer" : "accept",
+          "session" : "macterm-api-8f327ce4a3f8"
+        },
+        "command" : "pane.password",
+        "id" : "-",
+        "v" : 1
+      }
+    ],
+    "stderr" : "",
+    "stdout" : "phase=idle saved=true bubble=save\n"
+  },
+  {
+    "arguments" : [
+      "pane",
+      "password",
+      "--session",
+      "macterm-api-8f327ce4a3f8",
+      "--json"
+    ],
+    "exit" : 0,
+    "requests" : [
+      {
+        "args" : {
+          "session" : "macterm-api-8f327ce4a3f8"
+        },
+        "command" : "pane.password",
+        "id" : "-",
+        "v" : 1
+      }
+    ],
+    "stderr" : "",
+    "stdout" : "{\n  \"password\" : {\n    \"bubble\" : \"autofill\",\n    \"command\" : \"sudo\",\n    \"phase\" : \"prompting\",\n    \"prompt\" : \"Password:\",\n    \"saved\" : true\n  }\n}\n"
+  },
+  {
+    "arguments" : [
+      "pane",
+      "copy-mode",
+      "enter",
+      "--keymap",
+      "vim",
+      "--session",
+      "macterm-api-8f327ce4a3f8"
+    ],
+    "exit" : 0,
+    "requests" : [
+      {
+        "args" : {
+          "copyMode" : "enter",
+          "keymap" : "vim",
+          "session" : "macterm-api-8f327ce4a3f8"
+        },
+        "command" : "pane.copy-mode",
+        "id" : "-",
+        "v" : 1
+      }
+    ],
+    "stderr" : "",
+    "stdout" : "active=true select=true selection=ls -la\n"
+  },
+  {
+    "arguments" : [
+      "pane",
+      "read-only",
+      "--session",
+      "macterm-api-8f327ce4a3f8"
+    ],
+    "exit" : 0,
+    "requests" : [
+      {
+        "args" : {
+          "session" : "macterm-api-8f327ce4a3f8"
+        },
+        "command" : "pane.read-only",
+        "id" : "-",
+        "v" : 1
+      }
+    ],
+    "stderr" : "",
+    "stdout" : "tab:1  pane:1  *  macterm-api-8f327ce4a3f8  vim  \/tmp\/api  running\n"
+  },
+  {
+    "arguments" : [
+      "project",
+      "memory",
+      "api",
+      "--set",
+      "on",
+      "--json"
+    ],
+    "exit" : 0,
+    "requests" : [
+      {
+        "args" : {
+          "memory" : "on",
+          "project" : "api"
+        },
+        "command" : "project.memory",
+        "id" : "-",
+        "v" : 1
+      }
+    ],
+    "stderr" : "",
+    "stdout" : "{\n  \"memory\" : {\n    \"actions\" : [\n      {\n        \"command\" : \"make test\",\n        \"kind\" : \"rerun\",\n        \"title\" : \"Run Again\"\n      }\n    ],\n    \"entries\" : [\n      {\n        \"command\" : \"make test\",\n        \"directory\" : \"\\\/tmp\\\/api\",\n        \"exitCode\" : 2,\n        \"failureTail\" : \"FAIL: 1 test\"\n      },\n      {\n        \"command\" : \"git status\",\n        \"directory\" : \"\\\/tmp\\\/api\",\n        \"exitCode\" : 0\n      }\n    ],\n    \"recording\" : true,\n    \"summary\" : {\n      \"phase\" : \"done\",\n      \"text\" : \"The tests fail.\"\n    },\n    \"unresolvedFailure\" : \"make test\"\n  }\n}\n"
+  },
+  {
+    "arguments" : [
+      "project",
+      "memory",
+      "api"
+    ],
+    "exit" : 0,
+    "requests" : [
+      {
+        "args" : {
+          "project" : "api"
+        },
+        "command" : "project.memory",
+        "id" : "-",
+        "v" : 1
+      }
+    ],
+    "stderr" : "",
+    "stdout" : "recording=true entries=2\n2\tmake test\n0\tgit status\nunresolved: make test\naction[rerun]: make test\nsummary[done]: The tests fail.\n"
+  },
+  {
+    "arguments" : [
+      "pane",
+      "resize",
+      "--cols",
+      "100",
+      "--rows",
+      "30",
+      "--session",
+      "macterm-api-8f327ce4a3f8"
+    ],
+    "exit" : 0,
+    "requests" : [
+      {
+        "args" : {
+          "cols" : 100,
+          "rows" : 30,
+          "session" : "macterm-api-8f327ce4a3f8"
+        },
+        "command" : "pane.resize",
+        "id" : "-",
+        "v" : 1
+      }
+    ],
+    "stderr" : "",
+    "stdout" : "tab:1  pane:1  *  macterm-api-8f327ce4a3f8  vim  \/tmp\/api  running\n"
+  },
+  {
+    "arguments" : [
+      "pane",
+      "resize",
+      "--cols",
+      "100",
+      "--rows",
+      "30",
+      "--session",
+      "macterm-api-8f327ce4a3f8",
+      "--json"
+    ],
+    "exit" : 0,
+    "requests" : [
+      {
+        "args" : {
+          "cols" : 100,
+          "rows" : 30,
+          "session" : "macterm-api-8f327ce4a3f8"
+        },
+        "command" : "pane.resize",
+        "id" : "-",
+        "v" : 1
+      }
+    ],
+    "stderr" : "",
+    "stdout" : "{\n  \"panes\" : [\n    {\n      \"cwd\" : \"\\\/tmp\\\/api\",\n      \"focused\" : true,\n      \"id\" : \"A1\",\n      \"index\" : 1,\n      \"process\" : \"vim\",\n      \"session\" : \"macterm-api-8f327ce4a3f8\",\n      \"state\" : \"running\",\n      \"tabID\" : \"T1\",\n      \"tabIndex\" : 1,\n      \"title\" : \"zsh\"\n    }\n  ]\n}\n"
+  },
+  {
+    "arguments" : [
+      "pane",
+      "resize",
+      "--cols",
+      "0",
+      "--rows",
+      "30",
+      "--session",
+      "macterm-api-8f327ce4a3f8"
+    ],
+    "exit" : 1,
+    "requests" : [
+      {
+        "args" : {
+          "cols" : 0,
+          "rows" : 30,
+          "session" : "macterm-api-8f327ce4a3f8"
+        },
+        "command" : "pane.resize",
+        "id" : "-",
+        "v" : 1
+      }
+    ],
+    "stderr" : "macterm: pane.resize requires cols and rows ≥ 1\n",
+    "stdout" : ""
+  },
+  {
+    "arguments" : [
+      "host",
+      "connect",
+      "dev@example.com"
+    ],
+    "exit" : 0,
+    "requests" : [
+      {
+        "args" : {
+          "host" : "dev@example.com"
+        },
+        "command" : "host.connect",
+        "id" : "-",
+        "v" : 1
+      }
+    ],
+    "stderr" : "",
+    "stdout" : "host=dev@example.com controlPath=\/tmp\/macterm-ssh\/dev@example.com usersOwn=false logins=1\n"
+  },
+  {
+    "arguments" : [
+      "host",
+      "connect",
+      "dev@example.com",
+      "--json"
+    ],
+    "exit" : 0,
+    "requests" : [
+      {
+        "args" : {
+          "host" : "dev@example.com"
+        },
+        "command" : "host.connect",
+        "id" : "-",
+        "v" : 1
+      }
+    ],
+    "stderr" : "",
+    "stdout" : "{\n  \"host\" : {\n    \"controlPath\" : \"\\\/tmp\\\/macterm-ssh\\\/dev@example.com\",\n    \"host\" : \"dev@example.com\",\n    \"logins\" : 1,\n    \"usersOwn\" : false\n  }\n}\n"
+  },
+  {
+    "arguments" : [
+      "host",
+      "server",
+      "dev@example.com"
+    ],
+    "exit" : 0,
+    "requests" : [
+      {
+        "args" : {
+          "host" : "dev@example.com"
+        },
+        "command" : "host.server",
+        "id" : "-",
+        "v" : 1
+      }
+    ],
+    "stderr" : "",
+    "stdout" : "host=dev@example.com build=3adbacec level=3 installed=true commands=4\n"
+  },
+  {
+    "arguments" : [
+      "host",
+      "server",
+      "dev@example.com",
+      "--json"
+    ],
+    "exit" : 0,
+    "requests" : [
+      {
+        "args" : {
+          "host" : "dev@example.com"
+        },
+        "command" : "host.server",
+        "id" : "-",
+        "v" : 1
+      }
+    ],
+    "stderr" : "",
+    "stdout" : "{\n  \"hostServer\" : {\n    \"build\" : \"3adbacec\",\n    \"commands\" : 4,\n    \"host\" : \"dev@example.com\",\n    \"installed\" : true,\n    \"level\" : 3\n  }\n}\n"
+  },
+  {
+    "arguments" : [
+      "host",
+      "disconnect",
+      "dev@example.com"
+    ],
+    "exit" : 0,
+    "requests" : [
+      {
+        "args" : {
+          "host" : "dev@example.com"
+        },
+        "command" : "host.disconnect",
+        "id" : "-",
+        "v" : 1
+      }
+    ],
+    "stderr" : "",
+    "stdout" : ""
+  },
+  {
+    "arguments" : [
+      "host",
+      "disconnect",
+      "dev@example.com",
+      "--json"
+    ],
+    "exit" : 0,
+    "requests" : [
+      {
+        "args" : {
+          "host" : "dev@example.com"
+        },
+        "command" : "host.disconnect",
+        "id" : "-",
+        "v" : 1
+      }
+    ],
+    "stderr" : "",
+    "stdout" : "{\n\n}\n"
   }
 ]

@@ -4,10 +4,9 @@ import Testing
 
 @MainActor
 struct LayoutReconcilerTests {
-    /// Build a single-tab workspace from a split tree.
-    private func workspace(projectID: UUID, root: SplitNode, title: String? = nil) -> Workspace {
-        let tab = TerminalTab(id: UUID(), splitRoot: root, focusedPaneID: root.allPanes().first?.id, customTitle: title)
-        return Workspace(id: projectID, tabs: [tab], activeTabID: tab.id)
+    /// The tabs of a project with one tab of a split tree.
+    private func projectTabs(projectID _: UUID, root: SplitNode, title: String? = nil) -> [TerminalTab] {
+        [TerminalTab(id: UUID(), splitRoot: root, focusedPaneID: root.allPanes().first?.id, customTitle: title)]
     }
 
     /// Parse a layout from a `tabs:` fixture. Throws (rather than `try!`) so a
@@ -26,7 +25,7 @@ struct LayoutReconcilerTests {
     /// declared `shell`, else nil); tests swapping shells inject their own.
     private func plan(
         _ file: LayoutFile,
-        workspace: Workspace?,
+        projectTabs: [TerminalTab]?,
         projectRoot: String,
         projectID: UUID,
         liveCommand: @escaping (Pane) -> String? = { $0.start?.text },
@@ -34,7 +33,7 @@ struct LayoutReconcilerTests {
     ) -> LayoutReconciler.Plan {
         LayoutReconciler.plan(
             layout: file,
-            workspace: workspace,
+            tabs: projectTabs ?? [],
             projectRoot: projectRoot,
             projectID: projectID,
             liveCommand: liveCommand,
@@ -53,14 +52,14 @@ struct LayoutReconcilerTests {
         let root = "devbox:~/dev/api"
         let btop = Pane(projectPath: root, projectID: pid)
         btop.applyForeground(SessionForeground(comm: "btop", command: "btop"))
-        let ws = workspace(projectID: pid, root: .pane(btop))
+        let ws = projectTabs(projectID: pid, root: .pane(btop))
 
         let file = try layout("""
         tabs:
           - { run: "btop" }
         """)
 
-        let plan = LayoutReconciler.plan(layout: file, workspace: ws, projectRoot: root, projectID: pid)
+        let plan = LayoutReconciler.plan(layout: file, tabs: ws, projectRoot: root, projectID: pid)
         #expect(!plan.isDestructive)
         #expect(plan.tabs[0].root.allPanes().map(\.id) == [btop.id])
     }
@@ -70,7 +69,7 @@ struct LayoutReconcilerTests {
         let pid = UUID()
         let dev = Pane(projectPath: "/proj/api", projectID: pid, start: .typed("npm run dev"))
         let shell = Pane(projectPath: "/proj", projectID: pid)
-        let ws = workspace(projectID: pid, root: .split(SplitBranch(
+        let ws = projectTabs(projectID: pid, root: .split(SplitBranch(
             direction: .horizontal, ratio: 0.6,
             first: .pane(dev), second: .pane(shell)
         )))
@@ -84,7 +83,7 @@ struct LayoutReconcilerTests {
               second: {}
         """)
 
-        let plan = plan(file, workspace: ws, projectRoot: "/proj", projectID: pid)
+        let plan = plan(file, projectTabs: ws, projectRoot: "/proj", projectID: pid)
         #expect(plan.panesToDestroy.isEmpty)
         #expect(!plan.isDestructive)
         // Both live panes reused (same IDs in the new tree).
@@ -97,7 +96,7 @@ struct LayoutReconcilerTests {
         let pid = UUID()
         let dev = Pane(projectPath: "/proj", projectID: pid, start: .typed("npm run dev"))
         let shell = Pane(projectPath: "/proj", projectID: pid)
-        let ws = workspace(projectID: pid, root: .split(SplitBranch(
+        let ws = projectTabs(projectID: pid, root: .split(SplitBranch(
             direction: .horizontal, ratio: 0.5,
             first: .pane(dev), second: .pane(shell)
         )))
@@ -111,7 +110,7 @@ struct LayoutReconcilerTests {
               second: {}
         """)
 
-        let plan = plan(file, workspace: ws, projectRoot: "/proj", projectID: pid)
+        let plan = plan(file, projectTabs: ws, projectRoot: "/proj", projectID: pid)
         #expect(plan.panesToDestroy.isEmpty)
         // New ratio applied, panes preserved.
         guard case let .split(b) = plan.tabs[0].root else { Issue.record("expected split")
@@ -126,7 +125,7 @@ struct LayoutReconcilerTests {
         let pid = UUID()
         let dev = Pane(projectPath: "/proj", projectID: pid, start: .typed("npm run dev"))
         let test = Pane(projectPath: "/proj", projectID: pid, start: .typed("npm test"))
-        let ws = workspace(projectID: pid, root: .split(SplitBranch(
+        let ws = projectTabs(projectID: pid, root: .split(SplitBranch(
             direction: .vertical, ratio: 0.5,
             first: .pane(dev), second: .pane(test)
         )))
@@ -140,7 +139,7 @@ struct LayoutReconcilerTests {
               second: { run: "npm start" }
         """)
 
-        let plan = plan(file, workspace: ws, projectRoot: "/proj", projectID: pid)
+        let plan = plan(file, projectTabs: ws, projectRoot: "/proj", projectID: pid)
         // Exactly the changed pane is destroyed.
         #expect(plan.panesToDestroy.map(\.id) == [test.id])
         #expect(plan.isDestructive)
@@ -155,7 +154,7 @@ struct LayoutReconcilerTests {
         let dev = Pane(projectPath: "/proj/api", projectID: pid, start: .typed("npm run dev"))
         let shell = Pane(projectPath: "/proj", projectID: pid)
         // Live: dev is `first`. Declared: dev is `second` (and direction flipped).
-        let ws = workspace(projectID: pid, root: .split(SplitBranch(
+        let ws = projectTabs(projectID: pid, root: .split(SplitBranch(
             direction: .horizontal, ratio: 0.5,
             first: .pane(dev), second: .pane(shell)
         )))
@@ -168,7 +167,7 @@ struct LayoutReconcilerTests {
               second: { cwd: "./api", run: "npm run dev" }
         """)
 
-        let plan = plan(file, workspace: ws, projectRoot: "/proj", projectID: pid)
+        let plan = plan(file, projectTabs: ws, projectRoot: "/proj", projectID: pid)
         #expect(plan.panesToDestroy.isEmpty)
         // dev kept despite moving position; identity matched on (run, cwd).
         #expect(Set(plan.tabs[0].root.allPanes().map(\.id)).contains(dev.id))
@@ -179,7 +178,7 @@ struct LayoutReconcilerTests {
         let pid = UUID()
         let dev = Pane(projectPath: "/proj", projectID: pid, start: .typed("npm run dev"))
         let extra = Pane(projectPath: "/proj", projectID: pid, start: .typed("htop"))
-        let ws = workspace(projectID: pid, root: .split(SplitBranch(
+        let ws = projectTabs(projectID: pid, root: .split(SplitBranch(
             direction: .horizontal, ratio: 0.5,
             first: .pane(dev), second: .pane(extra)
         )))
@@ -190,7 +189,7 @@ struct LayoutReconcilerTests {
           - { run: "npm run dev" }
         """)
 
-        let plan = plan(file, workspace: ws, projectRoot: "/proj", projectID: pid)
+        let plan = plan(file, projectTabs: ws, projectRoot: "/proj", projectID: pid)
         #expect(plan.panesToDestroy.map(\.id) == [extra.id])
         #expect(plan.isDestructive)
     }
@@ -200,7 +199,7 @@ struct LayoutReconcilerTests {
         let pid = UUID()
         let s1 = Pane(projectPath: "/proj", projectID: pid)
         let s2 = Pane(projectPath: "/proj", projectID: pid)
-        let ws = workspace(projectID: pid, root: .split(SplitBranch(
+        let ws = projectTabs(projectID: pid, root: .split(SplitBranch(
             direction: .horizontal, ratio: 0.5,
             first: .pane(s1), second: .pane(s2)
         )))
@@ -214,7 +213,7 @@ struct LayoutReconcilerTests {
               second: {}
         """)
 
-        let plan = plan(file, workspace: ws, projectRoot: "/proj", projectID: pid)
+        let plan = plan(file, projectTabs: ws, projectRoot: "/proj", projectID: pid)
         #expect(plan.panesToDestroy.isEmpty)
         #expect(Set(plan.tabs[0].root.allPanes().map(\.id)) == Set([s1.id, s2.id]))
     }
@@ -225,7 +224,7 @@ struct LayoutReconcilerTests {
         // — it must be destroyed and respawned, not reused.
         let pid = UUID()
         let live = Pane(projectPath: "/proj", projectID: pid)
-        let ws = workspace(projectID: pid, root: .pane(live))
+        let ws = projectTabs(projectID: pid, root: .pane(live))
 
         let file = try layout("""
         tabs:
@@ -234,7 +233,7 @@ struct LayoutReconcilerTests {
 
         let plan = plan(
             file,
-            workspace: ws,
+            projectTabs: ws,
             projectRoot: "/proj",
             projectID: pid,
             liveCommand: { _ in nil }, // idle at a prompt
@@ -250,7 +249,7 @@ struct LayoutReconcilerTests {
         // A pane idle in the declared shell is reused, not respawned.
         let pid = UUID()
         let live = Pane(projectPath: "/proj", projectID: pid)
-        let ws = workspace(projectID: pid, root: .pane(live))
+        let ws = projectTabs(projectID: pid, root: .pane(live))
 
         let file = try layout("""
         tabs:
@@ -259,7 +258,7 @@ struct LayoutReconcilerTests {
 
         let plan = plan(
             file,
-            workspace: ws,
+            projectTabs: ws,
             projectRoot: "/proj",
             projectID: pid,
             liveCommand: { _ in nil },
@@ -270,7 +269,7 @@ struct LayoutReconcilerTests {
     }
 
     @Test
-    func no_live_workspace_spawns_everything_non_destructively() throws {
+    func no_live_tabs_spawns_everything_non_destructively() throws {
         let pid = UUID()
         let file = try layout("""
         tabs:
@@ -280,7 +279,7 @@ struct LayoutReconcilerTests {
               second: {}
         """)
 
-        let plan = plan(file, workspace: nil, projectRoot: "/proj", projectID: pid)
+        let plan = plan(file, projectTabs: nil, projectRoot: "/proj", projectID: pid)
         #expect(plan.panesToDestroy.isEmpty)
         #expect(!plan.isDestructive)
         #expect(plan.tabs[0].root.allPanes().count == 2)
@@ -293,7 +292,7 @@ struct LayoutReconcilerTests {
         let goneShell = Pane(projectPath: "/proj", projectID: pid)
         let tabA = TerminalTab(id: UUID(), splitRoot: .pane(keep), focusedPaneID: keep.id, customTitle: "Dev")
         let tabB = TerminalTab(id: UUID(), splitRoot: .pane(goneShell), focusedPaneID: goneShell.id, customTitle: "Scratch")
-        let ws = Workspace(id: pid, tabs: [tabA, tabB], activeTabID: tabA.id)
+        let ws = [tabA, tabB]
 
         // Only the "Dev" tab is declared.
         let file = try layout("""
@@ -302,7 +301,7 @@ struct LayoutReconcilerTests {
             run: "npm run dev"
         """)
 
-        let plan = plan(file, workspace: ws, projectRoot: "/proj", projectID: pid)
+        let plan = plan(file, projectTabs: ws, projectRoot: "/proj", projectID: pid)
         #expect(plan.tabsToClose == [tabB.id])
         #expect(plan.panesToDestroy.map(\.id) == [goneShell.id])
         // Dev tab's pane kept.
@@ -319,7 +318,7 @@ struct LayoutReconcilerTests {
         // and a fresh pane is spawned to run btop again.
         let pid = UUID()
         let stale = Pane(projectPath: "/proj", projectID: pid, start: .typed("btop"))
-        let ws = workspace(projectID: pid, root: .pane(stale))
+        let ws = projectTabs(projectID: pid, root: .pane(stale))
 
         let file = try layout("""
         tabs:
@@ -327,7 +326,7 @@ struct LayoutReconcilerTests {
         """)
 
         // Live command is nil (idle) even though it was spawned with btop.
-        let plan = plan(file, workspace: ws, projectRoot: "/proj", projectID: pid) { _ in nil }
+        let plan = plan(file, projectTabs: ws, projectRoot: "/proj", projectID: pid) { _ in nil }
         #expect(plan.panesToDestroy.map(\.id) == [stale.id])
         #expect(plan.isDestructive)
         // A fresh pane (new id) is planned to run btop.
@@ -343,7 +342,7 @@ struct LayoutReconcilerTests {
         // is kept untouched.
         let pid = UUID()
         let live = Pane(projectPath: "/proj", projectID: pid, start: .typed("btop"))
-        let ws = workspace(projectID: pid, root: .pane(live))
+        let ws = projectTabs(projectID: pid, root: .pane(live))
 
         let file = try layout("""
         tabs:
@@ -351,7 +350,7 @@ struct LayoutReconcilerTests {
         """)
 
         // Live command equals the declared run.
-        let plan = plan(file, workspace: ws, projectRoot: "/proj", projectID: pid) { _ in "btop" }
+        let plan = plan(file, projectTabs: ws, projectRoot: "/proj", projectID: pid) { _ in "btop" }
         #expect(plan.panesToDestroy.isEmpty)
         #expect(!plan.isDestructive)
         #expect(plan.tabs[0].root.allPanes().map(\.id) == [live.id])

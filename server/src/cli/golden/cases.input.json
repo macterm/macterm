@@ -3,18 +3,18 @@
     "arguments": [
       "status"
     ],
-    "method": "ping",
+    "method": "app.info",
     "responses": {
       "status": {
+        "ok": true,
         "data": {
-          "status": {
-            "activeProject": "api",
-            "activeProjectID": "P1",
-            "pid": 4242,
-            "version": "1.34.0"
-          }
+          "pid": 4242,
+          "version": "1.34.0"
         },
-        "ok": true
+        "server": {
+          "pid": 5120,
+          "version": "1.0.1+thdxg.3f9a"
+        }
       }
     }
   },
@@ -23,18 +23,18 @@
       "status",
       "--json"
     ],
-    "method": "ping",
+    "method": "app.info",
     "responses": {
       "status": {
+        "ok": true,
         "data": {
-          "status": {
-            "activeProject": "api",
-            "activeProjectID": "P1",
-            "pid": 4242,
-            "version": "1.34.0"
-          }
+          "pid": 4242,
+          "version": "1.34.0"
         },
-        "ok": true
+        "server": {
+          "pid": 5120,
+          "version": "1.0.1+thdxg.3f9a"
+        }
       }
     }
   },
@@ -42,16 +42,18 @@
     "arguments": [
       "status"
     ],
-    "method": "ping",
+    "method": "app.info",
     "responses": {
       "status": {
-        "data": {
-          "status": {
-            "pid": 4242,
-            "version": "1.34.0"
-          }
+        "ok": false,
+        "error": {
+          "code": "no_app",
+          "message": "The Macterm app is not running."
         },
-        "ok": true
+        "server": {
+          "pid": 5120,
+          "version": "1.0.1+thdxg.3f9a"
+        }
       }
     }
   },
@@ -60,7 +62,7 @@
       "project",
       "list"
     ],
-    "method": null,
+    "method": "state.subscribe",
     "responses": {
       "project.list": {
         "data": {
@@ -69,7 +71,6 @@
               "active": true,
               "id": "P1",
               "index": 1,
-              "loaded": true,
               "name": "api",
               "path": "/tmp/api",
               "tabCount": 2
@@ -78,9 +79,9 @@
               "active": false,
               "id": "P2",
               "index": 2,
-              "loaded": false,
               "name": "web",
-              "path": "me@box:/srv/web"
+              "path": "me@box:/srv/web",
+              "tabCount": 1
             }
           ]
         },
@@ -94,7 +95,7 @@
       "list",
       "--json"
     ],
-    "method": null,
+    "method": "state.subscribe",
     "responses": {
       "project.list": {
         "data": {
@@ -103,7 +104,6 @@
               "active": true,
               "id": "P1",
               "index": 1,
-              "loaded": true,
               "name": "api",
               "path": "/tmp/api",
               "tabCount": 2
@@ -112,9 +112,9 @@
               "active": false,
               "id": "P2",
               "index": 2,
-              "loaded": false,
               "name": "web",
-              "path": "me@box:/srv/web"
+              "path": "me@box:/srv/web",
+              "tabCount": 1
             }
           ]
         },
@@ -131,7 +131,7 @@
       "api",
       "--select"
     ],
-    "method": null,
+    "method": "project.new",
     "responses": {
       "project.create": {
         "data": {
@@ -140,7 +140,6 @@
               "active": true,
               "id": "P1",
               "index": 1,
-              "loaded": true,
               "name": "api",
               "path": "/tmp/api",
               "tabCount": 2
@@ -149,9 +148,9 @@
               "active": false,
               "id": "P2",
               "index": 2,
-              "loaded": false,
               "name": "web",
-              "path": "me@box:/srv/web"
+              "path": "me@box:/srv/web",
+              "tabCount": 1
             }
           ]
         },
@@ -165,7 +164,7 @@
       "create",
       "/tmp/api"
     ],
-    "method": null,
+    "method": "project.new",
     "responses": {
       "project.create": {
         "data": {
@@ -174,7 +173,6 @@
               "active": true,
               "id": "P1",
               "index": 1,
-              "loaded": true,
               "name": "api",
               "path": "/tmp/api",
               "tabCount": 2
@@ -183,9 +181,9 @@
               "active": false,
               "id": "P2",
               "index": 2,
-              "loaded": false,
               "name": "web",
-              "path": "me@box:/srv/web"
+              "path": "me@box:/srv/web",
+              "tabCount": 1
             }
           ]
         },
@@ -199,17 +197,46 @@
       "create",
       "/tmp/api",
       "--name",
-      "Work/api"
+      "Work>api"
     ],
-    "method": null,
+    "method": "project.new",
     "responses": {
       "project.create": {
         "error": {
           "action": "select another name",
           "code": "bad_request",
-          "message": "a project name cannot contain a slash"
+          "message": "a project name cannot contain \">\""
         },
         "ok": false
+      }
+    }
+  },
+  {
+    "arguments": [
+      "project",
+      "create",
+      "/tmp/api",
+      "--parent",
+      "Work"
+    ],
+    "method": "project.new",
+    "responses": {
+      "project.create": {
+        "data": {
+          "projects": [
+            {
+              "active": false,
+              "id": "P3",
+              "index": 3,
+              "name": "api",
+              "path": "/tmp/api",
+              "tabCount": 1,
+              "parent": "Work",
+              "parentID": "P1"
+            }
+          ]
+        },
+        "ok": true
       }
     }
   },
@@ -219,7 +246,7 @@
       "select",
       "api"
     ],
-    "method": null,
+    "method": "window.select",
     "responses": {
       "project.select": {
         "data": {
@@ -228,7 +255,6 @@
               "active": true,
               "id": "P1",
               "index": 1,
-              "loaded": true,
               "name": "api",
               "path": "/tmp/api",
               "tabCount": 2
@@ -237,9 +263,9 @@
               "active": false,
               "id": "P2",
               "index": 2,
-              "loaded": false,
               "name": "web",
-              "path": "me@box:/srv/web"
+              "path": "me@box:/srv/web",
+              "tabCount": 1
             }
           ]
         },
@@ -255,7 +281,7 @@
       "--window",
       "2"
     ],
-    "method": null,
+    "method": "window.select",
     "responses": {
       "project.select": {
         "data": {
@@ -264,7 +290,6 @@
               "active": true,
               "id": "P1",
               "index": 1,
-              "loaded": true,
               "name": "api",
               "path": "/tmp/api",
               "tabCount": 2
@@ -273,9 +298,9 @@
               "active": false,
               "id": "P2",
               "index": 2,
-              "loaded": false,
               "name": "web",
-              "path": "me@box:/srv/web"
+              "path": "me@box:/srv/web",
+              "tabCount": 1
             }
           ]
         },
@@ -290,7 +315,7 @@
       "api",
       "backend"
     ],
-    "method": null,
+    "method": "project.set",
     "responses": {
       "project.rename": {
         "data": {
@@ -299,7 +324,6 @@
               "active": true,
               "id": "P1",
               "index": 1,
-              "loaded": true,
               "name": "api",
               "path": "/tmp/api",
               "tabCount": 2
@@ -308,9 +332,9 @@
               "active": false,
               "id": "P2",
               "index": 2,
-              "loaded": false,
               "name": "web",
-              "path": "me@box:/srv/web"
+              "path": "me@box:/srv/web",
+              "tabCount": 1
             }
           ]
         },
@@ -323,15 +347,49 @@
       "project",
       "rename",
       "api",
-      "Work/api"
+      "client/server"
     ],
-    "method": null,
+    "method": "project.set",
+    "responses": {
+      "project.rename": {
+        "data": {
+          "projects": [
+            {
+              "active": true,
+              "id": "P1",
+              "index": 1,
+              "name": "api",
+              "path": "/tmp/api",
+              "tabCount": 2
+            },
+            {
+              "active": false,
+              "id": "P2",
+              "index": 2,
+              "name": "web",
+              "path": "me@box:/srv/web",
+              "tabCount": 1
+            }
+          ]
+        },
+        "ok": true
+      }
+    }
+  },
+  {
+    "arguments": [
+      "project",
+      "rename",
+      "api",
+      "Work>api"
+    ],
+    "method": "project.set",
     "responses": {
       "project.rename": {
         "error": {
           "action": "select another name",
           "code": "bad_request",
-          "message": "a project name cannot contain a slash"
+          "message": "a project name cannot contain \">\""
         },
         "ok": false
       }
@@ -344,7 +402,7 @@
       "api",
       "--force"
     ],
-    "method": null,
+    "method": "project.remove",
     "responses": {
       "project.remove": {
         "ok": true
@@ -357,7 +415,7 @@
       "remove",
       "api"
     ],
-    "method": null,
+    "method": "project.remove",
     "responses": {
       "project.remove": {
         "error": {
@@ -374,7 +432,7 @@
       "tab",
       "list"
     ],
-    "method": null,
+    "method": "state.subscribe",
     "responses": {
       "tab.list": {
         "data": {
@@ -407,7 +465,7 @@
       "api",
       "--json"
     ],
-    "method": null,
+    "method": "state.subscribe",
     "responses": {
       "tab.list": {
         "data": {
@@ -435,13 +493,38 @@
   {
     "arguments": [
       "tab",
+      "list"
+    ],
+    "method": "state.subscribe",
+    "responses": {
+      "tab.list": {
+        "data": {
+          "tabs": [
+            {
+              "active": true,
+              "id": "T1",
+              "index": 1,
+              "paneCount": 1,
+              "title": "zsh",
+              "parent": "api",
+              "parentID": "P1"
+            }
+          ]
+        },
+        "ok": true
+      }
+    }
+  },
+  {
+    "arguments": [
+      "tab",
       "new",
       "--project",
       "api",
       "--run",
       "npm test"
     ],
-    "method": null,
+    "method": "tab.new",
     "responses": {
       "tab.new": {
         "data": {
@@ -472,7 +555,7 @@
       "new",
       "--no-focus"
     ],
-    "method": null,
+    "method": "tab.new",
     "responses": {
       "tab.new": {
         "data": {
@@ -503,7 +586,7 @@
       "select",
       "2"
     ],
-    "method": null,
+    "method": "window.select",
     "responses": {
       "tab.select": {
         "data": {
@@ -535,7 +618,7 @@
       "2",
       "build"
     ],
-    "method": null,
+    "method": "tab.set",
     "responses": {
       "tab.rename": {
         "data": {
@@ -567,7 +650,7 @@
       "2",
       "--reset"
     ],
-    "method": null,
+    "method": "tab.set",
     "responses": {
       "tab.rename": {
         "data": {
@@ -599,7 +682,7 @@
       "2",
       "1"
     ],
-    "method": null,
+    "method": "tab.reorder",
     "responses": {
       "tab.move": {
         "data": {
@@ -627,11 +710,82 @@
   {
     "arguments": [
       "tab",
+      "move",
+      "2",
+      "--to-project",
+      "web"
+    ],
+    "method": "tab.move",
+    "responses": {
+      "tab.move": {
+        "data": {
+          "tabs": [
+            {
+              "active": true,
+              "id": "T2",
+              "index": 3,
+              "paneCount": 3,
+              "title": "build",
+              "parent": "web",
+              "parentID": "P2"
+            }
+          ]
+        },
+        "ok": true
+      }
+    }
+  },
+  {
+    "arguments": [
+      "tab",
+      "move",
+      "2",
+      "1",
+      "--to-project",
+      "web",
+      "--project",
+      "api"
+    ],
+    "method": "tab.move",
+    "responses": {
+      "tab.move": {
+        "data": {
+          "tabs": [
+            {
+              "active": true,
+              "id": "T2",
+              "index": 3,
+              "paneCount": 3,
+              "title": "build",
+              "parent": "web",
+              "parentID": "P2"
+            }
+          ]
+        },
+        "ok": true
+      }
+    }
+  },
+  {
+    "arguments": [
+      "tab",
+      "move",
+      "2",
+      "--to-project",
+      "web"
+    ],
+    "method": null,
+    "app_version": 2,
+    "responses": {}
+  },
+  {
+    "arguments": [
+      "tab",
       "close",
       "2",
       "--force"
     ],
-    "method": null,
+    "method": "tab.close",
     "responses": {
       "tab.close": {
         "ok": true
@@ -644,7 +798,7 @@
       "close",
       "9"
     ],
-    "method": null,
+    "method": "tab.close",
     "responses": {
       "tab.close": {
         "error": {
@@ -657,10 +811,24 @@
   },
   {
     "arguments": [
+      "tab",
+      "remove",
+      "2",
+      "--force"
+    ],
+    "method": "tab.close",
+    "responses": {
+      "tab.close": {
+        "ok": true
+      }
+    }
+  },
+  {
+    "arguments": [
       "pane",
       "list"
     ],
-    "method": null,
+    "method": "state.subscribe",
     "responses": {
       "pane.list": {
         "data": {
@@ -698,7 +866,7 @@
       "list",
       "--json"
     ],
-    "method": null,
+    "method": "state.subscribe",
     "responses": {
       "pane.list": {
         "data": {
@@ -881,7 +1049,7 @@
       "--run",
       "htop"
     ],
-    "method": null,
+    "method": "pane.new",
     "responses": {
       "pane.split": {
         "data": {
@@ -919,7 +1087,7 @@
       "split",
       "--no-focus"
     ],
-    "method": null,
+    "method": "pane.new",
     "responses": {
       "pane.split": {
         "data": {
@@ -958,7 +1126,7 @@
       "--pane",
       "2"
     ],
-    "method": null,
+    "method": "pane.reveal",
     "responses": {
       "pane.focus": {
         "data": {
@@ -997,7 +1165,7 @@
       "--direction",
       "left"
     ],
-    "method": null,
+    "method": "pane.reveal",
     "responses": {
       "pane.focus": {
         "data": {
@@ -1037,7 +1205,7 @@
       "2",
       "--force"
     ],
-    "method": null,
+    "method": "pane.close",
     "responses": {
       "pane.close": {
         "ok": true
@@ -1124,7 +1292,7 @@
       "pane",
       "zoom"
     ],
-    "method": null,
+    "method": "pane.zoom",
     "responses": {
       "pane.zoom": {
         "data": {
@@ -1165,7 +1333,7 @@
       "--ratio",
       "0.3"
     ],
-    "method": null,
+    "method": "split.ratio",
     "responses": {
       "pane.resize-split": {
         "ok": true
@@ -1177,7 +1345,7 @@
       "grid",
       "2x3"
     ],
-    "method": null,
+    "method": "grid",
     "responses": {
       "grid": {
         "data": {
@@ -1214,7 +1382,7 @@
       "session",
       "list"
     ],
-    "method": "session.list",
+    "method": "state.subscribe",
     "responses": {
       "session.list": {
         "data": {
@@ -1241,7 +1409,7 @@
       "list",
       "--json"
     ],
-    "method": "session.list",
+    "method": "state.subscribe",
     "responses": {
       "session.list": {
         "data": {
@@ -1268,7 +1436,7 @@
       "info",
       "macterm-api-8f327ce4a3f8"
     ],
-    "method": "session.info",
+    "method": "state.subscribe",
     "responses": {
       "session.info": {
         "data": {
@@ -1309,7 +1477,7 @@
       "--project",
       "api"
     ],
-    "method": null,
+    "method": "layout.apply",
     "responses": {
       "layout.apply": {
         "ok": true
@@ -1322,7 +1490,7 @@
       "apply",
       "--force"
     ],
-    "method": null,
+    "method": "layout.apply",
     "responses": {
       "layout.apply": {
         "ok": true
@@ -1336,7 +1504,7 @@
       "--project",
       "api"
     ],
-    "method": null,
+    "method": "layout.save",
     "responses": {
       "layout.save": {
         "ok": true
@@ -1348,7 +1516,7 @@
       "window",
       "list"
     ],
-    "method": null,
+    "method": "window.list",
     "responses": {
       "window.list": {
         "data": {
@@ -1377,7 +1545,7 @@
       "list",
       "--json"
     ],
-    "method": null,
+    "method": "window.list",
     "responses": {
       "window.list": {
         "data": {
@@ -1405,7 +1573,7 @@
       "window",
       "new"
     ],
-    "method": null,
+    "method": "window.new",
     "responses": {
       "window.new": {
         "data": {
@@ -1434,7 +1602,7 @@
       "focus",
       "2"
     ],
-    "method": null,
+    "method": "window.focus",
     "responses": {
       "window.focus": {
         "data": {
@@ -1464,7 +1632,7 @@
       "--window",
       "2"
     ],
-    "method": null,
+    "method": "window.close",
     "responses": {
       "window.close": {
         "ok": true
@@ -1476,7 +1644,7 @@
       "widget",
       "list"
     ],
-    "method": null,
+    "method": "widget.list",
     "responses": {
       "widget.list": {
         "data": {
@@ -1517,7 +1685,7 @@
       "list",
       "--json"
     ],
-    "method": null,
+    "method": "widget.list",
     "responses": {
       "widget.list": {
         "data": {
@@ -1561,7 +1729,7 @@
       "--run",
       "btop"
     ],
-    "method": null,
+    "method": "widget.new",
     "responses": {
       "widget.new": {
         "data": {
@@ -1604,7 +1772,7 @@
       "--size",
       "4x4"
     ],
-    "method": null,
+    "method": "widget.set",
     "responses": {
       "widget.set": {
         "data": {
@@ -1645,7 +1813,7 @@
       "edit",
       "1"
     ],
-    "method": null,
+    "method": "widget.edit",
     "responses": {
       "widget.edit": {
         "data": {
@@ -1685,7 +1853,7 @@
       "widget",
       "done"
     ],
-    "method": null,
+    "method": "widget.done",
     "responses": {
       "widget.done": {
         "data": {
@@ -1726,7 +1894,7 @@
       "remove",
       "1"
     ],
-    "method": null,
+    "method": "widget.remove",
     "responses": {
       "widget.remove": {
         "ok": true
@@ -1738,7 +1906,7 @@
       "palette",
       "list"
     ],
-    "method": null,
+    "method": "palette.list",
     "responses": {
       "palette.list": {
         "data": {
@@ -1766,7 +1934,7 @@
       "list",
       "--json"
     ],
-    "method": null,
+    "method": "palette.list",
     "responses": {
       "palette.list": {
         "data": {
@@ -1793,7 +1961,7 @@
       "palette",
       "list"
     ],
-    "method": null,
+    "method": "palette.list",
     "responses": {
       "palette.list": {
         "data": {
@@ -1808,7 +1976,7 @@
       "tutor",
       "project"
     ],
-    "method": null,
+    "method": "tutor.render",
     "responses": {
       "tutor.render": {
         "data": {
@@ -1825,14 +1993,18 @@
     "arguments": [
       "status"
     ],
-    "method": "ping",
+    "method": "app.info",
     "responses": {
       "status": {
+        "ok": false,
         "error": {
           "code": "starting",
           "message": "Macterm is still starting"
         },
-        "ok": false
+        "server": {
+          "pid": 5120,
+          "version": "1.0.1+thdxg.3f9a"
+        }
       }
     }
   },
@@ -1840,15 +2012,19 @@
     "arguments": [
       "status"
     ],
-    "method": "ping",
+    "method": "app.info",
     "responses": {
       "status": {
+        "ok": false,
         "error": {
           "action": "see the log",
           "code": "internal",
           "message": "something broke"
         },
-        "ok": false
+        "server": {
+          "pid": 5120,
+          "version": "1.0.1+thdxg.3f9a"
+        }
       }
     }
   },
@@ -1859,7 +2035,7 @@
       "--project",
       "nope"
     ],
-    "method": null,
+    "method": "state.subscribe",
     "responses": {
       "pane.list": {
         "error": {
@@ -1891,12 +2067,12 @@
       "tab",
       "rename"
     ],
-    "method": null
+    "method": "tab.set"
   },
   {
     "arguments": [
-      "palette",
-      "exec"
+      "_internal",
+      "palette-exec"
     ],
     "method": null
   },
@@ -1911,7 +2087,7 @@
       "--pane",
       "1"
     ],
-    "method": null,
+    "method": "session.inspect",
     "responses": {
       "pane.inspect": {
         "data": {
@@ -1952,7 +2128,7 @@
       "--direction",
       "auto"
     ],
-    "method": null,
+    "method": "pane.new",
     "responses": {
       "pane.split": {
         "data": {
@@ -1995,7 +2171,7 @@
       "--pane",
       "2"
     ],
-    "method": null,
+    "method": "pane.zoom",
     "responses": {
       "pane.zoom": {
         "data": {
@@ -2036,7 +2212,7 @@
       "--tab",
       "2"
     ],
-    "method": null,
+    "method": "state.subscribe",
     "responses": {
       "pane.list": {
         "data": {
@@ -2077,7 +2253,7 @@
       "--project",
       "api"
     ],
-    "method": null,
+    "method": "grid",
     "responses": {
       "grid": {
         "data": {
@@ -2119,7 +2295,7 @@
       "--window",
       "1"
     ],
-    "method": null,
+    "method": "window.select",
     "responses": {
       "tab.select": {
         "data": {
@@ -2151,7 +2327,7 @@
       "--name",
       "load"
     ],
-    "method": null,
+    "method": "widget.new",
     "responses": {
       "widget.new": {
         "data": {
@@ -2209,7 +2385,7 @@
       "--pane",
       "1"
     ],
-    "method": null,
+    "method": "pane.reveal",
     "responses": {
       "pane.focus": {
         "error": {
@@ -2237,5 +2413,401 @@
       "--no-focus"
     ],
     "method": null
+  },
+  {
+    "arguments": [
+      "pane",
+      "password",
+      "--answer",
+      "accept",
+      "--session",
+      "macterm-api-8f327ce4a3f8"
+    ],
+    "method": "pane.password",
+    "responses": {
+      "pane.password": {
+        "data": {
+          "password": {
+            "bubble": "save",
+            "phase": "idle",
+            "saved": true
+          }
+        },
+        "ok": true
+      }
+    }
+  },
+  {
+    "arguments": [
+      "pane",
+      "password",
+      "--session",
+      "macterm-api-8f327ce4a3f8",
+      "--json"
+    ],
+    "method": "pane.password",
+    "responses": {
+      "pane.password": {
+        "data": {
+          "password": {
+            "bubble": "autofill",
+            "command": "sudo",
+            "phase": "prompting",
+            "prompt": "Password:",
+            "saved": true
+          }
+        },
+        "ok": true
+      }
+    }
+  },
+  {
+    "arguments": [
+      "pane",
+      "copy-mode",
+      "enter",
+      "--keymap",
+      "vim",
+      "--session",
+      "macterm-api-8f327ce4a3f8"
+    ],
+    "method": "pane.copy_mode",
+    "responses": {
+      "pane.copy-mode": {
+        "data": {
+          "copyMode": {
+            "active": true,
+            "selectMode": true,
+            "selection": "ls -la"
+          }
+        },
+        "ok": true
+      }
+    }
+  },
+  {
+    "arguments": [
+      "pane",
+      "read-only",
+      "--session",
+      "macterm-api-8f327ce4a3f8"
+    ],
+    "method": "pane.read_only",
+    "responses": {
+      "pane.read-only": {
+        "data": {
+          "panes": [
+            {
+              "cwd": "/tmp/api",
+              "focused": true,
+              "id": "A1",
+              "index": 1,
+              "process": "vim",
+              "session": "macterm-api-8f327ce4a3f8",
+              "state": "running",
+              "tabID": "T1",
+              "tabIndex": 1,
+              "title": "zsh"
+            }
+          ]
+        },
+        "ok": true
+      }
+    }
+  },
+  {
+    "arguments": [
+      "project",
+      "memory",
+      "api",
+      "--set",
+      "on",
+      "--json"
+    ],
+    "method": "project.memory",
+    "responses": {
+      "project.memory": {
+        "data": {
+          "memory": {
+            "actions": [
+              {
+                "command": "make test",
+                "kind": "rerun",
+                "title": "Run Again"
+              }
+            ],
+            "entries": [
+              {
+                "command": "make test",
+                "directory": "/tmp/api",
+                "exitCode": 2,
+                "failureTail": "FAIL: 1 test"
+              },
+              {
+                "command": "git status",
+                "directory": "/tmp/api",
+                "exitCode": 0
+              }
+            ],
+            "recording": true,
+            "summary": {
+              "phase": "done",
+              "text": "The tests fail."
+            },
+            "unresolvedFailure": "make test"
+          }
+        },
+        "ok": true
+      }
+    }
+  },
+  {
+    "arguments": [
+      "project",
+      "memory",
+      "api"
+    ],
+    "method": "project.memory",
+    "responses": {
+      "project.memory": {
+        "data": {
+          "memory": {
+            "actions": [
+              {
+                "command": "make test",
+                "kind": "rerun",
+                "title": "Run Again"
+              }
+            ],
+            "entries": [
+              {
+                "command": "make test",
+                "directory": "/tmp/api",
+                "exitCode": 2,
+                "failureTail": "FAIL: 1 test"
+              },
+              {
+                "command": "git status",
+                "directory": "/tmp/api",
+                "exitCode": 0
+              }
+            ],
+            "recording": true,
+            "summary": {
+              "phase": "done",
+              "text": "The tests fail."
+            },
+            "unresolvedFailure": "make test"
+          }
+        },
+        "ok": true
+      }
+    }
+  },
+  {
+    "arguments": [
+      "pane",
+      "resize",
+      "--cols",
+      "100",
+      "--rows",
+      "30",
+      "--session",
+      "macterm-api-8f327ce4a3f8"
+    ],
+    "method": "pane.resize",
+    "responses": {
+      "pane.resize": {
+        "data": {
+          "panes": [
+            {
+              "cwd": "/tmp/api",
+              "focused": true,
+              "id": "A1",
+              "index": 1,
+              "process": "vim",
+              "session": "macterm-api-8f327ce4a3f8",
+              "state": "running",
+              "tabID": "T1",
+              "tabIndex": 1,
+              "title": "zsh"
+            }
+          ]
+        },
+        "ok": true
+      }
+    }
+  },
+  {
+    "arguments": [
+      "pane",
+      "resize",
+      "--cols",
+      "100",
+      "--rows",
+      "30",
+      "--session",
+      "macterm-api-8f327ce4a3f8",
+      "--json"
+    ],
+    "method": "pane.resize",
+    "responses": {
+      "pane.resize": {
+        "data": {
+          "panes": [
+            {
+              "cwd": "/tmp/api",
+              "focused": true,
+              "id": "A1",
+              "index": 1,
+              "process": "vim",
+              "session": "macterm-api-8f327ce4a3f8",
+              "state": "running",
+              "tabID": "T1",
+              "tabIndex": 1,
+              "title": "zsh"
+            }
+          ]
+        },
+        "ok": true
+      }
+    }
+  },
+  {
+    "arguments": [
+      "pane",
+      "resize",
+      "--cols",
+      "0",
+      "--rows",
+      "30",
+      "--session",
+      "macterm-api-8f327ce4a3f8"
+    ],
+    "method": "pane.resize",
+    "responses": {
+      "pane.resize": {
+        "error": {
+          "code": "bad_request",
+          "message": "pane.resize requires cols and rows ≥ 1"
+        },
+        "ok": false
+      }
+    }
+  },
+  {
+    "arguments": [
+      "host",
+      "connect",
+      "dev@example.com"
+    ],
+    "method": "host.connect",
+    "responses": {
+      "host.connect": {
+        "data": {
+          "host": {
+            "controlPath": "/tmp/macterm-ssh/dev@example.com",
+            "host": "dev@example.com",
+            "logins": 1,
+            "usersOwn": false
+          }
+        },
+        "ok": true
+      }
+    }
+  },
+  {
+    "arguments": [
+      "host",
+      "connect",
+      "dev@example.com",
+      "--json"
+    ],
+    "method": "host.connect",
+    "responses": {
+      "host.connect": {
+        "data": {
+          "host": {
+            "controlPath": "/tmp/macterm-ssh/dev@example.com",
+            "host": "dev@example.com",
+            "logins": 1,
+            "usersOwn": false
+          }
+        },
+        "ok": true
+      }
+    }
+  },
+  {
+    "arguments": [
+      "host",
+      "server",
+      "dev@example.com"
+    ],
+    "method": "host.server",
+    "responses": {
+      "host.server": {
+        "data": {
+          "hostServer": {
+            "build": "3adbacec",
+            "commands": 4,
+            "host": "dev@example.com",
+            "installed": true,
+            "level": 3
+          }
+        },
+        "ok": true
+      }
+    }
+  },
+  {
+    "arguments": [
+      "host",
+      "server",
+      "dev@example.com",
+      "--json"
+    ],
+    "method": "host.server",
+    "responses": {
+      "host.server": {
+        "data": {
+          "hostServer": {
+            "build": "3adbacec",
+            "commands": 4,
+            "host": "dev@example.com",
+            "installed": true,
+            "level": 3
+          }
+        },
+        "ok": true
+      }
+    }
+  },
+  {
+    "arguments": [
+      "host",
+      "disconnect",
+      "dev@example.com"
+    ],
+    "method": "host.disconnect",
+    "responses": {
+      "host.disconnect": {
+        "ok": true
+      }
+    }
+  },
+  {
+    "arguments": [
+      "host",
+      "disconnect",
+      "dev@example.com",
+      "--json"
+    ],
+    "method": "host.disconnect",
+    "responses": {
+      "host.disconnect": {
+        "ok": true
+      }
+    }
   }
 ]

@@ -1,0 +1,5 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/macterm/macterm/main/assets/extension.schema.json
+name: Tailscale
+description: "Connect to your tailnet and open ssh sessions to its devices"
+icon: circle.grid.3x3.fill
+authors: [thdxg]

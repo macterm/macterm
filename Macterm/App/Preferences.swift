@@ -85,8 +85,9 @@ enum TabSwitcherVisibility: String, CaseIterable, Identifiable {
 /// Sparkle always admits the default channel on top of whatever
 /// `allowedChannels` returns, so a beta or tip follower still sees stable items.
 /// That is harmless because the comparison versions can't collide: a beta sorts
-/// below the stable release of the same `X.Y.Z` and a tip sorts above it (see
-/// `sparkle_comparison_version` in scripts/_lib.sh).
+/// below the stable release of the same `X.Y.Z`. A tip sorts above the release
+/// it is built on and below the next release (see `macterm_tip_version` in
+/// scripts/_lib.sh).
 /// When Autofill asks the user to authenticate (Settings → Password Manager). The raw
 /// values are persisted; the case order is the picker's.
 enum PasswordAutofillAuthentication: String, CaseIterable, Identifiable {
@@ -140,9 +141,9 @@ enum UpdateChannel: String, CaseIterable, Identifiable {
     /// the user has never chosen a channel.
     ///
     /// This exists for tip specifically. A tip DMG downloaded by hand from the
-    /// rolling `tip` release would otherwise sit on `stable`, and because a tip
-    /// version outranks every stable release of the same base, Sparkle would
-    /// report "You're up to date" forever — a silent dead end. A beta needs no
+    /// rolling `tip` release would otherwise sit on `stable`. A tip outranks
+    /// every stable release whose code it has, so Sparkle would report
+    /// "You're up to date" until the next one: a silent dead end. A beta needs no
     /// such treatment (it sorts *below* its stable, so the stable release still
     /// reaches it), which is why `macterm_update_channel` in scripts/_lib.sh
     /// only ever stamps `tip` or `stable`.
@@ -174,7 +175,7 @@ enum SidebarIconSize: String, CaseIterable, Identifiable {
 
     /// Multiplier for the sidebar glyphs sized by hand rather than by SwiftUI's
     /// `imageScale` — the agent logo's frame, the plain-digit number glyph, the
-    /// running spinner, the completion dot. Taken from AppKit rather than
+    /// running spinner, the status badge. Taken from AppKit rather than
     /// guessed so those glyphs track the SF Symbols beside them instead of
     /// drifting: `NSImage.SymbolConfiguration` renders a 13pt symbol 12/14/18pt
     /// tall at small/medium/large.
@@ -376,20 +377,6 @@ final class Preferences {
         didSet { Keys.sidebarIconSize.write(sidebarIconSize, to: defaults) }
     }
 
-    /// Replace a tab's icon with the running AI agent's logo (Claude Code,
-    /// Codex, …) while one holds the pane's foreground. On by default.
-    var showAgentIcons: Bool {
-        didSet { Keys.showAgentIcons.write(showAgentIcons, to: defaults) }
-    }
-
-    /// Show a status badge over each tab icon: a spinner while a command is
-    /// running (replacing the icon) and a small status dot when a command has
-    /// finished and awaits attention. Off = pure icons. The tracking runs
-    /// either way: `pane list` reports the state (#705).
-    var showTabStatusIndicator: Bool {
-        didSet { Keys.showTabStatusIndicator.write(showTabStatusIndicator, to: defaults) }
-    }
-
     /// Show a transient tab switcher while the Recent Tab shortcut is held
     /// (#344): a glass strip of the recency-ordered tabs with a preview of
     /// each pane, so a several-tab project shows where the next Ctrl+Tab will
@@ -413,16 +400,6 @@ final class Preferences {
     /// the cards the switcher draws; the two are always the same list.
     var recentTabCandidates: Int {
         didSet { Keys.recentTabCandidates.write(recentTabCandidates, to: defaults) }
-    }
-
-    /// Whether the running spinner also replaces an AI agent's logo (#225).
-    /// Off keeps the agent logo while the agent works — agent CLIs draw their
-    /// own busy indicator in the tab title, so the spinner is redundant there —
-    /// while the done dot still appears (it overlays the logo rather than
-    /// replacing it). Meaningful only while `showTabStatusIndicator` and
-    /// `showAgentIcons` are both on.
-    var showSpinnerOverAgentIcons: Bool {
-        didSet { Keys.showSpinnerOverAgentIcons.write(showSpinnerOverAgentIcons, to: defaults) }
     }
 
     /// Give each new project a color tag. Off by default, and consulted at
@@ -453,6 +430,13 @@ final class Preferences {
 
     var showNewProjectButton: Bool {
         didSet { Keys.showNewProjectButton.write(showNewProjectButton, to: defaults) }
+    }
+
+    /// Hidden, with no Settings UI: the sidebar draws its rows in its own
+    /// outline view (`SidebarOutline`, design 016) in place of the `List`.
+    /// Off until the outline view has every part of the `List` (step 5).
+    var sidebarOutline: Bool {
+        didSet { Keys.sidebarOutline.write(sidebarOutline, to: defaults) }
     }
 
     /// Show a New Tab button while the pointer rests on a project row.
@@ -1046,14 +1030,12 @@ final class Preferences {
         activeProjectID = Keys.activeProjectID.readStored(defaults).flatMap(UUID.init)
         tabIconSymbol = Keys.tabIconSymbol.read(defaults)
         sidebarIconSize = Keys.sidebarIconSize.read(defaults)
-        showAgentIcons = Keys.showAgentIcons.read(defaults)
-        showTabStatusIndicator = Keys.showTabStatusIndicator.read(defaults)
         showTabSwitcherOverlay = Keys.showTabSwitcherOverlay.read(defaults)
         recentTabCandidates = Keys.recentTabCandidates.read(defaults)
-        showSpinnerOverAgentIcons = Keys.showSpinnerOverAgentIcons.read(defaults)
         autoAssignProjectColors = Keys.autoAssignProjectColors.read(defaults)
         projectMemory = Keys.projectMemory.read(defaults)
         showNewProjectButton = Keys.showNewProjectButton.read(defaults)
+        sidebarOutline = Keys.sidebarOutline.read(defaults)
         showProjectNewTabButton = Keys.showProjectNewTabButton.read(defaults)
         reconnectRemotePanes = Keys.reconnectRemotePanes.read(defaults)
         textFilePlacement = Keys.textFilePlacement.read(defaults)
@@ -1237,17 +1219,15 @@ final class Preferences {
         static let activeProjectID = PreferenceStorageKey("macterm.activeProjectID", default: "")
         static let tabIconSymbol = PreferenceStorageKey("macterm.sidebar.tabIcon", default: "terminal")
         static let sidebarIconSize = PreferenceStorageKey("macterm.sidebar.iconSize", default: SidebarIconSize.medium)
-        static let showAgentIcons = PreferenceStorageKey("macterm.sidebar.showAgentIcons", default: true)
-        static let showTabStatusIndicator = PreferenceStorageKey("macterm.sidebar.showTabStatusIndicator", default: false)
         static let showTabSwitcherOverlay = PreferenceStorageKey("macterm.tabSwitcher.overlay", default: true)
         static let recentTabCandidates = PreferenceStorageKey(
             "macterm.tabs.recentTabCandidates", default: unlimitedRecentTabCandidates, normalize: clampRecentTabCandidates
         )
-        static let showSpinnerOverAgentIcons = PreferenceStorageKey("macterm.sidebar.showSpinnerOverAgentIcons", default: true)
         static let autoAssignProjectColors = PreferenceStorageKey("macterm.projects.autoAssignColors", default: false)
         static let projectMemory = PreferenceStorageKey("macterm.memory.enabled", default: false)
         static let legacyProjectMemoryPanelVisible = PreferenceStorageKey("macterm.memory.panelVisible", default: false)
         static let showNewProjectButton = PreferenceStorageKey("macterm.sidebar.showNewProjectButton", default: true)
+        static let sidebarOutline = PreferenceStorageKey("macterm.sidebar.outline", default: false)
         static let showProjectNewTabButton = PreferenceStorageKey("macterm.sidebar.showProjectNewTabButton", default: true)
         static let reconnectRemotePanes = PreferenceStorageKey("macterm.remote.reconnectDroppedPanes", default: true)
         static let textFilePlacement = PreferenceStorageKey("macterm.textFiles.placement", default: TextFilePlacement.split)
