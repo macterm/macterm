@@ -303,6 +303,9 @@ struct SidebarOutline: NSViewRepresentable {
         /// The drag of a row ends (a drop, Escape, a release outside).
         func dragEnded() {
             dragActive = false
+            // There is one drag at a time: when the drag of a row ends, no
+            // drag is over the rows either.
+            dropActive = false
             show(nil)
             endDrag()
         }
@@ -570,9 +573,15 @@ final class SidebarOutlineRowView: NSTableRowView {
         }
     }
 
-    override var isTargetForDropOperation: Bool {
-        get { super.isTargetForDropOperation || isDropPill }
-        set { super.isTargetForDropOperation = newValue }
+    /// AppKit draws its drop pill only for its own drop target: it does not
+    /// read an override of `isTargetForDropOperation` (ui-review 0821, no
+    /// pill on the header). The row therefore asks AppKit to draw the same
+    /// feedback.
+    override func drawBackground(in dirtyRect: NSRect) {
+        super.drawBackground(in: dirtyRect)
+        if isDropPill, !isTargetForDropOperation {
+            drawDraggingDestinationFeedback(in: dirtyRect)
+        }
     }
 
     override var isSelected: Bool {
@@ -717,8 +726,13 @@ final class SidebarOutlineView: NSOutlineView {
         onDropOver?(false)
     }
 
-    override func draggingEnded(_ sender: any NSDraggingInfo) {
-        super.draggingEnded(sender)
+    /// The end of a drag that was over the rows, also one that did not
+    /// drop. Never call `super`: NSOutlineView does not have this method
+    /// (checked on macOS 27), and AppKit sends it only because this class
+    /// has it. The call raised: on Escape the app quit, and on a drop the
+    /// exception broke AppKit's end of the drag, so the rows stayed stale
+    /// (ui-review 0821).
+    override func draggingEnded(_: any NSDraggingInfo) {
         onDropOver?(false)
     }
 
