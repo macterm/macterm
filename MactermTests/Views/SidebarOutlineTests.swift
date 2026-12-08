@@ -13,7 +13,6 @@ struct SidebarOutlineTests {
         var expansions: [(UUID, Bool)] = []
         var scrolls: [SidebarItem] = []
         var renames: [SidebarItem] = []
-        var removals: [Set<SidebarItem>] = []
     }
 
     private let a = UUID(), b = UUID(), c = UUID()
@@ -38,7 +37,6 @@ struct SidebarOutlineTests {
             title: { Self.title($0) },
             menu: { _ in [] },
             onRename: { log.renames.append($0) },
-            onRemove: { log.removals.append($0) },
             scrollPosition: scrollPosition,
             onScroll: { log.scrolls.append($0) }
         )
@@ -304,57 +302,23 @@ struct SidebarOutlineTests {
         #expect(cell.accessibilityLabel() == Self.title(.project(a)))
     }
 
-    private func key(
-        _ code: UInt16,
-        _ characters: String,
-        _ modifiers: NSEvent.ModifierFlags = [],
-        repeats: Bool = false,
-        in window: NSWindow
-    ) throws -> NSEvent {
-        try #require(NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0,
-            windowNumber: window.windowNumber, context: nil, characters: characters,
-            charactersIgnoringModifiers: characters, isARepeat: repeats, keyCode: code
-        ))
-    }
-
+    /// A selection of the user gives the outline view the keys of its
+    /// window, so that the arrows, Return and Cmd-Delete act on the rows
+    /// (Ethan in UI review 0822). A change from the model does not.
     @Test
-    func return_renames_the_selected_row_and_command_delete_removes_the_selection() throws {
+    func a_selection_of_the_user_gives_the_outline_view_the_keys() {
         let log = Log()
         let (coordinator, window) = makeOutline()
         defer { window.close() }
         let outline = coordinator.outline
-        let tab = SidebarItem.tab(projectID: a, tabID: t1)
-        coordinator.update(config(tree([t1]), selection: [tab], expanded: [a], log: log))
-        try outline.keyDown(with: key(36, "\r", in: window))
-        #expect(log.renames == [tab])
+        coordinator.update(config(tree([t1]), expanded: [a], log: log))
+        window.makeFirstResponder(nil)
 
-        // Two rows: Return renames neither, Cmd-Delete removes both.
-        coordinator.update(config(tree([t1]), selection: [tab, .project(c)], expanded: [a], log: log))
-        try outline.keyDown(with: key(36, "\r", in: window))
-        #expect(log.renames == [tab])
-        try outline.keyDown(with: key(51, "\u{7F}", .command, in: window))
-        #expect(log.removals == [[tab, .project(c)]])
+        coordinator.update(config(tree([t1]), selection: [.project(a)], expanded: [a], log: log))
+        #expect(window.firstResponder !== outline)
 
-        // Delete with no Command removes nothing, and a held Cmd-Delete
-        // acts once.
-        try outline.keyDown(with: key(51, "\u{7F}", in: window))
-        try outline.keyDown(with: key(51, "\u{7F}", .command, repeats: true, in: window))
-        #expect(log.removals.count == 1)
-    }
-
-    @Test
-    func a_copy_that_takes_no_action_gives_its_keys_to_appkit() throws {
-        let log = Log()
-        let (coordinator, window) = makeOutline()
-        defer { window.close() }
-        let tab = SidebarItem.tab(projectID: a, tabID: t1)
-        var copy = config(tree([t1]), selection: [tab], expanded: [a], log: log)
-        copy.takesKeys = false
-        coordinator.update(copy)
-        try coordinator.outline.keyDown(with: key(36, "\r", in: window))
-        try coordinator.outline.keyDown(with: key(51, "\u{7F}", .command, in: window))
-        #expect(log.renames.isEmpty)
-        #expect(log.removals.isEmpty)
+        outline.selectRowIndexes([1], byExtendingSelection: false)
+        #expect(log.selections.last == [.tab(projectID: a, tabID: t1)])
+        #expect(window.firstResponder === outline)
     }
 }

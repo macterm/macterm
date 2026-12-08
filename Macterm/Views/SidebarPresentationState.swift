@@ -77,7 +77,12 @@ final class SidebarPresentationState {
     /// shift-clicking row 5 acts on 2 rows instead of 5. With no usable anchor
     /// — nothing selected yet, or its row since closed — shift selects just
     /// the clicked row, as AppKit does.
+    /// Counts the clicks that select a row in our own code. The `List`
+    /// then takes the keys of its window (`SidebarContent`).
+    private(set) var focusRequests = 0
+
     func selectRow(_ item: SidebarItem, modifiers: NSEvent.ModifierFlags) {
+        focusRequests &+= 1
         if modifiers.contains(.command) {
             if selection.contains(item) {
                 selection.remove(item)

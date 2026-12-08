@@ -34,14 +34,8 @@ struct SidebarOutline: NSViewRepresentable {
     /// The items of the context menu for the rows that it acts on
     /// (`SidebarOutlineMenu.targets`). No rows: the menu of the empty space.
     let menu: (Set<SidebarItem>) -> [NSMenuItem]
-    /// A double-click on a row, or Return on the one selected row
-    /// (`SidebarKey`): its rename.
+    /// A double-click on a row: its rename.
     let onRename: (SidebarItem) -> Void
-    /// Cmd-Delete on the selection (`SidebarKey`): the menu's Remove.
-    let onRemove: (Set<SidebarItem>) -> Void
-    /// False for a copy of the sidebar that takes no action (the overlay's
-    /// copy): its keys go to AppKit.
-    var takesKeys = true
     /// The row at the top of the visible rows (`presentation.scrollPosition`).
     /// The outline view writes it when the user scrolls, and scrolls to it
     /// when it changes from another place.
@@ -76,7 +70,7 @@ struct SidebarOutline: NSViewRepresentable {
 
     @MainActor
     final class Coordinator: NSObject, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMenuDelegate {
-        let outline = SidebarOutlineView()
+        let outline = NSOutlineView()
         private let scroll = NSScrollView()
         private var config: SidebarOutline?
         private var roots: [SidebarOutlineNode] = []
@@ -125,7 +119,6 @@ struct SidebarOutline: NSViewRepresentable {
             outline.delegate = self
             outline.target = self
             outline.doubleAction = #selector(doubleClicked(_:))
-            outline.onKey = { [weak self] key in self?.press(key) ?? false }
             // One menu, filled for each click from `clickedRow`
             // (`menuNeedsUpdate`). AppKit draws the ring of the clicked row.
             let menu = NSMenu()
@@ -246,17 +239,6 @@ struct SidebarOutline: NSViewRepresentable {
             let row = outline.clickedRow
             guard row >= 0, let config, let entry = outline.item(atRow: row) as? Entry else { return }
             config.onRename(entry.item)
-        }
-
-        /// Return and Cmd-Delete (`SidebarKey`), on the selection of the
-        /// model. False when the key does nothing, so AppKit gets it.
-        private func press(_ key: SidebarKey) -> Bool {
-            guard let config, config.takesKeys, let action = key.action(on: config.selection) else { return false }
-            switch action {
-            case let .rename(row): config.onRename(row)
-            case let .remove(rows): config.onRemove(rows)
-            }
-            return true
         }
 
         func outlineView(_: NSOutlineView, typeSelectStringFor _: NSTableColumn?, item: Any) -> String? {
@@ -402,6 +384,13 @@ struct SidebarOutline: NSViewRepresentable {
                 ? config.selection.filter { item in entries[item].map { outline.row(forItem: $0) < 0 } ?? false }
                 : []
             config.onSelect(Set(picked).union(hidden))
+            // A selection of the user gives the sidebar the keys of its
+            // window, so that the arrows, Return and Cmd-Delete go on to act
+            // on the rows (`SidebarKeyResponder`). AppKit does not always
+            // give the keys to an outline view for a click on its row.
+            if let window = outline.window, window.firstResponder !== outline {
+                window.makeFirstResponder(outline)
+            }
         }
 
         func outlineViewItemWillCollapse(_: Notification) {
@@ -426,24 +415,6 @@ struct SidebarOutline: NSViewRepresentable {
             else { return }
             config.onExpand(id, expanded)
         }
-    }
-}
-
-/// The sidebar's outline view. It gives Return and Cmd-Delete to the
-/// sidebar (`SidebarKey`), and every other key to AppKit. A held key acts
-/// once: its repeats go to AppKit.
-final class SidebarOutlineView: NSOutlineView {
-    /// True when the sidebar used the key.
-    var onKey: ((SidebarKey) -> Bool)?
-
-    override func keyDown(with event: NSEvent) {
-        if !event.isARepeat,
-           let key = SidebarKey.of(keyCode: event.keyCode, modifiers: event.modifierFlags),
-           onKey?(key) == true
-        {
-            return
-        }
-        super.keyDown(with: event)
     }
 }
 

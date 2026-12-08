@@ -1,10 +1,10 @@
 import AppKit
-import SwiftUI
 
 /// Return and Cmd-Delete on the sidebar's rows (design 016, Ethan in issue
 /// 0820: option A). Return renames the selected row. Cmd-Delete removes the
 /// selection, with the rule of the menu's Remove (`AppState.requestRemove`).
-/// The `List` and the outline view give their keys to this one rule.
+/// The keys go to the sidebar while its `List` or outline view has the keys
+/// of its window (`SidebarKeyResponder`).
 enum SidebarKey: Equatable {
     case returnKey
     case commandDelete
@@ -20,23 +20,12 @@ enum SidebarKey: Equatable {
     private static let chordModifiers: NSEvent.ModifierFlags = [.command, .shift, .option, .control]
 
     /// The key of an AppKit key event, or nil for any other key or chord.
-    /// The keypad's Enter is not Return: SwiftUI's `List` does not get it
-    /// as Return, and the two sidebars take the same keys.
+    /// The keypad's Enter is not Return: the rows take Return only.
     static func of(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) -> SidebarKey? {
         let chord = modifiers.intersection(chordModifiers)
         switch keyCode {
         case 36: return chord.isEmpty ? .returnKey : nil
         case 51: return chord == .command ? .commandDelete : nil
-        default: return nil
-        }
-    }
-
-    /// The key of a SwiftUI key press, or nil for any other key or chord.
-    static func of(_ press: KeyPress) -> SidebarKey? {
-        let chord = press.modifiers.intersection([.command, .shift, .option, .control] as EventModifiers)
-        switch press.key {
-        case .return: return chord.isEmpty ? .returnKey : nil
-        case .delete: return chord == .command ? .commandDelete : nil
         default: return nil
         }
     }

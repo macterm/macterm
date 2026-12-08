@@ -1,0 +1,226 @@
+import AppKit
+@testable import Macterm
+import SwiftUI
+import Testing
+
+/// Return and Cmd-Delete on the real sidebar (Ethan in UI review 0822 of
+/// PR 1100). The sidebar is in a window that the test does not show. A
+/// click is a mouse event to the window, and a key goes through
+/// `NSApp.sendEvent`, so that the router's monitor and the responders see
+/// it as they see a key of the user. Each test runs with the `List` and
+/// with the outline view (`Preferences.sidebarOutline`).
+@MainActor
+@Suite(.serialized)
+struct SidebarKeyResponderTests {
+    /// A window that counts as key while the test app is not active.
+    private final class KeyWindow: NSWindow {
+        override var isKeyWindow: Bool { true }
+        override var canBecomeKey: Bool { true }
+    }
+
+    @MainActor
+    private struct Harness {
+        let state: AppState
+        let store: ProjectStore
+        let project: Project
+        let windowState: WindowState
+        let window: NSWindow
+        let router: KeyRouter
+        let outline: NSOutlineView
+        let usesOutline: Bool
+
+        func close() {
+            router.uninstall()
+            window.close()
+            Preferences.defaults.removeObject(forKey: Preferences.Keys.sidebarOutline.name)
+            Preferences.defaults.removeObject(forKey: Preferences.Keys.showNewProjectButton.name)
+        }
+
+        var sidebarHasKeys: Bool { window.firstResponder === outline }
+
+        var tabID: UUID? { state.model.tabs(of: project.id).first?.id }
+    }
+
+    /// The project "admin" with its first tab, in the sidebar of a window.
+    private func makeHarness(outlineSidebar: Bool) async throws -> Harness {
+        Preferences.defaults.set(outlineSidebar, forKey: Preferences.Keys.sidebarOutline.name)
+        // The footer's button takes no part, and it must not cover a row.
+        Preferences.defaults.set(false, forKey: Preferences.Keys.showNewProjectButton.name)
+        let state = TestModel.appState()
+        let store = TestModel.projectStore(state)
+        store.onAdd = { [weak state] in state?.projectAdded($0) }
+        let project = try #require(store.create(name: "admin", path: "/tmp"))
+        state.selectProject(project)
+        let window = KeyWindow(
+            contentRect: NSRect(x: -10000, y: -10000, width: 300, height: 600),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        let windowState = state.canonicalWindowState(for: window, proposed: WindowState(activeProjectID: project.id))
+        windowState.expandedRows.insert(project.id)
+        window.contentView = NSHostingView(
+            rootView: SidebarContent(presentation: windowState.sidebar, isInteractive: true)
+                .environment(state)
+                .environment(windowState)
+                .environment(store)
+        )
+        window.alphaValue = 0
+        window.orderFrontRegardless()
+        let router = KeyRouter()
+        router.register(SidebarKeyResponder(appState: state, projectStore: store))
+        router.install()
+        await settle { Self.outline(in: window.contentView) != nil }
+        let outline = try #require(Self.outline(in: window.contentView), "the sidebar has its rows")
+        await settle { outline.numberOfRows >= 2 }
+        return Harness(
+            state: state, store: store, project: project, windowState: windowState, window: window,
+            router: router, outline: outline, usesOutline: outlineSidebar
+        )
+    }
+
+    private func settle(_ isDone: () -> Bool) async {
+        for _ in 0 ..< 100 where !isDone() {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+    }
+
+    private static func outline(in view: NSView?) -> NSOutlineView? {
+        guard let view else { return nil }
+        if let outline = view as? NSOutlineView { return outline }
+        return view.subviews.lazy.compactMap { outline(in: $0) }.first
+    }
+
+    /// A click on `row`. In the `List`, a mouse event on the title, where
+    /// the row selects itself in our code (`InlineRenameClickTarget`). In
+    /// the outline view, AppKit's click loop does not run in a window that
+    /// is not on screen, so the test selects the row as that loop does
+    /// (`selectRowIndexes`, which tells the delegate).
+    private func click(row: Int, in h: Harness) {
+        if h.usesOutline {
+            h.outline.selectRowIndexes([row], byExtendingSelection: false)
+            return
+        }
+        let rect = h.outline.rect(ofRow: row)
+        let point = h.outline.convert(NSPoint(x: rect.minX + 70, y: rect.midY), to: nil)
+        func event(_ type: NSEvent.EventType) -> NSEvent? {
+            NSEvent.mouseEvent(
+                with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: h.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+            )
+        }
+        // The click's tracking reads the mouse-up from the event queue.
+        if let up = event(.leftMouseUp) { h.window.postEvent(up, atStart: false) }
+        if let down = event(.leftMouseDown) { h.window.sendEvent(down) }
+    }
+
+    /// Clicks the rows until one selects `item`, and waits for the window.
+    private func select(_ item: SidebarItem, in h: Harness) async throws {
+        for row in 0 ..< h.outline.numberOfRows {
+            click(row: row, in: h)
+            await settle { h.windowState.sidebar.selection == [item] }
+            if h.windowState.sidebar.selection == [item] { break }
+        }
+        try #require(h.windowState.sidebar.selection == [item], "a click selects \(item)")
+        try? await Task.sleep(for: .milliseconds(100))
+    }
+
+    /// A key press and its release, through the application.
+    private func press(_ keyCode: UInt16, _ characters: String, _ flags: NSEvent.ModifierFlags = [], repeats: Bool = false, in h: Harness) {
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            guard let event = NSEvent.keyEvent(
+                with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: h.window.windowNumber, context: nil, characters: characters,
+                charactersIgnoringModifiers: characters, isARepeat: repeats && type == .keyDown, keyCode: keyCode
+            )
+            else { continue }
+            NSApp.sendEvent(event)
+        }
+    }
+
+    private func commandDelete(repeats: Bool = false, in h: Harness) {
+        press(51, "\u{7f}", .command, repeats: repeats, in: h)
+    }
+
+    @Test(arguments: [false, true])
+    func cmd_delete_on_a_clicked_project_row_removes_the_project(outlineSidebar: Bool) async throws {
+        let h = try await makeHarness(outlineSidebar: outlineSidebar)
+        defer { h.close() }
+        try await select(.project(h.project.id), in: h)
+        #expect(h.sidebarHasKeys, "a click on the row gives the sidebar the keys")
+
+        commandDelete(in: h)
+        await settle { h.store.projects.isEmpty }
+        #expect(h.store.projects.isEmpty)
+    }
+
+    @Test(arguments: [false, true])
+    func a_click_on_a_tab_row_keeps_the_keys_in_the_sidebar(outlineSidebar: Bool) async throws {
+        let h = try await makeHarness(outlineSidebar: outlineSidebar)
+        defer { h.close() }
+        let tabID = try #require(h.tabID)
+        let paneID = try #require(h.state.model.tab(tabID)?.focusedPaneID)
+        try await select(.project(h.project.id), in: h)
+        try await select(.tab(projectID: h.project.id, tabID: tabID), in: h)
+
+        #expect(h.sidebarHasKeys)
+        #expect(FocusRestoration.sidebarKeepsKeys(over: paneID, in: h.window), "the pane's render leaves the keys")
+    }
+
+    @Test(arguments: [false, true])
+    func return_on_a_clicked_tab_row_renames_the_tab(outlineSidebar: Bool) async throws {
+        let h = try await makeHarness(outlineSidebar: outlineSidebar)
+        defer { h.close() }
+        let tabID = try #require(h.tabID)
+        try await select(.project(h.project.id), in: h)
+        try await select(.tab(projectID: h.project.id, tabID: tabID), in: h)
+
+        press(36, "\r", in: h)
+        await settle { h.windowState.sidebar.renameTarget != nil }
+        #expect(h.windowState.sidebar.renameTarget == .tab(tabID))
+    }
+
+    @Test(arguments: [false, true])
+    func cmd_delete_on_a_clicked_tab_row_closes_the_tab(outlineSidebar: Bool) async throws {
+        let h = try await makeHarness(outlineSidebar: outlineSidebar)
+        defer { h.close() }
+        let tabID = try #require(h.tabID)
+        try await select(.project(h.project.id), in: h)
+        try await select(.tab(projectID: h.project.id, tabID: tabID), in: h)
+
+        commandDelete(in: h)
+        await settle { h.state.model.tab(tabID) == nil }
+        #expect(h.state.model.tab(tabID) == nil)
+        #expect(h.store.projects.map(\.id) == [h.project.id], "the project stays")
+    }
+
+    @Test(arguments: [false, true])
+    func delete_alone_and_a_held_cmd_delete_remove_nothing(outlineSidebar: Bool) async throws {
+        let h = try await makeHarness(outlineSidebar: outlineSidebar)
+        defer { h.close() }
+        try await select(.project(h.project.id), in: h)
+
+        press(51, "\u{7f}", in: h)
+        commandDelete(repeats: true, in: h)
+        press(51, "\u{7f}", [.command, .shift], in: h)
+        try? await Task.sleep(for: .milliseconds(300))
+        #expect(h.store.projects.map(\.id) == [h.project.id])
+    }
+
+    /// The keys act only while the sidebar has them: in a pane, Return and
+    /// Cmd-Delete are the terminal's.
+    @Test
+    func the_keys_do_nothing_while_the_sidebar_does_not_have_them() async throws {
+        let h = try await makeHarness(outlineSidebar: true)
+        defer { h.close() }
+        try await select(.project(h.project.id), in: h)
+        h.window.makeFirstResponder(nil)
+
+        commandDelete(in: h)
+        press(36, "\r", in: h)
+        try? await Task.sleep(for: .milliseconds(300))
+        #expect(h.store.projects.map(\.id) == [h.project.id])
+        #expect(h.windowState.sidebar.renameTarget == nil)
+    }
+}

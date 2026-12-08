@@ -266,6 +266,9 @@ struct SidebarContent: View {
     /// row shows the drop highlight (`SidebarRowDropHighlight`).
     @State
     private var dropTargetProject: UUID?
+    /// True while the `List` has the keys of its window.
+    @FocusState
+    private var listHasKeys: Bool
     private let isInteractive: Bool
     private let paintsFallbackFooterBackground: Bool
     private let forcesScrollEdgeEffects: Bool
@@ -340,6 +343,7 @@ struct SidebarContent: View {
                 guard let project = projectStore.projects.first(where: { $0.id == projectID }) else { return }
                 appState.showProjectScreen(project, in: windowState)
             case let .tab(projectID, tabID):
+                keepSidebarKeys(onTab: tabID, of: projectID)
                 // A pinned row: loaded → select; unloaded → restore from
                 // its declaration.
                 if let project = appState.model.project(projectID) {
@@ -530,18 +534,12 @@ struct SidebarContent: View {
                 presentation.scrollPosition = position
             }
         ))
-        // Return and Cmd-Delete, with the outline view's rule (`SidebarKey`).
-        // A key in a rename's field stays the field's. A held key acts once.
-        .onKeyPress(keys: [.return, .delete], phases: .down) { press in
-            guard isInteractive, presentation.renameTarget == nil, let key = SidebarKey.of(press),
-                  let action = key.action(on: presentation.selection)
-            else { return .ignored }
-            switch action {
-            case let .rename(.project(id)): requestProjectRename(id)
-            case let .rename(.tab(_, tabID)): requestTabRename(tabID)
-            case let .remove(rows): removeSelection(rows)
-            }
-            return .handled
+        // A click on a row's title selects the row in our own code
+        // (`InlineRenameClickTarget`), and the `List` does not take the keys
+        // then. A selection of the user gives them to it (`focusRequests`).
+        .focused($listHasKeys)
+        .onChange(of: presentation.focusRequests) {
+            listHasKeys = true
         }
     }
 
@@ -589,11 +587,6 @@ struct SidebarContent: View {
                     case let .tab(_, tabID): requestTabRename(tabID)
                     }
                 },
-                onRemove: { rows in
-                    guard isInteractive else { return }
-                    removeSelection(rows)
-                },
-                takesKeys: isInteractive,
                 scrollPosition: presentation.scrollPosition,
                 onScroll: { top in
                     guard isInteractive else { return }
@@ -1265,19 +1258,30 @@ struct SidebarContent: View {
     }
 
     /// Shared by the context menu and its optional hover shortcut.
+    /// A tab that the user selects in the sidebar does not take the keys
+    /// from it (Ethan in issue 0820): its pane shows, and the arrows, Return
+    /// and Cmd-Delete still act on the rows (`FocusRestoration.keepSidebarKeys`).
+    /// A selection that only follows the window (a new tab, Cmd-1) is not
+    /// the user's choice in the sidebar, and its pane takes the keys.
+    private func keepSidebarKeys(onTab tabID: UUID, of projectID: UUID) {
+        let shown = windowState.activeProjectID == projectID && !windowState.showsProjectScreen
+            && appState.selectedTab(for: projectID, in: windowState)?.id == tabID
+        guard !shown, let paneID = appState.model.tab(tabID)?.focusedPaneID,
+              let window = appState.nsWindow(for: windowState)
+        else { return }
+        FocusRestoration.keepSidebarKeys(over: paneID, in: window)
+    }
+
     private func createTab(in project: Project) {
         appState.selectProject(project, in: windowState)
         appState.createTab(projectID: project.id, projects: projectStore.projects)
         windowState.expandedRows.insert(project.id)
     }
 
-    /// Remove the rows of a menu, one row or a set: the one engine of
-    /// Remove (`AppState.requestRemove`). It asks one question only when a
-    /// process runs, and clears the removed rows from the selection.
+    /// Remove the rows of a menu, one row or a set
+    /// (`AppState.requestRemove(_:in:store:)`).
     private func removeSelection(_ items: Set<SidebarItem>) {
-        let order = presentation.orderedItems
-        let rows = items.sorted { (order.firstIndex(of: $0) ?? .max) < (order.firstIndex(of: $1) ?? .max) }
-        appState.requestRemove(rows, store: projectStore)
+        appState.requestRemove(items, in: windowState, store: projectStore)
     }
 
     /// The New Project screen in this window's palette.
@@ -1293,13 +1297,11 @@ struct SidebarContent: View {
     }
 
     private func requestProjectRename(_ projectID: UUID) {
-        windowState.sidebarVisible = true
-        DispatchQueue.main.async { appState.renamingProjectID = projectID }
+        appState.requestProjectRename(projectID, in: windowState)
     }
 
     private func requestTabRename(_ tabID: UUID) {
-        windowState.sidebarVisible = true
-        DispatchQueue.main.async { appState.renamingTabID = tabID }
+        appState.requestTabRename(tabID, in: windowState)
     }
 }
 

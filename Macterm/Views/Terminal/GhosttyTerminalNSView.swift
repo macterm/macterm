@@ -1167,6 +1167,7 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     override func becomeFirstResponder() -> Bool {
         let result = super.becomeFirstResponder()
         if result {
+            if let window { FocusRestoration.terminalTookKeys(in: window) }
             syncSurfaceFocus(true)
             if surface != nil { onFocus?() }
         }
