@@ -907,6 +907,22 @@
         }
       }
     },
+    "A remote host needs no set-up, and all panes of a host use one login." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "원격 호스트는 설정이 필요 없으며, 한 호스트의 모든 페인은 한 번의 로그인을 사용합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "远程主机无需设置，一台主机的所有窗格使用一次登录。"
+          }
+        }
+      }
+    },
     "A remote project cannot open a directory on this Mac" : {
       "localizations" : {
         "ko" : {
@@ -2665,18 +2681,18 @@
         }
       }
     },
-    "Coding agents can use Macterm through its MCP server (macterm mcp). It replaces the agent skills." : {
+    "Coding agents can use Macterm through its MCP server. It replaces the agent skills." : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "코딩 에이전트는 MCP 서버(macterm mcp)로 Macterm을 사용할 수 있습니다. MCP 서버가 에이전트 스킬을 대체합니다."
+            "value" : "코딩 에이전트는 MCP 서버로 Macterm을 사용할 수 있습니다. MCP 서버가 에이전트 스킬을 대체합니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "编程智能体可以通过 Macterm 的 MCP 服务器（macterm mcp）使用 Macterm。它取代了智能体技能。"
+            "value" : "编程智能体可以通过 Macterm 的 MCP 服务器使用 Macterm。它取代了智能体技能。"
           }
         }
       }
@@ -5403,22 +5419,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Macterm 已在 %@ 上安装其服务器"
-          }
-        }
-      }
-    },
-    "Macterm installs its server on a remote host after one question. All panes of a host use one login." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Macterm은 한 번 묻고 원격 호스트에 서버를 설치합니다. 한 호스트의 모든 페인은 한 번의 로그인을 사용합니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Macterm 询问一次后在远程主机上安装其服务器。一台主机的所有窗格使用一次登录。"
           }
         }
       }
@@ -11031,18 +11031,18 @@
         }
       }
     },
-    "The Background SSH connections setting and Install zmx on Host are removed." : {
+    "The Background SSH connections setting is removed." : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Background SSH connections 설정과 Install zmx on Host가 제거되었습니다."
+            "value" : "Background SSH connections 설정이 제거되었습니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Background SSH connections 设置和 Install zmx on Host 已移除。"
+            "value" : "Background SSH connections 设置已移除。"
           }
         }
       }

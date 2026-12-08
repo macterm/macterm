@@ -68,7 +68,8 @@ jobs:
         run: mise run lint --verbose
 
   # Each symbol and path that an AGENTS.md names exists in the tree, and no file
-  # uses the old word for a project (scripts/check-words.py). It runs on every commit, because a change to
+  # uses the old word for a project (scripts/check-words.py), and the clips of the What's New sheet stay
+  # in their budget (scripts/check-whatsnew-clips.py). It runs on every commit, because a change to
   # any file can remove a name.
   agents:
     name: Agents Map
@@ -80,6 +81,9 @@ jobs:
       - name: Check Words
         if: success() || failure()
         run: python3 scripts/check-words.py
+      - name: Check What's New Clips
+        if: success() || failure()
+        run: python3 scripts/check-whatsnew-clips.py
 
   # The unit tests of the VM tool (scripts/vm). They need no VM.
   vm:

@@ -307,6 +307,7 @@ A native sheet, once, after the import of v1's files (`WhatsNewSheet`, `AppState
 - **Never on a fresh install.** `importV1Files` asks for it only when v1's `projects.json` or `workspaces_v3.json` is there. `Preferences.whatsNew` is nil before that, true while it waits, false after Continue: a quit before Continue shows it again, and a second import (a reset model) does not.
 - One window shows it: the key window, else the first (`presentWhatsNewIfPending`, from the import and from the launch task). A hermetic run reads it as done and writes nothing (`WhatsNewFlag.preferences`).
 - The box "End old sessions on your hosts" and its line show only when a v1 remote pane named a session (`Macterm/Remote/AGENTS.md`). A host that did not end them gets a toast.
+- **A feature line shows its clip when the bundle has it** (`WhatsNewClip`, design/012 section 4). A clip is `Macterm/Resources/whatsnew/<id>.mp4`, and the build puts it in the app's Resources with no folder. A line with no file shows its text only. The player (`WhatsNewClipPlayer`) is `AVPlayerView` with no controls, muted, in a loop. With Reduce Motion on, it shows the first frame and plays after a click. `scripts/check-whatsnew-clips.py` (CI job Agents Map) refuses a clip over 400 KB, all clips over 5 MB, and a file that `WhatsNewClip` does not name. Unit tests make their own clip: never add a test clip to the folder.
 
 ## Project color tags
 
