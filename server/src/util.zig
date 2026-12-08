@@ -10,19 +10,23 @@ const testing = std.testing;
 /// OSC 133;A (prompt start) marker.
 const OSC_133_A = "\x1b]133;A";
 
-/// Rewrites each OSC 133;A to have `redraw=0`, so that the terminal of a
-/// client keeps the prompt lines at a resize.
+/// Rewrites each OSC 133;A of the output and of a snapshot to have
+/// `redraw=0` (also over a `redraw=1` or `redraw=last` of the shell), so
+/// that the terminal of a client keeps the shell prompt at a resize.
 ///
-/// Without `redraw=0`, ghostty clears the prompt lines at a resize, because
-/// it expects the shell to draw them again. Only the leader's size reaches
-/// the pty, so the shell draws them again only after a resize of the
-/// leader. A client that does not lead (a second window on the same tab)
-/// then shows no prompt until the next output.
+/// Without `redraw=0`, ghostty clears the shell prompt at a resize, because
+/// it expects the shell to draw it again. Only the leader's size reaches the
+/// pty, so the shell draws it again only after a resize of the leader or at
+/// its next shell prompt. The surface of a mirror that resizes keeps no
+/// shell prompt until then. A mirror window shows `MirroredTabNotice`, not
+/// the panes, until it is the key window. Its claim then resizes the pty,
+/// and at the same size the pty gets no SIGWINCH, so the shell prompt stays
+/// empty.
 ///
-/// Issue 0320 measured this in the app: with no rewrite, a resize of the
-/// window that does not lead removed the prompt of nushell and fish (zsh
-/// kept it). The leader kept its prompt with and without the rewrite. The
-/// client cannot set the flag itself until libghostty lets it.
+/// Issue 0320 measured the surfaces: with no rewrite, the surface of a
+/// mirror lost the shell prompt of nushell and fish at its resize (zsh kept
+/// it). The leader kept its shell prompt with and without the rewrite.
+/// libghostty has no call that sets the flag for a surface (issue 0825).
 pub fn rewritePromptRedraw(alloc: std.mem.Allocator, data: []const u8) ?[]const u8 {
     // Fast-path: most PTY output has no escape sequences at all. A scalar
     // byte scan for ESC is cheaper than the full string indexOf below.
