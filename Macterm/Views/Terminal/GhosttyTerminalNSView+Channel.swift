@@ -293,7 +293,16 @@ final class SurfaceChannelHost: PaneSessionHost, @unchecked Sendable {
     }
 
     /// The lead is this surface's own: the session says it for each client.
+    ///
+    /// Only the leader's size reaches the pty, so only the leader's shell
+    /// draws its prompt again after a resize of the surface. The surface
+    /// clears the prompt lines at a resize only while it leads (fork patch
+    /// 0033). A surface that does not lead keeps them, as with `redraw=0`.
+    /// This is set here, in order with the output, not on the main queue.
     func paneLead(_ leader: Bool?) {
+        lock.lock()
+        if let surface { ghostty_surface_set_prompt_redraw(surface, leader == true) }
+        lock.unlock()
         DispatchQueue.main.async { [weak view] in view?.onLead?(leader) }
     }
 

@@ -307,9 +307,6 @@ const Session = struct {
     /// For the frame that a client's handler decodes. Reset after each frame.
     arena: std.heap.ArenaAllocator,
     pty_in: std.ArrayList(u8) = .empty,
-    /// The end of the last read that may be the start of a prompt mark
-    /// (`forwardOutput`). No client has these bytes yet.
-    held: std.ArrayList(u8) = .empty,
     has_output: bool = false,
     had_attached: bool = false,
     /// The shell's status, once reaped.
@@ -546,8 +543,6 @@ const Session = struct {
         if (n == 0) {
             s.pty_closed = true;
             lib_posix.close(s.pty_fd);
-            s.sendOutput(s.held.items);
-            s.held.clearRetainingCapacity();
             // SIGCHLD can come before or after the EOF. The exit goes out
             // when both are in.
             s.reap();
@@ -586,43 +581,23 @@ const Session = struct {
                 s.watch.reply.clearRetainingCapacity();
             }
             if (s.watch.ready.items.len == 0) continue;
-            s.forwardOutput(data[sent..at]);
+            s.sendOutput(data[sent..at]);
             sent = at;
             s.sendEvents();
         }
-        s.forwardOutput(data[sent..]);
+        s.sendOutput(data[sent..]);
         s.settleForeground();
         s.sendEvents();
     }
 
-    /// Sends pane output, after the bytes that the last call held. A prompt
-    /// mark that a read cut in two waits for the next read
-    /// (`util.promptStartTail`), so the rewrite sees it whole.
-    fn forwardOutput(s: *Session, data: []const u8) void {
-        if (data.len == 0) return;
-        var bytes = data;
-        var joined: ?[]u8 = null;
-        defer if (joined) |j| s.gpa.free(j);
-        if (s.held.items.len > 0) {
-            joined = std.mem.concat(s.gpa, u8, &.{ s.held.items, data }) catch null;
-            if (joined) |j| bytes = j else s.sendOutput(s.held.items);
-            s.held.clearRetainingCapacity();
-        }
-        const keep = util.promptStartTail(bytes);
-        s.sendOutput(bytes[0 .. bytes.len - keep]);
-        s.held.appendSlice(s.gpa, bytes[bytes.len - keep ..]) catch s.sendOutput(bytes[bytes.len - keep ..]);
-    }
-
-    /// Queues pane output for every client that shows the pane.
+    /// Queues pane output for every client that shows the pane, as the pty
+    /// gave it.
     fn sendOutput(s: *Session, data: []const u8) void {
         if (data.len == 0) return;
-        const out = util.rewritePromptRedraw(s.gpa, data) orelse data;
-        defer if (out.ptr != data.ptr) s.gpa.free(out);
-        // The offsets count what clients get, so the ring holds `out`.
-        s.output.append(s.gpa, out);
+        s.output.append(s.gpa, data);
         for (s.clients.items) |c| {
             if (!c.attached or c.behind or c.conn.dead) continue;
-            c.conn.out.push(s.gpa, m.pane_channel, .bytes, out, 0, .output) catch {
+            c.conn.out.push(s.gpa, m.pane_channel, .bytes, data, 0, .output) catch {
                 s.dropClient(c);
                 continue;
             };
@@ -1017,10 +992,8 @@ const Session = struct {
 
     /// False when the terminal state could not be read: nothing was sent.
     fn sendSnapshot(s: *Session, c: *Client, scrollback: bool) bool {
-        const raw = (if (scrollback) util.serializeTerminalState(s.gpa, &s.watch.term) else util.serializeScreenState(s.gpa, &s.watch.term)) orelse return false;
-        defer s.gpa.free(raw);
-        const data = util.rewritePromptRedraw(s.gpa, raw) orelse raw;
-        defer if (data.ptr != raw.ptr) s.gpa.free(data);
+        const data = (if (scrollback) util.serializeTerminalState(s.gpa, &s.watch.term) else util.serializeScreenState(s.gpa, &s.watch.term)) orelse return false;
+        defer s.gpa.free(data);
         s.sendPane(c, m.SnapshotStart, .{ .scrollback = scrollback, .offset = s.output.end() });
         var rest = data;
         while (rest.len > 0 and !c.conn.dead) {
