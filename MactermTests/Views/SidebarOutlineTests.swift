@@ -320,18 +320,18 @@ struct SidebarOutlineTests {
         let outline = coordinator.outline
         let tab = SidebarItem.tab(projectID: a, tabID: t1)
         coordinator.update(config(tree([t1]), selection: [tab], expanded: [a], log: log))
-        outline.keyDown(with: try key(36, "\r", in: window))
+        try outline.keyDown(with: key(36, "\r", in: window))
         #expect(log.renames == [tab])
 
         // Two rows: Return renames neither, Cmd-Delete removes both.
         coordinator.update(config(tree([t1]), selection: [tab, .project(c)], expanded: [a], log: log))
-        outline.keyDown(with: try key(36, "\r", in: window))
+        try outline.keyDown(with: key(36, "\r", in: window))
         #expect(log.renames == [tab])
-        outline.keyDown(with: try key(51, "\u{7F}", .command, in: window))
+        try outline.keyDown(with: key(51, "\u{7F}", .command, in: window))
         #expect(log.removals == [[tab, .project(c)]])
 
         // Delete with no Command removes nothing.
-        outline.keyDown(with: try key(51, "\u{7F}", in: window))
+        try outline.keyDown(with: key(51, "\u{7F}", in: window))
         #expect(log.removals.count == 1)
     }
 }

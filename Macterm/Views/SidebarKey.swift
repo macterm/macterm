@@ -24,7 +24,8 @@ enum SidebarKey: Equatable {
     static func of(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) -> SidebarKey? {
         let chord = modifiers.intersection(chordModifiers)
         switch keyCode {
-        case 36, 76: return chord.isEmpty ? .returnKey : nil
+        case 36,
+             76: return chord.isEmpty ? .returnKey : nil
         case 51: return chord == .command ? .commandDelete : nil
         default: return nil
         }
