@@ -580,7 +580,8 @@ struct SidebarContent: View {
                 onScroll: { top in
                     guard isInteractive else { return }
                     presentation.scrollPosition = top
-                }
+                },
+                drag: isInteractive ? outlineDrag : nil
             )
             .ignoresSafeArea()
         }
@@ -595,6 +596,49 @@ struct SidebarContent: View {
                     isInstalled: $footerInAccessory
                 )
             }
+        }
+    }
+
+    /// The drops on the outline view (design 016, step 3). The outline
+    /// view decides the place (`SidebarDropRule`); these calls move the
+    /// model, as the `List`'s drop destinations do.
+    private var outlineDrag: SidebarOutlineDrag {
+        SidebarOutlineDrag(
+            pinnedProject: appState.model.projects.first { $0.sidebar == .top }?.id ?? Self.noPinnedProject,
+            canSeparate: { paneID in
+                (appState.model.locate(pane: paneID)?.tab.splitRoot.allPanes().count ?? 0) > 1
+            },
+            perform: { item, landing in performOutlineDrop(item, at: landing) }
+        )
+    }
+
+    /// Moves a dragged row or pane to the place that the outline view showed.
+    /// The place names the row after it, so the offset is that row's index in
+    /// the model now.
+    private func performOutlineDrop(_ item: SidebarDropItem, at landing: SidebarDropLanding) {
+        switch landing {
+        case let .pinned(before):
+            let offset = before.flatMap { id in appState.pinnedRecords.firstIndex { $0.id == id } } ?? appState.pinnedRecords.count
+            switch item {
+            case let .tab(tab): receivePinnedTabDrop(tab, at: offset)
+            case let .pane(pane): appState.separatePaneIntoPinned(pane.paneID, atRecordIndex: offset)
+            case .project: break
+            }
+        case let .tabs(projectID, before):
+            guard let project = appState.model.project(projectID) else { return }
+            let tabs = appState.model.tabs(of: projectID)
+            let offset = before.flatMap { id in tabs.firstIndex { $0.id == id } } ?? tabs.count
+            switch item {
+            case let .tab(tab): receiveTabDrop([tab], into: project, at: offset)
+            case let .pane(pane): receivePaneDrop([pane], into: project, at: offset)
+            case .project: break
+            }
+        case let .projects(parent, before):
+            guard case let .project(dragged) = item else { return }
+            let siblings = projectStore.children(of: parent)
+            let offset = before.flatMap { id in siblings.firstIndex { $0.id == id } } ?? siblings.count
+            guard projectStore.move(dragged.projectID, into: parent, at: offset) else { return }
+            if let parent { windowState.expandedRows.insert(parent) }
         }
     }
 

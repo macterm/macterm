@@ -1,6 +1,7 @@
 import AppKit
 import os
 import SwiftUI
+import UniformTypeIdentifiers
 
 private let logger = Logger(subsystem: appBundleID, category: "SidebarOutline")
 
@@ -41,6 +42,9 @@ struct SidebarOutline: NSViewRepresentable {
     /// when it changes from another place.
     let scrollPosition: SidebarItem?
     let onScroll: (SidebarItem) -> Void
+    /// The drags of the rows and the drops on them (design 016, step 3).
+    /// Nil: the rows do not drag and take no drop.
+    var drag: SidebarOutlineDrag?
 
     /// The identifier of the outline view's scroll view, so that the
     /// footer's accessory finds it (`SidebarFooterAccessory`).
@@ -70,7 +74,7 @@ struct SidebarOutline: NSViewRepresentable {
 
     @MainActor
     final class Coordinator: NSObject, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMenuDelegate {
-        let outline = NSOutlineView()
+        let outline = SidebarOutlineView()
         private let scroll = NSScrollView()
         private var config: SidebarOutline?
         private var roots: [SidebarOutlineNode] = []
@@ -94,6 +98,17 @@ struct SidebarOutline: NSViewRepresentable {
         private var shownTop: SidebarItem?
         /// True when a restore waits for the scroll view to have a height.
         private var restorePending = false
+        /// True from the start of a drag of a row to its end, and while a
+        /// drag from another place is over the rows. The rows of the model
+        /// then wait (`update`): the outline view never changes its rows
+        /// under a drag, as Finder's do not (design 016 §1).
+        private(set) var dragActive = false
+        private var dropActive = false
+        /// The project whose row shows the drop pill (`SidebarDrop.pill`).
+        private(set) var pillProject: UUID?
+        /// The drop of the last validation: the line or the drop on a row
+        /// that the outline view shows.
+        private(set) var shownDrop: SidebarDrop?
 
         func makeScrollView() -> NSScrollView {
             let column = NSTableColumn(identifier: .init("row"))
@@ -125,6 +140,12 @@ struct SidebarOutline: NSViewRepresentable {
             menu.autoenablesItems = false
             menu.delegate = self
             outline.menu = menu
+            // The drags of the rows. The line is AppKit's own; never `.gap`
+            // (design 015). A drag that leaves the app carries nothing.
+            outline.registerForDraggedTypes([.mactermTabRow, .mactermProjectRow, .mactermPaneID])
+            outline.setDraggingSourceOperationMask(.move, forLocal: true)
+            outline.setDraggingSourceOperationMask([], forLocal: false)
+            outline.onDropOver = { [weak self] over in self?.dropOver(over) }
             scroll.documentView = outline
             scroll.hasVerticalScroller = true
             // The scroller shows only when the rows do not fit, as the
@@ -161,7 +182,8 @@ struct SidebarOutline: NSViewRepresentable {
                 scroll.contentInsets = insets
                 scroll.scrollerInsets = NSEdgeInsets(top: -Self.scrollerRaise, left: 0, bottom: 0, right: 0)
             }
-            let rowsChanged = config.roots != roots
+            // Under a drag the rows wait. The end of the drag applies them.
+            let rowsChanged = config.roots != roots && !isDragging
             if rowsChanged { apply(config.roots) }
             refreshVisibleCells()
             syncExpansion(config.roots, expanded: config.expanded)
@@ -244,6 +266,123 @@ struct SidebarOutline: NSViewRepresentable {
         func outlineView(_: NSOutlineView, typeSelectStringFor _: NSTableColumn?, item: Any) -> String? {
             guard let entry = item as? Entry else { return nil }
             return config?.title(entry.item)
+        }
+
+        // MARK: Drag and drop
+
+        private var isDragging: Bool {
+            dragActive || dropActive
+        }
+
+        func outlineView(_: NSOutlineView, pasteboardWriterForItem item: Any) -> (any NSPasteboardWriting)? {
+            guard config?.drag != nil, let entry = item as? Entry else { return nil }
+            // One row drags: the row that the press was on, as in the `List`.
+            let row = outline.row(forItem: entry)
+            guard outline.pressedRow < 0 || outline.pressedRow == row else { return nil }
+            return SidebarOutlineDrag.writer(for: entry.item)
+        }
+
+        func outlineView(_: NSOutlineView, draggingSession _: NSDraggingSession, willBeginAt _: NSPoint, forItems _: [Any]) {
+            dragBegan()
+        }
+
+        func outlineView(_: NSOutlineView, draggingSession _: NSDraggingSession, endedAt _: NSPoint, operation _: NSDragOperation) {
+            dragEnded()
+        }
+
+        /// A drag of a row begins: the rows of the model wait.
+        func dragBegan() {
+            dragActive = true
+        }
+
+        /// The drag of a row ends (a drop, Escape, a release outside).
+        func dragEnded() {
+            dragActive = false
+            showPill(nil)
+            endDrag()
+        }
+
+        /// A drag from any place comes over the rows or leaves them.
+        private func dropOver(_ over: Bool) {
+            dropActive = over
+            if !over {
+                showPill(nil)
+                endDrag()
+            }
+        }
+
+        /// The rows that waited for the drag come in.
+        private func endDrag() {
+            guard !isDragging, let config, config.roots != roots else { return }
+            update(config)
+        }
+
+        func outlineView(
+            _: NSOutlineView,
+            validateDrop info: any NSDraggingInfo,
+            proposedItem item: Any?,
+            proposedChildIndex index: Int
+        ) -> NSDragOperation {
+            shownDrop = resolve(info, item: item, index: index)
+            guard let drop = shownDrop else {
+                showPill(nil)
+                return []
+            }
+            outline.setDropItem(drop.parent.map(entry), dropChildIndex: drop.index)
+            showPill(drop.pill)
+            return .move
+        }
+
+        func outlineView(_: NSOutlineView, acceptDrop info: any NSDraggingInfo, item: Any?, childIndex index: Int) -> Bool {
+            showPill(nil)
+            guard let drag = config?.drag,
+                  let dropped = SidebarOutlineDrag.item(on: info.draggingPasteboard),
+                  let drop = resolve(info, item: item, index: index)
+            else { return false }
+            drag.perform(dropped, drop.landing)
+            return true
+        }
+
+        /// The drop for a proposal of AppKit (`SidebarDropRule`), from the
+        /// rows that the outline view shows.
+        private func resolve(_ info: any NSDraggingInfo, item: Any?, index: Int) -> SidebarDrop? {
+            guard let drag = config?.drag,
+                  let dropped = SidebarOutlineDrag.item(on: info.draggingPasteboard)
+            else { return nil }
+            let parent = (item as? Entry)?.item
+            var upperHalf = false
+            if let parent, let entry = entries[parent] {
+                let row = outline.row(forItem: entry)
+                let point = outline.convert(info.draggingLocation, from: nil)
+                // The outline view is flipped: the upper half has the smaller y.
+                upperHalf = row >= 0 && point.y < outline.rect(ofRow: row).midY
+            }
+            return SidebarDropRule.drop(
+                drag.payload(dropped),
+                parent: parent,
+                index: index,
+                upperHalf: upperHalf,
+                in: SidebarDropRule.Tree(roots: roots, expanded: config?.expanded ?? [], pinnedProject: drag.pinnedProject)
+            )
+        }
+
+        /// Gives the row of `project` the drop pill, and takes it off the
+        /// other rows.
+        private func showPill(_ project: UUID?) {
+            guard project != pillProject else { return }
+            pillProject = project
+            outline.enumerateAvailableRowViews { rowView, row in
+                (rowView as? SidebarOutlineRowView)?.isDropPill = isPillRow(row)
+            }
+        }
+
+        private func isPillRow(_ row: Int) -> Bool {
+            guard let pillProject, case let .project(id)? = (outline.item(atRow: row) as? Entry)?.item else { return false }
+            return id == pillProject
+        }
+
+        func outlineView(_: NSOutlineView, didAdd rowView: NSTableRowView, forRow row: Int) {
+            (rowView as? SidebarOutlineRowView)?.isDropPill = isPillRow(row)
         }
 
         // MARK: Rows
@@ -417,6 +556,21 @@ struct SidebarOutline: NSViewRepresentable {
 final class SidebarOutlineRowView: NSTableRowView {
     static let identifier = NSUserInterfaceItemIdentifier("SidebarOutlineRowView")
 
+    /// True on the row of the project that takes a drop between rows
+    /// (`SidebarDrop.pill`). The row then draws AppKit's own drop pill, the
+    /// same as for a drop on the row.
+    var isDropPill = false {
+        didSet {
+            guard isDropPill != oldValue else { return }
+            needsDisplay = true
+        }
+    }
+
+    override var isTargetForDropOperation: Bool {
+        get { super.isTargetForDropOperation || isDropPill }
+        set { super.isTargetForDropOperation = newValue }
+    }
+
     override var isSelected: Bool {
         didSet { updateCells() }
     }
@@ -533,5 +687,97 @@ final class SidebarHostingCell: NSTableCellView {
         guard let hit = super.hitTest(point), let item, let passesMouse else { return nil }
         let local = convert(point, from: superview)
         return passesMouse(item, local, bounds) ? hit : nil
+    }
+}
+
+/// The sidebar's outline view. It keeps the row of the last press, so that a
+/// drag takes that row only, and it tells the coordinator when a drag comes
+/// over the rows and leaves them.
+final class SidebarOutlineView: NSOutlineView {
+    /// The row of the last press, or -1.
+    private(set) var pressedRow = -1
+    var onDropOver: ((Bool) -> Void)?
+
+    override func mouseDown(with event: NSEvent) {
+        pressedRow = row(at: convert(event.locationInWindow, from: nil))
+        super.mouseDown(with: event)
+    }
+
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        onDropOver?(true)
+        return super.draggingEntered(sender)
+    }
+
+    override func draggingExited(_ sender: (any NSDraggingInfo)?) {
+        super.draggingExited(sender)
+        onDropOver?(false)
+    }
+
+    override func draggingEnded(_ sender: any NSDraggingInfo) {
+        super.draggingEnded(sender)
+        onDropOver?(false)
+    }
+
+    override func concludeDragOperation(_ sender: (any NSDraggingInfo)?) {
+        super.concludeDragOperation(sender)
+        onDropOver?(false)
+    }
+}
+
+extension NSPasteboard.PasteboardType {
+    /// The drag data of a tab row and a project row (`MovableTab`,
+    /// `MovableProject`, as JSON).
+    static let mactermTabRow = NSPasteboard.PasteboardType(UTType.mactermTab.identifier)
+    static let mactermProjectRow = NSPasteboard.PasteboardType(UTType.mactermProject.identifier)
+}
+
+/// What the sidebar gives its outline view for drags: the drop of each
+/// payload on the model.
+struct SidebarOutlineDrag {
+    /// The project of the pinned rows (`SidebarDropRule.Tree`).
+    let pinnedProject: UUID?
+    /// False for the only pane of its tab.
+    let canSeparate: (UUID) -> Bool
+    /// Moves the dragged row to the landing.
+    let perform: (SidebarDropItem, SidebarDropLanding) -> Void
+
+    func payload(_ item: SidebarDropItem) -> SidebarDragPayload {
+        switch item {
+        case let .tab(tab): .tab(tab.tabID)
+        case let .project(project): .project(project.projectID)
+        case let .pane(pane): .pane(pane.paneID, canSeparate: canSeparate(pane.paneID))
+        }
+    }
+
+    /// The drag data of a row. It is on the pasteboard from the start of the
+    /// drag, so a drop in another window reads it at once.
+    static func writer(for item: SidebarItem) -> NSPasteboardItem? {
+        let pasteboardItem = NSPasteboardItem()
+        switch item {
+        case let .tab(projectID, tabID):
+            guard let data = try? JSONEncoder().encode(MovableTab(tabID: tabID, sourceProjectID: projectID)) else { return nil }
+            pasteboardItem.setData(data, forType: .mactermTabRow)
+        case let .project(id):
+            guard let data = try? JSONEncoder().encode(MovableProject(projectID: id)) else { return nil }
+            pasteboardItem.setData(data, forType: .mactermProjectRow)
+        }
+        return pasteboardItem
+    }
+
+    /// The dragged row or pane on a drag pasteboard: the first item only.
+    static func item(on pasteboard: NSPasteboard) -> SidebarDropItem? {
+        guard let first = pasteboard.pasteboardItems?.first else { return nil }
+        if let data = first.data(forType: .mactermTabRow), let tab = try? JSONDecoder().decode(MovableTab.self, from: data) {
+            return .tab(tab)
+        }
+        if let data = first.data(forType: .mactermProjectRow),
+           let project = try? JSONDecoder().decode(MovableProject.self, from: data)
+        {
+            return .project(project)
+        }
+        if let data = first.data(forType: .mactermPaneID), let pane = MovablePane(payload: data) {
+            return .pane(pane)
+        }
+        return nil
     }
 }
