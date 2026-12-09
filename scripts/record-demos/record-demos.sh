@@ -575,9 +575,8 @@ demo5() {  # a remote project: ssh host, splits, a second tab, vim
 }
 
 # ----------------------------------------------------- the ephemeral host ----
-# A container with sshd, vim and zmx. Macterm's remote panes are zmx sessions
-# ON THE HOST, and zmx ships macOS binaries only, so the image builds it from
-# source — slow once, cached after.
+# A container with sshd, vim and zmx. Macterm's v1 remote panes are zmx
+# sessions ON THE HOST. The image takes the Linux release of upstream zmx 0.8.1.
 remote_up() {  # remote_up [key|password] — how the pane's ssh logs in
   local auth="${1:-key}" dir="$HERE/remote"
   [ -f "$dir/Containerfile" ] || die "missing $dir/Containerfile"
@@ -595,7 +594,7 @@ remote_up() {  # remote_up [key|password] — how the pane's ssh logs in
   fi
   cp "$dir/id_ed25519.pub" "$dir/authorized_keys"
   chmod 600 "$dir/id_ed25519"
-  say "building $RIMAGE (first run compiles zmx: ~3 min)"
+  say "building $RIMAGE"
   podman build -q --build-arg DEMO_PASSWORD="$RPASSWORD" -t "$RIMAGE" -f "$dir/Containerfile" "$dir" >/dev/null
   podman rm -f "$CNAME" >/dev/null 2>&1 || true
   # the prompt inside the pane should read like the host the demo names
