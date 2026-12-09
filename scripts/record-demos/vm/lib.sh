@@ -65,9 +65,9 @@ take_until() {
 }
 
 take_vm() { "$VM" -s "$TAKE_SLOT" "$@"; }
+take_ssh() { take_vm ssh "$@"; }
 # shellcheck source-path=SCRIPTDIR source=host.sh
 source "$TAKE_LIB_DIR/host.sh"
-take_ssh() { take_vm ssh "$@"; }
 
 take_begin() {
   local out rc=0

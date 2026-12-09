@@ -1,16 +1,18 @@
 #!/bin/bash
 # shellcheck shell=bash
 # host.sh: the remote host of a take in the VM. It is a podman container on
-# this Mac (scripts/record-demos/remote/Containerfile: sshd, vim, the zmx of
-# v1, no v2 server), published only on the address of the Mac on the VM's
-# network, and an ssh alias in the guest that points at it.
+# this Mac (scripts/record-demos/remote/Containerfile: sshd, vim, upstream
+# zmx 0.8.1 as on a v1 remote host, no v2 server), published only on the
+# address of the Mac on the VM's network, and an ssh alias in the guest that
+# points at it.
 #
 # lib.sh sources it. After take_begin, a demo calls:
 #
 #   host_up [key|password]   start the container, write the alias in the
 #                            guest, wait until the alias answers with the
 #                            marker of the image
-#   host_ssh <command>       run a command on the host from the guest, with the key
+#   host_ssh <word>...       run a command on the host from the guest, with the
+#                            key; the host gets the words as they are
 #   host_down                remove the alias from the guest and the container
 #                            (take_end does it too)
 #
@@ -23,7 +25,10 @@
 # The guest reaches the Mac at its default gateway, which is the address of
 # the Mac on Tart's bridge (192.168.64.1 by default). The container is
 # published on that address only, never on all addresses, so no other
-# machine on the network of the Mac can reach it.
+# machine on the network of the Mac can reach it. Each slot has its own
+# container and port, so a take and a user agent can each have a host.
+# The guest's /etc/hosts names the address with the alias, so the password
+# prompt of ssh says demo-box, not an address.
 #
 # A take never trusts the alias by its name: host_up refuses to go on unless
 # the alias answers with the marker of the image (/etc/macterm-demo), so a
@@ -31,8 +36,6 @@
 
 HOST_ALIAS=${HOST_ALIAS:-demo-box}
 HOST_USER=demo
-HOST_PORT=${HOST_PORT:-2222}
-HOST_CONTAINER=macterm-demo-vm
 # The image and the password are the ones of record-demos.sh, so the two
 # share one build.
 HOST_IMAGE=macterm-demo-remote
@@ -45,8 +48,14 @@ HOST_KEY="$HOST_DIR/id_ed25519"
 HOST_GUEST_KEY=".ssh/$HOST_ALIAS-macterm-take"
 HOST_BLOCK_START="# >>> $HOST_ALIAS (macterm take) >>>"
 HOST_BLOCK_END="# <<< $HOST_ALIAS (macterm take) <<<"
+# The guest's hosts file (a test gives its own).
+HOST_GUEST_HOSTS=${HOST_GUEST_HOSTS:-/etc/hosts}
+HOST_HOSTS_MARK="# macterm take"
 HOST_UP=""
 HOST_ADDRESS=""
+
+host_container() { echo "macterm-demo-vm-$TAKE_SLOT"; }
+host_port() { echo $((2220 + TAKE_SLOT)); }
 
 # podman of the podman installer, when podman is not on PATH.
 command -v podman >/dev/null 2>&1 || PATH="/opt/podman/bin:$PATH"
@@ -64,7 +73,8 @@ host_address() {
 host_bridge_check() {
   local ip=$1 iface
   iface=$(ifconfig -a | awk -v ip="$ip" '/^[^ \t]/ {i = $1} $1 == "inet" && $2 == ip {print i}')
-  [[ "$iface" == bridge* ]] || take_die "$ip is not the address of a bridge of this Mac ('$iface'): no container is published there"
+  # vmnet's bridges are bridge100 and up; bridge0 is Thunderbolt Bridge.
+  [[ "$iface" =~ ^bridge[1-9][0-9][0-9]+:?$ ]] || take_die "$ip is not the address of a bridge of this Mac ('$iface'): no container is published there"
 }
 
 host_podman_ready() {
@@ -79,10 +89,13 @@ host_podman_ready() {
 # option on the command line wins over ~/.ssh/config).
 HOST_KEY_OPTS="-o BatchMode=yes -o ConnectTimeout=3 -o PubkeyAuthentication=yes -o PreferredAuthentications=publickey -o IdentityFile=~/$HOST_GUEST_KEY -o IdentitiesOnly=yes"
 
+# Two shells parse the command: the guest's, then the host's (ssh joins its
+# words with spaces). So the words are quoted for the host's shell, and that
+# string is quoted again for the guest's shell.
 host_ssh() {
-  local args="" a
-  for a in "$@"; do args+=" $(printf '%q' "$a")"; done
-  take_ssh "ssh $HOST_KEY_OPTS $HOST_USER@$HOST_ALIAS$args"
+  local remote="" a
+  for a in "$@"; do remote+="${remote:+ }$(printf '%q' "$a")"; done
+  take_ssh "ssh $HOST_KEY_OPTS $HOST_USER@$HOST_ALIAS $(printf '%q' "$remote")"
 }
 
 host_answers() { host_ssh true >/dev/null 2>&1; }
@@ -93,8 +106,9 @@ host_block() {
   local auth=$1
   echo "$HOST_BLOCK_START"
   echo "Host $HOST_ALIAS"
-  echo "  HostName $HOST_ADDRESS"
-  echo "  Port $HOST_PORT"
+  # The name comes from the guest's /etc/hosts (host_up).
+  echo "  HostName $HOST_ALIAS"
+  echo "  Port $(host_port)"
   echo "  User $HOST_USER"
   if [ "$auth" = password ]; then
     # The pane must get the login: no key, no agent.
@@ -109,12 +123,22 @@ host_block() {
   echo "  UserKnownHostsFile /dev/null"
   echo "  LogLevel ERROR"
   echo "$HOST_BLOCK_END"
-  echo
 }
 
 # Removes the block from the guest's config: the lines from the start mark
-# to the end mark.
-HOST_UNBLOCK="f=~/.ssh/config; if [ -f \$f ]; then awk -v s=\"$HOST_BLOCK_START\" -v e=\"$HOST_BLOCK_END\" '\$0 == s {skip = 1} !skip {print} \$0 == e {skip = 0}' \$f > \$f.new && mv \$f.new \$f && chmod 600 \$f; fi"
+# to the end mark, and the empty line after it.
+HOST_UNBLOCK="f=~/.ssh/config; if [ -f \$f ]; then awk -v s=\"$HOST_BLOCK_START\" -v e=\"$HOST_BLOCK_END\" '\$0 == s {skip = 1} skip {if (\$0 == e) {skip = 0; blank = 1}; next} blank && \$0 == \"\" {blank = 0; next} {blank = 0; print}' \$f > \$f.new && mv \$f.new \$f && chmod 600 \$f; fi"
+
+# Writes the guest's hosts file again, with the line of the alias (an
+# address) or with no line of it (no argument). The guest's admin has sudo
+# with no password.
+host_hosts() {
+  local hosts
+  hosts=$(take_ssh "cat $HOST_GUEST_HOSTS") || take_die "cannot read $HOST_GUEST_HOSTS in the guest"
+  hosts=$(grep -vF "$HOST_HOSTS_MARK" <<<"$hosts" || true)
+  if [ -n "${1:-}" ]; then hosts+=$'\n'"$1 $HOST_ALIAS $HOST_HOSTS_MARK"; fi
+  printf '%s\n' "$hosts" | take_ssh "sudo -n tee $HOST_GUEST_HOSTS >/dev/null && { sudo -n dscacheutil -flushcache 2>/dev/null || true; }"
+}
 
 host_up() {
   local auth=${1:-key}
@@ -132,15 +156,16 @@ host_up() {
   take_log "building $HOST_IMAGE (the first build downloads its packages)"
   podman build -q --build-arg DEMO_PASSWORD="$HOST_PASSWORD" -t "$HOST_IMAGE" \
     -f "$HOST_DIR/Containerfile" "$HOST_DIR" >/dev/null || take_die "podman build failed"
-  podman rm -f "$HOST_CONTAINER" >/dev/null 2>&1 || true
+  podman rm -f "$(host_container)" >/dev/null 2>&1 || true
   HOST_UP=1
   # The prompt in a pane shows the name of the alias.
-  podman run -d --name "$HOST_CONTAINER" --hostname "$HOST_ALIAS" \
-    -p "$HOST_ADDRESS:$HOST_PORT:22" "$HOST_IMAGE" >/dev/null || take_die "podman run failed"
+  podman run -d --name "$(host_container)" --hostname "$HOST_ALIAS" \
+    -p "$HOST_ADDRESS:$(host_port):22" "$HOST_IMAGE" >/dev/null || take_die "podman run failed"
 
   take_ssh "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat > ~/$HOST_GUEST_KEY && chmod 600 ~/$HOST_GUEST_KEY" <"$HOST_KEY"
   host_block "$auth" |
-    take_ssh "$HOST_UNBLOCK; f=~/.ssh/config; touch \$f; { cat; cat \$f; } > \$f.new && mv \$f.new \$f && chmod 600 \$f"
+    take_ssh "$HOST_UNBLOCK; f=~/.ssh/config; touch \$f; { cat; echo; cat \$f; } > \$f.new && mv \$f.new \$f && chmod 600 \$f"
+  host_hosts "$HOST_ADDRESS"
 
   take_until 30 host_answers || take_die "$HOST_ALIAS did not answer ssh in 30 s"
   # Never go on against something that is not the container: the alias can
@@ -148,15 +173,15 @@ host_up() {
   local marker
   marker=$(host_ssh cat /etc/macterm-demo 2>/dev/null || true)
   [ "$marker" = "$HOST_MARKER" ] || take_die "$HOST_USER@$HOST_ALIAS is not the demo container (marker '$marker')"
-  take_log "host up: $HOST_USER@$HOST_ALIAS = $HOST_ADDRESS:$HOST_PORT, $auth login, $(host_ssh zmx version 2>/dev/null | head -1)"
+  take_log "host up: $HOST_USER@$HOST_ALIAS = $HOST_ADDRESS:$(host_port), $auth login, $(host_ssh zmx version 2>/dev/null | head -1)"
 }
 
+# The container first: a guest that does not answer must not keep it.
 host_down() {
-  [ -n "$HOST_UP" ] || return 0
-  if [ -n "${TAKE_SLOT:-}" ]; then
-    take_ssh "$HOST_UNBLOCK; rm -f ~/$HOST_GUEST_KEY" >/dev/null 2>&1 || true
-  fi
-  podman rm -f "$HOST_CONTAINER" >/dev/null 2>&1 || true
+  [ -n "$HOST_UP" ] && [ -n "${TAKE_SLOT:-}" ] || return 0
+  podman rm -f "$(host_container)" >/dev/null 2>&1 || true
+  take_ssh "$HOST_UNBLOCK; rm -f ~/$HOST_GUEST_KEY" >/dev/null 2>&1 || true
+  (host_hosts) >/dev/null 2>&1 || true
   HOST_UP=""
   take_log "host down"
 }
