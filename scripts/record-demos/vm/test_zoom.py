@@ -10,6 +10,7 @@ a box, it gets the view of the frame, and compares it with the model
 (zoom.view_at).
 """
 import json
+import math
 import os
 import re
 import shutil
@@ -33,18 +34,24 @@ def evaluate(expr, it):
     """Evaluate an expression of zoom.expression with the meaning that ffmpeg gives it."""
     py = re.sub(r"\bif\(", "IF(", expr)
     py = re.sub(r"\blt\(", "LT(", py)
-    return eval(py, {"IF": lambda c, a, b: a if c else b, "LT": lambda a, b: a < b, "it": it})
+    # IF evaluates both of its branches, so pow also sees times outside a move.
+    def pow_(a, b):
+        try:
+            return a ** b
+        except OverflowError:
+            return float("inf")
+    return eval(py, {"IF": lambda c, a, b: a if c else b, "LT": lambda a, b: a < b, "pow": pow_, "it": it})
 
 
 class ParseTests(unittest.TestCase):
     def test_reads_rects_full_and_the_default_ease(self):
-        got = keys({"t": 0, "rect": "full"}, {"t": 1.8, "rect": [10, 20, 300, 200], "ease": 0.5},
-                   {"t": 4, "rect": "full"})
-        self.assertEqual(got, [zoom.Key(0, None, 0.6), zoom.Key(1.8, (10, 20, 300, 200), 0.5),
-                               zoom.Key(4, None, 0.6)])
+        got = keys({"t": 0, "rect": "full"}, {"t": 2.2, "rect": [10, 20, 300, 200], "ease": 0.8},
+                   {"t": 4.2, "rect": "full"})
+        self.assertEqual(got, [zoom.Key(0, None, 1.0), zoom.Key(2.2, (10, 20, 300, 200), 0.8),
+                               zoom.Key(4.2, None, 1.0)])
 
     def test_skips_blank_lines(self):
-        self.assertEqual(zoom.parse_timeline(["\n", '{"t": 1, "rect": "full"}\n']), [zoom.Key(1, None, 0.6)])
+        self.assertEqual(zoom.parse_timeline(["\n", '{"t": 1, "rect": "full"}\n']), [zoom.Key(1, None, 1.0)])
 
     def assertRejects(self, text, *items):
         with self.assertRaises(zoom.TimelineError) as e:
@@ -52,15 +59,20 @@ class ParseTests(unittest.TestCase):
         self.assertIn(text, str(e.exception))
 
     def test_a_hold_shorter_than_the_minimum_is_an_error(self):
-        # The move to the rect ends at 1.6 s; the next starts 1.1 s later.
-        self.assertRejects("holds 1.10 s", {"t": 1, "rect": [0, 0, 400, 300]}, {"t": 2.7, "rect": "full"})
+        # The move to the rect ends at 2 s; the next starts 1.1 s later.
+        self.assertRejects("holds 1.10 s", {"t": 1, "rect": [0, 0, 400, 300]}, {"t": 3.1, "rect": "full"})
 
     def test_a_hold_of_the_minimum_passes(self):
-        keys({"t": 1, "rect": [0, 0, 400, 300]}, {"t": 2.8, "rect": "full"})
+        keys({"t": 1, "rect": [0, 0, 400, 300]}, {"t": 3.2, "rect": "full"})
+
+    def test_a_first_full_is_no_move(self):
+        keys({"t": 1, "rect": "full"}, {"t": 2.2, "rect": [0, 0, 400, 300]}, {"t": 4.4, "rect": "full"})
+        self.assertRejects("holds 1.00 s", {"t": 1, "rect": [0, 0, 400, 300]}, {"t": 3.2, "rect": "full"},
+                           {"t": 5.2, "rect": [0, 0, 400, 300]}, {"t": 7.4, "rect": "full"})
 
     def test_an_ease_out_of_range_is_an_error(self):
-        self.assertRejects("ease 0.3", {"t": 1, "rect": "full", "ease": 0.3})
-        self.assertRejects("ease 1", {"t": 1, "rect": "full", "ease": 1})
+        self.assertRejects("ease 0.6", {"t": 1, "rect": "full", "ease": 0.6})
+        self.assertRejects("ease 1.5", {"t": 1, "rect": "full", "ease": 1.5})
 
     def test_the_last_focus_must_be_full(self):
         self.assertRejects('not "full"', {"t": 1, "rect": [0, 0, 400, 300]})
@@ -112,21 +124,34 @@ class FitTests(unittest.TestCase):
 
 class PathTests(unittest.TestCase):
     def setUp(self):
-        self.moves = zoom.path(keys({"t": 2, "rect": [700, 400, 40, 20], "ease": 0.5},
-                                    {"t": 5, "rect": "full", "ease": 0.6}), FULL_MASTER)
+        self.moves = zoom.path(keys({"t": 2, "rect": [700, 400, 40, 20], "ease": 0.8},
+                                    {"t": 5, "rect": "full", "ease": 1.0}), FULL_MASTER)
         self.zoomed = self.moves[0][2]
 
     def test_holds_before_between_and_after_the_moves(self):
         for t in (0, 1.99):
             self.assertEqual(zoom.view_at(self.moves, FULL_MASTER, t), zoom.full(FULL_MASTER))
-        for t in (2.5, 4, 4.99):
+        for t in (2.8, 4, 4.99):
             self.assertEqual(zoom.view_at(self.moves, FULL_MASTER, t), self.zoomed)
-        self.assertEqual(zoom.view_at(self.moves, FULL_MASTER, 5.6), zoom.full(FULL_MASTER))
+        self.assertEqual(zoom.view_at(self.moves, FULL_MASTER, 6.0), zoom.full(FULL_MASTER))
 
-    def test_eases_with_smoothstep(self):
+    def test_eases_the_zoom_factor_with_smoothstep(self):
         w = lambda t: zoom.view_at(self.moves, FULL_MASTER, t).w
-        self.assertAlmostEqual(w(2.25), 2160)  # half way at half the ease
-        self.assertAlmostEqual(w(2.125), 2880 - 1440 * 0.15625)  # not linear (0.25)
+        # The zoom goes from 1x to 2x: half way is 2 ** 0.5, not a width of 2160.
+        self.assertAlmostEqual(w(2.4), 2880 / 2 ** 0.5)
+        # A quarter into the ease, the zoom did smoothstep(0.25) of its log.
+        self.assertAlmostEqual(w(2.2), 2880 / 2 ** zoom.smoothstep(0.25))
+
+    def test_a_zoom_keeps_one_point_in_place(self):
+        a, b = zoom.full(FULL_MASTER), self.zoomed
+        f = (b.x - a.x) / (a.w - b.w)  # the place, in widths of the view, that both views show the same
+        for u in (0.1, 0.3, 0.5, 0.8):
+            v = zoom.ease_at(a, b, u)
+            self.assertAlmostEqual(v.x + f * v.w, a.x + f * a.w, places=6)
+
+    def test_a_pan_eases_with_smoothstep(self):
+        a, b = zoom.View(0, 0, 1440), zoom.View(1000, 200, 1440)
+        self.assertEqual(zoom.ease_at(a, b, 0.25), zoom.View(156.25, 31.25, 1440))
 
     def test_the_expression_is_the_model(self):
         for offset in (0, 1.5):
@@ -153,18 +178,21 @@ class PathTests(unittest.TestCase):
 class SyntheticTests(unittest.TestCase):
     """A synthetic recording: a red box A and a green box B on grey.
 
-    The master has a frame each 2 s, and the clip starts at 1 s, between two
-    frames: screencapture writes a frame only when the screen changes. B shows
-    from the frame at 4 s of the master, so the clip shows where its frames
-    come from."""
+    The master has a variable frame rate, as screencapture writes it: a frame
+    only when the screen changes, so bursts of frames and gaps of more than a
+    second (MASTER_FRAMES, of a 60 fps source). The clip starts at 1 s, in a
+    gap. B shows from the frame at 4 s of the master, so the clip shows where
+    its frames come from."""
     B_SHOWS = 4.0
+    MASTER_FRAMES = "eq(n,240)+not(mod(n,7))*lt(mod(n,113),40)"
     BASE = zoom.Base(238, 56, 2404, 1584)  # the window crop of a take
     A = (130, 150, 200, 300)  # points: near the left edge of the crop, so its view clamps
     B = (560, 330, 700, 450)  # points: large, so its view zooms less than 2x
     TRIM = (1.0, 11.0)
-    TIMELINE = [{"t": 0, "rect": "full"}, {"t": 2.0, "rect": list(A), "ease": 0.6},
-                {"t": 4.0, "rect": "full", "ease": 0.6}, {"t": 6.0, "rect": list(B), "ease": 0.7},
-                {"t": 8.0, "rect": "full", "ease": 0.5}]
+    TO_B = 6.6  # the move to B: the frames before it measure A, the frames from it B
+    TIMELINE = [{"t": 0, "rect": "full"}, {"t": 1.8, "rect": list(A), "ease": 1.0},
+                {"t": 4.4, "rect": "full", "ease": 1.0}, {"t": TO_B, "rect": list(B), "ease": 1.2},
+                {"t": 9.0, "rect": "full", "ease": 0.8}]
 
     @classmethod
     def setUpClass(cls):
@@ -174,8 +202,8 @@ class SyntheticTests(unittest.TestCase):
                          % (*(v * zoom.POINT for v in r), c, shows)
                          for r, c, shows in ((cls.A, "0xFF0000", 0), (cls.B, "0x00FF00", cls.B_SHOWS)))
         subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
-                        "color=c=0x282828:s=2880x1800:r=0.5:d=12," + boxes,
-                        "-c:v", "libx264", "-pix_fmt", "yuv420p", master], check=True)
+                        "color=c=0x282828:s=2880x1800:r=60:d=12," + boxes + ",select='%s'" % cls.MASTER_FRAMES,
+                        "-fps_mode", "vfr", "-c:v", "libx264", "-pix_fmt", "yuv420p", master], check=True)
         focus = os.path.join(cls.dir, "take.focus.jsonl")
         with open(focus, "w") as f:
             f.writelines(json.dumps(k) + "\n" for k in cls.TIMELINE)
@@ -235,7 +263,7 @@ class SyntheticTests(unittest.TestCase):
     def view(self, n):
         """The view of frame n, from the box that its move is about."""
         t = self.TRIM[0] + n / zoom.FPS
-        rect, channel = (self.A, 0) if t < 6.0 else (self.B, 1)
+        rect, channel = (self.A, 0) if t < self.TO_B else (self.B, 1)
         x0, y0, x1, y1 = self.box(self.frames[n], channel)
         bx, by, bw, bh = (v * zoom.POINT for v in rect)
         # Pixels of the clip for one pixel of the master. The error of an edge
@@ -249,6 +277,16 @@ class SyntheticTests(unittest.TestCase):
              "-of", "json", self.clip], check=True, capture_output=True, text=True).stdout)["streams"]
         self.assertEqual(info, [{"codec_name": "h264", "width": 1120, "height": self.h, "r_frame_rate": "30/1"}])
         self.assertEqual(len(self.frames), 300)
+
+    def test_the_master_has_a_variable_frame_rate(self):
+        times = [float(v) for v in subprocess.run(
+            ["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "frame=pts_time",
+             "-of", "csv=p=0", self.master], check=True, capture_output=True, text=True).stdout.replace(",", " ").split()]
+        gaps = [b - a for a, b in zip(times, times[1:])]
+        self.assertLess(len(times), 60)
+        self.assertGreater(max(gaps), 1.0)
+        self.assertLess(min(gaps), 0.2)
+        self.assertFalse(any(abs(t - self.TRIM[0]) < 0.05 for t in times))  # no frame at the start of the trim
 
     def test_each_frame_shows_the_master_at_its_time(self):
         shown = [n for n in range(len(self.frames)) if 1 in self.frames[n][1::3].translate(self.ON)]
@@ -274,15 +312,49 @@ class SyntheticTests(unittest.TestCase):
         frame = lambda t: round((t - self.TRIM[0]) * zoom.FPS)
         full_w, a_w = self.BASE.w, self.moves[1][2].w
         self.assertEqual(a_w, self.BASE.w / 2)  # A is small: the limit of 2x
-        # A quarter into the ease the view moved 16 % of the way, not 25 %.
-        quarter = (full_w - widths[frame(2.15)]) / (full_w - a_w)
+        # A quarter into the ease the zoom did 16 % of its way (in log), not 25 %.
+        quarter = math.log(full_w / widths[frame(2.05)]) / math.log(full_w / a_w)
         self.assertAlmostEqual(quarter, zoom.smoothstep(0.25), delta=0.03)
         # The hold on A: every frame has the same view, within a pixel of the clip.
-        hold = [widths[n] for n in range(frame(2.6) + 1, frame(4.0))]
+        hold = [widths[n] for n in range(frame(2.8) + 1, frame(4.4))]
         self.assertLess((max(hold) - min(hold)) * zoom.OUT_W / a_w, 1)
         # B is large: it zooms less than 2x, and the clip ends on the whole frame.
         self.assertGreater(self.moves[3][2].w, self.BASE.w / 2)
         self.assertAlmostEqual(widths[len(self.frames) - 1], full_w, delta=full_w * 0.003)
+
+    # The most that one frame of the clip may do of a move, and how far from
+    # half the move may be at half the ease (both in the log of the zoom).
+    # Smoothstep at the shortest ease (EASE_MIN, 24 frames) does at most 6.25 %;
+    # the rest is the error of the measure.
+    STEP_MAX = 0.08
+    HALF_ERROR = 0.05
+
+    def test_each_zoom_eases_in_and_out(self):
+        """Each zoom, in the quantity the eye reads: the log of the zoom factor.
+
+        No frame does more than STEP_MAX of the move. The move is half done at
+        half the ease, so that the zoom in and the zoom out look the same. The
+        speed rises and falls: it is low in the first and the last tenth of the
+        ease, and highest in the middle third."""
+        for i, (start, ease, to) in enumerate(self.moves):
+            if i == 0:
+                continue  # the first focus is "full": no move
+            a = self.moves[i - 1][2]
+            first = int(math.ceil((start - self.TRIM[0]) * zoom.FPS))
+            last = int(math.floor((start + ease - self.TRIM[0]) * zoom.FPS))
+            ns = range(first - 1, last + 2)
+            done = [math.log(self.view(n)[2].w / a.w) / math.log(to.w / a.w) for n in ns]
+            steps = [b - a for a, b in zip(done, done[1:])]
+            why = "move %d at %s s: %s" % (i, start, ["%.3f" % d for d in done])
+            self.assertLess(max(steps), self.STEP_MAX, why)
+            self.assertGreater(min(steps), -0.02, why)  # no frame goes back
+            half = done[ns.index(int(round((start + ease / 2 - self.TRIM[0]) * zoom.FPS)))]
+            self.assertAlmostEqual(half, 0.5, delta=self.HALF_ERROR, msg=why)
+            peak = max(range(len(steps)), key=lambda k: steps[k])
+            self.assertTrue(len(steps) / 3 <= peak <= 2 * len(steps) / 3, why)
+            tenth = max(1, len(steps) // 10)
+            for edge in steps[:tenth] + steps[-tenth:]:
+                self.assertLess(edge, steps[peak] * 0.4, why)
 
 
 LIB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib.sh")

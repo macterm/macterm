@@ -11,13 +11,13 @@ take shorter, never encode harder. The master is never changed.
 is the whole master. --focus is the focus timeline of the take (take_focus in
 lib.sh): one JSON object on each line,
 
-    {"t": 3.2, "rect": [x, y, w, h], "ease": 0.6}    or    {"t": 9.0, "rect": "full"}
+    {"t": 3.2, "rect": [x, y, w, h], "ease": 1.0}    or    {"t": 9.0, "rect": "full"}
 
 t is in seconds from the start mark of the recorder (the time of the master),
 rect is in points of the guest screen (POINT pixels of the master each), and
 "full" is the base frame. At t the view starts to move to the rect, and it
-arrives after ease seconds (smoothstep). Without --focus, the clip shows the
-base frame for its whole length.
+arrives after ease seconds. Without --focus, the clip shows the base frame for
+its whole length. The ease is in the zoom that the eye sees (ease_at).
 
 A timeline that breaks a rule (EASE_MIN to EASE_MAX, HOLD_MIN, "full" at the
 end) stops the encode: fix the timeline in the demo script.
@@ -36,7 +36,7 @@ CRF = 28
 BUDGET = 400 * 1024
 POINT = 2  # pixels of the master in one point of the guest screen
 ZOOM_MAX = 2.0
-EASE_MIN, EASE_MAX, EASE_DEFAULT = 0.5, 0.7, 0.6
+EASE_MIN, EASE_MAX, EASE_DEFAULT = 0.8, 1.2, 1.0
 HOLD_MIN = 1.2
 
 
@@ -97,7 +97,9 @@ def parse_timeline(lines) -> List[Key]:
         if not EASE_MIN <= ease <= EASE_MAX:
             raise TimelineError("line %d: ease %s is not from %s to %s s" % (n, ease, EASE_MIN, EASE_MAX))
         if keys:
-            hold = t - (keys[-1].t + keys[-1].ease)
+            # A first "full" is no move: the view is the base frame already.
+            moved = 0 if len(keys) == 1 and keys[0].rect is None else keys[-1].ease
+            hold = t - (keys[-1].t + moved)
             if hold < HOLD_MIN - 1e-9:  # the times have milliseconds
                 raise TimelineError("line %d: the view holds %.2f s before this move, less than %s s" % (n, hold, HOLD_MIN))
         keys.append(Key(t, rect, ease))
@@ -140,6 +142,21 @@ def smoothstep(u: float) -> float:
     return u * u * (3 - 2 * u)
 
 
+def ease_at(a: View, b: View, u: float) -> View:
+    """The view at u (0 to 1) of the move from a to b.
+
+    The eye reads a zoom as a factor, not as a width: a width that eases
+    linearly makes the zoom in slow at the start and fast at the end, with no
+    ease out (take 0829). So the smoothstep is on the log of the width
+    (r ** s), and x and y are affine in the width: the point that a and b show
+    at the same place in the clip stays there, and the move is one zoom about
+    it. A move with no change of width is a pan, eased with the same s."""
+    s = smoothstep(u)
+    r = b.w / a.w
+    p = s if abs(r - 1) < 1e-9 else (r ** s - 1) / (r - 1)
+    return View(a.x + (b.x - a.x) * p, a.y + (b.y - a.y) * p, a.w * r ** s)
+
+
 def view_at(moves, base: Base, t: float) -> View:
     """The view at t (seconds of the master): the model of the expressions."""
     view = full(base)
@@ -147,8 +164,7 @@ def view_at(moves, base: Base, t: float) -> View:
         if t < start:
             break
         if t < start + ease:
-            s = smoothstep((t - start) / ease)
-            return View(*(a + (b - a) * s for a, b in zip(view, to)))
+            return ease_at(view, to, (t - start) / ease)
         view = to
     return view
 
@@ -163,10 +179,17 @@ def expression(moves, base: Base, field: int, offset: float) -> str:
     expr = "%.4f" % views[-1][field]
     for i in range(len(moves) - 1, -1, -1):
         start, ease, to = moves[i]
-        a, b = "%.4f" % views[i][field], "%.4f" % to[field]
+        a, b = views[i], to
         u = "((%s-%g)/%g)" % (T, start, ease)
-        expr = "if(lt(%s,%g),%s,if(lt(%s,%g),%s+(%s-%s)*%s*%s*(3-2*%s),%s))" % (
-            T, start, a, T, start + ease, a, b, a, u, u, u, expr)
+        s = "(%s*%s*(3-2*%s))" % (u, u, u)
+        r = b.w / a.w
+        if field == 2:
+            during = "%.4f*pow(%.10f,%s)" % (a.w, r, s)
+        else:
+            p = s if abs(r - 1) < 1e-9 else "((pow(%.10f,%s)-1)/%.10f)" % (r, s, r - 1)
+            during = "%.4f+%.4f*%s" % (a[field], b[field] - a[field], p)
+        expr = "if(lt(%s,%g),%.4f,if(lt(%s,%g),%s,%s))" % (
+            T, start, a[field], T, start + ease, during, expr)
     return expr
 
 
