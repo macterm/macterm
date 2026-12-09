@@ -133,7 +133,8 @@ struct SidebarKeyResponderTests {
             if h.windowState.sidebar.selection == [item] { break }
         }
         try #require(h.windowState.sidebar.selection == [item], "a click selects \(item)")
-        try? await Task.sleep(for: .milliseconds(100))
+        // Past the sidebar's second look for the keys (`SidebarKeyFocus`).
+        try? await Task.sleep(for: .milliseconds(300))
     }
 
     private func keyEvent(
@@ -275,10 +276,12 @@ struct SidebarKeyResponderTests {
         try await select(.project(h.project.id), in: h)
         h.window.makeFirstResponder(nil)
         try await select(.tab(projectID: h.project.id, tabID: tabID), in: h)
-        #expect(h.sidebarHasKeys)
+        await settle { h.sidebarHasKeys }
+        #expect(h.sidebarHasKeys, "a click on a tab row, first responder \(String(describing: h.window.firstResponder))")
         h.window.makeFirstResponder(nil)
         try await select(.project(h.project.id), in: h)
-        #expect(h.sidebarHasKeys)
+        await settle { h.sidebarHasKeys }
+        #expect(h.sidebarHasKeys, "a click on the project row, first responder \(String(describing: h.window.firstResponder))")
 
         commandDelete(in: h)
         await settle { h.store.projects.isEmpty }

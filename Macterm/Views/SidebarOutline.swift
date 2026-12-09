@@ -388,9 +388,7 @@ struct SidebarOutline: NSViewRepresentable {
             // window, so that the arrows, Return and Cmd-Delete go on to act
             // on the rows (`SidebarKeyResponder`). AppKit does not always
             // give the keys to an outline view for a click on its row.
-            if let window = outline.window, window.firstResponder !== outline {
-                window.makeFirstResponder(outline)
-            }
+            SidebarKeyFocus.giveKeys(to: outline)
         }
 
         func outlineViewItemWillCollapse(_: Notification) {

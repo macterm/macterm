@@ -51,8 +51,26 @@ enum SidebarKey: Equatable {
 enum SidebarKeyFocus {
     /// Gives the keys to `outline`. It does nothing when `outline` has the
     /// keys, or is in no window.
+    ///
+    /// SwiftUI can take the keys from the window when it applies the new
+    /// selection, a turn or more later, and then no view has them (UI
+    /// review 0836, and CI on an older macOS). So `outline` takes them
+    /// again after the update, but only while no view has them: a pane or
+    /// a field that took them keeps them.
     static func giveKeys(to outline: NSOutlineView?) {
-        guard let outline, let window = outline.window, window.firstResponder !== outline else { return }
-        window.makeFirstResponder(outline)
+        guard let outline, let window = outline.window else { return }
+        if window.firstResponder !== outline { window.makeFirstResponder(outline) }
+        for delay in [0.0, 0.15] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak outline, weak window] in
+                guard let outline, let window, outline.window === window, hasNoKeyView(window) else { return }
+                window.makeFirstResponder(outline)
+            }
+        }
+    }
+
+    /// True when no view of `window` has its keys: the window itself is the
+    /// first responder.
+    static func hasNoKeyView(_ window: NSWindow) -> Bool {
+        window.firstResponder == nil || window.firstResponder === window
     }
 }
