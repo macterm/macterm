@@ -78,9 +78,24 @@ final class SidebarPresentationState {
     /// — nothing selected yet, or its row since closed — shift selects just
     /// the clicked row, as AppKit does.
     /// The `List`'s outline view, from the probe of the drag guard
-    /// (`SidebarDragFeedback`). Nil with the outline sidebar.
+    /// (`SidebarDragFeedback`). Nil with the outline sidebar. A click that
+    /// the `List` selects by itself gives it the keys
+    /// (`SidebarKeyFocus.followClicks`).
     @ObservationIgnored
-    weak var listOutline: NSOutlineView?
+    weak var listOutline: NSOutlineView? {
+        didSet {
+            guard listOutline !== oldValue else { return }
+            if let clickObserver { NotificationCenter.default.removeObserver(clickObserver) }
+            clickObserver = listOutline.map(SidebarKeyFocus.followClicks(on:))
+        }
+    }
+
+    @ObservationIgnored
+    nonisolated(unsafe) private var clickObserver: NSObjectProtocol?
+
+    deinit {
+        if let clickObserver { NotificationCenter.default.removeObserver(clickObserver) }
+    }
 
     func selectRow(_ item: SidebarItem, modifiers: NSEvent.ModifierFlags) {
         // The click gives the sidebar the keys (`SidebarKeyFocus`).

@@ -69,6 +69,34 @@ enum SidebarKeyFocus {
         }
     }
 
+    /// Gives `outline` the keys when a click of the user changes its
+    /// selection. The `List` selects a row by itself on a click away from
+    /// the row's title (CI's Unit job: the top edge of a project row), and
+    /// then it does not take the keys. AppKit posts the notification inside
+    /// the click, so the current event is the click there. A selection that
+    /// the app makes (Cmd-1, a new tab) comes with no click on `outline`,
+    /// and takes nothing.
+    static func followClicks(on outline: NSOutlineView) -> NSObjectProtocol {
+        NotificationCenter.default.addObserver(
+            forName: NSOutlineView.selectionDidChangeNotification, object: outline, queue: nil
+        ) { [weak outline] _ in
+            MainActor.assumeIsolated {
+                guard let outline, isClick(NSApp.currentEvent, on: outline) else { return }
+                giveKeys(to: outline)
+            }
+        }
+    }
+
+    /// True when `event` is a press or release of the left button over
+    /// `outline`.
+    static func isClick(_ event: NSEvent?, on outline: NSOutlineView) -> Bool {
+        guard let event, event.type == .leftMouseDown || event.type == .leftMouseUp,
+              let window = outline.window, event.window === window
+        else { return false }
+        let shown = outline.visibleRect.intersection(outline.bounds)
+        return shown.contains(outline.convert(event.locationInWindow, from: nil))
+    }
+
     /// The outline view under the mouse event `event`, if any. The
     /// fallback when the probe of the `List` did not find its outline view
     /// yet.

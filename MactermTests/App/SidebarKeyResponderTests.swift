@@ -123,6 +123,15 @@ struct SidebarKeyResponderTests {
         }
         let rect = h.outline.rect(ofRow: row)
         let point = h.outline.convert(NSPoint(x: rect.minX + 70, y: rect.midY), to: nil)
+        if let window = h.window as? KeyWindow, let content = window.contentView {
+            let hit = content.hitTest(content.superview?.convert(point, from: nil) ?? point)
+            let chain = sequence(first: hit, next: { $0?.superview }).prefix(5)
+                .map { $0.map { String(describing: type(of: $0)) } ?? "nil" }.joined(separator: " < ")
+            window.responderTrace.append(
+                "  row \(row) of \(h.outline.numberOfRows), rect \(rect), level \(h.outline.level(forRow: row)), "
+                    + "selected \(h.outline.selectedRowIndexes.map(\.self)), hits \(chain)"
+            )
+        }
         func event(_ type: NSEvent.EventType) -> NSEvent? {
             NSEvent.mouseEvent(
                 with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
@@ -149,6 +158,9 @@ struct SidebarKeyResponderTests {
             (h.window as? KeyWindow)?.responderTrace.append("click row \(row)")
             click(row: row, in: h)
             await settle { h.windowState.sidebar.selection == [item] }
+            (h.window as? KeyWindow)?.responderTrace.append(
+                "  then selection \(h.windowState.sidebar.selection), outline selected \(h.outline.selectedRowIndexes.map(\.self))"
+            )
             if h.windowState.sidebar.selection == [item] { break }
         }
         try #require(h.windowState.sidebar.selection == [item], "a click selects \(item)")
