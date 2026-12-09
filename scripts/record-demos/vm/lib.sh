@@ -3,13 +3,14 @@
 # A demo script in this folder sources it and calls, in this order:
 #
 #   take_begin                  claim a slot (only when the other stays free)
+#   host_up [key|password]      a demo with a remote host: the container (host.sh)
 #   take_app <path/to/X.app>    install, open, wait for a prompt
 #   take_rec_start <seconds>    start the recorder in the guest, set the start mark
 #   ... the steps: take_vm key/type/steps, take_wait_prompt,
 #       take_focus before a step that matters ...
 #   take_rec_stop               stop the recorder
 #   take_fetch <out.mov>        copy the recording and its focus timeline to the host
-#   take_end                    vm down, at once (an EXIT trap also does it)
+#   take_end                    host_down and vm down, at once (an EXIT trap also does it)
 #   take_encode <in.mov> <out.mp4> [<start s> <end s>] [<crop w:h:x:y>]
 #
 # The whole script runs under `timeout` (TAKE_LIMIT, 45 minutes): when the
@@ -69,6 +70,8 @@ take_until() {
 
 take_vm() { "$VM" -s "$TAKE_SLOT" "$@"; }
 take_ssh() { take_vm ssh "$@"; }
+# shellcheck source-path=SCRIPTDIR source=host.sh
+source "$TAKE_LIB_DIR/host.sh"
 
 take_begin() {
   local out rc=0
@@ -85,9 +88,10 @@ take_begin() {
   take_log "slot $TAKE_SLOT"
 }
 
-# vm down, at once. When vm fresh did not end (a failure, the limit), the
-# slot comes from the owner of its claim.
+# host_down, then vm down, at once. When vm fresh did not end (a failure,
+# the limit), the slot comes from the owner of its claim.
 take_end() {
+  host_down
   if [ -z "$TAKE_SLOT" ]; then
     TAKE_SLOT=$("$VM" slots 2>/dev/null | sed -n "s/^slot \([0-9]\) claimed .* by $TAKE_OWNER\$/\1/p")
   fi

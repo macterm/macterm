@@ -1,0 +1,531 @@
+import AppKit
+@testable import Macterm
+import SwiftUI
+import Testing
+
+/// Drags on the sidebar's outline view with AppKit's own validation and
+/// drop: a fake drag at each pointer position goes through the outline
+/// view's `draggingUpdated` and `performDragOperation`. The tree: a pinned
+/// row P0, then Outer (O0, Inner (I0, Deep (D0, D1))), Next (N0), and a
+/// scratch row X0.
+@MainActor
+struct SidebarOutlineDragTests {
+    private final class Log {
+        var drops: [(SidebarDropItem, SidebarDropLanding)] = []
+    }
+
+    let pinned = UUID(), scratch = UUID()
+    let outer = UUID(), inner = UUID(), deep = UUID(), next = UUID()
+    let p0 = UUID(), o0 = UUID(), i0 = UUID(), d0 = UUID(), d1 = UUID(), n0 = UUID(), x0 = UUID()
+
+    private func tab(_ project: UUID, _ id: UUID) -> SidebarOutlineNode {
+        SidebarOutlineNode(item: .tab(projectID: project, tabID: id))
+    }
+
+    private func roots(extraTabInOuter: UUID? = nil) -> [SidebarOutlineNode] {
+        let deepNode = SidebarOutlineNode(item: .project(deep), children: [tab(deep, d0), tab(deep, d1)])
+        let innerNode = SidebarOutlineNode(item: .project(inner), children: [tab(inner, i0), deepNode])
+        let outerTabs = [tab(outer, o0)] + (extraTabInOuter.map { [tab(outer, $0)] } ?? [])
+        return [
+            tab(pinned, p0),
+            SidebarOutlineNode(item: .project(outer), children: outerTabs + [innerNode]),
+            SidebarOutlineNode(item: .project(next), children: [tab(next, n0)]),
+            tab(scratch, x0),
+        ]
+    }
+
+    private func config(_ roots: [SidebarOutlineNode], log: Log) -> SidebarOutline {
+        SidebarOutline(
+            roots: roots,
+            selection: [],
+            expanded: [outer, inner, deep, next],
+            insets: EdgeInsets(),
+            row: { AnyView(Text(String(describing: $0))) },
+            passesMouse: { _, _, _ in false },
+            onSelect: { _ in },
+            onExpand: { _, _ in },
+            title: { _ in "" },
+            menu: { _ in [] },
+            onRename: { _ in },
+            scrollPosition: nil,
+            onScroll: { _ in },
+            drag: SidebarOutlineDrag(
+                pinnedProject: pinned,
+                canSeparate: { _ in true },
+                perform: { item, landing in
+                    log.drops.append((item, landing))
+                    return true
+                }
+            )
+        )
+    }
+
+    private func makeOutline(log: Log) -> (SidebarOutline.Coordinator, NSWindow) {
+        let coordinator = SidebarOutline.Coordinator()
+        let scroll = coordinator.makeScrollView()
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 260, height: 480),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        scroll.frame = window.contentView!.bounds
+        window.contentView!.addSubview(scroll)
+        coordinator.update(config(roots(), log: log))
+        window.layoutIfNeeded()
+        return (coordinator, window)
+    }
+
+    private func pasteboard(with item: NSPasteboardItem) -> NSPasteboard {
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("macterm-test-\(UUID().uuidString)"))
+        pasteboard.clearContents()
+        pasteboard.writeObjects([item])
+        return pasteboard
+    }
+
+    private func panePasteboard() -> NSPasteboard {
+        let item = NSPasteboardItem()
+        item.setData(MovablePane.payload(for: UUID()), forType: .mactermPaneID)
+        return pasteboard(with: item)
+    }
+
+    private func location(_ outline: NSOutlineView, row: Int, fraction: CGFloat, x: CGFloat) -> NSPoint {
+        let rect = outline.rect(ofRow: row)
+        return outline.convert(NSPoint(x: x, y: rect.minY + rect.height * fraction), to: nil)
+    }
+
+    /// Every pointer position, for each kind of drag: a validation that
+    /// gives an operation shows a line or a pill, and the drop lands at the
+    /// place that it showed, in the project of its pill. A validation with
+    /// no operation shows nothing. This is the table of 0730 (the far left
+    /// at 2, 10 and 20 pt, the edges of the rows), on our outline view.
+    @Test
+    func the_line_the_pill_and_the_landing_agree_at_every_pointer_position() {
+        let log = Log()
+        let (coordinator, window) = makeOutline(log: log)
+        defer { window.close() }
+        let outline = coordinator.outline
+        #expect(outline.numberOfRows == 11)
+        let drags: [(String, () -> NSPasteboard)] = [
+            ("tab N0", { pasteboard(with: SidebarOutlineDrag.writer(for: .tab(projectID: next, tabID: n0))!) }),
+            ("tab D1", { pasteboard(with: SidebarOutlineDrag.writer(for: .tab(projectID: deep, tabID: d1))!) }),
+            ("pinned P0", { pasteboard(with: SidebarOutlineDrag.writer(for: .tab(projectID: pinned, tabID: p0))!) }),
+            ("project Next", { pasteboard(with: SidebarOutlineDrag.writer(for: .project(next))!) }),
+            ("project Deep", { pasteboard(with: SidebarOutlineDrag.writer(for: .project(deep))!) }),
+            ("pane", panePasteboard),
+        ]
+        var failures: [String] = []
+        var landed = 0
+        for (name, makePasteboard) in drags {
+            for row in 0 ..< outline.numberOfRows {
+                for fraction: CGFloat in [0.03, 0.2, 0.5, 0.8, 0.97] {
+                    for x: CGFloat in [2, 10, 20, 41, 53, 130, 250] {
+                        let pasteboard = makePasteboard()
+                        defer { pasteboard.releaseGlobally() }
+                        let drag = FakeDrag(
+                            location: location(outline, row: row, fraction: fraction, x: x),
+                            pasteboard: pasteboard,
+                            window: window
+                        )
+                        let place = "\(name) row \(row) at \(fraction), x \(Int(x))"
+                        _ = outline.draggingEntered(drag)
+                        let operation = outline.draggingUpdated(drag)
+                        let shown = coordinator.shownDrop
+                        let pill = coordinator.pillProject
+                        guard !operation.isEmpty else {
+                            if shown != nil || pill != nil { failures.append("\(place): no operation, but a drop is shown") }
+                            outline.draggingExited(drag)
+                            continue
+                        }
+                        guard let shown else {
+                            failures.append("\(place): an operation with no drop")
+                            outline.draggingExited(drag)
+                            continue
+                        }
+                        if pill != shown.pill { failures.append("\(place): pill \(String(describing: pill)), drop \(shown)") }
+                        // The pill is on the row of its project.
+                        if let pill {
+                            let pillRow = (0 ..< outline.numberOfRows).first {
+                                (outline.item(atRow: $0) as? SidebarOutline.Entry)?.item == .project(pill)
+                            } ?? -1
+                            let view = pillRow >= 0 ? outline.rowView(atRow: pillRow, makeIfNecessary: false) : nil
+                            let hasPill = (view as? SidebarOutlineRowView)?.isDropPill == true || view?.isTargetForDropOperation == true
+                            if !hasPill { failures.append("\(place): no pill on the project row") }
+                        }
+                        let count = log.drops.count
+                        guard outline.prepareForDragOperation(drag), outline.performDragOperation(drag) else {
+                            failures.append("\(place): an operation, but the drop failed")
+                            outline.concludeDragOperation(drag)
+                            continue
+                        }
+                        outline.concludeDragOperation(drag)
+                        if log.drops.count != count + 1 || log.drops.last?.1 != shown.landing {
+                            failures.append("\(place): shown \(shown.landing), landed \(String(describing: log.drops.last?.1))")
+                        }
+                        if coordinator.pillProject != nil { failures.append("\(place): the pill stays after the drop") }
+                        if let problem = lineDisagrees(shown, in: roots()) { failures.append("\(place): \(problem)") }
+                        landed += 1
+                    }
+                }
+            }
+        }
+        #expect(failures.isEmpty, "\(failures.prefix(20).joined(separator: "\n"))")
+        // Most positions take a drop.
+        #expect(landed > 600)
+    }
+
+    /// Checks the line against the landing with no help of the rule: the row
+    /// that AppKit draws the line above is the row that the landing names,
+    /// and a drop on a row is a drop into that row's project.
+    private func lineDisagrees(_ drop: SidebarDrop, in roots: [SidebarOutlineNode]) -> String? {
+        func children(_ item: SidebarItem?) -> [SidebarItem] {
+            guard let item else { return roots.map(\.item) }
+            func find(_ nodes: [SidebarOutlineNode]) -> [SidebarItem]? {
+                for node in nodes {
+                    if node.item == item { return node.children.map(\.item) }
+                    if let found = find(node.children) { return found }
+                }
+                return nil
+            }
+            return find(roots) ?? []
+        }
+        if drop.index == -1 {
+            switch drop.landing {
+            case let .tabs(project, nil),
+                 let .projects(project?, nil):
+                return drop.parent == .project(project) ? nil : "a drop on \(String(describing: drop.parent)) lands in \(project)"
+            default:
+                return "a drop on a row lands at \(drop.landing)"
+            }
+        }
+        let rows = children(drop.parent)
+        let below: SidebarItem? = drop.index < rows.count ? rows[drop.index] : nil
+        let above: SidebarItem? = drop.index > 0 ? rows[drop.index - 1] : nil
+        switch drop.landing {
+        case let .pinned(before):
+            guard drop.parent == nil else { return "a pinned landing in a project" }
+            if let before { return below == .tab(projectID: pinned, tabID: before) ? nil : "pinned line not above \(before)" }
+            guard case .tab(pinned, _)? = above else { return "pinned end not after a pinned row" }
+            return nil
+        case let .tabs(project, before):
+            if let before { return below == .tab(projectID: project, tabID: before) ? nil : "tab line not above \(before)" }
+            // The end of the tabs: the row below is not a tab of the list.
+            if case let .tab(p, _)? = below, p == project { return "tab end above a tab of \(project)" }
+            return drop.parent == .project(project) || project == scratch ? nil : "tab end outside \(project)"
+        case let .projects(parent, before):
+            guard drop.parent == parent.map({ .project($0) }) else { return "project line in another parent" }
+            if let before { return below == .project(before) ? nil : "project line not above \(before)" }
+            if case .project? = below { return "project end above a project" }
+            return nil
+        }
+    }
+
+    /// Below the last tab of a nested project, the pointer's indent picks
+    /// the level (design 015, 0728): straight below the tab, the end of
+    /// Deep; to the left, a level up; at the far left, the end of Deep again.
+    @Test
+    func below_the_last_tab_of_a_nested_project_the_indent_picks_the_level() throws {
+        let log = Log()
+        let (coordinator, window) = makeOutline(log: log)
+        defer { window.close() }
+        let outline = coordinator.outline
+        var landings: [CGFloat: SidebarDropLanding] = [:]
+        for x: CGFloat in [2, 20, 32, 44, 130] {
+            let pasteboard = try pasteboard(with: #require(SidebarOutlineDrag.writer(for: .tab(projectID: next, tabID: n0))))
+            defer { pasteboard.releaseGlobally() }
+            // The lower edge of D1 (row 7).
+            let drag = FakeDrag(location: location(outline, row: 7, fraction: 0.97, x: x), pasteboard: pasteboard, window: window)
+            _ = outline.draggingEntered(drag)
+            #expect(!outline.draggingUpdated(drag).isEmpty)
+            landings[x] = coordinator.shownDrop?.landing
+            outline.draggingExited(drag)
+        }
+        let allowed: [SidebarDropLanding] = [
+            .tabs(project: deep, before: nil),
+            .tabs(project: inner, before: nil),
+            .tabs(project: outer, before: nil),
+        ]
+        for landing in landings.values {
+            #expect(allowed.contains(landing))
+        }
+        #expect(landings[130] == .tabs(project: deep, before: nil))
+        #expect(landings[2] == .tabs(project: deep, before: nil))
+        // Between them, the indent gives a level up.
+        #expect([20, 32, 44].contains { landings[$0] != .tabs(project: deep, before: nil) })
+    }
+
+    /// The rows of the model wait while a drag is on: the outline view
+    /// never changes its rows under a drag. The end of the drag applies them.
+    @Test
+    func the_rows_wait_for_the_end_of_a_drag() {
+        let log = Log()
+        let (coordinator, window) = makeOutline(log: log)
+        defer { window.close() }
+        let outline = coordinator.outline
+        let added = UUID()
+        // A drag of a row.
+        coordinator.dragBegan()
+        coordinator.update(config(roots(extraTabInOuter: added), log: log))
+        #expect(outline.numberOfRows == 11)
+        coordinator.dragEnded()
+        #expect(outline.numberOfRows == 12)
+        // A drag from another place over the rows.
+        let pasteboard = panePasteboard()
+        defer { pasteboard.releaseGlobally() }
+        let drag = FakeDrag(location: location(outline, row: 2, fraction: 0.5, x: 130), pasteboard: pasteboard, window: window)
+        _ = outline.draggingEntered(drag)
+        coordinator.update(config(roots(), log: log))
+        #expect(outline.numberOfRows == 12)
+        outline.draggingExited(drag)
+        #expect(outline.numberOfRows == 11)
+    }
+
+    /// The end of a drag, as AppKit sends it after a drop and after Escape:
+    /// the destination's `draggingEnded` must not raise (NSOutlineView has
+    /// no such method), and the rows of the model that waited come in
+    /// (ui-review 0821).
+    @Test
+    func the_end_of_a_drop_or_a_cancel_applies_the_rows() throws {
+        let log = Log()
+        let (coordinator, window) = makeOutline(log: log)
+        defer { window.close() }
+        let outline = coordinator.outline
+        let pasteboard = try self.pasteboard(with: #require(SidebarOutlineDrag.writer(for: .tab(projectID: next, tabID: n0))))
+        defer { pasteboard.releaseGlobally() }
+
+        // A drop: the model changes in the drop, SwiftUI updates under the
+        // drag, then AppKit ends the drag.
+        coordinator.dragBegan()
+        let drag = FakeDrag(location: location(outline, row: 2, fraction: 0.5, x: 130), pasteboard: pasteboard, window: window)
+        _ = outline.draggingEntered(drag)
+        _ = outline.draggingUpdated(drag)
+        #expect(outline.prepareForDragOperation(drag))
+        #expect(outline.performDragOperation(drag))
+        coordinator.update(config(roots(extraTabInOuter: UUID()), log: log))
+        #expect(outline.numberOfRows == 11)
+        outline.concludeDragOperation(drag)
+        outline.draggingEnded(drag)
+        coordinator.dragEnded()
+        #expect(outline.numberOfRows == 12)
+
+        // Escape: no drop, AppKit sends the exit and the end.
+        coordinator.dragBegan()
+        let cancel = FakeDrag(location: location(outline, row: 2, fraction: 0.5, x: 130), pasteboard: pasteboard, window: window)
+        _ = outline.draggingEntered(cancel)
+        _ = outline.draggingUpdated(cancel)
+        coordinator.update(config(roots(), log: log))
+        outline.draggingExited(cancel)
+        outline.draggingEnded(cancel)
+        #expect(outline.numberOfRows == 12)
+        coordinator.dragEnded()
+        #expect(outline.numberOfRows == 11)
+        #expect(coordinator.pillProject == nil)
+    }
+
+    /// A drag from another place (a pane, a row of another window) ends
+    /// with `draggingEnded` only, after a drop that the rows refuse: the
+    /// rows that waited come in.
+    @Test
+    func a_drag_from_another_place_ends_at_dragging_ended() {
+        let log = Log()
+        let (coordinator, window) = makeOutline(log: log)
+        defer { window.close() }
+        let outline = coordinator.outline
+        let pasteboard = panePasteboard()
+        defer { pasteboard.releaseGlobally() }
+        let drag = FakeDrag(location: location(outline, row: 2, fraction: 0.5, x: 130), pasteboard: pasteboard, window: window)
+        _ = outline.draggingEntered(drag)
+        _ = outline.draggingUpdated(drag)
+        coordinator.update(config(roots(extraTabInOuter: UUID()), log: log))
+        #expect(outline.numberOfRows == 11)
+        outline.draggingEnded(drag)
+        #expect(outline.numberOfRows == 12)
+    }
+
+    /// The end of a drag of a row applies the rows also when no exit and no
+    /// drop came to the outline view.
+    @Test
+    func the_end_of_a_row_drag_applies_the_rows_with_no_destination_call() throws {
+        let log = Log()
+        let (coordinator, window) = makeOutline(log: log)
+        defer { window.close() }
+        let outline = coordinator.outline
+        let pasteboard = try self.pasteboard(with: #require(SidebarOutlineDrag.writer(for: .tab(projectID: next, tabID: n0))))
+        defer { pasteboard.releaseGlobally() }
+        coordinator.dragBegan()
+        let drag = FakeDrag(location: location(outline, row: 2, fraction: 0.5, x: 130), pasteboard: pasteboard, window: window)
+        _ = outline.draggingEntered(drag)
+        _ = outline.draggingUpdated(drag)
+        coordinator.update(config(roots(extraTabInOuter: UUID()), log: log))
+        coordinator.dragEnded()
+        #expect(outline.numberOfRows == 12)
+        #expect(coordinator.pillProject == nil)
+    }
+
+    /// One state, one look (ui-review 0824): the pill between rows is
+    /// AppKit's own drop target state, so it draws the same pixels as a drop
+    /// on the row, and a row with no pill draws other pixels.
+    @Test
+    func the_pill_between_rows_looks_like_a_drop_on_the_row() throws {
+        let log = Log()
+        let (coordinator, window) = makeOutline(log: log)
+        defer { window.close() }
+        let outline = coordinator.outline
+        let rowView = try #require(outline.rowView(atRow: 5, makeIfNecessary: true) as? SidebarOutlineRowView)
+        func pixels() -> Data? {
+            guard let rep = rowView.bitmapImageRepForCachingDisplay(in: rowView.bounds) else { return nil }
+            rowView.cacheDisplay(in: rowView.bounds, to: rep)
+            return rep.tiffRepresentation
+        }
+        let plain = try #require(pixels())
+        #expect(pixels() == plain)
+        rowView.isTargetForDropOperation = true
+        let dropOn = try #require(pixels())
+        rowView.isTargetForDropOperation = false
+        rowView.isDropPill = true
+        let pill = try #require(pixels())
+        #expect(rowView.isTargetForDropOperation)
+        #expect(pill == dropOn)
+        #expect(pill != plain)
+        // AppKit clears its own target: the pill stays while the drop wants it.
+        rowView.isTargetForDropOperation = false
+        #expect(rowView.isTargetForDropOperation)
+        rowView.isDropPill = false
+        #expect(!rowView.isTargetForDropOperation)
+        #expect(pixels() == plain)
+    }
+
+    /// The drag image of a row is the row's label at its own size, inside
+    /// the row, with no background box (ui-review 0824).
+    @Test
+    func the_drag_image_of_a_row_is_its_label() throws {
+        let log = Log()
+        let (coordinator, window) = makeOutline(log: log)
+        defer { window.close() }
+        let outline = coordinator.outline
+        let cell = try #require(outline.view(atColumn: 0, row: 2, makeIfNecessary: true) as? SidebarHostingCell)
+        let drag = try #require(cell.dragImage())
+        #expect(drag.frame.width > 0 && drag.frame.height > 0)
+        #expect(drag.frame.height <= cell.bounds.height)
+        #expect(cell.bounds.insetBy(dx: -0.5, dy: -0.5).contains(drag.frame))
+        let rep = try #require(drag.image.cgImage(forProposedRect: nil, context: nil, hints: nil).map(NSBitmapImageRep.init(cgImage:)))
+        // No box: the corners are clear, and the label draws pixels.
+        let corners = [(0, 0), (rep.pixelsWide - 1, 0), (0, rep.pixelsHigh - 1), (rep.pixelsWide - 1, rep.pixelsHigh - 1)]
+        for (x, y) in corners {
+            #expect((rep.colorAt(x: x, y: y)?.alphaComponent ?? 1) == 0)
+        }
+        var opaque = 0
+        for x in 0 ..< rep.pixelsWide {
+            for y in 0 ..< rep.pixelsHigh where (rep.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.5 {
+                opaque += 1
+            }
+        }
+        #expect(opaque > 20)
+        #expect(opaque < rep.pixelsWide * rep.pixelsHigh / 2)
+    }
+
+    /// A row with native views (the hover tracker of a project header, the
+    /// spinner of a working tab) gets no yellow placeholder of `ImageRenderer`
+    /// in its drag image, and a long title fits the row with no scaling.
+    @Test
+    func the_drag_image_leaves_out_native_views() throws {
+        let cell = SidebarHostingCell()
+        cell.frame = NSRect(x: 0, y: 0, width: 200, height: 28)
+        let window = NSWindow(contentRect: cell.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView?.addSubview(cell)
+        let content = HStack {
+            Label("A long project title that does not fit in the row", systemImage: "folder")
+            HiddenInSidebarDragImage { ProgressView().controlSize(.mini) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(HiddenInSidebarDragImage { RowHoverTracker(isHovered: .constant(false)) })
+        cell.configure(item: .project(outer), content: AnyView(content), passesMouse: { _, _, _ in false })
+        cell.layoutSubtreeIfNeeded()
+        let drag = try #require(cell.dragImage())
+        #expect(drag.frame.width <= cell.bounds.width + 0.5)
+        #expect(drag.frame.size == drag.image.size)
+        let rep = try #require(drag.image.cgImage(forProposedRect: nil, context: nil, hints: nil).map(NSBitmapImageRep.init(cgImage:)))
+        var yellow = 0, opaque = 0
+        for x in 0 ..< rep.pixelsWide {
+            for y in 0 ..< rep.pixelsHigh {
+                guard let color = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB), color.alphaComponent > 0.5 else { continue }
+                opaque += 1
+                if color.redComponent > 0.8, color.greenComponent > 0.7, color.blueComponent < 0.3 { yellow += 1 }
+            }
+        }
+        #expect(yellow == 0)
+        #expect(opaque > 20)
+        #expect(opaque < rep.pixelsWide * rep.pixelsHigh / 2)
+    }
+
+    /// The model's offset of a landing: the index of the row after it, or
+    /// the end when that row is gone.
+    @Test
+    func a_landing_names_the_offset_of_the_row_after_it() {
+        let ids = [o0, i0, d0]
+        #expect(SidebarOutlineDrag.offset(before: i0, in: ids) == 1)
+        #expect(SidebarOutlineDrag.offset(before: nil, in: ids) == 3)
+        #expect(SidebarOutlineDrag.offset(before: UUID(), in: ids) == 3)
+    }
+
+    @Test
+    func a_row_writes_its_drag_data_at_once() throws {
+        let tabItem = try #require(SidebarOutlineDrag.writer(for: .tab(projectID: next, tabID: n0)))
+        let projectItem = try #require(SidebarOutlineDrag.writer(for: .project(deep)))
+        let tabBoard = pasteboard(with: tabItem)
+        let projectBoard = pasteboard(with: projectItem)
+        defer {
+            tabBoard.releaseGlobally()
+            projectBoard.releaseGlobally()
+        }
+        guard case let .tab(tab)? = SidebarOutlineDrag.item(on: tabBoard) else {
+            Issue.record("no tab on the pasteboard")
+            return
+        }
+        #expect(tab.tabID == n0)
+        #expect(tab.sourceProjectID == next)
+        guard case let .project(project)? = SidebarOutlineDrag.item(on: projectBoard) else {
+            Issue.record("no project on the pasteboard")
+            return
+        }
+        #expect(project.projectID == deep)
+    }
+}
+
+private final class FakeDrag: NSObject, NSDraggingInfo {
+    let location: NSPoint
+    let pasteboard: NSPasteboard
+    weak var window: NSWindow?
+
+    init(location: NSPoint, pasteboard: NSPasteboard, window: NSWindow) {
+        self.location = location
+        self.pasteboard = pasteboard
+        self.window = window
+    }
+
+    var draggingDestinationWindow: NSWindow? { window }
+    var draggingSourceOperationMask: NSDragOperation { [.move] }
+    var draggingLocation: NSPoint { location }
+    var draggedImageLocation: NSPoint { location }
+    var draggedImage: NSImage? { nil }
+    var draggingPasteboard: NSPasteboard { pasteboard }
+    var draggingSource: Any? { nil }
+    var draggingSequenceNumber: Int { 1 }
+    var draggingFormation: NSDraggingFormation = .none
+    var animatesToDestination = false
+    var numberOfValidItemsForDrop = 1
+    var springLoadingHighlight: NSSpringLoadingHighlight { .none }
+
+    func slideDraggedImage(to _: NSPoint) {}
+    func resetSpringLoading() {}
+    func enumerateDraggingItems(
+        options _: NSDraggingItemEnumerationOptions = [],
+        for _: NSView?,
+        classes _: [AnyClass],
+        searchOptions _: [NSPasteboard.ReadingOptionKey: Any] = [:],
+        using _: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void
+    ) {}
+}

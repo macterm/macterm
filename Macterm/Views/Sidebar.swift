@@ -580,7 +580,8 @@ struct SidebarContent: View {
                 onScroll: { top in
                     guard isInteractive else { return }
                     presentation.scrollPosition = top
-                }
+                },
+                drag: isInteractive ? outlineDrag : nil
             )
             .ignoresSafeArea()
         }
@@ -596,6 +597,47 @@ struct SidebarContent: View {
                 )
             }
         }
+    }
+
+    /// The drops on the outline view (design 016, step 3). The outline
+    /// view decides the place (`SidebarDropRule`); these calls move the
+    /// model, as the `List`'s drop destinations do.
+    private var outlineDrag: SidebarOutlineDrag {
+        SidebarOutlineDrag(
+            pinnedProject: appState.model.projects.first { $0.sidebar == .top }?.id ?? Self.noPinnedProject,
+            canSeparate: { paneID in
+                (appState.model.locate(pane: paneID)?.tab.splitRoot.allPanes().count ?? 0) > 1
+            },
+            perform: { item, landing in performOutlineDrop(item, at: landing) }
+        )
+    }
+
+    /// Moves a dragged row or pane to the place that the outline view showed.
+    /// The place names the row after it, so the offset is that row's index in
+    /// the model now. False when the target project is gone.
+    private func performOutlineDrop(_ item: SidebarDropItem, at landing: SidebarDropLanding) -> Bool {
+        switch (landing, item) {
+        case let (.pinned(before), .tab(tab)):
+            receivePinnedTabDrop(tab, at: SidebarOutlineDrag.offset(before: before, in: appState.pinnedRecords.map(\.id)))
+        case let (.pinned(before), .pane(pane)):
+            let offset = SidebarOutlineDrag.offset(before: before, in: appState.pinnedRecords.map(\.id))
+            appState.separatePaneIntoPinned(pane.paneID, atRecordIndex: offset)
+        case let (.tabs(projectID, before), .tab(tab)):
+            guard let project = appState.model.project(projectID) else { return false }
+            let offset = SidebarOutlineDrag.offset(before: before, in: appState.model.tabs(of: projectID).map(\.id))
+            receiveTabDrop([tab], into: project, at: offset)
+        case let (.tabs(projectID, before), .pane(pane)):
+            guard let project = appState.model.project(projectID) else { return false }
+            let offset = SidebarOutlineDrag.offset(before: before, in: appState.model.tabs(of: projectID).map(\.id))
+            receivePaneDrop([pane], into: project, at: offset)
+        case let (.projects(parent, before), .project(dragged)):
+            let offset = SidebarOutlineDrag.offset(before: before, in: projectStore.children(of: parent).map(\.id))
+            guard projectStore.move(dragged.projectID, into: parent, at: offset) else { return false }
+            if let parent { windowState.expandedRows.insert(parent) }
+        default:
+            return false
+        }
+        return true
     }
 
     /// The rows of the outline view, in the order of the `List`.
@@ -1443,11 +1485,13 @@ private struct SidebarProjectHeader: View {
         // a zero-opacity overlay takes no space and answers no clicks.
         .overlay(alignment: .trailing) { newTabButton }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RowHoverTracker(
-            isHovered: $isHovered,
-            isPressed: $isPressed,
-            pressExcludesTrailing: projectActionRevealedInset
-        ))
+        .background(HiddenInSidebarDragImage {
+            RowHoverTracker(
+                isHovered: $isHovered,
+                isPressed: $isPressed,
+                pressExcludesTrailing: projectActionRevealedInset
+            )
+        })
         // No animation when a press or a drop hides the action: the list
         // takes the drag image of the row when the drag begins, and the
         // drop highlight has no animation.
