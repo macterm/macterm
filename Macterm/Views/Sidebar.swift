@@ -334,6 +334,13 @@ struct SidebarContent: View {
             // Watching the selection rather than writing the anchor at each
             // click site is what keeps ours and AppKit's the same row.
             if items.count == 1 { presentation.selectionAnchor = items.first }
+            // Each change of the selection ends the hold of the last tab
+            // that the user selected. A tab that the user selects now
+            // holds again below. A tab that the window shows by other
+            // means (Cmd-1, a new tab) then takes the keys.
+            if let window = appState.nsWindow(for: windowState) {
+                FocusRestoration.terminalTookKeys(in: window)
+            }
             // Navigation follows a single selection only. A multi-selection is
             // for bulk actions (delete), so it must not yank the active project
             // or tab around as rows are added to the selection.
@@ -539,7 +546,11 @@ struct SidebarContent: View {
         // then. A selection of the user gives them to it (`focusRequests`).
         .focused($listHasKeys)
         .onChange(of: presentation.focusRequests) {
-            listHasKeys = true
+            // The focus state can still read true after a pane took the
+            // keys, and then a second true is no change. Clear it first,
+            // and ask again on the next turn.
+            listHasKeys = false
+            DispatchQueue.main.async { listHasKeys = true }
         }
     }
 
@@ -1257,12 +1268,11 @@ struct SidebarContent: View {
         }
     }
 
-    /// Shared by the context menu and its optional hover shortcut.
     /// A tab that the user selects in the sidebar does not take the keys
-    /// from it (Ethan in issue 0820): its pane shows, and the arrows, Return
-    /// and Cmd-Delete still act on the rows (`FocusRestoration.keepSidebarKeys`).
+    /// from it (issue 0820). Its pane shows, and the arrows, Return and
+    /// Cmd-Delete still act on the rows (`FocusRestoration.keepSidebarKeys`).
     /// A selection that only follows the window (a new tab, Cmd-1) is not
-    /// the user's choice in the sidebar, and its pane takes the keys.
+    /// a choice of the user in the sidebar. Its pane takes the keys.
     private func keepSidebarKeys(onTab tabID: UUID, of projectID: UUID) {
         let shown = windowState.activeProjectID == projectID && !windowState.showsProjectScreen
             && appState.selectedTab(for: projectID, in: windowState)?.id == tabID
@@ -1272,6 +1282,7 @@ struct SidebarContent: View {
         FocusRestoration.keepSidebarKeys(over: paneID, in: window)
     }
 
+    /// Shared by the context menu and its optional hover shortcut.
     private func createTab(in project: Project) {
         appState.selectProject(project, in: windowState)
         appState.createTab(projectID: project.id, projects: projectStore.projects)

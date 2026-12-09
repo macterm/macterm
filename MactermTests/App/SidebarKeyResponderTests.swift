@@ -26,6 +26,7 @@ struct SidebarKeyResponderTests {
         let windowState: WindowState
         let window: NSWindow
         let router: KeyRouter
+        let responder: SidebarKeyResponder
         let outline: NSOutlineView
         let usesOutline: Bool
 
@@ -69,14 +70,15 @@ struct SidebarKeyResponderTests {
         window.alphaValue = 0
         window.orderFrontRegardless()
         let router = KeyRouter()
-        router.register(SidebarKeyResponder(appState: state, projectStore: store))
+        let responder = SidebarKeyResponder(appState: state, projectStore: store)
+        router.register(responder)
         router.install()
         await settle { Self.outline(in: window.contentView) != nil }
         let outline = try #require(Self.outline(in: window.contentView), "the sidebar has its rows")
         await settle { outline.numberOfRows >= 2 }
         return Harness(
             state: state, store: store, project: project, windowState: windowState, window: window,
-            router: router, outline: outline, usesOutline: outlineSidebar
+            router: router, responder: responder, outline: outline, usesOutline: outlineSidebar
         )
     }
 
@@ -124,6 +126,20 @@ struct SidebarKeyResponderTests {
         }
         try #require(h.windowState.sidebar.selection == [item], "a click selects \(item)")
         try? await Task.sleep(for: .milliseconds(100))
+    }
+
+    private func keyEvent(
+        _ keyCode: UInt16,
+        _ characters: String,
+        _ flags: NSEvent.ModifierFlags,
+        repeats: Bool,
+        in h: Harness
+    ) -> NSEvent? {
+        NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: h.window.windowNumber, context: nil, characters: characters,
+            charactersIgnoringModifiers: characters, isARepeat: repeats, keyCode: keyCode
+        )
     }
 
     /// A key press and its release, through the application.
@@ -196,16 +212,86 @@ struct SidebarKeyResponderTests {
     }
 
     @Test(arguments: [false, true])
-    func delete_alone_and_a_held_cmd_delete_remove_nothing(outlineSidebar: Bool) async throws {
+    func delete_alone_removes_nothing(outlineSidebar: Bool) async throws {
         let h = try await makeHarness(outlineSidebar: outlineSidebar)
         defer { h.close() }
         try await select(.project(h.project.id), in: h)
 
         press(51, "\u{7f}", in: h)
-        commandDelete(repeats: true, in: h)
+        try? await Task.sleep(for: .milliseconds(300))
+        #expect(h.store.projects.map(\.id) == [h.project.id])
+    }
+
+    @Test(arguments: [false, true])
+    func cmd_shift_delete_removes_nothing(outlineSidebar: Bool) async throws {
+        let h = try await makeHarness(outlineSidebar: outlineSidebar)
+        defer { h.close() }
+        try await select(.project(h.project.id), in: h)
+
         press(51, "\u{7f}", [.command, .shift], in: h)
         try? await Task.sleep(for: .milliseconds(300))
         #expect(h.store.projects.map(\.id) == [h.project.id])
+    }
+
+    /// A held Cmd-Delete acts once. Its repeats stay with the sidebar,
+    /// also after the remove gave the keys to a pane, so that the
+    /// terminal never gets them.
+    @Test
+    func a_held_cmd_delete_acts_once_and_keeps_its_repeats() async throws {
+        let h = try await makeHarness(outlineSidebar: true)
+        defer { h.close() }
+        let second = try #require(h.store.create(name: "infra", path: "/tmp"))
+        await settle { h.outline.numberOfRows >= 3 }
+        try await select(.project(h.project.id), in: h)
+
+        let first = try #require(keyEvent(51, "\u{7f}", .command, repeats: false, in: h))
+        #expect(h.responder.handle(first) == .handled)
+        await settle { !h.store.projects.contains { $0.id == h.project.id } }
+        h.window.makeFirstResponder(nil)
+        let repeated = try #require(keyEvent(51, "\u{7f}", .command, repeats: true, in: h))
+        #expect(h.responder.handle(repeated) == .handled)
+        try? await Task.sleep(for: .milliseconds(300))
+        #expect(h.store.projects.map(\.id) == [second.id])
+
+        let next = try #require(keyEvent(51, "\u{7f}", .command, repeats: false, in: h))
+        #expect(h.responder.handle(next) == .passThrough, "a new press in a pane is the terminal's")
+    }
+
+    /// A click on a row gives the sidebar the keys again after a pane
+    /// took them.
+    @Test(arguments: [false, true])
+    func a_second_click_gives_the_keys_back(outlineSidebar: Bool) async throws {
+        let h = try await makeHarness(outlineSidebar: outlineSidebar)
+        defer { h.close() }
+        let tabID = try #require(h.tabID)
+        try await select(.project(h.project.id), in: h)
+        h.window.makeFirstResponder(nil)
+        try await select(.tab(projectID: h.project.id, tabID: tabID), in: h)
+        #expect(h.sidebarHasKeys)
+        h.window.makeFirstResponder(nil)
+        try await select(.project(h.project.id), in: h)
+        #expect(h.sidebarHasKeys)
+
+        commandDelete(in: h)
+        await settle { h.store.projects.isEmpty }
+        #expect(h.store.projects.isEmpty)
+    }
+
+    /// The hold of a tab that the user selected ends when the selection
+    /// leaves it. A later show of that tab by other means gives its pane
+    /// the keys.
+    @Test(arguments: [false, true])
+    func the_hold_ends_when_the_selection_leaves_the_tab(outlineSidebar: Bool) async throws {
+        let h = try await makeHarness(outlineSidebar: outlineSidebar)
+        defer { h.close() }
+        let tabID = try #require(h.tabID)
+        let paneID = try #require(h.state.model.tab(tabID)?.focusedPaneID)
+        try await select(.project(h.project.id), in: h)
+        try await select(.tab(projectID: h.project.id, tabID: tabID), in: h)
+        #expect(FocusRestoration.sidebarKeepsKeys(over: paneID, in: h.window))
+
+        try await select(.project(h.project.id), in: h)
+        #expect(!FocusRestoration.sidebarKeepsKeys(over: paneID, in: h.window))
     }
 
     /// The keys act only while the sidebar has them: in a pane, Return and
