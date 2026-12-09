@@ -17,7 +17,7 @@ t is in seconds from the start mark of the recorder (the time of the master),
 rect is in points of the guest screen (POINT pixels of the master each), and
 "full" is the base frame. At t the view starts to move to the rect, and it
 arrives after ease seconds. Without --focus, the clip shows the base frame for
-its whole length. The ease is in the zoom that the eye sees (ease_at).
+its whole length. The ease is on the zoom factor (ease_at).
 
 A timeline that breaks a rule (EASE_MIN to EASE_MAX, HOLD_MIN, "full" at the
 end) stops the encode: fix the timeline in the demo script.
@@ -145,12 +145,11 @@ def smoothstep(u: float) -> float:
 def ease_at(a: View, b: View, u: float) -> View:
     """The view at u (0 to 1) of the move from a to b.
 
-    The eye reads a zoom as a factor, not as a width: a width that eases
-    linearly makes the zoom in slow at the start and fast at the end, with no
-    ease out (take 0829). So the smoothstep is on the log of the width
-    (r ** s), and x and y are affine in the width: the point that a and b show
-    at the same place in the clip stays there, and the move is one zoom about
-    it. A move with no change of width is a pan, eased with the same s."""
+    The eye reads a zoom as a factor, not as a width. A smoothstep on the
+    width gives a zoom in with no ease out. So the smoothstep is on the log of
+    the width (r ** s). x and y are affine in the width. Then one point of the
+    content stays at the same place in the clip, and the move is a zoom about
+    that point. A move with no change of width is a pan with the same s."""
     s = smoothstep(u)
     r = b.w / a.w
     p = s if abs(r - 1) < 1e-9 else (r ** s - 1) / (r - 1)

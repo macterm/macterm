@@ -58,8 +58,8 @@ The script has these rules. We learned each one with the real app:
 - **The time of a focus comes from the start mark, never from a delay.** The recorder's `.command` file writes the guest's time when it starts. `take_mark` changes it to the host's clock (one `ssh` call measures the difference) and adds `TAKE_REC_LAG`, the 0.7 s that `screencapture` needs before it records (issue 0755).
 - **The rules of a zoom are in `zoom.py`.** A timeline that breaks one stops the encode. Tune the numbers on the first real clip.
   - A zoom of at most 2x (`ZOOM_MAX`). A view is never narrower than the clip (`OUT_W`), so the clip never upscales the master.
-  - An ease of 0.8 to 1.2 s (default 1 s). A shorter ease does not read as an ease on the clip.
-  - **The ease is on the zoom factor, not on the width** (`ease_at`). A smoothstep on the log of the width, with x and y affine in the width, so the zoom in and the zoom out look the same and one point stays in place. A smoothstep on the width makes a zoom in slow at the start and fast at the end, with no ease out.
+  - An ease of 0.8 to 1.2 s (default 1 s).
+  - **The ease is on the zoom factor, not on the width** (`ease_at`): a smoothstep on the log of the width, with x and y affine in the width.
   - A hold of at least 1.2 s before the next move. A first `full` is no move.
   - `full` at the end, reached before the clip ends.
   - A view keeps the aspect of the crop and stays inside it.

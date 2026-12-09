@@ -67,6 +67,7 @@ class ParseTests(unittest.TestCase):
 
     def test_a_first_full_is_no_move(self):
         keys({"t": 1, "rect": "full"}, {"t": 2.2, "rect": [0, 0, 400, 300]}, {"t": 4.4, "rect": "full"})
+        # A "full" that is not the first key is a move.
         self.assertRejects("holds 1.00 s", {"t": 1, "rect": [0, 0, 400, 300]}, {"t": 3.2, "rect": "full"},
                            {"t": 5.2, "rect": [0, 0, 400, 300]}, {"t": 7.4, "rect": "full"})
 
@@ -322,20 +323,15 @@ class SyntheticTests(unittest.TestCase):
         self.assertGreater(self.moves[3][2].w, self.BASE.w / 2)
         self.assertAlmostEqual(widths[len(self.frames) - 1], full_w, delta=full_w * 0.003)
 
-    # The most that one frame of the clip may do of a move, and how far from
-    # half the move may be at half the ease (both in the log of the zoom).
-    # Smoothstep at the shortest ease (EASE_MIN, 24 frames) does at most 6.25 %;
-    # the rest is the error of the measure.
+    # In the log of the zoom: the most that one frame may do of a move, and the
+    # error of the move at half the ease. At EASE_MIN a frame does at most 6.25 %.
     STEP_MAX = 0.08
     HALF_ERROR = 0.05
 
     def test_each_zoom_eases_in_and_out(self):
-        """Each zoom, in the quantity the eye reads: the log of the zoom factor.
-
-        No frame does more than STEP_MAX of the move. The move is half done at
-        half the ease, so that the zoom in and the zoom out look the same. The
-        speed rises and falls: it is low in the first and the last tenth of the
-        ease, and highest in the middle third."""
+        """In the log of the zoom factor: no frame does more than STEP_MAX of
+        the move, the move is half done at half the ease, and the speed is
+        highest in the middle third and low in the first and the last tenth."""
         for i, (start, ease, to) in enumerate(self.moves):
             if i == 0:
                 continue  # the first focus is "full": no move
@@ -392,14 +388,14 @@ rm -f "$TAKE_FOCUS"
 TAKE_REC_MARK=$(perl -MTime::HiRes=time -e 'printf "%.3f", time - 2')
 TAKE_FOCUS=$(mktemp)
 take_focus full
-take_focus 10 20.5 300 200 0.5
-take_focus full 0.7
+take_focus 10 20.5 300 200 0.8
+take_focus full 1.2
 cat "$TAKE_FOCUS"; rm -f "$TAKE_FOCUS"
 """)
         self.assertEqual(code, 0, err)
         lines = [json.loads(line) for line in out.splitlines()]
         self.assertEqual([(i["rect"], i.get("ease")) for i in lines],
-                         [("full", None), ([10, 20.5, 300, 200], 0.5), ("full", 0.7)])
+                         [("full", None), ([10, 20.5, 300, 200], 0.8), ("full", 1.2)])
         for i in lines:
             self.assertAlmostEqual(i["t"], 2, delta=0.3)
 
