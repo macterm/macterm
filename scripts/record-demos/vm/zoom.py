@@ -19,16 +19,12 @@ rect is in points of the guest screen (POINT pixels of the master each), and
 arrives after ease seconds (smoothstep). Without --focus, the clip shows the
 base frame for its whole length.
 
-A view keeps the aspect of the base frame, and it zooms at most ZOOM_MAX, and
-never so far that the clip upscales the master. A timeline that breaks a rule
-(EASE_MIN to EASE_MAX, HOLD_MIN, "full" at the end) stops the encode: fix the
-timeline in the demo script.
-
-The moving crop is ffmpeg's zoompan, not crop: crop evaluates w and h one time
-only, and zoompan takes the zoom, x and y of each frame as expressions of time.
+A timeline that breaks a rule (EASE_MIN to EASE_MAX, HOLD_MIN, "full" at the
+end) stops the encode: fix the timeline in the demo script.
 """
 import argparse
 import json
+import math
 import os
 import subprocess
 import sys
@@ -68,7 +64,7 @@ class Base(NamedTuple):
 
 
 def _number(value, what, line):
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
         raise TimelineError("line %d: %s is not a number: %r" % (line, what, value))
     return float(value)
 
@@ -114,7 +110,9 @@ def fit(rect, base: Base) -> View:
     """The view that shows rect (points of the screen), in pixels of the base frame.
 
     The view has the aspect of the base frame and its center is the center of
-    rect, moved as little as possible to stay inside the base frame."""
+    rect, moved as little as possible to stay inside the base frame. It zooms
+    at most ZOOM_MAX, and its width is never less than OUT_W, so the clip
+    never upscales the master."""
     rx, ry, rw, rh = (v * POINT for v in rect)
     rx -= base.x
     ry -= base.y
@@ -177,15 +175,18 @@ def out_height(base: Base) -> int:
 
 
 def filters(base: Base, master: Tuple[int, int], trim, moves) -> str:
-    graph = []
+    # fps comes before trim: screencapture writes a frame only when the screen
+    # changes, so the master can have no frame at the start of the trim.
+    graph = ["fps=%d" % FPS]
     if trim:
         graph.append("trim=start=%g:end=%g,setpts=PTS-STARTPTS" % trim)
-    graph.append("fps=%d" % FPS)
     if (base.w, base.h) != master:
         graph.append("crop=%d:%d:%d:%d" % (base.w, base.h, base.x, base.y))
     if not moves:
         graph.append("scale=%d:-2:flags=lanczos" % OUT_W)
         return ",".join(graph)
+    # zoompan, not crop: crop evaluates w and h one time only. zoompan takes
+    # the zoom, x and y of each frame as expressions of time.
     offset = trim[0] if trim else 0.0
     w = expression(moves, base, 2, offset)
     # yuv444p: zoompan rounds x and y down to the chroma grid, 2 px in 4:2:0.
@@ -197,10 +198,13 @@ def filters(base: Base, master: Tuple[int, int], trim, moves) -> str:
 
 
 def probe(path_in) -> Tuple[int, int, float]:
-    out = subprocess.run(
+    run = subprocess.run(
         ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
          "stream=width,height:format=duration", "-of", "json", path_in],
-        check=True, capture_output=True, text=True).stdout
+        capture_output=True, text=True)
+    if run.returncode != 0:
+        raise TimelineError("ffprobe cannot read %s: %s" % (path_in, run.stderr.strip()))
+    out = run.stdout
     info = json.loads(out)
     stream = info["streams"][0]
     return stream["width"], stream["height"], float(info["format"]["duration"])
@@ -245,7 +249,8 @@ def main(argv=None):
          "-an", "-movflags", "+faststart", args.output], check=True)
     size = os.path.getsize(args.output)
     if size > BUDGET:
-        sys.exit("zoom: %s has %d KB, more than the budget of %d KB: cut the take shorter"
+        os.remove(args.output)
+        sys.exit("zoom: %s had %d KB, more than the budget of %d KB: cut the take shorter"
                  % (args.output, size // 1024, BUDGET // 1024))
 
 

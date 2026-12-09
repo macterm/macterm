@@ -81,7 +81,8 @@ jobs:
         if: success() || failure()
         run: python3 scripts/check-words.py
 
-  # The unit tests of the VM tool (scripts/vm). They need no VM.
+  # The unit tests of the VM tool (scripts/vm) and of the take library
+  # (scripts/record-demos/vm). They need no VM.
   vm:
     name: VM Tool
     needs: changes
@@ -91,3 +92,10 @@ jobs:
       - uses: useblacksmith/checkout@v1
       - name: Test
         run: python3 -m unittest discover -s scripts/vm
+      # The synthetic recording of the zoom tests needs ffmpeg.
+      - name: Install FFmpeg
+        if: success() || failure()
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg
+      - name: Test Take Library
+        if: success() || failure()
+        run: python3 -m unittest discover -s scripts/record-demos/vm

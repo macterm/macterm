@@ -51,6 +51,8 @@ take_log() { echo "take: $*" >&2; }
 # Seconds since the epoch, to the millisecond (the host and the guest have perl).
 TAKE_NOW='perl -MTime::HiRes=time -e "printf q(%.3f), time"'
 take_now() { eval "$TAKE_NOW"; }
+# Is it a number that is not negative?
+take_number() { [[ "$1" =~ ^[0-9]+(\.[0-9]+)?$ ]]; }
 
 # A poll with a deadline: take_until <seconds> <command...>
 take_until() {
@@ -168,35 +170,43 @@ take_rec_start() {
 }
 
 # The start mark: the time of the first frame of the master, on the host's
-# clock. The guest's clock can differ from the host's: one ssh call measures
-# the difference, to half its round trip.
+# clock. The guest's clock can differ from the host's. One ssh call measures
+# the difference, with an error of half the time of the call or less.
 take_mark() {
   local t0 before guest after
   t0=$(take_ssh "cat $GUEST_T0") || take_die "the recorder wrote no start time"
+  take_number "$t0" || take_die "the start time of the recorder is not a number: $t0"
   before=$(take_now)
-  guest=$(take_ssh "$TAKE_NOW")
+  guest=$(take_ssh "$TAKE_NOW") || take_die "cannot read the clock of the guest"
   after=$(take_now)
+  take_number "$guest" || take_die "the clock of the guest is not a number: $guest"
   TAKE_REC_MARK=$(perl -e 'printf "%.3f", $ARGV[0] - ($ARGV[2] - ($ARGV[1] + $ARGV[3]) / 2) + $ARGV[4]' \
     "$t0" "$before" "$guest" "$after" "$TAKE_REC_LAG")
-  TAKE_FOCUS=$(mktemp -t take-focus)
+  if [ -n "$TAKE_FOCUS" ]; then rm -f "$TAKE_FOCUS"; fi
+  TAKE_FOCUS=$(mktemp "${TMPDIR:-/tmp}/take-focus.XXXXXX")
   take_log "start mark $TAKE_REC_MARK (guest clock $(perl -e 'printf "%+.3f", $ARGV[1] - ($ARGV[0] + $ARGV[2]) / 2' "$before" "$guest" "$after") s)"
 }
 
 # take_focus full | <x> <y> <w> <h> [ease]: from now, the clip moves its view
 # to the region that matters (points of the guest screen), or back to the
-# whole frame. Call it in the step list, just before the step that it is for,
-# so that a change of the steps moves the focus with them. The time comes from
+# whole frame. Call it in the step list, just before the step that it is for.
+# Then a change of the steps moves the focus with them. The time comes from
 # the start mark, never from a delay. zoom.py has the rules (ease, hold,
-# "full" at the end).
+# "full" at the end) and checks them at the encode.
 take_focus() {
   [ -n "$TAKE_REC_MARK" ] || take_die "take_focus before take_rec_start"
-  local t rect ease
+  local t rect ease a
+  for a in "$@"; do
+    [ "$a" = full ] || take_number "$a" || take_die "take_focus: not a number: $a"
+  done
   t=$(perl -e 'printf "%.3f", $ARGV[0] - $ARGV[1]' "$(take_now)" "$TAKE_REC_MARK")
-  if [ "${1:-}" = full ]; then
+  take_number "$t" || take_die "take_focus at $t s, before the start mark: wait for the recorder"
+  if [ "${1:-}" = full ] && [ $# -le 2 ]; then
     rect='"full"'; ease=${2:-}
-  else
-    [ $# -ge 4 ] || take_die "take_focus full | <x> <y> <w> <h> [ease]"
+  elif [ $# -eq 4 ] || [ $# -eq 5 ]; then
     rect="[$1, $2, $3, $4]"; ease=${5:-}
+  else
+    take_die "take_focus full | <x> <y> <w> <h> [ease]"
   fi
   printf '{"t": %s, "rect": %s%s}\n' "$t" "$rect" "${ease:+, \"ease\": $ease}" >>"$TAKE_FOCUS"
 }

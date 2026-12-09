@@ -1,18 +1,24 @@
-"""Tests of zoom.py: python3 -m unittest discover -s scripts/record-demos/vm
+"""Tests of zoom.py and of the focus part of lib.sh:
 
-The unit tests need nothing. SyntheticTests needs ffmpeg and ffprobe, and no
-VM: it draws two boxes at known places on a master of 2880x1800, encodes it
-with a focus timeline, and finds the boxes in each frame of the clip. From
-where a box is and how large it is, it gets the view of the frame, and
-compares it with the model (zoom.view_at).
+    python3 -m unittest discover -s scripts/record-demos/vm
+
+ParseTests, FitTests and PathTests need nothing, and LibTests needs bash and
+perl. SyntheticTests needs ffmpeg and ffprobe, and no VM. It draws two boxes
+at known places on a master of 2880x1800, encodes it with a focus timeline,
+and finds the boxes in each frame of the clip. From the place and the size of
+a box, it gets the view of the frame, and compares it with the model
+(zoom.view_at).
 """
 import json
 import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
+import time
 import unittest
+from unittest import mock
 
 import zoom
 
@@ -24,7 +30,7 @@ def keys(*items):
 
 
 def evaluate(expr, it):
-    """Evaluate an expression of zoom.expression the way ffmpeg does."""
+    """Evaluate an expression of zoom.expression with the meaning that ffmpeg gives it."""
     py = re.sub(r"\bif\(", "IF(", expr)
     py = re.sub(r"\blt\(", "LT(", py)
     return eval(py, {"IF": lambda c, a, b: a if c else b, "LT": lambda a, b: a < b, "it": it})
@@ -67,6 +73,8 @@ class ParseTests(unittest.TestCase):
         self.assertRejects("no area", {"t": 1, "rect": [1, 2, 0, 3]})
         self.assertRejects("t is not a number", {"t": "1", "rect": "full"})
         self.assertRejects("before the start mark", {"t": -0.1, "rect": "full"})
+        with self.assertRaisesRegex(zoom.TimelineError, "t is not a number"):
+            zoom.parse_timeline(['{"t": NaN, "rect": "full"}'])
 
 
 class FitTests(unittest.TestCase):
@@ -132,7 +140,7 @@ class PathTests(unittest.TestCase):
 
     def test_no_focus_is_a_plain_scale(self):
         graph = zoom.filters(FULL_MASTER, (2880, 1800), (1, 4), [])
-        self.assertEqual(graph, "trim=start=1:end=4,setpts=PTS-STARTPTS,fps=30,scale=1120:-2:flags=lanczos")
+        self.assertEqual(graph, "fps=30,trim=start=1:end=4,setpts=PTS-STARTPTS,scale=1120:-2:flags=lanczos")
 
     def test_a_focus_is_a_zoompan_of_the_delivery_size(self):
         base = zoom.Base(238, 56, 2404, 1584)
@@ -143,7 +151,13 @@ class PathTests(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "needs ffmpeg and ffprobe")
 class SyntheticTests(unittest.TestCase):
-    """A synthetic recording: a red box A and a green box B on grey."""
+    """A synthetic recording: a red box A and a green box B on grey.
+
+    The master has a frame each 2 s, and the clip starts at 1 s, between two
+    frames: screencapture writes a frame only when the screen changes. B shows
+    from the frame at 4 s of the master, so the clip shows where its frames
+    come from."""
+    B_SHOWS = 4.0
     BASE = zoom.Base(238, 56, 2404, 1584)  # the window crop of a take
     A = (130, 150, 200, 300)  # points: near the left edge of the crop, so its view clamps
     B = (560, 330, 700, 450)  # points: large, so its view zooms less than 2x
@@ -156,14 +170,16 @@ class SyntheticTests(unittest.TestCase):
     def setUpClass(cls):
         cls.dir = tempfile.mkdtemp(prefix="zoom-test-")
         master = os.path.join(cls.dir, "take.mov")
-        boxes = ",".join("drawbox=x=%d:y=%d:w=%d:h=%d:c=%s:t=fill" % (*(v * zoom.POINT for v in r), c)
-                         for r, c in ((cls.A, "0xFF0000"), (cls.B, "0x00FF00")))
+        boxes = ",".join("drawbox=x=%d:y=%d:w=%d:h=%d:c=%s:t=fill:enable='gte(t,%g)'"
+                         % (*(v * zoom.POINT for v in r), c, shows)
+                         for r, c, shows in ((cls.A, "0xFF0000", 0), (cls.B, "0x00FF00", cls.B_SHOWS)))
         subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
-                        "color=c=0x282828:s=2880x1800:r=60:d=12," + boxes,
+                        "color=c=0x282828:s=2880x1800:r=0.5:d=12," + boxes,
                         "-c:v", "libx264", "-pix_fmt", "yuv420p", master], check=True)
         focus = os.path.join(cls.dir, "take.focus.jsonl")
         with open(focus, "w") as f:
             f.writelines(json.dumps(k) + "\n" for k in cls.TIMELINE)
+        cls.master = master
         cls.clip = os.path.join(cls.dir, "clip.mp4")
         zoom.main([master, cls.clip, "--trim", *map(str, cls.TRIM),
                    "--crop", "%d:%d:%d:%d" % (cls.BASE.w, cls.BASE.h, cls.BASE.x, cls.BASE.y),
@@ -179,11 +195,39 @@ class SyntheticTests(unittest.TestCase):
     def tearDownClass(cls):
         shutil.rmtree(cls.dir)
 
-    def box(self, frame, channel):
+    def encode(self, *args):
+        out = os.path.join(self.dir, "other.mp4")
+        zoom.main([self.master, out, *args])
+        return out
+
+    def test_no_focus_is_the_whole_master(self):
+        out = self.encode()
+        raw = subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-i", out, "-frames:v", "1",
+                              "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], check=True, capture_output=True).stdout
+        x0, y0, x1, _ = self.box(raw, 0, height=700)
+        k = zoom.OUT_W / 2880
+        self.assertLess(abs(x0 - self.A[0] * zoom.POINT * k), 2)
+        self.assertLess(abs(y0 - self.A[1] * zoom.POINT * k), 2)
+        self.assertLess(abs(x1 - x0 + 1 - self.A[2] * zoom.POINT * k), 2)
+
+    def test_a_clip_over_the_budget_is_an_error_and_is_removed(self):
+        with mock.patch.object(zoom, "BUDGET", 1024), self.assertRaisesRegex(SystemExit, "cut the take shorter"):
+            self.encode("--trim", "1", "3")
+        self.assertFalse(os.path.exists(os.path.join(self.dir, "other.mp4")))
+
+    def test_a_zoom_out_after_the_end_is_an_error(self):
+        focus = os.path.join(self.dir, "late.focus.jsonl")
+        with open(focus, "w") as f:
+            f.write('{"t": 2, "rect": [130, 150, 200, 300]}\n{"t": 5, "rect": "full"}\n')
+        with self.assertRaisesRegex(SystemExit, "after the end of the clip"):
+            self.encode("--trim", "1", "5.3", "--focus", focus)
+
+    ON = bytes.maketrans(bytes(range(256)), bytes(1 if v > 148 else 0 for v in range(256)))
+
+    def box(self, frame, channel, height=None):
         """The box of one color channel in a frame: x0, y0, x1, y1 (inclusive)."""
-        on = bytes(range(256)).maketrans(bytes(range(256)), bytes(1 if v > 148 else 0 for v in range(256)))
-        plane = frame[channel::3].translate(on)
-        rows = [y for y in range(self.h) if 1 in plane[y * zoom.OUT_W:(y + 1) * zoom.OUT_W]]
+        plane = frame[channel::3].translate(self.ON)
+        rows = [y for y in range(height or self.h) if 1 in plane[y * zoom.OUT_W:(y + 1) * zoom.OUT_W]]
         cols = [plane.find(1, y * zoom.OUT_W, (y + 1) * zoom.OUT_W) - y * zoom.OUT_W for y in rows]
         ends = [plane.rfind(1, y * zoom.OUT_W, (y + 1) * zoom.OUT_W) - y * zoom.OUT_W for y in rows]
         return min(cols), rows[0], max(ends), rows[-1]
@@ -194,8 +238,8 @@ class SyntheticTests(unittest.TestCase):
         rect, channel = (self.A, 0) if t < 6.0 else (self.B, 1)
         x0, y0, x1, y1 = self.box(self.frames[n], channel)
         bx, by, bw, bh = (v * zoom.POINT for v in rect)
-        # Pixels of the clip for one pixel of the master. The edges of a box are
-        # good to a pixel, so k is good to about half a percent.
+        # Pixels of the clip for one pixel of the master. The error of an edge
+        # of a box is one pixel, so the error of k is about 0.5 %.
         k = ((x1 - x0 + 1) / bw + (y1 - y0 + 1) / bh) / 2
         return t, k, zoom.View(bx - self.BASE.x - x0 / k, by - self.BASE.y - y0 / k, zoom.OUT_W / k)
 
@@ -205,6 +249,10 @@ class SyntheticTests(unittest.TestCase):
              "-of", "json", self.clip], check=True, capture_output=True, text=True).stdout)["streams"]
         self.assertEqual(info, [{"codec_name": "h264", "width": 1120, "height": self.h, "r_frame_rate": "30/1"}])
         self.assertEqual(len(self.frames), 300)
+
+    def test_each_frame_shows_the_master_at_its_time(self):
+        shown = [n for n in range(len(self.frames)) if 1 in self.frames[n][1::3].translate(self.ON)]
+        self.assertEqual(shown[0], round((self.B_SHOWS - self.TRIM[0]) * zoom.FPS))
 
     def test_each_frame_follows_the_timeline_and_stays_inside_the_master(self):
         for n in range(len(self.frames)):
@@ -235,6 +283,83 @@ class SyntheticTests(unittest.TestCase):
         # B is large: it zooms less than 2x, and the clip ends on the whole frame.
         self.assertGreater(self.moves[3][2].w, self.BASE.w / 2)
         self.assertAlmostEqual(widths[len(self.frames) - 1], full_w, delta=full_w * 0.003)
+
+
+LIB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib.sh")
+
+
+@unittest.skipUnless(shutil.which("bash") and shutil.which("perl"), "needs bash and perl")
+class LibTests(unittest.TestCase):
+    """take_mark, take_focus, take_fetch and take_encode, with a stub for ssh."""
+
+    def bash(self, script, **env):
+        run = subprocess.run(["bash", "-c", 'source "$LIB"\n' + script], capture_output=True, text=True,
+                             env=dict(os.environ, LIB=LIB, TAKE_TIMED="1", **env))
+        return run.returncode, run.stdout, run.stderr
+
+    def test_the_start_mark_is_on_the_clock_of_the_host(self):
+        # The guest's clock is 5 s ahead. The recorder started 3 s ago, on the
+        # guest's clock; it records TAKE_REC_LAG later.
+        t0 = time.time() + 5 - 3
+        code, out, err = self.bash("""
+take_ssh() { case "$1" in cat*) echo "$T0" ;; *) perl -MTime::HiRes=time -e 'printf "%.3f", time + 5' ;; esac; }
+take_mark
+echo "$TAKE_REC_MARK"
+rm -f "$TAKE_FOCUS"
+""", T0="%.3f" % t0)
+        self.assertEqual(code, 0, err)
+        self.assertAlmostEqual(float(out), t0 - 5 + 0.7, delta=0.05)
+
+    def test_a_clock_that_is_not_a_number_stops_the_take(self):
+        code, _, err = self.bash('take_ssh() { case "$1" in cat*) echo 12.5 ;; *) echo "Welcome" ;; esac; }\ntake_mark')
+        self.assertNotEqual(code, 0)
+        self.assertIn("not a number: Welcome", err)
+
+    def test_take_focus_writes_the_timeline(self):
+        code, out, err = self.bash("""
+TAKE_REC_MARK=$(perl -MTime::HiRes=time -e 'printf "%.3f", time - 2')
+TAKE_FOCUS=$(mktemp)
+take_focus full
+take_focus 10 20.5 300 200 0.5
+take_focus full 0.7
+cat "$TAKE_FOCUS"; rm -f "$TAKE_FOCUS"
+""")
+        self.assertEqual(code, 0, err)
+        lines = [json.loads(line) for line in out.splitlines()]
+        self.assertEqual([(i["rect"], i.get("ease")) for i in lines],
+                         [("full", None), ([10, 20.5, 300, 200], 0.5), ("full", 0.7)])
+        for i in lines:
+            self.assertAlmostEqual(i["t"], 2, delta=0.3)
+
+    def test_take_focus_refuses_bad_calls(self):
+        for call, text in (("take_focus 1 2 x 4", "not a number: x"), ("take_focus 1 2 3", "take_focus full |"),
+                           ("take_focus full 1 2", "take_focus full |")):
+            code, _, err = self.bash("TAKE_REC_MARK=1\nTAKE_FOCUS=/dev/null\n" + call)
+            self.assertNotEqual(code, 0, call)
+            self.assertIn(text, err, call)
+        code, _, err = self.bash("TAKE_REC_MARK=$(perl -e 'print time + 10')\nTAKE_FOCUS=/dev/null\ntake_focus full")
+        self.assertIn("before the start mark", err)
+        code, _, err = self.bash("take_focus full")
+        self.assertIn("before take_rec_start", err)
+
+    @unittest.skipUnless(sys.platform == "darwin", "take_fetch uses the stat of macOS")
+    def test_take_fetch_and_take_encode_carry_the_timeline(self):
+        with tempfile.TemporaryDirectory() as d:
+            code, out, err = self.bash("""
+take_ssh() { case "$1" in stat*) echo 3 ;; cat*) printf abc ;; esac; }
+python3() { echo "$@"; }
+TAKE_FOCUS=$(mktemp); echo '{"t": 1, "rect": "full"}' >"$TAKE_FOCUS"
+take_fetch "$D/take.mov"
+cat "$D/take.focus.jsonl"
+take_encode "$D/take.mov" "$D/clip.mp4" 1 4 10:10:0:0
+rm -f "$TAKE_FOCUS" "$D/take.focus.jsonl"
+take_encode "$D/take.mov" "$D/clip.mp4"
+""", D=d)
+        self.assertEqual(code, 0, err)
+        lines = out.splitlines()
+        self.assertEqual(lines[0], '{"t": 1, "rect": "full"}')
+        self.assertTrue(lines[1].endswith("zoom.py %s/take.mov %s/clip.mp4 --trim 1 4 --crop 10:10:0:0 --focus %s/take.focus.jsonl" % (d, d, d)), lines[1])
+        self.assertTrue(lines[2].endswith("zoom.py %s/take.mov %s/clip.mp4" % (d, d)), lines[2])
 
 
 if __name__ == "__main__":
