@@ -108,10 +108,12 @@ struct SidebarDragFeedback: NSViewRepresentable {
             guard let window, let root = window.contentView else { return }
             let frame = convert(bounds, to: nil)
             if let found = Self.outline(at: frame, in: root) {
+                // The List's outline view, with or without the guard: the
+                // sidebar gives it the keys of a click (`SidebarKeyFocus`).
+                onOutline(found)
                 switch OutlineDropGuard.install(on: found, branches: branches) {
                 case .installed:
                     outline = found
-                    onOutline(found)
                     OutlineDropGuard.observeRowDrag(on: found) { [weak self] event in self?.onRowDrag(event) }
                     guardIsOn = true
                     onGuardChange(true)
@@ -120,7 +122,6 @@ struct SidebarDragFeedback: NSViewRepresentable {
                     // Fail closed: no project slots, and no later pass tries
                     // again.
                     outline = found
-                    onOutline(found)
                     guardIsOn = false
                     onGuardChange(false)
                     logger.error("no project drop slots: the outline view lacks a method that the guard replaces")

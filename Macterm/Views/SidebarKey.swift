@@ -49,8 +49,9 @@ enum SidebarKey: Equatable {
 /// keys then.
 @MainActor
 enum SidebarKeyFocus {
-    /// Gives the keys to `outline`. It does nothing when `outline` has the
-    /// keys, or is in no window.
+    /// Gives the keys to `outline`, or to the outline view under the click
+    /// when `outline` is nil. It does nothing when that view has the keys,
+    /// or is in no window.
     ///
     /// SwiftUI can take the keys from the window when it applies the new
     /// selection, a turn or more later, and then no view has them (UI
@@ -58,7 +59,7 @@ enum SidebarKeyFocus {
     /// again after the update, but only while no view has them: a pane or
     /// a field that took them keeps them.
     static func giveKeys(to outline: NSOutlineView?) {
-        guard let outline, let window = outline.window else { return }
+        guard let outline = outline ?? under(NSApp.currentEvent), let window = outline.window else { return }
         if window.firstResponder !== outline { window.makeFirstResponder(outline) }
         for delay in [0.0, 0.15] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak outline, weak window] in
@@ -66,6 +67,18 @@ enum SidebarKeyFocus {
                 window.makeFirstResponder(outline)
             }
         }
+    }
+
+    /// The outline view under the mouse event `event`, if any. The
+    /// fallback when the probe of the `List` did not find its outline view
+    /// yet.
+    private static func under(_ event: NSEvent?) -> NSOutlineView? {
+        guard let event, event.type == .leftMouseUp || event.type == .leftMouseDown,
+              let content = event.window?.contentView
+        else { return nil }
+        let point = content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow
+        guard let hit = content.hitTest(point) else { return nil }
+        return sequence(first: hit, next: { $0.superview }).first { $0 is NSOutlineView } as? NSOutlineView
     }
 
     /// True when no view of `window` has its keys: the window itself is the
