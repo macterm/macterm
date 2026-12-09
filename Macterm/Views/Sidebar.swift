@@ -396,7 +396,8 @@ struct SidebarContent: View {
                             pinDrag.reset()
                             dropTargetProject = nil
                         }
-                    }
+                    },
+                    onOutline: { presentation.listOutline = $0 }
                 )
             }
         }

@@ -77,9 +77,14 @@ final class SidebarPresentationState {
     /// shift-clicking row 5 acts on 2 rows instead of 5. With no usable anchor
     /// — nothing selected yet, or its row since closed — shift selects just
     /// the clicked row, as AppKit does.
+    /// The `List`'s outline view, from the probe of the drag guard
+    /// (`SidebarDragFeedback`). Nil with the outline sidebar.
+    @ObservationIgnored
+    weak var listOutline: NSOutlineView?
+
     func selectRow(_ item: SidebarItem, modifiers: NSEvent.ModifierFlags) {
         // The click gives the sidebar the keys (`SidebarKeyFocus`).
-        SidebarKeyFocus.giveKeys(for: NSApp.currentEvent)
+        SidebarKeyFocus.giveKeys(to: listOutline)
         if modifiers.contains(.command) {
             if selection.contains(item) {
                 selection.remove(item)

@@ -49,15 +49,10 @@ enum SidebarKey: Equatable {
 /// keys then.
 @MainActor
 enum SidebarKeyFocus {
-    /// Gives the keys to the outline view under the click `event`. It does
-    /// nothing when that outline view has the keys, or when no outline view
-    /// is under the click.
-    static func giveKeys(for event: NSEvent?) {
-        guard let event, let window = event.window, let content = window.contentView else { return }
-        let point = content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow
-        guard let hit = content.hitTest(point),
-              let outline = sequence(first: hit, next: { $0.superview }).first(where: { $0 is NSOutlineView })
-        else { return }
-        if window.firstResponder !== outline { window.makeFirstResponder(outline) }
+    /// Gives the keys to `outline`. It does nothing when `outline` has the
+    /// keys, or is in no window.
+    static func giveKeys(to outline: NSOutlineView?) {
+        guard let outline, let window = outline.window, window.firstResponder !== outline else { return }
+        window.makeFirstResponder(outline)
     }
 }
