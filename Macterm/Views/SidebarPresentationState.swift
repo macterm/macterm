@@ -67,10 +67,6 @@ final class SidebarPresentationState {
         FocusRestoration.isEditingInlineName = true
     }
 
-    /// Counts the clicks that select a row in our own code. The `List`
-    /// then takes the keys of its window (`SidebarContent`).
-    private(set) var focusRequests = 0
-
     /// Apply a click on `item` to the selection, standing in for the List's
     /// own handling of the clicks it never sees — a press landing on a row's
     /// title is owned by that title's gesture (see `InlineRenameClickTarget`).
@@ -82,7 +78,8 @@ final class SidebarPresentationState {
     /// — nothing selected yet, or its row since closed — shift selects just
     /// the clicked row, as AppKit does.
     func selectRow(_ item: SidebarItem, modifiers: NSEvent.ModifierFlags) {
-        focusRequests &+= 1
+        // The click gives the sidebar the keys (`SidebarKeyFocus`).
+        SidebarKeyFocus.giveKeys(for: NSApp.currentEvent)
         if modifiers.contains(.command) {
             if selection.contains(item) {
                 selection.remove(item)

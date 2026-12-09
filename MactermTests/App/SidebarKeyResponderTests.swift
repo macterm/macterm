@@ -112,9 +112,17 @@ struct SidebarKeyResponderTests {
                 windowNumber: h.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
             )
         }
-        // The click's tracking reads the mouse-up from the event queue.
-        if let up = event(.leftMouseUp) { h.window.postEvent(up, atStart: false) }
-        if let down = event(.leftMouseDown) { h.window.sendEvent(down) }
+        // Both events go through the event queue, as a click of the user
+        // does, so that `NSApp.currentEvent` is the click while the row
+        // acts on it. The gesture environment can hold the mouse-down
+        // back, and a mouse-up in the queue before it lets the table's own
+        // tracking wait forever. The mouse-up therefore comes later, from
+        // another thread.
+        if let down = event(.leftMouseDown) { NSApp.postEvent(down, atStart: false) }
+        if let up = event(.leftMouseUp) {
+            nonisolated(unsafe) let up = up
+            DispatchQueue.global().asyncAfter(deadline: .now() + 0.05) { NSApp.postEvent(up, atStart: false) }
+        }
     }
 
     /// Clicks the rows until one selects `item`, and waits for the window.
@@ -292,6 +300,75 @@ struct SidebarKeyResponderTests {
 
         try await select(.project(h.project.id), in: h)
         #expect(!FocusRestoration.sidebarKeepsKeys(over: paneID, in: h.window))
+    }
+
+    /// A click on a row while the sidebar has the keys keeps them there
+    /// (UI review 0836: the row turned grey, and no view had the keys).
+    @Test(arguments: [false, true])
+    func a_click_while_the_sidebar_has_the_keys_keeps_them(outlineSidebar: Bool) async throws {
+        let h = try await makeHarness(outlineSidebar: outlineSidebar)
+        defer { h.close() }
+        let tabID = try #require(h.tabID)
+        try await select(.project(h.project.id), in: h)
+        #expect(h.sidebarHasKeys)
+        try await select(.tab(projectID: h.project.id, tabID: tabID), in: h)
+        #expect(h.sidebarHasKeys, "a click on another row")
+        try await select(.project(h.project.id), in: h)
+        #expect(h.sidebarHasKeys, "a click back")
+
+        commandDelete(in: h)
+        await settle { h.store.projects.isEmpty }
+        #expect(h.store.projects.isEmpty)
+    }
+
+    /// Cmd-1 to the tab that the sidebar selected gives its pane the keys,
+    /// also when that tab shows already (UI review 0836).
+    @Test(arguments: [false, true])
+    func cmd_1_to_the_shown_tab_gives_its_pane_the_keys(outlineSidebar: Bool) async throws {
+        let h = try await makeHarness(outlineSidebar: outlineSidebar)
+        defer { h.close() }
+        let tabID = try #require(h.tabID)
+        let pane = try #require(h.state.model.tab(tabID)?.splitRoot.allPanes().first)
+        let view = SurfaceRegistry.shared.ensureView(of: pane)
+        h.window.contentView?.addSubview(view)
+        defer { view.removeFromSuperview() }
+        try await select(.project(h.project.id), in: h)
+        try await select(.tab(projectID: h.project.id, tabID: tabID), in: h)
+        #expect(h.sidebarHasKeys)
+
+        h.state.selectTabByIndex(0, projectID: h.project.id)
+        await settle { h.window.firstResponder === view }
+        #expect(h.window.firstResponder === view)
+        #expect(!FocusRestoration.sidebarKeepsKeys(over: pane.id, in: h.window))
+    }
+
+    /// Cmd-Delete on a tab selects the row after it, not a tab that the
+    /// model picks, and the sidebar keeps the keys (UI review 0836: the
+    /// first of four tabs went, and the last tab was selected).
+    @Test(arguments: [false, true])
+    func cmd_delete_selects_the_next_row(outlineSidebar: Bool) async throws {
+        let h = try await makeHarness(outlineSidebar: outlineSidebar)
+        defer { h.close() }
+        for _ in 0 ..< 3 {
+            _ = h.state.createTab(projectID: h.project.id, projects: h.store.projects, focus: false)
+        }
+        await settle { h.outline.numberOfRows >= 5 }
+        let tabs = h.state.model.tabs(of: h.project.id).map(\.id)
+        try #require(tabs.count == 4)
+        try await select(.project(h.project.id), in: h)
+        try await select(.tab(projectID: h.project.id, tabID: tabs[0]), in: h)
+
+        commandDelete(in: h)
+        await settle { h.state.model.tab(tabs[0]) == nil }
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(h.state.model.tab(tabs[0]) == nil)
+        #expect(h.windowState.sidebar.selection == [.tab(projectID: h.project.id, tabID: tabs[1])])
+        #expect(h.state.selectedTab(for: h.project.id, in: h.windowState)?.id == tabs[1])
+        #expect(h.sidebarHasKeys)
+
+        press(36, "\r", in: h)
+        await settle { h.windowState.sidebar.renameTarget != nil }
+        #expect(h.windowState.sidebar.renameTarget == .tab(tabs[1]), "Return renames the next row")
     }
 
     /// The keys act only while the sidebar has them: in a pane, Return and

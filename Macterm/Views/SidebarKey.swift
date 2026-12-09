@@ -42,3 +42,22 @@ enum SidebarKey: Equatable {
         }
     }
 }
+
+/// Gives the sidebar the keys of its window after a click that selects a
+/// row in our own code. A click on a `List` row's title goes to the title's
+/// gesture (`InlineRenameClickTarget`), and the `List` does not take the
+/// keys then.
+@MainActor
+enum SidebarKeyFocus {
+    /// Gives the keys to the outline view under the click `event`. It does
+    /// nothing when that outline view has the keys, or when no outline view
+    /// is under the click.
+    static func giveKeys(for event: NSEvent?) {
+        guard let event, let window = event.window, let content = window.contentView else { return }
+        let point = content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow
+        guard let hit = content.hitTest(point),
+              let outline = sequence(first: hit, next: { $0.superview }).first(where: { $0 is NSOutlineView })
+        else { return }
+        if window.firstResponder !== outline { window.makeFirstResponder(outline) }
+    }
+}

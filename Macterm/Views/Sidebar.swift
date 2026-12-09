@@ -266,9 +266,6 @@ struct SidebarContent: View {
     /// row shows the drop highlight (`SidebarRowDropHighlight`).
     @State
     private var dropTargetProject: UUID?
-    /// True while the `List` has the keys of its window.
-    @FocusState
-    private var listHasKeys: Bool
     private let isInteractive: Bool
     private let paintsFallbackFooterBackground: Bool
     private let forcesScrollEdgeEffects: Bool
@@ -334,13 +331,11 @@ struct SidebarContent: View {
             // Watching the selection rather than writing the anchor at each
             // click site is what keeps ours and AppKit's the same row.
             if items.count == 1 { presentation.selectionAnchor = items.first }
-            // Each change of the selection ends the hold of the last tab
-            // that the user selected. A tab that the user selects now
-            // holds again below. A tab that the window shows by other
-            // means (Cmd-1, a new tab) then takes the keys.
-            if let window = appState.nsWindow(for: windowState) {
-                FocusRestoration.terminalTookKeys(in: window)
-            }
+            // A change of the selection ends the hold of the last tab that
+            // the user selected, unless it holds the selected tab. A tab
+            // that the user selects now holds below. A tab that the window
+            // shows by other means (Cmd-1, a new tab) then takes the keys.
+            appState.endSidebarHold(unlessOn: items, in: windowState)
             // Navigation follows a single selection only. A multi-selection is
             // for bulk actions (delete), so it must not yank the active project
             // or tab around as rows are added to the selection.
@@ -350,7 +345,7 @@ struct SidebarContent: View {
                 guard let project = projectStore.projects.first(where: { $0.id == projectID }) else { return }
                 appState.showProjectScreen(project, in: windowState)
             case let .tab(projectID, tabID):
-                keepSidebarKeys(onTab: tabID, of: projectID)
+                appState.holdSidebarKeys(onTab: tabID, of: projectID, in: windowState)
                 // A pinned row: loaded → select; unloaded → restore from
                 // its declaration.
                 if let project = appState.model.project(projectID) {
@@ -541,17 +536,6 @@ struct SidebarContent: View {
                 presentation.scrollPosition = position
             }
         ))
-        // A click on a row's title selects the row in our own code
-        // (`InlineRenameClickTarget`), and the `List` does not take the keys
-        // then. A selection of the user gives them to it (`focusRequests`).
-        .focused($listHasKeys)
-        .onChange(of: presentation.focusRequests) {
-            // The focus state can still read true after a pane took the
-            // keys, and then a second true is no change. Clear it first,
-            // and ask again on the next turn.
-            listHasKeys = false
-            DispatchQueue.main.async { listHasKeys = true }
-        }
     }
 
     /// The rows in our own outline view (design 016, step 1). The same rows
@@ -1266,20 +1250,6 @@ struct SidebarContent: View {
         default:
             break
         }
-    }
-
-    /// A tab that the user selects in the sidebar does not take the keys
-    /// from it (issue 0820). Its pane shows, and the arrows, Return and
-    /// Cmd-Delete still act on the rows (`FocusRestoration.keepSidebarKeys`).
-    /// A selection that only follows the window (a new tab, Cmd-1) is not
-    /// a choice of the user in the sidebar. Its pane takes the keys.
-    private func keepSidebarKeys(onTab tabID: UUID, of projectID: UUID) {
-        let shown = windowState.activeProjectID == projectID && !windowState.showsProjectScreen
-            && appState.selectedTab(for: projectID, in: windowState)?.id == tabID
-        guard !shown, let paneID = appState.model.tab(tabID)?.focusedPaneID,
-              let window = appState.nsWindow(for: windowState)
-        else { return }
-        FocusRestoration.keepSidebarKeys(over: paneID, in: window)
     }
 
     /// Shared by the context menu and its optional hover shortcut.
