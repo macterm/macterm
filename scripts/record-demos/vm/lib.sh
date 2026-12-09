@@ -4,10 +4,11 @@
 #
 #   take_begin                  claim a slot (only when the other stays free)
 #   take_app <path/to/X.app>    install, open, wait for a prompt
-#   take_rec_start <seconds>    start the recorder in the guest
-#   ... the steps: take_vm key/type/steps, take_wait_prompt ...
+#   take_rec_start <seconds>    start the recorder in the guest, set the start mark
+#   ... the steps: take_vm key/type/steps, take_wait_prompt,
+#       take_focus before a step that matters ...
 #   take_rec_stop               stop the recorder
-#   take_fetch <out.mov>        copy the recording to the host
+#   take_fetch <out.mov>        copy the recording and its focus timeline to the host
 #   take_end                    vm down, at once (an EXIT trap also does it)
 #   take_encode <in.mov> <out.mp4> [<start s> <end s>] [<crop w:h:x:y>]
 #
@@ -39,9 +40,17 @@ TAKE_APP_NAME=""
 TAKE_CLI=""
 GUEST_MOV=/tmp/take.mov
 GUEST_PID=/tmp/take-rec.pid
+GUEST_T0=/tmp/take-rec.t0
+# screencapture records about 0.7 s after its command starts (issue 0755).
+TAKE_REC_LAG=${TAKE_REC_LAG:-0.7}
+TAKE_REC_MARK=""
+TAKE_FOCUS=""
 
 take_die() { echo "take: $*" >&2; exit 1; }
 take_log() { echo "take: $*" >&2; }
+# Seconds since the epoch, to the millisecond (the host and the guest have perl).
+TAKE_NOW='perl -MTime::HiRes=time -e "printf q(%.3f), time"'
+take_now() { eval "$TAKE_NOW"; }
 
 # A poll with a deadline: take_until <seconds> <command...>
 take_until() {
@@ -76,6 +85,7 @@ take_end() {
   if [ -z "$TAKE_SLOT" ]; then
     TAKE_SLOT=$("$VM" slots 2>/dev/null | sed -n "s/^slot \([0-9]\) claimed .* by $TAKE_OWNER\$/\1/p")
   fi
+  if [ -n "$TAKE_FOCUS" ]; then rm -f "$TAKE_FOCUS"; TAKE_FOCUS=""; fi
   [ -n "$TAKE_SLOT" ] || return 0
   "$VM" -s "$TAKE_SLOT" down >&2 || true
   TAKE_SLOT=""
@@ -144,14 +154,51 @@ take_rec_start() {
   fi
   # sshd has no Screen Recording grant: the recorder runs from Terminal.app
   # (design 012 §1). The pid file lets take_rec_stop stop it.
-  printf '#!/bin/sh\necho $$ > %s\nexec %s -v -V %d %s\n' "$GUEST_PID" "$recorder" "$seconds" "$GUEST_MOV" |
-    take_ssh "rm -f $GUEST_MOV $GUEST_PID && cat > /tmp/take-rec.command && chmod +x /tmp/take-rec.command && open -a Terminal /tmp/take-rec.command"
+  # The file also records the guest's time when the recorder starts: the
+  # start mark of the take.
+  printf '#!/bin/sh\n%s > %s\necho $$ > %s\nexec %s -v -V %d %s\n' "$TAKE_NOW" "$GUEST_T0" "$GUEST_PID" "$recorder" "$seconds" "$GUEST_MOV" |
+    take_ssh "rm -f $GUEST_MOV $GUEST_PID $GUEST_T0 && cat > /tmp/take-rec.command && chmod +x /tmp/take-rec.command && open -a Terminal /tmp/take-rec.command"
   take_until 30 take_recording || take_die "the recorder did not start in 30 s"
+  take_mark
   # Terminal is in front now: bring the app back.
   if [ -n "$TAKE_APP_NAME" ]; then
     take_ssh "open \"\$HOME\"/$(printf '%q' "Applications/$TAKE_APP_NAME.app")"
     take_wait_front
   fi
+}
+
+# The start mark: the time of the first frame of the master, on the host's
+# clock. The guest's clock can differ from the host's: one ssh call measures
+# the difference, to half its round trip.
+take_mark() {
+  local t0 before guest after
+  t0=$(take_ssh "cat $GUEST_T0") || take_die "the recorder wrote no start time"
+  before=$(take_now)
+  guest=$(take_ssh "$TAKE_NOW")
+  after=$(take_now)
+  TAKE_REC_MARK=$(perl -e 'printf "%.3f", $ARGV[0] - ($ARGV[2] - ($ARGV[1] + $ARGV[3]) / 2) + $ARGV[4]' \
+    "$t0" "$before" "$guest" "$after" "$TAKE_REC_LAG")
+  TAKE_FOCUS=$(mktemp -t take-focus)
+  take_log "start mark $TAKE_REC_MARK (guest clock $(perl -e 'printf "%+.3f", $ARGV[1] - ($ARGV[0] + $ARGV[2]) / 2' "$before" "$guest" "$after") s)"
+}
+
+# take_focus full | <x> <y> <w> <h> [ease]: from now, the clip moves its view
+# to the region that matters (points of the guest screen), or back to the
+# whole frame. Call it in the step list, just before the step that it is for,
+# so that a change of the steps moves the focus with them. The time comes from
+# the start mark, never from a delay. zoom.py has the rules (ease, hold,
+# "full" at the end).
+take_focus() {
+  [ -n "$TAKE_REC_MARK" ] || take_die "take_focus before take_rec_start"
+  local t rect ease
+  t=$(perl -e 'printf "%.3f", $ARGV[0] - $ARGV[1]' "$(take_now)" "$TAKE_REC_MARK")
+  if [ "${1:-}" = full ]; then
+    rect='"full"'; ease=${2:-}
+  else
+    [ $# -ge 4 ] || take_die "take_focus full | <x> <y> <w> <h> [ease]"
+    rect="[$1, $2, $3, $4]"; ease=${5:-}
+  fi
+  printf '{"t": %s, "rect": %s%s}\n' "$t" "$rect" "${ease:+, \"ease\": $ease}" >>"$TAKE_FOCUS"
 }
 
 take_rec_stop() {
@@ -165,16 +212,20 @@ take_fetch() {
   size=$(take_ssh "stat -f %z $GUEST_MOV")
   take_ssh "cat $GUEST_MOV" >"$out"
   [ "$(stat -f %z "$out")" = "$size" ] || take_die "$out has $(stat -f %z "$out") bytes, the guest has $size"
+  # The focus timeline goes beside the master: take_encode reads it there.
+  rm -f "${out%.*}.focus.jsonl"
+  if [ -s "$TAKE_FOCUS" ]; then cp "$TAKE_FOCUS" "${out%.*}.focus.jsonl"; fi
 }
 
-# H.264 MP4, 1120 px wide, 30 fps, CRF 28, no audio, faststart (design 012 §4).
-# start and end are seconds of the input. The crop is w:h:x:y in pixels of
-# the input (2x the points of the guest screen).
+# H.264 MP4, 1120 px wide, 30 fps, CRF 28, no audio, faststart (design 012 §4),
+# through zoom.py. start and end are seconds of the input. The crop is
+# w:h:x:y in pixels of the input (2x the points of the guest screen): the
+# whole frame of the clip. When <in>.focus.jsonl is there (take_fetch), the
+# clip follows it. Without it, the clip shows the crop for its whole length.
 take_encode() {
-  local in=${1:?take_encode <in.mov> <out.mp4> [start end] [crop]} out=${2:?} trim=() filters=""
-  if [ $# -ge 4 ]; then trim=(-ss "$3" -to "$4"); fi
-  if [ $# -ge 5 ]; then filters="crop=$5,"; fi
-  filters+="scale=1120:-2,fps=30"
-  ffmpeg -nostdin -loglevel error -y -i "$in" ${trim[@]+"${trim[@]}"} -vf "$filters" \
-    -c:v libx264 -crf 28 -preset slow -pix_fmt yuv420p -an -movflags +faststart "$out"
+  local in=${1:?take_encode <in.mov> <out.mp4> [start end] [crop]} out=${2:?} args=()
+  if [ $# -ge 4 ]; then args+=(--trim "$3" "$4"); fi
+  if [ $# -ge 5 ]; then args+=(--crop "$5"); fi
+  if [ -f "${in%.*}.focus.jsonl" ]; then args+=(--focus "${in%.*}.focus.jsonl"); fi
+  python3 "$TAKE_LIB_DIR/zoom.py" "$in" "$out" ${args[@]+"${args[@]}"}
 }
