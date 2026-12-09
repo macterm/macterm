@@ -287,8 +287,26 @@ struct SidebarOutline: NSViewRepresentable {
             return SidebarOutlineDrag.writer(for: entry.item)
         }
 
-        func outlineView(_: NSOutlineView, draggingSession _: NSDraggingSession, willBeginAt _: NSPoint, forItems _: [Any]) {
+        func outlineView(_: NSOutlineView, draggingSession session: NSDraggingSession, willBeginAt _: NSPoint, forItems items: [Any]) {
             dragBegan()
+            setDragImage(session, items: items)
+        }
+
+        /// The drag image is the row's label (`SidebarHostingCell.dragImage`),
+        /// not AppKit's snapshot of the hosted cell.
+        private func setDragImage(_ session: NSDraggingSession, items: [Any]) {
+            guard let entry = items.first as? Entry else { return }
+            let row = outline.row(forItem: entry)
+            guard row >= 0,
+                  let cell = outline.view(atColumn: 0, row: row, makeIfNecessary: false) as? SidebarHostingCell,
+                  let drag = cell.dragImage()
+            else { return }
+            let frame = outline.convert(drag.frame, from: cell)
+            session
+                .enumerateDraggingItems(options: [], for: outline, classes: [NSPasteboardItem.self], searchOptions: [:]) { item, _, stop in
+                    item.setDraggingFrame(frame, contents: drag.image)
+                    stop.pointee = true
+                }
         }
 
         func outlineView(_: NSOutlineView, draggingSession _: NSDraggingSession, endedAt _: NSPoint, operation _: NSDragOperation) {
@@ -569,19 +587,32 @@ final class SidebarOutlineRowView: NSTableRowView {
     var isDropPill = false {
         didSet {
             guard isDropPill != oldValue else { return }
-            needsDisplay = true
+            super.isTargetForDropOperation = isAppKitTarget || isDropPill
         }
     }
 
-    /// AppKit draws its drop pill only for its own drop target: it does not
-    /// read an override of `isTargetForDropOperation` (ui-review 0821, no
-    /// pill on the header). The row therefore asks AppKit to draw the same
-    /// feedback.
-    override func drawBackground(in dirtyRect: NSRect) {
-        super.drawBackground(in: dirtyRect)
-        if isDropPill, !isTargetForDropOperation {
-            drawDraggingDestinationFeedback(in: dirtyRect)
+    /// The value that AppKit set: true on its own drop target (a drop on
+    /// the row).
+    private var isAppKitTarget = false
+
+    /// One state, one look (ui-review 0824): the pill between rows is
+    /// AppKit's own drop target state, the same as a drop on the row.
+    /// AppKit draws it from the stored value and does not read an override
+    /// of the getter, and a call to `drawDraggingDestinationFeedback` draws
+    /// a flat, square bar.
+    override var isTargetForDropOperation: Bool {
+        get { super.isTargetForDropOperation }
+        set {
+            isAppKitTarget = newValue
+            super.isTargetForDropOperation = newValue || isDropPill
         }
+    }
+
+    /// A reused row view starts with no drop state: AppKit does not clear it.
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        isDropPill = false
+        isTargetForDropOperation = false
     }
 
     override var isSelected: Bool {
@@ -639,6 +670,21 @@ extension EnvironmentValues {
     /// row there draws the styles that the `List` gives a sidebar row by
     /// itself (`SidebarProjectRow`).
     @Entry var isSidebarOutlineRow = false
+    /// True in the drag image of a sidebar row (`SidebarHostingCell.dragImage`).
+    @Entry var isSidebarDragImage = false
+}
+
+/// Content that the drag image of a sidebar row leaves out. `ImageRenderer`
+/// draws a native view (an `NSViewRepresentable`, a `ProgressView`) as a
+/// yellow placeholder (review of ui-review 0824).
+struct HiddenInSidebarDragImage<Content: View>: View {
+    @ViewBuilder let content: Content
+    @Environment(\.isSidebarDragImage)
+    private var isDragImage
+
+    var body: some View {
+        if !isDragImage { content }
+    }
 }
 
 /// One cell of the sidebar's outline view: a SwiftUI row in an
@@ -660,6 +706,7 @@ final class SidebarHostingCell: NSTableCellView {
     static let leadingInset: CGFloat = 4
 
     private(set) var item: SidebarItem?
+    private var content: AnyView?
     let state = SidebarCellState()
     private let host: NSHostingView<SidebarCellRoot>
     private var passesMouse: ((SidebarItem, NSPoint, NSRect) -> Bool)?
@@ -688,7 +735,36 @@ final class SidebarHostingCell: NSTableCellView {
     func configure(item: SidebarItem, content: AnyView, passesMouse: @escaping (SidebarItem, NSPoint, NSRect) -> Bool) {
         self.item = item
         self.passesMouse = passesMouse
+        self.content = content
         host.rootView = SidebarCellRoot(content: content, state: state)
+    }
+
+    /// The drag image of the row: its label as SwiftUI draws it, at the
+    /// label's own size, with no background, in the cell's coordinates. A
+    /// snapshot of the hosting view drew a large dark box over the rows
+    /// (ui-review 0824). The `List`'s drag image is the row's label too.
+    func dragImage() -> (image: NSImage, frame: NSRect)? {
+        guard let content else { return nil }
+        let frame = host.frame
+        guard frame.width > 0, frame.height > 0 else { return nil }
+        let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        // The row's weight, with no selection fill: the image has no background.
+        let imageState = SidebarCellState()
+        imageState.isSelected = state.isSelected
+        let renderer = ImageRenderer(
+            content: SidebarCellRoot(content: content, state: imageState)
+                .environment(\.colorScheme, isDark ? .dark : .light)
+                .environment(\.isSidebarDragImage, true)
+        )
+        // The row's width: a long title truncates as in the row, and the
+        // image is never scaled.
+        renderer.proposedSize = ProposedViewSize(width: frame.width, height: frame.height)
+        renderer.scale = window?.backingScaleFactor ?? 2
+        guard let image = renderer.nsImage, image.size.width > 0, image.size.height > 0,
+              image.size.width <= frame.width + 0.5, image.size.height <= frame.height + 0.5
+        else { return nil }
+        let size = image.size
+        return (image, NSRect(x: frame.minX, y: frame.midY - size.height / 2, width: size.width, height: size.height))
     }
 
     func setRowState(isSelected: Bool, isEmphasized: Bool) {

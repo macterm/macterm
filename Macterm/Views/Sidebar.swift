@@ -1485,11 +1485,13 @@ private struct SidebarProjectHeader: View {
         // a zero-opacity overlay takes no space and answers no clicks.
         .overlay(alignment: .trailing) { newTabButton }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RowHoverTracker(
-            isHovered: $isHovered,
-            isPressed: $isPressed,
-            pressExcludesTrailing: projectActionRevealedInset
-        ))
+        .background(HiddenInSidebarDragImage {
+            RowHoverTracker(
+                isHovered: $isHovered,
+                isPressed: $isPressed,
+                pressExcludesTrailing: projectActionRevealedInset
+            )
+        })
         // No animation when a press or a drop hides the action: the list
         // takes the drag image of the row when the drag begins, and the
         // drop highlight has no animation.

@@ -363,10 +363,11 @@ struct SidebarOutlineDragTests {
         #expect(coordinator.pillProject == nil)
     }
 
-    /// A drop pill between rows is drawn: the row of the project that takes
-    /// the drop draws other pixels than without the pill.
+    /// One state, one look (ui-review 0824): the pill between rows is
+    /// AppKit's own drop target state, so it draws the same pixels as a drop
+    /// on the row, and a row with no pill draws other pixels.
     @Test
-    func the_row_of_the_pill_project_draws_the_pill() throws {
+    func the_pill_between_rows_looks_like_a_drop_on_the_row() throws {
         let log = Log()
         let (coordinator, window) = makeOutline(log: log)
         defer { window.close() }
@@ -377,39 +378,87 @@ struct SidebarOutlineDragTests {
             rowView.cacheDisplay(in: rowView.bounds, to: rep)
             return rep.tiffRepresentation
         }
-        let plain = pixels()
-        // The control: two renders with no pill are the same.
+        let plain = try #require(pixels())
         #expect(pixels() == plain)
+        rowView.isTargetForDropOperation = true
+        let dropOn = try #require(pixels())
+        rowView.isTargetForDropOperation = false
         rowView.isDropPill = true
-        let pill = pixels()
+        let pill = try #require(pixels())
+        #expect(rowView.isTargetForDropOperation)
+        #expect(pill == dropOn)
+        #expect(pill != plain)
+        // AppKit clears its own target: the pill stays while the drop wants it.
+        rowView.isTargetForDropOperation = false
+        #expect(rowView.isTargetForDropOperation)
         rowView.isDropPill = false
-        #expect(plain != nil && pill != nil)
-        #expect(plain != pill)
+        #expect(!rowView.isTargetForDropOperation)
+        #expect(pixels() == plain)
     }
 
-    /// The drag image of a row is the row's content, not an empty block.
+    /// The drag image of a row is the row's label at its own size, inside
+    /// the row, with no background box (ui-review 0824).
     @Test
-    func the_drag_image_of_a_row_is_its_content() throws {
+    func the_drag_image_of_a_row_is_its_label() throws {
         let log = Log()
         let (coordinator, window) = makeOutline(log: log)
         defer { window.close() }
         let outline = coordinator.outline
         let cell = try #require(outline.view(atColumn: 0, row: 2, makeIfNecessary: true) as? SidebarHostingCell)
-        let components = cell.draggingImageComponents
-        #expect(!components.isEmpty)
-        let image = try #require(components.first?.contents as? NSImage)
-        #expect(image.size.width > 0 && image.size.height > 0)
-        // Not one flat block: the title draws pixels of other colors.
-        let rep = try #require(image.cgImage(forProposedRect: nil, context: nil, hints: nil).map(NSBitmapImageRep.init(cgImage:)))
-        var colors = Set<UInt32>()
-        for x in stride(from: 0, to: rep.pixelsWide, by: 2) {
-            for y in stride(from: 0, to: rep.pixelsHigh, by: 2) {
-                guard let color = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
-                let parts = [color.redComponent, color.greenComponent, color.blueComponent, color.alphaComponent]
-                colors.insert(parts.reduce(UInt32(0)) { $0 << 8 | UInt32(($1 * 255).rounded()) })
+        let drag = try #require(cell.dragImage())
+        #expect(drag.frame.width > 0 && drag.frame.height > 0)
+        #expect(drag.frame.height <= cell.bounds.height)
+        #expect(cell.bounds.insetBy(dx: -0.5, dy: -0.5).contains(drag.frame))
+        let rep = try #require(drag.image.cgImage(forProposedRect: nil, context: nil, hints: nil).map(NSBitmapImageRep.init(cgImage:)))
+        // No box: the corners are clear, and the label draws pixels.
+        let corners = [(0, 0), (rep.pixelsWide - 1, 0), (0, rep.pixelsHigh - 1), (rep.pixelsWide - 1, rep.pixelsHigh - 1)]
+        for (x, y) in corners {
+            #expect((rep.colorAt(x: x, y: y)?.alphaComponent ?? 1) == 0)
+        }
+        var opaque = 0
+        for x in 0 ..< rep.pixelsWide {
+            for y in 0 ..< rep.pixelsHigh where (rep.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.5 {
+                opaque += 1
             }
         }
-        #expect(colors.count > 8)
+        #expect(opaque > 20)
+        #expect(opaque < rep.pixelsWide * rep.pixelsHigh / 2)
+    }
+
+    /// A row with native views (the hover tracker of a project header, the
+    /// spinner of a working tab) gets no yellow placeholder of `ImageRenderer`
+    /// in its drag image, and a long title fits the row with no scaling.
+    @Test
+    func the_drag_image_leaves_out_native_views() throws {
+        let cell = SidebarHostingCell()
+        cell.frame = NSRect(x: 0, y: 0, width: 200, height: 28)
+        let window = NSWindow(contentRect: cell.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView?.addSubview(cell)
+        let content = HStack {
+            Label("A long project title that does not fit in the row", systemImage: "folder")
+            HiddenInSidebarDragImage { ProgressView().controlSize(.mini) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(HiddenInSidebarDragImage { RowHoverTracker(isHovered: .constant(false)) })
+        cell.configure(item: .project(outer), content: AnyView(content), passesMouse: { _, _, _ in false })
+        cell.layoutSubtreeIfNeeded()
+        let drag = try #require(cell.dragImage())
+        #expect(drag.frame.width <= cell.bounds.width + 0.5)
+        #expect(drag.frame.size == drag.image.size)
+        let rep = try #require(drag.image.cgImage(forProposedRect: nil, context: nil, hints: nil).map(NSBitmapImageRep.init(cgImage:)))
+        var yellow = 0, opaque = 0
+        for x in 0 ..< rep.pixelsWide {
+            for y in 0 ..< rep.pixelsHigh {
+                guard let color = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB), color.alphaComponent > 0.5 else { continue }
+                opaque += 1
+                if color.redComponent > 0.8, color.greenComponent > 0.7, color.blueComponent < 0.3 { yellow += 1 }
+            }
+        }
+        #expect(yellow == 0)
+        #expect(opaque > 20)
+        #expect(opaque < rep.pixelsWide * rep.pixelsHigh / 2)
     }
 
     /// The model's offset of a landing: the index of the row after it, or
