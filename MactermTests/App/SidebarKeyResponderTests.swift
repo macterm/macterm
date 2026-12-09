@@ -16,6 +16,23 @@ struct SidebarKeyResponderTests {
     private final class KeyWindow: NSWindow {
         override var isKeyWindow: Bool { true }
         override var canBecomeKey: Bool { true }
+
+        /// Each change of the first responder and its callers, for the
+        /// message of a failed check. CI's Unit job left the window with no
+        /// key view after a click on the project row, and only there.
+        var responderTrace: [String] = []
+
+        override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
+            let before = firstResponder.map { String(describing: type(of: $0)) } ?? "nil"
+            let result = super.makeFirstResponder(responder)
+            let asked = responder.map { String(describing: type(of: $0)) } ?? "nil"
+            let after = firstResponder.map { String(describing: type(of: $0)) } ?? "nil"
+            let callers = Thread.callStackSymbols.dropFirst(1).prefix(14)
+                .map { $0.split(separator: " ", omittingEmptySubsequences: true).dropFirst(3).prefix(1).joined() }
+                .joined(separator: " < ")
+            responderTrace.append("\(before) -> ask \(asked) -> \(after) (\(result)) by \(callers)")
+            return result
+        }
     }
 
     @MainActor
@@ -127,7 +144,9 @@ struct SidebarKeyResponderTests {
 
     /// Clicks the rows until one selects `item`, and waits for the window.
     private func select(_ item: SidebarItem, in h: Harness) async throws {
+        (h.window as? KeyWindow)?.responderTrace.append("select \(item)")
         for row in 0 ..< h.outline.numberOfRows {
+            (h.window as? KeyWindow)?.responderTrace.append("click row \(row)")
             click(row: row, in: h)
             await settle { h.windowState.sidebar.selection == [item] }
             if h.windowState.sidebar.selection == [item] { break }
@@ -277,11 +296,23 @@ struct SidebarKeyResponderTests {
         h.window.makeFirstResponder(nil)
         try await select(.tab(projectID: h.project.id, tabID: tabID), in: h)
         await settle { h.sidebarHasKeys }
-        #expect(h.sidebarHasKeys, "a click on a tab row, first responder \(String(describing: h.window.firstResponder))")
+        #expect(
+            h.sidebarHasKeys,
+            """
+            a click on a tab row, first responder \(String(describing: h.window.firstResponder))
+            \(((h.window as? KeyWindow)?.responderTrace ?? []).joined(separator: "\n"))
+            """
+        )
         h.window.makeFirstResponder(nil)
         try await select(.project(h.project.id), in: h)
         await settle { h.sidebarHasKeys }
-        #expect(h.sidebarHasKeys, "a click on the project row, first responder \(String(describing: h.window.firstResponder))")
+        #expect(
+            h.sidebarHasKeys,
+            """
+            a click on the project row, first responder \(String(describing: h.window.firstResponder))
+            \(((h.window as? KeyWindow)?.responderTrace ?? []).joined(separator: "\n"))
+            """
+        )
 
         commandDelete(in: h)
         await settle { h.store.projects.isEmpty }
