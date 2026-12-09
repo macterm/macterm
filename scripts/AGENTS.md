@@ -2,6 +2,10 @@
 
 This file loads when you work in `scripts/`. The root `AGENTS.md` has the build, the architecture and the conventions.
 
+## Unit tests (`scripts/test.sh`)
+
+`xcbeautify --quiet` prints only the names of the failed tests. When a run fails, `scripts/test.sh` prints the text of each failure from the newest result bundle (`scripts/test-failures.py`), so a CI log shows why a test failed.
+
 ## End-to-end (`scripts/e2e/`)
 
 The suite starts the real Debug app in a hermetic way through `MactermHarness`. It uses a throwaway `$HOME`, `MACTERM_BENCHMARK_DATA_DIR`, `MACTERM_RUNTIME_DIR` and `ZMX_DIR`. The runtime directory of the session server is per user. Without the override, a hermetic instance would use the developer's real server and share its sessions. The suite asserts through the CLI (`pane dump` and others read the live state of libghostty). Darwin notifications open the project and front the window (`BenchmarkControl`, which listens only under `MACTERM_BENCHMARK=1`; that flag also skips the notification prompt, Sparkle and the first-run seed).

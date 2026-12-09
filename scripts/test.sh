@@ -22,6 +22,7 @@ DERIVED_DATA="$PROJECT_ROOT/build/DerivedData"
 
 xcodegen generate --spec "$PROJECT_ROOT/project.yml" >/dev/null
 
+status=0
 xcodebuild \
   -project Macterm.xcodeproj \
   -scheme Macterm \
@@ -29,4 +30,14 @@ xcodebuild \
   -derivedDataPath "$DERIVED_DATA" \
   -destination 'platform=macOS,arch=arm64' \
   test "$@" \
-  | (xcbeautify --quiet 2>/dev/null || cat)
+  | (xcbeautify --quiet 2>/dev/null || cat) || status=$?
+
+# xcbeautify prints only the names of the failed tests. Print the text of
+# each failure from the newest result bundle.
+if [[ $status -ne 0 ]]; then
+  bundle=$(ls -td "$DERIVED_DATA"/Logs/Test/*.xcresult 2>/dev/null | head -1 || true)
+  if [[ -n "$bundle" ]]; then
+    python3 "$PROJECT_ROOT/scripts/test-failures.py" "$bundle" || true
+  fi
+fi
+exit "$status"
