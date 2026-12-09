@@ -28,12 +28,12 @@ msg() { printf %s "$1" | base64; }
 echo "deploy: building"
 for p in 20 50 80; do
   report "state=working:id=deploy:app=deploy:progress=$p:msg=$(msg Building)"
-  sleep 0.8
+  sleep 0.5
 done
 report "state=blocked:kind=permission:id=deploy:app=deploy:msg=$(msg "Deploy to production?")"
 echo "deploy: waiting for permission"
 read answer
-sleep 1.5
+sleep 0.8
 report "state=done:id=deploy:app=deploy:msg=$(msg Deployed)"
 echo "deploy: finished"
 '
@@ -44,7 +44,6 @@ until_dump() { # <text> [pane dump selectors...]
   take_vm shot "$TAKE_FAIL_PNG" || true
   take_die "the pane never showed: $1 (screen: $TAKE_FAIL_PNG)"
 }
-tab_active() { take_cli tab list --json | python3 -c 'import json, sys; sys.exit(0 if [t for t in json.load(sys.stdin)["tabs"] if t.get("active") and t["index"] == int(sys.argv[1])] else 1)' "$1"; }
 shot() { [ -z "${TAKE_SHOTS:-}" ] || take_vm shot "$OUT/$1.png"; }
 
 take_begin
@@ -69,35 +68,34 @@ take_rec_start 40
 take_focus full
 sleep 1.8 # a beat on the first picture (a hold of 1.2 s after the ease, zoom.py)
 
-# One tab runs the program. A second tab is where the user looks, so that the
-# first tab shows its status on its icon, and its result stays unseen. (While
-# a command runs, the spinner wins over a done mark: the done badge shows when
-# the program has ended.)
+# One pane runs the program. A split puts a second shell beside it, where the
+# user looks, so that the first pane keeps its history on the screen, and its
+# result stays unseen. (While a command runs, the spinner wins over a done
+# mark: the done badge shows when the program has ended.)
 # shellcheck disable=SC2086 # a rect is four words
 take_focus ${FOCUS_TAB:-100 30 720 450}
 take_vm type "sh deploy.sh" --enter
 until_dump "deploy: building"
 shot working
-take_vm key cmd-t
-take_wait_prompt --tab 2
-until_dump "waiting for permission" --tab 1
+take_vm key cmd-d
+take_wait_prompt --pane pane:2
+until_dump "waiting for permission" --pane pane:1
 shot blocked-tab
-# Back to the tab: its pane shows the pill that says what it needs.
-take_vm key ctrl-[
-take_until 15 tab_active 1 || take_die "tab 1 is not the selected tab"
+# The pane keeps its text and shows the pill that says what it needs. Focus
+# goes back to it for the answer.
+take_vm key cmd-ctrl-h
 # shellcheck disable=SC2086
-take_focus ${FOCUS_PILL:-620 30 720 450}
+take_focus ${FOCUS_PILL:-330 30 720 450}
 sleep 1.2 # a beat on the pill
 shot blocked-pill
-# The answer, and away to the other tab before the program ends: its result is
-# then unseen, and the tab icon shows a check.
+# The answer, and away to the other pane before the program ends: the tab icon
+# then shows a check.
 take_vm type "y" --enter
-take_vm key ctrl-]
-take_until 15 tab_active 2 || take_die "tab 2 is not the selected tab"
+take_vm key cmd-ctrl-l
 # shellcheck disable=SC2086
 take_focus ${FOCUS_TAB:-100 30 720 450}
-until_dump "deploy: finished" --tab 1
-sleep 1.6 # a beat on the check
+until_dump "deploy: finished" --pane pane:1
+sleep 1.3 # a beat on the check
 shot done
 take_focus full
 sleep 1
