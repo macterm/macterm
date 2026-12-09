@@ -473,6 +473,10 @@ enum CustomPaletteActions {
                     appState.presentToast(String(localized: "No pane to run beside"))
                     return
                 }
+                if command != nil, pane.isRemote {
+                    refuseRemoteExtensionRun(appState)
+                    return
+                }
                 let env = CustomPaletteEnvironment.make(projectName: nil, projectDirectory: nil, exports: exports)
                 let start = command.map(PaneStartCommand.wrapped)
                 let direction = SplitDirection.auto(for: SurfaceRegistry.shared.view(of: pane)?.bounds.size ?? .zero)
@@ -530,6 +534,10 @@ enum CustomPaletteActions {
                 }
                 return
             }
+            if command != nil, project.isRemote {
+                refuseRemoteExtensionRun(appState)
+                return
+            }
             switch place {
             case .tab:
                 appState.createTab(projectID: projectID, projects: projects, command: start, env: env)
@@ -559,6 +567,12 @@ enum CustomPaletteActions {
                 NSWorkspace.shared.open(fileURL(operand, appState: appState, projects: projects))
             }
         }
+    }
+
+    /// An extension's lists, checks and exports are of this Mac. A remote
+    /// pane would type the command on the host with no environment.
+    private static func refuseRemoteExtensionRun(_ appState: AppState) {
+        appState.presentToast(String(localized: "A remote project cannot run an extension's command"))
     }
 
     /// A `cwd:` as an existing directory: `~` expanded, a relative path

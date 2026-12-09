@@ -754,7 +754,7 @@
       ],
       "args": "PaletteList.Args",
       "result": "PaletteList.Result",
-      "doc": "Lists the palette files of the installed extensions, with the error of each file that does not read.",
+      "doc": "Lists the palette files of the installed extensions, with the error of each file that does not read and the problems of each file that reads.",
       "debug_only": false
     },
     {
@@ -4859,6 +4859,13 @@
           "optional": true,
           "since": 3,
           "doc": "Why the app cannot read the file. Null when it reads."
+        },
+        {
+          "name": "problems",
+          "type": "[str]",
+          "optional": true,
+          "since": 3,
+          "doc": "What is wrong in a file that reads, for example an icon that is not an SF Symbol on this Mac. Null when nothing is wrong."
         }
       ],
       "cases": [],
@@ -5080,7 +5087,15 @@
           "type": "PaneRunState",
           "optional": false,
           "since": 3,
-          "doc": "idle, running, or done: a run ended and nobody looked at the pane since."
+          "doc": "idle, running, or done: a run ended and nobody looked at the pane since. The CLI prints failed for done with failed."
+        },
+        {
+          "name": "failed",
+          "type": "bool",
+          "optional": false,
+          "default": "false",
+          "since": 3,
+          "doc": "True with done: the session's run that ended failed (attention.failed). It clears with done."
         },
         {
           "name": "mirror",

@@ -461,6 +461,30 @@ struct AppActionsTests {
         #expect(throws: Never.self) { try palettes.result(of: Proto.PaletteList.self) }
     }
 
+    @Test
+    func palette_list_gives_the_problems_of_a_palette_that_reads() async throws {
+        let appState = TestModel.appState()
+        let palettes = appState.customPalettes.extensionsURL.appending(path: "t/palettes", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: palettes, withIntermediateDirectories: true)
+        try "name: Test\ndescription: Palettes for the tests\n"
+            .write(to: palettes.deletingLastPathComponent().appending(path: "extension.yaml"), atomically: true, encoding: .utf8)
+        let files = [
+            "clean.yaml": "name: Clean\nnodes: { root: { items: [{ title: One, icon: plus, action: { copy: x } }] } }",
+            "icons.yaml": "name: Icons\nnodes: { root: { items: [{ title: One, icon: pluss, action: { copy: x } }] } }",
+            "broken.yaml": "name: Broken\nnodes: { root: { list: ls } }",
+        ]
+        for (name, text) in files {
+            try text.write(to: palettes.appending(path: name), atomically: true, encoding: .utf8)
+        }
+        let reply = await makeActions(appState).respond(to: Proto.Request(id: 7, method: Proto.PaletteList.self, args: .init()))
+        let rows = try Dictionary(uniqueKeysWithValues: reply.result(of: Proto.PaletteList.self).palettes.map { ($0.id, $0) })
+        #expect(rows["t/icons"]?.problems == ["root item 1 (One): icon: pluss is not an SF Symbol on this Mac"])
+        #expect(rows["t/icons"]?.error == nil, "the palette still reads")
+        #expect(rows["t/clean"]?.problems == nil)
+        #expect(rows["t/broken"]?.problems == nil, "a file that does not read has its error only")
+        #expect(rows["t/broken"]?.error != nil)
+    }
+
     // MARK: - close.judge: the CLI's busy refusal is the GUI's verdict (0727)
 
     /// A project with two panes. The second runs a plain shell (a host with

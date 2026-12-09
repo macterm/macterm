@@ -887,7 +887,7 @@ pub fn rowOf(a: std.mem.Allocator, f: panes.Found, view: ?m.ProjectView.Result) 
     return .{
         .title = if (shown) |p| p.title else null,
         .process = if (shown) |p| p.process else null,
-        .state = if (shown) |p| @tagName(p.state) else null,
+        .state = if (shown) |p| stateName(p) else null,
         .mirror = if (shown) |p| p.mirror else null,
         .leader = if (shown) |p| p.leader else null,
         .index = f.pane_index,
@@ -900,13 +900,20 @@ pub fn rowOf(a: std.mem.Allocator, f: panes.Found, view: ?m.ProjectView.Result) 
     };
 }
 
+/// The run state of a row: `failed` for a run that ended with the red
+/// Failed mark that nobody saw (`m.PaneView.failed`), else the app's state.
+/// It clears as the mark clears.
+fn stateName(p: m.PaneView) []const u8 {
+    return if (p.state == .done and p.failed) "failed" else @tagName(p.state);
+}
+
 /// Adds what the app shows of the pane to `row`. The strings point into
 /// the reply: print the row before the next request.
 pub fn addView(row: *PaneRow, view: m.ProjectView.Result) void {
     for (view.panes) |p| if (std.ascii.eqlIgnoreCase(p.id, row.id)) {
         row.title = p.title;
         row.process = p.process;
-        row.state = @tagName(p.state);
+        row.state = stateName(p);
         row.mirror = p.mirror;
         row.leader = p.leader;
         return;
@@ -1657,6 +1664,7 @@ pub const PaletteRow = struct {
     description: ?[]const u8 = null,
     keybind: ?[]const u8 = null,
     @"error": ?[]const u8 = null,
+    problems: ?[]const []const u8 = null,
 };
 
 pub const Tutorial = struct { topic: []const u8, text: []const u8 };
@@ -1670,7 +1678,7 @@ fn widgetRow(w: m.WidgetInfo) WidgetRow {
 }
 
 fn paletteRow(p: m.PaletteInfo) PaletteRow {
-    return .{ .id = p.id, .file = p.file, .name = p.name, .description = p.description, .keybind = p.keybind, .@"error" = p.@"error" };
+    return .{ .id = p.id, .file = p.file, .name = p.name, .description = p.description, .keybind = p.keybind, .@"error" = p.@"error", .problems = p.problems };
 }
 
 /// `{"<key>": [rows]}`, as v1 printed a list.
@@ -1710,13 +1718,22 @@ fn writeWidgets(ctx: Context, rows: []const WidgetRow, json: bool) error{ OutOfM
 fn writePalettes(ctx: Context, rows: []const PaletteRow, json: bool) error{ OutOfMemory, WriteFailed }!void {
     if (json) return writeJsonList(ctx, "palettes", rows);
     if (rows.len == 0) return ctx.out.writeAll("No palettes. Install an extension in Settings \u{2192} Extensions.\n");
-    const table = try ctx.arena.alloc([]const []const u8, rows.len);
-    for (rows, table) |row, *cells| cells.* = try ctx.arena.dupe([]const u8, &.{
-        row.id,
-        row.keybind orelse "-",
-        if (row.@"error") |e| try std.fmt.allocPrint(ctx.arena, "error: {s}", .{e}) else row.name orelse "-",
-    });
-    try output.writeColumns(ctx.arena, ctx.out, table);
+    // Each problem of a palette that reads is a line of its own under the
+    // name of the palette.
+    var table: std.ArrayList([]const []const u8) = .empty;
+    for (rows) |row| {
+        try table.append(ctx.arena, try ctx.arena.dupe([]const u8, &.{
+            row.id,
+            row.keybind orelse "-",
+            if (row.@"error") |e| try std.fmt.allocPrint(ctx.arena, "error: {s}", .{e}) else row.name orelse "-",
+        }));
+        for (row.problems orelse &.{}) |problem| try table.append(ctx.arena, try ctx.arena.dupe([]const u8, &.{
+            "",
+            "",
+            try std.fmt.allocPrint(ctx.arena, "problem: {s}", .{problem}),
+        }));
+    }
+    try output.writeColumns(ctx.arena, ctx.out, table.items);
 }
 
 fn writeTutorial(ctx: Context, t: Tutorial, json: bool) error{ OutOfMemory, WriteFailed }!void {
@@ -3366,6 +3383,40 @@ test "tab move sends a reorder in its project and checks the slot" {
     try testing.expectEqual(64, word.exit);
 }
 
+test "pane list says failed for a run that failed and nobody saw, in text and JSON" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const view: m.ProjectView.Result = .{
+        .tabs = &.{ .{ .id = "T1", .title = "vim a.txt" }, .{ .id = "T2", .title = "cargo" } },
+        .panes = &.{
+            // `failed` counts only with done: the app sends it with done.
+            .{ .id = "A1", .title = "vim a.txt", .process = "vim", .state = .running, .failed = true, .mirror = false, .leader = true },
+            .{ .id = "B1", .title = "cargo", .process = "cargo", .state = .done, .failed = true, .mirror = false, .leader = true },
+        },
+    };
+    var stub = try withState(a, try okStub(a, m.TabClose, .{}), try testModel(a), &.{});
+    stub.view = try msgpack.encodeAlloc(a, view);
+
+    const text = try runStub(a, stub, &.{ "pane", "list" }, &.{});
+    try testing.expectEqual(0, text.exit);
+    try testing.expectEqualStrings("tab:1  pane:1  *  macterm-x  vim    /tmp/api  running\ntab:2  pane:1     macterm-y  cargo  /tmp/b    failed\n", text.out);
+
+    const json = try runStub(a, stub, &.{ "pane", "list", "--tab", "cargo", "--json" }, &.{});
+    try testing.expectEqual(0, json.exit);
+    try testing.expect(std.mem.indexOf(u8, json.out, "\"state\" : \"failed\"") != null);
+    try testing.expect(std.mem.indexOf(u8, json.out, "\"failed\" :") == null);
+
+    // The mark is seen: the app sends idle, and the row says idle.
+    var seen = stub;
+    seen.view = try msgpack.encodeAlloc(a, m.ProjectView.Result{ .tabs = view.tabs, .panes = &.{
+        view.panes[0],
+        .{ .id = "B1", .title = "cargo", .process = "cargo", .state = .idle, .mirror = false, .leader = true },
+    } });
+    const cleared = try runStub(a, seen, &.{ "pane", "list", "--tab", "cargo" }, &.{});
+    try testing.expectEqualStrings("tab:2  pane:1     macterm-y  cargo  /tmp/b  idle\n", cleared.out);
+}
+
 test "with an app, tab list and pane list print the app's titles and fields, and --tab of the model verbs matches a program's title" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
@@ -3669,9 +3720,22 @@ test "each app verb sends its method with its arguments" {
     const palettes = try runStub(a, try okStub(a, m.PaletteList, .{ .palettes = &.{
         .{ .id = "git/branches", .file = "/x/branches.yaml", .name = "Git Branches", .keybind = "cmd+shift+b" },
         .{ .id = "mine/broken", .file = "/x/broken.yaml", .@"error" = "line 3: no such key" },
+        .{ .id = "mine/icons", .file = "/x/icons.yaml", .name = "Icons", .problems = &.{ "root: icon: foldr is not an SF Symbol on this Mac", "root item 1 (One): icon: pluss is not an SF Symbol on this Mac" } },
     } }), &.{ "palette", "list" }, &.{});
     try testing.expectEqualStrings("palette.list", palettes.method);
-    try testing.expectEqualStrings("git/branches  cmd+shift+b  Git Branches\nmine/broken   -            error: line 3: no such key\n", palettes.out);
+    try testing.expectEqualStrings(
+        "git/branches  cmd+shift+b  Git Branches\n" ++
+            "mine/broken   -            error: line 3: no such key\n" ++
+            "mine/icons    -            Icons\n" ++
+            "                           problem: root: icon: foldr is not an SF Symbol on this Mac\n" ++
+            "                           problem: root item 1 (One): icon: pluss is not an SF Symbol on this Mac\n",
+        palettes.out,
+    );
+    const palettes_json = try runStub(a, try okStub(a, m.PaletteList, .{ .palettes = &.{
+        .{ .id = "mine/icons", .file = "/x/icons.yaml", .name = "Icons", .problems = &.{"root: icon: foldr is not an SF Symbol on this Mac"} },
+    } }), &.{ "palette", "list", "--json" }, &.{});
+    try testing.expect(std.mem.indexOf(u8, palettes_json.out, "\"problems\"") != null);
+    try testing.expect(std.mem.indexOf(u8, palettes_json.out, "foldr is not an SF Symbol") != null);
     // `palette` with no word is `palette list`.
     const default = try runStub(a, try okStub(a, m.PaletteList, .{ .palettes = &.{} }), &.{"palette"}, &.{});
     try testing.expectEqualStrings("No palettes. Install an extension in Settings \u{2192} Extensions.\n", default.out);

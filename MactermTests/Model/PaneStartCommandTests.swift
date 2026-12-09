@@ -36,9 +36,9 @@ struct PaneStartCommandTests {
     }
 
     @Test
-    func a_wrapped_command_in_a_remote_pane_is_typed_because_ssh_carries_no_environment() {
+    func a_wrapped_command_in_a_remote_pane_starts_nothing_because_ssh_carries_no_environment() {
         let launch = PaneStartCommand.launch(.wrapped("htop"), remote: true, cli: cli, shell: "/bin/zsh")
-        #expect(launch == PaneStartCommand.Launch(input: "htop\n"))
+        #expect(launch == PaneStartCommand.Launch(), "never typed on the host without its exports")
     }
 
     @Test

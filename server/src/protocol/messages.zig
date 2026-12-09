@@ -1837,6 +1837,7 @@ pub const PaletteInfo = struct {
         .description = "The description of the palette.",
         .keybind = "The keybind of the palette, as the user wrote it.",
         .@"error" = "Why the app cannot read the file. Null when it reads.",
+        .problems = "What is wrong in a file that reads, for example an icon that is not an SF Symbol on this Mac. Null when nothing is wrong.",
     };
 
     id: []const u8,
@@ -1845,13 +1846,14 @@ pub const PaletteInfo = struct {
     description: ?[]const u8 = null,
     keybind: ?[]const u8 = null,
     @"error": ?[]const u8 = null,
+    problems: ?[]const []const u8 = null,
 };
 
 /// The app reads the files again when one changed, so a client checks a
 /// palette that it wrote.
 pub const PaletteList = struct {
     pub const name = "palette.list";
-    pub const doc = "Lists the palette files of the installed extensions, with the error of each file that does not read.";
+    pub const doc = "Lists the palette files of the installed extensions, with the error of each file that does not read and the problems of each file that reads.";
     pub const since = 3;
     pub const senders: []const Trust = &.{.local};
 
@@ -2585,7 +2587,8 @@ pub const PaneView = struct {
         .id = "The id of the pane.",
         .title = "The title of the pane: the title that its program set, else the name of its process.",
         .process = "The name of the foreground process. Null when the app does not know it.",
-        .state = "idle, running, or done: a run ended and nobody looked at the pane since.",
+        .state = "idle, running, or done: a run ended and nobody looked at the pane since. The CLI prints failed for done with failed.",
+        .failed = "True with done: the session's run that ended failed (attention.failed). It clears with done.",
         .mirror = "True when another window of the app also shows the session of the pane.",
         .leader = "True when this pane sets the size of the pty of its session.",
     };
@@ -2594,6 +2597,7 @@ pub const PaneView = struct {
     title: []const u8,
     process: ?[]const u8 = null,
     state: PaneRunState,
+    failed: bool = false,
     mirror: bool,
     leader: bool,
 };

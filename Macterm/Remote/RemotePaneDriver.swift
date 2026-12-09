@@ -445,6 +445,7 @@ final class RemotePaneDriver {
         plainOwner = view
         syncPlainOutput()
         onPlainOwner(view.host)
+        view.host.paneSizesPty(true)
         shell.sendSize(view.host.paneGrid())
     }
 

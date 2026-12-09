@@ -397,22 +397,28 @@ struct CustomPaletteScopeTests {
         #expect(launch.environment[CustomPaletteScript.commandVariable] == "kubectl logs -f \"$POD\"")
         #expect(pane.env?["POD"] == "api-1")
         #expect(pane.env?[CustomPaletteEnvironment.projectDirectoryKey] == "/tmp")
+    }
 
+    /// An extension's rows and exports are of this Mac, so a `run:` in a
+    /// remote project opens no pane on the host.
+    @Test(arguments: [CustomPaletteRunTarget.tab, .split])
+    func a_run_action_in_a_remote_project_refuses_with_a_toast(place: CustomPaletteRunTarget) throws {
+        let (context, _, _) = try makeContext(files: [:])
+        let state = context.appState
         let remote = Project(name: "box", path: "me@box:/srv", sortOrder: 1)
         context.projectStore.add(remote)
         state.selectProject(remote)
+        let panes = state.liveTabs[remote.id]?.tabs.flatMap { $0.splitRoot.allPanes() }.count
+        #expect(state.activeToast == nil)
         CustomPaletteActions.perform(
-            .run(command: "htop", in: .tab),
+            .run(command: "ssh \"$TARGET\"", in: place),
             operand: nil,
-            exports: [:],
+            exports: ["TARGET": "laptop", MactermExtension.directoryVariable: "/Users/me/ext"],
             appState: state,
             projects: context.projectStore.projects
         )
-        let remotePane = try #require(state.focusedPane(for: remote.id))
-        #expect(remotePane.start == .wrapped("htop"))
-        let remoteLaunch = PaneStartCommand.launch(remotePane.start, remote: true, cli: "/App/bin/macterm", shell: "/bin/zsh")
-        #expect(remoteLaunch.input == "htop\n", "ssh carries no environment, so a remote pane still types it")
-        #expect(remoteLaunch.environment.isEmpty)
+        #expect(state.liveTabs[remote.id]?.tabs.flatMap { $0.splitRoot.allPanes() }.count == panes)
+        #expect(state.activeToast?.title == "A remote project cannot run an extension's command")
     }
 
     /// A pinned tab belongs to no project: the command splits beside it,
@@ -439,6 +445,26 @@ struct CustomPaletteScopeTests {
         let pane = try #require(state.focusedPane(for: pinnedID))
         #expect(pane.start == .wrapped("htop"))
         #expect(pane.env?["HOST"] == "a")
+    }
+
+    /// A split beside a remote pinned pane is on the host, so it refuses.
+    @Test
+    func a_run_action_beside_a_remote_pinned_pane_refuses_with_a_toast() throws {
+        let (context, _, _) = try makeContext(files: [:])
+        let state = context.appState
+        state.selectPinnedProject()
+        let pinnedID = try #require(state.pinnedProjectID)
+        _ = try #require(state.createTab(projectID: pinnedID, projectPath: "me@box:/srv"))
+        #expect(state.focusedPane(for: pinnedID)?.isRemote == true)
+        CustomPaletteActions.perform(
+            .run(command: "htop", in: .tab),
+            operand: nil,
+            exports: [:],
+            appState: state,
+            projects: context.projectStore.projects
+        )
+        #expect(state.liveTabs[pinnedID]?.activeTab?.splitRoot.allPanes().count == 1)
+        #expect(state.activeToast?.title == "A remote project cannot run an extension's command")
     }
 
     /// A `cwd:` opens a terminal in its directory: relative to the project,

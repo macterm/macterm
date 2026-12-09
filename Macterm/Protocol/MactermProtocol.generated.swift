@@ -5626,6 +5626,7 @@ extension MactermProtocol {
         var description: String?
         var keybind: String?
         var error: String?
+        var problems: [String]?
     }
 }
 
@@ -5637,6 +5638,7 @@ extension MactermProtocol.PaletteInfo: ProtocolValue {
         var description: String?
         var keybind: String?
         var error: String?
+        var problems: [String]?
         try reader.readMap { key, reader in
             switch key {
             case "id": id = try String(from: &reader)
@@ -5645,6 +5647,7 @@ extension MactermProtocol.PaletteInfo: ProtocolValue {
             case "description": description = try reader.readOptional(String.self)
             case "keybind": keybind = try reader.readOptional(String.self)
             case "error": error = try reader.readOptional(String.self)
+            case "problems": problems = try reader.readOptional([String].self)
             default: return false
             }
             return true
@@ -5655,6 +5658,7 @@ extension MactermProtocol.PaletteInfo: ProtocolValue {
         self.description = description
         self.keybind = keybind
         self.error = error
+        self.problems = problems
     }
 
     func encode(to writer: inout MessagePackWriter) {
@@ -5663,6 +5667,7 @@ extension MactermProtocol.PaletteInfo: ProtocolValue {
         if description != nil { keyCount += 1 }
         if keybind != nil { keyCount += 1 }
         if error != nil { keyCount += 1 }
+        if problems != nil { keyCount += 1 }
         writer.writeMapHeader(keyCount)
         writer.writeString("id")
         id.encode(to: &writer)
@@ -5683,6 +5688,10 @@ extension MactermProtocol.PaletteInfo: ProtocolValue {
         if let error {
             writer.writeString("error")
             error.encode(to: &writer)
+        }
+        if let problems {
+            writer.writeString("problems")
+            problems.encode(to: &writer)
         }
     }
 }
@@ -5997,6 +6006,7 @@ extension MactermProtocol {
         var title: String
         var process: String?
         var state: MactermProtocol.PaneRunState
+        var failed: Bool = false
         var mirror: Bool
         var leader: Bool
     }
@@ -6008,6 +6018,7 @@ extension MactermProtocol.PaneView: ProtocolValue {
         var title: String?
         var process: String?
         var state: MactermProtocol.PaneRunState?
+        var failed: Bool?
         var mirror: Bool?
         var leader: Bool?
         try reader.readMap { key, reader in
@@ -6016,6 +6027,7 @@ extension MactermProtocol.PaneView: ProtocolValue {
             case "title": title = try String(from: &reader)
             case "process": process = try reader.readOptional(String.self)
             case "state": state = try MactermProtocol.PaneRunState(from: &reader)
+            case "failed": failed = try Bool(from: &reader)
             case "mirror": mirror = try Bool(from: &reader)
             case "leader": leader = try Bool(from: &reader)
             default: return false
@@ -6026,12 +6038,13 @@ extension MactermProtocol.PaneView: ProtocolValue {
         self.title = try MessagePackReader.required(title, "title")
         self.process = process
         self.state = try MessagePackReader.required(state, "state")
+        self.failed = failed ?? false
         self.mirror = try MessagePackReader.required(mirror, "mirror")
         self.leader = try MessagePackReader.required(leader, "leader")
     }
 
     func encode(to writer: inout MessagePackWriter) {
-        var keyCount = 5
+        var keyCount = 6
         if process != nil { keyCount += 1 }
         writer.writeMapHeader(keyCount)
         writer.writeString("id")
@@ -6044,6 +6057,8 @@ extension MactermProtocol.PaneView: ProtocolValue {
         }
         writer.writeString("state")
         state.encode(to: &writer)
+        writer.writeString("failed")
+        failed.encode(to: &writer)
         writer.writeString("mirror")
         mirror.encode(to: &writer)
         writer.writeString("leader")

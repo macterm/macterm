@@ -261,6 +261,14 @@ final class Pane: Identifiable {
         return attention.unseen ? .done : .idle
     }
 
+    /// The session's run ended failed, and no client showed the pane since
+    /// (`attention.failed` with `.done`). `pane list` says `failed` for it.
+    /// It reads the session only, as `executionState` does: an OSC 7501
+    /// record can give the tab another badge.
+    var unseenRunFailed: Bool {
+        executionState == .done && attention.failed
+    }
+
     /// The session's last `status` message. The session ends a run at OSC
     /// 133;D, at a new prompt, at the end of a progress report, and for a
     /// program with no marks (`events.zig`). The pane's link gives it the

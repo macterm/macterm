@@ -108,7 +108,8 @@ macterm pane dump --session macterm-api-2a6f7e69fb6e | tail -40
 ```
 
 Find the session of the agent in the list and read its `state`. `running` means that it produces
-output. About 3 seconds after its output stops, the state changes to `done`. If the user looks at that
+output. About 3 seconds after its output stops, the state changes to `done` (`failed` when the command
+failed, for example when the agent CLI exited with an error). If the user looks at that
 tab, it changes to `idle`. This means that the agent finished, or that it waits for you. It can wait for
 a question, a choice or a permission prompt. The dump shows which. Check every 10 to 30 seconds. Do not
 use a tight loop.
