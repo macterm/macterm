@@ -34,6 +34,10 @@ set -euo pipefail
 TAKE_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VM="${MACTERM_VM:-$TAKE_LIB_DIR/../../vm/vm}"
 TAKE_RECORDER=${TAKE_RECORDER:-screencapture}
+# "--spare" keeps one slot free for a user agent. The dispatcher can say that a
+# take may use the free slot, because the user agent already runs in the other
+# one: TAKE_SPARE= (empty).
+TAKE_SPARE=${TAKE_SPARE---spare}
 TAKE_OWNER="take-$$-$RANDOM"
 TAKE_SLOT=""
 TAKE_APP_NAME=""
@@ -74,7 +78,7 @@ take_begin() {
   # Design 012 §3: a take claims a slot only when the other slot stays free,
   # so a user agent always finds one (vm fresh --spare).
   # Exit 3: a slot is in use; start the take again later.
-  out=$(VM_OWNER=$TAKE_OWNER "$VM" fresh --spare) || rc=$?
+  out=$(VM_OWNER=$TAKE_OWNER "$VM" fresh $TAKE_SPARE) || rc=$?
   [ "$rc" = 0 ] || exit "$rc"
   TAKE_SLOT=$(sed -n 's/^slot \([0-9]\) up .*/\1/p' <<<"$out")
   [ -n "$TAKE_SLOT" ] || take_die "vm fresh: $out"
@@ -142,11 +146,73 @@ take_wait_prompt() {
   take_until 90 take_prompt_now "$@" || take_die "no prompt after 90 s ($*)"
 }
 
+# A clone starts with stray windows of the base (Finder, System Settings,
+# Terminal) that show through the app and the desktop. Plain commands close
+# them: macOS gates osascript behind an Automation question, and no agent
+# answers it (issue 0756). The restore state is off, so nothing opens again.
+take_clean_guest() {
+  take_ssh 'defaults write -g NSQuitAlwaysKeepsWindows -bool false
+    defaults write com.apple.Terminal NSQuitAlwaysKeepsWindows -bool false
+    find "$HOME/Library/Saved Application State" -mindepth 1 -delete 2>/dev/null
+    killall Terminal "System Settings" Safari 2>/dev/null
+    killall Finder 2>/dev/null
+    n=0; while pgrep -x Terminal >/dev/null && [ $n -lt 40 ]; do sleep 0.25; n=$((n + 1)); done
+    sleep 2
+    true' >&2
+}
+
+# killall Finder makes Finder open its saved window (Utilities). It is the
+# frontmost app then: Cmd-W closes it (VNC key, as a user would).
+take_close_finder_window() {
+  take_until 30 take_ssh 'lsappinfo info -only name "$(lsappinfo front)" | grep -q "\"Finder\""' || take_die "Finder is not frontmost after 30 s"
+  sleep 5 # Finder opens its saved window a few seconds after it starts
+  take_vm key cmd-w
+  sleep 1
+}
+
+# Pixel (x, y) of a PNG as "r g b".
+take_pixel() {
+  ffmpeg -nostdin -loglevel error -i "$1" -vf "crop=1:1:$2:$3" -f rawvideo -pix_fmt rgb24 - | od -An -tu1 | tr -s ' '
+}
+
+# The screen-recording question (design 012 §1): the first screencapture -v
+# in a clone makes Terminal ask once. Ethan allowed agents to click Allow in
+# a clone (2026-12-03, inbox, choice B). Never click anything else, never
+# type a password: any other question stops the take.
+take_grant() {
+  local png rgb r g b
+  png=$(mktemp -t take-grant).png
+  printf '#!/bin/sh\nscreencapture -v -V 1 /tmp/warm.mov\n' |
+    take_ssh 'rm -f /tmp/warm.mov && cat > /tmp/warm.command && chmod +x /tmp/warm.command && open -a Terminal /tmp/warm.command'
+  # The question has no state to read except its pixels: poll for them. The
+  # recorder is alive while the question shows (it waits for the answer).
+  local i
+  for i in 1 2 3 4 5 6 7 8; do
+    sleep 2
+    take_vm shot "$png"
+    rgb=$(take_pixel "$png" 1438 912)
+    read -r r g b <<<"$rgb"
+    if [ "${r:-0}" -gt 100 ] && [ "${g:-0}" -gt 100 ] && [ "${b:-0}" -gt 100 ]; then
+      take_log "screen-recording question showing: clicking Allow"
+      take_vm click 719 456
+      break
+    fi
+  done
+  rm -f "$png"
+  take_until 60 take_ssh 'test -s /tmp/warm.mov' 2>/dev/null || {
+    take_vm shot "${TAKE_FAIL_PNG:-/tmp/take-grant-fail.png}"
+    take_die "no recording after the warm-up: another question? (see ${TAKE_FAIL_PNG:-/tmp/take-grant-fail.png})"
+  }
+  # Terminal stays running: a new Terminal process asks the question again.
+}
+
 take_recorder() {  # prints alive or gone; nothing when ssh fails
   take_ssh "if [ -f $GUEST_PID ] && kill -0 \$(cat $GUEST_PID) 2>/dev/null; then echo alive; else echo gone; fi" 2>/dev/null || true
 }
 take_recorder_gone() { [ "$(take_recorder)" = gone ]; }
-take_recording() { [ "$(take_recorder)" = alive ] && take_ssh "test -s $GUEST_MOV"; }
+# screencapture writes the .mov only when it ends (issue 0755), so a take is
+# running when the recorder process is alive.
+take_recording() { [ "$(take_recorder)" = alive ]; }
 
 take_rec_start() {
   local seconds=${1:?take_rec_start <seconds>} recorder=screencapture
@@ -162,7 +228,10 @@ take_rec_start() {
     take_ssh "rm -f $GUEST_MOV $GUEST_PID $GUEST_T0 && cat > /tmp/take-rec.command && chmod +x /tmp/take-rec.command && open -a Terminal /tmp/take-rec.command"
   take_until 30 take_recording || take_die "the recorder did not start in 30 s"
   take_mark
-  # Terminal is in front now: bring the app back.
+  # Terminal is in front now. Hide it (Cmd-H), so that its window shows
+  # neither behind the app nor on the desktop, then bring the app back.
+  take_until 15 take_ssh 'lsappinfo info -only name "$(lsappinfo front)" | grep -q "\"Terminal\""' || take_die "Terminal is not frontmost after 15 s"
+  take_vm key cmd-h
   if [ -n "$TAKE_APP_NAME" ]; then
     take_ssh "open \"\$HOME\"/$(printf '%q' "Applications/$TAKE_APP_NAME.app")"
     take_wait_front
@@ -213,12 +282,17 @@ take_focus() {
 
 take_rec_stop() {
   [ "$(take_recorder)" = alive ] || take_die "the recorder stopped before take_rec_stop: give take_rec_start more seconds"
-  take_ssh "kill -INT \$(cat $GUEST_PID)"
-  take_until 60 take_recorder_gone || take_die "the recorder did not stop in 60 s"
+  # SIGINT does not finish a screencapture -v file (measured in the pilot,
+  # issue 0756: no .mov appeared), so the recorder runs its whole -V time. A
+  # demo gives take_rec_start the seconds that its steps need, and the encode
+  # trims the end.
+  take_until 120 take_recorder_gone || take_die "the recorder did not end in 120 s"
 }
 
 take_fetch() {
   local out=${1:?take_fetch <out.mov>} size
+  # The file shows a few seconds after the recorder ended.
+  take_until 60 take_ssh "test -s $GUEST_MOV" 2>/dev/null || take_die "no recording in the guest after 60 s"
   size=$(take_ssh "stat -f %z $GUEST_MOV")
   take_ssh "cat $GUEST_MOV" >"$out"
   [ "$(stat -f %z "$out")" = "$size" ] || take_die "$out has $(stat -f %z "$out") bytes, the guest has $size"
