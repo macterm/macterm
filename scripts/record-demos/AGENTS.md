@@ -72,4 +72,44 @@ The script has these rules. We learned each one with the real app:
   - The alias `demo-box` goes first in the guest's `~/.ssh/config`, between marks, with the key in `~/.ssh/demo-box-macterm-take`. The guest's `/etc/hosts` names the address `demo-box`, so the password prompt of ssh names the alias, not an address. The block decides the login of the pane (`key` or `password`). `host_ssh` always forces the key, and gives the host the words as they are.
   - **The take refuses to go on unless the alias answers with the marker of the image** (`/etc/macterm-demo`), so a name collision never points a take at a real machine. A refusal removes the container, the alias and the hosts line.
   - `host_down` removes the container first, then the alias, the key and the hosts line. `take_end` calls it first, so the EXIT trap does it on every exit. A user agent with a slot of its own runs `vm/host.sh -s <slot> up` and `down`.
-- `python3 -m unittest discover -s scripts/record-demos/vm` tests `zoom.py`, the focus part of `lib.sh` and `host.sh` (with a fake `podman`, `vm` and guest) with no VM. Its synthetic recording has a variable frame rate and two boxes at known places, and the test finds them in each frame of the clip. It fails when one frame does more than `STEP_MAX` of a zoom, or when a zoom does not ease in and out. `ConstantRateTests` measures the ease on a master with a constant frame rate, and checks that a smoothstep fails the rules. It needs ffmpeg. `Checks / VM Tool` runs it (the `vm` area of `.github/path-areas`). Check the shell files with `shellcheck -x`.
+- `python3 -m unittest discover -s scripts/record-demos/vm` tests `zoom.py`, `common.sh` (through `lib.sh`) and `host.sh` (with a fake `podman`, `vm` and guest) with no VM. Its synthetic recording has a variable frame rate and two boxes at known places, and the test finds them in each frame of the clip. It fails when one frame does more than `STEP_MAX` of a zoom, or when a zoom does not ease in and out. `ConstantRateTests` measures the ease on a master with a constant frame rate, and checks that a smoothstep fails the rules. It needs ffmpeg. `Checks / VM Tool` runs it (the `vm` area of `.github/path-areas`). Check the shell files with `shellcheck -x`.
+
+## Takes on the desktop (`desktop/`)
+
+A demo script sources `desktop/lib.sh` and has only its steps and its focus timeline. The order of a take is in the head of `lib.sh`.
+
+- **Never the live app.**
+  - `desk_app` takes a Debug build of the checkout. It refuses an app in `/Applications` or `~/Applications`, after it resolves links.
+  - It copies the app into the take folder and gives the copy the fixed bundle id `DESK_DOMAIN`. The copy therefore has its own defaults domain and its own folder of sessions.
+  - It opens the copy with `open -n`, with its own `HOME`, data, runtime and zmx folders in the take folder (`/tmp/mdt.*`, short for `sun_path`).
+  - It sets no `MACTERM_BENCHMARK`: the bench notifications reach every bench app of the user.
+  - `desk_pref` writes a preference of the copy before it opens.
+- **The take folder is gone at the end.**
+  - `desk_end` (also the EXIT trap) quits the copy. It ends the processes that run from the take folder, and then kills those that stay.
+  - It deletes the domain `DESK_DOMAIN`, shows the desktop icons again and removes the folder. An error does not stop it.
+  - The master, the clip, the strip and the timeline stay in `DESK_OUT` (default `~/Desktop/macterm-takes/<name>-<time>`).
+- **One take at a time** (`DESK_LOCK`). The lock keeps the old value of the desktop icons, so the next take repairs a take that was killed.
+- **Every CLI call names the copy's socket** (`desk_cli`), right after the verb.
+- **A key goes to the copy only.** `desk_events` checks that the copy is in front and sends the key in one AppleScript. `desk_mouse` refuses a point outside the frame.
+- **A global key goes to the app that registered it first.** A chord of the quick terminal can go to the live app. `desk_preflight` names the other Macterm apps that run. A demo must not send a chord that the live app has as a global key.
+- **`desk_preflight` refuses to record** (`desk_faults`) when:
+  - the app that runs the take has no Accessibility, Screen Recording or Automation (System Events) grant;
+  - the take window is not exactly at the frame, or the frame is not on the main display;
+  - a window of another app is in the frame, or a notification banner shows;
+  - another window is in the focused space of AeroSpace;
+  - the copy is not in front.
+
+  A probe that fails is a fault. The take does not record. Notification Center always has a window over the whole screen. A banner is a smaller window of it. An overlap of less than 2 points does not count: AeroSpace keeps a hidden window 1 point on screen. `desk_preflight` hides the desktop icons. Widgets and the Dock stay as they are. `screen.swift` reads the windows, the grants and the main display with no Apple Events.
+- **The capture is ffmpeg avfoundation at a constant 60 fps, with the pointer** (`desk_rec_start`).
+  - The master has a frame each 1/60 s, so the zoom pass has a source frame for each output frame.
+  - The start mark is the time of the first frame, from the progress file of ffmpeg.
+  - `desk_rec_stop` refuses a master with another rate, or with fewer frames than the clock time of the take. It also refuses a window or a banner that came during the take.
+- **The focus timeline and the zoom pass are the VM take's** (`vm/common.sh`, `vm/zoom.py`).
+  - `take_focus` takes points of the screen. The timeline has points of the frame (`TAKE_FOCUS_DX`, `TAKE_FOCUS_DY`).
+  - `desk_encode` gives `zoom.py` the scale of the main display (`--scale`). The output rules are the same: 1120 px, 30 fps, 400 KB.
+- **`desk_encode` prints the facts of the ui-review entry** (`desk_facts`). They are:
+  - the length, and the size against the budget;
+  - the frames against the length of the trim;
+  - the master's rate and the frames for which the screen gave no new frame;
+  - the frame, the commit of the app (with `+` for changes), the strip of six frames and the timeline.
+- `python3 -m unittest discover -s scripts/record-demos/desktop` tests the parts that need no screen, with stub screens. `Checks / VM Tool` runs it.

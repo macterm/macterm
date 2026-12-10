@@ -2,6 +2,7 @@
 """zoom.py: encode a take for the What's New sheet, and follow its focus timeline.
 
     zoom.py <in.mov> <out.mp4> [--trim <start s> <end s>] [--crop w:h:x:y] [--focus <file>]
+            [--scale <pixels in one point>]
 
 The delivery format is fixed (design 012 section 4): H.264 MP4, 1120 px wide,
 30 fps, CRF 28, no audio, faststart. A clip over 400 KB is an error: cut the
@@ -14,7 +15,8 @@ lib.sh): one JSON object on each line,
     {"t": 3.2, "rect": [x, y, w, h], "ease": 1.4}    or    {"t": 9.0, "rect": "full"}
 
 t is in seconds from the start mark of the recorder (the time of the master),
-rect is in points of the guest screen (POINT pixels of the master each), and
+rect is in points of the screen (--scale pixels of the master each, default
+POINT; the desktop take gives the backing scale of its screen), and
 "full" is the base frame. At t the view starts to move to the rect, and it
 arrives after ease seconds. Without --focus, the clip shows the base frame for
 its whole length. The ease is a cubic in-out on the zoom factor (ease_at).
@@ -109,14 +111,14 @@ def parse_timeline(lines) -> List[Key]:
     return keys
 
 
-def fit(rect, base: Base) -> View:
+def fit(rect, base: Base, scale: float = POINT) -> View:
     """The view that shows rect (points of the screen), in pixels of the base frame.
 
     The view has the aspect of the base frame and its center is the center of
     rect, moved as little as possible to stay inside the base frame. It zooms
     at most ZOOM_MAX, and its width is never less than OUT_W, so the clip
     never upscales the master."""
-    rx, ry, rw, rh = (v * POINT for v in rect)
+    rx, ry, rw, rh = (v * scale for v in rect)
     rx -= base.x
     ry -= base.y
     if rx < 0 or ry < 0 or rx + rw > base.w or ry + rh > base.h:
@@ -134,9 +136,9 @@ def full(base: Base) -> View:
     return View(0.0, 0.0, float(base.w))
 
 
-def path(keys: List[Key], base: Base) -> List[Tuple[float, float, View]]:
+def path(keys: List[Key], base: Base, scale: float = POINT) -> List[Tuple[float, float, View]]:
     """(t, ease, view) for each move. The first view is the base frame."""
-    return [(k.t, k.ease, full(base) if k.rect is None else fit(k.rect, base)) for k in keys]
+    return [(k.t, k.ease, full(base) if k.rect is None else fit(k.rect, base, scale)) for k in keys]
 
 
 def curve(u: float) -> float:
@@ -260,7 +262,10 @@ def main(argv=None):
     p.add_argument("--trim", nargs=2, type=float, metavar=("START", "END"))
     p.add_argument("--crop")
     p.add_argument("--focus")
+    p.add_argument("--scale", type=float, default=POINT)
     args = p.parse_args(argv)
+    if not args.scale > 0:
+        sys.exit("zoom: --scale is not more than 0: %s" % args.scale)
     try:
         mw, mh, duration = probe(args.input)
         base = parse_crop(args.crop, (mw, mh)) if args.crop else Base(0, 0, mw, mh)
@@ -272,7 +277,7 @@ def main(argv=None):
             if keys and keys[-1].t + keys[-1].ease > end:
                 raise TimelineError("the last zoom out ends at %.2f s, after the end of the clip (%.2f s)"
                                     % (keys[-1].t + keys[-1].ease, end))
-            moves = path(keys, base)
+            moves = path(keys, base, args.scale)
     except TimelineError as e:
         sys.exit("zoom: %s" % e)
     graph = filters(base, (mw, mh), tuple(args.trim) if args.trim else None, moves)
