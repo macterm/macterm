@@ -112,6 +112,10 @@ struct SidebarOutline: NSViewRepresentable {
             shownDrop?.pill
         }
 
+        /// The image of the dragged tab before the scratch image replaced it
+        /// (`showScratchImage`). Nil while the drag shows its own image.
+        private var imageBeforeScratch: (provider: (() -> [NSDraggingImageComponent])?, size: NSSize)?
+
         func makeScrollView() -> NSScrollView {
             let column = NSTableColumn(identifier: .init("row"))
             column.resizingMask = .autoresizingMask
@@ -332,6 +336,9 @@ struct SidebarOutline: NSViewRepresentable {
         private func dropOver(_ over: Bool) {
             dropActive = over
             if !over {
+                // AppKit removes our changes of the drag image when the drag
+                // leaves the outline view.
+                imageBeforeScratch = nil
                 show(nil)
                 endDrag()
             }
@@ -351,6 +358,7 @@ struct SidebarOutline: NSViewRepresentable {
         ) -> NSDragOperation {
             let drop = resolve(info, item: item, index: index)
             show(drop)
+            showScratchImage(drop?.convertsToScratch == true, info)
             guard let drop else { return [] }
             outline.setDropItem(drop.parent.map(entry), dropChildIndex: drop.index)
             return .move
@@ -374,20 +382,94 @@ struct SidebarOutline: NSViewRepresentable {
                   let dropped = SidebarOutlineDrag.item(on: info.draggingPasteboard)
             else { return nil }
             let parent = (item as? Entry)?.item
+            let point = outline.convert(info.draggingLocation, from: nil)
             var upperHalf = false
             if let parent, let entry = entries[parent] {
                 let row = outline.row(forItem: entry)
-                let point = outline.convert(info.draggingLocation, from: nil)
                 // The outline view is flipped: the upper half has the smaller y.
                 upperHalf = row >= 0 && point.y < outline.rect(ofRow: row).midY
             }
             return SidebarDropRule.drop(
                 drag.payload(dropped),
-                parent: parent,
-                index: index,
-                upperHalf: upperHalf,
+                SidebarDropRule.Proposal(
+                    parent: parent,
+                    index: index,
+                    upperHalf: upperHalf,
+                    belowProjects: SidebarScratchZone.depth(
+                        y: point.y,
+                        below: projectRowsBottom(pinnedProject: drag.pinnedProject),
+                        rowHeight: outline.rowHeight + outline.intercellSpacing.height
+                    )
+                ),
                 in: SidebarDropRule.Tree(roots: roots, expanded: config?.expanded ?? [], pinnedProject: drag.pinnedProject)
             )
+        }
+
+        /// The bottom of the rows above the scratch rows, in the outline
+        /// view's coordinates: the top of the first scratch row, or the
+        /// bottom of the last row.
+        private func projectRowsBottom(pinnedProject: UUID?) -> CGFloat {
+            let firstScratch = roots.lazy.map(\.item).first { item in
+                if case let .tab(project, _) = item { project != pinnedProject } else { false }
+            }
+            if let firstScratch, let entry = entries[firstScratch] {
+                let row = outline.row(forItem: entry)
+                if row >= 0 { return outline.rect(ofRow: row).minY }
+            }
+            let last = outline.numberOfRows - 1
+            return last >= 0 ? outline.rect(ofRow: last).maxY : 0
+        }
+
+        /// While a drop makes the dragged tab a scratch tab, the drag shows
+        /// it: the tab's row with the scratch icon, and "Convert to a scratch
+        /// tab" under it (`SidebarScratchDragImage`). AppKit lets the
+        /// destination change the dragged image in a validation, and removes
+        /// the change by itself when the drag leaves the view. A pane keeps
+        /// its image: it has no row to draw.
+        private func showScratchImage(_ isOn: Bool, _ info: any NSDraggingInfo) {
+            guard isOn != (imageBeforeScratch != nil) else { return }
+            if isOn {
+                guard let config,
+                      case let .tab(tab)? = SidebarOutlineDrag.item(on: info.draggingPasteboard),
+                      let image = SidebarScratchDragImage.image(
+                          row: config.row(.tab(projectID: tab.sourceProjectID, tabID: tab.tabID)),
+                          rowSize: NSSize(
+                              width: (outline.tableColumns.first?.width ?? outline.bounds.width) - SidebarHostingCell.leadingInset,
+                              height: outline.rowHeight
+                          ),
+                          appearance: outline.effectiveAppearance,
+                          scale: outline.window?.backingScaleFactor ?? 2
+                      )
+                else { return }
+                info
+                    .enumerateDraggingItems(
+                        options: [],
+                        for: outline,
+                        classes: [NSPasteboardItem.self],
+                        searchOptions: [:]
+                    ) { item, _, stop in
+                        self.imageBeforeScratch = (item.imageComponentsProvider, item.draggingFrame.size)
+                        // The outline view is flipped: the origin is the top left
+                        // corner, so the row stays where it was and the words go
+                        // under it.
+                        item.setDraggingFrame(NSRect(origin: item.draggingFrame.origin, size: image.size), contents: image)
+                        stop.pointee = true
+                    }
+            } else {
+                guard let before = imageBeforeScratch else { return }
+                imageBeforeScratch = nil
+                info
+                    .enumerateDraggingItems(
+                        options: [],
+                        for: outline,
+                        classes: [NSPasteboardItem.self],
+                        searchOptions: [:]
+                    ) { item, _, stop in
+                        item.draggingFrame = NSRect(origin: item.draggingFrame.origin, size: before.size)
+                        item.imageComponentsProvider = before.provider
+                        stop.pointee = true
+                    }
+            }
         }
 
         /// Shows `drop`: the drop pill goes on the row of its project, and
@@ -677,6 +759,40 @@ extension EnvironmentValues {
     @Entry var isSidebarOutlineRow = false
     /// True in the drag image of a sidebar row (`SidebarHostingCell.dragImage`).
     @Entry var isSidebarDragImage = false
+    /// The icon that a tab row draws in a drag image in place of its own
+    /// (`SidebarScratchDragImage`). Nil: the row's own icon.
+    @Entry var sidebarDragIconSymbol: String?
+}
+
+/// The drag image of a tab that a drop makes a scratch tab (Ethan, issue
+/// 0731): the tab's row with the scratch icon, and "Convert to a scratch
+/// tab" under it, as a tooltip. A drag has no label of its own, so the words
+/// are in the image.
+@MainActor
+enum SidebarScratchDragImage {
+    static func image(row: AnyView, rowSize: NSSize, appearance: NSAppearance, scale: CGFloat) -> NSImage? {
+        guard rowSize.width > 0, rowSize.height > 0 else { return nil }
+        let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let shape = RoundedRectangle(cornerRadius: 4)
+        let renderer = ImageRenderer(
+            content: VStack(alignment: .leading, spacing: 2) {
+                SidebarCellRoot(content: row, state: SidebarCellState())
+                    .environment(\.sidebarDragIconSymbol, ScratchTabs.iconSymbol)
+                    .frame(width: rowSize.width, height: rowSize.height, alignment: .leading)
+                Text("Convert to a scratch tab", comment: "Sidebar: words under a dragged tab while a drop makes it a scratch tab")
+                    .font(.callout)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(.background, in: shape)
+                    .overlay(shape.strokeBorder(Color(nsColor: .separatorColor)))
+            }
+            .environment(\.colorScheme, isDark ? .dark : .light)
+            .environment(\.isSidebarDragImage, true)
+        )
+        renderer.scale = scale
+        guard let image = renderer.nsImage, image.size.width > 0, image.size.height > 0 else { return nil }
+        return image
+    }
 }
 
 /// Content that the drag image of a sidebar row leaves out. `ImageRenderer`

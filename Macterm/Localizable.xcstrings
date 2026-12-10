@@ -2909,6 +2909,23 @@
         }
       }
     },
+    "Convert to a scratch tab" : {
+      "comment" : "Sidebar: words under a dragged tab while a drop makes it a scratch tab",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "스크래치 탭으로 변환"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "转换为草稿标签页"
+          }
+        }
+      }
+    },
     "Copy" : {
       "comment" : "Command palette: the Option action of an extension row that copies text",
       "localizations" : {

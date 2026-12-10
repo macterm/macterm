@@ -17,9 +17,11 @@ enum SidebarDragPayload: Equatable {
 enum SidebarDropLanding: Equatable {
     /// Among the pinned rows.
     case pinned(before: UUID?)
-    /// Among the tabs of a project: a project of the tree, or the project of
-    /// the scratch rows.
+    /// Among the tabs of a project of the tree.
     case tabs(project: UUID, before: UUID?)
+    /// Among the scratch rows: the tabs of the hidden scratch project, which
+    /// the drop makes when it does not exist yet.
+    case scratch(before: UUID?)
     /// Among the projects inside `parent` (nil: the top level).
     case projects(parent: UUID?, before: UUID?)
 }
@@ -36,6 +38,38 @@ struct SidebarDrop: Equatable {
     /// the drop. Nil for the pinned and the scratch rows, which have no row
     /// of their project.
     let pill: UUID?
+    /// True when the drop makes a tab or a pane of another place a scratch
+    /// tab. The dragged image then shows it (`SidebarScratchDragImage`).
+    var convertsToScratch = false
+}
+
+/// The scratch zone (Ethan, issue 0731): a tab or a pane that the pointer
+/// drags below the rows of the projects by more than `start` rows goes to
+/// the scratch rows. Above that line it goes to the end of the last
+/// project. The rule counts rows, not points or a part of the window, so
+/// it is the same at every window size.
+///
+/// Half a row: the slot after the last row of the projects is AppKit's
+/// nearest gap, so it already takes the pointer from the middle of that
+/// row to half a row below it. The zone starts where that slot ends. With
+/// scratch rows, the zone starts at the middle of the first scratch row.
+enum SidebarScratchZone {
+    /// Where the zone starts, in rows below the bottom of the rows of the
+    /// projects.
+    static let start: CGFloat = 0.5
+
+    /// How far `y` is below `bottom`, in rows of `rowHeight`. The y axis
+    /// goes down, as in the outline view. Negative above `bottom`.
+    static func depth(y: CGFloat, below bottom: CGFloat, rowHeight: CGFloat) -> CGFloat {
+        guard rowHeight > 0 else { return -.infinity }
+        return (y - bottom) / rowHeight
+    }
+
+    /// True for a pointer `depth` rows below the rows of the projects that
+    /// is in the zone.
+    static func contains(_ depth: CGFloat) -> Bool {
+        depth >= start
+    }
 }
 
 /// The one rule of a drop on the sidebar's outline view (design 016 §2).
@@ -105,6 +139,12 @@ enum SidebarDropRule {
             top.count(where: { if case .project = $0 { true } else { false } })
         }
 
+        /// The index of the first scratch row at the top level: the rows
+        /// after the pinned rows and the projects.
+        fileprivate var scratchStart: Int {
+            pinnedCount + projectCount
+        }
+
         /// True when `inner` is `outer` or a project inside it.
         fileprivate func isWithin(_ inner: UUID, _ outer: UUID) -> Bool {
             var current: SidebarItem? = .project(inner)
@@ -116,18 +156,34 @@ enum SidebarDropRule {
         }
     }
 
-    /// The drop for AppKit's proposal: `parent` and `index` as
-    /// `validateDrop` gets them, and `upperHalf` true when the pointer is
-    /// on the upper half of the row of `parent`.
-    static func drop(
-        _ payload: SidebarDragPayload,
-        parent: SidebarItem?,
-        index: Int,
-        upperHalf: Bool,
-        in tree: Tree
-    ) -> SidebarDrop? {
+    /// AppKit's proposal and the place of the pointer.
+    struct Proposal {
+        /// The item and the child index as `validateDrop` gets them.
+        let parent: SidebarItem?
+        let index: Int
+        /// True when the pointer is on the upper half of the row of `parent`.
+        var upperHalf = false
+        /// How far the pointer is below the rows of the projects, in rows
+        /// (`SidebarScratchZone.depth`).
+        var belowProjects: CGFloat = -1
+    }
+
+    /// The drop for AppKit's proposal.
+    static func drop(_ payload: SidebarDragPayload, _ proposal: Proposal, in tree: Tree) -> SidebarDrop? {
+        let parent = proposal.parent, index = proposal.index, upperHalf = proposal.upperHalf
         // AppKit's exit of a drag (design 015).
         guard index >= -1 else { return nil }
+        if SidebarScratchZone.contains(proposal.belowProjects) {
+            switch payload {
+            case let .tab(tab):
+                return scratchSlot(tab: tab, proposal, in: tree)
+            case let .pane(_, canSeparate):
+                guard canSeparate else { return nil }
+                return scratchSlot(tab: nil, proposal, in: tree)
+            case .project:
+                break
+            }
+        }
         if index == -1 {
             switch parent {
             case nil:
@@ -142,6 +198,42 @@ enum SidebarDropRule {
             }
         }
         return slot(payload, parent: parent, index: index, in: tree)
+    }
+
+    // MARK: A drop in the scratch zone
+
+    /// A tab (nil: a pane) in the scratch zone: a slot among the scratch
+    /// rows, whatever level AppKit proposes. In the first half row of the
+    /// zone, the slot before the first scratch row: AppKit gives that slot's
+    /// gap to the last project, and without this no drop could take it.
+    private static func scratchSlot(tab: UUID?, _ proposal: Proposal, in tree: Tree) -> SidebarDrop? {
+        let top = tree.top
+        let start = tree.scratchStart
+        var slot = top.count
+        switch proposal.parent {
+        case nil where proposal.index >= 0:
+            slot = proposal.index
+        case let .tab(_, id)? where proposal.index == -1:
+            if let place = tree.place(of: tabItem(id, in: tree)), place.parent == nil {
+                slot = place.index + (proposal.upperHalf ? 0 : 1)
+            }
+        default:
+            break
+        }
+        slot = proposal.belowProjects < SidebarScratchZone.start + 0.5 ? start : min(max(slot, start), top.count)
+        var converts = true
+        if let tab, let place = tree.place(of: tabItem(tab, in: tree)), place.parent == nil, place.index >= start {
+            // A scratch row: a drop next to its own row changes nothing.
+            if slot == place.index || slot == place.index + 1 { return nil }
+            converts = false
+        }
+        return SidebarDrop(
+            parent: nil,
+            index: slot,
+            landing: .scratch(before: tabID(top, slot, below: top.count)),
+            pill: nil,
+            convertsToScratch: converts
+        )
     }
 
     // MARK: A drop on a project row
@@ -217,21 +309,14 @@ enum SidebarDropRule {
         case nil:
             let top = tree.top
             let pinned = tree.pinnedCount
-            let projects = tree.projectCount
-            let scratchStart = pinned + projects
             if pinned > 0, index <= pinned {
                 result = SidebarDrop(parent: nil, index: index, landing: .pinned(before: tabID(top, index, below: pinned)), pill: nil)
-            } else if scratchStart < top.count, index >= scratchStart, case let .tab(scratch, _) = top[scratchStart] {
-                result = SidebarDrop(
-                    parent: nil,
-                    index: index,
-                    landing: .tabs(project: scratch, before: tabID(top, index, below: top.count)),
-                    pill: nil
-                )
             } else {
                 // The top level takes no tab. Below a project, the tab goes to
                 // the end of the last open project at the bottom of its rows:
-                // the rows just above the line.
+                // the rows just above the line. Above the scratch zone, a slot
+                // among the scratch rows is the slot after the last project.
+                let index = min(index, tree.scratchStart)
                 guard index > pinned, index - 1 < top.count, case var .project(last) = top[index - 1] else { return nil }
                 guard tree.expanded.contains(last) else { return nil }
                 while let inner = tree.projects(in: last).last, tree.expanded.contains(inner) {

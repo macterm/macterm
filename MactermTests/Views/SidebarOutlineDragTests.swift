@@ -212,7 +212,11 @@ struct SidebarOutlineDragTests {
             if let before { return below == .tab(projectID: project, tabID: before) ? nil : "tab line not above \(before)" }
             // The end of the tabs: the row below is not a tab of the list.
             if case let .tab(p, _)? = below, p == project { return "tab end above a tab of \(project)" }
-            return drop.parent == .project(project) || project == scratch ? nil : "tab end outside \(project)"
+            return drop.parent == .project(project) ? nil : "tab end outside \(project)"
+        case let .scratch(before):
+            guard drop.parent == nil else { return "a scratch landing in a project" }
+            if let before { return below == .tab(projectID: scratch, tabID: before) ? nil : "scratch line not above \(before)" }
+            return below == nil ? nil : "scratch end above \(String(describing: below))"
         case let .projects(parent, before):
             guard drop.parent == parent.map({ .project($0) }) else { return "project line in another parent" }
             if let before { return below == .project(before) ? nil : "project line not above \(before)" }
@@ -253,6 +257,42 @@ struct SidebarOutlineDragTests {
         #expect(landings[2] == .tabs(project: deep, before: nil))
         // Between them, the indent gives a level up.
         #expect([20, 32, 44].contains { landings[$0] != .tabs(project: deep, before: nil) })
+    }
+
+    /// Below the rows of the projects by half a row and more, a tab goes to
+    /// the scratch rows, and the drag shows the scratch image (issue 0731).
+    /// Back above the line, the tab goes to the last project, and the drag
+    /// shows its own image again.
+    @Test
+    func a_tab_in_the_scratch_zone_goes_to_the_scratch_rows_and_shows_it() throws {
+        let log = Log()
+        let (coordinator, window) = makeOutline(log: log)
+        defer { window.close() }
+        let outline = coordinator.outline
+        let pasteboard = try pasteboard(with: #require(SidebarOutlineDrag.writer(for: .tab(projectID: deep, tabID: d0))))
+        defer { pasteboard.releaseGlobally() }
+        let ownImage = NSImage(size: NSSize(width: 50, height: 10))
+        let ownFrame = NSRect(x: 0, y: 0, width: 50, height: 10)
+        func drag(row: Int, fraction: CGFloat) -> FakeDrag {
+            let drag = FakeDrag(location: location(outline, row: row, fraction: fraction, x: 130), pasteboard: pasteboard, window: window)
+            drag.item.setDraggingFrame(ownFrame, contents: ownImage)
+            return drag
+        }
+        // Row 9 is N0, the last row of the projects; row 10 is X0.
+        let zone = drag(row: 10, fraction: 0.8)
+        _ = outline.draggingEntered(zone)
+        #expect(!outline.draggingUpdated(zone).isEmpty)
+        #expect(coordinator.shownDrop?.landing == .scratch(before: x0))
+        #expect(coordinator.shownDrop?.convertsToScratch == true)
+        // The image has the row and the words under it.
+        #expect(zone.item.draggingFrame.height > outline.rowHeight)
+        // Over the lower half of N0: the end of Next, and the drag's own image.
+        let back = drag(row: 9, fraction: 0.8)
+        back.item.setDraggingFrame(zone.item.draggingFrame, contents: nil)
+        #expect(!outline.draggingUpdated(back).isEmpty)
+        #expect(coordinator.shownDrop?.landing == .tabs(project: next, before: nil))
+        #expect(back.item.draggingFrame.size == ownFrame.size)
+        outline.draggingExited(back)
     }
 
     /// The rows of the model wait while a drag is on: the outline view
@@ -521,11 +561,17 @@ private final class FakeDrag: NSObject, NSDraggingInfo {
 
     func slideDraggedImage(to _: NSPoint) {}
     func resetSpringLoading() {}
+    /// The one dragged item, as AppKit gives it to the destination.
+    let item = NSDraggingItem(pasteboardWriter: NSPasteboardItem())
+
     func enumerateDraggingItems(
         options _: NSDraggingItemEnumerationOptions = [],
         for _: NSView?,
         classes _: [AnyClass],
         searchOptions _: [NSPasteboard.ReadingOptionKey: Any] = [:],
-        using _: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void
-    ) {}
+        using block: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void
+    ) {
+        var stop: ObjCBool = false
+        block(item, 0, &stop)
+    }
 }
