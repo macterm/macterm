@@ -271,11 +271,9 @@ struct SidebarOutlineDragTests {
         let outline = coordinator.outline
         let pasteboard = try pasteboard(with: #require(SidebarOutlineDrag.writer(for: .tab(projectID: deep, tabID: d0))))
         defer { pasteboard.releaseGlobally() }
-        let ownImage = NSImage(size: NSSize(width: 50, height: 10))
-        let ownFrame = NSRect(x: 0, y: 0, width: 50, height: 10)
         func drag(row: Int, fraction: CGFloat) -> FakeDrag {
             let drag = FakeDrag(location: location(outline, row: row, fraction: fraction, x: 130), pasteboard: pasteboard, window: window)
-            drag.item.setDraggingFrame(ownFrame, contents: ownImage)
+            drag.item.setDraggingFrame(NSRect(x: 0, y: 0, width: 50, height: 10), contents: NSImage(size: NSSize(width: 50, height: 10)))
             return drag
         }
         // Row 9 is N0, the last row of the projects; row 10 is X0.
@@ -286,13 +284,44 @@ struct SidebarOutlineDragTests {
         #expect(coordinator.shownDrop?.convertsToScratch == true)
         // The image has the row and the words under it.
         #expect(zone.item.draggingFrame.height > outline.rowHeight)
-        // Over the lower half of N0: the end of Next, and the drag's own image.
+        let scratchFrame = zone.item.draggingFrame
+        // Over the lower half of N0: the end of Next, and the row's own image
+        // again, at the same top left corner.
         let back = drag(row: 9, fraction: 0.8)
-        back.item.setDraggingFrame(zone.item.draggingFrame, contents: nil)
+        back.item.setDraggingFrame(scratchFrame, contents: nil)
         #expect(!outline.draggingUpdated(back).isEmpty)
         #expect(coordinator.shownDrop?.landing == .tabs(project: next, before: nil))
-        #expect(back.item.draggingFrame.size == ownFrame.size)
+        #expect(back.item.draggingFrame.origin == scratchFrame.origin)
+        #expect(back.item.draggingFrame.height > 0)
+        #expect(back.item.draggingFrame.height < scratchFrame.height)
+        #expect(back.item.imageComponents?.isEmpty == false)
         outline.draggingExited(back)
+    }
+
+    /// With no scratch tabs, the zone is the space below the last row, and
+    /// the drop makes the scratch rows.
+    @Test
+    func with_no_scratch_tabs_the_zone_is_below_the_last_row() throws {
+        let log = Log()
+        let (coordinator, window) = makeOutline(log: log)
+        defer { window.close() }
+        coordinator.update(config(Array(roots().dropLast()), log: log))
+        let outline = coordinator.outline
+        #expect(outline.numberOfRows == 10)
+        let pasteboard = try pasteboard(with: #require(SidebarOutlineDrag.writer(for: .tab(projectID: deep, tabID: d0))))
+        defer { pasteboard.releaseGlobally() }
+        let last = outline.rect(ofRow: 9)
+        func landing(below rows: CGFloat) -> SidebarDropLanding? {
+            let point = outline.convert(NSPoint(x: 130, y: last.maxY + rows * last.height), to: nil)
+            let drag = FakeDrag(location: point, pasteboard: pasteboard, window: window)
+            _ = outline.draggingEntered(drag)
+            _ = outline.draggingUpdated(drag)
+            defer { outline.draggingExited(drag) }
+            return coordinator.shownDrop?.landing
+        }
+        #expect(landing(below: 0.3) == .tabs(project: next, before: nil))
+        #expect(landing(below: 0.7) == .scratch(before: nil))
+        #expect(landing(below: 3) == .scratch(before: nil))
     }
 
     /// The rows of the model wait while a drag is on: the outline view

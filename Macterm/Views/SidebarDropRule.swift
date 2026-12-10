@@ -39,7 +39,7 @@ struct SidebarDrop: Equatable {
     /// of their project.
     let pill: UUID?
     /// True when the drop makes a tab or a pane of another place a scratch
-    /// tab. The dragged image then shows it (`SidebarScratchDragImage`).
+    /// tab. The dragged image then shows it (`SidebarRowDragImage`).
     var convertsToScratch = false
 }
 
@@ -57,6 +57,9 @@ enum SidebarScratchZone {
     /// Where the zone starts, in rows below the bottom of the rows of the
     /// projects.
     static let start: CGFloat = 0.5
+    /// Where the first slot of the zone ends: the slot before the first
+    /// scratch row. AppKit gives that slot's own gap to the last project.
+    static let firstSlotEnd: CGFloat = 1
 
     /// How far `y` is below `bottom`, in rows of `rowHeight`. The y axis
     /// goes down, as in the outline view. Negative above `bottom`.
@@ -220,7 +223,7 @@ enum SidebarDropRule {
         default:
             break
         }
-        slot = proposal.belowProjects < SidebarScratchZone.start + 0.5 ? start : min(max(slot, start), top.count)
+        slot = proposal.belowProjects < SidebarScratchZone.firstSlotEnd ? start : min(max(slot, start), top.count)
         var converts = true
         if let tab, let place = tree.place(of: tabItem(tab, in: tree)), place.parent == nil, place.index >= start {
             // A scratch row: a drop next to its own row changes nothing.

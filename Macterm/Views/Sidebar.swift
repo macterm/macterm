@@ -1732,14 +1732,14 @@ private struct SidebarTabRow: View {
         }
     }
 
-    /// The icon of a drag image (`SidebarScratchDragImage`).
+    /// The icon of a drag image (`SidebarRowDragImage`). It takes the
+    /// place of the whole glyph: no agent logo and no badge.
     @Environment(\.sidebarDragIconSymbol)
     private var dragIconSymbol
 
-    /// The effective icon symbol: the drag image's icon, then the override,
-    /// then the preference.
+    /// The effective icon symbol: the override wins over the preference.
     private var iconSymbol: String {
-        dragIconSymbol ?? iconSymbolOverride ?? tabIconSymbol
+        iconSymbolOverride ?? tabIconSymbol
     }
 
     /// The project tag's color, or nil when the project is untagged — which
@@ -1763,7 +1763,14 @@ private struct SidebarTabRow: View {
 
     var body: some View {
         Group {
-            if iconSymbol == Preferences.noIcon {
+            if let dragIconSymbol {
+                Label {
+                    titleContent
+                } icon: {
+                    Image(systemName: dragIconSymbol)
+                        .foregroundStyle(.secondary)
+                }
+            } else if iconSymbol == Preferences.noIcon {
                 Label {
                     titleContent
                 } icon: {
