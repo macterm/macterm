@@ -386,20 +386,24 @@ struct SidebarContent: View {
                         trailingCount: showsBottomRows ? bottomProject.map { appState.model.tabs(of: $0.id).count } ?? 0 : 0
                     ),
                     isGuarded: $presentation.hasProjectDropSlots,
-                    onRowDrag: { event in
-                        switch event {
-                        case let .over(pasteboard):
-                            pinDrag.set(.rows, holds: PinDragPresence.isPinnable(pasteboard))
-                        case .exited:
-                            pinDrag.set(.rows, holds: false)
-                        case .ended:
-                            pinDrag.reset()
-                            dropTargetProject = nil
-                        }
-                    },
+                    onRowDrag: handleRowDrag,
                     onOutline: { presentation.listOutline = $0 }
                 )
             }
+        }
+    }
+
+    /// A drag on the rows, of the `List` or of the outline view: a tab or a
+    /// pane opens the pin band while no tab is pinned.
+    private func handleRowDrag(_ event: OutlineDropGuard.RowDrag) {
+        switch event {
+        case let .over(pasteboard):
+            pinDrag.set(.rows, holds: PinDragPresence.isPinnable(pasteboard))
+        case .exited:
+            pinDrag.set(.rows, holds: false)
+        case .ended:
+            pinDrag.reset()
+            dropTargetProject = nil
         }
     }
 
@@ -544,6 +548,16 @@ struct SidebarContent: View {
     /// the toolbar, the pin strip and the footer, as the `List`'s do. The
     /// first row starts at the safe area, with no `topContentMargin`: with it
     /// the rows were 3.5 pt lower than the `List`'s (ui-review 0793).
+    /// True when the outline view's rows end at the footer and do not
+    /// scroll under it. That is in the overlay sidebar, where the footer
+    /// has no background (`SidebarOverlayPanel`): the `List` blurs its rows
+    /// under the footer there (`sidebarScrollEdgeEffects`), but AppKit gives
+    /// that blur only to the scroll views of a split view item's accessory
+    /// (`SidebarFooterAccessory`), so our rows drew through the footer.
+    private var rowsStopAtFooter: Bool {
+        forcesScrollEdgeEffects && showNewProjectButton && !footerInAccessory
+    }
+
     private var outlineRows: some View {
         GeometryReader { proxy in
             SidebarOutline(
@@ -553,7 +567,7 @@ struct SidebarContent: View {
                 insets: EdgeInsets(
                     top: proxy.safeAreaInsets.top,
                     leading: 0,
-                    bottom: proxy.safeAreaInsets.bottom,
+                    bottom: rowsStopAtFooter ? 0 : proxy.safeAreaInsets.bottom,
                     trailing: 0
                 ),
                 row: { outlineRow($0) },
@@ -588,9 +602,10 @@ struct SidebarContent: View {
                     guard isInteractive else { return }
                     presentation.scrollPosition = top
                 },
-                drag: isInteractive ? outlineDrag : nil
+                drag: isInteractive ? outlineDrag : nil,
+                onRowDrag: handleRowDrag
             )
-            .ignoresSafeArea()
+            .ignoresSafeArea(edges: rowsStopAtFooter ? .top : .all)
         }
         .background {
             if #available(macOS 26.0, *) {

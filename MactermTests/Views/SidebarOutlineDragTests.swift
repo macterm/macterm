@@ -12,6 +12,8 @@ import Testing
 struct SidebarOutlineDragTests {
     private final class Log {
         var drops: [(SidebarDropItem, SidebarDropLanding)] = []
+        /// The drag events that the sidebar got: "over", "exited", "ended".
+        var rowDrags: [String] = []
     }
 
     let pinned = UUID(), scratch = UUID()
@@ -56,7 +58,14 @@ struct SidebarOutlineDragTests {
                     log.drops.append((item, landing))
                     return true
                 }
-            )
+            ),
+            onRowDrag: { event in
+                switch event {
+                case .over: log.rowDrags.append("over")
+                case .exited: log.rowDrags.append("exited")
+                case .ended: log.rowDrags.append("ended")
+                }
+            }
         )
     }
 
@@ -253,6 +262,40 @@ struct SidebarOutlineDragTests {
         #expect(landings[2] == .tabs(project: deep, before: nil))
         // Between them, the indent gives a level up.
         #expect([20, 32, 44].contains { landings[$0] != .tabs(project: deep, before: nil) })
+    }
+
+    /// The sidebar learns of each drag on the rows, on a later turn of the
+    /// run loop, so that it opens the pin band as for the `List` (design
+    /// 016, step 4): a validation, the exit, and the end of a drop.
+    @Test
+    func the_sidebar_learns_of_a_drag_on_the_rows_a_turn_later() async throws {
+        let log = Log()
+        let (coordinator, window) = makeOutline(log: log)
+        defer { window.close() }
+        let outline = coordinator.outline
+        let pasteboard = try pasteboard(with: #require(SidebarOutlineDrag.writer(for: .tab(projectID: next, tabID: n0))))
+        defer { pasteboard.releaseGlobally() }
+        let drag = FakeDrag(location: location(outline, row: 2, fraction: 0.5, x: 130), pasteboard: pasteboard, window: window)
+        _ = outline.draggingEntered(drag)
+        _ = outline.draggingUpdated(drag)
+        // Not inside the AppKit call.
+        #expect(log.rowDrags.isEmpty)
+        try await settle { log.rowDrags.contains("over") }
+        outline.draggingExited(drag)
+        try await settle { log.rowDrags.last == "exited" }
+        _ = outline.draggingEntered(drag)
+        _ = outline.draggingUpdated(drag)
+        #expect(outline.prepareForDragOperation(drag) && outline.performDragOperation(drag))
+        outline.concludeDragOperation(drag)
+        try await settle { log.rowDrags.last == "ended" }
+    }
+
+    /// Waits until `done` is true, for at most 2 s.
+    private func settle(_ done: () -> Bool) async throws {
+        for _ in 0 ..< 200 where !done() {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(done())
     }
 
     /// The rows of the model wait while a drag is on: the outline view

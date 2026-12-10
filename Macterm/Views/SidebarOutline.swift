@@ -45,6 +45,9 @@ struct SidebarOutline: NSViewRepresentable {
     /// The drags of the rows and the drops on them (design 016, step 3).
     /// Nil: the rows do not drag and take no drop.
     var drag: SidebarOutlineDrag?
+    /// Each drag on the rows, on a later turn of the run loop: the sidebar
+    /// opens its pin band with it (`PinDragPresence`), as for the `List`.
+    var onRowDrag: (OutlineDropGuard.RowDrag) -> Void = { _ in }
 
     /// The identifier of the outline view's scroll view, so that the
     /// footer's accessory finds it (`SidebarFooterAccessory`).
@@ -148,6 +151,7 @@ struct SidebarOutline: NSViewRepresentable {
             outline.setDraggingSourceOperationMask(.move, forLocal: true)
             outline.setDraggingSourceOperationMask([], forLocal: false)
             outline.onDropOver = { [weak self] over in self?.dropOver(over) }
+            outline.onDropEnd = { [weak self] in self?.tell(.ended) }
             scroll.documentView = outline
             scroll.hasVerticalScroller = true
             // The scroller shows only when the rows do not fit, as the
@@ -320,6 +324,7 @@ struct SidebarOutline: NSViewRepresentable {
 
         /// The drag of a row ends (a drop, Escape, a release outside).
         func dragEnded() {
+            tell(.ended)
             dragActive = false
             // There is one drag at a time: when the drag of a row ends, no
             // drag is over the rows either.
@@ -328,10 +333,20 @@ struct SidebarOutline: NSViewRepresentable {
             endDrag()
         }
 
+        /// Tells the sidebar of a drag on the rows, on a later turn of the run
+        /// loop: a change of SwiftUI state inside an AppKit drag call lost
+        /// drops in the `List` (`OutlineDropGuard.observeRowDrag`).
+        private func tell(_ event: OutlineDropGuard.RowDrag) {
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated { self?.config?.onRowDrag(event) }
+            }
+        }
+
         /// A drag from any place comes over the rows or leaves them.
         private func dropOver(_ over: Bool) {
             dropActive = over
             if !over {
+                tell(.exited)
                 show(nil)
                 endDrag()
             }
@@ -349,6 +364,7 @@ struct SidebarOutline: NSViewRepresentable {
             proposedItem item: Any?,
             proposedChildIndex index: Int
         ) -> NSDragOperation {
+            tell(.over(info.draggingPasteboard))
             let drop = resolve(info, item: item, index: index)
             show(drop)
             guard let drop else { return [] }
@@ -791,6 +807,9 @@ final class SidebarOutlineView: NSOutlineView {
     /// The row of the last press, or -1.
     private(set) var pressedRow = -1
     var onDropOver: ((Bool) -> Void)?
+    /// The end of a drag that was over the rows: a drop, or a release that
+    /// the rows refused.
+    var onDropEnd: (() -> Void)?
 
     override func mouseDown(with event: NSEvent) {
         pressedRow = row(at: convert(event.locationInWindow, from: nil))
@@ -815,11 +834,13 @@ final class SidebarOutlineView: NSOutlineView {
     /// (ui-review 0821).
     override func draggingEnded(_: any NSDraggingInfo) {
         onDropOver?(false)
+        onDropEnd?()
     }
 
     override func concludeDragOperation(_ sender: (any NSDraggingInfo)?) {
         super.concludeDragOperation(sender)
         onDropOver?(false)
+        onDropEnd?()
     }
 }
 
