@@ -1123,6 +1123,19 @@ final class AppState {
     @ObservationIgnored
     private var pollEventObservers: [Any] = []
 
+    /// False stops the poll. No timer runs, and an event does not poll.
+    /// Tests set it (`TestModel.appState`): the state's own tab move posts a
+    /// poll event, and the poll then runs inside the test's call.
+    @ObservationIgnored
+    var pollsPanes = true {
+        didSet {
+            guard !pollsPanes else { return }
+            pollTimer?.invalidate()
+            pollTimer = nil
+            pollTimerDelay = nil
+        }
+    }
+
     /// Every block-based observer token paired with the center it was added to,
     /// so `deinit` can remove them from the correct center.
     private let observerTokens = ObserverTokenStore()
@@ -1425,6 +1438,7 @@ final class AppState {
 
     /// An instant-resume trigger for the poll (see `PollCadence.noteEvent`).
     func notePollEvent() {
+        guard pollsPanes else { return }
         if pollCadence.noteEvent(at: Date()) {
             pollNow()
         } else {
@@ -1435,6 +1449,7 @@ final class AppState {
     }
 
     private func pollNow() {
+        guard pollsPanes else { return }
         // Before the work: the refresh publishes execution-state transitions
         // that fire `notePollEvent`, and the fresh poll timestamp turns those
         // into coalesced no-ops instead of recursive polls.
