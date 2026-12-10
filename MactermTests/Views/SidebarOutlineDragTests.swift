@@ -12,8 +12,6 @@ import Testing
 struct SidebarOutlineDragTests {
     private final class Log {
         var drops: [(SidebarDropItem, SidebarDropLanding)] = []
-        /// The drag events that the sidebar got: "over", "exited", "ended".
-        var rowDrags: [String] = []
     }
 
     let pinned = UUID(), scratch = UUID()
@@ -58,14 +56,7 @@ struct SidebarOutlineDragTests {
                     log.drops.append((item, landing))
                     return true
                 }
-            ),
-            onRowDrag: { event in
-                switch event {
-                case .over: log.rowDrags.append("over")
-                case .exited: log.rowDrags.append("exited")
-                case .ended: log.rowDrags.append("ended")
-                }
-            }
+            )
         )
     }
 
@@ -221,7 +212,11 @@ struct SidebarOutlineDragTests {
             if let before { return below == .tab(projectID: project, tabID: before) ? nil : "tab line not above \(before)" }
             // The end of the tabs: the row below is not a tab of the list.
             if case let .tab(p, _)? = below, p == project { return "tab end above a tab of \(project)" }
-            return drop.parent == .project(project) || project == scratch ? nil : "tab end outside \(project)"
+            return drop.parent == .project(project) ? nil : "tab end outside \(project)"
+        case let .scratch(before):
+            guard drop.parent == nil else { return "a scratch landing in a project" }
+            if let before { return below == .tab(projectID: scratch, tabID: before) ? nil : "scratch line not above \(before)" }
+            return below == nil ? nil : "scratch end above \(String(describing: below))"
         case let .projects(parent, before):
             guard drop.parent == parent.map({ .project($0) }) else { return "project line in another parent" }
             if let before { return below == .project(before) ? nil : "project line not above \(before)" }
@@ -264,38 +259,69 @@ struct SidebarOutlineDragTests {
         #expect([20, 32, 44].contains { landings[$0] != .tabs(project: deep, before: nil) })
     }
 
-    /// The sidebar learns of each drag on the rows, on a later turn of the
-    /// run loop, so that it opens the pin band as for the `List` (design
-    /// 016, step 4): a validation, the exit, and the end of a drop.
+    /// Below the rows of the projects by half a row and more, a tab goes to
+    /// the scratch rows, and the drag shows the scratch image (issue 0731).
+    /// Back above the line, the tab goes to the last project, and the drag
+    /// shows its own image again.
     @Test
-    func the_sidebar_learns_of_a_drag_on_the_rows_a_turn_later() async throws {
+    func a_tab_in_the_scratch_zone_goes_to_the_scratch_rows_and_shows_it() throws {
         let log = Log()
         let (coordinator, window) = makeOutline(log: log)
         defer { window.close() }
         let outline = coordinator.outline
-        let pasteboard = try pasteboard(with: #require(SidebarOutlineDrag.writer(for: .tab(projectID: next, tabID: n0))))
+        let pasteboard = try pasteboard(with: #require(SidebarOutlineDrag.writer(for: .tab(projectID: deep, tabID: d0))))
         defer { pasteboard.releaseGlobally() }
-        let drag = FakeDrag(location: location(outline, row: 2, fraction: 0.5, x: 130), pasteboard: pasteboard, window: window)
-        _ = outline.draggingEntered(drag)
-        _ = outline.draggingUpdated(drag)
-        // Not inside the AppKit call.
-        #expect(log.rowDrags.isEmpty)
-        try await settle { log.rowDrags.contains("over") }
-        outline.draggingExited(drag)
-        try await settle { log.rowDrags.last == "exited" }
-        _ = outline.draggingEntered(drag)
-        _ = outline.draggingUpdated(drag)
-        #expect(outline.prepareForDragOperation(drag) && outline.performDragOperation(drag))
-        outline.concludeDragOperation(drag)
-        try await settle { log.rowDrags.last == "ended" }
+        func drag(row: Int, fraction: CGFloat) -> FakeDrag {
+            let drag = FakeDrag(location: location(outline, row: row, fraction: fraction, x: 130), pasteboard: pasteboard, window: window)
+            drag.item.setDraggingFrame(NSRect(x: 0, y: 0, width: 50, height: 10), contents: NSImage(size: NSSize(width: 50, height: 10)))
+            return drag
+        }
+        // Row 9 is N0, the last row of the projects; row 10 is X0.
+        let zone = drag(row: 10, fraction: 0.8)
+        _ = outline.draggingEntered(zone)
+        #expect(!outline.draggingUpdated(zone).isEmpty)
+        #expect(coordinator.shownDrop?.landing == .scratch(before: x0))
+        #expect(coordinator.shownDrop?.convertsToScratch == true)
+        // The image has the row and the words under it.
+        #expect(zone.item.draggingFrame.height > outline.rowHeight)
+        let scratchFrame = zone.item.draggingFrame
+        // Over the lower half of N0: the end of Next, and the row's own image
+        // again, at the same top left corner.
+        let back = drag(row: 9, fraction: 0.8)
+        back.item.setDraggingFrame(scratchFrame, contents: nil)
+        #expect(!outline.draggingUpdated(back).isEmpty)
+        #expect(coordinator.shownDrop?.landing == .tabs(project: next, before: nil))
+        #expect(back.item.draggingFrame.origin == scratchFrame.origin)
+        #expect(back.item.draggingFrame.height > 0)
+        #expect(back.item.draggingFrame.height < scratchFrame.height)
+        #expect(back.item.imageComponents?.isEmpty == false)
+        outline.draggingExited(back)
     }
 
-    /// Waits until `done` is true, for at most 2 s.
-    private func settle(_ done: () -> Bool) async throws {
-        for _ in 0 ..< 200 where !done() {
-            try await Task.sleep(for: .milliseconds(10))
+    /// With no scratch tabs, the zone is the space below the last row, and
+    /// the drop makes the scratch rows.
+    @Test
+    func with_no_scratch_tabs_the_zone_is_below_the_last_row() throws {
+        let log = Log()
+        let (coordinator, window) = makeOutline(log: log)
+        defer { window.close() }
+        coordinator.update(config(Array(roots().dropLast()), log: log))
+        let outline = coordinator.outline
+        #expect(outline.numberOfRows == 10)
+        let pasteboard = try pasteboard(with: #require(SidebarOutlineDrag.writer(for: .tab(projectID: deep, tabID: d0))))
+        defer { pasteboard.releaseGlobally() }
+        let last = outline.rect(ofRow: 9)
+        func landing(below rows: CGFloat) -> SidebarDropLanding? {
+            let point = outline.convert(NSPoint(x: 130, y: last.maxY + rows * last.height), to: nil)
+            let drag = FakeDrag(location: point, pasteboard: pasteboard, window: window)
+            _ = outline.draggingEntered(drag)
+            _ = outline.draggingUpdated(drag)
+            defer { outline.draggingExited(drag) }
+            return coordinator.shownDrop?.landing
         }
-        #expect(done())
+        #expect(landing(below: 0.3) == .tabs(project: next, before: nil))
+        #expect(landing(below: 0.7) == .scratch(before: nil))
+        #expect(landing(below: 3) == .scratch(before: nil))
     }
 
     /// The rows of the model wait while a drag is on: the outline view
@@ -564,11 +590,17 @@ private final class FakeDrag: NSObject, NSDraggingInfo {
 
     func slideDraggedImage(to _: NSPoint) {}
     func resetSpringLoading() {}
+    /// The one dragged item, as AppKit gives it to the destination.
+    let item = NSDraggingItem(pasteboardWriter: NSPasteboardItem())
+
     func enumerateDraggingItems(
         options _: NSDraggingItemEnumerationOptions = [],
         for _: NSView?,
         classes _: [AnyClass],
         searchOptions _: [NSPasteboard.ReadingOptionKey: Any] = [:],
-        using _: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void
-    ) {}
+        using block: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void
+    ) {
+        var stop: ObjCBool = false
+        block(item, 0, &stop)
+    }
 }

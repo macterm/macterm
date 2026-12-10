@@ -298,22 +298,14 @@ struct SidebarContent: View {
         // tab or pane drag. With a pinned row, the insertion line shows the
         // slot.
         .safeAreaInset(edge: .top, spacing: 0) {
-            // Same handlers as the drop slot, fixed at the first slot
-            // — the strip and the line are one operation, so a routing fix
-            // in one can't strand the other.
-            PinTabDropZone(
-                showsBand: appState.pinnedRecords.isEmpty,
-                isDragOnSidebar: pinDrag.isActive,
-                onTargetChange: { pinDrag.set(.strip, holds: $0) },
-                onPinTab: {
-                    pinDrag.reset()
-                    receivePinnedTabDrop($0, at: 0)
-                },
-                onPinPane: {
-                    pinDrag.reset()
-                    appState.separatePaneIntoPinned($0.paneID, atRecordIndex: 0)
-                }
-            )
+            if usesOutline {
+                // The outline view has no Pin Tab band and no pin by drag
+                // yet (Ethan, UI review 0844; issue 0732). The strip keeps
+                // its idle height, so the rows do not move.
+                Color.clear.frame(height: SidebarLayoutMetrics.idlePinDropHeight)
+            } else {
+                pinDropZone
+            }
         }
         .sidebarSafeAreaBar(
             isPresented: showNewProjectButton && !footerInAccessory,
@@ -393,8 +385,26 @@ struct SidebarContent: View {
         }
     }
 
-    /// A drag on the rows, of the `List` or of the outline view: a tab or a
-    /// pane opens the pin band while no tab is pinned.
+    /// The pin drop strip of the `List`: same handlers as the drop slot,
+    /// fixed at the first slot, so the strip and the line are one operation.
+    private var pinDropZone: some View {
+        PinTabDropZone(
+            showsBand: appState.pinnedRecords.isEmpty,
+            isDragOnSidebar: pinDrag.isActive,
+            onTargetChange: { pinDrag.set(.strip, holds: $0) },
+            onPinTab: {
+                pinDrag.reset()
+                receivePinnedTabDrop($0, at: 0)
+            },
+            onPinPane: {
+                pinDrag.reset()
+                appState.separatePaneIntoPinned($0.paneID, atRecordIndex: 0)
+            }
+        )
+    }
+
+    /// A drag on the `List`'s rows: a tab or a pane opens the pin band
+    /// while no tab is pinned.
     private func handleRowDrag(_ event: OutlineDropGuard.RowDrag) {
         switch event {
         case let .over(pasteboard):
@@ -600,8 +610,7 @@ struct SidebarContent: View {
                     guard isInteractive else { return }
                     presentation.scrollPosition = top
                 },
-                drag: isInteractive ? outlineDrag : nil,
-                onRowDrag: handleRowDrag
+                drag: isInteractive ? outlineDrag : nil
             )
             .ignoresSafeArea(edges: rowsStopAtFooter ? .top : .all)
         }
@@ -650,6 +659,11 @@ struct SidebarContent: View {
             guard let project = appState.model.project(projectID) else { return false }
             let offset = SidebarOutlineDrag.offset(before: before, in: appState.model.tabs(of: projectID).map(\.id))
             receivePaneDrop([pane], into: project, at: offset)
+        case let (.scratch(before), _):
+            // The same move as a drop among the scratch rows of the `List`.
+            // The first scratch tab makes the hidden project.
+            guard let id = appState.ensureScratchProject() else { return false }
+            return performOutlineDrop(item, at: .tabs(project: id, before: before))
         case let (.projects(parent, before), .project(dragged)):
             let offset = SidebarOutlineDrag.offset(before: before, in: projectStore.children(of: parent).map(\.id))
             guard projectStore.move(dragged.projectID, into: parent, at: offset) else { return false }
@@ -1740,6 +1754,11 @@ private struct SidebarTabRow: View {
         }
     }
 
+    /// The icon of a drag image (`SidebarRowDragImage`). It takes the
+    /// place of the whole glyph: no agent logo and no badge.
+    @Environment(\.sidebarDragIconSymbol)
+    private var dragIconSymbol
+
     /// The effective icon symbol: the override wins over the preference.
     private var iconSymbol: String {
         iconSymbolOverride ?? tabIconSymbol
@@ -1766,7 +1785,14 @@ private struct SidebarTabRow: View {
 
     var body: some View {
         Group {
-            if iconSymbol == Preferences.noIcon {
+            if let dragIconSymbol {
+                Label {
+                    titleContent
+                } icon: {
+                    Image(systemName: dragIconSymbol)
+                        .foregroundStyle(.secondary)
+                }
+            } else if iconSymbol == Preferences.noIcon {
                 Label {
                     titleContent
                 } icon: {

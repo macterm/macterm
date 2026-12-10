@@ -29,7 +29,7 @@ This file is the map: the build, the architecture, the folders and the conventio
 | `IconRenderer/` | the adaptive icon and its helper |
 | `server/` | the session server: build key, macOS attribution, the roaming link |
 | `scripts/` | setup, e2e, older-macOS smoke, session benchmark, the macOS VM |
-| `scripts/record-demos/` | the demo clips of the website, the takes in the VM |
+| `scripts/record-demos/` | the demo clips of the website, the takes in the VM and on the desktop |
 | `.github/` | CI, required checks, releases, the website |
 | `MactermTests/` | unit test conventions |
 
