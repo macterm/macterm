@@ -11,7 +11,7 @@ take shorter, never encode harder. The master is never changed.
 is the whole master. --focus is the focus timeline of the take (take_focus in
 lib.sh): one JSON object on each line,
 
-    {"t": 3.2, "rect": [x, y, w, h], "ease": 1.0}    or    {"t": 9.0, "rect": "full"}
+    {"t": 3.2, "rect": [x, y, w, h], "ease": 1.4}    or    {"t": 9.0, "rect": "full"}
 
 t is in seconds from the start mark of the recorder (the time of the master),
 rect is in points of the guest screen (POINT pixels of the master each), and
@@ -142,10 +142,9 @@ def path(keys: List[Key], base: Base) -> List[Tuple[float, float, View]]:
 def curve(u: float) -> float:
     """The part of a move done at u (0 to 1) of its time: a cubic in-out.
 
-    A smoothstep reads as no ease on a zoom of 2x or less (issue 0841): its
-    first quarter of the time does 16 % of the move, and its speed at the
-    middle is only 1.5 times the mean. The cubic does 6 % in each end
-    quarter, and its speed at the middle is 3 times the mean."""
+    The first and the last quarter of the time each do 6 % of the move. From
+    40 % to 60 % of the time, the speed is 2.4 times the mean. A smoothstep
+    does 16 % and 1.5 times, and does not read as an ease (issue 0841)."""
     return 4 * u ** 3 if u < 0.5 else 1 - 4 * (1 - u) ** 3
 
 

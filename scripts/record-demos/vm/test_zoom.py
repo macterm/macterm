@@ -251,11 +251,8 @@ def clip_frames(clip, height):
 
 
 def move_done(views, a, b):
-    """The part of the move from a to b that each view did: the log of the
-    zoom, or the place for a pan."""
-    if abs(b.w - a.w) > 1:
-        return [math.log(v.w / a.w) / math.log(b.w / a.w) for v in views]
-    return [(v.x - a.x) / (b.x - a.x) for v in views]
+    """The part of the zoom from a to b that each view did, in the log of the zoom."""
+    return [math.log(v.w / a.w) / math.log(b.w / a.w) for v in views]
 
 
 @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "needs ffmpeg and ffprobe")
@@ -390,8 +387,8 @@ class SyntheticTests(unittest.TestCase):
         self.assertAlmostEqual(widths[len(self.frames) - 1], full_w, delta=full_w * 0.003)
 
     # In the log of the zoom: the most that one frame may do of a move, and the
-    # error of the move at half the ease. At EASE_MIN a frame does at most 8.3 %.
-    STEP_MAX = 0.10
+    # error of the move at half the ease. At EASE_MIN a frame does at most 7.9 %.
+    STEP_MAX = 0.09
     HALF_ERROR = 0.05
 
     def test_each_zoom_eases_in_and_out(self):
@@ -513,14 +510,14 @@ rm -f "$TAKE_FOCUS"
 TAKE_REC_MARK=$(perl -MTime::HiRes=time -e 'printf "%.3f", time - 2')
 TAKE_FOCUS=$(mktemp)
 take_focus full
-take_focus 10 20.5 300 200 0.8
+take_focus 10 20.5 300 200 1.6
 take_focus full 1.2
 cat "$TAKE_FOCUS"; rm -f "$TAKE_FOCUS"
 """)
         self.assertEqual(code, 0, err)
         lines = [json.loads(line) for line in out.splitlines()]
         self.assertEqual([(i["rect"], i.get("ease")) for i in lines],
-                         [("full", None), ([10, 20.5, 300, 200], 0.8), ("full", 1.2)])
+                         [("full", None), ([10, 20.5, 300, 200], 1.6), ("full", 1.2)])
         for i in lines:
             self.assertAlmostEqual(i["t"], 2, delta=0.3)
 
