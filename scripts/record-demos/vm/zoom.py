@@ -17,7 +17,7 @@ t is in seconds from the start mark of the recorder (the time of the master),
 rect is in points of the guest screen (POINT pixels of the master each), and
 "full" is the base frame. At t the view starts to move to the rect, and it
 arrives after ease seconds. Without --focus, the clip shows the base frame for
-its whole length. The ease is on the zoom factor (ease_at).
+its whole length. The ease is a cubic in-out on the zoom factor (ease_at).
 
 A timeline that breaks a rule (EASE_MIN to EASE_MAX, HOLD_MIN, "full" at the
 end) stops the encode: fix the timeline in the demo script.
@@ -31,12 +31,13 @@ import sys
 from typing import List, NamedTuple, Optional, Tuple
 
 OUT_W = 1120
+# 30, not 60: at 60 fps the takes of demo 5 were 415 to 482 KB (issue 0841).
 FPS = 30
 CRF = 28
 BUDGET = 400 * 1024
 POINT = 2  # pixels of the master in one point of the guest screen
 ZOOM_MAX = 2.0
-EASE_MIN, EASE_MAX, EASE_DEFAULT = 0.8, 1.2, 1.0
+EASE_MIN, EASE_MAX, EASE_DEFAULT = 1.2, 1.8, 1.4
 HOLD_MIN = 1.2
 
 
@@ -138,19 +139,30 @@ def path(keys: List[Key], base: Base) -> List[Tuple[float, float, View]]:
     return [(k.t, k.ease, full(base) if k.rect is None else fit(k.rect, base)) for k in keys]
 
 
-def smoothstep(u: float) -> float:
-    return u * u * (3 - 2 * u)
+def curve(u: float) -> float:
+    """The part of a move done at u (0 to 1) of its time: a cubic in-out.
+
+    A smoothstep reads as no ease on a zoom of 2x or less (issue 0841): its
+    first quarter of the time does 16 % of the move, and its speed at the
+    middle is only 1.5 times the mean. The cubic does 6 % in each end
+    quarter, and its speed at the middle is 3 times the mean."""
+    return 4 * u ** 3 if u < 0.5 else 1 - 4 * (1 - u) ** 3
+
+
+def curve_expr(u: str) -> str:
+    """curve as an ffmpeg expression of u."""
+    return "if(lt(%s,0.5),4*%s*%s*%s,1-4*(1-%s)*(1-%s)*(1-%s))" % ((u,) * 7)
 
 
 def ease_at(a: View, b: View, u: float) -> View:
     """The view at u (0 to 1) of the move from a to b.
 
-    The eye reads a zoom as a factor, not as a width. A smoothstep on the
-    width gives a zoom in with no ease out. So the smoothstep is on the log of
-    the width (r ** s). x and y are affine in the width. Then one point of the
+    The eye reads a zoom as a factor, not as a width. An ease on the width
+    gives a zoom in with no ease out. So the curve is on the log of the width
+    (r ** s). x and y are affine in the width. Then one point of the
     content stays at the same place in the clip, and the move is a zoom about
     that point. A move with no change of width is a pan with the same s."""
-    s = smoothstep(u)
+    s = curve(u)
     r = b.w / a.w
     p = s if abs(r - 1) < 1e-9 else (r ** s - 1) / (r - 1)
     return View(a.x + (b.x - a.x) * p, a.y + (b.y - a.y) * p, a.w * r ** s)
@@ -180,7 +192,7 @@ def expression(moves, base: Base, field: int, offset: float) -> str:
         start, ease, to = moves[i]
         a, b = views[i], to
         u = "((%s-%g)/%g)" % (T, start, ease)
-        s = "(%s*%s*(3-2*%s))" % (u, u, u)
+        s = "(%s)" % curve_expr(u)
         r = b.w / a.w
         if field == 2:
             during = "%.4f*pow(%.10f,%s)" % (a.w, r, s)
