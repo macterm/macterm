@@ -543,21 +543,19 @@ struct SidebarContent: View {
         ))
     }
 
+    /// True in the overlay sidebar when it shows the footer: the outline
+    /// view's rows end at the footer. The overlay's footer has no
+    /// background. AppKit blurs rows under a footer only in a split view
+    /// item's accessory (`SidebarFooterAccessory`).
+    private var rowsStopAtFooter: Bool {
+        forcesScrollEdgeEffects && showNewProjectButton
+    }
+
     /// The rows in our own outline view (design 016, step 1). The same rows
     /// as the `List`, with no drags and no menus yet. The rows scroll under
     /// the toolbar, the pin strip and the footer, as the `List`'s do. The
     /// first row starts at the safe area, with no `topContentMargin`: with it
     /// the rows were 3.5 pt lower than the `List`'s (ui-review 0793).
-    /// True when the outline view's rows end at the footer and do not
-    /// scroll under it. That is in the overlay sidebar, where the footer
-    /// has no background (`SidebarOverlayPanel`): the `List` blurs its rows
-    /// under the footer there (`sidebarScrollEdgeEffects`), but AppKit gives
-    /// that blur only to the scroll views of a split view item's accessory
-    /// (`SidebarFooterAccessory`), so our rows drew through the footer.
-    private var rowsStopAtFooter: Bool {
-        forcesScrollEdgeEffects && showNewProjectButton && !footerInAccessory
-    }
-
     private var outlineRows: some View {
         GeometryReader { proxy in
             SidebarOutline(

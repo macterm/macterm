@@ -334,8 +334,8 @@ struct SidebarOutline: NSViewRepresentable {
         }
 
         /// Tells the sidebar of a drag on the rows, on a later turn of the run
-        /// loop: a change of SwiftUI state inside an AppKit drag call lost
-        /// drops in the `List` (`OutlineDropGuard.observeRowDrag`).
+        /// loop. A change of SwiftUI state inside an AppKit drag call can
+        /// lose a drop (`OutlineDropGuard.observeRowDrag`).
         private func tell(_ event: OutlineDropGuard.RowDrag) {
             DispatchQueue.main.async { [weak self] in
                 MainActor.assumeIsolated { self?.config?.onRowDrag(event) }
