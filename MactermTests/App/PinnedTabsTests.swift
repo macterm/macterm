@@ -50,10 +50,6 @@ struct PinnedTabsTests {
             projectFiles: ProjectFileStore(directoryURL: projectsDir)
         )
         state.sessionClient = .noop
-        // The tests call the poll's steps themselves. A tab move posts a
-        // poll event, and a poll in the middle of a test stamps the pinned
-        // foreground first (issue 0845).
-        state.pollsPanes = false
         // Never let the eager pinned launch warm REAL surfaces in the test
         // host (that would spawn actual shells).
         state.incubatePane = { _ in }

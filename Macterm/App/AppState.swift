@@ -1123,10 +1123,9 @@ final class AppState {
     @ObservationIgnored
     private var pollEventObservers: [Any] = []
 
-    /// False stops the poll: no timer, and an event does not poll. A test
-    /// that calls the poll's steps itself sets it, because an event from
-    /// any state in the process (`.terminalPollEvent`) can poll in the
-    /// middle of the test.
+    /// False stops the poll. No timer runs, and an event does not poll.
+    /// Tests set it (`TestModel.appState`): the state's own tab move posts a
+    /// poll event, and the poll then runs inside the test's call.
     @ObservationIgnored
     var pollsPanes = true {
         didSet {
