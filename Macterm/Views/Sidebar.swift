@@ -298,22 +298,14 @@ struct SidebarContent: View {
         // tab or pane drag. With a pinned row, the insertion line shows the
         // slot.
         .safeAreaInset(edge: .top, spacing: 0) {
-            // Same handlers as the drop slot, fixed at the first slot
-            // — the strip and the line are one operation, so a routing fix
-            // in one can't strand the other.
-            PinTabDropZone(
-                showsBand: appState.pinnedRecords.isEmpty,
-                isDragOnSidebar: pinDrag.isActive,
-                onTargetChange: { pinDrag.set(.strip, holds: $0) },
-                onPinTab: {
-                    pinDrag.reset()
-                    receivePinnedTabDrop($0, at: 0)
-                },
-                onPinPane: {
-                    pinDrag.reset()
-                    appState.separatePaneIntoPinned($0.paneID, atRecordIndex: 0)
-                }
-            )
+            if usesOutline {
+                // The outline view has no Pin Tab band and no pin by drag
+                // yet (Ethan, UI review 0844; issue 0732). The strip keeps
+                // its idle height, so the rows do not move.
+                Color.clear.frame(height: SidebarLayoutMetrics.idlePinDropHeight)
+            } else {
+                pinDropZone
+            }
         }
         .sidebarSafeAreaBar(
             isPresented: showNewProjectButton && !footerInAccessory,
@@ -386,20 +378,42 @@ struct SidebarContent: View {
                         trailingCount: showsBottomRows ? bottomProject.map { appState.model.tabs(of: $0.id).count } ?? 0 : 0
                     ),
                     isGuarded: $presentation.hasProjectDropSlots,
-                    onRowDrag: { event in
-                        switch event {
-                        case let .over(pasteboard):
-                            pinDrag.set(.rows, holds: PinDragPresence.isPinnable(pasteboard))
-                        case .exited:
-                            pinDrag.set(.rows, holds: false)
-                        case .ended:
-                            pinDrag.reset()
-                            dropTargetProject = nil
-                        }
-                    },
+                    onRowDrag: handleRowDrag,
                     onOutline: { presentation.listOutline = $0 }
                 )
             }
+        }
+    }
+
+    /// The pin drop strip of the `List`: same handlers as the drop slot,
+    /// fixed at the first slot, so the strip and the line are one operation.
+    private var pinDropZone: some View {
+        PinTabDropZone(
+            showsBand: appState.pinnedRecords.isEmpty,
+            isDragOnSidebar: pinDrag.isActive,
+            onTargetChange: { pinDrag.set(.strip, holds: $0) },
+            onPinTab: {
+                pinDrag.reset()
+                receivePinnedTabDrop($0, at: 0)
+            },
+            onPinPane: {
+                pinDrag.reset()
+                appState.separatePaneIntoPinned($0.paneID, atRecordIndex: 0)
+            }
+        )
+    }
+
+    /// A drag on the `List`'s rows: a tab or a pane opens the pin band
+    /// while no tab is pinned.
+    private func handleRowDrag(_ event: OutlineDropGuard.RowDrag) {
+        switch event {
+        case let .over(pasteboard):
+            pinDrag.set(.rows, holds: PinDragPresence.isPinnable(pasteboard))
+        case .exited:
+            pinDrag.set(.rows, holds: false)
+        case .ended:
+            pinDrag.reset()
+            dropTargetProject = nil
         }
     }
 
@@ -539,6 +553,14 @@ struct SidebarContent: View {
         ))
     }
 
+    /// True in the overlay sidebar when it shows the footer: the outline
+    /// view's rows end at the footer. The overlay's footer has no
+    /// background. AppKit blurs rows under a footer only in a split view
+    /// item's accessory (`SidebarFooterAccessory`).
+    private var rowsStopAtFooter: Bool {
+        forcesScrollEdgeEffects && showNewProjectButton
+    }
+
     /// The rows in our own outline view (design 016, step 1). The same rows
     /// as the `List`, with no drags and no menus yet. The rows scroll under
     /// the toolbar, the pin strip and the footer, as the `List`'s do. The
@@ -553,7 +575,7 @@ struct SidebarContent: View {
                 insets: EdgeInsets(
                     top: proxy.safeAreaInsets.top,
                     leading: 0,
-                    bottom: proxy.safeAreaInsets.bottom,
+                    bottom: rowsStopAtFooter ? 0 : proxy.safeAreaInsets.bottom,
                     trailing: 0
                 ),
                 row: { outlineRow($0) },
@@ -590,7 +612,7 @@ struct SidebarContent: View {
                 },
                 drag: isInteractive ? outlineDrag : nil
             )
-            .ignoresSafeArea()
+            .ignoresSafeArea(edges: rowsStopAtFooter ? .top : .all)
         }
         .background {
             if #available(macOS 26.0, *) {
