@@ -637,6 +637,11 @@ struct SidebarContent: View {
             guard let project = appState.model.project(projectID) else { return false }
             let offset = SidebarOutlineDrag.offset(before: before, in: appState.model.tabs(of: projectID).map(\.id))
             receivePaneDrop([pane], into: project, at: offset)
+        case let (.scratch(before), _):
+            // The same move as a drop among the scratch rows of the `List`.
+            // The first scratch tab makes the hidden project.
+            guard let id = appState.ensureScratchProject() else { return false }
+            return performOutlineDrop(item, at: .tabs(project: id, before: before))
         case let (.projects(parent, before), .project(dragged)):
             let offset = SidebarOutlineDrag.offset(before: before, in: projectStore.children(of: parent).map(\.id))
             guard projectStore.move(dragged.projectID, into: parent, at: offset) else { return false }
@@ -1727,6 +1732,11 @@ private struct SidebarTabRow: View {
         }
     }
 
+    /// The icon of a drag image (`SidebarRowDragImage`). It takes the
+    /// place of the whole glyph: no agent logo and no badge.
+    @Environment(\.sidebarDragIconSymbol)
+    private var dragIconSymbol
+
     /// The effective icon symbol: the override wins over the preference.
     private var iconSymbol: String {
         iconSymbolOverride ?? tabIconSymbol
@@ -1753,7 +1763,14 @@ private struct SidebarTabRow: View {
 
     var body: some View {
         Group {
-            if iconSymbol == Preferences.noIcon {
+            if let dragIconSymbol {
+                Label {
+                    titleContent
+                } icon: {
+                    Image(systemName: dragIconSymbol)
+                        .foregroundStyle(.secondary)
+                }
+            } else if iconSymbol == Preferences.noIcon {
                 Label {
                     titleContent
                 } icon: {
