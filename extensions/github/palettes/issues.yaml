@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/macterm/macterm/main/assets/palette.schema.json
 name: GitHub Issues
-description: Show or open an issue of the project
+description: Show an issue of the project, or open its page
 requires: [gh]
 # A local check only. A git repository with no GitHub remote is not muted:
 # gh's own line says so. A remote project has no MACTERM_PROJECT_DIR.
@@ -10,13 +10,13 @@ nodes:
   issues:
     placeholder: Search by number, title, author or state...
     icon: smallcircle.filled.circle
-    # The open issues, then the 30 that closed last. One JSON object per
-    # line: the title, and the author and state under it.
+    # Up to 100 open issues, then the 30 newest closed ones. One JSON object
+    # per line: the title, and the author and the state under it.
     list: |
       rows='.[] | {
         number, url,
         title: "#\(.number) \(.title)",
-        detail: "\(.author.login) · \({OPEN: "Open", CLOSED: "Closed"}[.state])"
+        detail: ([.author.login // empty, {OPEN: "Open", CLOSED: "Closed"}[.state]] | join(" · "))
       }'
       gh=$MACTERM_EXTENSION_DIR/gh.sh
       "$gh" issue list --limit 100 --json number,title,author,state,url --jq "$rows"
@@ -28,7 +28,7 @@ nodes:
     alt: { title: Open in Browser, open: .url }
   issue:
     items:
-      - { title: Show It, action: { run: gh issue view "$NUMBER", in: split } }
+      - { title: Show Issue, icon: doc.text, action: { run: gh issue view "$NUMBER", in: split } }
     # An item's open: and copy: are literal text, so the link comes from a
     # listing of one row.
     list: printf '%s\n' "$URL"

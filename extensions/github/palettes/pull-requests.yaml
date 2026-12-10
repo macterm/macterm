@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/macterm/macterm/main/assets/palette.schema.json
 name: GitHub Pull Requests
-description: Check out, diff or open a pull request of the project
+description: Check out a pull request of the project, or show its diff, its checks or its page
 requires: [gh]
 # A local check only. A git repository with no GitHub remote is not muted:
 # gh's own line says so. A remote project has no MACTERM_PROJECT_DIR.
@@ -10,8 +10,9 @@ nodes:
   pulls:
     placeholder: Search by number, title, author or state...
     icon: arrow.triangle.pull
-    # The open pull requests, then the 30 that closed last. One JSON object
-    # per line: the title, and the author, state and checks under it.
+    # Up to 50 open pull requests, then the 30 newest closed ones. One JSON
+    # object per line: the title, and the author, the state and (open only)
+    # the checks under it. More than 50 rows with checks can time out (504).
     list: |
       rows='
         def checks:
@@ -28,13 +29,13 @@ nodes:
         .[] | {
           number, url,
           title: "#\(.number) \(.title)",
-          detail: ([.author.login,
+          detail: ([.author.login // empty,
                     (if .isDraft and .state == "OPEN" then "Draft"
                      else {OPEN: "Open", MERGED: "Merged", CLOSED: "Closed"}[.state] end)]
                    + [checks] | join(" · "))
         }'
       gh=$MACTERM_EXTENSION_DIR/gh.sh
-      "$gh" pr list --limit 100 --json number,title,author,state,isDraft,url,statusCheckRollup --jq "$rows"
+      "$gh" pr list --limit 50 --json number,title,author,state,isDraft,url,statusCheckRollup --jq "$rows"
       "$gh" pr list --state closed --limit 30 --json number,title,author,state,isDraft,url --jq "$rows"
     title: .title
     subtitle: .detail
@@ -43,9 +44,9 @@ nodes:
     alt: { title: Open in Browser, open: .url }
   pull:
     items:
-      - { title: Check Out, action: { run: gh pr checkout "$NUMBER", in: split } }
-      - { title: Show Diff, action: { run: gh pr diff "$NUMBER", in: split } }
-      - { title: Show Checks, action: { run: gh pr checks "$NUMBER", in: split } }
+      - { title: Check Out, icon: arrow.triangle.branch, action: { run: gh pr checkout "$NUMBER", in: split } }
+      - { title: Show Diff, icon: plus.forwardslash.minus, action: { run: gh pr diff "$NUMBER", in: split } }
+      - { title: Show Checks, icon: checkmark.circle, action: { run: gh pr checks "$NUMBER", in: split } }
     # An item's open: and copy: are literal text, so the link comes from a
     # listing of one row.
     list: printf '%s\n' "$URL"
