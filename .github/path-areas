@@ -60,6 +60,7 @@ bench              .github/workflows/session-bench.yml
 # The VM tool, the take library and their unit tests (Checks / VM Tool).
 vm                 scripts/vm/*
 vm                 scripts/record-demos/vm/*
+vm                 scripts/record-demos/desktop/*
 vm                 .github/workflows/checks.yml
 
 # The site build.
