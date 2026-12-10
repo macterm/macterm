@@ -1,13 +1,25 @@
 # shellcheck shell=bash
-# focus.sh: the focus timeline of a take, for the zoom pass (zoom.py).
-# vm/lib.sh and desktop/lib.sh source it. The file that sources it defines
-# take_die, and sets TAKE_REC_MARK (the start mark, seconds since the epoch)
+# common.sh: what vm/lib.sh and desktop/lib.sh share: the log, the poll and
+# the focus timeline of a take, for the zoom pass (zoom.py). The file that
+# sources it sets TAKE_REC_MARK (the start mark, seconds since the epoch)
 # and TAKE_FOCUS (the timeline file) when the recorder starts.
 #
 # TAKE_FOCUS_DX and TAKE_FOCUS_DY are the point of the screen at the
 # top-left corner of the master (desktop/lib.sh records a region of the
 # screen). A rect of take_focus is in points of the screen; the timeline has
 # it in points of the master.
+
+take_die() { echo "take: $*" >&2; exit 1; }
+take_log() { echo "take: $*" >&2; }
+
+# A poll with a deadline: take_until <seconds> <command...>
+take_until() {
+  local limit=$1 start=$SECONDS; shift
+  until "$@"; do
+    [ $((SECONDS - start)) -lt "$limit" ] || return 1
+    sleep 0.25
+  done
+}
 
 TAKE_REC_MARK=${TAKE_REC_MARK:-}
 TAKE_FOCUS=${TAKE_FOCUS:-}

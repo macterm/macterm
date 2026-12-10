@@ -162,6 +162,13 @@ class FitTests(unittest.TestCase):
         # The same place at scale 2 has half the points.
         self.assertEqual(zoom.fit((250, 150, 300, 150), base, scale=2), zoom.View(240, 100, 1120))
 
+    def test_a_scale_must_be_more_than_zero(self):
+        for scale in ("0", "-2"):
+            run = subprocess.run([sys.executable, zoom.__file__, "in.mov", "out.mp4", "--scale", scale],
+                                 capture_output=True, text=True)
+            self.assertNotEqual(run.returncode, 0, scale)
+            self.assertIn("scale", run.stderr, scale)
+
     def test_never_upscales_a_small_frame(self):
         view = zoom.fit((0, 0, 10, 10), zoom.Base(0, 0, 1600, 1000))
         self.assertEqual(view.w, zoom.OUT_W)

@@ -47,19 +47,9 @@ TAKE_REC_LAG=${TAKE_REC_LAG:-0.7}
 TAKE_REC_MARK=""
 TAKE_FOCUS=""
 
-take_die() { echo "take: $*" >&2; exit 1; }
-take_log() { echo "take: $*" >&2; }
-# shellcheck source-path=SCRIPTDIR source=focus.sh
-source "$TAKE_LIB_DIR/focus.sh"
+# shellcheck source-path=SCRIPTDIR source=common.sh
+source "$TAKE_LIB_DIR/common.sh"
 
-# A poll with a deadline: take_until <seconds> <command...>
-take_until() {
-  local limit=$1 start=$SECONDS; shift
-  until "$@"; do
-    [ $((SECONDS - start)) -lt "$limit" ] || return 1
-    sleep 0.5
-  done
-}
 
 take_vm() { "$VM" -s "$TAKE_SLOT" "$@"; }
 take_ssh() { take_vm ssh "$@"; }

@@ -2,9 +2,9 @@
 
     python3 -m unittest discover -s scripts/record-demos/desktop
 
-They source lib.sh in bash and give it stub screens: the grants, the
-windows, the focused space of AeroSpace and the frontmost app are shell functions
-that a test replaces. They need bash and perl.
+They source lib.sh in bash and give it stub screens: the grants, the main
+display, the windows, the focused space of AeroSpace and the frontmost app
+are shell functions that a test replaces. They need bash and perl.
 """
 import json
 import os
@@ -15,14 +15,16 @@ import unittest
 
 LIB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib.sh")
 
-# A ready screen: both grants, the take app (pid 500) alone in the frame
-# (100,80 1120x700), a widget of Notification Center on the desktop, the
-# full-screen window that Notification Center always has, and a window that
-# AeroSpace hides with 1 point on screen.
+# A ready screen: the grants, a main display of 1920x1243 points at scale 2,
+# the take app (pid 500) alone at its frame (100,80 1120x700), a widget on
+# the desktop, the full-screen window that Notification Center always has,
+# and a window that AeroSpace hides with 1 point on screen.
 READY = r"""
 DESK_PID=500
 DESK_REGION="100 80 1120 700"
 desk_grants() { echo "accessibility=1 screen=1"; }
+desk_automation() { :; }
+desk_main_screen() { echo "2 1920 1243"; }
 desk_windows() {
   echo "500|Macterm Debug|0|100|80|1120|700|demo"
   echo "757|Notification Center|23|0|0|1920|1243|Notification Center"
@@ -33,6 +35,11 @@ desk_windows() {
 desk_aerospace_pids() { echo 500; }
 desk_front_pid() { echo 500; }
 """
+TAKE = "500|Macterm Debug|0|100|80|1120|700|demo"
+
+
+def windows(*rows):
+    return "desk_windows() { %s }" % " ".join('echo "%s";' % r for r in rows)
 
 
 @unittest.skipUnless(shutil.which("bash") and shutil.which("perl"), "needs bash and perl")
@@ -56,24 +63,38 @@ class LibTests(unittest.TestCase):
                           "Screen Recording is not granted to the app that runs the take"])
         self.assertEqual(self.faults('desk_grants() { echo "accessibility=1 screen=0"; }'),
                          ["Screen Recording is not granted to the app that runs the take"])
+        self.assertEqual(self.faults("desk_automation() { return 1; }"),
+                         ["the app that runs the take cannot send keys through System Events (Automation)"])
+
+    def test_a_probe_that_fails_is_a_fault(self):
+        # No window list, no display: never "the frame is empty".
+        got = self.faults("desk_windows() { return 1; }\ndesk_main_screen() { return 1; }")
+        self.assertEqual(got, ["cannot read the main display", "the take window is not at the frame 100|80|1120|700"])
+
+    def test_the_take_window_must_be_at_the_frame(self):
+        got = self.faults(windows("500|Macterm Debug|0|100|80|1100|700|demo"))
+        self.assertEqual(got, ["the take window is not at the frame 100|80|1120|700"])
+
+    def test_the_frame_must_be_on_the_main_display(self):
+        got = self.faults('DESK_REGION="1000 80 1120 700"\n' + windows("500|Macterm Debug|0|1000|80|1120|700|demo"))
+        self.assertEqual(got, ["the frame is not inside the main display (1920x1243)"])
 
     def test_a_window_of_another_app_in_the_frame(self):
-        got = self.faults('desk_windows() { echo "919|Dia|0|1000|500|800|600|Personal"; }')
+        got = self.faults(windows(TAKE, "919|Dia|0|1000|500|800|600|Personal"))
         self.assertEqual(got, ["a window of Dia is in the frame: Personal"])
 
     def test_a_window_one_point_in_the_frame_does_not_count(self):
         # The right edge of the frame is 1220: a window from 1219 overlaps 1 point.
-        self.assertEqual(self.faults('desk_windows() { echo "919|Dia|0|1219|46|1904|1188|Personal"; }'), [])
-        got = self.faults('desk_windows() { echo "919|Dia|0|1218|46|1904|1188|Personal"; }')
-        self.assertEqual(len(got), 1)
+        self.assertEqual(self.faults(windows(TAKE, "919|Dia|0|1219|46|1904|1188|Personal")), [])
+        self.assertEqual(len(self.faults(windows(TAKE, "919|Dia|0|1218|46|1904|1188|Personal"))), 1)
 
     def test_only_normal_windows_count_in_the_frame(self):
         # A desktop widget (a negative layer) and the menu bar stay as they are.
-        self.assertEqual(self.faults('desk_windows() { echo "1|Macterm|-2147483602|150|100|344|344|"; '
-                                     'echo "428|Window Server|24|0|0|1920|38|Menubar"; }'), [])
+        self.assertEqual(self.faults(windows(TAKE, "1|Macterm|-2147483602|150|100|344|344|",
+                                             "428|Window Server|24|0|0|1920|38|Menubar")), [])
 
     def test_a_notification_banner(self):
-        got = self.faults('desk_windows() { echo "757|Notification Center|23|1540|40|364|80|"; }')
+        got = self.faults(windows(TAKE, "757|Notification Center|23|1540|40|364|80|"))
         self.assertEqual(got, ["a notification banner shows: close it"])
 
     def test_another_window_in_the_space_of_aerospace(self):
@@ -91,16 +112,31 @@ class LibTests(unittest.TestCase):
 
     def test_no_key_goes_to_another_app(self):
         # osascript would send the key: it must never run.
-        for call in ("desk_key 36", "desk_key 0 command", "desk_type hello", "desk_line ls", "desk_mouse move 1 2 0.5"):
+        for call in ("desk_key 36", "desk_key 0 command", "desk_type hello", "desk_line ls", "desk_mouse move 200 200 0.5"):
             code, _, err = self.bash(READY + 'desk_front_pid() { echo 919; }\nosascript() { echo SENT >&2; }\n' + call)
             self.assertNotEqual(code, 0, call)
             self.assertNotIn("SENT", err, call)
             self.assertIn("not in front", err, call)
 
-    def test_a_key_goes_to_the_take_app_in_front(self):
+    def test_the_key_checks_the_front_in_the_same_script(self):
         code, _, err = self.bash(READY + 'osascript() { echo "$@" >&2; }\ndesk_key 35 command shift')
         self.assertEqual(code, 0, err)
+        self.assertIn("if not frontmost of (first process whose unix id is 500) then error", err)
         self.assertIn("key code 35 using {command down, shift down}", err)
+        # The script fails when another app came to the front: the take stops.
+        code, _, err = self.bash(READY + "osascript() { return 1; }\ndesk_key 36")
+        self.assertNotEqual(code, 0)
+        self.assertIn("not in front", err)
+
+    def test_the_pointer_stays_in_the_frame(self):
+        for call in ("desk_mouse move 50 200 0.5", "desk_mouse click 200 900", "desk_mouse drag 200 200 1300 200 0.5"):
+            code, _, err = self.bash(READY + 'osascript() { echo SENT >&2; }\n' + call)
+            self.assertNotEqual(code, 0, call)
+            self.assertNotIn("SENT", err, call)
+            self.assertIn("not in the frame", err, call)
+        code, _, err = self.bash(READY + 'osascript() { echo SENT >&2; }\ndesk_mouse drag 200 200 1219 779 0.5')
+        self.assertEqual(code, 0, err)
+        self.assertIn("SENT", err)
 
     def test_the_front_pid_in_both_spellings(self):
         for info in ('"pid"=4242', 'pid = 4242'):
@@ -123,34 +159,106 @@ class LibTests(unittest.TestCase):
         self.assertEqual(out.splitlines(), ["pane run --socket /tmp/s/.server --pane 2 ls --socket x",
                                             "status --socket /tmp/s/.server"])
 
-    def test_never_the_installed_app(self):
-        code, _, err = self.bash('DESK_DIR=$(mktemp -d)\ndesk_app "/Applications/Macterm.app"')
+    def test_never_an_installed_app(self):
+        with tempfile.TemporaryDirectory() as d:
+            home = os.path.realpath(d)
+            app = os.path.join(home, "Applications", "Macterm.app", "Contents")
+            os.makedirs(app)
+            open(os.path.join(app, "Info.plist"), "w").close()
+            # A link resolves to the installed app too.
+            os.symlink(os.path.join(home, "Applications", "Macterm.app"), os.path.join(home, "link.app"))
+            for path in ("$HOME/Applications/Macterm.app", "$HOME/link.app"):
+                code, _, err = self.bash('DESK_DIR=$(mktemp -d)\ndesk_app "%s"' % path, HOME=home)
+                self.assertNotEqual(code, 0, path)
+                self.assertIn("never an installed app", err, path)
+        code, _, err = self.bash('desk_app "/nowhere/X.app"')
         self.assertNotEqual(code, 0)
-        self.assertIn("never the installed app", err)
+        self.assertIn("not an app", err)
+
+    def test_the_domain_is_fixed(self):
+        code, out, err = self.bash('echo "$DESK_DOMAIN"', DESK_DOMAIN="com.thdxg.macterm")
+        self.assertEqual((code, out.strip()), (0, "com.thdxg.macterm.take"), err)
+
+    def lock(self, d, pid):
+        lock = os.path.join(d, "lock")
+        os.mkdir(lock)
+        if pid is not None:
+            with open(os.path.join(lock, "pid"), "w") as f:
+                f.write(str(pid))
+        return lock
 
     def test_one_take_at_a_time(self):
         with tempfile.TemporaryDirectory() as d:
-            lock = os.path.join(d, "lock")
-            os.mkdir(lock)
-            with open(os.path.join(lock, "pid"), "w") as f:
-                f.write(str(os.getpid()))  # a live process
+            lock = self.lock(d, os.getpid())  # a live process
             code, _, err = self.bash("desk_begin demo", DESK_LOCK=lock, DESK_OUT=os.path.join(d, "out"))
             self.assertNotEqual(code, 0)
             self.assertIn("another take runs", err)
-            # A lock of a process that is gone is stale: the take goes on, and
-            # its end removes the lock and its folder.
-            with open(os.path.join(lock, "pid"), "w") as f:
-                f.write("999999")
-            code, out, err = self.bash('desk_begin demo\necho "$DESK_DIR"', DESK_LOCK=lock,
-                                       DESK_OUT=os.path.join(d, "out"))
+            self.assertTrue(os.path.exists(os.path.join(lock, "pid")))
+
+    def test_a_stale_lock_and_its_icons(self):
+        # A take that was killed: its pid is gone, and the desktop icons are
+        # still hidden. The next take shows them, takes the lock, and its end
+        # removes the lock and its folder.
+        with tempfile.TemporaryDirectory() as d:
+            lock = self.lock(d, 999999)
+            with open(os.path.join(lock, "icons"), "w") as f:
+                f.write("1\n")
+            code, out, err = self.bash('defaults() { echo "defaults $*" >&2; }\nkillall() { :; }\nsleep() { :; }\n'
+                                       'desk_begin demo\necho "$DESK_DIR"', DESK_LOCK=lock, DESK_OUT=os.path.join(d, "out"))
             self.assertEqual(code, 0, err)
+            self.assertIn("defaults write com.apple.finder CreateDesktop -bool true", err)
             self.assertTrue(out.strip().startswith("/tmp/mdt."), out)
             self.assertFalse(os.path.exists(out.strip()))
             self.assertFalse(os.path.exists(lock))
 
+    def test_a_lock_with_no_pid_yet(self):
+        # Another take made the folder and writes its pid now: wait, then
+        # take a lock that stays with no pid.
+        with tempfile.TemporaryDirectory() as d:
+            lock = self.lock(d, None)
+            code, out, err = self.bash('desk_lock\ncat "$DESK_LOCK/pid"\necho $$', DESK_LOCK=lock)
+            self.assertEqual(code, 0, err)
+            mine, pid = out.split()
+            self.assertEqual(mine, pid)
+
+    def test_the_end_goes_on_after_an_error(self):
+        # A failed `defaults` must not stop the cleanup of the folder and the lock.
+        with tempfile.TemporaryDirectory() as d:
+            lock = os.path.join(d, "lock")
+            code, out, err = self.bash('defaults() { return 1; }\nkillall() { :; }\nsleep() { :; }\n'
+                                       'desk_begin demo\necho hidden >"$DESK_LOCK/icons"\necho "$DESK_DIR"',
+                                       DESK_LOCK=lock, DESK_OUT=os.path.join(d, "out"))
+            self.assertEqual(code, 0, err)
+            self.assertFalse(os.path.exists(out.strip()))
+            self.assertFalse(os.path.exists(lock))
+
+    def test_the_icons_come_back_as_they_were(self):
+        for was, want in (("absent", "delete com.apple.finder CreateDesktop"),
+                          ("0", "write com.apple.finder CreateDesktop -bool false"),
+                          ("true", "write com.apple.finder CreateDesktop -bool true")):
+            with tempfile.TemporaryDirectory() as d:
+                lock = self.lock(d, os.getpid())
+                with open(os.path.join(lock, "icons"), "w") as f:
+                    f.write(was + "\n")
+                code, out, err = self.bash('defaults() { echo "defaults $*"; }\nkillall() { :; }\nsleep() { :; }\n'
+                                           "desk_icons_restore", DESK_LOCK=lock)
+                self.assertEqual(code, 0, err)
+                self.assertIn("defaults " + want, out, was)
+                self.assertFalse(os.path.exists(os.path.join(lock, "icons")))
+
     def test_the_crop_is_in_pixels(self):
         code, out, err = self.bash("desk_crop 100 80 1120 700 2")
         self.assertEqual((code, out.strip()), (0, "crop=2240:1400:200:160"), err)
+
+    def test_the_frames_of_the_progress_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "capture.progress")
+            code, out, _ = self.bash('desk_progress_frames "$P"', P=p)
+            self.assertEqual((code, out.strip()), (0, "0"))
+            with open(p, "w") as f:
+                f.write("frame=1\nfps=0.00\nprogress=continue\nframe=4\nfps=60.0\nprogress=continue\n")
+            code, out, err = self.bash('desk_progress_frames "$P"', P=p)
+            self.assertEqual((code, out.strip()), (0, "4"), err)
 
     def test_the_counts_of_the_capture(self):
         with tempfile.TemporaryDirectory() as d:
@@ -166,11 +274,11 @@ class LibTests(unittest.TestCase):
             code, out, err = self.bash("desk_rate_faults %s" % " ".join(args))
             self.assertEqual(code, 0, err)
             return out.splitlines()
-        self.assertEqual(faults("60/1", "720", "12.0", "40"), [])
-        self.assertEqual(faults("30/1", "720", "12.0", "0"), ["the master is 30/1 fps, not 60/1"])
-        self.assertEqual(faults("60/1", "500", "12.0", "0"), ["the master has 500 frames, 720 expected (12.0 s at 60 fps)"])
-        self.assertEqual(faults("60/1", "720", "12.0", "144"),
-                         ["20 % of the frames are copies (more than 10 %): the screen gave fewer frames"])
+        self.assertEqual(faults("60/1", "720", "12.0"), [])
+        self.assertEqual(faults("60/1", "740", "12.0"), [])
+        self.assertEqual(faults("30/1", "720", "12.0"), ["the master is 30/1 fps, not 60/1"])
+        # A capture that stopped early: the clock ran 12 s, the master has 8 s.
+        self.assertEqual(faults("60/1", "480", "12.0"), ["the master has 480 frames, 720 expected (12.0 s at 60 fps)"])
 
     def test_the_six_frames_of_the_strip(self):
         code, out, err = self.bash("desk_strip_select 360")
@@ -196,26 +304,26 @@ cat "$TAKE_FOCUS"
 
     def test_the_facts_of_the_review(self):
         code, out, err = self.bash("""
-DESK_REGION="100 80 1120 700" DESK_SCALE=2 TAKE_FOCUS=""
-desk_facts /x/clip.mp4 /x/strip.png 12.0 360 358400 "60/1 721 12.02 721 41 2" abc1234
-desk_facts /x/clip.mp4 /x/strip.png 12.0 300 358400 "" abc1234
+DESK_REGION="100 80 1120 700" DESK_SCALE=2 DESK_APP_REV=abc1234+ TAKE_FOCUS=""
+desk_facts /x/clip.mp4 /x/strip.png 12.0 360 358400 "60/1 721 12.02 721 41 2"
+desk_facts /x/clip.mp4 /x/strip.png 12.0 300 358400 ""
 """)
         self.assertEqual(code, 0, err)
         self.assertIn("Length: 12.0 s. Size: 350 KB (budget 400 KB).", out)
         self.assertIn("Frames: 360, 360 expected (12.0 s at 30 fps).", out)
-        self.assertIn("Master: 60/1 fps, 721 frames in 12.0 s; the capture copied 41 frames and dropped 2.", out)
-        self.assertIn("Frame: 100 80 1120 700 points at scale 2. App: the Debug build of abc1234.", out)
+        self.assertIn("Master: 60/1 fps, 721 frames in 12.02 s of the clock. The screen gave no new frame for 41 of them;"
+                      " the capture dropped 2.", out)
+        self.assertIn("Frame: 100 80 1120 700 points at scale 2. App: the Debug build of abc1234+.", out)
         self.assertIn("Frames: 300, 360 expected (12.0 s at 30 fps): FRAMES ARE MISSING.", out)
         self.assertIn("(none: the whole frame)", out)
-
 
 
 @unittest.skipUnless(shutil.which("bash") and shutil.which("perl") and shutil.which("ffmpeg")
                      and shutil.which("ffprobe"), "needs bash, perl and ffmpeg")
 class EncodeTests(unittest.TestCase):
     """desk_encode on a synthetic master: 60 fps, a frame of 1120x700 points
-    at scale 2, and a focus timeline in points of the screen (the frame at
-    100,80). It goes through vm/zoom.py, and makes the strip and the facts."""
+    at scale 2, and a focus timeline in points of the frame. It goes through
+    vm/zoom.py, and makes the strip and the facts."""
 
     def test_the_clip_the_strip_and_the_facts(self):
         with tempfile.TemporaryDirectory() as d:
@@ -225,11 +333,11 @@ class EncodeTests(unittest.TestCase):
                             "-c:v", "libx264", "-pix_fmt", "yuv420p", master], check=True)
             run = subprocess.run(["bash", "-c", """
 source "$LIB"
-DESK_OUT="$D" DESK_MASTER="$D/take.mov" DESK_SCALE=2 DESK_REGION="100 80 1120 700" DESK_APP_SRC="$D/X.app"
-TAKE_FOCUS="$D/take.focus.jsonl" TAKE_FOCUS_DX=100 TAKE_FOCUS_DY=80
-printf '%s\n' '{"t": 0, "rect": "full"}' '{"t": 1.2, "rect": [300, 180, 300, 200], "ease": 1.4}' \
+DESK_OUT="$D" DESK_MASTER="$D/take.mov" DESK_SCALE=2 DESK_REGION="100 80 1120 700" DESK_APP_REV=abc1234
+TAKE_FOCUS="$D/take.focus.jsonl"
+printf '%s\\n' '{"t": 0, "rect": "full"}' '{"t": 1.2, "rect": [300, 180, 300, 200], "ease": 1.4}' \\
   '{"t": 3.8, "rect": "full", "ease": 1.4}' >"$TAKE_FOCUS"
-echo "60/1 360 6.0 360 0 0" >"$D/master.facts"
+echo "60/1 360 6.00 360 0 0" >"$D/master.facts"
 desk_encode 0 5.4
 """], capture_output=True, text=True, env=dict(os.environ, LIB=LIB, D=d))
             self.assertEqual(run.returncode, 0, run.stderr)
@@ -238,7 +346,7 @@ desk_encode 0 5.4
                                     os.path.join(d, "strip.png")], capture_output=True, text=True).stdout.strip()
             self.assertEqual(strip, "1680,700")  # 3x2 frames of 560x350
             self.assertIn("Frames: 162, 162 expected (5.4 s at 30 fps).", run.stdout)
-            self.assertIn("Master: 60/1 fps, 360 frames in 6.0 s", run.stdout)
+            self.assertIn("Master: 60/1 fps, 360 frames in 6.00 s of the clock", run.stdout)
             self.assertIn('{"t": 1.2, "rect": [300, 180, 300, 200], "ease": 1.4}', run.stdout)
 
 

@@ -264,6 +264,8 @@ def main(argv=None):
     p.add_argument("--focus")
     p.add_argument("--scale", type=float, default=POINT)
     args = p.parse_args(argv)
+    if not args.scale > 0:
+        sys.exit("zoom: --scale is not more than 0: %s" % args.scale)
     try:
         mw, mh, duration = probe(args.input)
         base = parse_crop(args.crop, (mw, mh)) if args.crop else Base(0, 0, mw, mh)
@@ -275,8 +277,6 @@ def main(argv=None):
             if keys and keys[-1].t + keys[-1].ease > end:
                 raise TimelineError("the last zoom out ends at %.2f s, after the end of the clip (%.2f s)"
                                     % (keys[-1].t + keys[-1].ease, end))
-            if not args.scale > 0:
-                raise TimelineError("--scale is not more than 0: %s" % args.scale)
             moves = path(keys, base, args.scale)
     except TimelineError as e:
         sys.exit("zoom: %s" % e)

@@ -6,7 +6,9 @@
 //   screen grants    accessibility=<0|1> screen=<0|1>: the grants of the
 //                    process that runs this program (TCC asks the app that
 //                    started it: the terminal of the take)
-//   screen scale     the backing scale of the main screen (2 on Retina)
+//   screen main      <scale> <width> <height> of the main display (the one
+//                    with the menu bar, at 0,0): the screen that ffmpeg
+//                    captures as "Capture screen 0". Its size is in points.
 //
 // lib.sh compiles it one time into the folder of the take.
 import AppKit
@@ -32,9 +34,12 @@ case "grants":
     let accessibility = AXIsProcessTrusted() ? 1 : 0
     let screen = CGPreflightScreenCaptureAccess() ? 1 : 0
     print("accessibility=\(accessibility) screen=\(screen)")
-case "scale":
-    print(Int(NSScreen.main?.backingScaleFactor ?? 0))
+case "main":
+    // NSScreen.screens.first is the display at 0,0. NSScreen.main is the
+    // screen of the key window, which can be another one.
+    guard let screen = NSScreen.screens.first else { exit(1) }
+    print("\(Int(screen.backingScaleFactor)) \(Int(screen.frame.width)) \(Int(screen.frame.height))")
 default:
-    FileHandle.standardError.write(Data("usage: screen windows | grants | scale\n".utf8))
+    FileHandle.standardError.write(Data("usage: screen windows | grants | main\n".utf8))
     exit(2)
 }
