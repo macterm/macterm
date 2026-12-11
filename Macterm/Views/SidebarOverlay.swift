@@ -9,7 +9,7 @@ import SwiftUI
 ///
 /// On macOS 26 and later, the rows are in a split view item of their own
 /// (`SidebarPeekSplit`), so that the footer is the item's bottom accessory
-/// and the rows blur under it, as in the window's sidebar (design 016 §9).
+/// and AppKit gives the rows its edge effect under it (design 016 §9).
 struct SidebarOverlayPanel: View {
     @Environment(AppState.self)
     private var appState
@@ -72,8 +72,8 @@ struct SidebarOverlayPanel: View {
 }
 
 /// The peek's rows as the one item of a split view controller (design 016
-/// §9, issue 0857). AppKit blurs the rows of a scroll view under a footer
-/// only in a split view item's accessory
+/// §9, issue 0857). AppKit gives the rows of a scroll view its edge effect
+/// under a footer only in a split view item's accessory
 /// (`NSSplitViewItemAccessoryViewController`), also in a split view
 /// controller that is not the window's. `SidebarFooterAccessory` finds this
 /// item and puts the footer in it. A plain item, not a sidebar item: the

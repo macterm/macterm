@@ -59,8 +59,9 @@ struct SidebarFooterAccessory: NSViewRepresentable {
 
     /// The edge style of the footer. In the window's sidebar, it follows
     /// the rows (ui-review 0809). In the overlay sidebar, it is always
-    /// soft, because the `List` blurred its rows there. AppKit's hard
-    /// style filled the footer and hid the rows (ui-review 0869).
+    /// soft. AppKit's hard style filled the footer (ui-review 0869). The
+    /// soft style hides the rows under the footer, where the `List`
+    /// blurred them. Ethan kept it with no blur of our own (ui-review 0890).
     @available(macOS 26.1, *)
     static func edgeStyle(hasRowsUnder: Bool, followsRows: Bool) -> NSScrollEdgeEffectStyle {
         followsRows && hasRowsUnder ? .hard : .soft

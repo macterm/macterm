@@ -220,7 +220,7 @@ struct SidebarContent: View {
     /// overlay sidebar, while the footer is not in a split view item's
     /// accessory): the rows end at the footer, so none draws through it.
     /// With the accessory (`SidebarFooterAccessory`, in the overlay through
-    /// `SidebarPeekSplit`), AppKit blurs the rows under the footer. Before
+    /// `SidebarPeekSplit`), AppKit's edge effect covers the rows under the footer. Before
     /// macOS 26, and when the probe finds no item, the rows end at the bar
     /// (fail closed).
     private var rowsEndAtFooter: Bool {
