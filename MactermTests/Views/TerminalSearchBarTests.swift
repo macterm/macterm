@@ -24,7 +24,7 @@ struct TerminalSearchBarTests {
             }
             let first = try #require(drawings[BundledTheme.lightAndDark[0]])
             for (theme, drawing) in drawings {
-                #expect(drawing == first, "\(scheme): \(theme) recolors the search bar")
+                #expect(drawing.difference(from: first) < 0.02, "\(scheme): \(theme) recolors the search bar")
             }
         }
     }
@@ -32,10 +32,12 @@ struct TerminalSearchBarTests {
     @Test
     func the_match_count_follows_the_color_scheme() throws {
         try BundledTheme.forEach(["Dracula"]) { _ in
-            #expect(try ViewPixels(of: Self.bar(), scheme: .light).darkest < 0.5)
+            let pixels = try ViewPixels(of: Self.bar(), scheme: .light)
+            #expect(pixels.darkest < 0.5)
         }
         try BundledTheme.forEach(["Catppuccin Latte"]) { _ in
-            #expect(try ViewPixels(of: Self.bar(), scheme: .dark).brightest > 0.5)
+            let pixels = try ViewPixels(of: Self.bar(), scheme: .dark)
+            #expect(pixels.brightest > 0.5)
         }
     }
 }

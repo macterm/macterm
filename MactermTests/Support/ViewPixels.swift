@@ -4,14 +4,13 @@ import Testing
 
 /// The pixels of a SwiftUI view, drawn with `ImageRenderer` in one color
 /// scheme, on white in light and on black in dark.
-@MainActor
-struct ViewPixels: Equatable {
+struct ViewPixels {
     let width: Int
     let height: Int
-    let bytes: Data
-    /// The gray (0 to 1) of each pixel.
-    let grays: [CGFloat]
+    /// The red, green and blue (0 to 1) of each pixel, one after the other.
+    let channels: [CGFloat]
 
+    @MainActor
     init(of view: some View, scheme: ColorScheme) throws {
         let renderer = ImageRenderer(content: view
             .background(scheme == .light ? Color.white : Color.black)
@@ -23,20 +22,27 @@ struct ViewPixels: Equatable {
             .converting(to: .sRGB, renderingIntent: .default))
         width = rep.pixelsWide
         height = rep.pixelsHigh
-        bytes = try Data(bytes: #require(rep.bitmapData), count: rep.bytesPerRow * rep.pixelsHigh)
-        var grays: [CGFloat] = []
+        var channels: [CGFloat] = []
         for y in 0 ..< rep.pixelsHigh {
             for x in 0 ..< rep.pixelsWide {
-                if let color = rep.colorAt(x: x, y: y) {
-                    grays.append((color.redComponent + color.greenComponent + color.blueComponent) / 3)
-                }
+                let color = try #require(rep.colorAt(x: x, y: y))
+                channels += [color.redComponent, color.greenComponent, color.blueComponent]
             }
         }
-        self.grays = grays
+        self.channels = channels
     }
 
-    static func == (lhs: ViewPixels, rhs: ViewPixels) -> Bool {
-        lhs.width == rhs.width && lhs.height == rhs.height && lhs.bytes == rhs.bytes
+    /// The largest difference of one channel of one pixel, or 1 when the
+    /// sizes are not the same. The edges of an SF Symbol change by 1/255
+    /// from one drawing to the next, so a check of a color asks for a
+    /// difference below about 0.02, not for equal pixels.
+    func difference(from other: ViewPixels) -> CGFloat {
+        guard width == other.width, height == other.height else { return 1 }
+        return zip(channels, other.channels).map { abs($0 - $1) }.max() ?? 0
+    }
+
+    private var grays: [CGFloat] {
+        stride(from: 0, to: channels.count, by: 3).map { (channels[$0] + channels[$0 + 1] + channels[$0 + 2]) / 3 }
     }
 
     /// The gray of the darkest pixel: the ink of text on white.

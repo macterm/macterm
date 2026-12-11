@@ -22,7 +22,7 @@ struct ToastCardTests {
             #expect(Set(foregrounds.map { $0.usingColorSpace(.sRGB)?.description ?? "" }).count == foregrounds.count)
             let first = try #require(drawings[BundledTheme.lightAndDark[0]])
             for (theme, drawing) in drawings {
-                #expect(drawing == first, "\(scheme): \(theme) recolors the toast")
+                #expect(drawing.difference(from: first) < 0.02, "\(scheme): \(theme) recolors the toast")
             }
         }
     }
@@ -31,11 +31,13 @@ struct ToastCardTests {
     func the_title_of_a_toast_is_the_primary_label_color() throws {
         try BundledTheme.forEach(["Dracula"]) { _ in
             // Dracula's foreground is near white: on white it would not show.
-            #expect(try ViewPixels(of: Self.card, scheme: .light).darkest < 0.25)
+            let pixels = try ViewPixels(of: Self.card, scheme: .light)
+            #expect(pixels.darkest < 0.25)
         }
         try BundledTheme.forEach(["Catppuccin Latte"]) { _ in
             // Latte's foreground is dark: on black it would not show.
-            #expect(try ViewPixels(of: Self.card, scheme: .dark).brightest > 0.75)
+            let pixels = try ViewPixels(of: Self.card, scheme: .dark)
+            #expect(pixels.brightest > 0.75)
         }
     }
 }
