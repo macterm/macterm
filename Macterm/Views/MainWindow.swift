@@ -1293,6 +1293,16 @@ struct PanePill<Icon: View>: View {
     /// The padding at each end of a pill that shows its title.
     static var titleInset: CGFloat { 10 }
 
+    /// The font of the title: the font of a small glass button on macOS 26,
+    /// below that the flat badge's medium weight.
+    static var font: Font {
+        if #available(macOS 26.0, *), WindowAppearance.glassSupported {
+            .system(size: 11)
+        } else {
+            .system(size: 11, weight: .medium)
+        }
+    }
+
     /// The widest that a title gets. A longer program message ends in an
     /// ellipsis.
     static var maxTitleWidth: CGFloat { 280 }
@@ -1336,16 +1346,17 @@ struct PanePill<Icon: View>: View {
             if #available(macOS 26.0, *), WindowAppearance.glassSupported {
                 Button(action: action ?? {}) {
                     label
-                        .font(.system(size: 11))
-                        .contentShape(Capsule())
+                        .font(Self.font)
+                        .contentShape([.interaction, .focusEffect], Capsule())
                 }
                 .buttonStyle(.plain)
                 .glassEffect(.regular.interactive(action != nil), in: .capsule)
             } else {
                 Button(action: action ?? {}) {
                     label
+                        .font(Self.font)
                         .modifier(FlatPillChrome())
-                        .contentShape(Capsule())
+                        .contentShape([.interaction, .focusEffect], Capsule())
                 }
                 .buttonStyle(.plain)
             }
@@ -1524,7 +1535,6 @@ private struct RevealLayout: Layout {
 private struct FlatPillChrome: ViewModifier {
     func body(content: Content) -> some View {
         content
-            .font(.system(size: 11, weight: .medium))
             .foregroundStyle(MactermTheme.fg)
             .background(
                 Capsule()

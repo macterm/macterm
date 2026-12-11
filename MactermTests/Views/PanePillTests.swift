@@ -149,7 +149,7 @@ struct PanePillTests {
         let pill = Self.size(ProgramStatusPill(badge: .done, status: nil)).width
         let label = Self.size(PanePillLabel(title: "Done", reveal: 1) {
             Image(systemName: "checkmark.circle.fill")
-        }.font(.system(size: 11))).width
+        }.font(PanePill<EmptyView>.font)).width
         #expect(abs(pill - (label + 2 * PanePill<EmptyView>.titleInset)) < 1, "\(pill) \(label)")
     }
 }
