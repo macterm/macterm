@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
-# Input to a remote pane (src/forward.zig, design/011 §8): `pane run` and
-# `pane key` go to the local server, which sends them to the host's server
-# over one channel on the host's ssh master.
+# Requests to a remote pane (src/forward.zig, design/011 §8): `pane run`,
+# `pane key` and `pane dump` go to the local server, which sends them to the
+# host's server over one channel on the host's ssh master.
 #
 # The first tests put a stub `ssh` first on the local server's PATH
 # (test/ssh_stub.sh): it answers `-G` and `-O check`, logs each call, and
@@ -126,6 +126,36 @@ print(sys.argv[1] + "/cm/" + hashlib.sha256(e.encode()).digest()[:8].hex())' "$M
   grep -qF -- "-F /dev/null -O check -S $STUB_CONTROLPATH -- box" "$T/ssh.log"
   grep -qF -- "-F /dev/null -S $STUB_CONTROLPATH -o ControlMaster=no -o BatchMode=yes -o ProxyCommand=/usr/bin/false -o RemoteCommand=none -T -- box sh -c 'echo macterm-host proxy; exec \"\$HOME/.local/share/macterm/bin/macterm-$KEY\" _internal proxy'" "$T/ssh.log"
   ! grep -q -- 'attach.sh\|install' "$T/ssh.log"
+}
+
+# Prints the value at the Python expression $1 of the JSON on stdin (`r`).
+json_py() {
+  python3 -c "import json, sys; r = json.load(sys.stdin); print($1)"
+}
+
+@test "forward: pane dump reads the host's session, and the local server cuts the text for tail_lines" {
+  export STUB_CONTROLPATH="$T/user-cm"
+  touch "$STUB_CONTROLPATH"
+  start_host
+  start_local
+  local line
+  for line in DUMP-1 DUMP-2 DUMP-3 DUMP-4; do
+    run "$ZMX" pane run --session s1 -- "$line"
+    [ "$status" -eq 0 ]
+  done
+  host_shows "DUMP-4"
+  run "$ZMX" pane dump --session s1
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"DUMP-1"* && "$output" == *"DUMP-4"* ]]
+  [[ "$output" != *"no zmx session"* ]]
+  run "$ZMX" pane dump --scrollback --json --session s1
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s' "$output" | json_py 'r["dump"]["session"] == "s1" and "DUMP-4" in r["dump"]["text"]')" = "True" ]
+  run "$ZMX" api call session.history --args '{"id": "s1", "tail_lines": 2}'
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s' "$output" | json_py 'len(r["text"].rstrip("\n").split("\n")) <= 2 and r["truncated"] and r["lines_cut"] > 0')" = "True" ]
+  # Each read went over a channel on the master, as the input does.
+  [ "$(grep -c -- 'ProxyCommand=/usr/bin/false' "$T/ssh.log")" -eq 7 ]
 }
 
 @test "forward: Macterm's own master in the state folder carries the input when the config names none" {

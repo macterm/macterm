@@ -780,7 +780,7 @@ pub const read_only_hint = "Click the Read-Only pill of the pane or run Read-Onl
 
 /// The host of the session `id` when the session is on a host: no local
 /// session has the id, and a pane of the model names it with a host. The
-/// input then goes to the host's server (`forward.zig`).
+/// request then goes to the host's server (`forward.zig`).
 fn remoteHost(s: *Server, id: []const u8) ?[]const u8 {
     if (findEntry(s, id) != null) return null;
     return forward.hostOf(s, id);
@@ -790,7 +790,7 @@ fn remoteHost(s: *Server, id: []const u8) ?[]const u8 {
 /// client. A session on a host gets it through the host's server, which
 /// runs the password check itself. The server owns `input`.
 fn typeInput(s: *Server, p: *Peer, re: u64, id: []const u8, input: Input) void {
-    if (remoteHost(s, id)) |host| return forward.start(s, p, re, host, id, input);
+    if (remoteHost(s, id)) |host| return forward.start(s, p, re, host, id, .{ .input = input });
     const e = terminalEntry(s, p, re, id, true) orelse return input.deinit(s.gpa);
     if (p.role == .mcp) return guard(s, p, re, e, input);
     defer input.deinit(s.gpa);
@@ -844,10 +844,13 @@ fn guard(s: *Server, p: *Peer, re: u64, e: *Entry, input: Input) void {
     if (e.waiters.items.len > held) sendEntryPane(s, e, m.TtyRead, .{});
 }
 
-/// `session.history`: the reply goes when the session's `history` comes.
+/// `session.history`: the reply goes when the session's `history` comes. A
+/// session on a host is read through the host's server (`forward.zig`).
 pub fn readHistory(s: *Server, p: *Peer, re: u64, args: m.SessionHistory.Args) void {
     if (args.tail_lines == 0)
         return peers.replyError(s, p.id, re, .invalid_args, "tail_lines must be 1 or more.");
+    if (remoteHost(s, args.id)) |host|
+        return forward.start(s, p, re, host, args.id, .{ .history = .{ .scrollback = args.scrollback, .tail_lines = args.tail_lines } });
     const e = terminalEntry(s, p, re, args.id, false) orelse return;
     wait(s, &e.waiters, .{ .peer = p.id, .re = re, .kind = .history, .tail_lines = args.tail_lines });
     sendEntryPane(s, e, m.HistoryRead, .{ .scrollback = args.scrollback });
