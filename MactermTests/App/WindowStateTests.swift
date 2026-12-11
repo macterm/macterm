@@ -1753,8 +1753,9 @@ struct PaletteScopeWindowTests {
 
         // Up on the root with a search typed: the chord switches screens and
         // starts that screen's search empty.
+        window.resetPaletteStack()
         state.commandPaletteQuery = "split"
-        state.openCommandPalette(scope: nil)
+        state.isCommandPaletteVisible = true
         state.toggleCommandPalette(scope: .passwords)
         #expect(window.isCommandPaletteVisible)
         #expect(window.paletteScope == .passwords)
@@ -1811,6 +1812,147 @@ struct PaletteScopeWindowTests {
 
         window.resetPaletteStack()
         #expect(window.paletteStack.isEmpty)
+    }
+
+    @Test
+    func a_close_keeps_the_screens_the_text_and_the_row_with_new_scopes() {
+        let window = WindowState()
+        let lower = PaletteScopeTests.ListingScope()
+        let upper = PaletteScopeTests.ListingScope()
+        window.pushPaletteFrame(PaletteFrame(.passwords, scope: lower))
+        window.pushPaletteFrame(PaletteFrame(.files, pill: PalettePill(title: "feature"), scope: upper))
+        window.paletteQuery = "read"
+        window.paletteSelection = "README.md"
+
+        window.keepPaletteForNextOpen()
+        #expect(window.paletteStack.map(\.scopeID) == [.passwords, .files])
+        #expect(window.paletteStack.map(\.pill.title) == ["Password Manager", "feature"], "each frame keeps its pill")
+        #expect(window.paletteQuery == "read")
+        #expect(window.paletteSelection == "README.md")
+        #expect(window.paletteStack[0].scope !== lower && window.paletteStack[1].scope !== upper, "a new scope lists again")
+        #expect(lower.deactivations == 1 && upper.deactivations == 1, "the old scopes stop")
+    }
+
+    @Test
+    func a_close_on_the_root_keeps_its_text() {
+        let window = WindowState()
+        window.paletteQuery = "split"
+        window.paletteSelection = "command.splitRight"
+        window.keepPaletteForNextOpen()
+        #expect(window.paletteStack.isEmpty)
+        #expect(window.paletteQuery == "split")
+        #expect(window.paletteSelection == "command.splitRight")
+    }
+
+    @Test
+    func a_close_drops_a_screen_about_a_target_and_every_screen_above_it() {
+        let window = WindowState()
+        window.pushPaletteFrame(PaletteFrame(.remoteHosts))
+        window.pushPaletteFrame(PaletteFrame(.input(.newProject)))
+        window.pushPaletteFrame(PaletteFrame(.files))
+        window.paletteQuery = "src"
+        window.paletteSelection = "src"
+
+        window.keepPaletteForNextOpen()
+        #expect(window.paletteStack.map(\.scopeID) == [.remoteHosts], "the palette opens on the screen under it")
+        #expect(window.paletteQuery.isEmpty, "with that screen's own text")
+        #expect(window.paletteSelection == nil)
+
+        let moves = WindowState()
+        moves.pushPaletteFrame(PaletteFrame(.moveToProject([])))
+        moves.paletteQuery = "api"
+        moves.keepPaletteForNextOpen()
+        #expect(moves.paletteStack.isEmpty, "a move of rows fails closed to the root")
+        #expect(moves.paletteQuery.isEmpty)
+    }
+
+    @Test
+    func only_screens_with_no_target_are_kept() {
+        #expect(PaletteScopeID.passwords.keepsAcrossClose)
+        #expect(PaletteScopeID.files.keepsAcrossClose)
+        #expect(PaletteScopeID.remoteHosts.keepsAcrossClose)
+        #expect(!PaletteScopeID.input(.newProject).keepsAcrossClose)
+        #expect(!PaletteScopeID.moveToProject([]).keepsAcrossClose)
+    }
+
+    @Test
+    func a_run_ends_the_task_and_the_next_open_is_the_root() {
+        let window = WindowState()
+        window.pushPaletteFrame(PaletteFrame(.files))
+        window.paletteQuery = "read"
+        window.paletteSelection = "README.md"
+        window.endPaletteTask()
+        window.keepPaletteForNextOpen()
+        #expect(window.paletteStack.isEmpty)
+        #expect(window.paletteQuery.isEmpty)
+        #expect(window.paletteSelection == nil)
+    }
+
+    @Test
+    func the_root_chord_opens_what_the_close_kept_and_a_screens_chord_shows_it_alone() {
+        let state = makeAppState()
+        let window = WindowState()
+        state.registerWindow(window)
+        state.noteKeyWindow(window)
+        window.pushPaletteFrame(PaletteFrame(.passwords))
+        window.pushPaletteFrame(PaletteFrame(.files))
+        window.paletteQuery = "read"
+        window.keepPaletteForNextOpen()
+
+        state.isCommandPaletteVisible = true
+        #expect(window.paletteStack.map(\.scopeID) == [.passwords, .files])
+        state.isCommandPaletteVisible = false
+        state.openCommandPalette(scope: nil)
+        #expect(window.paletteStack.map(\.scopeID) == [.passwords, .files], "nil opens the kept screens too")
+        #expect(state.commandPaletteQuery == "read")
+
+        state.isCommandPaletteVisible = false
+        state.toggleCommandPalette(scope: .passwords)
+        #expect(window.isCommandPaletteVisible)
+        #expect(window.paletteStack.map(\.scopeID) == [.passwords])
+        #expect(state.commandPaletteQuery.isEmpty)
+    }
+
+    @Test
+    func each_window_keeps_its_own_palette() {
+        let state = makeAppState()
+        let a = WindowState()
+        let b = WindowState()
+        state.registerWindow(a)
+        state.registerWindow(b)
+        state.noteKeyWindow(a)
+        state.commandPaletteQuery = "split"
+        a.pushPaletteFrame(PaletteFrame(.files))
+
+        state.noteKeyWindow(b)
+        #expect(state.commandPaletteQuery.isEmpty)
+        #expect(b.paletteStack.isEmpty)
+        #expect(a.paletteQuery == "split")
+    }
+
+    @Test
+    func a_window_that_closes_or_hides_keeps_no_palette() {
+        let state = makeAppState()
+        let closing = NSWindow()
+        let hiding = NSWindow()
+        let closed = state.canonicalWindowState(for: closing, proposed: WindowState())
+        let hidden = state.canonicalWindowState(for: hiding, proposed: WindowState())
+        for window in [closed, hidden] {
+            let scope = PaletteScopeTests.ListingScope()
+            window.pushPaletteFrame(PaletteFrame(.files, scope: scope))
+            window.paletteQuery = "read"
+            window.paletteSelection = "README.md"
+            window.isCommandPaletteVisible = true
+        }
+
+        state.windowWillHide(hiding)
+        state.windowDidClose(closing)
+        for window in [closed, hidden] {
+            #expect(!window.isCommandPaletteVisible)
+            #expect(window.paletteStack.isEmpty)
+            #expect(window.paletteQuery.isEmpty)
+            #expect(window.paletteSelection == nil)
+        }
     }
 
     @Test

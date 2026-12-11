@@ -303,9 +303,17 @@ final class AppState {
     /// window list, the adaptive tint, the sidebar-restore records — so a new
     /// table cannot be added without also being torn down here.
     func windowDidClose(_ nsWindow: NSWindow) {
+        windowRegistry.state(for: nsWindow)?.forgetPalette()
         WindowAppearance.forgetSidebarWidthRestore(for: nsWindow)
         forgetWindowState(for: nsWindow)
         appDelegate?.forgetTerminalWindow(nsWindow)
+    }
+
+    /// The last visible window hides in place of a close
+    /// (`AppDelegate.hidesInsteadOfClosing`). For the user it closed, so
+    /// its palette keeps nothing.
+    func windowWillHide(_ nsWindow: NSWindow) {
+        windowRegistry.state(for: nsWindow)?.forgetPalette()
     }
 
     /// Make `window` key — what a click on it does. Goes through AppKit AND
@@ -848,21 +856,29 @@ final class AppState {
         window.paletteTarget = liveCommandTarget(in: window)
     }
 
+    /// The key window's palette text (`WindowState.paletteQuery`).
+    var commandPaletteQuery: String {
+        get { keyOrFirstWindow?.paletteQuery ?? "" }
+        set { keyOrFirstWindow?.paletteQuery = newValue }
+    }
+
     /// The palette's screen shows a failed listing with Retry, so ⌘R is
     /// Retry (`PaletteResponder`).
     var paletteShowsRetry: Bool {
         keyOrFirstWindow?.paletteStack.last?.scope.failure?.retryable == true
     }
 
-    /// Show the palette on `scope` alone (nil: the root), whatever stack of
-    /// screens was up. A different screen starts from its own text
-    /// (`PaletteScope.initialQuery`: empty for a search) — text typed for
-    /// one search means nothing to another.
+    /// Show the palette on `scope` alone, whatever stack of screens was up
+    /// or was kept from the last close. A different screen starts from its
+    /// own text (`PaletteScope.initialQuery`: empty for a search) — text
+    /// typed for one search means nothing to another. With nil, the
+    /// palette opens on what the last close kept, as the root chord does.
     func openCommandPalette(scope: PaletteScopeID?) {
         guard let window = keyOrFirstWindow else { return }
-        if window.paletteScope != scope || window.paletteStack.count > 1 {
+        if let scope, window.paletteScope != scope || window.paletteStack.count > 1 {
             window.showPaletteScope(scope)
-            commandPaletteQuery = window.paletteStack.last?.scope.initialQuery ?? ""
+            window.paletteQuery = window.paletteStack.last?.scope.initialQuery ?? ""
+            window.paletteSelection = nil
         }
         recordPaletteTarget(in: window)
         window.isCommandPaletteVisible = true
@@ -979,10 +995,6 @@ final class AppState {
     /// `dismissPendingDialog` (see `AppState+Dialogs`); presented by the one
     /// `PendingDialogAlert` per scene.
     var pendingDialog: PendingDialog?
-    /// The command palette's search text, kept on `AppState` so it survives the
-    /// panel's view lifecycle — closing and reopening the palette preserves what
-    /// was typed.
-    var commandPaletteQuery = ""
     var postPaletteAction: (() -> Void)?
     var renamingTabID: UUID?
     var renamingProjectID: UUID?
