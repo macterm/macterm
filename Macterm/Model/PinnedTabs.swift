@@ -9,6 +9,9 @@ enum PinnedTabs {
     static let alias = "pinned"
 
     static let displayName = "Pinned"
+    /// The icon of a pinned row, and of a tab that a drag pins
+    /// (`SidebarRowDragImage`).
+    static let iconSymbol = "pin"
 
     /// Whether `name` is this project's, which no project may carry:
     /// `AppActions.resolveProject` reads `pinned` as the pinned project

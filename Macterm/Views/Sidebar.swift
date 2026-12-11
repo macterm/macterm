@@ -299,9 +299,10 @@ struct SidebarContent: View {
         // slot.
         .safeAreaInset(edge: .top, spacing: 0) {
             if usesOutline {
-                // The outline view has no Pin Tab band and no pin by drag
-                // yet (Ethan, UI review 0844; issue 0732). The strip keeps
-                // its idle height, so the rows do not move.
+                // The outline view has no Pin Tab band (Ethan, UI review
+                // 0844). The strip keeps its idle height, so the rows do not
+                // move. A drag on it goes to the outline view, which pins
+                // the tab (issue 0732, `SidebarOutlineScrollView`).
                 Color.clear.frame(height: SidebarLayoutMetrics.idlePinDropHeight)
             } else {
                 pinDropZone
@@ -754,7 +755,7 @@ struct SidebarContent: View {
                 SidebarTabRow(
                     tab: tab,
                     index: index + 1,
-                    iconSymbolOverride: "pin",
+                    iconSymbolOverride: PinnedTabs.iconSymbol,
                     selectionItem: .tab(projectID: pinnedID, tabID: record.id),
                     presentation: presentation,
                     isInteractive: isInteractive,
@@ -773,7 +774,7 @@ struct SidebarContent: View {
                     // isn't running; the dimming is what says so. Swapping in
                     // `pin.slash` read as "unpinned", which is the one thing
                     // closing a pinned tab never does.
-                    Image(systemName: "pin")
+                    Image(systemName: PinnedTabs.iconSymbol)
                         .foregroundStyle(.tertiary)
                 }
                 .help("Not running. Select it to restore it from its saved layout.")
