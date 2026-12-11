@@ -187,8 +187,7 @@ struct TabStatusBadge: View {
 
 extension AgentIcon {
     /// The agent's brand tint. These are vendor identity colors, not theme
-    /// colors, so they're the one deliberate exception to "all colors come
-    /// from MactermTheme". Monochrome brands (Cursor, Grok, opencode) use
+    /// colors, the same in every theme. Monochrome brands (Cursor, Grok, opencode) use
     /// `.primary` so they stay black-on-light / white-on-dark like the brand.
     var brandColor: Color {
         switch self {
