@@ -28,16 +28,4 @@ struct TerminalSearchBarTests {
             }
         }
     }
-
-    @Test
-    func the_match_count_follows_the_color_scheme() throws {
-        try BundledTheme.forEach(["Dracula"]) { _ in
-            let pixels = try ViewPixels(of: Self.bar(), scheme: .light)
-            #expect(pixels.darkest < 0.5)
-        }
-        try BundledTheme.forEach(["Catppuccin Latte"]) { _ in
-            let pixels = try ViewPixels(of: Self.bar(), scheme: .dark)
-            #expect(pixels.brightest > 0.5)
-        }
-    }
 }

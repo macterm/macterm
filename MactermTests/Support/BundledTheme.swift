@@ -1,5 +1,6 @@
 import AppKit
 @testable import Macterm
+import Testing
 
 /// A theme that Ghostty bundles (`Macterm/Resources/ghostty/themes`, from
 /// `mise run setup`), read into the colors that a live surface reports.
@@ -37,11 +38,12 @@ enum BundledTheme {
     static func forEach(_ names: [String], _ body: (String) throws -> Void) throws {
         let previous = GhosttyApp.shared.resolvedColors
         defer { GhosttyApp.shared.adoptResolvedColors(previous) }
-        // A tint that another test left would be the background that the
-        // theme's foreground is checked against (`MactermTheme.nsFg`).
+        // `MactermTheme.nsFg` reads the tint. A change of a tint drops the
+        // tints of closed windows, so after it no tint is live.
         let window = NSWindow()
         GhosttyApp.shared.adoptAdaptiveBackgroundColor(.black, for: window)
         GhosttyApp.shared.adoptAdaptiveBackgroundColor(nil, for: window)
+        #expect(GhosttyApp.shared.adaptiveBackgroundColor == nil)
         for name in names {
             try GhosttyApp.shared.adoptResolvedColors(colors(named: name))
             try body(name)

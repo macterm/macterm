@@ -33,9 +33,8 @@ struct ViewPixels {
     }
 
     /// The largest difference of one channel of one pixel, or 1 when the
-    /// sizes are not the same. The edges of an SF Symbol change by 1/255
-    /// from one drawing to the next, so a check of a color asks for a
-    /// difference below about 0.02, not for equal pixels.
+    /// sizes are not the same. The edges of an SF Symbol can change by
+    /// 1/255 between two drawings. Thus, do not ask for equal pixels.
     func difference(from other: ViewPixels) -> CGFloat {
         guard width == other.width, height == other.height else { return 1 }
         return zip(channels, other.channels).map { abs($0 - $1) }.max() ?? 0
