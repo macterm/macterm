@@ -60,10 +60,6 @@ protocol PaneSessionHost: AnyObject, Sendable {
     /// The session says whether this client leads: its size is the pty's.
     /// Nil when the channel ended: the next attach tells again.
     func paneLead(_ leader: Bool?)
-    /// Whether this view's size is the pty's, so that its shell draws the
-    /// prompt again after a resize: the session's leader, or the view that
-    /// runs a plain shell.
-    func paneSizesPty(_ sizes: Bool)
     /// The shell exited. The session ended.
     func paneExited(code: UInt8?, signal: UInt8?)
     /// The channel ended with no exit. The session asks its endpoint for a
@@ -110,7 +106,6 @@ extension PaneSessionHost {
     func paneProgramStatus(_: [MactermProtocol.ProgramRecord]) {}
     func paneProgress(_: MactermProtocol.Progress?) {}
     func paneLead(_: Bool?) {}
-    func paneSizesPty(_: Bool) {}
     func paneLinkLost() {}
     func paneInputUndelivered(_: Data) {}
 }
