@@ -112,4 +112,5 @@ A demo script sources `desktop/lib.sh` and has only its steps and its focus time
   - the frames against the length of the trim;
   - the master's rate and the frames for which the screen gave no new frame;
   - the frame, the commit of the app (with `+` for changes), the strip of six frames and the timeline.
+- **Demo 2 is `desktop/02-remote-host.sh`.** It runs the host container of `remote/Containerfile` on `127.0.0.1:2232` and adds a marked `Host demo-box` block (password login) at the start of the real `~/.ssh/config`, because ssh and the palette read the passwd home, not `HOME`. It removes the block and the container at the end. The palette lists every host of that file, so the first New Remote Project screen shows the hosts of the developer (issue 0832 asks Ethan how to hide them). `pane dump` does not read a remote pane, so the take waits on `pane list` (the shell title and idle), then sends Ctrl-L once.
 - `python3 -m unittest discover -s scripts/record-demos/desktop` tests the parts that need no screen, with stub screens. `Checks / VM Tool` runs it.
