@@ -1,7 +1,9 @@
 import AppKit
 import SwiftUI
 
-/// All UI colors derived from the ghostty config. No hardcoded colors.
+/// The colors of the terminal and of the window frame, from the ghostty
+/// config. App UI does not read this type: it uses system colors and
+/// materials (root `AGENTS.md`, UI principles).
 enum MactermTheme {
     @MainActor
     static var bg: Color { Color(nsColor: nsBg) }
