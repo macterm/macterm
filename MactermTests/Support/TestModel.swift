@@ -64,7 +64,7 @@ enum TestModel {
         projectFiles: ProjectFileStore? = nil,
         v1TabsStore: V1TabsStore? = nil
     ) -> AppState {
-        AppState(
+        let relaunched = AppState(
             modelConnection: reconnect(state),
             v1TabsStore: v1TabsStore ?? V1TabsStore(fileURL: folder("state").appending(path: "workspaces_v3.json")),
             guiStateStore: guiStateStore,
@@ -72,6 +72,8 @@ enum TestModel {
             quickTerminal: QuickTerminalSplitState(),
             legacyPanelVisible: { false }
         )
+        relaunched.pollsPanes = false
+        return relaunched
     }
 
     /// A temp folder of its own.
@@ -102,6 +104,8 @@ enum TestModel {
         // A test makes no real ghostty surface: a background pane's warm is
         // a no-op unless the test records it.
         state.incubatePane = { _ in }
+        // A test calls the poll's steps itself (issue 0845).
+        state.pollsPanes = false
         return state
     }
 

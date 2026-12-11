@@ -85,7 +85,9 @@ jobs:
         if: success() || failure()
         run: python3 scripts/check-whatsnew-clips.py
 
-  # The unit tests of the VM tool (scripts/vm). They need no VM.
+  # The unit tests of the VM tool (scripts/vm) and of the take libraries
+  # (scripts/record-demos/vm and scripts/record-demos/desktop). They need no
+  # VM and no screen.
   vm:
     name: VM Tool
     needs: changes
@@ -95,3 +97,13 @@ jobs:
       - uses: useblacksmith/checkout@v1
       - name: Test
         run: python3 -m unittest discover -s scripts/vm
+      # The synthetic recording of the zoom tests needs ffmpeg.
+      - name: Install FFmpeg
+        if: success() || failure()
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg
+      - name: Test Take Library
+        if: success() || failure()
+        run: python3 -m unittest discover -s scripts/record-demos/vm
+      - name: Test Desktop Take Library
+        if: success() || failure()
+        run: python3 -m unittest discover -s scripts/record-demos/desktop

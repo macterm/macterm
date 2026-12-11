@@ -1167,6 +1167,7 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     override func becomeFirstResponder() -> Bool {
         let result = super.becomeFirstResponder()
         if result {
+            if let window { FocusRestoration.terminalTookKeys(in: window) }
             syncSurfaceFocus(true)
             if surface != nil { onFocus?() }
         }
@@ -1614,7 +1615,14 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         guard surface != nil else { return super.magnify(with: event) }
         onInteraction?()
         if event.phase.contains(.began) || event.phase.isEmpty { window?.makeFirstResponder(self) }
-        pictureZoom.pinch(by: event.magnification, at: mousePoint(from: event))
+        let phase: PaneZoomController.PinchPhase = if event.phase.isEmpty {
+            .unphased
+        } else if event.phase.contains(.ended) || event.phase.contains(.cancelled) {
+            .ended
+        } else {
+            .moves
+        }
+        pictureZoom.pinch(by: event.magnification, at: mousePoint(from: event), phase: phase)
     }
 
     /// While the picture is zoomed, a two-finger scroll pans it first, and

@@ -8,8 +8,6 @@ The ssh target is the MagicDNS name of the device when MagicDNS is on. Else it i
 
 Needs `jq`, `ssh` and the Tailscale CLI. The palette is muted when Tailscale is not running or the extension cannot find the CLI.
 
-Use the palette in a local project. In a remote project, the commands run on the host, and the host does not have the folder of the extension.
-
 ## The Tailscale CLI on a Mac
 
 The extension finds the CLI itself (`bin/tailscale`). It uses the first of these:

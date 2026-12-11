@@ -3,12 +3,14 @@
 # A demo script in this folder sources it and calls, in this order:
 #
 #   take_begin                  claim a slot (only when the other stays free)
+#   host_up [key|password]      a demo with a remote host: the container (host.sh)
 #   take_app <path/to/X.app>    install, open, wait for a prompt
-#   take_rec_start <seconds>    start the recorder in the guest
-#   ... the steps: take_vm key/type/steps, take_wait_prompt ...
+#   take_rec_start <seconds>    start the recorder in the guest, set the start mark
+#   ... the steps: take_vm key/type/steps, take_wait_prompt,
+#       take_focus before a step that matters ...
 #   take_rec_stop               stop the recorder
-#   take_fetch <out.mov>        copy the recording to the host
-#   take_end                    vm down, at once (an EXIT trap also does it)
+#   take_fetch <out.mov>        copy the recording and its focus timeline to the host
+#   take_end                    host_down and vm down, at once (an EXIT trap also does it)
 #   take_encode <in.mov> <out.mp4> [<start s> <end s>] [<crop w:h:x:y>]
 #
 # The whole script runs under `timeout` (TAKE_LIMIT, 45 minutes): when the
@@ -39,21 +41,20 @@ TAKE_APP_NAME=""
 TAKE_CLI=""
 GUEST_MOV=/tmp/take.mov
 GUEST_PID=/tmp/take-rec.pid
+GUEST_T0=/tmp/take-rec.t0
+# screencapture records about 0.7 s after its command starts (issue 0755).
+TAKE_REC_LAG=${TAKE_REC_LAG:-0.7}
+TAKE_REC_MARK=""
+TAKE_FOCUS=""
 
-take_die() { echo "take: $*" >&2; exit 1; }
-take_log() { echo "take: $*" >&2; }
+# shellcheck source-path=SCRIPTDIR source=common.sh
+source "$TAKE_LIB_DIR/common.sh"
 
-# A poll with a deadline: take_until <seconds> <command...>
-take_until() {
-  local limit=$1 start=$SECONDS; shift
-  until "$@"; do
-    [ $((SECONDS - start)) -lt "$limit" ] || return 1
-    sleep 0.5
-  done
-}
 
 take_vm() { "$VM" -s "$TAKE_SLOT" "$@"; }
 take_ssh() { take_vm ssh "$@"; }
+# shellcheck source-path=SCRIPTDIR source=host.sh
+source "$TAKE_LIB_DIR/host.sh"
 
 take_begin() {
   local out rc=0
@@ -70,12 +71,14 @@ take_begin() {
   take_log "slot $TAKE_SLOT"
 }
 
-# vm down, at once. When vm fresh did not end (a failure, the limit), the
-# slot comes from the owner of its claim.
+# host_down, then vm down, at once. When vm fresh did not end (a failure,
+# the limit), the slot comes from the owner of its claim.
 take_end() {
+  host_down
   if [ -z "$TAKE_SLOT" ]; then
     TAKE_SLOT=$("$VM" slots 2>/dev/null | sed -n "s/^slot \([0-9]\) claimed .* by $TAKE_OWNER\$/\1/p")
   fi
+  if [ -n "$TAKE_FOCUS" ]; then rm -f "$TAKE_FOCUS"; TAKE_FOCUS=""; fi
   [ -n "$TAKE_SLOT" ] || return 0
   "$VM" -s "$TAKE_SLOT" down >&2 || true
   TAKE_SLOT=""
@@ -144,14 +147,35 @@ take_rec_start() {
   fi
   # sshd has no Screen Recording grant: the recorder runs from Terminal.app
   # (design 012 §1). The pid file lets take_rec_stop stop it.
-  printf '#!/bin/sh\necho $$ > %s\nexec %s -v -V %d %s\n' "$GUEST_PID" "$recorder" "$seconds" "$GUEST_MOV" |
-    take_ssh "rm -f $GUEST_MOV $GUEST_PID && cat > /tmp/take-rec.command && chmod +x /tmp/take-rec.command && open -a Terminal /tmp/take-rec.command"
+  # The file also records the guest's time when the recorder starts: the
+  # start mark of the take.
+  printf '#!/bin/sh\n%s > %s\necho $$ > %s\nexec %s -v -V %d %s\n' "$TAKE_NOW" "$GUEST_T0" "$GUEST_PID" "$recorder" "$seconds" "$GUEST_MOV" |
+    take_ssh "rm -f $GUEST_MOV $GUEST_PID $GUEST_T0 && cat > /tmp/take-rec.command && chmod +x /tmp/take-rec.command && open -a Terminal /tmp/take-rec.command"
   take_until 30 take_recording || take_die "the recorder did not start in 30 s"
+  take_mark
   # Terminal is in front now: bring the app back.
   if [ -n "$TAKE_APP_NAME" ]; then
     take_ssh "open \"\$HOME\"/$(printf '%q' "Applications/$TAKE_APP_NAME.app")"
     take_wait_front
   fi
+}
+
+# The start mark: the time of the first frame of the master, on the host's
+# clock. The guest's clock can differ from the host's. One ssh call measures
+# the difference, with an error of half the time of the call or less.
+take_mark() {
+  local t0 before guest after
+  t0=$(take_ssh "cat $GUEST_T0") || take_die "the recorder wrote no start time"
+  take_number "$t0" || take_die "the start time of the recorder is not a number: $t0"
+  before=$(take_now)
+  guest=$(take_ssh "$TAKE_NOW") || take_die "cannot read the clock of the guest"
+  after=$(take_now)
+  take_number "$guest" || take_die "the clock of the guest is not a number: $guest"
+  TAKE_REC_MARK=$(perl -e 'printf "%.3f", $ARGV[0] - ($ARGV[2] - ($ARGV[1] + $ARGV[3]) / 2) + $ARGV[4]' \
+    "$t0" "$before" "$guest" "$after" "$TAKE_REC_LAG")
+  if [ -n "$TAKE_FOCUS" ]; then rm -f "$TAKE_FOCUS"; fi
+  TAKE_FOCUS=$(mktemp "${TMPDIR:-/tmp}/take-focus.XXXXXX")
+  take_log "start mark $TAKE_REC_MARK (guest clock $(perl -e 'printf "%+.3f", $ARGV[1] - ($ARGV[0] + $ARGV[2]) / 2' "$before" "$guest" "$after") s)"
 }
 
 take_rec_stop() {
@@ -165,16 +189,20 @@ take_fetch() {
   size=$(take_ssh "stat -f %z $GUEST_MOV")
   take_ssh "cat $GUEST_MOV" >"$out"
   [ "$(stat -f %z "$out")" = "$size" ] || take_die "$out has $(stat -f %z "$out") bytes, the guest has $size"
+  # The focus timeline goes beside the master: take_encode reads it there.
+  rm -f "${out%.*}.focus.jsonl"
+  if [ -s "$TAKE_FOCUS" ]; then cp "$TAKE_FOCUS" "${out%.*}.focus.jsonl"; fi
 }
 
-# H.264 MP4, 1120 px wide, 30 fps, CRF 28, no audio, faststart (design 012 §4).
-# start and end are seconds of the input. The crop is w:h:x:y in pixels of
-# the input (2x the points of the guest screen).
+# H.264 MP4, 1120 px wide, 30 fps, CRF 28, no audio, faststart (design 012 §4),
+# through zoom.py. start and end are seconds of the input. The crop is
+# w:h:x:y in pixels of the input (2x the points of the guest screen): the
+# whole frame of the clip. When <in>.focus.jsonl is there (take_fetch), the
+# clip follows it. Without it, the clip shows the crop for its whole length.
 take_encode() {
-  local in=${1:?take_encode <in.mov> <out.mp4> [start end] [crop]} out=${2:?} trim=() filters=""
-  if [ $# -ge 4 ]; then trim=(-ss "$3" -to "$4"); fi
-  if [ $# -ge 5 ]; then filters="crop=$5,"; fi
-  filters+="scale=1120:-2,fps=30"
-  ffmpeg -nostdin -loglevel error -y -i "$in" ${trim[@]+"${trim[@]}"} -vf "$filters" \
-    -c:v libx264 -crf 28 -preset slow -pix_fmt yuv420p -an -movflags +faststart "$out"
+  local in=${1:?take_encode <in.mov> <out.mp4> [start end] [crop]} out=${2:?} args=()
+  if [ $# -ge 4 ]; then args+=(--trim "$3" "$4"); fi
+  if [ $# -ge 5 ]; then args+=(--crop "$5"); fi
+  if [ -f "${in%.*}.focus.jsonl" ]; then args+=(--focus "${in%.*}.focus.jsonl"); fi
+  python3 "$TAKE_LIB_DIR/zoom.py" "$in" "$out" ${args[@]+"${args[@]}"}
 }

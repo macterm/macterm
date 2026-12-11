@@ -32,6 +32,35 @@
         "maxLength": 39
       },
       "description": "The GitHub usernames of the people who maintain it. Optional for an extension that you write for yourself. Required for an extension in the Macterm repository."
+    },
+    "widgets": {
+      "type": "array",
+      "description": "The widgets of the extension. A widget shows the rows of one listing node (a node with list:) of one of its palettes, and runs the command again at an interval.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "palette"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "\\S",
+            "description": "The title of the widget."
+          },
+          "palette": {
+            "type": "string",
+            "description": "The palette of the rows: the name of its file in palettes/ without .yaml."
+          },
+          "node": {
+            "type": "string",
+            "description": "The node of the palette that lists the rows. It must have list:. The default is the root of the palette."
+          },
+          "every": {
+            "type": "string",
+            "pattern": "^[0-9]+(s|m)$",
+            "description": "How often the command runs again, as seconds (60s) or minutes (5m). The default is 60s. The shortest is 15s."
+          }
+        }
+      }
     }
   }
 }

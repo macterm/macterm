@@ -1,34 +1,38 @@
 # An ephemeral "remote host" for the remote-project demos: sshd, a login shell,
-# vim, and zmx — which Macterm's remote panes attach to on the host itself.
-# zmx publishes macOS binaries only, so build it here.
+# vim, and the zmx of v1, which v1's remote panes attach to on the host
+# itself.
+#
+# It has no v2 server on purpose: Macterm 2 installs its own build on the
+# first connect, and the What's New demo of a remote host records that. The
+# zmx of v1 lets a v1.33.2 app make the v1 sessions that "End old sessions
+# on your hosts" ends.
 #
 # It takes a key (demo 5, and every check the recorder makes) and a password
 # (demo 10, which is about the password bubble). Which one a pane uses is
-# decided on the client, by the ~/.ssh/config block remote_up writes.
-FROM debian:12 AS zmx
-ARG ZIG_VERSION=0.16.0
-ARG ZMX_REF=build-2026-09-06
-RUN apt-get update && apt-get install -y --no-install-recommends \
-      curl git ca-certificates xz-utils \
-    && rm -rf /var/lib/apt/lists/*
-# `uname -m` already reports the names zig uses in its tarballs
-RUN ARCH="$(uname -m)" \
-    && curl -fsSL -o /tmp/zig.tar.xz \
-       "https://ziglang.org/download/${ZIG_VERSION}/zig-${ARCH}-linux-${ZIG_VERSION}.tar.xz" \
-    && tar -C /usr/local -xf /tmp/zig.tar.xz \
-    && mv "/usr/local/zig-${ARCH}-linux-${ZIG_VERSION}" /usr/local/zig \
-    && ln -s /usr/local/zig/zig /usr/local/bin/zig \
-    && rm -f /tmp/zig.tar.xz
-RUN git clone --depth 1 --branch "${ZMX_REF}" https://github.com/thdxg/zmx /src
-WORKDIR /src
-RUN zig build -Doptimize=ReleaseFast
-
+# decided on the client, by the ~/.ssh/config block that remote_up (or
+# host_up in vm/host.sh, in the VM guest) writes.
 FROM debian:12
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      openssh-server vim git less ncurses-term procps ca-certificates \
+      openssh-server vim git less ncurses-term procps ca-certificates curl \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /run/sshd
-COPY --from=zmx /src/zig-out/bin/zmx /usr/local/bin/zmx
+
+# The zmx of a v1 remote host: the upstream 0.8.1 release for Linux, checked
+# against its SHA-256. (The zmx that v1.33.2 bundled is a macOS-only fork.)
+ARG ZMX_VERSION=0.8.1
+ARG ZMX_SHA256_X86_64=dfd75720b942466f28870731cc86dbc07afa72fb8f3bd5eeb4ff707e4eecebe8
+ARG ZMX_SHA256_AARCH64=943eb44c812333fd450da12097521afd3339436e86f8c2ac618b905c4c9ece68
+RUN ARCH="$(uname -m)" \
+    && case "$ARCH" in \
+         x86_64) SUM="$ZMX_SHA256_X86_64" ;; \
+         aarch64) SUM="$ZMX_SHA256_AARCH64" ;; \
+         *) echo "no zmx $ZMX_VERSION for $ARCH" >&2; exit 1 ;; \
+       esac \
+    && curl -fsSL -o /tmp/zmx.tar.gz \
+       "https://github.com/neurosnap/zmx/releases/download/v${ZMX_VERSION}/zmx-${ZMX_VERSION}-linux-${ARCH}.tar.gz" \
+    && echo "$SUM  /tmp/zmx.tar.gz" | sha256sum -c - \
+    && tar -C /usr/local/bin -xzf /tmp/zmx.tar.gz zmx \
+    && rm -f /tmp/zmx.tar.gz
 
 ARG DEMO_PASSWORD=macterm-demo
 RUN useradd -m -s /bin/bash demo \

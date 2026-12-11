@@ -424,8 +424,9 @@ PY
   kill %1 2>/dev/null || true
 }
 
-# The rewrite to `redraw=0` sees a prompt mark whole when a read cuts it.
-@test "session: a prompt mark that comes in two reads gets redraw=0" {
+# The session sends the pty's bytes as they are: a prompt mark keeps the
+# shell's parameters, with no `redraw=0` (issue 0826).
+@test "session: a prompt mark goes to the client as the shell wrote it" {
   "$ZMX" _internal create-session pm -- /bin/sh -c 'read -r _; printf "\033]133;A"; sleep 0.5; printf ";aid=1\007MARK_DONE\n"; exec sleep 30'
   python3 - <<'PY2'
 from v2client import Client
@@ -434,7 +435,8 @@ c.attach()
 c.wait_msg("state")
 c.type("go\n")
 c.wait_output("MARK_DONE")
-assert b"\x1b]133;A;aid=1;redraw=0\x07" in c.output, c.output[-200:]
+assert b"\x1b]133;A;aid=1\x07MARK_DONE" in c.output, c.output[-200:]
+assert b"redraw" not in c.output, c.output[-200:]
 PY2
 }
 

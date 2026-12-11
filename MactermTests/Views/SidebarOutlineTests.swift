@@ -12,6 +12,7 @@ struct SidebarOutlineTests {
         var selections: [Set<SidebarItem>] = []
         var expansions: [(UUID, Bool)] = []
         var scrolls: [SidebarItem] = []
+        var renames: [SidebarItem] = []
     }
 
     private let a = UUID(), b = UUID(), c = UUID()
@@ -35,7 +36,7 @@ struct SidebarOutlineTests {
             onExpand: { log.expansions.append(($0, $1)) },
             title: { Self.title($0) },
             menu: { _ in [] },
-            onRename: { _ in },
+            onRename: { log.renames.append($0) },
             scrollPosition: scrollPosition,
             onScroll: { log.scrolls.append($0) }
         )
@@ -299,5 +300,25 @@ struct SidebarOutlineTests {
         outline.layoutSubtreeIfNeeded()
         let cell = try #require(outline.rowView(atRow: 0, makeIfNecessary: true)?.view(atColumn: 0) as? SidebarHostingCell)
         #expect(cell.accessibilityLabel() == Self.title(.project(a)))
+    }
+
+    /// A selection of the user gives the outline view the keys of its
+    /// window, so that the arrows, Return and Cmd-Delete act on the rows
+    /// (Ethan in UI review 0822). A change from the model does not.
+    @Test
+    func a_selection_of_the_user_gives_the_outline_view_the_keys() {
+        let log = Log()
+        let (coordinator, window) = makeOutline()
+        defer { window.close() }
+        let outline = coordinator.outline
+        coordinator.update(config(tree([t1]), expanded: [a], log: log))
+        window.makeFirstResponder(nil)
+
+        coordinator.update(config(tree([t1]), selection: [.project(a)], expanded: [a], log: log))
+        #expect(window.firstResponder !== outline)
+
+        outline.selectRowIndexes([1], byExtendingSelection: false)
+        #expect(log.selections.last == [.tab(projectID: a, tabID: t1)])
+        #expect(window.firstResponder === outline)
     }
 }

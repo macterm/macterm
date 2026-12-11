@@ -2,6 +2,10 @@
 
 This file loads when you work in `scripts/`. The root `AGENTS.md` has the build, the architecture and the conventions.
 
+## Unit tests (`scripts/test.sh`)
+
+`xcbeautify --quiet` prints only the names of the failed tests. When a run fails, `scripts/test.sh` prints the text of each failure from the newest result bundle (`scripts/test-failures.py`), so a CI log shows why a test failed.
+
 ## End-to-end (`scripts/e2e/`)
 
 The suite starts the real Debug app in a hermetic way through `MactermHarness`. It uses a throwaway `$HOME`, `MACTERM_BENCHMARK_DATA_DIR`, `MACTERM_RUNTIME_DIR` and `ZMX_DIR`. The runtime directory of the session server is per user. Without the override, a hermetic instance would use the developer's real server and share its sessions. The suite asserts through the CLI (`pane dump` and others read the live state of libghostty). Darwin notifications open the project and front the window (`BenchmarkControl`, which listens only under `MACTERM_BENCHMARK=1`; that flag also skips the notification prompt, Sparkle and the first-run seed).
@@ -62,4 +66,4 @@ The script stops only the process that it started, and it kills its own sessions
 - **The code is in git, the machine state is not.** The ssh key, `known_hosts`, the venv and the slot locks are in `~/.local/share/macterm-vm/` (`scripts/vm/setup.sh` makes them). That folder is fixed, because each copy of `vm` must see the same locks: the clone names are global.
 - **Two slots, and never a slot of another session.** macOS runs at most two macOS guests. A test of the tool uses its own `tart clone` or a slot that it claimed with `vm fresh`, never `macterm-base` and never a slot that another session holds.
 - **A held key needs one connection** (`vm steps`). Each `vm key`, `type` and `click` opens its own VNC connection, so a modifier does not stay down from one call to the next.
-- `python3 -m unittest discover -s scripts/vm` tests the step parser and runner with no VM. `Checks / VM Tool` runs it on a change in `scripts/vm/` (the `vm` area of `.github/path-areas`). Check the shell files with `shellcheck -x`.
+- `python3 -m unittest discover -s scripts/vm` tests the step parser and runner with no VM. `Checks / VM Tool` runs it, and the tests of `scripts/record-demos/vm/`, on a change in either folder (the `vm` area of `.github/path-areas`). Check the shell files with `shellcheck -x`.

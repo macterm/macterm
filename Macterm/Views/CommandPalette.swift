@@ -1024,7 +1024,22 @@ private struct CommandPaletteRow: View {
             // At least a key-cap tall, so a row with a keybind and one
             // without measure the same (the caps outgrow a single title line).
             .frame(minHeight: KeyCap.height)
+            .layoutPriority(1)
             Spacer()
+            if let detail = item.detail {
+                // Laid out before the title, so a long title wraps or is
+                // cut and the detail keeps its width (ui-review 0862). App
+                // chrome, so system colors, not the terminal theme.
+                Text(detail)
+                    .font(.system(size: 11))
+                    .foregroundStyle(item.isEnabled ? .secondary : .tertiary)
+                    .lineLimit(1)
+                    .layoutPriority(2)
+            }
+            if let state = item.state {
+                PaletteRowStateDot(state: state)
+                    .opacity(item.isEnabled ? 1 : 0.4)
+            }
             if !showsAlt {
                 keybindView
             }
@@ -1084,6 +1099,40 @@ private struct CommandPaletteRow: View {
             Text(keybind)
                 .font(.system(size: 12, design: .monospaced))
                 .foregroundStyle(MactermTheme.fgDim)
+        }
+    }
+}
+
+/// The dot of a row's state (`PaletteRowState`), in the system's green,
+/// yellow and red. It is app chrome, so it never takes the colors of the
+/// terminal theme (Ethan, ui-review 0862). A widget row draws the same view.
+struct PaletteRowStateDot: View {
+    let state: PaletteRowState
+
+    var body: some View {
+        Circle()
+            .fill(color)
+            .frame(width: 7, height: 7)
+            .accessibilityLabel(label)
+    }
+
+    private var color: Color {
+        switch state {
+        case .ok: Color(nsColor: .systemGreen)
+        case .warning: Color(nsColor: .systemYellow)
+        case .error: Color(nsColor: .systemRed)
+        }
+    }
+
+    private var label: String {
+        switch state {
+        case .ok: String(
+                localized: "palette.rowState.ok",
+                defaultValue: "OK",
+                comment: "VoiceOver: the green dot of an extension row whose state is ok"
+            )
+        case .warning: String(localized: "Warning", comment: "VoiceOver: the yellow dot of an extension row whose state is warning")
+        case .error: String(localized: "Error", comment: "VoiceOver: the red dot of an extension row whose state is error")
         }
     }
 }

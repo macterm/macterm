@@ -175,10 +175,12 @@ struct TabStatusBadge: View {
                 .foregroundStyle(MactermTheme.badgeGlyph, color)
                 .frame(width: side, height: side)
         } else {
-            ProgressView()
-                .controlSize(.mini)
-                .tint(tint ?? .secondary)
-                .frame(width: side, height: side)
+            HiddenInSidebarDragImage {
+                ProgressView()
+                    .controlSize(.mini)
+                    .tint(tint ?? .secondary)
+            }
+            .frame(width: side, height: side)
         }
     }
 }

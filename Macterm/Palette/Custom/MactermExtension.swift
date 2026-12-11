@@ -156,7 +156,13 @@ enum MactermExtension {
     /// every lookup: `<extension>/<file stem>`, so the palettes of two
     /// extensions never share an id.
     static func paletteID(extensionID id: String, path: String) -> String {
-        "\(id)/\(((path as NSString).lastPathComponent as NSString).deletingPathExtension)"
+        "\(id)/\(paletteStem(path: path))"
+    }
+
+    /// The name of a palette in its extension: its file name with no
+    /// extension. A palette's id ends in it, and a widget names a palette by it.
+    static func paletteStem(path: String) -> String {
+        ((path as NSString).lastPathComponent as NSString).deletingPathExtension
     }
 
     /// A README's first paragraph, for the gallery: the first block of text
@@ -236,12 +242,46 @@ struct ExtensionManifest: Codable, Equatable {
     /// that you write for yourself. `CustomPaletteFileTests` requires it for
     /// each extension in the repository.
     var authors: [String]
+    /// The widgets of the extension (design 017): each one shows the rows of
+    /// one listing node of one of its palettes. `parse` checks each entry
+    /// alone. `widgetProblem(palettes:)` checks it against the palettes.
+    var widgets: [Widget]
 
-    init(name: String, description: String, icon: String? = nil, authors: [String] = []) {
+    /// One entry of `widgets:`. `palette` is the stem of a file in
+    /// `palettes/`, `node` a node of it with a `list:` (the palette's root
+    /// when absent), and `every` how often the rows run again.
+    struct Widget: Codable, Equatable {
+        var name: String
+        var palette: String
+        var node: String?
+        var every: String?
+
+        static let keys: Set<String> = ["name", "palette", "node", "every"]
+        /// When a widget runs again with no `every:`, in seconds.
+        static let defaultInterval: TimeInterval = 60
+        /// The shortest `every:`: the interval at which Project Insights
+        /// reads git.
+        static let shortestInterval: TimeInterval = 15
+
+        /// `every:` in seconds: the default when absent. `parse` refused
+        /// any other value than a whole number of `s` or `m`.
+        var interval: TimeInterval {
+            every.flatMap(Self.seconds(of:)) ?? Self.defaultInterval
+        }
+
+        /// A duration as `<n>s` or `<n>m`; nil for any other text.
+        static func seconds(of text: String) -> TimeInterval? {
+            guard let match = text.wholeMatch(of: #/([0-9]+)(s|m)/#), let count = Int(match.output.1) else { return nil }
+            return TimeInterval(count) * (match.output.2 == "m" ? 60 : 1)
+        }
+    }
+
+    init(name: String, description: String, icon: String? = nil, authors: [String] = [], widgets: [Widget] = []) {
         self.name = name
         self.description = description
         self.icon = icon
         self.authors = authors
+        self.widgets = widgets
     }
 
     init(from decoder: Decoder) throws {
@@ -250,9 +290,10 @@ struct ExtensionManifest: Codable, Equatable {
         description = try container.decode(String.self, forKey: .description)
         icon = try container.decodeIfPresent(String.self, forKey: .icon)
         authors = try container.decodeIfPresent([String].self, forKey: .authors) ?? []
+        widgets = try container.decodeIfPresent([Widget].self, forKey: .widgets) ?? []
     }
 
-    static let keys: Set<String> = ["name", "description", "icon", "authors"]
+    static let keys: Set<String> = ["name", "description", "icon", "authors", "widgets"]
 
     static func parse(yaml: String) throws -> ExtensionManifest {
         let manifest: ExtensionManifest
@@ -261,12 +302,18 @@ struct ExtensionManifest: Codable, Equatable {
         } catch {
             throw CustomPaletteError.parse(underlying: error)
         }
-        if let root = (try? Yams.load(yaml: yaml, Resolver.basic.appending(.merge))) as? [String: Any],
-           let stray = root.keys.filter({ !keys.contains($0) && $0 != "<<" }).min()
-        {
-            throw CustomPaletteError.invalid("\(MactermExtension.manifestName): \(stray): no such key")
-        }
         let file = MactermExtension.manifestName
+        if let root = (try? Yams.load(yaml: yaml, Resolver.basic.appending(.merge))) as? [String: Any] {
+            if let stray = root.keys.filter({ !keys.contains($0) && $0 != "<<" }).min() {
+                throw CustomPaletteError.invalid("\(file): \(stray): no such key")
+            }
+            for (index, value) in (root["widgets"] as? [Any] ?? []).enumerated() {
+                guard let widget = value as? [String: Any],
+                      let stray = widget.keys.filter({ !Widget.keys.contains($0) && $0 != "<<" }).min()
+                else { continue }
+                throw CustomPaletteError.invalid("\(file): widgets[\(index)]: \(stray): no such key")
+            }
+        }
         if manifest.name.trimmingCharacters(in: .whitespaces).isEmpty { throw CustomPaletteError.invalid("\(file): name: is empty") }
         if manifest.description.trimmingCharacters(in: .whitespaces).isEmpty {
             throw CustomPaletteError.invalid("\(file): description: is empty")
@@ -277,7 +324,38 @@ struct ExtensionManifest: Codable, Equatable {
         for author in manifest.authors where !isGitHubUsername(author) {
             throw CustomPaletteError.invalid("\(file): authors: \(author) is not a GitHub username")
         }
+        for (index, widget) in manifest.widgets.enumerated() {
+            let place = "\(file): widgets[\(index)]"
+            if widget.name.trimmingCharacters(in: .whitespaces).isEmpty { throw CustomPaletteError.invalid("\(place): name: is empty") }
+            if let every = widget.every {
+                guard let seconds = Widget.seconds(of: every) else {
+                    throw CustomPaletteError.invalid("\(place): every: \(every) is not a time such as 60s or 5m")
+                }
+                if seconds < Widget.shortestInterval {
+                    throw CustomPaletteError.invalid("\(place): every: \(every) is shorter than \(Int(Widget.shortestInterval))s")
+                }
+            }
+        }
         return manifest
+    }
+
+    /// The first widget that does not point at a listing node of this
+    /// extension. `palettes` are its palettes by file stem. The callers ask
+    /// only when every palette read, because a palette that did not read is
+    /// the problem of its own file.
+    func widgetProblem(palettes: [String: CustomPalette]) -> String? {
+        for (index, widget) in widgets.enumerated() {
+            let place = "\(MactermExtension.manifestName): widgets[\(index)]"
+            guard let palette = palettes[widget.palette] else {
+                return "\(place): no palette \"\(widget.palette)\" in this extension"
+            }
+            let name = widget.node ?? palette.root
+            guard let node = palette.nodes[name] else {
+                return "\(place): node \"\(name)\" is not in palette \"\(widget.palette)\""
+            }
+            if node.listing == nil { return "\(place): node \"\(name)\" has no list:" }
+        }
+        return nil
     }
 
     /// GitHub's rule: letters, digits and single hyphens, not at either end,

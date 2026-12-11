@@ -57,8 +57,10 @@ bench              scripts/session_bench.py
 bench              scripts/session_bench_limits.json
 bench              .github/workflows/session-bench.yml
 
-# The VM tool and its unit tests (Checks / VM Tool).
+# The VM tool, the take library and their unit tests (Checks / VM Tool).
 vm                 scripts/vm/*
+vm                 scripts/record-demos/vm/*
+vm                 scripts/record-demos/desktop/*
 vm                 .github/workflows/checks.yml
 
 # The site build.

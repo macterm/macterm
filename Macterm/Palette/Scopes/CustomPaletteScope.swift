@@ -317,7 +317,9 @@ final class CustomPaletteScope: PaletteScope {
                     outcome: listing.outcome,
                     operand: row.operand,
                     alt: listing.alt,
-                    altOperand: row.altOperand
+                    altOperand: row.altOperand,
+                    detail: row.detail,
+                    state: row.state
                 ), context: context).with(score: -Int(score), highlights: highlights)
             }
         } ?? []
@@ -339,6 +341,8 @@ final class CustomPaletteScope: PaletteScope {
         let operand: String?
         let alt: CustomPaletteAlt?
         let altOperand: String?
+        var detail: String?
+        var state: PaletteRowState?
         /// Why the row can't be used now (its `when:` failed): muted, with
         /// this in place of its subtitle.
         var unavailable: String?
@@ -370,6 +374,8 @@ final class CustomPaletteScope: PaletteScope {
                 opensScope: .custom(next),
                 icon: row.icon.map(PaletteIcon.symbol),
                 alt: alt,
+                detail: row.detail,
+                state: row.state,
                 action: {}
             )
         case let .perform(action):
@@ -381,6 +387,8 @@ final class CustomPaletteScope: PaletteScope {
                 isEnabled: isEnabled,
                 icon: row.icon.map(PaletteIcon.symbol),
                 alt: alt,
+                detail: row.detail,
+                state: row.state,
                 action: { [appState = context.appState, projects = context.projectStore.projects] in
                     CustomPaletteActions.perform(action, operand: operand, exports: exports, appState: appState, projects: projects)
                 }
@@ -473,6 +481,10 @@ enum CustomPaletteActions {
                     appState.presentToast(String(localized: "No pane to run beside"))
                     return
                 }
+                if command != nil, pane.isRemote {
+                    refuseRemoteExtensionRun(appState)
+                    return
+                }
                 let env = CustomPaletteEnvironment.make(projectName: nil, projectDirectory: nil, exports: exports)
                 let start = command.map(PaneStartCommand.wrapped)
                 let direction = SplitDirection.auto(for: SurfaceRegistry.shared.view(of: pane)?.bounds.size ?? .zero)
@@ -530,6 +542,10 @@ enum CustomPaletteActions {
                 }
                 return
             }
+            if command != nil, project.isRemote {
+                refuseRemoteExtensionRun(appState)
+                return
+            }
             switch place {
             case .tab:
                 appState.createTab(projectID: projectID, projects: projects, command: start, env: env)
@@ -559,6 +575,12 @@ enum CustomPaletteActions {
                 NSWorkspace.shared.open(fileURL(operand, appState: appState, projects: projects))
             }
         }
+    }
+
+    /// An extension's lists, checks and exports are of this Mac. A remote
+    /// pane would type the command on the host with no environment.
+    private static func refuseRemoteExtensionRun(_ appState: AppState) {
+        appState.presentToast(String(localized: "A remote project cannot run an extension's command"))
     }
 
     /// A `cwd:` as an existing directory: `~` expanded, a relative path

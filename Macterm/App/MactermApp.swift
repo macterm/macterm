@@ -931,6 +931,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         mainResponder.mainWindow = mainWindow
         mainAppResponder = mainResponder
         KeyRouter.shared.register(mainResponder)
+        // After the app's keybinds, so that a keybind on Return or Cmd-Delete
+        // wins over the sidebar's keys.
+        KeyRouter.shared.register(SidebarKeyResponder(appState: appState, projectStore: projectStore))
         // Tab-cycle commit on Ctrl-release, and Cmd+digit run end on
         // Cmd-release (so the next digit addresses a tab rather than
         // extending the number the last one built).

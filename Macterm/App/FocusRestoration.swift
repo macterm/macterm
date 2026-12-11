@@ -30,6 +30,28 @@ enum FocusRestoration {
     /// so the terminal gets focus the moment editing ends.
     static var isEditingInlineName = false
 
+    /// For each window, the pane of the tab that the user selected in its
+    /// sidebar (Ethan in issue 0820). The pane shows, and its render does
+    /// not take the keys from the sidebar: the arrows, Return and Cmd-Delete
+    /// still act on the rows. The hold ends when a terminal of the window
+    /// takes the keys (a click on a pane, a new pane, an explicit restore).
+    private static let sidebarHolds = NSMapTable<NSWindow, NSUUID>.weakToStrongObjects()
+
+    /// Keeps the keys of `window` in its sidebar while `paneID` shows.
+    static func keepSidebarKeys(over paneID: UUID, in window: NSWindow) {
+        sidebarHolds.setObject(paneID as NSUUID, forKey: window)
+    }
+
+    /// A terminal of `window` has the keys: the sidebar holds nothing.
+    static func terminalTookKeys(in window: NSWindow) {
+        sidebarHolds.removeObject(forKey: window)
+    }
+
+    /// True while the sidebar of `window` keeps the keys over `paneID`.
+    static func sidebarKeepsKeys(over paneID: UUID, in window: NSWindow) -> Bool {
+        sidebarHolds.object(forKey: window) as UUID? == paneID
+    }
+
     /// Restore first responder to the pane's NSView inside `window`. If the
     /// view isn't in `window` yet (tree reshape, split tear-down), retry on the
     /// main run loop until it is or we hit the attempt cap. Safe to call from
@@ -60,10 +82,14 @@ enum FocusRestoration {
     /// focus back — miss it and the window is on screen, frontmost, and typing
     /// nowhere until the user clicks a pane. A pane's view lives in one
     /// hierarchy, so "whichever window it lands in" is exactly the caller's.
+    ///
+    /// The render of a pane that the user selected in the sidebar does not
+    /// take the keys (`keepSidebarKeys`).
     static func restoreFocusWhenAttached(_ surface: PaneSurface) {
         restoreFocus(
             viewIn: { _ in surface.nsView },
             window: { surface.nsView?.window },
+            yieldsToSidebar: true,
             attempt: 0
         )
     }
@@ -83,6 +109,7 @@ enum FocusRestoration {
                     .first { $0.window === window }
             },
             window: resolve,
+            yieldsToSidebar: false,
             attempt: attempt
         )
     }
@@ -90,6 +117,7 @@ enum FocusRestoration {
     private static func restoreFocus(
         viewIn find: @escaping (NSWindow) -> GhosttyTerminalNSView?,
         window resolve: @escaping () -> NSWindow?,
+        yieldsToSidebar: Bool,
         attempt: Int
     ) {
         let window = resolve()
@@ -101,13 +129,14 @@ enum FocusRestoration {
             return
         }
         if let window, let view = find(window), view.window === window {
+            if yieldsToSidebar, sidebarKeepsKeys(over: view.paneID, in: window) { return }
             window.makeFirstResponder(view)
             view.notifySurfaceFocused()
             return
         }
         guard attempt < maxAttempts else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + retryInterval) {
-            restoreFocus(viewIn: find, window: resolve, attempt: attempt + 1)
+            restoreFocus(viewIn: find, window: resolve, yieldsToSidebar: yieldsToSidebar, attempt: attempt + 1)
         }
     }
 }

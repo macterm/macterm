@@ -23,8 +23,9 @@ struct PaneStartCommand: Equatable {
         /// is in the pane's environment, so no shell parses it. With no
         /// bundled CLI, the fixed line `CustomPaletteScript.trampoline` is
         /// typed. It reads the command from the environment. A remote pane is
-        /// ssh, which does not carry the environment, so there the command
-        /// is typed.
+        /// ssh, which does not carry the environment, so there it starts
+        /// nothing: the palette refuses it first
+        /// (`CustomPaletteActions.refuseRemoteExtensionRun`).
         case wrapped
     }
 
@@ -55,9 +56,10 @@ struct PaneStartCommand: Equatable {
     static func launch(_ command: PaneStartCommand?, remote: Bool, cli: String?, shell: String) -> Launch {
         guard let command, !command.text.isEmpty else { return Launch() }
         switch command.mode {
-        case .typed,
-             .wrapped where remote:
+        case .typed:
             return Launch(input: command.text + "\n")
+        case .wrapped where remote:
+            return Launch()
         case .wrapped:
             let invocation = CustomPaletteScript.invocation(of: command.text)
             guard let cli else {

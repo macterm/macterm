@@ -939,6 +939,22 @@
         }
       }
     },
+    "A remote project cannot run an extension's command" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "원격 프로젝트는 확장 프로그램의 명령을 실행할 수 없습니다"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "远程项目无法运行扩展的命令"
+          }
+        }
+      }
+    },
     "A shortcut wants to run an action in %@. It can create projects and tabs. It can also type into your terminals." : {
       "localizations" : {
         "ko" : {
@@ -2973,6 +2989,23 @@
         }
       }
     },
+    "Convert to a scratch tab" : {
+      "comment" : "Sidebar: words under a dragged tab while a drop makes it a scratch tab",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "스크래치 탭으로 변환"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "转换为草稿标签页"
+          }
+        }
+      }
+    },
     "Copy" : {
       "comment" : "Command palette: the Option action of an extension row that copies text",
       "localizations" : {
@@ -3458,6 +3491,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "输入路径…"
+          }
+        }
+      }
+    },
+    "Error" : {
+      "comment" : "VoiceOver: the red dot of an extension row whose state is error",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "오류"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "错误"
           }
         }
       }
@@ -13053,6 +13103,23 @@
         }
       }
     },
+    "Warning" : {
+      "comment" : "VoiceOver: the yellow dot of an extension row whose state is warning",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "경고"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "警告"
+          }
+        }
+      }
+    },
     "What's New in Macterm 2" : {
       "localizations" : {
         "ko" : {
@@ -13598,6 +13665,30 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "SSH 配置"
+          }
+        }
+      }
+    },
+    "palette.rowState.ok" : {
+      "comment" : "VoiceOver: the green dot of an extension row whose state is ok",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "OK"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "정상"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正常"
           }
         }
       }

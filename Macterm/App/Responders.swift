@@ -372,3 +372,43 @@ final class MainAppResponder: KeyResponder {
         tabIndexChord.reset()
     }
 }
+
+/// Return and Cmd-Delete on the sidebar (`SidebarKey`, issue 0820).
+/// Return renames the one selected row. Cmd-Delete removes the selection.
+/// The keys act while the sidebar's `List` or outline view has the keys of
+/// a terminal window. SwiftUI's `List` never gives Cmd-Delete to its own
+/// key handlers, so the window takes the keys before AppKit. This
+/// responder runs after `MainAppResponder`, so a keybind of the user on
+/// either chord wins. A held key acts once. Any other key goes on to the
+/// sidebar.
+@MainActor
+final class SidebarKeyResponder: KeyResponder {
+    private let appState: AppState
+    private let projectStore: ProjectStore
+
+    init(appState: AppState, projectStore: ProjectStore) {
+        self.appState = appState
+        self.projectStore = projectStore
+    }
+
+    /// The key of the last press that acted. Its repeats stay here, also
+    /// when the action moved the keys to a pane: a remove can show a tab
+    /// whose terminal takes the keys, and a repeat of Cmd-Delete there
+    /// would erase the typed line.
+    private var heldKey: UInt16?
+
+    func handle(_ event: NSEvent) -> KeyDisposition {
+        if event.isARepeat, event.keyCode == heldKey { return .handled }
+        heldKey = nil
+        guard let key = SidebarKey.of(keyCode: event.keyCode, modifiers: event.modifierFlags),
+              let window = event.window, window.firstResponder is NSOutlineView,
+              let windowState = appState.windowRegistry.state(for: window),
+              let action = key.action(on: windowState.sidebar.selection)
+        else { return .passThrough }
+        heldKey = event.keyCode
+        if !event.isARepeat {
+            appState.perform(action, in: windowState, store: projectStore)
+        }
+        return .handled
+    }
+}

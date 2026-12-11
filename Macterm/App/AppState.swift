@@ -1129,6 +1129,19 @@ final class AppState {
     @ObservationIgnored
     private var pollEventObservers: [Any] = []
 
+    /// False stops the poll. No timer runs, and an event does not poll.
+    /// Tests set it (`TestModel.appState`): the state's own tab move posts a
+    /// poll event, and the poll then runs inside the test's call.
+    @ObservationIgnored
+    var pollsPanes = true {
+        didSet {
+            guard !pollsPanes else { return }
+            pollTimer?.invalidate()
+            pollTimer = nil
+            pollTimerDelay = nil
+        }
+    }
+
     /// Every block-based observer token paired with the center it was added to,
     /// so `deinit` can remove them from the correct center.
     private let observerTokens = ObserverTokenStore()
@@ -1431,6 +1444,7 @@ final class AppState {
 
     /// An instant-resume trigger for the poll (see `PollCadence.noteEvent`).
     func notePollEvent() {
+        guard pollsPanes else { return }
         if pollCadence.noteEvent(at: Date()) {
             pollNow()
         } else {
@@ -1441,6 +1455,7 @@ final class AppState {
     }
 
     private func pollNow() {
+        guard pollsPanes else { return }
         // Before the work: the refresh publishes execution-state transitions
         // that fire `notePollEvent`, and the fresh poll timestamp turns those
         // into coalesced no-ops instead of recursive polls.
@@ -2377,13 +2392,20 @@ final class AppState {
     /// asks). An idle project goes with no question, also with tabs and
     /// nested projects (Ethan, 2026-12-06). The question has the count of
     /// tabs and of nested projects: Cancel or Remove.
-    func requestRemoveProject(_ projectID: UUID, store: ProjectStore, host: DialogHost = .mainWindow) {
+    func requestRemoveProject(
+        _ projectID: UUID,
+        store: ProjectStore,
+        host: DialogHost = .mainWindow,
+        willRemove: @escaping @MainActor () -> Void = {}
+    ) {
         guard let project = store.row(projectID) else { return }
         let removed = projectsRemoved(with: [projectID], store: store)
         let tabs = removed.reduce(0) { $0 + model.tabs(of: $1).count }
         let nested = removed.count - 1
         let removal: @MainActor () -> Void = { [weak self] in
-            self?.removeProject(projectID, store: store)
+            guard let self, store.row(projectID) != nil else { return }
+            willRemove()
+            removeProject(projectID, store: store)
         }
         judgeClose(panes(inProjects: removed, tabs: []), target: "project:\(projectID)") { [weak self] busy in
             guard let self else { return }
@@ -2429,7 +2451,7 @@ final class AppState {
     /// project gets its own question (`requestCloseTab`,
     /// `requestRemoveProject`), and a set gets one question for all
     /// (`requestRemoveSelection`).
-    func requestRemove(_ items: [SidebarItem], store: ProjectStore) {
+    func requestRemove(_ items: [SidebarItem], store: ProjectStore, willRemove: @escaping @MainActor () -> Void = {}) {
         var selected: [UUID] = []
         var tabs: [(tabID: UUID, projectID: UUID)] = []
         for item in items {
@@ -2454,14 +2476,15 @@ final class AppState {
         // (a project and its own tab).
         if selected.count + tabs.count == 1 {
             if let tab = tabsToClose.first {
-                requestCloseTab(tab.tabID, projectID: tab.projectID)
+                requestCloseTab(tab.tabID, projectID: tab.projectID, willClose: willRemove)
             } else {
-                requestRemoveProject(tops[0], store: store)
+                requestRemoveProject(tops[0], store: store, willRemove: willRemove)
             }
         } else {
             let kind = SetRemoval(projects: selected.count, tabs: tabs.count)
             requestRemoveSelection(projectIDs: tops, tabs: tabsToClose, store: store, kind: kind) { [weak self] in
                 guard let self else { return }
+                willRemove()
                 closeTabs(tabsToClose)
                 for id in tops {
                     removeProject(id, store: store)
@@ -2707,8 +2730,11 @@ final class AppState {
     /// Close a tab, confirming first when any of its panes has a running
     /// foreground program — closing ends the panes' sessions, so the
     /// destructive-confirmation lives here (quit will detach, not kill).
-    func requestCloseTab(_ tabID: UUID, projectID: UUID) {
+    /// `willClose` runs right before the tab closes, and not when the user
+    /// cancels the question.
+    func requestCloseTab(_ tabID: UUID, projectID: UUID, willClose: @escaping @MainActor () -> Void = {}) {
         guard let tab = model.tabs(of: projectID).first(where: { $0.id == tabID }) else {
+            willClose()
             closeTab(tabID, projectID: projectID)
             return
         }
@@ -2716,21 +2742,25 @@ final class AppState {
             // A wait for a host can end after the tab closed.
             guard let self, model.tabs(of: projectID).contains(where: { $0.id == tabID }) else { return }
             guard needsConfirmation else {
+                willClose()
                 closeTab(tabID, projectID: projectID)
                 return
             }
-            confirmCloseTab(tabID, projectID: projectID)
+            confirmCloseTab(tabID, projectID: projectID, willClose: willClose)
         }
     }
 
-    private func confirmCloseTab(_ tabID: UUID, projectID: UUID) {
+    private func confirmCloseTab(_ tabID: UUID, projectID: UUID, willClose: @escaping @MainActor () -> Void) {
         present(PendingDialog(
             kind: .closeTab(tabID: tabID, projectID: projectID),
             title: String(localized: "Close running processes?"),
             message: String(localized: "A process is still running in this tab. Closing the tab ends it."),
             confirmTitle: String(localized: "Close"),
             host: .mainWindow
-        ) { [weak self] in self?.closeTab(tabID, projectID: projectID) })
+        ) { [weak self] in
+            willClose()
+            self?.closeTab(tabID, projectID: projectID)
+        })
     }
 
     func selectTab(_ tabID: UUID, projectID: UUID) {
@@ -3114,6 +3144,11 @@ final class AppState {
         writer.tabSelect(tabs[index].id, in: projectID)
         if model.activeTabID(of: projectID) != before {
             persistState()
+        } else {
+            // The tab shows already, and nothing renders it again. Cmd-1 is
+            // a key of the terminal, so its pane takes the keys from the
+            // sidebar (UI review 0836).
+            restoreFocusToActivePane()
         }
     }
 

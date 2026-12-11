@@ -53,6 +53,10 @@ struct PaletteItem: Identifiable {
     let warning: String?
     /// The row's ⌥ action, if it has one.
     let alt: PaletteAltAction?
+    /// Short text at the trailing edge (an extension row's `detail:`).
+    let detail: String?
+    /// A dot at the trailing edge (an extension row's `state:`).
+    let state: PaletteRowState?
     /// More text that a query matches, after the title: a command's English
     /// title, so that a command is found by its English name in any language.
     let searchAliases: [String]
@@ -76,6 +80,8 @@ struct PaletteItem: Identifiable {
         icon: PaletteIcon? = nil,
         warning: String? = nil,
         alt: PaletteAltAction? = nil,
+        detail: String? = nil,
+        state: PaletteRowState? = nil,
         searchAliases: [String] = [],
         highlights: [Int] = [],
         action: @escaping () -> Void
@@ -95,6 +101,8 @@ struct PaletteItem: Identifiable {
         self.icon = icon ?? opensScope?.pill.icon
         self.warning = warning
         self.alt = alt
+        self.detail = detail
+        self.state = state
         self.searchAliases = searchAliases
         self.highlights = highlights
         self.action = action
@@ -121,6 +129,8 @@ struct PaletteItem: Identifiable {
             icon: icon,
             warning: warning,
             alt: alt,
+            detail: detail,
+            state: state,
             searchAliases: searchAliases,
             highlights: highlights ?? self.highlights,
             action: action
@@ -133,6 +143,14 @@ struct PaletteItem: Identifiable {
     func with(_ match: Search.Match, boost: Int = 0) -> PaletteItem {
         with(score: -Int(match.score) - boost, highlights: match.highlights)
     }
+}
+
+/// The dot of a row: what an extension row's `state:` says. The palette row
+/// and a widget row draw it the same way. Any other value gives no dot.
+enum PaletteRowState: String, Equatable {
+    case ok
+    case warning
+    case error
 }
 
 /// What a row does with ⌥ held: a second action, named so the row can show
