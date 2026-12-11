@@ -23,13 +23,14 @@ struct SidebarOutlineTests {
         selection: Set<SidebarItem> = [],
         expanded: Set<UUID>,
         scrollPosition: SidebarItem? = nil,
+        topInset: CGFloat = 0,
         log: Log
     ) -> SidebarOutline {
         SidebarOutline(
             roots: roots,
             selection: selection,
             expanded: expanded,
-            insets: EdgeInsets(),
+            insets: EdgeInsets(top: topInset, leading: 0, bottom: 0, trailing: 0),
             row: { AnyView(Text(String(describing: $0))) },
             passesMouse: { _, _, _ in false },
             onSelect: { log.selections.append($0) },
@@ -42,9 +43,10 @@ struct SidebarOutlineTests {
         )
     }
 
-    private func makeOutline() -> (SidebarOutline.Coordinator, NSWindow) {
+    private func makeOutline(scroller: NSScroller.Style = .overlay) -> (SidebarOutline.Coordinator, NSWindow) {
         let coordinator = SidebarOutline.Coordinator()
         let scroll = coordinator.makeScrollView()
+        scroll.scrollerStyle = scroller
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 240, height: 480),
             styleMask: [.titled],
@@ -232,42 +234,56 @@ struct SidebarOutlineTests {
         #expect(log.scrolls.isEmpty)
     }
 
-    /// The first row goes to the top of the rows, with the outline view's
-    /// space above it, as at the start: under the top inset, it was 10 pt
-    /// higher than the first row of the `List` (ui-review 0869).
+    /// The first row goes to the start of the rows, with the outline
+    /// view's space above it. Under the top inset, it was higher than the
+    /// first row of the `List` (ui-review 0869).
     @Test
     func a_scroll_position_of_the_first_row_shows_the_rows_from_their_start() throws {
         let log = Log()
         let (coordinator, window) = makeOutline()
         defer { window.close() }
-        coordinator.update(config(manyRoots, expanded: [], log: log))
+        coordinator.update(config(manyRoots, expanded: [], topInset: 20, log: log))
         let clip = try #require(coordinator.outline.enclosingScrollView?.contentView)
         let start = clip.bounds.minY
-        #expect(coordinator.outline.rect(ofRow: 0).minY > start, "the outline view has space above its first row")
-        coordinator.update(config(manyRoots, expanded: [], scrollPosition: .project(many[10]), log: log))
+        #expect(start == -20)
+        #expect(coordinator.outline.rect(ofRow: 0).minY > 0, "the outline view has space above its first row")
+        coordinator.update(config(manyRoots, expanded: [], scrollPosition: .project(many[10]), topInset: 20, log: log))
         #expect(clip.bounds.minY > start)
-        coordinator.update(config(manyRoots, expanded: [], scrollPosition: .project(many[0]), log: log))
+        coordinator.update(config(manyRoots, expanded: [], scrollPosition: .project(many[0]), topInset: 20, log: log))
         #expect(clip.bounds.minY == start)
         #expect(log.scrolls.isEmpty)
     }
 
-    /// The column fills the rows at each width, also after something
-    /// made it narrower: a legacy scroller that came with the first rows
-    /// made it 23 pt narrower than the `List`'s, and the titles ended
-    /// early (ui-review 0869).
+    /// A scroll of the user back to the start reports the first row, so a
+    /// later restore does not bring back the row of the last scroll.
     @Test
-    func the_column_fills_the_rows_at_each_width() throws {
+    func a_scroll_back_to_the_start_reports_the_first_row() throws {
+        let log = Log()
+        let (coordinator, window) = makeOutline()
+        defer { window.close() }
+        coordinator.update(config(manyRoots, expanded: [], topInset: 20, log: log))
+        let outline = coordinator.outline
+        let clip = try #require(outline.enclosingScrollView?.contentView)
+        clip.scroll(to: NSPoint(x: 0, y: outline.rect(ofRow: 5).minY - 20))
+        clip.scroll(to: NSPoint(x: 0, y: -20))
+        #expect(log.scrolls == [.project(many[5]), .project(many[0])])
+    }
+
+    /// The column fills the rows at each width, also after it lost width.
+    /// AppKit's autoresizing adds only the change of the width, so a
+    /// column that lost width kept the loss. With a legacy scroller, the
+    /// titles ended early (ui-review 0869). A test cannot set the system's
+    /// scroller setting, so it takes the width from the column.
+    @Test
+    func the_column_fills_the_rows_after_it_lost_width() throws {
         let log = Log()
         let (coordinator, window) = makeOutline()
         defer { window.close() }
         coordinator.update(config(manyRoots, expanded: [], log: log))
         let outline = coordinator.outline
         let column = try #require(outline.tableColumns.first)
-        let full = column.width
-        let margin = outline.bounds.width - full
-        column.width = full - 23
-        outline.setFrameSize(outline.frame.size)
-        #expect(column.width == full)
+        let margin = outline.bounds.width - column.width
+        column.width -= 23
         outline.setFrameSize(NSSize(width: outline.frame.width - 40, height: outline.frame.height))
         #expect(column.width == outline.bounds.width - margin)
     }

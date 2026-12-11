@@ -118,6 +118,8 @@ struct SidebarOutline: NSViewRepresentable {
 
         func makeScrollView() -> NSScrollView {
             let column = NSTableColumn(identifier: .init("row"))
+            // The outline view sizes the column at each width
+            // (`SidebarOutlineView.setFrameSize`). The mask lets it.
             column.resizingMask = .autoresizingMask
             outline.addTableColumn(column)
             outline.outlineTableColumn = column
@@ -130,7 +132,7 @@ struct SidebarOutline: NSViewRepresentable {
             // The `List` steps 12 pt for each level; the outline view's own
             // step was 13 pt (measured, ui-review 0799).
             outline.indentationPerLevel = 12
-            outline.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
+            outline.columnAutoresizingStyle = .noColumnAutoresizing
             outline.allowsMultipleSelection = true
             outline.allowsEmptySelection = true
             outline.floatsGroupRows = false
@@ -230,9 +232,12 @@ struct SidebarOutline: NSViewRepresentable {
         }
 
         /// The row at the top of the visible rows, under the top inset.
+        /// Above the first row (the outline view's space at the start), it
+        /// is the first row, so a scroll back to the start reports it.
         private var topItem: SidebarItem? {
             let y = scroll.contentView.bounds.minY + scroll.contentInsets.top + 1
-            let row = outline.row(at: NSPoint(x: 0, y: max(y, 0)))
+            guard outline.numberOfRows > 0 else { return nil }
+            let row = y < outline.rect(ofRow: 0).minY ? 0 : outline.row(at: NSPoint(x: 0, y: y))
             return row >= 0 ? (outline.item(atRow: row) as? Entry)?.item : nil
         }
 
@@ -958,13 +963,17 @@ final class SidebarOutlineView: NSOutlineView {
         super.mouseDown(with: event)
     }
 
-    /// The column fills the rows at each width, as the `List`'s did. The
-    /// autoresizing of a column adds only the change of the width, so a
-    /// legacy scroller that comes with the first rows made the column
-    /// 23 pt narrower than the rows, and the titles ended early
-    /// (ui-review 0869).
+    private var isSizingColumn = false
+
+    /// The column fills the rows at each width, as the `List`'s did. This
+    /// is the one writer of the column's width. AppKit's autoresizing adds
+    /// only the change of the width. With a legacy scroller it lost the
+    /// scroller's width, and the titles ended early (ui-review 0869).
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
+        guard !isSizingColumn else { return }
+        isSizingColumn = true
+        defer { isSizingColumn = false }
         sizeLastColumnToFit()
     }
 

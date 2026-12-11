@@ -141,16 +141,19 @@ struct SidebarContent: View {
     @Bindable
     private var presentation: SidebarPresentationState
     private let isInteractive: Bool
-    private let paintsFallbackFooterBackground: Bool
+    /// True in the overlay sidebar (`SidebarOverlayPanel`). Its panel draws
+    /// the glass, so its footer has no background of its own, and the
+    /// footer's edge is always soft (`SidebarFooterAccessory.edgeStyle`).
+    private let isOverlay: Bool
 
     init(
         presentation: SidebarPresentationState,
         isInteractive: Bool,
-        paintsFallbackFooterBackground: Bool = true
+        isOverlay: Bool = false
     ) {
         self.presentation = presentation
         self.isInteractive = isInteractive
-        self.paintsFallbackFooterBackground = paintsFallbackFooterBackground
+        self.isOverlay = isOverlay
     }
 
     var body: some View {
@@ -163,7 +166,7 @@ struct SidebarContent: View {
             }
             .sidebarSafeAreaBar(
                 isPresented: showNewProjectButton && !footerInAccessory,
-                paintsFallbackBackground: paintsFallbackFooterBackground
+                paintsFallbackBackground: !isOverlay
             ) {
                 SidebarFooter(padding: SidebarFooter.barPadding, onNewProject: openNewProjectScreen)
             }
@@ -221,7 +224,7 @@ struct SidebarContent: View {
     /// macOS 26, and when the probe finds no item, the rows end at the bar
     /// (fail closed).
     private var rowsEndAtFooter: Bool {
-        !paintsFallbackFooterBackground && showNewProjectButton && !footerInAccessory
+        isOverlay && showNewProjectButton && !footerInAccessory
     }
 
     /// The rows in our own outline view (design 016). The rows scroll under
@@ -284,6 +287,7 @@ struct SidebarContent: View {
                         state.openCommandPalette(scope: .input(.newProject))
                     }),
                     isOn: showNewProjectButton,
+                    followsRows: !isOverlay,
                     isInstalled: $footerInAccessory
                 )
             }

@@ -18,7 +18,7 @@ private let logger = Logger(subsystem: appBundleID, category: "SidebarFooterAcce
 /// row scrolls fully above the footer.
 ///
 /// In the window's sidebar, the style follows the rows (ui-review 0809,
-/// `edgeStyle(hasRowsUnder:inSidebarItem:)`).
+/// `edgeStyle(hasRowsUnder:followsRows:)`).
 /// The old `List` showed its line only while rows were under the footer,
 /// in a key window, and always in a window that is not key. AppKit's hard
 /// style always draws the line, and its soft style blurs the rows under
@@ -57,19 +57,20 @@ struct SidebarFooterAccessory: NSViewRepresentable {
         documentHeight > visibleBottom - bottomInset + 0.5
     }
 
-    /// The edge style of the footer. In the window's sidebar item, it
-    /// follows the rows (ui-review 0809). In a plain item (the overlay
-    /// sidebar, `SidebarPeekSplit`), it is always soft: the `List` blurred
-    /// its rows there, and AppKit's hard style fills the footer and hides
-    /// the rows (ui-review 0869).
+    /// The edge style of the footer. In the window's sidebar, it follows
+    /// the rows (ui-review 0809). In the overlay sidebar, it is always
+    /// soft, because the `List` blurred its rows there. AppKit's hard
+    /// style filled the footer and hid the rows (ui-review 0869).
     @available(macOS 26.1, *)
-    static func edgeStyle(hasRowsUnder: Bool, inSidebarItem: Bool) -> NSScrollEdgeEffectStyle {
-        inSidebarItem && hasRowsUnder ? .hard : .soft
+    static func edgeStyle(hasRowsUnder: Bool, followsRows: Bool) -> NSScrollEdgeEffectStyle {
+        followsRows && hasRowsUnder ? .hard : .soft
     }
 
     let footer: AnyView
     /// False when the user hides the New Project button.
     let isOn: Bool
+    /// False in the overlay sidebar: the edge is always soft there.
+    let followsRows: Bool
     @Binding var isInstalled: Bool
 
     func makeCoordinator() -> Coordinator {
@@ -83,7 +84,7 @@ struct SidebarFooterAccessory: NSViewRepresentable {
     }
 
     func updateNSView(_ view: ProbeView, context: Context) {
-        context.coordinator.update(view: view, footer: footer, isOn: isOn, isInstalled: $isInstalled)
+        context.coordinator.update(view: view, footer: footer, isOn: isOn, followsRows: followsRows, isInstalled: $isInstalled)
     }
 
     static func dismantleNSView(_: ProbeView, coordinator: Coordinator) {
@@ -114,12 +115,14 @@ struct SidebarFooterAccessory: NSViewRepresentable {
         private var observers: [NSObjectProtocol] = []
         private var footer = AnyView(EmptyView())
         private var isOn = false
+        private var followsRows = true
         private var isInstalled: Binding<Bool>?
 
-        func update(view: ProbeView, footer: AnyView, isOn: Bool, isInstalled: Binding<Bool>) {
+        func update(view: ProbeView, footer: AnyView, isOn: Bool, followsRows: Bool, isInstalled: Binding<Bool>) {
             self.view = view
             self.footer = footer
             self.isOn = isOn
+            self.followsRows = followsRows
             self.isInstalled = isInstalled
             refresh()
         }
@@ -210,7 +213,7 @@ struct SidebarFooterAccessory: NSViewRepresentable {
                     bottomInset: scroll.contentInsets.bottom
                 )
             }
-            let style = SidebarFooterAccessory.edgeStyle(hasRowsUnder: hasRowsUnder, inSidebarItem: item?.behavior == .sidebar)
+            let style = SidebarFooterAccessory.edgeStyle(hasRowsUnder: hasRowsUnder, followsRows: followsRows)
             if accessory.preferredScrollEdgeEffectStyle != style {
                 accessory.preferredScrollEdgeEffectStyle = style
             }

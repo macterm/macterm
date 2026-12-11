@@ -65,7 +65,7 @@ struct SidebarOverlayPanel: View {
             SidebarContent(
                 presentation: presentation,
                 isInteractive: isInteractive,
-                paintsFallbackFooterBackground: false
+                isOverlay: true
             )
         }
     }
@@ -116,7 +116,7 @@ struct SidebarPeekSplit: NSViewControllerRepresentable {
 
     private var content: AnyView {
         AnyView(
-            SidebarContent(presentation: presentation, isInteractive: isInteractive, paintsFallbackFooterBackground: false)
+            SidebarContent(presentation: presentation, isInteractive: isInteractive, isOverlay: true)
                 .environment(appState)
                 .environment(windowState)
                 .environment(projectStore)
