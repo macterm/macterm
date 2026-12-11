@@ -291,8 +291,10 @@ extension AppActions {
     // MARK: - Picture zoom, probes, scroll, Explain Output, Look Up
 
     /// `pane pinch` (design/012 §4): the zoom of a pinch with no trackpad.
-    /// It settles at once, so libghostty has the zoom when it answers and a
-    /// read after it sees the zoom. The sharp frame can come later.
+    /// It ends the pinch at once, so libghostty has the zoom when it answers
+    /// and a read after it sees the zoom. The layer then moves to the drawn
+    /// zoom in `PaneZoomController.settleDuration`, and the sharp frame can
+    /// come later.
     private func pinch(_ args: MactermProtocol.PanePinch.Args) throws -> MactermProtocol.PictureZoom {
         let controller = try debugView(args.id).pictureZoom
         if args.reset {
@@ -301,7 +303,7 @@ extension AppActions {
             guard let factor = args.factor, factor > 0, factor.isFinite else {
                 throw Failure(code: "invalid_args", message: "The factor must be above 0.")
             }
-            controller.pinch(by: CGFloat(factor) - 1, at: CGPoint(x: args.x, y: args.y))
+            controller.pinch(by: CGFloat(factor) - 1, at: CGPoint(x: args.x, y: args.y), phase: .moves)
             controller.settle()
         }
         guard controller.isSent else {
