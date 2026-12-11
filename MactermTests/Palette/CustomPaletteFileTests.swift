@@ -267,7 +267,7 @@ struct CustomPaletteFileTests {
         #expect(CustomPaletteFile.conditionKeys == properties(defs["condition"]))
     }
 
-    /// The keys of `extension.yaml` and of each widget are the schema's.
+    /// The keys of `extension.yaml` and of each panel are the schema's.
     @Test
     func the_manifest_keys_are_the_schemas() throws {
         let url = URL(fileURLWithPath: #filePath)
@@ -276,9 +276,9 @@ struct CustomPaletteFileTests {
         let schema = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
         let properties = try #require(schema["properties"] as? [String: Any])
         #expect(ExtensionManifest.keys == Set(properties.keys))
-        let widgets = try #require(properties["widgets"] as? [String: Any])
-        let widget = try #require((widgets["items"] as? [String: Any])?["properties"] as? [String: Any])
-        #expect(ExtensionManifest.Widget.keys == Set(widget.keys))
+        let panels = try #require(properties["panels"] as? [String: Any])
+        let panel = try #require((panels["items"] as? [String: Any])?["properties"] as? [String: Any])
+        #expect(ExtensionManifest.Panel.keys == Set(panel.keys))
     }
 
     /// `macterm mcp` serves the schema as `macterm://formats/palette`, and

@@ -519,7 +519,7 @@
       }
     },
     "%lld More" : {
-      "comment" : "The last row of a widget card: how many rows the card does not show",
+      "comment" : "The last row of a panel card: how many rows the card does not show",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -6026,7 +6026,7 @@
       }
     },
     "Needs %@" : {
-      "comment" : "A widget card whose programs are not installed. The value is a list of program names.",
+      "comment" : "A panel card whose programs are not installed. The value is a list of program names.",
       "localizations" : {
         "ko" : {
           "stringUnit" : {

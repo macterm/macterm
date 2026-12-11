@@ -1,14 +1,14 @@
 import AppKit
 import SwiftUI
 
-/// The cards of the extension widgets on a project screen (design 017 §2):
+/// The cards of the extension panels on a project screen (design 017 §2):
 /// native `GroupBox`es in an adaptive grid. Only the cards that have
 /// something to show are in the grid, so a hidden card leaves no gap. The
 /// project screen leaves the grid out when no card shows
-/// (`ExtensionWidgetCards.showsCards`), so nothing moves.
+/// (`ExtensionPanelCards.showsCards`), so nothing moves.
 ///
 /// App chrome: system colors and materials, never the terminal theme.
-struct ExtensionWidgetCards: View {
+struct ExtensionPanelCards: View {
     let project: Project
 
     @Environment(AppState.self)
@@ -19,17 +19,17 @@ struct ExtensionWidgetCards: View {
     /// At most three cards in a row.
     static let maximumWidth: CGFloat = 3 * minimumWidth + 2 * spacing
 
-    /// A local project with a folder. A remote project has no widgets
+    /// A local project with a folder. A remote project has no panels
     /// (design 017 §4, option A).
-    static func hasWidgets(_ project: Project) -> Bool {
+    static func hasPanels(_ project: Project) -> Bool {
         project.hasFolder && !project.isRemote
     }
 
-    /// The widgets of `project` whose card shows now.
-    static func shown(in project: Project, appState: AppState) -> [ExtensionWidget] {
-        guard hasWidgets(project) else { return [] }
-        return ExtensionWidget.all(in: appState.customPalettes)
-            .filter { appState.extensionWidgets.card($0, in: project).display != .none }
+    /// The panels of `project` whose card shows now.
+    static func shown(in project: Project, appState: AppState) -> [ExtensionPanel] {
+        guard hasPanels(project) else { return [] }
+        return ExtensionPanel.all(in: appState.customPalettes)
+            .filter { appState.extensionPanels.card($0, in: project).display != .none }
     }
 
     static func showsCards(_ project: Project, appState: AppState) -> Bool {
@@ -42,24 +42,24 @@ struct ExtensionWidgetCards: View {
             alignment: .leading,
             spacing: Self.spacing
         ) {
-            ForEach(Self.shown(in: project, appState: appState)) { widget in
-                ExtensionWidgetCardView(widget: widget, project: project)
+            ForEach(Self.shown(in: project, appState: appState)) { panel in
+                ExtensionPanelCardView(panel: panel, project: project)
             }
         }
     }
 }
 
 extension View {
-    /// Runs the widgets of `project` for as long as this view shows: one
-    /// loop for each widget (`ExtensionWidgetSchedule`). The project screen
+    /// Runs the panels of `project` for as long as this view shows: one
+    /// loop for each panel (`ExtensionPanelSchedule`). The project screen
     /// carries it, not the grid, because the grid goes away with its last
     /// card.
-    func extensionWidgetRuns(for project: Project) -> some View {
-        modifier(ExtensionWidgetRunsModifier(project: project))
+    func extensionPanelRuns(for project: Project) -> some View {
+        modifier(ExtensionPanelRunsModifier(project: project))
     }
 }
 
-private struct ExtensionWidgetRunsModifier: ViewModifier {
+private struct ExtensionPanelRunsModifier: ViewModifier {
     let project: Project
 
     @Environment(AppState.self)
@@ -68,15 +68,15 @@ private struct ExtensionWidgetRunsModifier: ViewModifier {
     private var windowState
 
     func body(content: Content) -> some View {
-        let widgets = ExtensionWidgetCards.hasWidgets(project) ? ExtensionWidget.all(in: appState.customPalettes) : []
+        let panels = ExtensionPanelCards.hasPanels(project) ? ExtensionPanel.all(in: appState.customPalettes) : []
         content
-            .task(id: TaskID(project: project.id, widgets: widgets.map(\.id))) {
+            .task(id: TaskID(project: project.id, panels: panels.map(\.id))) {
                 let (appState, windowState, project) = (appState, windowState, project)
-                await ExtensionWidgetSchedule.run(
-                    widgets,
+                await ExtensionPanelSchedule.run(
+                    panels,
                     isActive: { Self.isActive(windowState, in: appState) },
-                    refresh: { widget in
-                        await appState.extensionWidgets.refresh(widget, in: project, store: appState.customPalettes)
+                    refresh: { panel in
+                        await appState.extensionPanels.refresh(panel, in: project, store: appState.customPalettes)
                     }
                 )
             }
@@ -85,7 +85,7 @@ private struct ExtensionWidgetRunsModifier: ViewModifier {
 
     private struct TaskID: Hashable {
         let project: UUID
-        let widgets: [String]
+        let panels: [String]
     }
 
     /// Macterm is the active app and this window is on screen: a window
@@ -96,11 +96,11 @@ private struct ExtensionWidgetRunsModifier: ViewModifier {
     }
 }
 
-/// One widget's card: the extension's icon and the widget's name as the
+/// One panel's card: the extension's icon and the panel's name as the
 /// title, then the rows (design 017 §1, §3). The title and the "N More" row
-/// open the palette at the widget's node.
-private struct ExtensionWidgetCardView: View {
-    let widget: ExtensionWidget
+/// open the palette at the panel's node.
+private struct ExtensionPanelCardView: View {
+    let panel: ExtensionPanel
     let project: Project
 
     @Environment(AppState.self)
@@ -109,7 +109,7 @@ private struct ExtensionWidgetCardView: View {
     private var projectStore
 
     var body: some View {
-        let display = appState.extensionWidgets.card(widget, in: project).display
+        let display = appState.extensionPanels.card(panel, in: project).display
         if display != .none {
             GroupBox {
                 content(display)
@@ -120,13 +120,13 @@ private struct ExtensionWidgetCardView: View {
         }
     }
 
-    private func header(_ display: ExtensionWidgetCard.Display) -> some View {
+    private func header(_ display: ExtensionPanelCard.Display) -> some View {
         HStack(spacing: 6) {
             Button(action: openNode) {
                 HStack(spacing: 6) {
-                    PaletteIconImage(icon: widget.icon)
+                    PaletteIconImage(icon: panel.icon)
                         .foregroundStyle(.secondary)
-                    Text(widget.name)
+                    Text(panel.name)
                 }
                 .contentShape(.rect)
             }
@@ -146,23 +146,23 @@ private struct ExtensionWidgetCardView: View {
     }
 
     @ViewBuilder
-    private func content(_ display: ExtensionWidgetCard.Display) -> some View {
+    private func content(_ display: ExtensionPanelCard.Display) -> some View {
         switch display {
         case let .rows(rows, more, _):
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(items(rows).enumerated()), id: \.offset) { _, item in
-                    ExtensionWidgetRow(item: item, run: run)
+                    ExtensionPanelRow(item: item, run: run)
                 }
                 if more > 0 {
                     // A row like the others, so it has the same insets and
                     // the same target.
                     Button(action: openNode) {
                         HStack(spacing: 0) {
-                            Text("\(more) More", comment: "The last row of a widget card: how many rows the card does not show")
+                            Text("\(more) More", comment: "The last row of a panel card: how many rows the card does not show")
                                 .foregroundStyle(.secondary)
                             Spacer(minLength: 0)
                         }
-                        .padding(ExtensionWidgetRow.insets)
+                        .padding(ExtensionPanelRow.insets)
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
@@ -174,7 +174,7 @@ private struct ExtensionWidgetCardView: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .help(problem)
-                .padding(ExtensionWidgetRow.insets)
+                .padding(ExtensionPanelRow.insets)
         case .loading,
              .none:
             EmptyView()
@@ -187,17 +187,17 @@ private struct ExtensionWidgetCardView: View {
 
     private var target: CustomPaletteTarget {
         CustomPaletteTarget(
-            paletteID: widget.paletteID,
-            node: widget.node,
+            paletteID: panel.paletteID,
+            node: panel.node,
             exports: [:],
-            pill: PalettePill(title: widget.name, icon: widget.icon)
+            pill: PalettePill(title: panel.name, icon: panel.icon)
         )
     }
 
     /// The rows as the palette builds them, so a row here does what the
     /// same palette row does (design 017 §5).
     private func items(_ rows: [CustomPaletteRow]) -> [PaletteItem] {
-        guard let node = appState.customPalettes.palette(id: widget.paletteID)?.nodes[widget.node],
+        guard let node = appState.customPalettes.palette(id: panel.paletteID)?.nodes[panel.node],
               let listing = node.listing
         else { return [] }
         let scope = CustomPaletteScope(target: target)
@@ -224,11 +224,11 @@ private struct ExtensionWidgetCardView: View {
     }
 }
 
-/// A row of a widget card: the palette row's title, subtitle, detail and
+/// A row of a panel card: the palette row's title, subtitle, detail and
 /// state dot, in system colors, as a native button. No icon: the card's
 /// title has the extension's icon, and on each row it repeated (Ethan,
 /// UI review 0877).
-private struct ExtensionWidgetRow: View {
+private struct ExtensionPanelRow: View {
     /// The insets of every row of a card: the rows, "N More" and the error
     /// line. The same on the leading and the trailing edge; the rows touch,
     /// so the gap between two rows is twice `vertical`.

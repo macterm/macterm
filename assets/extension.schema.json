@@ -33,9 +33,9 @@
       },
       "description": "The GitHub usernames of the people who maintain it. Optional for an extension that you write for yourself. Required for an extension in the Macterm repository."
     },
-    "widgets": {
+    "panels": {
       "type": "array",
-      "description": "The widgets of the extension. A widget shows the rows of one listing node (a node with list:) of one of its palettes, and runs the command again at an interval.",
+      "description": "The panels of the extension. A panel shows the rows of one listing node (a node with list:) of one of its palettes, and runs the command again at an interval.",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -44,7 +44,7 @@
           "name": {
             "type": "string",
             "pattern": "\\S",
-            "description": "The title of the widget."
+            "description": "The title of the panel."
           },
           "palette": {
             "type": "string",

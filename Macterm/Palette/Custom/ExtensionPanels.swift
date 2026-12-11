@@ -1,9 +1,9 @@
 import Foundation
 
-/// One `widgets:` entry of an installed extension, resolved against its
+/// One `panels:` entry of an installed extension, resolved against its
 /// palettes (design 017): the palette listing node that a card draws.
-struct ExtensionWidget: Identifiable, Equatable {
-    /// The extension, the index in `widgets:` and every value of the entry.
+struct ExtensionPanel: Identifiable, Equatable {
+    /// The extension, the index in `panels:` and every value of the entry.
     let id: String
     let extensionName: String
     let icon: PaletteIcon
@@ -13,16 +13,16 @@ struct ExtensionWidget: Identifiable, Equatable {
     let node: String
     let interval: Duration
 
-    /// The widgets of the installed extensions, by the name of the
-    /// extension, then in the order of its `widgets:`. An extension whose
-    /// manifest does not read, or whose widgets have a problem
-    /// (`ExtensionManifest.widgetProblem`), has none.
+    /// The panels of the installed extensions, by the name of the
+    /// extension, then in the order of its `panels:`. An extension whose
+    /// manifest does not read, or whose panels have a problem
+    /// (`ExtensionManifest.panelProblem`), has none.
     @MainActor
-    static func all(in store: CustomPaletteStore) -> [ExtensionWidget] {
+    static func all(in store: CustomPaletteStore) -> [ExtensionPanel] {
         store.extensions
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-            .flatMap { installed -> [ExtensionWidget] in
-                guard let manifest = try? installed.manifest.get(), !manifest.widgets.isEmpty else { return [] }
+            .flatMap { installed -> [ExtensionPanel] in
+                guard let manifest = try? installed.manifest.get(), !manifest.panels.isEmpty else { return [] }
                 var palettes: [String: CustomPalette] = [:]
                 let prefix = "\(installed.id)/"
                 for id in installed.paletteIDs where id.hasPrefix(prefix) {
@@ -30,28 +30,28 @@ struct ExtensionWidget: Identifiable, Equatable {
                         palettes[String(id.dropFirst(prefix.count))] = palette
                     }
                 }
-                guard manifest.widgetProblem(palettes: palettes) == nil else { return [] }
-                return manifest.widgets.enumerated().compactMap { index, widget in
-                    guard let palette = palettes[widget.palette] else { return nil }
-                    // A changed entry is a new widget, so a card never shows
+                guard manifest.panelProblem(palettes: palettes) == nil else { return [] }
+                return manifest.panels.enumerated().compactMap { index, panel in
+                    guard let palette = palettes[panel.palette] else { return nil }
+                    // A changed entry is a new panel, so a card never shows
                     // the rows of the entry that was at its place before.
-                    return ExtensionWidget(
-                        id: "\(installed.id)/\(index)/\(widget.palette)/\(widget.node ?? "")/\(widget.name)/\(widget.interval)",
+                    return ExtensionPanel(
+                        id: "\(installed.id)/\(index)/\(panel.palette)/\(panel.node ?? "")/\(panel.name)/\(panel.interval)",
                         extensionName: installed.name,
                         icon: installed.icon,
-                        name: widget.name,
-                        paletteID: "\(installed.id)/\(widget.palette)",
-                        node: widget.node ?? palette.root,
-                        interval: .seconds(widget.interval)
+                        name: panel.name,
+                        paletteID: "\(installed.id)/\(panel.palette)",
+                        node: panel.node ?? palette.root,
+                        interval: .seconds(panel.interval)
                     )
                 }
             }
     }
 }
 
-/// What a widget's card shows, from the runs so far (design 017 §3). Derived
+/// What a panel's card shows, from the runs so far (design 017 §3). Derived
 /// from the last rows and the last run's result, never stored as a display.
-struct ExtensionWidgetCard: Equatable {
+struct ExtensionPanelCard: Equatable {
     /// The rows of the last run that gave rows; nil before the first.
     private(set) var rows: [CustomPaletteRow]?
     /// Why the last run gave no rows: the error, or the missing programs.
@@ -98,7 +98,7 @@ struct ExtensionWidgetCard: Equatable {
         case let .needs(missing):
             problem = String(
                 localized: "Needs \(missing.joined(separator: ", "))",
-                comment: "A widget card whose programs are not installed. The value is a list of program names."
+                comment: "A panel card whose programs are not installed. The value is a list of program names."
             )
             unavailable = false
         }
@@ -114,7 +114,7 @@ struct ExtensionWidgetCard: Equatable {
     }
 }
 
-extension ExtensionWidgetCard.Display {
+extension ExtensionPanelCard.Display {
     /// The error of the last run, with old rows or with none.
     var problem: String? {
         switch self {
@@ -126,17 +126,17 @@ extension ExtensionWidgetCard.Display {
     }
 }
 
-/// The runs of the widgets: one card state for each widget and project, and
+/// The runs of the panels: one card state for each panel and project, and
 /// at most one run at a time for each. Nothing here decides when to run:
-/// the project screen calls `refresh` (`ExtensionWidgetSchedule`).
+/// the project screen calls `refresh` (`ExtensionPanelSchedule`).
 @MainActor @Observable
-final class ExtensionWidgetRuns {
+final class ExtensionPanelRuns {
     struct Key: Hashable {
         let projectID: UUID
-        let widgetID: String
+        let panelID: String
     }
 
-    private(set) var cards: [Key: ExtensionWidgetCard] = [:]
+    private(set) var cards: [Key: ExtensionPanelCard] = [:]
     @ObservationIgnored private var running: Set<Key> = []
     @ObservationIgnored private let runner: CustomPaletteCommandRunner
     @ObservationIgnored private let conditionRunner: CustomPaletteCommandRunner
@@ -149,23 +149,23 @@ final class ExtensionWidgetRuns {
         self.conditionRunner = conditionRunner
     }
 
-    func card(_ widget: ExtensionWidget, in project: Project) -> ExtensionWidgetCard {
-        cards[Key(projectID: project.id, widgetID: widget.id)] ?? ExtensionWidgetCard()
+    func card(_ panel: ExtensionPanel, in project: Project) -> ExtensionPanelCard {
+        cards[Key(projectID: project.id, panelID: panel.id)] ?? ExtensionPanelCard()
     }
 
-    /// Runs `widget` once in `project`, unless a run of it is under way
+    /// Runs `panel` once in `project`, unless a run of it is under way
     /// there: a tick that comes during a run is skipped, never queued.
-    func refresh(_ widget: ExtensionWidget, in project: Project, store: CustomPaletteStore) async {
-        let key = Key(projectID: project.id, widgetID: widget.id)
-        guard !running.contains(key), let palette = store.palette(id: widget.paletteID) else { return }
+    func refresh(_ panel: ExtensionPanel, in project: Project, store: CustomPaletteStore) async {
+        let key = Key(projectID: project.id, panelID: panel.id)
+        guard !running.contains(key), let palette = store.palette(id: panel.paletteID) else { return }
         running.insert(key)
         defer { running.remove(key) }
         var exports: [String: String] = [:]
-        if let folder = store.entry(id: widget.paletteID)?.extensionDirectory {
+        if let folder = store.entry(id: panel.paletteID)?.extensionDirectory {
             exports[MactermExtension.directoryVariable] = folder.path(percentEncoded: false)
         }
         let outcome = await Self.run(
-            widget,
+            panel,
             palette: palette,
             in: (
                 environment: CustomPaletteEnvironment.make(projectName: project.name, projectDirectory: project.path, exports: exports),
@@ -174,28 +174,28 @@ final class ExtensionWidgetRuns {
             runner: runner,
             conditionRunner: conditionRunner
         )
-        cards[key, default: ExtensionWidgetCard()].apply(outcome)
+        cards[key, default: ExtensionPanelCard()].apply(outcome)
     }
 
-    /// One run of a widget: the palette's `when:`, then the node's listing
+    /// One run of a panel: the palette's `when:`, then the node's listing
     /// as the palette lists it (`CustomPaletteScope.list`).
     nonisolated static func run(
-        _ widget: ExtensionWidget,
+        _ panel: ExtensionPanel,
         palette: CustomPalette,
         in place: (environment: [String: String], directory: String),
         runner: @escaping CustomPaletteCommandRunner,
         conditionRunner: @escaping CustomPaletteCommandRunner
-    ) async -> ExtensionWidgetCard.Outcome {
-        // `widgetProblem` refused a widget whose node has no list. A file
+    ) async -> ExtensionPanelCard.Outcome {
+        // `panelProblem` refused a panel whose node has no list. A file
         // that changed since shows no card.
-        guard let listing = palette.nodes[widget.node]?.listing else { return .rows([]) }
+        guard let listing = palette.nodes[panel.node]?.listing else { return .rows([]) }
         if let condition = palette.condition {
             let verdicts = await CustomPaletteConditions.evaluate(
                 [condition.command], environment: place.environment, currentDirectory: place.directory, runner: conditionRunner
             )
             guard verdicts[condition.command] == true else { return .unavailable }
         }
-        switch await CustomPaletteScope.list(listing, requires: palette.requires, title: widget.name, in: place, runner: runner) {
+        switch await CustomPaletteScope.list(listing, requires: palette.requires, title: panel.name, in: place, runner: runner) {
         case let .success(rows): return .rows(rows)
         case let .failure(.missing(programs)): return .needs(programs)
         case let .failure(.listing(failure)): return .failed(failure.detail ?? failure.title)
@@ -203,13 +203,13 @@ final class ExtensionWidgetRuns {
     }
 }
 
-/// When a widget runs (design 017 §3): while it may run (`isActive`:
+/// When a panel runs (design 017 §3): while it may run (`isActive`:
 /// Macterm is the active app and the window is on screen), at once, then
 /// after each `interval`. It runs again at once when it may run again after
 /// a time when it could not: Macterm became active, the window came back.
 /// The loop checks each `tick`, so that one loop owns all three triggers.
 /// It lives as long as the project screen's task.
-enum ExtensionWidgetSchedule {
+enum ExtensionPanelSchedule {
     static let tick: Duration = .seconds(1)
 
     @MainActor
@@ -220,7 +220,7 @@ enum ExtensionWidgetSchedule {
         refresh: @MainActor () async -> Void
     ) async {
         // The time since the last run ended; nil before the first run and
-        // while the widget may not run.
+        // while the panel may not run.
         var sinceRun: Duration?
         while !Task.isCancelled {
             if isActive() {
@@ -236,18 +236,18 @@ enum ExtensionWidgetSchedule {
         }
     }
 
-    /// A loop for each of `widgets`, each on its own `every:`, until the
+    /// A loop for each of `panels`, each on its own `every:`, until the
     /// caller's task is cancelled. Unstructured tasks, because the compiler
     /// does not check a `@MainActor` task group of this shape.
     @MainActor
     static func run(
-        _ widgets: [ExtensionWidget],
+        _ panels: [ExtensionPanel],
         isActive: @escaping @MainActor () -> Bool,
-        refresh: @escaping @MainActor (ExtensionWidget) async -> Void
+        refresh: @escaping @MainActor (ExtensionPanel) async -> Void
     ) async {
-        let loops = widgets.map { widget in
+        let loops = panels.map { panel in
             Task { @MainActor in
-                await run(every: widget.interval, isActive: isActive) { await refresh(widget) }
+                await run(every: panel.interval, isActive: isActive) { await refresh(panel) }
             }
         }
         await withTaskCancellationHandler {

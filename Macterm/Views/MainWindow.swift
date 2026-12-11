@@ -1023,7 +1023,7 @@ struct EmptyProjectView: View {
     }
 
     var body: some View {
-        // Centered while it fits; it scrolls when the widget cards make it
+        // Centered while it fits; it scrolls when the panel cards make it
         // taller than the window, so no card goes off the screen.
         GeometryReader { geometry in
             ScrollView {
@@ -1033,7 +1033,7 @@ struct EmptyProjectView: View {
             }
             .scrollBounceBehavior(.basedOnSize)
         }
-        .extensionWidgetRuns(for: project)
+        .extensionPanelRuns(for: project)
     }
 
     private var content: some View {
@@ -1053,9 +1053,9 @@ struct EmptyProjectView: View {
             }
 
             // Under the name and the folder, above the hints (design 017).
-            if ExtensionWidgetCards.showsCards(project, appState: appState) {
-                ExtensionWidgetCards(project: project)
-                    .frame(maxWidth: ExtensionWidgetCards.maximumWidth)
+            if ExtensionPanelCards.showsCards(project, appState: appState) {
+                ExtensionPanelCards(project: project)
+                    .frame(maxWidth: ExtensionPanelCards.maximumWidth)
             }
 
             VStack(alignment: .leading, spacing: 6) {

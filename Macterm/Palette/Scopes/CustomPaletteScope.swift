@@ -227,8 +227,8 @@ final class CustomPaletteScope: PaletteScope {
     }
 
     /// One run of a listing: the command, its rows, and only after a failed
-    /// command the probe of `requires:`. The palette's screen and a widget
-    /// card (`ExtensionWidgetRuns`) both list through this.
+    /// command the probe of `requires:`. The palette's screen and a panel
+    /// card (`ExtensionPanelRuns`) both list through this.
     nonisolated static func list(
         _ listing: CustomPalette.Listing,
         requires: [String],
@@ -348,7 +348,7 @@ final class CustomPaletteScope: PaletteScope {
     }
 
     /// A listing's row as the palette row: what it shows and what a pick
-    /// does. A widget card draws its rows from this too, so a card row does
+    /// does. A panel card draws its rows from this too, so a card row does
     /// what the same palette row does (design 017 §5).
     func listedItem(
         _ row: CustomPaletteRow,
