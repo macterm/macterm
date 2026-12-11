@@ -301,7 +301,8 @@ struct SidebarContent: View {
             if usesOutline {
                 // The outline view has no Pin Tab band (Ethan, UI review
                 // 0844). The strip keeps its idle height, so the rows do not
-                // move. The pin zone is in the outline view (issue 0732).
+                // move. A drag on it goes to the outline view, which pins
+                // the tab (issue 0732, `SidebarOutlineScrollView`).
                 Color.clear.frame(height: SidebarLayoutMetrics.idlePinDropHeight)
             } else {
                 pinDropZone

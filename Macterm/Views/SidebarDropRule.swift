@@ -51,6 +51,34 @@ enum SidebarDragConversion: Equatable {
     case scratch
 }
 
+/// The pin zone (Ethan, issue 0732): a tab or a pane that the pointer drags
+/// above the first project row goes to the pinned rows. That is the pinned
+/// rows, the space above the first row, and the strip at the top of the
+/// sidebar up to its top edge (`SidebarOutlineScrollView`). The top edge of
+/// the first project row is AppKit's slot before that project, which is
+/// the last pinned slot too. The zone needs no distance, as the scratch
+/// zone does: the top level takes no tab, so no place above the first
+/// project has another meaning.
+enum SidebarPinZone {
+    enum Place: Equatable {
+        /// Above the first row: the first pinned slot.
+        case aboveRows
+        /// On the pinned rows: AppKit's slot among them.
+        case pinnedRows
+        /// From the top of the first row after the pinned rows down.
+        case outside
+    }
+
+    /// Where `y` is. The y axis goes down, as in the outline view.
+    /// `firstRowTop` is the top of the first row, and `pinnedRowsBottom`
+    /// the top of the first row after the pinned rows.
+    static func place(y: CGFloat, firstRowTop: CGFloat, pinnedRowsBottom: CGFloat) -> Place {
+        if y < firstRowTop { return .aboveRows }
+        if y < pinnedRowsBottom { return .pinnedRows }
+        return .outside
+    }
+}
+
 /// The scratch zone (Ethan, issue 0731): a tab or a pane that the pointer
 /// drags below the rows of the projects by more than `start` rows goes to
 /// the scratch rows. Above that line it goes to the end of the last
@@ -177,9 +205,8 @@ enum SidebarDropRule {
         /// How far the pointer is below the rows of the projects, in rows
         /// (`SidebarScratchZone.depth`).
         var belowProjects: CGFloat = -1
-        /// True when the pointer is above the first row, in the outline
-        /// view's own space there.
-        var aboveRows = false
+        /// Where the pointer is for the pin zone (`SidebarPinZone.place`).
+        var pinZone: SidebarPinZone.Place = .outside
     }
 
     /// The drop for AppKit's proposal.
@@ -198,9 +225,17 @@ enum SidebarDropRule {
                 break
             }
         }
-        if proposal.aboveRows {
-            // The first slot of the top level: the first pinned slot.
-            return slot(payload, parent: nil, index: 0, in: tree)
+        if proposal.pinZone != .outside {
+            switch payload {
+            case let .tab(tab):
+                return pinnedSlot(tab: tab, proposal, in: tree)
+            case let .pane(_, canSeparate):
+                guard canSeparate else { return nil }
+                return pinnedSlot(tab: nil, proposal, in: tree)
+            case .project:
+                // A project has no slot above the first project.
+                if proposal.pinZone == .aboveRows { return nil }
+            }
         }
         if index == -1 {
             switch parent {
@@ -216,6 +251,40 @@ enum SidebarDropRule {
             }
         }
         return slot(payload, parent: parent, index: index, in: tree)
+    }
+
+    // MARK: A drop in the pin zone
+
+    /// A tab (nil: a pane) in the pin zone: a slot among the pinned rows,
+    /// whatever AppKit proposes. Above the first row, the first slot.
+    private static func pinnedSlot(tab: UUID?, _ proposal: Proposal, in tree: Tree) -> SidebarDrop? {
+        let pinned = tree.pinnedCount
+        var slot = 0
+        if proposal.pinZone == .pinnedRows {
+            switch proposal.parent {
+            case nil where proposal.index >= 0:
+                slot = min(proposal.index, pinned)
+            case let .tab(_, id)? where proposal.index == -1:
+                if let place = tree.place(of: tabItem(id, in: tree)), place.parent == nil {
+                    slot = min(place.index + (proposal.upperHalf ? 0 : 1), pinned)
+                }
+            default:
+                break
+            }
+        }
+        var conversion: SidebarDragConversion? = .pinned
+        if let tab, let place = tree.place(of: tabItem(tab, in: tree)), place.parent == nil, place.index < pinned {
+            // A pinned row: a drop next to its own row changes nothing.
+            if slot == place.index || slot == place.index + 1 { return nil }
+            conversion = nil
+        }
+        return SidebarDrop(
+            parent: nil,
+            index: slot,
+            landing: .pinned(before: tabID(tree.top, slot, below: pinned)),
+            pill: nil,
+            conversion: conversion
+        )
     }
 
     // MARK: A drop in the scratch zone
@@ -328,10 +397,9 @@ enum SidebarDropRule {
             let top = tree.top
             let pinned = tree.pinnedCount
             if index <= pinned {
-                // The pin zone (Ethan, issue 0732). It needs no distance, as
-                // the scratch zone does: the top level takes no tab, so each
-                // slot above the first project is a pinned slot. With no
-                // pinned rows, that is the slot before the first row.
+                // The top edge of the first project is the last pinned slot
+                // (`SidebarPinZone`). With no pinned rows, that is the slot
+                // before the first row.
                 let isPinned = moving.map { $0.parent == nil && $0.index < pinned } ?? false
                 result = SidebarDrop(
                     parent: nil,

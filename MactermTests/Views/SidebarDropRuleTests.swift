@@ -121,20 +121,61 @@ struct SidebarDropRuleTests {
     }
 
     /// Above the first row (the strip at the top of the sidebar), whatever
-    /// AppKit proposes: the first pinned slot.
+    /// AppKit proposes: the first pinned slot. A project has no drop there.
     @Test
     func above_the_rows_a_tab_goes_to_the_first_pinned_slot() {
         func above(_ payload: SidebarDragPayload, _ parent: SidebarItem?, _ index: Int) -> SidebarDrop? {
-            SidebarDropRule.drop(payload, .init(parent: parent, index: index, aboveRows: true), in: tree)
+            SidebarDropRule.drop(payload, .init(parent: parent, index: index, pinZone: .aboveRows), in: tree)
         }
         let expected = SidebarDrop(parent: nil, index: 0, landing: .pinned(before: p0), pill: nil, conversion: .pinned)
         #expect(above(.tab(o0), nil, -1) == expected)
         #expect(above(.tab(o0), nil, 4) == expected)
         #expect(above(.tab(o0), .project(outer), -1) == expected)
         #expect(above(.pane(UUID(), canSeparate: true), nil, 0) == expected)
-        // The first pinned tab there changes nothing; a project goes first.
+        #expect(above(.pane(UUID(), canSeparate: false), nil, 0) == nil)
+        // The first pinned tab there changes nothing.
         #expect(above(.tab(p0), nil, 0) == nil)
-        #expect(above(.project(next), nil, 0)?.landing == .projects(parent: nil, before: outer))
+        #expect(above(.project(next), nil, 0) == nil)
+    }
+
+    /// On the pinned rows, whatever AppKit proposes: a pinned slot. A
+    /// pinned tab only moves, with its own image.
+    @Test
+    func on_the_pinned_rows_a_tab_goes_to_a_pinned_slot() {
+        let p1 = UUID()
+        let two = SidebarDropRule.Tree(roots: [tab(pinned, p1)] + tree.roots, expanded: tree.expanded, pinnedProject: pinned)
+        func on(_ payload: SidebarDragPayload, _ parent: SidebarItem?, _ index: Int, upper: Bool = false) -> SidebarDrop? {
+            SidebarDropRule.drop(payload, .init(parent: parent, index: index, upperHalf: upper, pinZone: .pinnedRows), in: two)
+        }
+        #expect(on(.tab(o0), nil, 1) == SidebarDrop(parent: nil, index: 1, landing: .pinned(before: p0), pill: nil, conversion: .pinned))
+        // A proposal past the pinned rows: their end.
+        #expect(on(.tab(o0), nil, 4)?.landing == .pinned(before: nil))
+        #expect(on(.tab(o0), .project(outer), -1)?.landing == .pinned(before: p1))
+        #expect(on(.tab(o0), .tab(projectID: pinned, tabID: p0), -1, upper: false)?.landing == .pinned(before: nil))
+        #expect(on(.tab(p1), nil, 2) == SidebarDrop(parent: nil, index: 2, landing: .pinned(before: nil), pill: nil))
+        #expect(on(.tab(p1), nil, 1) == nil)
+        #expect(on(.pane(UUID(), canSeparate: true), nil, 0)?.conversion == .pinned)
+        // A project keeps its own rule: before the first project.
+        #expect(on(.project(next), nil, 0)?.landing == .projects(parent: nil, before: outer))
+    }
+
+    /// The zone: everything above the first row after the pinned rows, up
+    /// to the top of the sidebar. y grows down; the first row starts at 10,
+    /// the pinned rows end at 74.
+    @Test
+    func the_pin_zone_is_the_space_above_the_first_project() {
+        func place(_ y: CGFloat, pinnedRowsBottom: CGFloat = 74) -> SidebarPinZone.Place {
+            SidebarPinZone.place(y: y, firstRowTop: 10, pinnedRowsBottom: pinnedRowsBottom)
+        }
+        #expect(place(-200) == .aboveRows)
+        #expect(place(9) == .aboveRows)
+        #expect(place(10) == .pinnedRows)
+        #expect(place(73) == .pinnedRows)
+        #expect(place(74) == .outside)
+        #expect(place(400) == .outside)
+        // With no pinned rows, only the space above the first row.
+        #expect(place(9, pinnedRowsBottom: 10) == .aboveRows)
+        #expect(place(10, pinnedRowsBottom: 10) == .outside)
     }
 
     @Test
