@@ -324,61 +324,95 @@ struct SidebarOutlineDragTests {
         #expect(landing(below: 3) == .scratch(before: nil))
     }
 
-    /// The scroll view of the outline view: the strip above the rows.
+    /// The scroll view of the outline view: the one drag destination.
     private func scrollView(of coordinator: SidebarOutline.Coordinator) throws -> SidebarOutlineScrollView {
         try #require(coordinator.outline.enclosingScrollView as? SidebarOutlineScrollView)
+    }
+
+    private func drag(_ pasteboard: NSPasteboard, at y: CGFloat, in outline: NSOutlineView, window: NSWindow) -> FakeDrag {
+        let drag = FakeDrag(location: outline.convert(NSPoint(x: 130, y: y), to: nil), pasteboard: pasteboard, window: window)
+        drag.item.setDraggingFrame(NSRect(x: 0, y: 0, width: 50, height: 10), contents: NSImage(size: NSSize(width: 50, height: 10)))
+        return drag
+    }
+
+    /// AppKit finds the destination from the view under the pointer, up
+    /// its superviews: the scroll view, on the strip and on the rows.
+    @Test
+    func the_scroll_view_is_the_one_destination() throws {
+        let (coordinator, window) = makeOutline(log: Log(), topInset: 40)
+        defer { window.close() }
+        let outline = coordinator.outline
+        let scroll = try scrollView(of: coordinator)
+        #expect(outline.registeredDraggedTypes.isEmpty)
+        #expect(Set(scroll.registeredDraggedTypes) == [.mactermTabRow, .mactermProjectRow, .mactermPaneID])
+        for y: CGFloat in [-30, outline.rect(ofRow: 0).minY - 4, outline.rect(ofRow: 5).midY] {
+            let point = try #require(window.contentView?.convert(outline.convert(NSPoint(x: 130, y: y), to: nil), from: nil))
+            var view: NSView? = window.contentView?.hitTest(point)
+            while let current = view, current.registeredDraggedTypes.isEmpty {
+                view = current.superview
+            }
+            #expect(view === scroll)
+        }
     }
 
     /// The pin zone (issue 0732), up to the top of the sidebar: the strip
     /// above the outline view, the outline view's space above its first
     /// row, and the pinned rows. At each place the image shows the pin and
-    /// the drop pins the tab: one rule decides both.
+    /// the drop pins the tab: one rule decides both. A drop keeps the image.
     @Test
     func a_tab_above_the_first_project_is_pinned_up_to_the_top() throws {
-        let first = try pinDrop(y: { outline in outline.rect(ofRow: 0).minY - 4 })
-        #expect(first == .pinned(before: p0))
-        // In the scroll view's inset, above the outline view: the strip.
-        let strip = try pinDrop(y: { _ in -30 }, onStrip: true)
-        #expect(strip == .pinned(before: p0))
+        #expect(try pinDrop(y: { _ in -30 }) == .pinned(before: p0))
+        #expect(try pinDrop(y: { $0.rect(ofRow: 0).minY - 4 }) == .pinned(before: p0))
         // The lower half of P0: the slot after it.
-        let pinnedRow = try pinDrop(y: { outline in outline.rect(ofRow: 0).minY + 26 })
-        #expect(pinnedRow == .pinned(before: nil))
-        // The light look draws the same image.
-        for name in [NSAppearance.Name.aqua, .darkAqua] {
-            let landing = try pinDrop(y: { _ in -30 }, onStrip: true, appearance: NSAppearance(named: name))
-            #expect(landing == .pinned(before: p0))
-        }
+        #expect(try pinDrop(y: { $0.rect(ofRow: 0).minY + 26 }) == .pinned(before: nil))
+        // With no pinned tab: the first one.
+        #expect(try pinDrop(y: { _ in -30 }, roots: Array(roots().dropFirst())) == .pinned(before: nil))
+        #expect(try pinDrop(y: { $0.rect(ofRow: 0).minY + 4 }, roots: Array(roots().dropFirst())) == .pinned(before: nil))
     }
 
-    /// A drag of D0 at `y` in the outline view, through the strip's view
-    /// for a point above the outline view. Returns the landing of the drop,
-    /// after a check that the image showed the pin.
+    /// The pin image in the light and the dark look: the row and the words
+    /// under it, in the same size.
+    @Test
+    func the_pin_image_is_the_same_in_the_light_and_the_dark_look() throws {
+        var heights: [CGFloat] = []
+        for name in [NSAppearance.Name.aqua, .darkAqua] {
+            _ = try pinDrop(y: { _ in -30 }, appearance: NSAppearance(named: name), pinHeight: { heights.append($0) })
+        }
+        #expect(heights.count == 2)
+        #expect(heights.first == heights.last)
+    }
+
+    /// A drag of D0 at `y` in the outline view, through the scroll view.
+    /// Returns the landing of the drop, after a check that the image showed
+    /// the pin and kept it through the drop.
     private func pinDrop(
         y: (NSOutlineView) -> CGFloat,
-        onStrip: Bool = false,
-        appearance: NSAppearance? = nil
+        roots custom: [SidebarOutlineNode]? = nil,
+        appearance: NSAppearance? = nil,
+        pinHeight: (CGFloat) -> Void = { _ in }
     ) throws -> SidebarDropLanding? {
         let log = Log()
         let (coordinator, window) = makeOutline(log: log, topInset: 40)
         defer { window.close() }
         window.appearance = appearance
+        if let custom { coordinator.update(config(custom, log: log, topInset: 40)) }
         let outline = coordinator.outline
+        let scroll = try scrollView(of: coordinator)
         let pasteboard = try pasteboard(with: #require(SidebarOutlineDrag.writer(for: .tab(projectID: deep, tabID: d0))))
         defer { pasteboard.releaseGlobally() }
-        let point = outline.convert(NSPoint(x: 130, y: y(outline)), to: nil)
-        let hit = window.contentView!.hitTest(window.contentView!.convert(point, from: nil))
-        let destination: NSView = try onStrip ? scrollView(of: coordinator) : outline
-        // The view under the pointer is the destination or a row in it.
-        #expect(hit?.isDescendant(of: destination) == true)
-        let drag = FakeDrag(location: point, pasteboard: pasteboard, window: window)
-        drag.item.setDraggingFrame(NSRect(x: 0, y: 0, width: 50, height: 10), contents: NSImage(size: NSSize(width: 50, height: 10)))
-        _ = destination.draggingEntered(drag)
-        #expect(!destination.draggingUpdated(drag).isEmpty)
+        let drag = drag(pasteboard, at: y(outline), in: outline, window: window)
+        _ = scroll.draggingEntered(drag)
+        #expect(!scroll.draggingUpdated(drag).isEmpty)
         #expect(coordinator.shownDrop?.conversion == .pinned)
         // The image has the row and the words under it.
-        #expect(drag.item.draggingFrame.height > outline.rowHeight)
-        #expect(destination.performDragOperation(drag))
-        destination.concludeDragOperation(drag)
+        let pinFrame = drag.item.draggingFrame
+        #expect(pinFrame.height > outline.rowHeight)
+        pinHeight(pinFrame.height)
+        #expect(scroll.prepareForDragOperation(drag))
+        #expect(scroll.performDragOperation(drag))
+        scroll.concludeDragOperation(drag)
+        scroll.draggingEnded(drag)
+        #expect(drag.item.draggingFrame == pinFrame)
         #expect(log.drops.count == 1)
         return log.drops.first?.1
     }
@@ -386,27 +420,47 @@ struct SidebarOutlineDragTests {
     /// A pane in the pin zone becomes a pinned tab. Its image stays: a pane
     /// has no row to draw.
     @Test
-    func a_pane_on_the_strip_is_pinned() throws {
+    func a_pane_in_the_pin_zone_is_pinned() throws {
+        for (y, landing) in [(CGFloat(-30), SidebarDropLanding.pinned(before: p0)), (6, .pinned(before: p0)), (36, .pinned(before: nil))] {
+            let log = Log()
+            let (coordinator, window) = makeOutline(log: log, topInset: 40)
+            defer { window.close() }
+            let scroll = try scrollView(of: coordinator)
+            let pasteboard = panePasteboard()
+            defer { pasteboard.releaseGlobally() }
+            let drag = drag(pasteboard, at: y, in: coordinator.outline, window: window)
+            _ = scroll.draggingEntered(drag)
+            #expect(!scroll.draggingUpdated(drag).isEmpty)
+            #expect(drag.item.draggingFrame.height == 10)
+            #expect(scroll.performDragOperation(drag))
+            #expect(log.drops.first?.1 == landing)
+        }
+    }
+
+    /// A pinned tab that moves among the pinned rows keeps its own image.
+    @Test
+    func a_pinned_tab_moves_with_its_own_image() throws {
         let log = Log()
         let (coordinator, window) = makeOutline(log: log, topInset: 40)
         defer { window.close() }
+        let p1 = UUID()
+        coordinator.update(config([tab(pinned, p1)] + roots(), log: log, topInset: 40))
+        let outline = coordinator.outline
         let scroll = try scrollView(of: coordinator)
-        let pasteboard = panePasteboard()
+        let pasteboard = try pasteboard(with: #require(SidebarOutlineDrag.writer(for: .tab(projectID: pinned, tabID: p1))))
         defer { pasteboard.releaseGlobally() }
-        let point = coordinator.outline.convert(NSPoint(x: 130, y: -30), to: nil)
-        let drag = FakeDrag(location: point, pasteboard: pasteboard, window: window)
-        drag.item.setDraggingFrame(NSRect(x: 0, y: 0, width: 50, height: 10), contents: NSImage(size: NSSize(width: 50, height: 10)))
+        // The lower half of P0, the second row: after P0.
+        let drag = drag(pasteboard, at: outline.rect(ofRow: 1).minY + 26, in: outline, window: window)
         _ = scroll.draggingEntered(drag)
         #expect(!scroll.draggingUpdated(drag).isEmpty)
+        #expect(coordinator.shownDrop?.landing == .pinned(before: nil))
+        #expect(coordinator.shownDrop?.conversion == nil)
         #expect(drag.item.draggingFrame.height == 10)
-        #expect(scroll.performDragOperation(drag))
-        #expect(log.drops.first?.1 == .pinned(before: p0))
     }
 
-    /// A drag from the strip to the rows and back is one drag over the
-    /// rows, in either order of AppKit's exit and entry: the rows keep their
-    /// hold. When the drag leaves the sidebar, the tab's own image comes
-    /// back (ui-review 0858: AppKit kept the pin image).
+    /// A drag from the strip to the rows and back is one drag: the rows
+    /// keep their hold. When the drag leaves the sidebar, the tab's own
+    /// image comes back (ui-review 0858: AppKit kept the pin image).
     @Test
     func the_strip_and_the_rows_are_one_drag_and_the_exit_restores_the_image() throws {
         let log = Log()
@@ -414,35 +468,34 @@ struct SidebarOutlineDragTests {
         defer { window.close() }
         let outline = coordinator.outline
         let scroll = try scrollView(of: coordinator)
-        let pasteboard = try pasteboard(with: #require(SidebarOutlineDrag.writer(for: .tab(projectID: deep, tabID: d0))))
+        let pasteboard = panePasteboard()
         defer { pasteboard.releaseGlobally() }
-        let onStrip = FakeDrag(location: outline.convert(NSPoint(x: 130, y: -30), to: nil), pasteboard: pasteboard, window: window)
-        onStrip.item.setDraggingFrame(NSRect(x: 0, y: 0, width: 50, height: 10), contents: NSImage(size: NSSize(width: 50, height: 10)))
+        let onStrip = drag(pasteboard, at: -30, in: outline, window: window)
         _ = scroll.draggingEntered(onStrip)
         _ = scroll.draggingUpdated(onStrip)
-        #expect(coordinator.shownDrop?.conversion == .pinned)
-        let pinFrame = onStrip.item.draggingFrame
-        // The model changes; the rows wait.
+        #expect(coordinator.shownDrop?.landing == .pinned(before: p0))
+        // The model changes; the rows wait, on the rows and back on the strip.
         coordinator.update(config(roots(extraTabInOuter: UUID()), log: log, topInset: 40))
+        _ = scroll.draggingUpdated(drag(pasteboard, at: outline.rect(ofRow: 5).midY, in: outline, window: window))
         #expect(outline.numberOfRows == 11)
-        // Entry before exit: the rows still wait.
-        let onRows = FakeDrag(location: location(outline, row: 5, fraction: 0.5, x: 130), pasteboard: pasteboard, window: window)
-        onRows.item.setDraggingFrame(pinFrame, contents: nil)
-        _ = outline.draggingEntered(onRows)
-        scroll.draggingExited(onStrip)
-        #expect(outline.numberOfRows == 11)
-        // Exit before entry: the drag is out of the sidebar for that time,
-        // and the rows that waited come in.
-        outline.draggingExited(onRows)
-        #expect(outline.numberOfRows == 12)
-        _ = scroll.draggingEntered(onStrip)
         _ = scroll.draggingUpdated(onStrip)
-        #expect(coordinator.shownDrop?.conversion == .pinned)
-        // Out of the sidebar: the row's own image, no drop shown.
+        #expect(outline.numberOfRows == 11)
+        // Out of the sidebar: the rows come in.
         scroll.draggingExited(onStrip)
         #expect(coordinator.shownDrop == nil)
-        #expect(onStrip.item.draggingFrame.height < pinFrame.height)
-        #expect(onStrip.item.draggingFrame.height > 0)
+        #expect(outline.numberOfRows == 12)
+
+        // A tab: the exit gives it its own image back.
+        let tabBoard = try self.pasteboard(with: #require(SidebarOutlineDrag.writer(for: .tab(projectID: deep, tabID: d0))))
+        defer { tabBoard.releaseGlobally() }
+        let tabDrag = drag(tabBoard, at: -30, in: outline, window: window)
+        _ = scroll.draggingEntered(tabDrag)
+        _ = scroll.draggingUpdated(tabDrag)
+        let pinFrame = tabDrag.item.draggingFrame
+        #expect(pinFrame.height > outline.rowHeight)
+        scroll.draggingExited(tabDrag)
+        #expect(tabDrag.item.draggingFrame.height < pinFrame.height)
+        #expect(tabDrag.item.draggingFrame.height > 0)
     }
 
     /// The rows of the model wait while a drag is on: the outline view
