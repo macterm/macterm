@@ -1275,11 +1275,15 @@ struct StatusPill<Icon: View>: View {
 }
 
 /// The one chrome of every badge in a pane's corner, so that all of them
-/// have the same height, font, padding and corner: the native glass capsule
-/// button on macOS 26, below that the flat badge in system colors. With
-/// no action, the pill takes no clicks.
+/// have the same height, font, padding and corner: a native glass capsule on
+/// macOS 26, below that the flat capsule in system colors. With no action,
+/// the pill takes no clicks.
 ///
-/// At rest the pill shows its icon only. The pointer on the pill reveals the
+/// At rest the pill shows its icon only, and it is a circle (Ethan, issue
+/// 0879): the icon is in a square of `iconSide`, with `restInset` on each
+/// side. The pill is not the `.glass` button style, because that style puts
+/// 10 pt of padding at each end of a capsule and 3 pt at its top and bottom,
+/// and has no way to change them. The pointer on the pill reveals the
 /// title: the pill widens on the curve of `PaletteMotion`, and the badges
 /// beside it move with it. With Reduce Motion, the change has no animation.
 /// The hover comes from `RowHoverTracker`, an AppKit tracking area. The
@@ -1298,11 +1302,28 @@ struct StatusPill<Icon: View>: View {
 /// the trailing edge, so a narrower pill moves out from under the pointer,
 /// and then the pill closes.
 struct PanePill<Icon: View>: View {
-    /// The least height of every pill's content: the tallest icon. The
-    /// glass button sizes to its label, and the icons have different heights.
-    /// It is also the least width of the icon. A wider icon makes a wider
-    /// pill.
-    static var contentHeight: CGFloat { 15 }
+    /// The side of the square that holds the icon: the widest icon of a
+    /// pill at rest (`eye`, 17 pt). Every pill at rest therefore has the
+    /// same size, whichever icon or spinner it shows. A wider icon makes a
+    /// wider pill.
+    static var iconSide: CGFloat { 17 }
+
+    /// The padding on each side of a pill at rest, and at the top and bottom
+    /// of every pill. A pill at rest is 25 pt by 25 pt.
+    static var restInset: CGFloat { 4 }
+
+    /// The padding at each end of a pill that shows its title.
+    static var titleInset: CGFloat { 10 }
+
+    /// The font of the title: the font of a small glass button on macOS 26,
+    /// below that the flat badge's medium weight.
+    static var font: Font {
+        if #available(macOS 26.0, *), WindowAppearance.glassSupported {
+            .system(size: 11)
+        } else {
+            .system(size: 11, weight: .medium)
+        }
+    }
 
     /// The widest that a title gets. A longer program message ends in an
     /// ellipsis.
@@ -1345,15 +1366,19 @@ struct PanePill<Icon: View>: View {
     var body: some View {
         Group {
             if #available(macOS 26.0, *), WindowAppearance.glassSupported {
-                Button(action: action ?? {}) { label }
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.capsule)
-                    .controlSize(.small)
+                Button(action: action ?? {}) {
+                    label
+                        .font(Self.font)
+                        .contentShape([.interaction, .focusEffect], Capsule())
+                }
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(action != nil), in: .capsule)
             } else {
                 Button(action: action ?? {}) {
                     label
+                        .font(Self.font)
                         .modifier(FlatPillChrome())
-                        .contentShape(Rectangle())
+                        .contentShape([.interaction, .focusEffect], Capsule())
                 }
                 .buttonStyle(.plain)
             }
@@ -1385,7 +1410,10 @@ struct PanePill<Icon: View>: View {
             accessibilityLabel: accessibilityLabel,
             icon: icon
         )
-        .frame(minHeight: Self.contentHeight)
+        // A change of the reveal animates the padding in the same
+        // transaction as the width of the title.
+        .padding(.horizontal, isRevealed ? Self.titleInset : Self.restInset)
+        .padding(.vertical, Self.restInset)
     }
 
     private var isRevealed: Bool {
@@ -1454,7 +1482,7 @@ struct PanePillLabel<Icon: View>: View {
 
     var body: some View {
         RevealLayout(reveal: reveal) {
-            icon().frame(minWidth: PanePill<Icon>.contentHeight)
+            icon().frame(minWidth: PanePill<Icon>.iconSide, minHeight: PanePill<Icon>.iconSide)
             ZStack(alignment: .leading) {
                 // Hidden, so that the title keeps the width of the widest.
                 ForEach(heldTitles, id: \.self) { Text($0).hidden() }
@@ -1525,21 +1553,16 @@ private struct RevealLayout: Layout {
 }
 
 /// The flat chrome of a pill below macOS 26, in system colors. The pill is
-/// over terminal text, so its fill is a material.
+/// over terminal text, so its fill is a material. The pill gives the font
+/// and the padding.
 private struct FlatPillChrome: ViewModifier {
     func body(content: Content) -> some View {
         content
-            .font(.system(size: 11, weight: .medium))
             .foregroundStyle(.primary)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
             .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                Capsule()
                     .fill(.regularMaterial)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
-                    )
+                    .overlay(Capsule().stroke(Color(nsColor: .separatorColor), lineWidth: 1))
             )
     }
 }

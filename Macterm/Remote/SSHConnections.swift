@@ -49,7 +49,8 @@ final class SSHConnections {
         /// The ssh of PATH, through `/usr/bin/env`, as every background
         /// operation of a remote project.
         var ssh: [String] = ["/usr/bin/env", "ssh"]
-        /// Options in front of every other argument. Tests give `-F <config>`.
+        /// Options in front of every other argument: `-F <config>` in a run
+        /// with a `$HOME` of its own (`SSHConfigHosts.sshOptions`), and in tests.
         var options: [String] = []
         /// Where Macterm's own ControlPaths go. Mode 0700.
         var controlDirectory: URL
@@ -64,6 +65,8 @@ final class SSHConnections {
 
         static var live: Configuration {
             Configuration(
+                // The config of `$HOME`, the one that New Remote Project lists.
+                options: SSHConfigHosts.sshOptions(),
                 controlDirectory: FileStorage.appSupportDirectory().appendingPathComponent("cm", isDirectory: true),
                 askpass: Bundle.main.resourceURL?.appendingPathComponent("ssh-bridge/macterm-askpass").path,
                 environment: LocalServer.bundled.map { [SSHConnections.askpassSocketVariable: $0.socketPath] } ?? [:],
