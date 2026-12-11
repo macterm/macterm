@@ -42,14 +42,14 @@ struct PanePillTests {
     }
 
     /// At rest a pill shows its icon only: the label is at least
-    /// `contentHeight` wide, and much narrower than its title.
+    /// `iconSide` wide, and much narrower than its title.
     @Test
     func a_label_at_rest_is_its_icon_only() {
         let icons = ["eye", "character.cursor.ibeam", "lock.fill", "network.slash", "arrow.down.right.and.arrow.up.left"]
         for icon in icons {
             let width = Self.size(Self.label(icon, reveal: 0)).width
-            #expect(width >= PanePill<EmptyView>.contentHeight, "\(icon)")
-            #expect(width < PanePill<EmptyView>.contentHeight + 8, "\(icon)")
+            #expect(width >= PanePill<EmptyView>.iconSide, "\(icon)")
+            #expect(width < PanePill<EmptyView>.iconSide + 8, "\(icon)")
         }
     }
 
@@ -123,19 +123,33 @@ struct PanePillTests {
     }
 
     /// Every whole badge at rest (chrome, padding and icon, the spinner too)
-    /// is near round: much narrower than a badge that shows its title.
+    /// is a circle of one size: as wide as it is high, whichever icon it
+    /// shows (Ethan, issue 0879).
     @Test
-    func every_badge_at_rest_shows_no_title() {
-        let rest: [(String, CGFloat)] = [
-            ("Read-Only", Self.size(ModePill(title: "Read-Only", systemImage: "eye", help: "") {}).width),
-            ("Zoomed", Self.size(ZoomIndicator {}).width),
-            ("Reconnecting", Self.size(RemoteLinkPill(badge: .reconnecting)).width),
-            ("Connection Lost", Self.size(RemoteLinkPill(badge: .lost)).width),
-            ("Secure Input", Self.size(SecureInputBadge()).width),
+    func every_badge_at_rest_is_a_circle_of_one_size() {
+        let rest: [(String, CGSize)] = [
+            ("Read-Only", Self.size(ModePill(title: "Read-Only", systemImage: "eye", help: "") {})),
+            ("Copy Mode", Self.size(ModePill(title: "Copy Mode", systemImage: "character.cursor.ibeam", help: "") {})),
+            ("Outdated", Self.size(ModePill(title: "Outdated", systemImage: "arrow.triangle.2.circlepath", help: "") {})),
+            ("Zoomed", Self.size(ZoomIndicator {})),
+            ("Reconnecting", Self.size(RemoteLinkPill(badge: .reconnecting))),
+            ("Connection Lost", Self.size(RemoteLinkPill(badge: .lost))),
+            ("Secure Input", Self.size(SecureInputBadge())),
         ]
-        let height = Self.badges[0].1
-        for (name, width) in rest {
-            #expect(width < height * 2, "\(name): \(width)")
+        let side = PanePill<EmptyView>.iconSide + 2 * PanePill<EmptyView>.restInset
+        for (name, size) in rest {
+            #expect(size == CGSize(width: side, height: side), "\(name): \(size)")
         }
+    }
+
+    /// A badge that shows its title has `titleInset` at each end: the open
+    /// pill is its label and two insets.
+    @Test
+    func an_open_badge_has_the_title_inset_at_each_end() {
+        let pill = Self.size(ProgramStatusPill(badge: .done, status: nil)).width
+        let label = Self.size(PanePillLabel(title: "Done", reveal: 1) {
+            Image(systemName: "checkmark.circle.fill")
+        }.font(.system(size: 11))).width
+        #expect(abs(pill - (label + 2 * PanePill<EmptyView>.titleInset)) < 1, "\(pill) \(label)")
     }
 }
