@@ -21,7 +21,7 @@ struct SidebarOutline: NSViewRepresentable {
     /// The open projects of this window (`WindowState.expandedRows`).
     let expanded: Set<UUID>
     /// The space at the top and the bottom that the toolbar, the pin strip
-    /// and the footer take. The rows scroll under them, as the `List`'s do.
+    /// and the footer take. The rows scroll under them.
     let insets: EdgeInsets
     /// The content of one row.
     let row: (SidebarItem) -> AnyView
@@ -101,8 +101,7 @@ struct SidebarOutline: NSViewRepresentable {
         /// True from the start of a drag of a row to its end, and while a
         /// drag from another place is over the rows. The rows of the model
         /// then wait (`update`, design 016 §1). When the user holds a drag on
-        /// a closed project, AppKit opens it (spring loading). The `List`
-        /// also opens a closed project under a drag on its header.
+        /// a closed project, AppKit opens it (spring loading).
         private(set) var dragActive = false
         private var dropActive = false
         /// The drop that the outline view shows: the line, or the drop on a
@@ -289,7 +288,7 @@ struct SidebarOutline: NSViewRepresentable {
 
         func outlineView(_: NSOutlineView, pasteboardWriterForItem item: Any) -> (any NSPasteboardWriting)? {
             guard config?.drag != nil, let entry = item as? Entry else { return nil }
-            // One row drags: the row that the press was on, as in the `List`.
+            // One row drags: the row that the press was on.
             let row = outline.row(forItem: entry)
             guard outline.pressedRow < 0 || outline.pressedRow == row else { return nil }
             return SidebarOutlineDrag.writer(for: entry.item)

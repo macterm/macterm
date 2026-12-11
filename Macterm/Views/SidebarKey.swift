@@ -3,8 +3,8 @@ import AppKit
 /// Return and Cmd-Delete on the sidebar's rows (design 016, Ethan in issue
 /// 0820: option A). Return renames the selected row. Cmd-Delete removes the
 /// selection, with the rule of the menu's Remove (`AppState.requestRemove`).
-/// The keys go to the sidebar while its `List` or outline view has the keys
-/// of its window (`SidebarKeyResponder`).
+/// The keys go to the sidebar while its outline view has the keys of its
+/// window (`SidebarKeyResponder`).
 enum SidebarKey: Equatable {
     case returnKey
     case commandDelete

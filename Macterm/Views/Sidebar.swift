@@ -21,18 +21,18 @@ private let projectActionGap: CGFloat = 4
 /// deliberately sits past `rowTrailingInset` rather than inside it.
 ///
 /// That inset exists to stop row *content* reading as overflowing the
-/// selection highlight, and a trailing accessory is not content: the List
-/// draws each row's background (the highlight) well past the line content
+/// selection highlight, and a trailing accessory is not content: the row
+/// view draws each row's background (the highlight) well past the line content
 /// stops at, and that strip is exactly where a trailing control belongs.
 /// Respecting the inset instead stranded the plus short of the row's visual
 /// end with an empty gutter to its right.
 ///
 /// The target is the row's own visual right end: the trailing edge of the
-/// selection highlight the List draws behind a selected row. That is what
+/// selection highlight the row view draws behind a selected row. That is what
 /// the eye reads as where the row stops, and it sits a few points past the
 /// content region — hence the negative inset. The overhang is MEASURED
 /// against a selected tab row's capsule, because SwiftUI exposes no metric
-/// for a List row's background insets; deriving it from `rowTrailingInset`
+/// for a row's background insets; deriving it from `rowTrailingInset`
 /// instead put the action's box a full half-width past the highlight.
 private let sidebarRowHighlightOverhang: CGFloat = 3
 
@@ -56,7 +56,7 @@ private let projectActionRevealAnimation: Animation = .easeInOut(duration: 0.12)
 
 @MainActor
 enum SidebarLayoutMetrics {
-    /// The strip above the rows: the space of the `List`'s idle Pin Tab
+    /// The strip above the rows. It was the idle height of the old Pin Tab
     /// band, so the rows start where they did.
     static let topStripHeight: CGFloat = 8
 }
@@ -93,27 +93,17 @@ private extension View {
 /// its source project so a drop can tell a same-project reorder from a
 /// cross-project move. `TerminalTab` itself is a live reference type (owns
 /// surfaces) and must never be encoded/serialized — only these two UUIDs
-/// travel, and the drop looks the tab back up by id.
-struct MovableTab: Codable, Transferable {
+/// travel as JSON (`SidebarOutlineDrag.writer`), and the drop looks the tab
+/// back up by id.
+struct MovableTab: Codable {
     let tabID: UUID
     let sourceProjectID: UUID
-
-    static var transferRepresentation: some TransferRepresentation {
-        CodableRepresentation(contentType: .mactermTab)
-    }
 }
 
-/// In-app drag payload for a sidebar project header — the project's id.
-/// Project reordering is driven by this drag rather than `List`'s `.onMove`,
-/// because `.onMove` puts the whole List in reorder mode and hijacks the tab
-/// rows' `.draggable` gesture (so tab drag-and-drop never fired). With both
-/// projects and tabs on the Transferable path, they coexist.
-struct MovableProject: Codable, Transferable {
+/// In-app drag payload for a sidebar project row: the project's id, as JSON
+/// (`SidebarOutlineDrag.writer`).
+struct MovableProject: Codable {
     let projectID: UUID
-
-    static var transferRepresentation: some TransferRepresentation {
-        CodableRepresentation(contentType: .mactermProject)
-    }
 }
 
 extension UTType {
@@ -121,35 +111,12 @@ extension UTType {
     static let mactermProject = UTType(exportedAs: "com.thdxg.macterm.project-move")
 }
 
-/// Import-side union of the drag payloads a project HEADER accepts, so a
-/// single view can accept all of them through ONE `.dropDestination`. This
-/// exists because stacking two `.dropDestination`s (one per payload type) on
-/// the same view is non-deterministic: only one of the two registrations
-/// wins, and which one flips with unrelated view changes — measured live, the
-/// project header accepted project drops in one build and silently rejected
-/// them in the next. Never stack drop destinations; widen the payload instead.
-/// Import-only: drags still lift as `MovableTab`/`MovableProject` (their
-/// `CodableRepresentation` is JSON, which is what the decoders here parse) or,
-/// for a pane, as the raw UUID bytes an `NSDraggingSession` writes.
-enum SidebarDropItem: Transferable {
+/// What a drag on the sidebar's rows carries: a tab row, a project row, or
+/// a pane from the tab area (`SidebarOutlineDrag.item(on:)`).
+enum SidebarDropItem {
     case tab(MovableTab)
     case project(MovableProject)
     case pane(MovablePane)
-
-    static var transferRepresentation: some TransferRepresentation {
-        DataRepresentation(importedContentType: .mactermTab) { data in
-            try .tab(JSONDecoder().decode(MovableTab.self, from: data))
-        }
-        DataRepresentation(importedContentType: .mactermProject) { data in
-            try .project(JSONDecoder().decode(MovableProject.self, from: data))
-        }
-        DataRepresentation(importedContentType: .mactermPaneID) { data in
-            guard let pane = MovablePane(payload: data) else {
-                throw CocoaError(.coderInvalidValue)
-            }
-            return .pane(pane)
-        }
-    }
 }
 
 struct SidebarContent: View {
@@ -175,18 +142,15 @@ struct SidebarContent: View {
     private var presentation: SidebarPresentationState
     private let isInteractive: Bool
     private let paintsFallbackFooterBackground: Bool
-    private let forcesScrollEdgeEffects: Bool
 
     init(
         presentation: SidebarPresentationState,
         isInteractive: Bool,
-        paintsFallbackFooterBackground: Bool = true,
-        forcesScrollEdgeEffects: Bool = false
+        paintsFallbackFooterBackground: Bool = true
     ) {
         self.presentation = presentation
         self.isInteractive = isInteractive
         self.paintsFallbackFooterBackground = paintsFallbackFooterBackground
-        self.forcesScrollEdgeEffects = forcesScrollEdgeEffects
     }
 
     var body: some View {
@@ -197,69 +161,70 @@ struct SidebarContent: View {
             .safeAreaInset(edge: .top, spacing: 0) {
                 Color.clear.frame(height: SidebarLayoutMetrics.topStripHeight)
             }
-        .sidebarSafeAreaBar(
-            isPresented: showNewProjectButton && !footerInAccessory,
-            paintsFallbackBackground: paintsFallbackFooterBackground
-        ) {
-            SidebarFooter(padding: SidebarFooter.barPadding, onNewProject: openNewProjectScreen)
-        }
-        .onChange(of: orderedItems, initial: true) { _, items in
-            presentation.orderedItems = items
-        }
-        .onChange(of: presentation.selection) { _, items in
-            // A change of the selection ends the hold of the last tab that
-            // the user selected, unless it holds the selected tab. A tab
-            // that the user selects now holds below. A tab that the window
-            // shows by other means (Cmd-1, a new tab) then takes the keys.
-            appState.endSidebarHold(unlessOn: items, in: windowState)
-            // Navigation follows a single selection only. A multi-selection is
-            // for bulk actions (delete), so it must not yank the active project
-            // or tab around as rows are added to the selection.
-            guard isInteractive, items.count == 1, let item = items.first else { return }
-            switch item {
-            case let .project(projectID):
-                guard let project = projectStore.projects.first(where: { $0.id == projectID }) else { return }
-                appState.showProjectScreen(project, in: windowState)
-            case let .tab(projectID, tabID):
-                appState.holdSidebarKeys(onTab: tabID, of: projectID, in: windowState)
-                // A pinned row: loaded → select; unloaded → restore from
-                // its declaration.
-                if let project = appState.model.project(projectID) {
-                    appState.showTab(tabID, of: project, in: windowState)
+            .sidebarSafeAreaBar(
+                isPresented: showNewProjectButton && !footerInAccessory,
+                paintsFallbackBackground: paintsFallbackFooterBackground
+            ) {
+                SidebarFooter(padding: SidebarFooter.barPadding, onNewProject: openNewProjectScreen)
+            }
+            .onChange(of: orderedItems, initial: true) { _, items in
+                presentation.orderedItems = items
+            }
+            .onChange(of: presentation.selection) { _, items in
+                // A change of the selection ends the hold of the last tab that
+                // the user selected, unless it holds the selected tab. A tab
+                // that the user selects now holds below. A tab that the window
+                // shows by other means (Cmd-1, a new tab) then takes the keys.
+                appState.endSidebarHold(unlessOn: items, in: windowState)
+                // Navigation follows a single selection only. A multi-selection is
+                // for bulk actions (delete), so it must not yank the active project
+                // or tab around as rows are added to the selection.
+                guard isInteractive, items.count == 1, let item = items.first else { return }
+                switch item {
+                case let .project(projectID):
+                    guard let project = projectStore.projects.first(where: { $0.id == projectID }) else { return }
+                    appState.showProjectScreen(project, in: windowState)
+                case let .tab(projectID, tabID):
+                    appState.holdSidebarKeys(onTab: tabID, of: projectID, in: windowState)
+                    // A pinned row: loaded → select; unloaded → restore from
+                    // its declaration.
+                    if let project = appState.model.project(projectID) {
+                        appState.showTab(tabID, of: project, in: windowState)
+                    }
                 }
             }
-        }
-        .onChange(of: windowState.activeProjectID) {
-            // `WindowState` opens the section of the new project itself.
-            syncSelection()
-        }
-        .onChange(of: activeTabID) {
-            syncSelection()
-        }
-        .onAppear {
-            syncSelection()
-        }
-        // A folder dropped anywhere on the sidebar opens as a project. Over
-        // everything, including the rows' own drop targets, which it can't
-        // disturb: it takes file drags only (see `SidebarFolderDropTarget`).
-        .overlay {
-            SidebarFolderDropTarget(isEnabled: isInteractive) { paths in
-                openDroppedFolders(paths)
+            .onChange(of: windowState.activeProjectID) {
+                // `WindowState` opens the section of the new project itself.
+                syncSelection()
             }
-        }
+            .onChange(of: activeTabID) {
+                syncSelection()
+            }
+            .onAppear {
+                syncSelection()
+            }
+            // A folder dropped anywhere on the sidebar opens as a project. Over
+            // everything, including the rows' own drop targets, which it can't
+            // disturb: it takes file drags only (see `SidebarFolderDropTarget`).
+            .overlay {
+                SidebarFolderDropTarget(isEnabled: isInteractive) { paths in
+                    openDroppedFolders(paths)
+                }
+            }
     }
 
-    /// True in the overlay sidebar when it shows the footer: the outline
-    /// view's rows end at the footer. The overlay's footer has no
-    /// background. AppKit blurs rows under a footer only in a split view
-    /// item's accessory (`SidebarFooterAccessory`).
-    private var rowsStopAtFooter: Bool {
-        forcesScrollEdgeEffects && showNewProjectButton
+    /// True before macOS 26 in the overlay sidebar when it shows the
+    /// footer: the footer is a SwiftUI bar with no background there, so the
+    /// rows end at it. On macOS 26 and later the footer is the bottom
+    /// accessory of a split view item (`SidebarFooterAccessory`, also in
+    /// the overlay: `SidebarPeekSplit`), which blurs the rows under it.
+    private var rowsEndAtFooter: Bool {
+        if #available(macOS 26.0, *) { return false }
+        return !paintsFallbackFooterBackground && showNewProjectButton
     }
 
-    /// The rows in our own outline view (design 016, step 1). The same rows
-    /// as the `List`, with no drags and no menus yet. The rows scroll under
-    /// the toolbar, the pin strip and the footer, as the `List`'s do. The
+    /// The rows in our own outline view (design 016). The rows scroll under
+    /// the toolbar, the top strip and the footer. The
     /// first row starts at the safe area, with no `topContentMargin`: with it
     /// the rows were 3.5 pt lower than the `List`'s (ui-review 0793).
     private var outlineRows: some View {
@@ -271,7 +236,7 @@ struct SidebarContent: View {
                 insets: EdgeInsets(
                     top: proxy.safeAreaInsets.top,
                     leading: 0,
-                    bottom: rowsStopAtFooter ? 0 : proxy.safeAreaInsets.bottom,
+                    bottom: rowsEndAtFooter ? 0 : proxy.safeAreaInsets.bottom,
                     trailing: 0
                 ),
                 row: { outlineRow($0) },
@@ -308,7 +273,7 @@ struct SidebarContent: View {
                 },
                 drag: isInteractive ? outlineDrag : nil
             )
-            .ignoresSafeArea(edges: rowsStopAtFooter ? .top : .all)
+            .ignoresSafeArea(edges: rowsEndAtFooter ? .top : .all)
         }
         .background {
             if #available(macOS 26.0, *) {
@@ -326,7 +291,7 @@ struct SidebarContent: View {
 
     /// The drops on the outline view (design 016, step 3). The outline
     /// view decides the place (`SidebarDropRule`); these calls move the
-    /// model, as the `List`'s drop destinations do.
+    /// model.
     private var outlineDrag: SidebarOutlineDrag {
         SidebarOutlineDrag(
             pinnedProject: appState.model.projects.first { $0.sidebar == .top }?.id ?? Self.noPinnedProject,
@@ -356,7 +321,6 @@ struct SidebarContent: View {
             let offset = SidebarOutlineDrag.offset(before: before, in: appState.model.tabs(of: projectID).map(\.id))
             receivePaneDrop([pane], into: project, at: offset)
         case let (.scratch(before), _):
-            // The same move as a drop among the scratch rows of the `List`.
             // The first scratch tab makes the hidden project.
             guard let id = appState.ensureScratchProject() else { return false }
             return performOutlineDrop(item, at: .tabs(project: id, before: before))
@@ -370,7 +334,8 @@ struct SidebarContent: View {
         return true
     }
 
-    /// The rows of the outline view, in the order of the `List`.
+    /// The rows of the outline view: the pinned rows, the project tree,
+    /// then the scratch rows.
     private var outlineRoots: [SidebarOutlineNode] {
         SidebarOutlineNode.roots(
             pinned: appState.pinnedRecords.map { .tab(projectID: pinnedID, tabID: $0.id) },
@@ -382,9 +347,8 @@ struct SidebarContent: View {
         )
     }
 
-    /// The content of one row of the outline view: the same view as the
-    /// `List`'s row, with the model in its environment (a hosting view has
-    /// no environment of its own).
+    /// The content of one row of the outline view, with the model in its
+    /// environment (a hosting view has no environment of its own).
     private func outlineRow(_ item: SidebarItem) -> AnyView {
         let content = switch item {
         case let .project(id):
@@ -423,7 +387,7 @@ struct SidebarContent: View {
 
     // MARK: - Pinned rows
 
-    /// The content of a pinned row, in the `List` and in the outline view.
+    /// The content of a pinned row.
     private func pinnedRowLabel(record: PinnedTabRecord, index: Int) -> some View {
         Group {
             if let tab = appState.pinnedTabs.first(where: { $0.id == record.id }) {
@@ -477,7 +441,7 @@ struct SidebarContent: View {
         appState.model.tabs(of: project.id).count
     }
 
-    /// The content of a tab row, in the `List` and in the outline view.
+    /// The content of a tab row.
     private func tabRowLabel(tab: TerminalTab, index tabIndex: Int, project: Project) -> some View {
         SidebarTabRow(
             tab: tab,
@@ -500,7 +464,7 @@ struct SidebarContent: View {
         .contentShape(Rectangle())
     }
 
-    /// The content of a project row, in the `List` and in the outline view.
+    /// The content of a project row.
     private func projectHeaderLabel(project: Project) -> some View {
         SidebarProjectHeader(
             project: project,
@@ -511,12 +475,10 @@ struct SidebarContent: View {
         )
     }
 
-    /// Every visible row that can be selected, in visual order, mirroring
-    /// the `List` body: the pinned records, then the project tree
-    /// (`SidebarTree.selectableItems`), then the scratch rows. Published to
-    /// `presentation` so a shift-click on a row title can resolve the range
-    /// between two rows — the List keeps its own copy of this order for the
-    /// clicks it still handles itself.
+    /// Every visible row that can be selected, in visual order: the pinned
+    /// records, then the project tree (`SidebarTree.selectableItems`), then
+    /// the scratch rows. Published to `presentation` for the sidebar's keys
+    /// (`AppState.requestRemove`).
     private var orderedItems: [SidebarItem] {
         let pinned = pinnedID
         var items: [SidebarItem] = appState.pinnedRecords.map {
@@ -785,7 +747,7 @@ enum SidebarProjectAction {
     }
 }
 
-/// A project's `DisclosureGroup` label: the ordinary project row, plus an
+/// A project row: the ordinary project row, plus an
 /// optional new-tab button revealed while the pointer rests on the row.
 ///
 /// Three things here are load-bearing, all of them learned from this
@@ -801,7 +763,7 @@ enum SidebarProjectAction {
 /// That distinction is the entire bug this feature shipped with the first
 /// time. Expressing the reveal as a `@ViewBuilder` if/else makes a
 /// `_ConditionalContent` whose two branches are different types, and this
-/// view is a `List` row carrying `.tag` and a `.dropDestination`. Swapping
+/// view was a `List` row then, with `.tag` and a `.dropDestination`. Swapping
 /// branches does not re-layout the row — it tears the subtree down and builds
 /// a new one, and the `NSTableView` under the outline reuses row views across
 /// the churn: duplicated project rows, a tab row's icon drawn over a project
@@ -821,7 +783,7 @@ enum SidebarProjectAction {
 /// kept it off the row the pointer was on.
 ///
 /// **The hover state lives here, not on `SidebarContent`.** Held one level up
-/// it was read inside the `List` builder, so a single pointer crossing
+/// it was read where the rows are built, so a single pointer crossing
 /// invalidated the pinned section, every project, and every tab row.
 private struct SidebarProjectHeader: View {
     let project: Project
@@ -933,8 +895,8 @@ private struct SidebarProjectRow: View {
     @Environment(\.controlActiveState)
     private var activeState
 
-    /// The untagged folder in the outline view, as the `List` draws the icon
-    /// of a sidebar `Label`: the system accent color (System Settings →
+    /// The untagged folder, as a sidebar `List` draws the icon of a
+    /// `Label`: the system accent color (System Settings →
     /// Appearance) while the window is active, dim while it is not, and the
     /// row's own color on a selected row of a focused outline view.
     private var outlineFolderStyle: AnyShapeStyle {
@@ -1102,7 +1064,7 @@ private struct SidebarTabRow: View {
                 .onAppear { focused = true }
         } else {
             TabRowTitle(tab: tab)
-            }
+        }
     }
 
     /// The icon of a drag image (`SidebarRowDragImage`). It takes the
@@ -1197,7 +1159,7 @@ private struct SidebarTabRow: View {
 /// The New Project button at the foot of the sidebar: the New Project
 /// screen of the palette (a typed path, a remote spec, or Select in Finder).
 struct SidebarFooter: View {
-    /// The `List`'s footer, a SwiftUI bar. The edges pad the label's
+    /// The footer as a SwiftUI bar (before macOS 26). The edges pad the label's
     /// *layout* box, whose slack differs for each edge. The leading side
     /// bearing of the `plus` symbol pushes its ink about 4.5 pt in, the line
     /// box ends about 0.5 pt below the text's descender, and the cap height

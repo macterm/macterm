@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 @testable import Macterm
 import Testing
@@ -31,5 +32,34 @@ struct SidebarFooterAccessoryTests {
     @available(macOS 26.0, *)
     func rows_that_fit_above_the_footer_are_not_under_it() {
         #expect(!under(900))
+    }
+
+    /// The probe finds the item of the nearest split view controller that
+    /// holds it: the overlay sidebar's own item (`SidebarPeekSplit`), as
+    /// the window's sidebar item (design 016 §9).
+    @Test
+    @available(macOS 26.0, *)
+    func the_probe_finds_the_item_of_the_split_view_that_holds_it() {
+        let rows = NSViewController()
+        rows.view = NSView(frame: NSRect(x: 0, y: 0, width: 200, height: 400))
+        let probe = NSView(frame: .zero)
+        rows.view.addSubview(probe)
+        let split = NSSplitViewController()
+        let item = NSSplitViewItem(viewController: rows)
+        split.addSplitViewItem(item)
+        #expect(SidebarFooterAccessory.Coordinator.item(holding: probe) == nil, "a view in no window")
+
+        let window = NSWindow(
+            contentRect: NSRect(x: -10000, y: -10000, width: 200, height: 400),
+            styleMask: [.titled], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentViewController = split
+        #expect(SidebarFooterAccessory.Coordinator.item(holding: probe) === item)
+
+        let loose = NSView(frame: .zero)
+        window.contentView?.superview?.addSubview(loose)
+        #expect(SidebarFooterAccessory.Coordinator.item(holding: loose) == nil, "a view in no split view")
     }
 }
