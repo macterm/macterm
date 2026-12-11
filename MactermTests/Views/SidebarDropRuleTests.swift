@@ -82,18 +82,59 @@ struct SidebarDropRuleTests {
 
     @Test
     func the_pinned_and_the_scratch_rows_are_slots_with_no_pill() {
-        #expect(drop(.tab(o0), nil, 0) == SidebarDrop(parent: nil, index: 0, landing: .pinned(before: p0), pill: nil))
+        #expect(drop(.tab(o0), nil, 0) == SidebarDrop(parent: nil, index: 0, landing: .pinned(before: p0), pill: nil, conversion: .pinned))
         #expect(drop(.tab(o0), nil, 1)?.landing == .pinned(before: nil))
         #expect(drop(.tab(o0), nil, 3, below: 0.5) == SidebarDrop(
             parent: nil,
             index: 3,
             landing: .scratch(before: x0),
             pill: nil,
-            convertsToScratch: true
+            conversion: .scratch
         ))
         #expect(drop(.tab(o0), nil, 4, below: 1.5)?.landing == .scratch(before: nil))
         // A pane to a pinned slot.
         #expect(drop(.pane(UUID(), canSeparate: true), nil, 0)?.landing == .pinned(before: p0))
+    }
+
+    /// The pin zone (issue 0732): every slot above the first project. A tab
+    /// of a project or a pane there becomes a pinned tab; a pinned tab only
+    /// moves.
+    @Test
+    func above_the_first_project_a_tab_or_a_pane_is_pinned() {
+        #expect(drop(.tab(o0), nil, 1)?.conversion == .pinned)
+        #expect(drop(.tab(x0), nil, 1)?.conversion == .pinned)
+        #expect(drop(.pane(UUID(), canSeparate: true), nil, 1)?.conversion == .pinned)
+        #expect(drop(.tab(o0), .tab(projectID: pinned, tabID: p0), -1, upper: false)?.conversion == .pinned)
+        let p1 = UUID()
+        let two = SidebarDropRule.Tree(roots: [tab(pinned, p1)] + tree.roots, expanded: tree.expanded, pinnedProject: pinned)
+        #expect(drop(.tab(p1), nil, 2, in: two) == SidebarDrop(parent: nil, index: 2, landing: .pinned(before: nil), pill: nil))
+    }
+
+    @Test
+    func with_no_pinned_rows_the_slot_before_the_first_row_pins() {
+        let noPinned = SidebarDropRule.Tree(roots: Array(tree.roots.dropFirst()), expanded: tree.expanded, pinnedProject: pinned)
+        let expected = SidebarDrop(parent: nil, index: 0, landing: .pinned(before: nil), pill: nil, conversion: .pinned)
+        #expect(drop(.tab(o0), nil, 0, in: noPinned) == expected)
+        #expect(drop(.pane(UUID(), canSeparate: true), nil, 0, in: noPinned) == expected)
+        // A project there goes before the first project.
+        #expect(drop(.project(next), nil, 0, in: noPinned)?.landing == .projects(parent: nil, before: outer))
+    }
+
+    /// Above the first row (the strip at the top of the sidebar), whatever
+    /// AppKit proposes: the first pinned slot.
+    @Test
+    func above_the_rows_a_tab_goes_to_the_first_pinned_slot() {
+        func above(_ payload: SidebarDragPayload, _ parent: SidebarItem?, _ index: Int) -> SidebarDrop? {
+            SidebarDropRule.drop(payload, .init(parent: parent, index: index, aboveRows: true), in: tree)
+        }
+        let expected = SidebarDrop(parent: nil, index: 0, landing: .pinned(before: p0), pill: nil, conversion: .pinned)
+        #expect(above(.tab(o0), nil, -1) == expected)
+        #expect(above(.tab(o0), nil, 4) == expected)
+        #expect(above(.tab(o0), .project(outer), -1) == expected)
+        #expect(above(.pane(UUID(), canSeparate: true), nil, 0) == expected)
+        // The first pinned tab there changes nothing; a project goes first.
+        #expect(above(.tab(p0), nil, 0) == nil)
+        #expect(above(.project(next), nil, 0)?.landing == .projects(parent: nil, before: outer))
     }
 
     @Test
@@ -215,13 +256,13 @@ struct SidebarDropRuleTests {
     func in_the_zone_a_tab_or_a_pane_goes_to_the_scratch_rows() {
         // Whatever level AppKit proposes below the rows.
         let noScratch = SidebarDropRule.Tree(roots: Array(tree.roots.dropLast()), expanded: tree.expanded, pinnedProject: pinned)
-        let expected = SidebarDrop(parent: nil, index: 3, landing: .scratch(before: nil), pill: nil, convertsToScratch: true)
+        let expected = SidebarDrop(parent: nil, index: 3, landing: .scratch(before: nil), pill: nil, conversion: .scratch)
         #expect(drop(.tab(o0), nil, 3, below: 0.5, in: noScratch) == expected)
         #expect(drop(.tab(o0), .project(next), 1, below: 2, in: noScratch) == expected)
         #expect(drop(.tab(o0), .project(deep), 2, below: 2, in: noScratch) == expected)
         #expect(drop(.tab(o0), nil, -1, below: 2, in: noScratch) == expected)
         #expect(drop(.tab(p0), nil, 3, below: 2, in: noScratch)?.landing == .scratch(before: nil))
-        #expect(drop(.pane(UUID(), canSeparate: true), nil, 3, below: 2, in: noScratch)?.convertsToScratch == true)
+        #expect(drop(.pane(UUID(), canSeparate: true), nil, 3, below: 2, in: noScratch)?.conversion == .scratch)
         #expect(drop(.pane(UUID(), canSeparate: false), nil, 3, below: 2, in: noScratch) == nil)
         // The tab of the last project too: it leaves its project.
         #expect(drop(.tab(n0), nil, 3, below: 2, in: noScratch)?.landing == .scratch(before: nil))
@@ -243,7 +284,7 @@ struct SidebarDropRuleTests {
             index: 3,
             landing: .scratch(before: x0),
             pill: nil,
-            convertsToScratch: false
+            conversion: nil
         ))
         // Next to its own row: no drop.
         #expect(drop(.tab(x1), nil, 5, below: 2.5, in: two) == nil)

@@ -34,12 +34,12 @@ struct SidebarOutlineDragTests {
         ]
     }
 
-    private func config(_ roots: [SidebarOutlineNode], log: Log) -> SidebarOutline {
+    private func config(_ roots: [SidebarOutlineNode], log: Log, topInset: CGFloat = 0) -> SidebarOutline {
         SidebarOutline(
             roots: roots,
             selection: [],
             expanded: [outer, inner, deep, next],
-            insets: EdgeInsets(),
+            insets: EdgeInsets(top: topInset, leading: 0, bottom: 0, trailing: 0),
             row: { AnyView(Text(String(describing: $0))) },
             passesMouse: { _, _, _ in false },
             onSelect: { _ in },
@@ -281,7 +281,7 @@ struct SidebarOutlineDragTests {
         _ = outline.draggingEntered(zone)
         #expect(!outline.draggingUpdated(zone).isEmpty)
         #expect(coordinator.shownDrop?.landing == .scratch(before: x0))
-        #expect(coordinator.shownDrop?.convertsToScratch == true)
+        #expect(coordinator.shownDrop?.conversion == .scratch)
         // The image has the row and the words under it.
         #expect(zone.item.draggingFrame.height > outline.rowHeight)
         let scratchFrame = zone.item.draggingFrame
@@ -322,6 +322,55 @@ struct SidebarOutlineDragTests {
         #expect(landing(below: 0.3) == .tabs(project: next, before: nil))
         #expect(landing(below: 0.7) == .scratch(before: nil))
         #expect(landing(below: 3) == .scratch(before: nil))
+    }
+
+    /// The strip above the rows is the scroll view's top inset, where the
+    /// outline view has no frame. A drag there goes to the outline view: it
+    /// pins the tab, and the drag shows the pin image (issue 0732).
+    @Test
+    func a_tab_on_the_strip_above_the_rows_is_pinned() throws {
+        let log = Log()
+        let coordinator = SidebarOutline.Coordinator()
+        let scroll = coordinator.makeScrollView()
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 260, height: 480),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        scroll.frame = try #require(window.contentView?.bounds)
+        window.contentView?.addSubview(scroll)
+        coordinator.update(config(roots(), log: log, topInset: 40))
+        window.layoutIfNeeded()
+        let outline = coordinator.outline
+        let pasteboard = try pasteboard(with: #require(SidebarOutlineDrag.writer(for: .tab(projectID: deep, tabID: d0))))
+        defer { pasteboard.releaseGlobally() }
+        // The outline view's own space above the first row pins too.
+        let first = outline.rect(ofRow: 0)
+        #expect(first.minY > 4)
+        let gap = FakeDrag(location: outline.convert(NSPoint(x: 130, y: first.minY - 4), to: nil), pasteboard: pasteboard, window: window)
+        _ = outline.draggingEntered(gap)
+        _ = outline.draggingUpdated(gap)
+        #expect(coordinator.shownDrop?.landing == .pinned(before: p0))
+        outline.draggingExited(gap)
+        // In the scroll view's inset, above the outline view.
+        let point = outline.convert(NSPoint(x: 130, y: -10), to: nil)
+        #expect(try #require(window.contentView?.hitTest(#require(window.contentView?.convert(point, from: nil)))) === scroll)
+        let drag = FakeDrag(location: point, pasteboard: pasteboard, window: window)
+        drag.item.setDraggingFrame(NSRect(x: 0, y: 0, width: 50, height: 10), contents: NSImage(size: NSSize(width: 50, height: 10)))
+        _ = scroll.draggingEntered(drag)
+        #expect(!scroll.draggingUpdated(drag).isEmpty)
+        #expect(coordinator.shownDrop?.landing == .pinned(before: p0))
+        #expect(coordinator.shownDrop?.conversion == .pinned)
+        // The image has the row and the words under it.
+        #expect(drag.item.draggingFrame.height > outline.rowHeight)
+        #expect(scroll.prepareForDragOperation(drag))
+        #expect(scroll.performDragOperation(drag))
+        scroll.concludeDragOperation(drag)
+        #expect(log.drops.count == 1)
+        #expect(log.drops.first?.1 == .pinned(before: p0))
     }
 
     /// The rows of the model wait while a drag is on: the outline view
