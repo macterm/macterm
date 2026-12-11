@@ -106,6 +106,21 @@ print(sys.argv[1] + "/cm/" + hashlib.sha256(e.encode()).digest()[:8].hex())' "$M
   [[ "$output" == *"is not connected"* ]]
 }
 
+@test "forward: with HOME at the account's home, ssh -G gets no -F" {
+  # ssh reads its own config, and the argv does not change.
+  start_local
+  run "$ZMX" pane run --session s1 -- echo hi
+  [ "$(head -n 1 "$T/ssh.log")" = "-G -- box" ]
+}
+
+@test "forward: a server with a HOME of its own gives ssh -G that HOME's config (0891)" {
+  mkdir -p "$T/lhome/.ssh"
+  touch "$T/lhome/.ssh/config"
+  HOME="$T/lhome" start_local
+  run "$ZMX" pane run --session s1 -- echo hi
+  [ "$(head -n 1 "$T/ssh.log")" = "-F $T/lhome/.ssh/config -G -- box" ]
+}
+
 @test "forward: pane run and pane key reach the host's session over the user's own master" {
   export STUB_CONTROLPATH="$T/user-cm"
   touch "$STUB_CONTROLPATH"
