@@ -4,8 +4,8 @@ import Foundation
 /// the project and of each of its tabs — and nowhere else, so a row with no
 /// icon shows no tag.
 ///
-/// Fixed system colors, not the ghostty palette — the same exception
-/// `AgentIcon.brandColor` takes. Deriving them from the user's theme was tried
+/// Fixed system colors, not the ghostty palette: an identity color is the
+/// same in every theme (root `AGENTS.md`, UI principles). Deriving them from the user's theme was tried
 /// and is a trap: a theme puts any color in any ANSI slot (Rose Pine's "cyan"
 /// is a rosy beige), and Rose Pine aliases its bright slots onto its base ones
 /// (`9 == 1`, `13 == 5`), collapsing eight tags into six identical-looking.
