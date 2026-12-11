@@ -2,7 +2,7 @@
 //! and `session.history` always come to the local server. When the session
 //! is on a host, the server sends the request to the host's server over one
 //! ssh channel on the host's master, and gives the host's reply to the
-//! client. Every pane has this one path: no app carries the input.
+//! client. Every pane has this one path: no app carries the request.
 //!
 //! One request, one channel, in three steps, each a child process of the
 //! server that the loop reads:
@@ -180,9 +180,10 @@ const Failure = struct { code: m.ErrorCode, message: []const u8 };
 /// What goes to the host: input, or a read of the session's text.
 pub const Request = union(enum) {
     input: registry.Input,
-    /// `session.history`. The host gets no `tail_lines`: the local server
-    /// cuts the text (`registry.tailLines`), because a host of an older
-    /// build ignores the field and sends all the text.
+    /// `session.history`. The host gets `tail_lines`, and the local server
+    /// cuts the text again (`registry.tailLines`): a host of an older build
+    /// ignores the field and sends all the text. A second cut of text that
+    /// the host cut changes nothing.
     history: struct { scrollback: bool, tail_lines: ?u32 },
 
     pub fn deinit(r: Request, gpa: std.mem.Allocator) void {
@@ -434,7 +435,7 @@ fn greet(s: *Server, f: *Forward, theirs: m.Hello) void {
             .text => |t| m.encodeRequest(&out.writer, request_id, m.SessionSend, .{ .id = f.id, .text = .{ .bytes = t.bytes }, .submit = t.submit }),
             .key => |k| m.encodeRequest(&out.writer, request_id, m.SessionKey, .{ .id = f.id, .chord = k.chord, .option_as_alt = k.option_as_alt }),
         },
-        .history => |h| m.encodeRequest(&out.writer, request_id, m.SessionHistory, .{ .id = f.id, .scrollback = h.scrollback }),
+        .history => |h| m.encodeRequest(&out.writer, request_id, m.SessionHistory, .{ .id = f.id, .scrollback = h.scrollback, .tail_lines = h.tail_lines }),
     }) catch return fail(s, f, out_of_memory);
     c.send(s.gpa, frame.control_channel, .msg, out.written()) catch return fail(s, f, out_of_memory);
 }

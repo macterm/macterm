@@ -104,6 +104,9 @@ print(sys.argv[1] + "/cm/" + hashlib.sha256(e.encode()).digest()[:8].hex())' "$M
   run "$ZMX" pane key --session s1 ctrl+c
   [ "$status" -eq 1 ]
   [[ "$output" == *"is not connected"* ]]
+  run "$ZMX" pane dump --session s1
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"The host box is not connected."* ]]
 }
 
 @test "forward: pane run and pane key reach the host's session over the user's own master" {
@@ -133,7 +136,7 @@ json_py() {
   python3 -c "import json, sys; r = json.load(sys.stdin); print($1)"
 }
 
-@test "forward: pane dump reads the host's session, and the local server cuts the text for tail_lines" {
+@test "forward: pane dump reads the host's session, and tail_lines gives its last lines" {
   export STUB_CONTROLPATH="$T/user-cm"
   touch "$STUB_CONTROLPATH"
   start_host
@@ -144,6 +147,8 @@ json_py() {
     [ "$status" -eq 0 ]
   done
   host_shows "DUMP-4"
+  local before
+  before=$(grep -c -- 'ProxyCommand=/usr/bin/false' "$T/ssh.log")
   run "$ZMX" pane dump --session s1
   [ "$status" -eq 0 ]
   [[ "$output" == *"DUMP-1"* && "$output" == *"DUMP-4"* ]]
@@ -154,8 +159,8 @@ json_py() {
   run "$ZMX" api call session.history --args '{"id": "s1", "tail_lines": 2}'
   [ "$status" -eq 0 ]
   [ "$(printf '%s' "$output" | json_py 'len(r["text"].rstrip("\n").split("\n")) <= 2 and r["truncated"] and r["lines_cut"] > 0')" = "True" ]
-  # Each read went over a channel on the master, as the input does.
-  [ "$(grep -c -- 'ProxyCommand=/usr/bin/false' "$T/ssh.log")" -eq 7 ]
+  # Each of the three reads went over a channel on the master, as the input does.
+  [ "$(grep -c -- 'ProxyCommand=/usr/bin/false' "$T/ssh.log")" -eq $((before + 3)) ]
 }
 
 @test "forward: Macterm's own master in the state folder carries the input when the config names none" {
