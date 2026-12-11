@@ -401,7 +401,7 @@ final class DesktopWidgetContentView: NSView {
         shield.isHidden = isEditing
         doneButton.isHidden = !isEditing
         layer?.borderWidth = isEditing ? 3 : 0
-        layer?.borderColor = MactermTheme.nsAccent.cgColor
+        layer?.borderColor = NSColor.controlAccentColor.cgColor
     }
 
     /// A capsule in the widget's bottom-right corner, concentric with it:
