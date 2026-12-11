@@ -472,7 +472,7 @@ private struct LayoutRow: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: layout.isInvalid ? "exclamationmark.triangle" : "doc.text")
-                .foregroundStyle(layout.isInvalid ? AnyShapeStyle(MactermTheme.warning) : AnyShapeStyle(.secondary))
+                .foregroundStyle(layout.isInvalid ? AnyShapeStyle(.yellow) : AnyShapeStyle(.secondary))
                 .frame(width: 16)
 
             VStack(alignment: .leading, spacing: 1) {
