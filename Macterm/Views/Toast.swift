@@ -50,12 +50,10 @@ struct ToastOverlay: View {
     @Environment(AppState.self)
     private var appState
 
-    private static let cornerRadius: CGFloat = 12
-
     var body: some View {
         VStack {
             if let toast = appState.activeToast {
-                content(toast)
+                ToastCard(toast: toast)
                     // Keyed by identity so a second toast arriving while the
                     // first is up re-runs the dismiss task instead of inheriting
                     // the old one's remaining time.
@@ -86,16 +84,24 @@ struct ToastOverlay: View {
         // motion, which reads as a wobble rather than a settle.
         .animation(.easeOut(duration: 0.22), value: appState.activeToast)
     }
+}
 
-    private func content(_ toast: Toast) -> some View {
+/// One toast: its title and subtitle on glass. App UI, so system colors: a
+/// terminal theme does not recolor it.
+struct ToastCard: View {
+    let toast: Toast
+
+    private static let cornerRadius: CGFloat = 12
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(toast.title)
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(MactermTheme.fg)
+                .foregroundStyle(.primary)
             if let subtitle = toast.subtitle {
                 Text(subtitle)
                     .font(.system(size: 12))
-                    .foregroundStyle(MactermTheme.fgMuted)
+                    .foregroundStyle(.secondary)
                     // A file path is the long case. Truncate the *middle* so
                     // both ends survive — the leading `~/…` says where it is
                     // and the filename says which one, while eliding the
@@ -115,7 +121,7 @@ struct ToastOverlay: View {
         .toastBackground(cornerRadius: Self.cornerRadius)
         .overlay(
             RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
-                .strokeBorder(MactermTheme.border, lineWidth: 1)
+                .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1)
         )
         .shadow(color: .black.opacity(0.3), radius: 12, x: 0, y: 4)
         // VoiceOver gets the announcement the sighted user gets from the toast

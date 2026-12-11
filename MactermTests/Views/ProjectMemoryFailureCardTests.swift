@@ -81,7 +81,7 @@ struct ProjectMemoryFailureCardTests {
             ("dark", "Apple System Colors", .dark),
         ]
         for theme in themes {
-            let colors = try Self.colors(ofTheme: theme.file)
+            let colors = try BundledTheme.colors(named: theme.file)
             GhosttyApp.shared.adoptResolvedColors(colors)
             // A tint that another test left would be the background that
             // the theme's foreground is checked against (`MactermTheme.nsFg`).
@@ -89,7 +89,7 @@ struct ProjectMemoryFailureCardTests {
             GhosttyApp.shared.adoptAdaptiveBackgroundColor(.black, for: window)
             GhosttyApp.shared.adoptAdaptiveBackgroundColor(nil, for: window)
             #expect(GhosttyApp.shared.adaptiveBackgroundColor == nil)
-            let background = try Color(nsColor: Self.rgb(#require(colors.background)))
+            let background = try Color(nsColor: BundledTheme.rgb(#require(colors.background)))
             for fixture in Self.fixtures {
                 let image = try #require(Self.render(fixture.entry, scheme: theme.scheme, background: background))
                 let data = try #require(image.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:))?.representation(
@@ -99,38 +99,5 @@ struct ProjectMemoryFailureCardTests {
                 try data.write(to: directory.appendingPathComponent("\(fixture.name)-\(theme.name).png"))
             }
         }
-    }
-
-    /// The background, the foreground and the palette of a theme that
-    /// Ghostty bundles.
-    private static func colors(ofTheme name: String) throws -> GhosttyApp.ResolvedColors {
-        let url = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Macterm/Resources/ghostty/themes/\(name)")
-        var colors = GhosttyApp.ResolvedColors(palette: Array(repeating: nil, count: 256))
-        for line in try String(contentsOf: url, encoding: .utf8).split(separator: "\n") {
-            let parts = line.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
-            guard parts.count == 2 else { continue }
-            switch parts[0] {
-            case "background": colors.background = hex(parts[1])
-            case "foreground": colors.foreground = hex(parts[1])
-            case "palette":
-                let entry = parts[1].split(separator: "=", maxSplits: 1)
-                if entry.count == 2, let index = Int(entry[0]), (0 ..< 256).contains(index) {
-                    colors.palette[index] = hex(String(entry[1]))
-                }
-            default: break
-            }
-        }
-        return colors
-    }
-
-    private static func hex(_ text: String) -> GhosttyApp.ResolvedColors.RGB? {
-        guard let value = UInt32(text.trimmingCharacters(in: CharacterSet(charactersIn: "#")), radix: 16) else { return nil }
-        return .init(r: UInt8(value >> 16 & 0xFF), g: UInt8(value >> 8 & 0xFF), b: UInt8(value & 0xFF))
-    }
-
-    private static func rgb(_ rgb: GhosttyApp.ResolvedColors.RGB) -> NSColor {
-        NSColor(srgbRed: CGFloat(rgb.r) / 255, green: CGFloat(rgb.g) / 255, blue: CGFloat(rgb.b) / 255, alpha: 1)
     }
 }
