@@ -107,13 +107,14 @@ print(sys.argv[1] + "/cm/" + hashlib.sha256(e.encode()).digest()[:8].hex())' "$M
 }
 
 @test "forward: with HOME at the account's home, ssh -G gets no -F" {
-  # ssh reads its own config, and the argv does not change.
+  # ssh reads its own config, and the argv does not change. The runners of
+  # server.yml run bats with HOME at the account's home.
   start_local
   run "$ZMX" pane run --session s1 -- echo hi
   [ "$(head -n 1 "$T/ssh.log")" = "-G -- box" ]
 }
 
-@test "forward: a server with a HOME of its own gives ssh -G that HOME's config (0891)" {
+@test "forward: a server with a HOME of its own gives ssh -G that HOME's config" {
   mkdir -p "$T/lhome/.ssh"
   touch "$T/lhome/.ssh/config"
   HOME="$T/lhome" start_local

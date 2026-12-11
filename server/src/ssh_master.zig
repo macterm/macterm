@@ -23,19 +23,20 @@ pub fn validDestination(destination: []const u8) bool {
     return true;
 }
 
-/// The `-F` file of `ssh -G`, as the app's `SSHConfigHosts.sshOptions`: the
-/// app reads the ssh config of `$HOME`, and ssh reads the one of the
-/// account's home. Null when the two homes are the same folder (or `$HOME`
-/// is not set): ssh reads its own config, and the argv does not change.
-/// Otherwise `$HOME/.ssh/config`, or `/dev/null` when it is missing, so that
-/// ssh never reads the account's config there. Fail closed.
-pub fn configFile(buf: []u8, home: ?[]const u8, account_home: ?[]const u8, exists: *const fn ([:0]const u8) bool) ?[:0]const u8 {
+/// The `-F` file of `ssh -G`, with the rule of the app's
+/// `SSHConfigHosts.sshOptions`. The app reads the ssh config of `$HOME`. ssh
+/// reads the config of the account's home.
+///
+/// - Null when the two homes are the same folder, or `$HOME` is not set:
+///   ssh reads its own config, and the argv does not change.
+/// - Otherwise `$HOME/.ssh/config`. ssh refuses a missing file: fail closed.
+///   A `$HOME` too long for `buf` gives `/dev/null`, which finds no master.
+pub fn configFile(buf: []u8, home: ?[]const u8, account_home: ?[]const u8) ?[:0]const u8 {
     const h = home orelse return null;
     if (h.len == 0) return null;
     const trimmed = std.mem.trimEnd(u8, h, "/");
     if (account_home) |a| if (std.mem.eql(u8, trimmed, std.mem.trimEnd(u8, a, "/"))) return null;
-    const file = std.mem.printSentinel(buf, "{s}/.ssh/config", .{trimmed}, 0) catch return "/dev/null";
-    return if (exists(file)) file else "/dev/null";
+    return std.mem.printSentinel(buf, "{s}/.ssh/config", .{trimmed}, 0) catch "/dev/null";
 }
 
 /// The key and the value of one line of `ssh -G`. The value is null when
@@ -112,16 +113,8 @@ const Fixtures = struct {
     own_name: []const struct { config: []const u8, name: []const u8 },
     user_path: []const struct { config: []const u8, path: ?[]const u8 },
     destination: []const struct { destination: []const u8, valid: bool },
-    config_file: []const struct { home: []const u8, account_home: ?[]const u8, exists: bool, file: ?[]const u8 },
+    config_file: []const struct { home: []const u8, account_home: ?[]const u8, file: ?[]const u8 },
 };
-
-fn yes(_: [:0]const u8) bool {
-    return true;
-}
-
-fn no(_: [:0]const u8) bool {
-    return false;
-}
 
 test "the rules pass the fixtures that the app's tests share" {
     const parsed = try std.json.parseFromSlice(Fixtures, testing.allocator, @embedFile("fixtures/ssh_master.json"), .{});
@@ -130,7 +123,7 @@ test "the rules pass the fixtures that the app's tests share" {
     try testing.expect(f.own_name.len > 0 and f.user_path.len > 0 and f.destination.len > 0 and f.config_file.len > 0);
     for (f.config_file) |c| {
         var buf: [256]u8 = undefined;
-        const got = configFile(&buf, c.home, c.account_home, if (c.exists) &yes else &no);
+        const got = configFile(&buf, c.home, c.account_home);
         if (c.file) |want| try testing.expectEqualStrings(want, got.?) else try testing.expectEqual(null, got);
     }
     for (f.own_name) |c| try testing.expectEqualStrings(c.name, &ownName(c.config));

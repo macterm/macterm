@@ -42,38 +42,37 @@ enum SSHConfigHosts {
     static let maxFiles = 256
 
     /// The ssh config of this run: `.ssh/config` under `$HOME`
-    /// (`ProjectPath.currentHome`). The list reads it, and every ssh that
-    /// Macterm runs reads it (`sshOptions`), so the two always agree.
+    /// (`ProjectPath.currentHome`). The list reads it. Every ssh that
+    /// Macterm runs reads it too (`sshOptions`).
     static func configFile(home: String = ProjectPath.currentHome) -> URL {
         URL(fileURLWithPath: home).appendingPathComponent(".ssh/config")
     }
 
     /// The options that make ssh read `configFile`. ssh reads the config of
-    /// the account's home (the user record), not of `$HOME`. In a normal run
-    /// the two are the same folder, and the options are empty: the argv does
-    /// not change. Only a run with a `$HOME` of its own (the e2e harness, a
-    /// demo take) gets `-F`: the file, or `/dev/null` when it is missing, so
-    /// that ssh never reads the account's config there. Fail closed.
+    /// the account's home (the user record), not the config of `$HOME`.
     ///
-    /// A relative `Include` in that file is still under the account's
-    /// `~/.ssh` for ssh (ssh's rule), and under `$HOME/.ssh` for the list.
+    /// - In a normal run, the two homes are the same folder. The options are
+    ///   empty, and the argv does not change.
+    /// - A run with a `$HOME` of its own (the e2e harness, a demo take) gets
+    ///   `-F` with the file. ssh then never reads the account's config. When
+    ///   the file is missing, ssh refuses to start: fail closed.
     ///
-    /// The local server's `ssh -G` for the input to a remote pane has the
-    /// same rule (`configFile` in `ssh_master.zig`), so it finds the master
-    /// that this config gives: `server/src/fixtures/ssh_master.json` holds
-    /// the cases of the two sides.
-    static func sshOptions(
-        home: String = ProjectPath.currentHome,
-        accountHome: String? = accountHome(),
-        exists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
-    ) -> [String] {
+    /// The rule does not read the file, so the answer does not change while
+    /// the app runs. The local server's `ssh -G` for pane input has the same
+    /// rule (`configFile` in `ssh_master.zig`), so it finds the master of
+    /// the app. `server/src/fixtures/ssh_master.json` has the cases of the
+    /// two sides.
+    ///
+    /// Not changed: ssh still expands `~` and finds a relative `Include`
+    /// under the account's home, and its default `known_hosts` and keys are
+    /// there too.
+    static func sshOptions(home: String = ProjectPath.currentHome, accountHome: String? = accountHome()) -> [String] {
         func trimmed(_ path: String) -> Substring {
             path[..<(path.lastIndex { $0 != "/" }.map { path.index(after: $0) } ?? path.startIndex)]
         }
         guard !home.isEmpty else { return [] }
         if let accountHome, trimmed(home) == trimmed(accountHome) { return [] }
-        let file = String(trimmed(home)) + "/.ssh/config"
-        return ["-F", exists(file) ? file : "/dev/null"]
+        return ["-F", configFile(home: home).path]
     }
 
     /// The home folder of the user record, which ssh reads. nil when the

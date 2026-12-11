@@ -201,7 +201,7 @@ pub fn start(s: *Server, p: *Peer, re: u64, host: []const u8, id: []const u8, in
     // The config that the app's ssh reads (`ssh_master.configFile`), so that
     // the path is the one of the app's master.
     var config_buf: [1024]u8 = undefined;
-    const config = ssh_master.configFile(&config_buf, lib_posix.getenv("HOME"), accountHome(), fileExists);
+    const config = ssh_master.configFile(&config_buf, lib_posix.getenv("HOME"), accountHome());
     const spawned = if (config) |file|
         spawnStep(s, f, &.{ "ssh", "-F", file, "-G", "--", f.host }, .pipe)
     else
@@ -216,10 +216,6 @@ pub fn start(s: *Server, p: *Peer, re: u64, host: []const u8, id: []const u8, in
 fn accountHome() ?[]const u8 {
     const pw = std.c.getpwuid(std.c.getuid()) orelse return null;
     return if (pw.dir) |d| std.mem.span(d) else null;
-}
-
-fn fileExists(path: [:0]const u8) bool {
-    return std.c.access(path, 0) == 0;
 }
 
 fn create(s: *Server, p: *Peer, re: u64, host: []const u8, id: []const u8, input: registry.Input) !*Forward {

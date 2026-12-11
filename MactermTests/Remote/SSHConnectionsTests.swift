@@ -81,7 +81,6 @@ struct SSHConnectionsTests {
         struct ConfigFile: Decodable {
             var home: String
             var accountHome: String?
-            var exists: Bool
             var file: String?
         }
 
@@ -104,7 +103,7 @@ struct SSHConnectionsTests {
         // An empty list would check nothing.
         #expect(!f.ownName.isEmpty && !f.userPath.isEmpty && !f.destination.isEmpty && !f.configFile.isEmpty)
         for c in f.configFile {
-            let options = SSHConfigHosts.sshOptions(home: c.home, accountHome: c.accountHome) { _ in c.exists }
+            let options = SSHConfigHosts.sshOptions(home: c.home, accountHome: c.accountHome)
             #expect(options == (c.file.map { ["-F", $0] } ?? []), "\(c.home)")
         }
         let directory = URL(fileURLWithPath: "/tmp/cm")

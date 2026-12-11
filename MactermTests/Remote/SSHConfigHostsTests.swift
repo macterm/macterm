@@ -212,7 +212,7 @@ struct SSHConfigHostsTests {
         #expect(SSHConfigHost(alias: "a", hostName: nil, user: nil).detail == nil)
     }
 
-    // MARK: - The config of a run with a `$HOME` of its own (0891)
+    // MARK: - The config of a run with a `$HOME` of its own
 
     /// A demo take or the e2e harness starts the app with its own `HOME`.
     /// The list shows only the hosts of that home's config, and every ssh
@@ -233,12 +233,15 @@ struct SSHConfigHostsTests {
         #expect(Array(argv.prefix(4)) == ["/usr/bin/env", "ssh", "-F", folder.config.path])
     }
 
-    /// With no config in that home, ssh reads none: never the account's.
+    /// With no config in that home, the list is empty, and ssh still gets
+    /// that file: ssh refuses it and never reads the account's config. The
+    /// options do not depend on the file, so a file made later changes
+    /// nothing in them.
     @Test
-    func a_home_of_its_own_with_no_config_gives_ssh_no_config() throws {
+    func a_home_of_its_own_with_no_config_lists_nothing_and_never_gives_ssh_the_account_config() throws {
         let folder = try Folder()
         #expect(SSHConfigHosts.load(home: folder.home.path).isEmpty)
-        #expect(SSHConfigHosts.sshOptions(home: folder.home.path, accountHome: "/Users/someone") == ["-F", "/dev/null"])
+        #expect(SSHConfigHosts.sshOptions(home: folder.home.path, accountHome: "/Users/someone") == ["-F", folder.config.path])
     }
 
     /// A normal run: `$HOME` is the account's home, and the argv of ssh
