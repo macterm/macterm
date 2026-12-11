@@ -5,8 +5,8 @@ import UniformTypeIdentifiers
 
 private let logger = Logger(subsystem: appBundleID, category: "SidebarOutline")
 
-/// The sidebar's rows in our own `NSOutlineView` (design 016, step 1), in
-/// place of the `List` while `Preferences.sidebarOutline` is on.
+/// The sidebar's rows in our own `NSOutlineView` (design 016). It took the
+/// place of SwiftUI's `List` in step 5.
 ///
 /// We own the data source, so no row changes unless this view tells the
 /// outline view. A change of the model goes to the outline view as a diff

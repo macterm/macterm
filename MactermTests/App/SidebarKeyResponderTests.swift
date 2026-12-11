@@ -7,8 +7,7 @@ import Testing
 /// PR 1100). The sidebar is in a window that the test does not show. A
 /// click is a mouse event to the window, and a key goes through
 /// `NSApp.sendEvent`, so that the router's monitor and the responders see
-/// it as they see a key of the user. Each test runs with the `List` and
-/// with the outline view (`Preferences.sidebarOutline`).
+/// it as they see a key of the user.
 @MainActor
 @Suite(.serialized)
 struct SidebarKeyResponderTests {
@@ -45,12 +44,10 @@ struct SidebarKeyResponderTests {
         let router: KeyRouter
         let responder: SidebarKeyResponder
         let outline: NSOutlineView
-        let usesOutline: Bool
 
         func close() {
             router.uninstall()
             window.close()
-            Preferences.defaults.removeObject(forKey: Preferences.Keys.sidebarOutline.name)
             Preferences.defaults.removeObject(forKey: Preferences.Keys.showNewProjectButton.name)
         }
 
@@ -60,8 +57,7 @@ struct SidebarKeyResponderTests {
     }
 
     /// The project "admin" with its first tab, in the sidebar of a window.
-    private func makeHarness(outlineSidebar: Bool) async throws -> Harness {
-        Preferences.defaults.set(outlineSidebar, forKey: Preferences.Keys.sidebarOutline.name)
+    private func makeHarness() async throws -> Harness {
         // The footer's button takes no part, and it must not cover a row.
         Preferences.defaults.set(false, forKey: Preferences.Keys.showNewProjectButton.name)
         let state = TestModel.appState()
@@ -95,7 +91,7 @@ struct SidebarKeyResponderTests {
         await settle { outline.numberOfRows >= 2 }
         return Harness(
             state: state, store: store, project: project, windowState: windowState, window: window,
-            router: router, responder: responder, outline: outline, usesOutline: outlineSidebar
+            router: router, responder: responder, outline: outline
         )
     }
 
@@ -111,44 +107,11 @@ struct SidebarKeyResponderTests {
         return view.subviews.lazy.compactMap { outline(in: $0) }.first
     }
 
-    /// A click on `row`. In the `List`, a mouse event on the title, where
-    /// the row selects itself in our code (`InlineRenameClickTarget`). In
-    /// the outline view, AppKit's click loop does not run in a window that
+    /// A click on `row`. AppKit's click loop does not run in a window that
     /// is not on screen, so the test selects the row as that loop does
     /// (`selectRowIndexes`, which tells the delegate).
     private func click(row: Int, in h: Harness) {
-        if h.usesOutline {
-            h.outline.selectRowIndexes([row], byExtendingSelection: false)
-            return
-        }
-        let rect = h.outline.rect(ofRow: row)
-        let point = h.outline.convert(NSPoint(x: rect.minX + 70, y: rect.midY), to: nil)
-        if let window = h.window as? KeyWindow, let content = window.contentView {
-            let hit = content.hitTest(content.superview?.convert(point, from: nil) ?? point)
-            let chain = sequence(first: hit, next: { $0?.superview }).prefix(5)
-                .map { $0.map { String(describing: type(of: $0)) } ?? "nil" }.joined(separator: " < ")
-            window.responderTrace.append(
-                "  row \(row) of \(h.outline.numberOfRows), rect \(rect), level \(h.outline.level(forRow: row)), "
-                    + "selected \(h.outline.selectedRowIndexes.map(\.self)), hits \(chain)"
-            )
-        }
-        func event(_ type: NSEvent.EventType) -> NSEvent? {
-            NSEvent.mouseEvent(
-                with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: h.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
-            )
-        }
-        // Both events go through the event queue, as a click of the user
-        // does, so that `NSApp.currentEvent` is the click while the row
-        // acts on it. The gesture environment can hold the mouse-down
-        // back, and a mouse-up in the queue before it lets the table's own
-        // tracking wait forever. The mouse-up therefore comes later, from
-        // another thread.
-        if let down = event(.leftMouseDown) { NSApp.postEvent(down, atStart: false) }
-        if let up = event(.leftMouseUp) {
-            nonisolated(unsafe) let up = up
-            DispatchQueue.global().asyncAfter(deadline: .now() + 0.05) { NSApp.postEvent(up, atStart: false) }
-        }
+        h.outline.selectRowIndexes([row], byExtendingSelection: false)
     }
 
     /// Clicks the rows until one selects `item`, and waits for the window.
@@ -199,9 +162,9 @@ struct SidebarKeyResponderTests {
         press(51, "\u{7f}", .command, repeats: repeats, in: h)
     }
 
-    @Test(arguments: [false, true])
-    func cmd_delete_on_a_clicked_project_row_removes_the_project(outlineSidebar: Bool) async throws {
-        let h = try await makeHarness(outlineSidebar: outlineSidebar)
+    @Test
+    func cmd_delete_on_a_clicked_project_row_removes_the_project() async throws {
+        let h = try await makeHarness()
         defer { h.close() }
         try await select(.project(h.project.id), in: h)
         #expect(h.sidebarHasKeys, "a click on the row gives the sidebar the keys")
@@ -211,9 +174,9 @@ struct SidebarKeyResponderTests {
         #expect(h.store.projects.isEmpty)
     }
 
-    @Test(arguments: [false, true])
-    func a_click_on_a_tab_row_keeps_the_keys_in_the_sidebar(outlineSidebar: Bool) async throws {
-        let h = try await makeHarness(outlineSidebar: outlineSidebar)
+    @Test
+    func a_click_on_a_tab_row_keeps_the_keys_in_the_sidebar() async throws {
+        let h = try await makeHarness()
         defer { h.close() }
         let tabID = try #require(h.tabID)
         let paneID = try #require(h.state.model.tab(tabID)?.focusedPaneID)
@@ -224,9 +187,9 @@ struct SidebarKeyResponderTests {
         #expect(FocusRestoration.sidebarKeepsKeys(over: paneID, in: h.window), "the pane's render leaves the keys")
     }
 
-    @Test(arguments: [false, true])
-    func return_on_a_clicked_tab_row_renames_the_tab(outlineSidebar: Bool) async throws {
-        let h = try await makeHarness(outlineSidebar: outlineSidebar)
+    @Test
+    func return_on_a_clicked_tab_row_renames_the_tab() async throws {
+        let h = try await makeHarness()
         defer { h.close() }
         let tabID = try #require(h.tabID)
         try await select(.project(h.project.id), in: h)
@@ -237,9 +200,9 @@ struct SidebarKeyResponderTests {
         #expect(h.windowState.sidebar.renameTarget == .tab(tabID))
     }
 
-    @Test(arguments: [false, true])
-    func cmd_delete_on_a_clicked_tab_row_closes_the_tab(outlineSidebar: Bool) async throws {
-        let h = try await makeHarness(outlineSidebar: outlineSidebar)
+    @Test
+    func cmd_delete_on_a_clicked_tab_row_closes_the_tab() async throws {
+        let h = try await makeHarness()
         defer { h.close() }
         let tabID = try #require(h.tabID)
         try await select(.project(h.project.id), in: h)
@@ -251,9 +214,9 @@ struct SidebarKeyResponderTests {
         #expect(h.store.projects.map(\.id) == [h.project.id], "the project stays")
     }
 
-    @Test(arguments: [false, true])
-    func delete_alone_removes_nothing(outlineSidebar: Bool) async throws {
-        let h = try await makeHarness(outlineSidebar: outlineSidebar)
+    @Test
+    func delete_alone_removes_nothing() async throws {
+        let h = try await makeHarness()
         defer { h.close() }
         try await select(.project(h.project.id), in: h)
 
@@ -262,9 +225,9 @@ struct SidebarKeyResponderTests {
         #expect(h.store.projects.map(\.id) == [h.project.id])
     }
 
-    @Test(arguments: [false, true])
-    func cmd_shift_delete_removes_nothing(outlineSidebar: Bool) async throws {
-        let h = try await makeHarness(outlineSidebar: outlineSidebar)
+    @Test
+    func cmd_shift_delete_removes_nothing() async throws {
+        let h = try await makeHarness()
         defer { h.close() }
         try await select(.project(h.project.id), in: h)
 
@@ -278,7 +241,7 @@ struct SidebarKeyResponderTests {
     /// terminal never gets them.
     @Test
     func a_held_cmd_delete_acts_once_and_keeps_its_repeats() async throws {
-        let h = try await makeHarness(outlineSidebar: true)
+        let h = try await makeHarness()
         defer { h.close() }
         let second = try #require(h.store.create(name: "infra", path: "/tmp"))
         await settle { h.outline.numberOfRows >= 3 }
@@ -299,9 +262,9 @@ struct SidebarKeyResponderTests {
 
     /// A click on a row gives the sidebar the keys again after a pane
     /// took them.
-    @Test(arguments: [false, true])
-    func a_second_click_gives_the_keys_back(outlineSidebar: Bool) async throws {
-        let h = try await makeHarness(outlineSidebar: outlineSidebar)
+    @Test
+    func a_second_click_gives_the_keys_back() async throws {
+        let h = try await makeHarness()
         defer { h.close() }
         let tabID = try #require(h.tabID)
         try await select(.project(h.project.id), in: h)
@@ -334,9 +297,9 @@ struct SidebarKeyResponderTests {
     /// The hold of a tab that the user selected ends when the selection
     /// leaves it. A later show of that tab by other means gives its pane
     /// the keys.
-    @Test(arguments: [false, true])
-    func the_hold_ends_when_the_selection_leaves_the_tab(outlineSidebar: Bool) async throws {
-        let h = try await makeHarness(outlineSidebar: outlineSidebar)
+    @Test
+    func the_hold_ends_when_the_selection_leaves_the_tab() async throws {
+        let h = try await makeHarness()
         defer { h.close() }
         let tabID = try #require(h.tabID)
         let paneID = try #require(h.state.model.tab(tabID)?.focusedPaneID)
@@ -350,9 +313,9 @@ struct SidebarKeyResponderTests {
 
     /// A click on a row while the sidebar has the keys keeps them there
     /// (UI review 0836: the row turned grey, and no view had the keys).
-    @Test(arguments: [false, true])
-    func a_click_while_the_sidebar_has_the_keys_keeps_them(outlineSidebar: Bool) async throws {
-        let h = try await makeHarness(outlineSidebar: outlineSidebar)
+    @Test
+    func a_click_while_the_sidebar_has_the_keys_keeps_them() async throws {
+        let h = try await makeHarness()
         defer { h.close() }
         let tabID = try #require(h.tabID)
         try await select(.project(h.project.id), in: h)
@@ -369,9 +332,9 @@ struct SidebarKeyResponderTests {
 
     /// Cmd-1 to the tab that the sidebar selected gives its pane the keys,
     /// also when that tab shows already (UI review 0836).
-    @Test(arguments: [false, true])
-    func cmd_1_to_the_shown_tab_gives_its_pane_the_keys(outlineSidebar: Bool) async throws {
-        let h = try await makeHarness(outlineSidebar: outlineSidebar)
+    @Test
+    func cmd_1_to_the_shown_tab_gives_its_pane_the_keys() async throws {
+        let h = try await makeHarness()
         defer { h.close() }
         let tabID = try #require(h.tabID)
         let pane = try #require(h.state.model.tab(tabID)?.splitRoot.allPanes().first)
@@ -391,9 +354,9 @@ struct SidebarKeyResponderTests {
     /// Cmd-Delete on a tab selects the row after it, not a tab that the
     /// model picks, and the sidebar keeps the keys (UI review 0836: the
     /// first of four tabs went, and the last tab was selected).
-    @Test(arguments: [false, true])
-    func cmd_delete_selects_the_next_row(outlineSidebar: Bool) async throws {
-        let h = try await makeHarness(outlineSidebar: outlineSidebar)
+    @Test
+    func cmd_delete_selects_the_next_row() async throws {
+        let h = try await makeHarness()
         defer { h.close() }
         for _ in 0 ..< 3 {
             _ = h.state.createTab(projectID: h.project.id, projects: h.store.projects, focus: false)
@@ -421,7 +384,7 @@ struct SidebarKeyResponderTests {
     /// Cmd-Delete are the terminal's.
     @Test
     func the_keys_do_nothing_while_the_sidebar_does_not_have_them() async throws {
-        let h = try await makeHarness(outlineSidebar: true)
+        let h = try await makeHarness()
         defer { h.close() }
         try await select(.project(h.project.id), in: h)
         h.window.makeFirstResponder(nil)
