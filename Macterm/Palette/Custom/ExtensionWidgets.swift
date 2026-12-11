@@ -3,7 +3,7 @@ import Foundation
 /// One `widgets:` entry of an installed extension, resolved against its
 /// palettes (design 017): the palette listing node that a card draws.
 struct ExtensionWidget: Identifiable, Equatable {
-    /// `<extension>/<index in widgets:>`.
+    /// The extension, the index in `widgets:` and every value of the entry.
     let id: String
     let extensionName: String
     let icon: PaletteIcon
@@ -33,8 +33,10 @@ struct ExtensionWidget: Identifiable, Equatable {
                 guard manifest.widgetProblem(palettes: palettes) == nil else { return [] }
                 return manifest.widgets.enumerated().compactMap { index, widget in
                     guard let palette = palettes[widget.palette] else { return nil }
+                    // A changed entry is a new widget, so a card never shows
+                    // the rows of the entry that was at its place before.
                     return ExtensionWidget(
-                        id: "\(installed.id)/\(index)",
+                        id: "\(installed.id)/\(index)/\(widget.palette)/\(widget.node ?? "")/\(widget.name)/\(widget.interval)",
                         extensionName: installed.name,
                         icon: installed.icon,
                         name: widget.name,
@@ -163,10 +165,8 @@ final class ExtensionWidgetRuns {
         cards[key, default: ExtensionWidgetCard()].apply(outcome)
     }
 
-    /// One run of a widget: the palette's `when:`, then the node's listing,
-    /// as the palette lists it (`CustomPaletteScope.rows(from:listing:title:)`),
-    /// with the palette runner's timeout. Only after a failed listing does it
-    /// probe `requires:`.
+    /// One run of a widget: the palette's `when:`, then the node's listing
+    /// as the palette lists it (`CustomPaletteScope.list`).
     nonisolated static func run(
         _ widget: ExtensionWidget,
         palette: CustomPalette,
@@ -174,50 +174,32 @@ final class ExtensionWidgetRuns {
         runner: @escaping CustomPaletteCommandRunner,
         conditionRunner: @escaping CustomPaletteCommandRunner
     ) async -> ExtensionWidgetCard.Outcome {
-        let (environment, directory) = place
-        guard let listing = palette.nodes[widget.node]?.listing else {
-            return .failed(String(
-                localized: "No list at node \(widget.node)",
-                comment: "A widget card whose node has no list: in its palette. The value is the node name."
-            ))
-        }
+        // `widgetProblem` refused a widget whose node has no list. A file
+        // that changed since shows no card.
+        guard let listing = palette.nodes[widget.node]?.listing else { return .rows([]) }
         if let condition = palette.condition {
             let verdicts = await CustomPaletteConditions.evaluate(
-                [condition.command], environment: environment, currentDirectory: directory, runner: conditionRunner
+                [condition.command], environment: place.environment, currentDirectory: place.directory, runner: conditionRunner
             )
             guard verdicts[condition.command] == true else { return .unavailable }
         }
-        let invocation = CustomPaletteScript.invocation(of: listing.command)
-        do {
-            let result = try await runner(invocation.line, environment.merging(invocation.environment) { _, new in new }, directory)
-            switch await CustomPaletteScope.rows(from: result, listing: listing, title: widget.name) {
-            case let .success(rows):
-                return .rows(rows)
-            case let .failure(failure):
-                if result.status != 0 {
-                    let missing = await CustomPaletteRequirements.missing(
-                        palette.requires, environment: environment, currentDirectory: directory, runner: runner
-                    )
-                    if !missing.isEmpty { return .needs(missing) }
-                }
-                return .failed(failure.detail ?? failure.title)
-            }
-        } catch is CustomPaletteRunner.TimedOut {
-            return .failed(String(
-                localized: "The command did not finish within \(CustomPaletteRunner.timeout.components.seconds) seconds."
-            ))
-        } catch {
-            return .failed(error.localizedDescription)
+        switch await CustomPaletteScope.list(listing, requires: palette.requires, title: widget.name, in: place, runner: runner) {
+        case let .success(rows): return .rows(rows)
+        case let .failure(.missing(programs)): return .needs(programs)
+        case let .failure(.listing(failure)): return .failed(failure.detail ?? failure.title)
         }
     }
 }
 
-/// When a widget runs (design 017 §3): at once, then every `interval`, but
-/// only while `isActive` (Macterm is the active app and the window shows).
-/// The loop lives as long as the project screen's task, so a hidden screen
-/// runs nothing. Becoming active again is a run of its own
-/// (`NSApplication.didBecomeActiveNotification`), outside this loop.
+/// When a widget runs (design 017 §3): while it may run (`isActive`:
+/// Macterm is the active app and the window is on screen), at once, then
+/// after each `interval`. It runs again at once when it may run again after
+/// a time when it could not: Macterm became active, the window came back.
+/// The loop checks each `tick`, so that one loop owns all three triggers.
+/// It lives as long as the project screen's task.
 enum ExtensionWidgetSchedule {
+    static let tick: Duration = .seconds(1)
+
     @MainActor
     static func run(
         every interval: Duration,
@@ -225,14 +207,26 @@ enum ExtensionWidgetSchedule {
         sleep: (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         refresh: @MainActor () async -> Void
     ) async {
+        // The time since the last run ended; nil before the first run and
+        // while the widget may not run.
+        var sinceRun: Duration?
         while !Task.isCancelled {
-            if isActive() { await refresh() }
-            do { try await sleep(interval) } catch { return }
+            if isActive() {
+                if sinceRun.map({ $0 >= interval }) ?? true {
+                    await refresh()
+                    sinceRun = .zero
+                }
+            } else {
+                sinceRun = nil
+            }
+            do { try await sleep(tick) } catch { return }
+            sinceRun = sinceRun.map { $0 + tick }
         }
     }
 
     /// A loop for each of `widgets`, each on its own `every:`, until the
-    /// caller's task is cancelled.
+    /// caller's task is cancelled. Unstructured tasks, because the compiler
+    /// does not check a `@MainActor` task group of this shape.
     @MainActor
     static func run(
         _ widgets: [ExtensionWidget],

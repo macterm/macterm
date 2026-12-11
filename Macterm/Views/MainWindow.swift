@@ -1001,6 +1001,8 @@ struct EmptyProjectView: View {
 
     @Environment(ProjectStore.self)
     private var projectStore
+    @Environment(AppState.self)
+    private var appState
 
     @State
     private var preferences = Preferences.shared
@@ -1039,7 +1041,7 @@ struct EmptyProjectView: View {
             }
 
             // Under the name and the folder, above the hints (design 017).
-            if ExtensionWidgetCards.shows(project) {
+            if ExtensionWidgetCards.showsCards(project, appState: appState) {
                 ExtensionWidgetCards(project: project)
                     .frame(maxWidth: ExtensionWidgetCards.maximumWidth)
             }
@@ -1063,6 +1065,7 @@ struct EmptyProjectView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(32)
+        .extensionWidgetRuns(for: project)
     }
 }
 

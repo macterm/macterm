@@ -188,6 +188,18 @@ struct ExtensionWidgetsTests {
     }
 
     @Test
+    func a_passed_when_lists() async throws {
+        let fake = FakeRunner()
+        fake.outputs = ["containers": Self.ok("api\n"), "up-check": Self.ok("")]
+        let palette = Self.docker.replacingOccurrences(of: "requires: [docker]", with: "when: { run: up-check }")
+        guard case let .rows(rows) = try await run(fake, palette: palette) else {
+            Issue.record("no rows")
+            return
+        }
+        #expect(rows.map(\.title) == ["api"])
+    }
+
+    @Test
     func a_failed_when_skips_the_listing() async throws {
         let fake = FakeRunner()
         fake.outputs = ["containers": Self.ok("api\n")]
@@ -250,6 +262,10 @@ struct ExtensionWidgetsTests {
             return
         }
         #expect(rows.map(\.title) == ["api"])
+
+        // The run ended, so the next refresh runs.
+        await runs.refresh(widget, in: project, store: store)
+        #expect(fake.commands == ["containers", "containers"])
     }
 
     @Test
@@ -289,48 +305,47 @@ struct ExtensionWidgetsTests {
 
     // MARK: - When runs happen
 
-    /// A sleep that ends the loop after `ticks` intervals.
-    private final class Ticks {
-        var slept: [Duration] = []
-        let limit: Int
-        init(_ limit: Int) {
-            self.limit = limit
-        }
-
-        func sleep(_ duration: Duration) throws {
-            slept.append(duration)
-            if slept.count >= limit { throw CancellationError() }
-        }
+    /// Runs the schedule for `ticks` ticks, with `active` saying for each
+    /// tick whether the widget may run, and returns the ticks that ran.
+    private func schedule(every interval: Duration, ticks: Int, active: @escaping (Int) -> Bool) async -> [Int] {
+        var tick = 0
+        var ran: [Int] = []
+        await ExtensionWidgetSchedule.run(
+            every: interval,
+            isActive: { active(tick) },
+            sleep: { _ in
+                tick += 1
+                if tick >= ticks { throw CancellationError() }
+            },
+            refresh: { ran.append(tick) }
+        )
+        return ran
     }
 
     @Test
     func the_schedule_runs_at_once_and_after_each_interval() async {
-        let ticks = Ticks(3)
-        var runs = 0
-        await ExtensionWidgetSchedule.run(
-            every: .seconds(60),
-            isActive: { true },
-            sleep: { try ticks.sleep($0) },
-            refresh: { runs += 1 }
-        )
-        #expect(runs == 3)
-        #expect(ticks.slept == [.seconds(60), .seconds(60), .seconds(60)])
+        let ran = await schedule(every: .seconds(3), ticks: 10) { _ in true }
+        #expect(ran == [0, 3, 6, 9])
     }
 
     @Test
-    func the_schedule_runs_nothing_while_macterm_is_not_active() async {
-        let ticks = Ticks(3)
-        var active = false
-        var runs = 0
-        await ExtensionWidgetSchedule.run(
-            every: .seconds(15),
-            isActive: { active },
-            sleep: { duration in
-                try ticks.sleep(duration)
-                active = ticks.slept.count == 2
-            },
-            refresh: { runs += 1 }
-        )
-        #expect(runs == 1)
+    func the_schedule_runs_nothing_while_it_may_not_run() async {
+        let ran = await schedule(every: .seconds(3), ticks: 10) { _ in false }
+        #expect(ran.isEmpty)
+    }
+
+    /// The window shows only from tick 2 (at launch), and Macterm is in the
+    /// background for ticks 4 to 6.
+    @Test
+    func the_schedule_runs_when_it_may_run_again() async {
+        let ran = await schedule(every: .seconds(60), ticks: 10) { tick in tick >= 2 && !(4 ... 6).contains(tick) }
+        #expect(ran == [2, 7])
+    }
+
+    @Test
+    func only_a_local_project_with_a_folder_has_widgets() {
+        #expect(ExtensionWidgetCards.hasWidgets(Project(name: "api", path: "/tmp/api", sortOrder: 0)))
+        #expect(!ExtensionWidgetCards.hasWidgets(Project(name: "box", path: "devbox:~/api", sortOrder: 0)))
+        #expect(!ExtensionWidgetCards.hasWidgets(Project(name: "notes", path: "", sortOrder: 0)))
     }
 }

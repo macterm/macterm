@@ -6641,23 +6641,6 @@
         }
       }
     },
-    "No list at node %@" : {
-      "comment" : "A widget card whose node has no list: in its palette. The value is the node name.",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "노드 %@에 목록이 없습니다"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "节点 %@ 没有列表"
-          }
-        }
-      }
-    },
     "No local project to search" : {
       "localizations" : {
         "ko" : {
@@ -7249,23 +7232,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "打开"
-          }
-        }
-      }
-    },
-    "Open %@ in the command palette" : {
-      "comment" : "Help of a widget card's title. The value is the widget name.",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "명령 팔레트에서 %@ 열기"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在命令面板中打开 %@"
           }
         }
       }

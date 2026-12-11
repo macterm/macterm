@@ -2,9 +2,10 @@ import AppKit
 import SwiftUI
 
 /// The cards of the extension widgets on a project screen (design 017 §2):
-/// a native adaptive grid of `GroupBox`es, each at least `minimumWidth`
-/// wide. A local project with a folder only: a remote project has no
-/// widgets (§4, option A). A card with no rows to show is not drawn.
+/// native `GroupBox`es in an adaptive grid. Only the cards that have
+/// something to show are in the grid, so a hidden card leaves no gap. The
+/// project screen leaves the grid out when no card shows
+/// (`ExtensionWidgetCards.showsCards`), so nothing moves.
 ///
 /// App chrome: system colors and materials, never the terminal theme.
 struct ExtensionWidgetCards: View {
@@ -12,61 +13,79 @@ struct ExtensionWidgetCards: View {
 
     @Environment(AppState.self)
     private var appState
-    @Environment(WindowState.self)
-    private var windowState
 
     static let minimumWidth: CGFloat = 280
     static let spacing: CGFloat = 12
-    /// Three cards and their gaps: a wide window gets two or three columns,
-    /// not a row of cards across the whole screen.
+    /// At most three cards in a row.
     static let maximumWidth: CGFloat = 3 * minimumWidth + 2 * spacing
 
-    static func shows(_ project: Project) -> Bool {
+    /// A local project with a folder. A remote project has no widgets
+    /// (design 017 §4, option A).
+    static func hasWidgets(_ project: Project) -> Bool {
         project.hasFolder && !project.isRemote
     }
 
-    private var widgets: [ExtensionWidget] {
-        ExtensionWidget.all(in: appState.customPalettes)
+    /// The widgets of `project` whose card shows now.
+    static func shown(in project: Project, appState: AppState) -> [ExtensionWidget] {
+        guard hasWidgets(project) else { return [] }
+        return ExtensionWidget.all(in: appState.customPalettes)
+            .filter { appState.extensionWidgets.card($0, in: project).display != .none }
+    }
+
+    static func showsCards(_ project: Project, appState: AppState) -> Bool {
+        !shown(in: project, appState: appState).isEmpty
     }
 
     var body: some View {
-        let widgets = widgets
         LazyVGrid(
             columns: [GridItem(.adaptive(minimum: Self.minimumWidth), spacing: Self.spacing, alignment: .top)],
             alignment: .leading,
             spacing: Self.spacing
         ) {
-            ForEach(widgets) { widget in
+            ForEach(Self.shown(in: project, appState: appState)) { widget in
                 ExtensionWidgetCardView(widget: widget, project: project)
             }
         }
-        // One loop for each widget, for as long as the project screen
-        // shows. The cards come and go with their rows; the runs do not.
-        .task(id: TaskID(project: project.id, widgets: widgets.map(\.id))) {
-            let (appState, windowState, project) = (appState, windowState, project)
-            await ExtensionWidgetSchedule.run(
-                widgets,
-                isActive: { Self.isActive(windowState, in: appState) },
-                refresh: { widget in
-                    await appState.extensionWidgets.refresh(widget, in: project, store: appState.customPalettes)
-                }
-            )
-        }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            for widget in widgets {
-                Task { await refresh(widget) }
+    }
+}
+
+extension View {
+    /// Runs the widgets of `project` for as long as this view shows: one
+    /// loop for each widget (`ExtensionWidgetSchedule`). The project screen
+    /// carries it, not the grid, because the grid goes away with its last
+    /// card.
+    func extensionWidgetRuns(for project: Project) -> some View {
+        modifier(ExtensionWidgetRunsModifier(project: project))
+    }
+}
+
+private struct ExtensionWidgetRunsModifier: ViewModifier {
+    let project: Project
+
+    @Environment(AppState.self)
+    private var appState
+    @Environment(WindowState.self)
+    private var windowState
+
+    func body(content: Content) -> some View {
+        let widgets = ExtensionWidgetCards.hasWidgets(project) ? ExtensionWidget.all(in: appState.customPalettes) : []
+        content
+            .task(id: TaskID(project: project.id, widgets: widgets.map(\.id))) {
+                let (appState, windowState, project) = (appState, windowState, project)
+                await ExtensionWidgetSchedule.run(
+                    widgets,
+                    isActive: { Self.isActive(windowState, in: appState) },
+                    refresh: { widget in
+                        await appState.extensionWidgets.refresh(widget, in: project, store: appState.customPalettes)
+                    }
+                )
             }
-        }
-        .onAppear { appState.customPalettes.reloadIfChanged() }
+            .onAppear { appState.customPalettes.reloadIfChanged() }
     }
 
     private struct TaskID: Hashable {
         let project: UUID
         let widgets: [String]
-    }
-
-    private func refresh(_ widget: ExtensionWidget) async {
-        await appState.extensionWidgets.refresh(widget, in: project, store: appState.customPalettes)
     }
 
     /// Macterm is the active app and this window is on screen: a window
@@ -112,10 +131,6 @@ private struct ExtensionWidgetCardView: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .help(String(
-                localized: "Open \(widget.name) in the command palette",
-                comment: "Help of a widget card's title. The value is the widget name."
-            ))
             if case let .rows(_, _, problem?) = display {
                 // The glyph that a palette row with a problem has.
                 Image(systemName: "exclamationmark.triangle.fill")
@@ -189,14 +204,14 @@ private struct ExtensionWidgetCardView: View {
         appState.openCommandPalette(scope: .custom(target))
     }
 
-    /// A click on a row: a row that enters a node opens the palette there,
-    /// with the row's exports; ⌥-click runs its `alt:`; else its action.
-    /// Decided from the click's own event, as the palette decides.
+    /// A click on a row, in the palette's order: ⌥-click runs its `alt:`,
+    /// a row that enters a node opens the palette there with the row's
+    /// exports, else its action. ⌥ comes from the click's own event.
     private func run(_ item: PaletteItem) {
-        if let scope = item.opensScope {
-            appState.openCommandPalette(scope: scope)
-        } else if NSApp.currentEvent?.modifierFlags.contains(.option) == true, let alt = item.alt {
+        if NSApp.currentEvent?.modifierFlags.contains(.option) == true, let alt = item.alt {
             alt.action()
+        } else if let scope = item.opensScope {
+            appState.openCommandPalette(scope: scope)
         } else {
             item.action()
         }
