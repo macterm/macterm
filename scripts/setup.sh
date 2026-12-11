@@ -94,7 +94,8 @@ XCFRAMEWORK_DIR="GhosttyKit.xcframework"
 # folder that a surface would run, for a manual surface. New C API only.
 # build-2026-12-08-32a7125: + downstream patch 0033 (macterm/ghostty#63): a
 # manual surface keeps its prompt lines at a resize until the app calls
-# `ghostty_surface_set_prompt_redraw` with true. New C API only.
+# `ghostty_surface_set_prompt_redraw` with true. New C API only. The app does
+# not call it (issue 0860).
 GHOSTTYKIT_TAG="${GHOSTTYKIT_TAG:-build-2026-12-08-32a7125}"
 # Which tag the on-disk fork artifacts actually came from. Without this the
 # presence checks below would keep a stale copy forever after a pin bump — the

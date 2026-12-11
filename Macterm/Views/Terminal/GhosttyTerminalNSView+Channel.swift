@@ -59,12 +59,11 @@ extension GhosttyTerminalNSView {
     /// Sets the manual surface fields. Both callbacks run on libghostty's io
     /// thread, possibly with the renderer lock held: they copy and return.
     ///
-    /// A manual surface keeps its prompt lines at a resize (fork patch 0033,
-    /// the default of a manual surface), also while it leads. The shell's
-    /// own redraw replaces them. A split animation resizes the pane at each
-    /// frame for `SplitAnimation.duration`, and nushell draws its prompt
-    /// again only after the resizes stop, so a clear at each resize left a
-    /// pane with only a prompt blank for about 450 ms (issue 0860).
+    /// A manual surface keeps its prompt lines at a resize, and this
+    /// includes the leader (the default of fork patch 0033). The shell's
+    /// redraw replaces them. nushell draws its prompt again only after the
+    /// resizes of a split animation stop. A clear at each resize made a pane
+    /// with only a prompt blank until then (issue 0860).
     static func enableManualIO(_ config: inout ghostty_surface_config_s) {
         config.manual_io = true
         config.manual_write = { userdata, bytes, count in

@@ -45,11 +45,9 @@ struct SurfaceChannelHostTests {
         return false
     }
 
-    /// A pane with only a fresh prompt is the case of the issue: a clear of
-    /// the prompt lines left the whole pane empty until the shell drew the
-    /// prompt again, and nushell does that only after the resizes of a split
-    /// animation stop. The last step shows that the same resize clears the
-    /// prompt when the surface asks for the redraw, so the check can fail.
+    /// A pane with only a prompt: a clear of the prompt lines leaves it
+    /// empty. The last step turns the redraw on and shows that the same
+    /// resize then clears the prompt, so a clear is visible to this test.
     @Test
     func a_leading_surface_keeps_its_prompt_at_a_resize() async throws {
         let (view, window) = try makeLiveView()
