@@ -1254,7 +1254,7 @@ struct StatusPill<Icon: View>: View {
 
 /// The one chrome of every badge in a pane's corner, so that all of them
 /// have the same height, font, padding and corner: the native glass capsule
-/// button on macOS 26, below that the flat badge in the theme colors. With
+/// button on macOS 26, below that the flat badge in system colors. With
 /// no action, the pill takes no clicks.
 ///
 /// At rest the pill shows its icon only. The pointer on the pill reveals the
@@ -1502,8 +1502,8 @@ private struct RevealLayout: Layout {
     }
 }
 
-/// The flat chrome of a pill below macOS 26, in system colors: the terminal
-/// theme colors only the terminal.
+/// The flat chrome of a pill below macOS 26, in system colors. The pill is
+/// over terminal text, so its fill is a material.
 private struct FlatPillChrome: ViewModifier {
     func body(content: Content) -> some View {
         content
@@ -1513,7 +1513,7 @@ private struct FlatPillChrome: ViewModifier {
             .padding(.vertical, 4)
             .background(
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(.quaternary)
+                    .fill(.regularMaterial)
                     .overlay(
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
                             .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
