@@ -265,7 +265,7 @@ struct CommandPalettePanel: View {
                                 if let header = section.header {
                                     Text(header)
                                         .font(.system(size: 11, weight: .semibold))
-                                        .foregroundStyle(.tertiary)
+                                        .foregroundStyle(.secondary)
                                         .padding(.horizontal, PaletteRowInsets.text)
                                         .padding(.top, sectionIndex == 0 ? 8 : 12)
                                         .padding(.bottom, 4)
@@ -1052,7 +1052,7 @@ private struct CommandPaletteRow: View {
             if item.opensScope != nil {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
             }
         }
         .padding(.horizontal, PaletteRowInsets.content)
