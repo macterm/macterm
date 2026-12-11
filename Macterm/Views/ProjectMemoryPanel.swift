@@ -99,7 +99,7 @@ struct ProjectMemoryPanel: View {
     /// at the sidebar's icon size.
     private var projectIcon: some View {
         TabRowIcon(symbol: "folder", index: 1)
-            .foregroundStyle(project.color.map { MactermTheme.color(for: $0) } ?? MactermTheme.fgMuted)
+            .foregroundStyle(project.color.map { AnyShapeStyle(MactermTheme.color(for: $0)) } ?? AnyShapeStyle(.secondary))
     }
 
     // MARK: - Content
@@ -173,7 +173,7 @@ struct ProjectMemoryPanel: View {
                 if showsGitOnlyNote {
                     Text("Summary is only available in a git repository.")
                         .font(.callout)
-                        .foregroundStyle(MactermTheme.fgMuted)
+                        .foregroundStyle(.secondary)
                 }
                 if let failure = summary.unresolvedFailure {
                     ProjectMemoryFailureCard(entry: failure)
@@ -194,13 +194,13 @@ struct ProjectMemoryPanel: View {
             case .failed where state.text.isEmpty:
                 Text("The summary could not be written.")
                     .font(.callout)
-                    .foregroundStyle(MactermTheme.fgMuted)
+                    .foregroundStyle(.secondary)
             case .failed:
                 EmptyView()
             case .waiting where state.text.isEmpty:
                 Text("Summarizing…")
                     .font(.callout)
-                    .foregroundStyle(MactermTheme.fgMuted)
+                    .foregroundStyle(.secondary)
             case .waiting,
                  .streaming,
                  .done:
@@ -235,7 +235,7 @@ struct ProjectMemoryPanel: View {
                 Button(title, systemImage: "arrow.clockwise") { writeSummary() }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
-                    .foregroundStyle(MactermTheme.fgMuted)
+                    .foregroundStyle(.secondary)
                     .help(title)
             }
         }
@@ -264,7 +264,7 @@ struct ProjectMemoryPanel: View {
                     if let subtitle = action.subtitle {
                         Text(ExplainPopoverView.rendered(subtitle))
                             .font(.caption)
-                            .foregroundStyle(MactermTheme.fgMuted)
+                            .foregroundStyle(.secondary)
                             .lineLimit(1)
                             .truncationMode(.tail)
                     }
@@ -297,7 +297,7 @@ struct ProjectMemoryPanel: View {
     private func gitNote(_ text: String) -> some View {
         Text(text)
             .font(.callout)
-            .foregroundStyle(MactermTheme.fgMuted)
+            .foregroundStyle(.secondary)
     }
 
     private func gitDetails(_ git: GitStatus) -> some View {
@@ -307,7 +307,7 @@ struct ProjectMemoryPanel: View {
             if git.branches.isEmpty {
                 Text("No branches yet.")
                     .font(.callout)
-                    .foregroundStyle(MactermTheme.fgMuted)
+                    .foregroundStyle(.secondary)
             } else {
                 VStack(spacing: 6) {
                     ForEach(git.branches, id: \.name) { branch in
@@ -335,7 +335,7 @@ struct ProjectMemoryPanel: View {
                 // read as "done".
                 Image(systemName: "arrow.triangle.branch")
                     .font(.caption)
-                    .foregroundStyle(MactermTheme.fgMuted)
+                    .foregroundStyle(.secondary)
                 Text(verbatim: branch.name)
                     .font(.caption.monospaced().weight(isCurrent ? .semibold : .regular))
                     .lineLimit(1)
@@ -343,11 +343,11 @@ struct ProjectMemoryPanel: View {
                 Spacer(minLength: 4)
                 Text(branch.lastCommit.formatted(.relative(presentation: .named)))
                     .font(.caption2)
-                    .foregroundStyle(MactermTheme.fgMuted)
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .cardRow(cornerRadius: Self.rowCornerRadius, fill: isCurrent ? MactermTheme.accent.opacity(0.2) : nil)
+            .cardRow(cornerRadius: Self.rowCornerRadius, isHighlighted: isCurrent)
         }
         .buttonStyle(RowButtonStyle())
         .help(branchHelp(branch, isCurrent: isCurrent))
@@ -399,13 +399,13 @@ struct ProjectMemoryPanel: View {
                 outcomeGlyph(entry.outcome)
                 Text(verbatim: entry.command ?? String(localized: "Unknown command"))
                     .font(.caption.monospaced())
-                    .foregroundStyle(entry.command == nil ? MactermTheme.fgDim : MactermTheme.fg)
+                    .foregroundStyle(entry.command == nil ? .tertiary : .primary)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Spacer(minLength: 4)
                 Text(entry.finishedAt.formatted(.relative(presentation: .named)))
                     .font(.caption2)
-                    .foregroundStyle(MactermTheme.fgDim)
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
             .contentShape(.rect)
@@ -427,22 +427,26 @@ struct ProjectMemoryPanel: View {
     private func outcomeGlyph(_ outcome: MemoryEntry.Outcome) -> some View {
         switch outcome {
         case .success:
-            Image(systemName: "checkmark.circle.fill").foregroundStyle(MactermTheme.success)
+            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
         case .failure:
-            Image(systemName: "xmark.circle.fill").foregroundStyle(MactermTheme.failure)
+            Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
         case .unknown:
-            Image(systemName: "circle").foregroundStyle(MactermTheme.fgDim)
+            Image(systemName: "circle").foregroundStyle(.tertiary)
         }
     }
 }
 
 private extension View {
     /// A row of the panel as a button body: a flat card like the failure
-    /// card, in the theme's surface color, or `fill`.
-    func cardRow(cornerRadius: CGFloat, fill: Color? = nil) -> some View {
+    /// card, in the quaternary fill, or in the accent color when
+    /// `isHighlighted` (the current branch).
+    func cardRow(cornerRadius: CGFloat, isHighlighted: Bool = false) -> some View {
         padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .background(fill ?? MactermTheme.surface, in: .rect(cornerRadius: cornerRadius))
+            .background(
+                isHighlighted ? AnyShapeStyle(Color.accentColor.opacity(0.2)) : AnyShapeStyle(.quaternary),
+                in: .rect(cornerRadius: cornerRadius)
+            )
             .contentShape(.rect(cornerRadius: cornerRadius))
     }
 }
@@ -478,7 +482,7 @@ struct ProjectMemoryFailureCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Image(systemName: "xmark.circle.fill").foregroundStyle(MactermTheme.failure)
+                Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
                 Text(verbatim: entry.command ?? "")
                     .font(.callout.monospaced())
                     .lineLimit(2)
@@ -487,7 +491,7 @@ struct ProjectMemoryFailureCard: View {
             if let code = entry.exitCode {
                 Text("Failed with exit code \(code)")
                     .font(.caption)
-                    .foregroundStyle(MactermTheme.failure)
+                    .foregroundStyle(.red)
             }
             if let tail = entry.failureTail {
                 // The end of the tail: the error is the last line. The text
@@ -495,12 +499,12 @@ struct ProjectMemoryFailureCard: View {
                 // no `lineLimit` cuts the end of it.
                 Text(verbatim: MemoryEntry.cardTail(tail, rows: Self.tailRows, columns: Self.tailColumns))
                     .font(.caption.monospaced())
-                    .foregroundStyle(MactermTheme.fgMuted)
+                    .foregroundStyle(.secondary)
                     .textSelection(.enabled)
             }
         }
         .padding(Self.padding)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(MactermTheme.failure.opacity(0.12), in: .rect(cornerRadius: ProjectMemoryPanel.rowCornerRadius))
+        .background(Color.red.opacity(0.12), in: .rect(cornerRadius: ProjectMemoryPanel.rowCornerRadius))
     }
 }

@@ -757,11 +757,12 @@ private struct GeneralSettings: View {
                 Section("Session Persistence") {
                     Label {
                         Text(zmxUnavailableReason)
+                            .foregroundStyle(.secondary)
                     } icon: {
                         Image(systemName: "exclamationmark.triangle")
+                            .foregroundStyle(.orange)
                     }
                     .font(.system(size: 11))
-                    .foregroundStyle(MactermTheme.warning)
                 }
             }
 
@@ -1136,7 +1137,7 @@ private struct GhosttyConfigFileRow: View {
                 // for a broken path is fixing it.
                 Button(action: onEdit) {
                     Image(systemName: "exclamationmark.triangle")
-                        .foregroundStyle(MactermTheme.warning)
+                        .foregroundStyle(.orange)
                         .frame(width: 16)
                 }
                 .buttonStyle(.plain)
@@ -1208,7 +1209,7 @@ extension View {
 private struct FullDiskAccessBanner: View {
     var body: some View {
         Section {
-            SettingsInfoBlock(symbol: "exclamationmark.triangle.fill", tint: MactermTheme.warning) {
+            SettingsInfoBlock(symbol: "exclamationmark.triangle.fill", tint: .orange) {
                 Text("Full Disk Access is off")
                 Text("""
                 macOS asks for each folder when a terminal command reads Documents, Downloads, \
@@ -1235,7 +1236,7 @@ private struct FullDiskAccessBanner: View {
 private struct NotificationPermissionBanner: View {
     var body: some View {
         Section {
-            SettingsInfoBlock(symbol: "exclamationmark.triangle.fill", tint: MactermTheme.warning) {
+            SettingsInfoBlock(symbol: "exclamationmark.triangle.fill", tint: .orange) {
                 Text("Macterm has no notification permission")
                 Text("Your Ghostty config asks for notifications.")
                     .settingsSecondaryText()
@@ -1829,18 +1830,16 @@ private struct KeymapSettings: View {
     """)
 
     /// What every row reads, built once for each render of the body: a scan
-    /// of every binding for each row parsed about ten thousand chords, and a
-    /// read of the theme color for each row read the ghostty palette through
-    /// the C config a hundred times. Both slowed the pane to open.
+    /// of every binding for each row parsed about ten thousand chords, which
+    /// slowed the pane to open.
     private struct RowContext {
         /// The bindings that share each chord, keyed by
         /// `HotkeyRegistry.conflictKey`, in table order.
         let chords: [String: [(rowID: String, title: String)]]
-        let warning: Color
     }
 
     private func rowContext() -> RowContext {
-        RowContext(chords: bindingsByChord(), warning: MactermTheme.warning)
+        RowContext(chords: bindingsByChord())
     }
 
     /// The bindings — actions and custom palettes — that share each chord,
@@ -2206,7 +2205,7 @@ private struct KeymapSettings: View {
                 if !partners.isEmpty {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .font(.caption)
-                        .foregroundStyle(context.warning)
+                        .foregroundStyle(.orange)
                 }
                 Spacer(minLength: 0)
 
@@ -2240,7 +2239,7 @@ private struct KeymapSettings: View {
             if !partners.isEmpty {
                 Text("Conflicts with \(partners.joined(separator: ", "))")
                     .font(.system(size: 11))
-                    .foregroundStyle(context.warning)
+                    .foregroundStyle(.secondary)
             }
 
             // A flagged chord the system would not give us. Said here rather
@@ -2248,9 +2247,14 @@ private struct KeymapSettings: View {
             // nothing looks broken until the user tries it from another app —
             // where the keystroke never reaches us at all.
             if let refusal = globalHotkeys.refusals[binding] {
-                Text(refusal.message)
-                    .font(.system(size: 11))
-                    .foregroundStyle(context.warning)
+                Label {
+                    Text(refusal.message)
+                        .foregroundStyle(.secondary)
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle")
+                        .foregroundStyle(.orange)
+                }
+                .font(.system(size: 11))
             }
         }
     }
