@@ -245,6 +245,28 @@ struct CustomPaletteScopeTests {
     }
 
     @Test
+    func a_listing_row_shows_its_detail_and_state() async throws {
+        let yaml = "name: Pods\nnodes: { root: { list: pods, title: .n, detail: .age, state: .s, action: { copy: . } } }\n"
+        let (context, _, _) = try makeContext(files: ["pods.yaml": yaml])
+        let recorder = Recorder()
+        recorder.outputs["pods"] = CustomPaletteCommandResult(
+            stdout: #"[{"n": "api", "age": "2h", "s": "ok"}, {"n": "web", "s": "unknown"}]"#, stderr: "", status: 0
+        )
+        let pill = PalettePill(title: "Pods", icon: "shippingbox")
+        let scope = CustomPaletteScope(
+            target: CustomPaletteTarget(paletteID: "t/pods", node: "root", exports: [:], pill: pill),
+            runner: recorder.runner
+        )
+        scope.activate(context: context) {}
+        await settle()
+        let rows = scope.sections(for: PaletteQuery(raw: ""), context: context).flatMap(\.items)
+        #expect(rows.map(\.detail) == ["2h", nil])
+        #expect(rows.map(\.state) == [.ok, nil])
+        let searched = scope.sections(for: PaletteQuery(raw: "api"), context: context).flatMap(\.items)
+        #expect(searched.first?.detail == "2h" && searched.first?.state == .ok, "a scored copy keeps them")
+    }
+
+    @Test
     func entering_from_a_listing_row_carries_its_exports_down() async throws {
         let (context, _, _) = try makeContext(files: ["kubernetes.yaml": CustomPaletteFileTests.kubernetes])
         let recorder = Recorder()

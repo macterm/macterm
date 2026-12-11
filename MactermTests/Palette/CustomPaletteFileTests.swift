@@ -267,6 +267,20 @@ struct CustomPaletteFileTests {
         #expect(CustomPaletteFile.conditionKeys == properties(defs["condition"]))
     }
 
+    /// The keys of `extension.yaml` and of each widget are the schema's.
+    @Test
+    func the_manifest_keys_are_the_schemas() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("assets/extension.schema.json")
+        let schema = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let properties = try #require(schema["properties"] as? [String: Any])
+        #expect(ExtensionManifest.keys == Set(properties.keys))
+        let widgets = try #require(properties["widgets"] as? [String: Any])
+        let widget = try #require((widgets["items"] as? [String: Any])?["properties"] as? [String: Any])
+        #expect(ExtensionManifest.Widget.keys == Set(widget.keys))
+    }
+
     /// `macterm mcp` serves the schema as `macterm://formats/palette`, and
     /// its `examples` are what an agent copies: each one is a valid palette.
     @Test
@@ -282,6 +296,24 @@ struct CustomPaletteFileTests {
             let text = try String(decoding: JSONSerialization.data(withJSONObject: example), as: UTF8.self)
             _ = try Self.palette(text)
         }
+    }
+
+    @Test
+    func a_listing_takes_detail_and_state() throws {
+        let palette = try Self.palette("name: X\nnodes: { root: { list: ls, detail: .age, state: .health, action: { copy: . } } }")
+        #expect(palette.nodes["root"]?.listing?.detail == ".age")
+        #expect(palette.nodes["root"]?.listing?.state == ".health")
+        #expect(try Self.palette("name: X\nnodes: { root: { list: ls, state: warning, action: { copy: . } } }")
+            .nodes["root"]?.listing?.state == "warning")
+        #expect(Self.invalidMessage("name: X\nnodes: { root: { list: ls, state: red, action: { copy: . } } }")
+            == "root: state: must be ok, warning or error, or a path into the row")
+        #expect(Self.invalidMessage("name: X\nnodes: { root: { items: [], detail: .age } }") == "root: detail: belongs to a list: node")
+        #expect(Self.invalidMessage("name: X\nnodes: { root: { items: [], state: ok } }") == "root: state: belongs to a list: node")
+        #expect(
+            Self.invalidMessage("name: X\nnodes: { root: { items: [{ title: A, detail: x, action: { copy: . } }] } }")
+                == "root item 1 (A): detail: no such key",
+            "an item has no detail: in this step"
+        )
     }
 
     @Test
