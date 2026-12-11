@@ -933,10 +933,10 @@ struct WelcomeView: View {
             VStack(spacing: 6) {
                 Text(appDisplayName)
                     .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(MactermTheme.fg)
+                    .foregroundStyle(.primary)
                 Text("No project selected")
                     .font(.system(size: 12))
-                    .foregroundStyle(MactermTheme.fgMuted)
+                    .foregroundStyle(.secondary)
             }
 
             VStack(alignment: .leading, spacing: 6) {
@@ -944,11 +944,11 @@ struct WelcomeView: View {
                     HStack(spacing: 10) {
                         Text(label)
                             .font(.system(size: 12))
-                            .foregroundStyle(MactermTheme.fgMuted)
+                            .foregroundStyle(.secondary)
                             .frame(width: 160, alignment: .leading)
                         Text(shortcutLabel(for: action))
                             .font(.system(size: 11, design: .monospaced))
-                            .foregroundStyle(MactermTheme.fgDim)
+                            .foregroundStyle(.tertiary)
                     }
                 }
             }
@@ -985,10 +985,10 @@ struct StandAsideNotice: View {
         VStack(spacing: 4) {
             Text(title)
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(MactermTheme.fg)
+                .foregroundStyle(.primary)
             Text(detail)
                 .font(.system(size: 11))
-                .foregroundStyle(MactermTheme.fgMuted)
+                .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
         }
         .padding(16)
@@ -1029,12 +1029,12 @@ struct EmptyProjectView: View {
                 // palette names the project.
                 ProjectPathText.text(SidebarTree.names(of: project, in: projectStore))
                     .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(MactermTheme.fg)
+                    .foregroundStyle(.primary)
                 // A project with no folder (Scratch Tabs) has no directory to
                 // show, as the window's subtitle has none.
                 Text(project.hasFolder ? project.path : "")
                     .font(.system(size: 12, design: .monospaced))
-                    .foregroundStyle(MactermTheme.fgMuted)
+                    .foregroundStyle(.secondary)
                     .textSelection(.enabled)
             }
 
@@ -1043,11 +1043,11 @@ struct EmptyProjectView: View {
                     HStack(spacing: 10) {
                         Text(label)
                             .font(.system(size: 12))
-                            .foregroundStyle(MactermTheme.fgMuted)
+                            .foregroundStyle(.secondary)
                             .frame(width: 160, alignment: .leading)
                         Text(shortcutLabel(for: action))
                             .font(.system(size: 11, design: .monospaced))
-                            .foregroundStyle(MactermTheme.fgDim)
+                            .foregroundStyle(.tertiary)
                     }
                 }
             }
@@ -1502,20 +1502,21 @@ private struct RevealLayout: Layout {
     }
 }
 
-/// The flat chrome of a pill below macOS 26, in the theme colors.
+/// The flat chrome of a pill below macOS 26, in system colors: the terminal
+/// theme colors only the terminal.
 private struct FlatPillChrome: ViewModifier {
     func body(content: Content) -> some View {
         content
             .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(MactermTheme.fg)
+            .foregroundStyle(.primary)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .background(
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(MactermTheme.surface)
+                    .fill(.quaternary)
                     .overlay(
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .stroke(MactermTheme.border, lineWidth: 1)
+                            .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
                     )
             )
     }
