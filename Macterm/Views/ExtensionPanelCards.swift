@@ -117,9 +117,8 @@ private struct ExtensionPanelCardView: View {
             } label: {
                 header(display)
             }
-            // The card fills its column, also when it has no content (the
-            // first run has an `EmptyView`, which a frame cannot widen), so
-            // a card is never only as wide as its title (UI review 0893).
+            // The card fills its column, whatever its content, so a card is
+            // never only as wide as its title (UI review 0893).
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -142,9 +141,6 @@ private struct ExtensionPanelCardView: View {
                     .foregroundStyle(Color(nsColor: .systemRed))
                     .help(problem)
                     .accessibilityLabel(problem)
-            }
-            if display == .loading {
-                ProgressView().controlSize(.small)
             }
         }
     }
@@ -179,8 +175,13 @@ private struct ExtensionPanelCardView: View {
                 .truncationMode(.tail)
                 .help(problem)
                 .padding(ExtensionPanelRow.insets)
-        case .loading,
-             .none:
+        case .loading:
+            // The spinner is in the body, not beside the title, and the
+            // body has a fixed height while it loads (Ethan, UI review 0894).
+            ProgressView()
+                .controlSize(.small)
+                .frame(maxWidth: .infinity, minHeight: ExtensionPanelRow.loadingHeight)
+        case .none:
             EmptyView()
         }
     }
@@ -238,6 +239,9 @@ private struct ExtensionPanelRow: View {
     /// so the gap between two rows is twice `vertical`.
     static let insets = EdgeInsets(top: vertical, leading: 6, bottom: vertical, trailing: 6)
     static let vertical: CGFloat = 4
+    /// The height of a card's body during its first run: about three rows
+    /// with one line each.
+    static let loadingHeight: CGFloat = 72
 
     let item: PaletteItem
     let run: (PaletteItem) -> Void
