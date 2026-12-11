@@ -6,9 +6,10 @@ import QuartzCore
 ///
 /// - Each pinch event and each pan sends the zoom to libghostty at once
 ///   (`ghostty_surface_set_zoom`). libghostty draws the newest zoom when it
-///   can, so a zoom out gets the text at the edges in a frame or two, not
-///   after the pinch (issue 0866). It builds a new glyph grid only when the
-///   whole-pixel cell size changes (design/012, E1).
+///   can, so a zoom out gets the text at the edges with the next frame. It
+///   builds a new glyph grid only when the whole-pixel cell size changes
+///   (design/012, E1), and a grid of glyphs that are not in the atlas yet
+///   (CJK) can take up to about half a second.
 /// - While a pinch moves, the layer transform maps the zoom of the frame on
 ///   the layer (`ghostty_surface_zoom_shown`) to the zoom as asked
 ///   (`PaneZoom.exactView`), so the picture follows the fingers with no
@@ -27,9 +28,13 @@ import QuartzCore
 final class PaneZoomController {
     /// How long after the last pinch event with no phase the pinch ends.
     static let settleDelay: TimeInterval = 0.15
+    /// How long after the last event of a trackpad pinch the pinch ends when
+    /// its end event never comes.
+    static let lostEndDelay: TimeInterval = 1
     /// How long the picture takes to move from the exact view to the drawn
-    /// view at the end of a pinch. The move is less than one pixel for each
-    /// cell.
+    /// view at the end of a pinch. The drawn cells differ from the asked
+    /// cells by up to half a pixel each, so the far edge of a wide pane can
+    /// move by tens of points (design/012, E4).
     static let settleDuration: TimeInterval = 0.12
 
     private weak var view: GhosttyTerminalNSView?
@@ -58,9 +63,26 @@ final class PaneZoomController {
     /// libghostty has the zoom that the user asked for.
     var isSent: Bool { sent == zoom }
 
+    /// A pinch moves: the layer shows the zoom as asked.
+    var isPinching: Bool { pinching }
+
+    /// The layer moves to the drawn zoom after a pinch.
+    var isEasing: Bool { ease != nil }
+
+    /// Where a pinch event is in its gesture.
+    enum PinchPhase {
+        /// Input with no phases (a mouse utility): the pinch ends
+        /// `settleDelay` after the last event.
+        case unphased
+        /// An event of a trackpad gesture that has not ended. A pause of the
+        /// fingers does not end the pinch.
+        case moves
+        /// The last event of the gesture (ended or cancelled).
+        case ended
+    }
+
     /// One pinch event over the pane, at `point` (points, top-left origin).
-    /// `ended` is the last event of the gesture.
-    func pinch(by magnification: CGFloat, at point: CGPoint, ended: Bool = false) {
+    func pinch(by magnification: CGFloat, at point: CGPoint, phase: PinchPhase = .unphased) {
         guard let size = paneSize else { return }
         zoom.pinch(by: magnification, at: point, in: size)
         stopEase()
@@ -69,10 +91,15 @@ final class PaneZoomController {
         showZoom()
         settleTimer?.invalidate()
         settleTimer = nil
-        if ended {
+        switch phase {
+        case .ended:
             settle()
-        } else {
+        case .unphased:
             settleTimer = Self.timer(after: Self.settleDelay) { [weak self] in self?.settle() }
+        case .moves:
+            // A gesture that never sends its end (the view left its window)
+            // still ends.
+            settleTimer = Self.timer(after: Self.lostEndDelay) { [weak self] in self?.settle() }
         }
     }
 
@@ -80,8 +107,18 @@ final class PaneZoomController {
     /// which scrolls the terminal.
     func pan(by delta: CGSize) -> CGSize {
         guard isZoomed, let size = paneSize else { return delta }
+        let before = zoom.offset
         let leftover = zoom.pan(by: delta, in: size)
         guard zoom != sent else { return leftover }
+        // An ease moves with the picture, so the pan does not jump.
+        if let from = ease?.from {
+            ease?.from = PaneZoom.View(
+                scaleX: from.scaleX,
+                scaleY: from.scaleY,
+                offsetX: from.offsetX + zoom.offset.x - before.x,
+                offsetY: from.offsetY + zoom.offset.y - before.y
+            )
+        }
         send()
         showZoom()
         return leftover
@@ -91,6 +128,7 @@ final class PaneZoomController {
     func reset() {
         zoom = .identity
         pinching = false
+        stopEase()
         settle()
     }
 
@@ -102,7 +140,8 @@ final class PaneZoomController {
         send()
         if pinching {
             pinching = false
-            startEase(from: zoom.exactView)
+            // At 1x the exact view is the drawn view: nothing moves.
+            if isZoomed { startEase(from: zoom.exactView) }
         }
         showZoom()
     }
@@ -110,6 +149,7 @@ final class PaneZoomController {
     /// The pane is about to change its size. libghostty draws the next frame
     /// at the new size, so no transform stays on the layer.
     func viewWillResize() {
+        stopEase()
         guard transformIsOn else { return }
         setLayerTransform(.identity)
     }
@@ -199,7 +239,10 @@ final class PaneZoomController {
     /// the exact view while a pinch moves, the drawn view at rest, and a
     /// blend of the two while the layer moves from one to the other.
     private func showZoom() {
-        guard paneSize != nil, let surface = view?.surface else { return setLayerTransform(.identity) }
+        guard paneSize != nil, let surface = view?.surface else {
+            stopEase()
+            return setLayerTransform(.identity)
+        }
         let target: PaneZoom.View
         if pinching {
             target = zoom.exactView

@@ -7,7 +7,7 @@ import Testing
 /// The pinch of a pane's picture on a manual surface
 /// (`makeManualSurfaceForTesting`), with no pty and no session: each event
 /// sends the zoom at once, and the layer shows the zoom as asked while the
-/// pinch moves (issue 0866).
+/// pinch moves.
 @MainActor
 struct PaneZoomControllerTests {
     /// A view with a manual surface, in a window that is never on screen.
@@ -62,6 +62,67 @@ struct PaneZoomControllerTests {
         #expect(abs(layer.transform.m11 - 1.03) < 1e-9)
         #expect(abs(layer.transform.m22 - 1.03) < 1e-9)
         view.pictureZoom.reset()
+    }
+
+    /// The last event of a trackpad gesture ends the pinch at once, and the
+    /// layer moves to the drawn zoom (at once with Reduce Motion).
+    @Test
+    func the_ended_phase_ends_the_pinch() throws {
+        let (view, window) = try makeLiveView()
+        defer {
+            view.destroySurface()
+            window.close()
+        }
+        let zoom = view.pictureZoom
+        zoom.pinch(by: 0.5, at: CGPoint(x: 300, y: 200), phase: .moves)
+        #expect(zoom.isPinching)
+        zoom.pinch(by: 0.1, at: CGPoint(x: 300, y: 200), phase: .ended)
+        #expect(!zoom.isPinching)
+        #expect(zoom.isSent)
+        #expect(zoom.isEasing == !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        zoom.reset()
+        #expect(!zoom.isEasing)
+    }
+
+    /// A pause of the fingers in a trackpad gesture does not end the pinch.
+    /// Input with no phases ends `settleDelay` after its last event.
+    @Test
+    func only_input_with_no_phases_ends_after_the_settle_delay() async throws {
+        let (view, window) = try makeLiveView()
+        defer {
+            view.destroySurface()
+            window.close()
+        }
+        let zoom = view.pictureZoom
+        zoom.pinch(by: 0.5, at: CGPoint(x: 300, y: 200), phase: .moves)
+        try await Task.sleep(for: .seconds(PaneZoomController.settleDelay * 3))
+        #expect(zoom.isPinching)
+        zoom.pinch(by: 0.1, at: CGPoint(x: 300, y: 200), phase: .unphased)
+        let deadline = Date().addingTimeInterval(5)
+        while zoom.isPinching, Date() < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(!zoom.isPinching)
+        zoom.reset()
+    }
+
+    /// A pinch that ends at 1x has nothing to move, and a resize stops a move.
+    @Test
+    func no_ease_at_one_x_and_a_resize_stops_the_ease() throws {
+        let (view, window) = try makeLiveView()
+        defer {
+            view.destroySurface()
+            window.close()
+        }
+        let zoom = view.pictureZoom
+        zoom.pinch(by: 0.5, at: CGPoint(x: 300, y: 200), phase: .moves)
+        zoom.pinch(by: -0.5, at: CGPoint(x: 300, y: 200), phase: .ended)
+        #expect(!zoom.isZoomed)
+        #expect(!zoom.isEasing)
+        zoom.pinch(by: 0.5, at: CGPoint(x: 300, y: 200), phase: .ended)
+        zoom.viewWillResize()
+        #expect(!zoom.isEasing)
+        zoom.reset()
     }
 
     @Test
