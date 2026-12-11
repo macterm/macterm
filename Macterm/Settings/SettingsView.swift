@@ -760,7 +760,7 @@ private struct GeneralSettings: View {
                             .foregroundStyle(.secondary)
                     } icon: {
                         Image(systemName: "exclamationmark.triangle")
-                            .foregroundStyle(.yellow)
+                            .foregroundStyle(.orange)
                     }
                     .font(.system(size: 11))
                 }
@@ -1137,7 +1137,7 @@ private struct GhosttyConfigFileRow: View {
                 // for a broken path is fixing it.
                 Button(action: onEdit) {
                     Image(systemName: "exclamationmark.triangle")
-                        .foregroundStyle(.yellow)
+                        .foregroundStyle(.orange)
                         .frame(width: 16)
                 }
                 .buttonStyle(.plain)
@@ -1209,7 +1209,7 @@ extension View {
 private struct FullDiskAccessBanner: View {
     var body: some View {
         Section {
-            SettingsInfoBlock(symbol: "exclamationmark.triangle.fill", tint: .yellow) {
+            SettingsInfoBlock(symbol: "exclamationmark.triangle.fill", tint: .orange) {
                 Text("Full Disk Access is off")
                 Text("""
                 macOS asks for each folder when a terminal command reads Documents, Downloads, \
@@ -1236,7 +1236,7 @@ private struct FullDiskAccessBanner: View {
 private struct NotificationPermissionBanner: View {
     var body: some View {
         Section {
-            SettingsInfoBlock(symbol: "exclamationmark.triangle.fill", tint: .yellow) {
+            SettingsInfoBlock(symbol: "exclamationmark.triangle.fill", tint: .orange) {
                 Text("Macterm has no notification permission")
                 Text("Your Ghostty config asks for notifications.")
                     .settingsSecondaryText()
@@ -2205,7 +2205,7 @@ private struct KeymapSettings: View {
                 if !partners.isEmpty {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .font(.caption)
-                        .foregroundStyle(.yellow)
+                        .foregroundStyle(.orange)
                 }
                 Spacer(minLength: 0)
 
@@ -2247,9 +2247,14 @@ private struct KeymapSettings: View {
             // nothing looks broken until the user tries it from another app —
             // where the keystroke never reaches us at all.
             if let refusal = globalHotkeys.refusals[binding] {
-                Text(refusal.message)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                Label {
+                    Text(refusal.message)
+                        .foregroundStyle(.secondary)
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle")
+                        .foregroundStyle(.orange)
+                }
+                .font(.system(size: 11))
             }
         }
     }

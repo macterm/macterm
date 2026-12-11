@@ -368,10 +368,9 @@ enum PreviewSurfaceText {
 
 /// The frame of a preview: the background of the user's terminal theme, the
 /// rounded corners with a 1 pt edge, and for the scroll preview a pane's
-/// `SurfaceScrollView`. The edge is the system separator color, not a color
-/// of the terminal theme: it is part of the Settings window. It keeps a light
-/// theme's preview apart from the Settings group, whose fill is almost the
-/// same color.
+/// `SurfaceScrollView`. The edge is the system separator color, in the
+/// appearance of the view. It keeps a light theme's preview apart from the
+/// Settings group, whose fill is almost the same color.
 ///
 /// A pane draws no default background (`background-default-transparent`):
 /// its window paints the theme color (`WindowAppearance`). The Settings
@@ -403,7 +402,7 @@ final class PreviewSurfaceContainer: NSView {
         configObserver = NotificationCenter.default.addObserver(
             forName: .mactermConfigDidChange, object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.needsDisplay = true }
+            MainActor.assumeIsolated { self?.paintTheme() }
         }
     }
 
@@ -420,12 +419,22 @@ final class PreviewSurfaceContainer: NSView {
         true
     }
 
-    /// AppKit calls this with the view's appearance as the current drawing
-    /// appearance, so the dynamic separator color resolves to the light or
-    /// dark side of the Settings window.
     override func updateLayer() {
+        paintTheme()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        paintTheme()
+    }
+
+    /// A `CGColor` has no appearance, so the separator color resolves here in
+    /// the appearance of the view.
+    private func paintTheme() {
         layer?.backgroundColor = GhosttyApp.shared.backgroundColor.cgColor
-        layer?.borderColor = NSColor.separatorColor.cgColor
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.borderColor = NSColor.separatorColor.cgColor
+        }
     }
 
     override func updateTrackingAreas() {
