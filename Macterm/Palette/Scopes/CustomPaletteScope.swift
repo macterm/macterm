@@ -308,25 +308,39 @@ final class CustomPaletteScope: PaletteScope {
                 // is the title unless the row's `match:` leads with another.
                 let highlights = !search.isEmpty && row.match.first == row.title
                     ? rowSearch.index.highlights(search, at: index) : []
-                return item(Row(
-                    id: "row:\(index)",
-                    title: row.title,
-                    subtitle: row.subtitle,
-                    icon: row.icon ?? node.icon,
-                    exports: row.exports,
-                    outcome: listing.outcome,
-                    operand: row.operand,
-                    alt: listing.alt,
-                    altOperand: row.altOperand,
-                    detail: row.detail,
-                    state: row.state
-                ), context: context).with(score: -Int(score), highlights: highlights)
+                return listedItem(row, at: index, listing: listing, nodeIcon: node.icon, context: context)
+                    .with(score: -Int(score), highlights: highlights)
             }
         } ?? []
         let items = written + listed
         // Empty, the listing's own order; searching, best match first.
         let ranked = query.isEmpty ? items : items.rankedByScore()
         return ranked.isEmpty ? [] : [PaletteSection(header: nil, items: ranked)]
+    }
+
+    /// A listing's row as the palette row: what it shows and what a pick
+    /// does. A widget card draws its rows from this too, so a card row does
+    /// what the same palette row does (design 017 §5).
+    func listedItem(
+        _ row: CustomPaletteRow,
+        at index: Int,
+        listing: CustomPalette.Listing,
+        nodeIcon: String?,
+        context: PaletteContext
+    ) -> PaletteItem {
+        item(Row(
+            id: "row:\(index)",
+            title: row.title,
+            subtitle: row.subtitle,
+            icon: row.icon ?? nodeIcon,
+            exports: row.exports,
+            outcome: listing.outcome,
+            operand: row.operand,
+            alt: listing.alt,
+            altOperand: row.altOperand,
+            detail: row.detail,
+            state: row.state
+        ), context: context)
     }
 
     /// What a menu item and a listing row have in common once resolved:

@@ -1248,6 +1248,9 @@ final class AppState {
     /// (`~/.config/macterm/extensions/`). Macterm reads them again when the
     /// palette opens.
     let customPalettes: CustomPaletteStore
+    /// The cards of the extension widgets: the last rows and the runs of
+    /// each widget in each project (`ExtensionWidgetRuns`).
+    let extensionWidgets = ExtensionWidgetRuns()
     /// The palettes anyone can install, read from Macterm's repository for
     /// Settings → Extensions (`PaletteRegistry`); here so its hourly cache
     /// outlives the Settings window.

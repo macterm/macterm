@@ -1038,6 +1038,12 @@ struct EmptyProjectView: View {
                     .textSelection(.enabled)
             }
 
+            // Under the name and the folder, above the hints (design 017).
+            if ExtensionWidgetCards.shows(project) {
+                ExtensionWidgetCards(project: project)
+                    .frame(maxWidth: ExtensionWidgetCards.maximumWidth)
+            }
+
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(shortcuts, id: \.0) { action, label in
                     HStack(spacing: 10) {

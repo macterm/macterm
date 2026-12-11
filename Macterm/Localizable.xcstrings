@@ -518,6 +518,23 @@
         }
       }
     },
+    "%lld More" : {
+      "comment" : "The last row of a widget card: how many rows the card does not show",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld개 더 보기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "另外 %lld 项"
+          }
+        }
+      }
+    },
     "%lld commands ran in %@, the last one %@." : {
       "localizations" : {
         "en" : {
@@ -6008,6 +6025,23 @@
         }
       }
     },
+    "Needs %@" : {
+      "comment" : "A widget card whose programs are not installed. The value is a list of program names.",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 필요"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要 %@"
+          }
+        }
+      }
+    },
     "Needs Answer" : {
       "comment" : "The pill of a pane whose program waits for an answer from the user",
       "localizations" : {
@@ -6607,6 +6641,23 @@
         }
       }
     },
+    "No list at node %@" : {
+      "comment" : "A widget card whose node has no list: in its palette. The value is the node name.",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "노드 %@에 목록이 없습니다"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "节点 %@ 没有列表"
+          }
+        }
+      }
+    },
     "No local project to search" : {
       "localizations" : {
         "ko" : {
@@ -7198,6 +7249,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "打开"
+          }
+        }
+      }
+    },
+    "Open %@ in the command palette" : {
+      "comment" : "Help of a widget card's title. The value is the widget name.",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "명령 팔레트에서 %@ 열기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在命令面板中打开 %@"
           }
         }
       }
