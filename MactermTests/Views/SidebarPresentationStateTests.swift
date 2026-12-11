@@ -55,6 +55,9 @@ struct SidebarPresentationStateTests {
         #expect(state.scrollPosition == .tab(projectID: projectID, tabID: tabID))
     }
 
+    /// The flag is one process-wide value (it gates a global retry loop), so
+    /// these two set it from a known state and hand it back — a sibling test
+    /// that leaves a rename open must not decide whether they pass.
     @Test
     func an_open_rename_holds_focus_restoration_off_until_it_ends() {
         FocusRestoration.isEditingInlineName = false

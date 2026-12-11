@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// The overlay peek is a separate visual surface, never a second split-view
-/// column. It is a side panel with the surface of the Project Insights panel
+/// The overlay peek is a separate visual surface, never a column of the
+/// window's split view. It is a side panel with the surface of the Project Insights panel
 /// (`glassPanel`, `GlassPanelMetrics.sidePanelCornerRadius`), mirrored on the
 /// leading side: it starts below the toolbar and keeps the same inset from
 /// the window content.
@@ -53,21 +53,20 @@ struct SidebarOverlayPanel: View {
 
     @ViewBuilder
     private var rows: some View {
-        let content = SidebarContent(
-            presentation: presentation,
-            isInteractive: isInteractive,
-            paintsFallbackFooterBackground: false
-        )
         if #available(macOS 26.0, *) {
-            // A hosting controller has no environment of its own.
-            SidebarPeekSplit(content: AnyView(
-                content
-                    .environment(appState)
-                    .environment(windowState)
-                    .environment(projectStore)
-            ))
+            SidebarPeekSplit(
+                presentation: presentation,
+                isInteractive: isInteractive,
+                appState: appState,
+                windowState: windowState,
+                projectStore: projectStore
+            )
         } else {
-            content
+            SidebarContent(
+                presentation: presentation,
+                isInteractive: isInteractive,
+                paintsFallbackFooterBackground: false
+            )
         }
     }
 }
@@ -79,14 +78,60 @@ struct SidebarOverlayPanel: View {
 /// controller that is not the window's. `SidebarFooterAccessory` finds this
 /// item and puts the footer in it. A plain item, not a sidebar item: the
 /// panel draws its own glass.
+///
+/// The rows' root view changes only when an input changes, not at each
+/// update of the panel (a width change of a resize). The rows follow the
+/// model by themselves (Observation).
 @available(macOS 26.0, *)
 struct SidebarPeekSplit: NSViewControllerRepresentable {
-    let content: AnyView
+    let presentation: SidebarPresentationState
+    let isInteractive: Bool
+    // A hosting controller has no environment of its own.
+    let appState: AppState
+    let windowState: WindowState
+    let projectStore: ProjectStore
 
-    func makeNSViewController(context _: Context) -> NSSplitViewController {
+    /// The inputs of the root view, by identity.
+    struct Inputs: Equatable {
+        let presentation: ObjectIdentifier
+        let isInteractive: Bool
+        let appState: ObjectIdentifier
+        let windowState: ObjectIdentifier
+        let projectStore: ObjectIdentifier
+    }
+
+    final class Coordinator {
+        var inputs: Inputs?
+    }
+
+    private var inputs: Inputs {
+        Inputs(
+            presentation: ObjectIdentifier(presentation),
+            isInteractive: isInteractive,
+            appState: ObjectIdentifier(appState),
+            windowState: ObjectIdentifier(windowState),
+            projectStore: ObjectIdentifier(projectStore)
+        )
+    }
+
+    private var content: AnyView {
+        AnyView(
+            SidebarContent(presentation: presentation, isInteractive: isInteractive, paintsFallbackFooterBackground: false)
+                .environment(appState)
+                .environment(windowState)
+                .environment(projectStore)
+        )
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
+    func makeNSViewController(context: Context) -> NSSplitViewController {
         let host = NSHostingController(rootView: content)
         // The panel sets the size. The rows' own size must not.
         host.sizingOptions = []
+        context.coordinator.inputs = inputs
         let item = NSSplitViewItem(viewController: host)
         item.canCollapse = false
         let split = NSSplitViewController()
@@ -94,8 +139,12 @@ struct SidebarPeekSplit: NSViewControllerRepresentable {
         return split
     }
 
-    func updateNSViewController(_ split: NSSplitViewController, context _: Context) {
-        (split.splitViewItems.first?.viewController as? NSHostingController<AnyView>)?.rootView = content
+    func updateNSViewController(_ split: NSSplitViewController, context: Context) {
+        guard context.coordinator.inputs != inputs,
+              let host = split.splitViewItems.first?.viewController as? NSHostingController<AnyView>
+        else { return }
+        context.coordinator.inputs = inputs
+        host.rootView = content
     }
 }
 

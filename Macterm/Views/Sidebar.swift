@@ -213,20 +213,21 @@ struct SidebarContent: View {
             }
     }
 
-    /// True before macOS 26 in the overlay sidebar when it shows the
-    /// footer: the footer is a SwiftUI bar with no background there, so the
-    /// rows end at it. On macOS 26 and later the footer is the bottom
-    /// accessory of a split view item (`SidebarFooterAccessory`, also in
-    /// the overlay: `SidebarPeekSplit`), which blurs the rows under it.
+    /// True while the footer is a SwiftUI bar with no background (the
+    /// overlay sidebar, while the footer is not in a split view item's
+    /// accessory): the rows end at the footer, so none draws through it.
+    /// With the accessory (`SidebarFooterAccessory`, in the overlay through
+    /// `SidebarPeekSplit`), AppKit blurs the rows under the footer. Before
+    /// macOS 26, and when the probe finds no item, the rows end at the bar
+    /// (fail closed).
     private var rowsEndAtFooter: Bool {
-        if #available(macOS 26.0, *) { return false }
-        return !paintsFallbackFooterBackground && showNewProjectButton
+        !paintsFallbackFooterBackground && showNewProjectButton && !footerInAccessory
     }
 
     /// The rows in our own outline view (design 016). The rows scroll under
-    /// the toolbar, the top strip and the footer. The
-    /// first row starts at the safe area, with no `topContentMargin`: with it
-    /// the rows were 3.5 pt lower than the `List`'s (ui-review 0793).
+    /// the toolbar, the top strip and the footer. The first row starts at
+    /// the safe area, with no top margin: with one, the rows were 3.5 pt
+    /// lower than the old `List`'s (ui-review 0793).
     private var outlineRows: some View {
         GeometryReader { proxy in
             SidebarOutline(
@@ -435,10 +436,6 @@ struct SidebarContent: View {
         } else {
             appState.pinTab(item.tabID, fromProject: item.sourceProjectID, toRecordIndex: offset)
         }
-    }
-
-    private func tabCount(of project: Project) -> Int {
-        appState.model.tabs(of: project.id).count
     }
 
     /// The content of a tab row.
