@@ -368,9 +368,9 @@ enum PreviewSurfaceText {
 
 /// The frame of a preview: the background of the user's terminal theme, the
 /// rounded corners with a 1 pt edge, and for the scroll preview a pane's
-/// `SurfaceScrollView`. The edge (`MactermTheme.nsBorder`) keeps a light
-/// theme's preview apart from the Settings group, whose fill is almost the
-/// same color.
+/// `SurfaceScrollView`. The edge is the system separator color, in the
+/// appearance of the view. It keeps a light theme's preview apart from the
+/// Settings group, whose fill is almost the same color.
 ///
 /// A pane draws no default background (`background-default-transparent`):
 /// its window paints the theme color (`WindowAppearance`). The Settings
@@ -423,9 +423,18 @@ final class PreviewSurfaceContainer: NSView {
         paintTheme()
     }
 
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        paintTheme()
+    }
+
+    /// A `CGColor` has no appearance, so the separator color resolves here in
+    /// the appearance of the view.
     private func paintTheme() {
         layer?.backgroundColor = GhosttyApp.shared.backgroundColor.cgColor
-        layer?.borderColor = MactermTheme.nsBorder.cgColor
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.borderColor = NSColor.separatorColor.cgColor
+        }
     }
 
     override func updateTrackingAreas() {
