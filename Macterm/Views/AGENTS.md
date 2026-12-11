@@ -85,7 +85,7 @@ When you hold the Recent Tab chord, `TabSwitcherOverlay` shows one card for each
   - A place names the row after it, not an index (`SidebarDropLanding`). The drop finds that row in the model, so a model change in a held drag does not move the drop. When that row is gone, the drop goes to the end of the list. When the project is gone, the drop fails and the image slides back.
 - **The project screen draws the extension panels** (design 017 §2, `ExtensionPanelCards`).
   - The cards are native `GroupBox`es in a `LazyVGrid` with adaptive columns. A card is at least `ExtensionPanelCards.minimumWidth` wide. A row has at most three cards.
-  - The grid is under the project's name and folder, and above the shortcut hints. It has only the cards that show. With no card, the grid is not there, so nothing moves (`ExtensionPanelCards.showsCards`).
+  - The grid is under the project's name and folder. It has only the cards that show. While a card shows, the shortcut hints do not show (Ethan, UI review 0883). With no card, the grid is not there and the hints show, as on a project with no panels (`ExtensionPanelCards.showsCards`). A card that is in its first run counts as a card that shows.
   - Only a local project with a folder has panels (`ExtensionPanelCards.hasPanels`). A remote project has none (§4, option A).
   - The title (the extension's icon and the panel's name) and the "N More" row open the palette at the panel's node.
   - A row has no icon: the title has the extension's icon, and on each row it repeated (Ethan, UI review 0877). Every row of a card has the same insets (`ExtensionPanelRow.insets`): the rows, "N More" and the error line. "N More" is a row like the others.

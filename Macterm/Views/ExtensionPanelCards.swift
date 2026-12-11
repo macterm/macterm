@@ -4,8 +4,8 @@ import SwiftUI
 /// The cards of the extension panels on a project screen (design 017 §2):
 /// native `GroupBox`es in an adaptive grid. Only the cards that have
 /// something to show are in the grid, so a hidden card leaves no gap. The
-/// project screen leaves the grid out when no card shows
-/// (`ExtensionPanelCards.showsCards`), so nothing moves.
+/// project screen leaves the grid out when no card shows, and shows its
+/// shortcut hints in its place (`ExtensionPanelCards.showsCards`).
 ///
 /// App chrome: system colors and materials, never the terminal theme.
 struct ExtensionPanelCards: View {

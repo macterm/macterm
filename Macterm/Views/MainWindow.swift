@@ -1052,27 +1052,33 @@ struct EmptyProjectView: View {
                     .textSelection(.enabled)
             }
 
-            // Under the name and the folder, above the hints (design 017).
+            // Under the name and the folder (design 017). The panel cards
+            // take the place of the shortcut hints: while one card shows,
+            // the hints do not (Ethan, UI review 0883).
             if ExtensionPanelCards.showsCards(project, appState: appState) {
                 ExtensionPanelCards(project: project)
                     .frame(maxWidth: ExtensionPanelCards.maximumWidth)
+            } else {
+                hints
             }
+        }
+    }
 
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(shortcuts, id: \.0) { action, label in
-                    HStack(spacing: 10) {
-                        Text(label)
-                            .font(.system(size: 12))
-                            .foregroundStyle(MactermTheme.fgMuted)
-                            .frame(width: 160, alignment: .leading)
-                        Text(shortcutLabel(for: action))
-                            .font(.system(size: 11, design: .monospaced))
-                            .foregroundStyle(MactermTheme.fgDim)
-                    }
+    private var hints: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(shortcuts, id: \.0) { action, label in
+                HStack(spacing: 10) {
+                    Text(label)
+                        .font(.system(size: 12))
+                        .foregroundStyle(MactermTheme.fgMuted)
+                        .frame(width: 160, alignment: .leading)
+                    Text(shortcutLabel(for: action))
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(MactermTheme.fgDim)
                 }
             }
-            .padding(.top, 4)
         }
+        .padding(.top, 4)
     }
 }
 
