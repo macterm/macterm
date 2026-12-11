@@ -232,6 +232,64 @@ struct SidebarOutlineTests {
         #expect(log.scrolls.isEmpty)
     }
 
+    /// The first row goes to the top of the rows, with the outline view's
+    /// space above it, as at the start: under the top inset, it was 10 pt
+    /// higher than the first row of the `List` (ui-review 0869).
+    @Test
+    func a_scroll_position_of_the_first_row_shows_the_rows_from_their_start() throws {
+        let log = Log()
+        let (coordinator, window) = makeOutline()
+        defer { window.close() }
+        coordinator.update(config(manyRoots, expanded: [], log: log))
+        let clip = try #require(coordinator.outline.enclosingScrollView?.contentView)
+        let start = clip.bounds.minY
+        #expect(coordinator.outline.rect(ofRow: 0).minY > start, "the outline view has space above its first row")
+        coordinator.update(config(manyRoots, expanded: [], scrollPosition: .project(many[10]), log: log))
+        #expect(clip.bounds.minY > start)
+        coordinator.update(config(manyRoots, expanded: [], scrollPosition: .project(many[0]), log: log))
+        #expect(clip.bounds.minY == start)
+        #expect(log.scrolls.isEmpty)
+    }
+
+    /// The column fills the rows at each width, also after something
+    /// made it narrower: a legacy scroller that came with the first rows
+    /// made it 23 pt narrower than the `List`'s, and the titles ended
+    /// early (ui-review 0869).
+    @Test
+    func the_column_fills_the_rows_at_each_width() throws {
+        let log = Log()
+        let (coordinator, window) = makeOutline()
+        defer { window.close() }
+        coordinator.update(config(manyRoots, expanded: [], log: log))
+        let outline = coordinator.outline
+        let column = try #require(outline.tableColumns.first)
+        let full = column.width
+        let margin = outline.bounds.width - full
+        column.width = full - 23
+        outline.setFrameSize(outline.frame.size)
+        #expect(column.width == full)
+        outline.setFrameSize(NSSize(width: outline.frame.width - 40, height: outline.frame.height))
+        #expect(column.width == outline.bounds.width - margin)
+    }
+
+    /// A double-click on a row starts the rename of that row, in the row's
+    /// own field (`onRename`). A press of AppKit cannot be sent to a window
+    /// that is not shown, so the test checks the double action and the row
+    /// that it renames.
+    @Test
+    func a_double_click_on_a_row_starts_its_rename() {
+        let log = Log()
+        let (coordinator, window) = makeOutline()
+        defer { window.close() }
+        coordinator.update(config(tree([t1]), expanded: [a], log: log))
+        let outline = coordinator.outline
+        #expect(outline.target === coordinator)
+        #expect(outline.doubleAction == #selector(SidebarOutline.Coordinator.doubleClicked(_:)))
+        coordinator.rename(row: 1)
+        coordinator.rename(row: -1)
+        #expect(log.renames == [.tab(projectID: a, tabID: t1)])
+    }
+
     @Test
     func a_scroll_of_the_user_reports_the_top_row() throws {
         let log = Log()

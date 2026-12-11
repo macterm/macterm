@@ -3,8 +3,9 @@ import Foundation
 @testable import Macterm
 import Testing
 
-/// The accessory is hard while rows are under the footer and soft while none
-/// are (ui-review 0809). This is the test of "rows under the footer".
+/// In the window's sidebar, the accessory is hard while rows are under the
+/// footer and soft while none are (ui-review 0809). This is the test of
+/// "rows under the footer".
 @MainActor
 struct SidebarFooterAccessoryTests {
     /// The rows are 500 pt high and the footer's inset is 72 pt.
@@ -32,6 +33,19 @@ struct SidebarFooterAccessoryTests {
     @available(macOS 26.0, *)
     func rows_that_fit_above_the_footer_are_not_under_it() {
         #expect(!under(900))
+    }
+
+    /// In the window's sidebar item the style follows the rows. In the
+    /// overlay sidebar's plain item it is always soft, so the rows blur
+    /// under the footer as in the `List`: the hard style fills the footer
+    /// and hides them (ui-review 0869).
+    @Test
+    @available(macOS 26.1, *)
+    func the_overlay_footer_is_always_soft_and_the_sidebar_footer_follows_the_rows() {
+        #expect(SidebarFooterAccessory.edgeStyle(hasRowsUnder: true, inSidebarItem: true) == .hard)
+        #expect(SidebarFooterAccessory.edgeStyle(hasRowsUnder: false, inSidebarItem: true) == .soft)
+        #expect(SidebarFooterAccessory.edgeStyle(hasRowsUnder: true, inSidebarItem: false) == .soft)
+        #expect(SidebarFooterAccessory.edgeStyle(hasRowsUnder: false, inSidebarItem: false) == .soft)
     }
 
     /// The probe finds the item of the nearest split view controller that

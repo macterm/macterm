@@ -221,7 +221,10 @@ struct SidebarOutline: NSViewRepresentable {
             let row = outline.row(forItem: entry)
             guard row >= 0 else { return }
             outline.layoutSubtreeIfNeeded()
-            let target = NSPoint(x: 0, y: outline.rect(ofRow: row).minY - scroll.contentInsets.top)
+            // The first row goes to the top of the rows, with the outline
+            // view's space above it, as at the start (ui-review 0869).
+            let top = row == 0 ? 0 : outline.rect(ofRow: row).minY
+            let target = NSPoint(x: 0, y: top - scroll.contentInsets.top)
             clip.scroll(to: clip.constrainBoundsRect(NSRect(origin: target, size: clip.bounds.size)).origin)
             scroll.reflectScrolledClipView(clip)
         }
@@ -269,8 +272,12 @@ struct SidebarOutline: NSViewRepresentable {
         }
 
         @objc
-        private func doubleClicked(_: Any?) {
-            let row = outline.clickedRow
+        func doubleClicked(_: Any?) {
+            rename(row: outline.clickedRow)
+        }
+
+        /// Starts the rename of the row at `row`, in the row's own field.
+        func rename(row: Int) {
             guard row >= 0, let config, let entry = outline.item(atRow: row) as? Entry else { return }
             config.onRename(entry.item)
         }
@@ -949,6 +956,16 @@ final class SidebarOutlineView: NSOutlineView {
     override func mouseDown(with event: NSEvent) {
         pressedRow = row(at: convert(event.locationInWindow, from: nil))
         super.mouseDown(with: event)
+    }
+
+    /// The column fills the rows at each width, as the `List`'s did. The
+    /// autoresizing of a column adds only the change of the width, so a
+    /// legacy scroller that comes with the first rows made the column
+    /// 23 pt narrower than the rows, and the titles ended early
+    /// (ui-review 0869).
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        sizeLastColumnToFit()
     }
 
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
