@@ -1001,6 +1001,8 @@ struct EmptyProjectView: View {
 
     @Environment(ProjectStore.self)
     private var projectStore
+    @Environment(AppState.self)
+    private var appState
 
     @State
     private var preferences = Preferences.shared
@@ -1021,9 +1023,21 @@ struct EmptyProjectView: View {
     }
 
     var body: some View {
-        VStack(spacing: 20) {
-            Spacer()
+        // Centered while it fits; it scrolls when the panel cards make it
+        // taller than the window, so no card goes off the screen.
+        GeometryReader { geometry in
+            ScrollView {
+                content
+                    .padding(32)
+                    .frame(maxWidth: .infinity, minHeight: geometry.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .extensionPanelRuns(for: project)
+    }
 
+    private var content: some View {
+        VStack(spacing: 20) {
             VStack(spacing: 6) {
                 // The full path of names, with a dim separator, as the
                 // palette names the project.
@@ -1038,25 +1052,33 @@ struct EmptyProjectView: View {
                     .textSelection(.enabled)
             }
 
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(shortcuts, id: \.0) { action, label in
-                    HStack(spacing: 10) {
-                        Text(label)
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 160, alignment: .leading)
-                        Text(shortcutLabel(for: action))
-                            .font(.system(size: 11, design: .monospaced))
-                            .foregroundStyle(.tertiary)
-                    }
+            // Under the name and the folder (design 017). The panel cards
+            // take the place of the shortcut hints: while one card shows,
+            // the hints do not (Ethan, UI review 0883).
+            if ExtensionPanelCards.showsCards(project, appState: appState) {
+                ExtensionPanelCards(project: project)
+                    .frame(maxWidth: ExtensionPanelCards.maximumWidth)
+            } else {
+                hints
+            }
+        }
+    }
+
+    private var hints: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(shortcuts, id: \.0) { action, label in
+                HStack(spacing: 10) {
+                    Text(label)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 160, alignment: .leading)
+                    Text(shortcutLabel(for: action))
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(.tertiary)
                 }
             }
-            .padding(.top, 4)
-
-            Spacer()
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(32)
+        .padding(.top, 4)
     }
 }
 

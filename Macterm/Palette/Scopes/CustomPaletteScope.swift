@@ -192,37 +192,21 @@ final class CustomPaletteScope: PaletteScope {
     private func startListing() {
         guard let context, let palette = palette(context), let listing = palette.nodes[target.node]?.listing else { return }
         let (environment, cwd) = Self.commandContext(for: target, context: context)
-        let invocation = CustomPaletteScript.invocation(of: listing.command)
         let requires = palette.requires
         let runner = runner
         let title = target.pill.title
         loading = PaletteLoading(message: String(localized: "Listing \(title)…"))
         onChange?()
         task = Task { @MainActor [weak self] in
-            var outcome: Result<[CustomPaletteRow], PaletteFailure>
-            do {
-                let result = try await runner(invocation.line, environment.merging(invocation.environment) { _, new in new }, cwd)
-                outcome = Self.rows(from: result, listing: listing, title: title)
-                if result.status != 0 {
-                    let missing = await CustomPaletteRequirements.missing(
-                        requires, environment: environment, currentDirectory: cwd, runner: runner
-                    )
-                    if !missing.isEmpty {
-                        outcome = .failure(PaletteFailure(
-                            title: String(localized: "Cannot list \(title)"),
-                            detail: CustomPaletteRequirements.message(missing: missing)
-                        ))
-                    }
-                }
-            } catch is CustomPaletteRunner.TimedOut {
-                outcome = .failure(PaletteFailure(
+            let outcome: Result<[CustomPaletteRow], PaletteFailure> = switch await Self.list(
+                listing, requires: requires, title: title, in: (environment, cwd), runner: runner
+            ) {
+            case let .success(rows): .success(rows)
+            case let .failure(.listing(failure)): .failure(failure)
+            case let .failure(.missing(programs)): .failure(PaletteFailure(
                     title: String(localized: "Cannot list \(title)"),
-                    detail: String(
-                        localized: "The command did not finish within \(CustomPaletteRunner.timeout.components.seconds) seconds."
-                    )
+                    detail: CustomPaletteRequirements.message(missing: programs)
                 ))
-            } catch {
-                outcome = .failure(PaletteFailure(title: String(localized: "Cannot list \(title)"), detail: error.localizedDescription))
             }
             guard let self, !Task.isCancelled else { return }
             self.task = nil
@@ -232,6 +216,51 @@ final class CustomPaletteScope: PaletteScope {
             case let .failure(failure): self.failure = failure
             }
             self.onChange?()
+        }
+    }
+
+    /// Why a listing gave no rows: its own failure, or the programs of
+    /// `requires:` that are not on the PATH.
+    enum ListFailure: Error, Equatable {
+        case listing(PaletteFailure)
+        case missing([String])
+    }
+
+    /// One run of a listing: the command, its rows, and only after a failed
+    /// command the probe of `requires:`. The palette's screen and a panel
+    /// card (`ExtensionPanelRuns`) both list through this.
+    nonisolated static func list(
+        _ listing: CustomPalette.Listing,
+        requires: [String],
+        title: String,
+        in place: (environment: [String: String], directory: String),
+        runner: @escaping CustomPaletteCommandRunner
+    ) async -> Result<[CustomPaletteRow], ListFailure> {
+        let (environment, directory) = place
+        let invocation = CustomPaletteScript.invocation(of: listing.command)
+        do {
+            let result = try await runner(invocation.line, environment.merging(invocation.environment) { _, new in new }, directory)
+            switch await rows(from: result, listing: listing, title: title) {
+            case let .success(rows):
+                return .success(rows)
+            case let .failure(failure):
+                if result.status != 0 {
+                    let missing = await CustomPaletteRequirements.missing(
+                        requires, environment: environment, currentDirectory: directory, runner: runner
+                    )
+                    if !missing.isEmpty { return .failure(.missing(missing)) }
+                }
+                return .failure(.listing(failure))
+            }
+        } catch is CustomPaletteRunner.TimedOut {
+            return .failure(.listing(PaletteFailure(
+                title: String(localized: "Cannot list \(title)"),
+                detail: String(
+                    localized: "The command did not finish within \(CustomPaletteRunner.timeout.components.seconds) seconds."
+                )
+            )))
+        } catch {
+            return .failure(.listing(PaletteFailure(title: String(localized: "Cannot list \(title)"), detail: error.localizedDescription)))
         }
     }
 
@@ -308,25 +337,39 @@ final class CustomPaletteScope: PaletteScope {
                 // is the title unless the row's `match:` leads with another.
                 let highlights = !search.isEmpty && row.match.first == row.title
                     ? rowSearch.index.highlights(search, at: index) : []
-                return item(Row(
-                    id: "row:\(index)",
-                    title: row.title,
-                    subtitle: row.subtitle,
-                    icon: row.icon ?? node.icon,
-                    exports: row.exports,
-                    outcome: listing.outcome,
-                    operand: row.operand,
-                    alt: listing.alt,
-                    altOperand: row.altOperand,
-                    detail: row.detail,
-                    state: row.state
-                ), context: context).with(score: -Int(score), highlights: highlights)
+                return listedItem(row, at: index, listing: listing, nodeIcon: node.icon, context: context)
+                    .with(score: -Int(score), highlights: highlights)
             }
         } ?? []
         let items = written + listed
         // Empty, the listing's own order; searching, best match first.
         let ranked = query.isEmpty ? items : items.rankedByScore()
         return ranked.isEmpty ? [] : [PaletteSection(header: nil, items: ranked)]
+    }
+
+    /// A listing's row as the palette row: what it shows and what a pick
+    /// does. A panel card draws its rows from this too, so a card row does
+    /// what the same palette row does (design 017 §5).
+    func listedItem(
+        _ row: CustomPaletteRow,
+        at index: Int,
+        listing: CustomPalette.Listing,
+        nodeIcon: String?,
+        context: PaletteContext
+    ) -> PaletteItem {
+        item(Row(
+            id: "row:\(index)",
+            title: row.title,
+            subtitle: row.subtitle,
+            icon: row.icon ?? nodeIcon,
+            exports: row.exports,
+            outcome: listing.outcome,
+            operand: row.operand,
+            alt: listing.alt,
+            altOperand: row.altOperand,
+            detail: row.detail,
+            state: row.state
+        ), context: context)
     }
 
     /// What a menu item and a listing row have in common once resolved:
