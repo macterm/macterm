@@ -100,8 +100,9 @@ struct SidebarOutline: NSViewRepresentable {
         private var restorePending = false
         /// True from the start of a drag of a row to its end, and while a
         /// drag from another place is over the rows. The rows of the model
-        /// then wait (`update`): the outline view never changes its rows
-        /// under a drag, as Finder's do not (design 016 §1).
+        /// then wait (`update`, design 016 §1). When the user holds a drag on
+        /// a closed project, AppKit opens it (spring loading). The `List`
+        /// also opens a closed project under a drag on its header.
         private(set) var dragActive = false
         private var dropActive = false
         /// The drop that the outline view shows: the line, or the drop on a
