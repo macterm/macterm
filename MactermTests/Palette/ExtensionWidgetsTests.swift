@@ -158,6 +158,20 @@ struct ExtensionWidgetsTests {
         #expect(card.display == .problem("daemon down"))
     }
 
+    /// The title's warning glyph shows for every failed run, with old rows
+    /// or with none, so a first run that failed reads as a failure.
+    @Test
+    func every_failure_puts_its_error_on_the_title() {
+        var card = ExtensionWidgetCard()
+        card.apply(.failed("daemon down"))
+        #expect(card.display.problem == "daemon down")
+        card.apply(.rows([Self.row("api")]))
+        #expect(card.display.problem == nil)
+        card.apply(.needs(["docker"]))
+        #expect(card.display.problem == "Needs docker")
+        #expect(ExtensionWidgetCard().display.problem == nil)
+    }
+
     @Test
     func a_missing_program_shows_needs() {
         var card = ExtensionWidgetCard()

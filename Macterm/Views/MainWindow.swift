@@ -1023,9 +1023,21 @@ struct EmptyProjectView: View {
     }
 
     var body: some View {
-        VStack(spacing: 20) {
-            Spacer()
+        // Centered while it fits; it scrolls when the widget cards make it
+        // taller than the window, so no card goes off the screen.
+        GeometryReader { geometry in
+            ScrollView {
+                content
+                    .padding(32)
+                    .frame(maxWidth: .infinity, minHeight: geometry.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .extensionWidgetRuns(for: project)
+    }
 
+    private var content: some View {
+        VStack(spacing: 20) {
             VStack(spacing: 6) {
                 // The full path of names, with a dim separator, as the
                 // palette names the project.
@@ -1060,12 +1072,7 @@ struct EmptyProjectView: View {
                 }
             }
             .padding(.top, 4)
-
-            Spacer()
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(32)
-        .extensionWidgetRuns(for: project)
     }
 }
 

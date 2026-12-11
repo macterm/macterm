@@ -114,6 +114,18 @@ struct ExtensionWidgetCard: Equatable {
     }
 }
 
+extension ExtensionWidgetCard.Display {
+    /// The error of the last run, with old rows or with none.
+    var problem: String? {
+        switch self {
+        case let .rows(_, _, problem): problem
+        case let .problem(problem): problem
+        case .loading,
+             .none: nil
+        }
+    }
+}
+
 /// The runs of the widgets: one card state for each widget and project, and
 /// at most one run at a time for each. Nothing here decides when to run:
 /// the project screen calls `refresh` (`ExtensionWidgetSchedule`).

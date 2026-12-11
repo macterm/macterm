@@ -131,8 +131,9 @@ private struct ExtensionWidgetCardView: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            if case let .rows(_, _, problem?) = display {
-                // The glyph that a palette row with a problem has.
+            if let problem = display.problem {
+                // The glyph that a palette row with a problem has: the last
+                // run failed, with old rows under it or none.
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(Color(nsColor: .systemRed))
                     .help(problem)
@@ -148,17 +149,21 @@ private struct ExtensionWidgetCardView: View {
     private func content(_ display: ExtensionWidgetCard.Display) -> some View {
         switch display {
         case let .rows(rows, more, _):
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(items(rows).enumerated()), id: \.offset) { _, item in
                     ExtensionWidgetRow(item: item, run: run)
                 }
                 if more > 0 {
+                    // A row like the others, so it has the same insets and
+                    // the same target.
                     Button(action: openNode) {
-                        Text("\(more) More", comment: "The last row of a widget card: how many rows the card does not show")
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.vertical, 3)
-                            .contentShape(.rect)
+                        HStack(spacing: 0) {
+                            Text("\(more) More", comment: "The last row of a widget card: how many rows the card does not show")
+                                .foregroundStyle(.secondary)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(ExtensionWidgetRow.insets)
+                        .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
                 }
@@ -169,6 +174,7 @@ private struct ExtensionWidgetCardView: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .help(problem)
+                .padding(ExtensionWidgetRow.insets)
         case .loading,
              .none:
             EmptyView()
@@ -218,20 +224,23 @@ private struct ExtensionWidgetCardView: View {
     }
 }
 
-/// A row of a widget card: the palette row's parts (icon, title, subtitle,
-/// detail, state dot) in system colors, as a native button.
+/// A row of a widget card: the palette row's title, subtitle, detail and
+/// state dot, in system colors, as a native button. No icon: the card's
+/// title has the extension's icon, and on each row it repeated (Ethan,
+/// UI review 0877).
 private struct ExtensionWidgetRow: View {
+    /// The insets of every row of a card: the rows, "N More" and the error
+    /// line. The same on the leading and the trailing edge; the rows touch,
+    /// so the gap between two rows is twice `vertical`.
+    static let insets = EdgeInsets(top: vertical, leading: 6, bottom: vertical, trailing: 6)
+    static let vertical: CGFloat = 4
+
     let item: PaletteItem
     let run: (PaletteItem) -> Void
 
     var body: some View {
         Button { run(item) } label: {
             HStack(spacing: 8) {
-                if let icon = item.icon {
-                    PaletteIconImage(icon: icon)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 16)
-                }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: item.title)
                         .lineLimit(1)
@@ -256,7 +265,7 @@ private struct ExtensionWidgetRow: View {
                     PaletteRowStateDot(state: state)
                 }
             }
-            .padding(.vertical, 3)
+            .padding(Self.insets)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)

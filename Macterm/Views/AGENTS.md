@@ -88,6 +88,8 @@ When you hold the Recent Tab chord, `TabSwitcherOverlay` shows one card for each
   - The grid is under the project's name and folder, and above the shortcut hints. It has only the cards that show. With no card, the grid is not there, so nothing moves (`ExtensionWidgetCards.showsCards`).
   - Only a local project with a folder has widgets (`ExtensionWidgetCards.hasWidgets`). A remote project has none (§4, option A).
   - The title (the extension's icon and the widget's name) and the "N More" row open the palette at the widget's node.
+  - A row has no icon: the title has the extension's icon, and on each row it repeated (Ethan, UI review 0877). Every row of a card has the same insets (`ExtensionWidgetRow.insets`): the rows, "N More" and the error line. "N More" is a row like the others.
+  - The project screen scrolls when the cards make it taller than the window, and is centered while it fits (`EmptyProjectView`).
   - A row click is the palette's pick, in the palette's order: ⌥-click runs the `alt:`, a row that enters a node opens the palette there, else the action runs. The ⌥ comes from the click's own event.
   - The cards use system colors, never the terminal theme.
   - **The runs live as long as the project screen** (`View.extensionWidgetRuns`, `ExtensionWidgetSchedule`). The screen carries one loop for each widget, not the grid, because the grid goes away with its last card. A loop checks each `ExtensionWidgetSchedule.tick`. A widget runs only while Macterm is the active app and the window is on screen (`occlusionState`). It runs at once, again when it can run after a time when it could not (Macterm became active, the window came back), and after each `every:`. A tab over the project screen, another project and a closed window end the task.
