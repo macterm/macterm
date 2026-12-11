@@ -38,7 +38,7 @@ struct ExtensionPanelCards: View {
 
     var body: some View {
         LazyVGrid(
-            columns: [GridItem(.adaptive(minimum: Self.minimumWidth), spacing: Self.spacing, alignment: .top)],
+            columns: [GridItem(.adaptive(minimum: Self.minimumWidth), spacing: Self.spacing, alignment: .topLeading)],
             alignment: .leading,
             spacing: Self.spacing
         ) {
@@ -117,6 +117,10 @@ private struct ExtensionPanelCardView: View {
             } label: {
                 header(display)
             }
+            // The card fills its column, also when it has no content (the
+            // first run has an `EmptyView`, which a frame cannot widen), so
+            // a card is never only as wide as its title (UI review 0893).
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
