@@ -918,7 +918,7 @@ enum PaletteNotice: Equatable {
 /// Every notice of the palette draws here, centered, in one style: a
 /// failure has the failure color's warning glyph over what failed, then
 /// why, then Retry when the listing can run again.
-private struct PaletteNoticeView: View {
+struct PaletteNoticeView: View {
     let notice: PaletteNotice
     let retry: () -> Void
 
@@ -991,7 +991,7 @@ private struct RowFramesKey: PreferenceKey {
 
 // MARK: - Row
 
-private struct CommandPaletteRow: View {
+struct CommandPaletteRow: View {
     let item: PaletteItem
     let isSelected: Bool
     /// Option is down: a row with an alt action shows that action's title
