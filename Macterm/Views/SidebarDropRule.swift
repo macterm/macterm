@@ -177,8 +177,8 @@ enum SidebarDropRule {
         /// How far the pointer is below the rows of the projects, in rows
         /// (`SidebarScratchZone.depth`).
         var belowProjects: CGFloat = -1
-        /// True when the pointer is above the first row: on the strip at
-        /// the top of the sidebar (`SidebarOutlineScrollView`).
+        /// True when the pointer is above the first row, in the outline
+        /// view's own space there.
         var aboveRows = false
     }
 
