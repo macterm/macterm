@@ -112,4 +112,5 @@ A demo script sources `desktop/lib.sh` and has only its steps and its focus time
   - the frames against the length of the trim;
   - the master's rate and the frames for which the screen gave no new frame;
   - the frame, the commit of the app (with `+` for changes), the strip of six frames and the timeline.
+- **Demo 1 is `desktop/01-nested-projects.sh`.** It turns on the outline sidebar (`macterm.sidebar.outline`) in the copy, sets up three projects with the CLI before it records, and drags `notes` onto the header of `acme` with `desk_mouse drag`. The frame is at x=420, so that the desktop widgets at the left stay out of it. The two points of the drag come from a trial picture (`TRIAL=1` stops after the frame is set). Move them when the sidebar rows move.
 - `python3 -m unittest discover -s scripts/record-demos/desktop` tests the parts that need no screen, with stub screens. `Checks / VM Tool` runs it.

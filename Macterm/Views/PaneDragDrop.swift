@@ -114,7 +114,7 @@ struct PaneGrabHandle: View {
                     if inRevealBand || isHovering || isDragging {
                         Image(systemName: "ellipsis")
                             .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(MactermTheme.fg.opacity(isHovering || isDragging ? 0.8 : 0.35))
+                            .foregroundStyle(Color.primary.opacity(isHovering || isDragging ? 0.8 : 0.35))
                             .allowsHitTesting(false)
                             .transition(.opacity)
                     }
@@ -370,7 +370,7 @@ struct TabDropPreview: View {
         GeometryReader { geo in
             if let resolution {
                 Rectangle()
-                    .fill(MactermTheme.accent.opacity(0.3))
+                    .fill(Color.accentColor.opacity(0.3))
                     .frame(
                         width: resolution.preview.width * geo.size.width,
                         height: resolution.preview.height * geo.size.height
