@@ -37,7 +37,7 @@ enum BundledTheme {
     @MainActor
     static func forEach(_ names: [String], _ body: (String) throws -> Void) throws {
         let previous = GhosttyApp.shared.resolvedColors
-        defer { GhosttyApp.shared.adoptResolvedColors(previous) }
+        defer { GhosttyApp.shared.resolvedColors = previous }
         // `MactermTheme.nsFg` reads the tint. A change of a tint drops the
         // tints of closed windows, so after it no tint is live.
         let window = NSWindow()

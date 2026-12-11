@@ -51,9 +51,10 @@ final class GhosttyApp {
     /// active `theme = light:X,dark:Y` side already applied. Populated from
     /// `GHOSTTY_ACTION_CONFIG_CHANGE` (see `adoptResolvedColors`) and preferred
     /// over the app-global config getters, which always collapse a split to its
-    /// light side. Nil until the first surface reports its config.
+    /// light side. Nil until the first surface reports its config. A test that
+    /// adopts a theme puts the value back here.
     @ObservationIgnored
-    private(set) var resolvedColors: ResolvedColors?
+    var resolvedColors: ResolvedColors?
     /// Opt-in window-wide background inferred from a lone visible terminal
     /// pane. Split-pane colors stay local to their panes, so nil also means
     /// window chrome continues to use the configured Ghostty theme.
@@ -915,9 +916,8 @@ final class GhosttyApp {
     /// Adopt the colors libghostty resolved for a live surface (delivered via
     /// `GHOSTTY_ACTION_CONFIG_CHANGE`). Bumps `configVersion` and notifies the
     /// AppKit chrome so it re-reads `MactermTheme`, but only when the colors
-    /// actually changed — config-change actions fire for many reasons. Nil
-    /// goes back to the theme file, as a scheme change does.
-    func adoptResolvedColors(_ colors: ResolvedColors?) {
+    /// actually changed — config-change actions fire for many reasons.
+    func adoptResolvedColors(_ colors: ResolvedColors) {
         guard resolvedColors != colors else { return }
         resolvedColors = colors
         configVersion += 1
