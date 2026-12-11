@@ -134,4 +134,36 @@ struct PaneZoomTests {
         #expect(abs(x - (to.scaleX * p.x + to.offsetX)) < 1e-9)
         #expect(abs(y - (to.scaleY * p.y + to.offsetY)) < 1e-9)
     }
+
+    /// The exact view is the request itself: one scale on both axes, and
+    /// a base point under the pointer stays under it at any scale, with no
+    /// whole-pixel step.
+    @Test
+    func the_exact_view_keeps_the_point_under_the_pointer_at_every_scale() {
+        var zoom = PaneZoom()
+        let point = CGPoint(x: 517, y: 233)
+        for _ in 0 ..< 40 {
+            zoom.pinch(by: 0.013, at: point, in: size)
+            let view = zoom.exactView
+            #expect(view.scaleX == view.scaleY)
+            let base = CGPoint(x: (point.x - view.offsetX) / view.scaleX, y: (point.y - view.offsetY) / view.scaleY)
+            #expect(abs(view.scaleX * base.x + view.offsetX - point.x) < 1e-9)
+            #expect(abs(base.x - 517) < 1e-6)
+            #expect(abs(base.y - 233) < 1e-6)
+        }
+    }
+
+    @Test
+    func a_blend_goes_from_one_view_to_the_other_in_a_straight_line() {
+        let from = PaneZoom.View(scaleX: 1.5, scaleY: 1.5, offsetX: -100, offsetY: -40)
+        let to = PaneZoom.View(scaleX: 1.5625, scaleY: CGFloat(51) / 34, offsetX: -110, offsetY: -41)
+        #expect(from.blended(to: to, by: 0) == from)
+        #expect(from.blended(to: to, by: 1) == to)
+        #expect(from.blended(to: to, by: -1) == from)
+        #expect(from.blended(to: to, by: 2) == to)
+        let half = from.blended(to: to, by: 0.5)
+        #expect(half.scaleX == 1.53125)
+        #expect(half.offsetX == -105)
+        #expect(half.offsetY == -40.5)
+    }
 }

@@ -1615,7 +1615,8 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         guard surface != nil else { return super.magnify(with: event) }
         onInteraction?()
         if event.phase.contains(.began) || event.phase.isEmpty { window?.makeFirstResponder(self) }
-        pictureZoom.pinch(by: event.magnification, at: mousePoint(from: event))
+        let ended = event.phase.contains(.ended) || event.phase.contains(.cancelled)
+        pictureZoom.pinch(by: event.magnification, at: mousePoint(from: event), ended: ended)
     }
 
     /// While the picture is zoomed, a two-finger scroll pans it first, and
