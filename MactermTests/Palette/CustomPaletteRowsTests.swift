@@ -8,6 +8,8 @@ struct CustomPaletteRowsTests {
         rows: String? = nil,
         title: String = ".",
         subtitle: String? = nil,
+        detail: String? = nil,
+        state: String? = nil,
         match: [String]? = nil,
         exports: [String: String] = [:],
         outcome: CustomPaletteOutcome = .enter(node: "next")
@@ -17,6 +19,8 @@ struct CustomPaletteRowsTests {
             rowsPath: rows,
             title: title,
             subtitle: subtitle,
+            detail: detail,
+            state: state,
             icon: nil,
             match: match ?? [title, subtitle].compactMap(\.self),
             exports: exports,
@@ -87,6 +91,18 @@ struct CustomPaletteRowsTests {
             listing: listing(title: ".name", outcome: .perform(.run(command: nil, in: .tab, cwd: ".path")))
         )
         #expect(cwd[0].operand == "/tmp/docs", "a cwd: is a path into the row")
+    }
+
+    @Test
+    func detail_and_state_resolve_against_the_row() throws {
+        let output = #"[{"n": "api", "up": "Up 2 hours", "s": "ok"}, {"n": "web", "up": "", "s": "warning"}, {"n": "db", "s": "bad"}]"#
+        let rows = try CustomPaletteRows.parse(output: output, listing: listing(title: ".n", detail: ".up", state: ".s"))
+        #expect(rows.map(\.detail) == ["Up 2 hours", nil, nil], "an empty or missing detail is none")
+        #expect(rows.map(\.state) == [.ok, .warning, nil], "a state that is not ok, warning or error gives no dot, and the row stays")
+        let literal = try CustomPaletteRows.parse(output: "a\n", listing: listing(detail: "fixed", state: "error"))
+        #expect(literal[0].detail == "fixed" && literal[0].state == .error)
+        let plain = try CustomPaletteRows.parse(output: "a\n", listing: listing())
+        #expect(plain[0].detail == nil && plain[0].state == nil)
     }
 
     @Test

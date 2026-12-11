@@ -75,6 +75,17 @@ struct PaneZoom: Equatable {
         min(max(value, len * (1 - scale)), 0)
     }
 
+    /// The zoom as asked, with no whole-pixel cells: the same scale on both
+    /// axes and the exact offset. While a pinch moves, the layer shows this
+    /// view, so the picture follows the fingers. The view that libghostty
+    /// draws (`ghostty_surface_zoom_view`) changes its scale in steps of one
+    /// pixel for each cell, and a different step on each axis. With the
+    /// offset of the pinch, those steps made the picture jump and slide
+    /// back at each step (issue 0866).
+    var exactView: View {
+        View(scaleX: scale, scaleY: scale, offsetX: offset.x, offsetY: offset.y)
+    }
+
     // MARK: - As drawn
 
     /// A zoom as libghostty draws it (`renderer.Zoom.View`): a point `p` of
@@ -93,6 +104,21 @@ struct PaneZoom: Equatable {
         var offsetY: CGFloat = 0
 
         static let identity = View()
+
+        /// The view at `progress` (0 is `self`, 1 is `other`) on the way
+        /// to `other`, each value on a straight line.
+        func blended(to other: View, by progress: CGFloat) -> View {
+            let t = min(max(progress, 0), 1)
+            func mix(_ a: CGFloat, _ b: CGFloat) -> CGFloat {
+                a + (b - a) * t
+            }
+            return View(
+                scaleX: mix(scaleX, other.scaleX),
+                scaleY: mix(scaleY, other.scaleY),
+                offsetX: mix(offsetX, other.offsetX),
+                offsetY: mix(offsetY, other.offsetY)
+            )
+        }
 
         /// The map that takes the picture drawn at `from` to where it draws
         /// at `to`: a point `q` on screen moves to `scale * q + offset` on

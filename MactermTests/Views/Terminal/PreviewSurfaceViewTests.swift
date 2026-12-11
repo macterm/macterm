@@ -99,14 +99,19 @@ struct PreviewSurfaceViewTests {
         let container = PreviewSurfaceContainer(kind: .cursor)
         container.updateLayer()
         #expect(container.layer?.backgroundColor == GhosttyApp.shared.backgroundColor.cgColor)
-        #expect(container.layer?.borderColor == MactermTheme.nsBorder.cgColor)
     }
 
-    @Test
-    func containerHasAThemeEdge() {
+    /// The edge is app UI: the separator color of the view's appearance,
+    /// never a color of the terminal theme.
+    @Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
+    func containerEdgeIsTheSystemSeparator(_ name: NSAppearance.Name) throws {
+        let appearance = try #require(NSAppearance(named: name))
         let container = PreviewSurfaceContainer(kind: .scroll)
+        container.appearance = appearance
         container.updateLayer()
+        var separator: CGColor?
+        appearance.performAsCurrentDrawingAppearance { separator = NSColor.separatorColor.cgColor }
         #expect(container.layer?.borderWidth == 1)
-        #expect(container.layer?.borderColor == MactermTheme.nsBorder.cgColor)
+        #expect(container.layer?.borderColor == separator)
     }
 }

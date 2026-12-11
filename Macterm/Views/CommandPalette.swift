@@ -221,11 +221,11 @@ struct CommandPalettePanel: View {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 14))
-                    .foregroundStyle(MactermTheme.fgMuted)
+                    .foregroundStyle(.secondary)
                 TextField(placeholderText, text: $appState.commandPaletteQuery)
                     .textFieldStyle(.plain)
                     .font(.system(size: 14))
-                    .foregroundStyle(MactermTheme.fg)
+                    .foregroundStyle(.primary)
                     .focused($isFieldFocused)
                 // A screen refreshing rows it already shows spins here; one
                 // with no rows yet spins in the list instead (one spinner).
@@ -238,7 +238,7 @@ struct CommandPalettePanel: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
 
-            Divider().background(MactermTheme.border)
+            Divider()
 
             // Results
             ScrollViewReader { proxy in
@@ -265,7 +265,7 @@ struct CommandPalettePanel: View {
                                 if let header = section.header {
                                     Text(header)
                                         .font(.system(size: 11, weight: .semibold))
-                                        .foregroundStyle(MactermTheme.fgDim)
+                                        .foregroundStyle(.secondary)
                                         .padding(.horizontal, PaletteRowInsets.text)
                                         .padding(.top, sectionIndex == 0 ? 8 : 12)
                                         .padding(.bottom, 4)
@@ -815,7 +815,7 @@ struct PaletteBreadcrumb: View {
                 if index > 0 {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(MactermTheme.fgMuted)
+                        .foregroundStyle(.secondary)
                         .shadow(color: .black.opacity(0.5), radius: 2)
                         .transition(PaletteMotion.transition)
                 }
@@ -859,7 +859,7 @@ private struct PaletteScopePill: View {
             }
         }
         .font(.system(size: 12, weight: .medium))
-        .foregroundStyle(isCurrent ? MactermTheme.fg : MactermTheme.fgMuted)
+        .foregroundStyle(isCurrent ? .primary : .secondary)
         .lineLimit(1)
         .truncationMode(.middle)
         .padding(.horizontal, 9)
@@ -876,7 +876,7 @@ private struct PaletteScopePill: View {
             } else {
                 content
                     .background(.regularMaterial, in: Capsule())
-                    .overlay(Capsule().strokeBorder(MactermTheme.border, lineWidth: 1))
+                    .overlay(Capsule().strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1))
                     .shadow(color: .black.opacity(0.25), radius: 8, x: 0, y: 3)
             }
         }
@@ -918,7 +918,7 @@ enum PaletteNotice: Equatable {
 /// Every notice of the palette draws here, centered, in one style: a
 /// failure has the failure color's warning glyph over what failed, then
 /// why, then Retry when the listing can run again.
-private struct PaletteNoticeView: View {
+struct PaletteNoticeView: View {
     let notice: PaletteNotice
     let retry: () -> Void
 
@@ -945,25 +945,25 @@ private struct PaletteNoticeView: View {
                     .controlSize(.small)
                 loadingText(loading)
                     .font(.system(size: 13))
-                    .foregroundStyle(MactermTheme.fgMuted)
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
         case .noMatches:
             Text("No matches.")
                 .font(.system(size: 13))
-                .foregroundStyle(MactermTheme.fgMuted)
+                .foregroundStyle(.secondary)
         case let .failure(failure):
             VStack(spacing: 8) {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .font(.system(size: 22))
-                    .foregroundStyle(MactermTheme.failure)
+                    .foregroundStyle(.red)
                 Text(failure.title)
                     .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(MactermTheme.fg)
+                    .foregroundStyle(.primary)
                 if let detail = failure.detail {
                     Text(detail)
                         .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(MactermTheme.fgMuted)
+                        .foregroundStyle(.secondary)
                         .lineLimit(4)
                         .textSelection(.enabled)
                 }
@@ -991,7 +991,7 @@ private struct RowFramesKey: PreferenceKey {
 
 // MARK: - Row
 
-private struct CommandPaletteRow: View {
+struct CommandPaletteRow: View {
     let item: PaletteItem
     let isSelected: Bool
     /// Option is down: a row with an alt action shows that action's title
@@ -1006,17 +1006,17 @@ private struct CommandPaletteRow: View {
             if let icon = item.icon {
                 PaletteIconImage(icon: icon)
                     .font(.system(size: 13))
-                    .foregroundStyle(item.isEnabled ? MactermTheme.fgMuted : MactermTheme.fgDim)
+                    .foregroundStyle(item.isEnabled ? .secondary : .tertiary)
                     .frame(width: 18)
             }
             VStack(alignment: .leading, spacing: 2) {
                 titleText
                     .font(.system(size: 13))
-                    .foregroundStyle(item.isEnabled ? MactermTheme.fg : MactermTheme.fgDim)
+                    .foregroundStyle(item.isEnabled ? .primary : .tertiary)
                 if let subtitle = subtitleText {
                     subtitle
                         .font(.system(size: 11))
-                        .foregroundStyle(item.isEnabled ? MactermTheme.fgMuted : MactermTheme.fgDim)
+                        .foregroundStyle(item.isEnabled ? .secondary : .tertiary)
                         .lineLimit(1)
                         .truncationMode(item.subtitleIsPath && !showsAlt ? .middle : .tail)
                 }
@@ -1024,26 +1024,40 @@ private struct CommandPaletteRow: View {
             // At least a key-cap tall, so a row with a keybind and one
             // without measure the same (the caps outgrow a single title line).
             .frame(minHeight: KeyCap.height)
+            .layoutPriority(1)
             Spacer()
+            if let detail = item.detail {
+                // Laid out before the title, so a long title wraps or is
+                // cut and the detail keeps its width (ui-review 0862).
+                Text(detail)
+                    .font(.system(size: 11))
+                    .foregroundStyle(item.isEnabled ? .secondary : .tertiary)
+                    .lineLimit(1)
+                    .layoutPriority(2)
+            }
+            if let state = item.state {
+                PaletteRowStateDot(state: state)
+                    .opacity(item.isEnabled ? 1 : 0.4)
+            }
             if !showsAlt {
                 keybindView
             }
             if let warning = item.warning {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .font(.system(size: 12))
-                    .foregroundStyle(MactermTheme.failure)
+                    .foregroundStyle(.red)
                     .help(warning)
             }
             // A way into a screen, not a thing to do.
             if item.opensScope != nil {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(MactermTheme.fgDim)
+                    .foregroundStyle(.secondary)
             }
         }
         .padding(.horizontal, PaletteRowInsets.content)
         .padding(.vertical, 8)
-        .background(isSelected ? MactermTheme.fg.opacity(0.12) : .clear)
+        .background(isSelected ? Color.primary.opacity(0.12) : .clear)
         // Radius is concentric with the palette container (16) minus the 6pt
         // inset below, so the highlight's curve aligns with the palette's edge.
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -1083,7 +1097,41 @@ private struct CommandPaletteRow: View {
             // symbols (command items always supply symbols).
             Text(keybind)
                 .font(.system(size: 12, design: .monospaced))
-                .foregroundStyle(MactermTheme.fgDim)
+                .foregroundStyle(.tertiary)
+        }
+    }
+}
+
+/// The dot of a row's state (`PaletteRowState`), in the system's green,
+/// yellow and red. It is app chrome, so it never takes the colors of the
+/// terminal theme (Ethan, ui-review 0862). A widget row draws the same view.
+struct PaletteRowStateDot: View {
+    let state: PaletteRowState
+
+    var body: some View {
+        Circle()
+            .fill(color)
+            .frame(width: 7, height: 7)
+            .accessibilityLabel(label)
+    }
+
+    private var color: Color {
+        switch state {
+        case .ok: Color(nsColor: .systemGreen)
+        case .warning: Color(nsColor: .systemYellow)
+        case .error: Color(nsColor: .systemRed)
+        }
+    }
+
+    private var label: String {
+        switch state {
+        case .ok: String(
+                localized: "palette.rowState.ok",
+                defaultValue: "OK",
+                comment: "VoiceOver: the green dot of an extension row whose state is ok"
+            )
+        case .warning: String(localized: "Warning", comment: "VoiceOver: the yellow dot of an extension row whose state is warning")
+        case .error: String(localized: "Error", comment: "VoiceOver: the red dot of an extension row whose state is error")
         }
     }
 }
@@ -1098,11 +1146,11 @@ private struct KeyCap: View {
     var body: some View {
         Text(symbol)
             .font(.system(size: 11, weight: .medium, design: .rounded))
-            .foregroundStyle(MactermTheme.fgMuted)
+            .foregroundStyle(.secondary)
             .frame(minWidth: 16)
             .frame(height: Self.height)
             .padding(.horizontal, 4)
-            .background(MactermTheme.surface, in: .rect(cornerRadius: 5))
+            .background(.quaternary, in: .rect(cornerRadius: 5))
     }
 }
 

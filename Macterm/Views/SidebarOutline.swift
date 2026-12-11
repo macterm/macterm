@@ -75,7 +75,7 @@ struct SidebarOutline: NSViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMenuDelegate {
         let outline = SidebarOutlineView()
-        private let scroll = NSScrollView()
+        private let scroll = SidebarOutlineScrollView()
         private var config: SidebarOutline?
         private var roots: [SidebarOutlineNode] = []
         private var children: [SidebarItem: [SidebarItem]] = [:]
@@ -100,8 +100,9 @@ struct SidebarOutline: NSViewRepresentable {
         private var restorePending = false
         /// True from the start of a drag of a row to its end, and while a
         /// drag from another place is over the rows. The rows of the model
-        /// then wait (`update`): the outline view never changes its rows
-        /// under a drag, as Finder's do not (design 016 §1).
+        /// then wait (`update`, design 016 §1). When the user holds a drag on
+        /// a closed project, AppKit opens it (spring loading). The `List`
+        /// also opens a closed project under a drag on its header.
         private(set) var dragActive = false
         private var dropActive = false
         /// The drop that the outline view shows: the line, or the drop on a
@@ -111,6 +112,10 @@ struct SidebarOutline: NSViewRepresentable {
         var pillProject: UUID? {
             shownDrop?.pill
         }
+
+        /// The conversion that the dragged tab's image shows
+        /// (`showConversionImage`). Nil: the row's own image.
+        private var shownConversion: SidebarDragConversion?
 
         func makeScrollView() -> NSScrollView {
             let column = NSTableColumn(identifier: .init("row"))
@@ -144,10 +149,13 @@ struct SidebarOutline: NSViewRepresentable {
             outline.menu = menu
             // The drags of the rows. The line is AppKit's own; never `.gap`
             // (design 015). A drag that leaves the app carries nothing.
-            outline.registerForDraggedTypes([.mactermTabRow, .mactermProjectRow, .mactermPaneID])
+            // The scroll view is the one destination: the drag over the rows
+            // and over the strip above them is one drag
+            // (`SidebarOutlineScrollView`).
+            scroll.registerForDraggedTypes([.mactermTabRow, .mactermProjectRow, .mactermPaneID])
             outline.setDraggingSourceOperationMask(.move, forLocal: true)
             outline.setDraggingSourceOperationMask([], forLocal: false)
-            outline.onDropOver = { [weak self] over in self?.dropOver(over) }
+            outline.onDropOver = { [weak self] over, exit in self?.dropOver(over, exit: exit) }
             scroll.documentView = outline
             scroll.hasVerticalScroller = true
             // The scroller shows only when the rows do not fit, as the
@@ -321,6 +329,7 @@ struct SidebarOutline: NSViewRepresentable {
         /// The drag of a row ends (a drop, Escape, a release outside).
         func dragEnded() {
             dragActive = false
+            shownConversion = nil
             // There is one drag at a time: when the drag of a row ends, no
             // drag is over the rows either.
             dropActive = false
@@ -328,10 +337,18 @@ struct SidebarOutline: NSViewRepresentable {
             endDrag()
         }
 
-        /// A drag from any place comes over the rows or leaves them.
-        private func dropOver(_ over: Bool) {
+        /// A drag from any place comes over the rows or leaves them. `exit`
+        /// is the drag that left the sidebar; nil at the end of a drag.
+        private func dropOver(_ over: Bool, exit: (any NSDraggingInfo)?) {
             dropActive = over
             if !over {
+                // AppKit keeps our image when the drag leaves the sidebar
+                // (ui-review 0858). Out of it, no drop converts the tab, so
+                // its own image comes back. A drop keeps its image.
+                if let exit {
+                    showConversionImage(nil, exit)
+                }
+                shownConversion = nil
                 show(nil)
                 endDrag()
             }
@@ -351,6 +368,7 @@ struct SidebarOutline: NSViewRepresentable {
         ) -> NSDragOperation {
             let drop = resolve(info, item: item, index: index)
             show(drop)
+            showConversionImage(drop?.conversion, info)
             guard let drop else { return [] }
             outline.setDropItem(drop.parent.map(entry), dropChildIndex: drop.index)
             return .move
@@ -374,20 +392,94 @@ struct SidebarOutline: NSViewRepresentable {
                   let dropped = SidebarOutlineDrag.item(on: info.draggingPasteboard)
             else { return nil }
             let parent = (item as? Entry)?.item
+            let point = outline.convert(info.draggingLocation, from: nil)
             var upperHalf = false
             if let parent, let entry = entries[parent] {
                 let row = outline.row(forItem: entry)
-                let point = outline.convert(info.draggingLocation, from: nil)
                 // The outline view is flipped: the upper half has the smaller y.
                 upperHalf = row >= 0 && point.y < outline.rect(ofRow: row).midY
             }
             return SidebarDropRule.drop(
                 drag.payload(dropped),
-                parent: parent,
-                index: index,
-                upperHalf: upperHalf,
+                SidebarDropRule.Proposal(
+                    parent: parent,
+                    index: index,
+                    upperHalf: upperHalf,
+                    belowProjects: SidebarScratchZone.depth(
+                        y: point.y,
+                        below: projectRowsBottom(pinnedProject: drag.pinnedProject),
+                        rowHeight: outline.rowHeight + outline.intercellSpacing.height
+                    ),
+                    pinZone: SidebarPinZone.place(
+                        y: point.y,
+                        firstRowTop: outline.numberOfRows > 0 ? outline.rect(ofRow: 0).minY : 0,
+                        pinnedRowsBottom: pinnedRowsBottom(pinnedProject: drag.pinnedProject)
+                    )
+                ),
                 in: SidebarDropRule.Tree(roots: roots, expanded: config?.expanded ?? [], pinnedProject: drag.pinnedProject)
             )
+        }
+
+        /// The bottom of the pinned rows, in the outline view's coordinates:
+        /// the top of the first row after them, or the bottom of the last row.
+        private func pinnedRowsBottom(pinnedProject: UUID?) -> CGFloat {
+            let firstOther = roots.lazy.map(\.item).first { item in
+                if case let .tab(project, _) = item { project != pinnedProject } else { true }
+            }
+            if let firstOther, let entry = entries[firstOther] {
+                let row = outline.row(forItem: entry)
+                if row >= 0 { return outline.rect(ofRow: row).minY }
+            }
+            let last = outline.numberOfRows - 1
+            return last >= 0 ? outline.rect(ofRow: last).maxY : 0
+        }
+
+        /// The bottom of the rows above the scratch rows, in the outline
+        /// view's coordinates: the top of the first scratch row, or the
+        /// bottom of the last row.
+        private func projectRowsBottom(pinnedProject: UUID?) -> CGFloat {
+            let firstScratch = roots.lazy.map(\.item).first { item in
+                if case let .tab(project, _) = item { project != pinnedProject } else { false }
+            }
+            if let firstScratch, let entry = entries[firstScratch] {
+                let row = outline.row(forItem: entry)
+                if row >= 0 { return outline.rect(ofRow: row).minY }
+            }
+            let last = outline.numberOfRows - 1
+            return last >= 0 ? outline.rect(ofRow: last).maxY : 0
+        }
+
+        /// While a drop makes the dragged tab a pinned tab or a scratch tab,
+        /// the drag shows it: the tab's row with the pin or the scratch icon,
+        /// and the words under it (`SidebarRowDragImage`). Out of the zone,
+        /// the row's own image comes back. A destination can change the
+        /// dragged image in a validation
+        /// (`NSDraggingInfo.enumerateDraggingItems`). AppKit keeps the
+        /// change when the drag leaves the view, so the exit sets the row's
+        /// own image again (`dropOver`). Both images are drawn here, so that
+        /// the change back does not need an image from AppKit. A pane keeps its image: it has no row to draw.
+        private func showConversionImage(_ conversion: SidebarDragConversion?, _ info: any NSDraggingInfo) {
+            guard conversion != shownConversion,
+                  let config,
+                  case let .tab(tab)? = SidebarOutlineDrag.item(on: info.draggingPasteboard)
+            else { return }
+            let item = SidebarItem.tab(projectID: tab.sourceProjectID, tabID: tab.tabID)
+            guard let image = SidebarRowDragImage.image(
+                row: config.row(item),
+                width: (outline.tableColumns.first?.width ?? outline.bounds.width) - SidebarHostingCell.leadingInset,
+                isSelected: config.selection.contains(item),
+                conversion: conversion,
+                in: outline
+            )
+            else { return }
+            shownConversion = conversion
+            info.enumerateDraggingItems(options: [], for: outline, classes: [NSPasteboardItem.self], searchOptions: [:]) { item, _, stop in
+                // The outline view is flipped: the origin is the top left
+                // corner, so the row stays where it was and the words go
+                // under it.
+                item.setDraggingFrame(NSRect(origin: item.draggingFrame.origin, size: image.size), contents: image)
+                stop.pointee = true
+            }
         }
 
         /// Shows `drop`: the drop pill goes on the row of its project, and
@@ -548,6 +640,11 @@ struct SidebarOutline: NSViewRepresentable {
                 ? config.selection.filter { item in entries[item].map { outline.row(forItem: $0) < 0 } ?? false }
                 : []
             config.onSelect(Set(picked).union(hidden))
+            // A selection of the user gives the sidebar the keys of its
+            // window, so that the arrows, Return and Cmd-Delete go on to act
+            // on the rows (`SidebarKeyResponder`). AppKit does not always
+            // give the keys to an outline view for a click on its row.
+            SidebarKeyFocus.giveKeys(to: outline)
         }
 
         func outlineViewItemWillCollapse(_: Notification) {
@@ -672,6 +769,66 @@ extension EnvironmentValues {
     @Entry var isSidebarOutlineRow = false
     /// True in the drag image of a sidebar row (`SidebarHostingCell.dragImage`).
     @Entry var isSidebarDragImage = false
+    /// The icon that a tab row draws in a drag image in place of its own
+    /// (`SidebarRowDragImage`). Nil: the row's own icon.
+    @Entry var sidebarDragIconSymbol: String?
+}
+
+/// The drag image of a tab row while it is over the outline view: the
+/// row's label at its own height, with no background. As a pinned tab
+/// (Ethan, issue 0732), the row has the pin icon, and "Pin Tab" is under
+/// it. As a scratch tab (issue 0731), the row has the scratch icon, and
+/// "Convert to a scratch tab" is under it. A drag has no tooltip, so the
+/// words are in the image.
+@MainActor
+enum SidebarRowDragImage {
+    static func image(
+        row: AnyView,
+        width: CGFloat,
+        isSelected: Bool,
+        conversion: SidebarDragConversion?,
+        in view: NSView
+    ) -> NSImage? {
+        guard width > 0 else { return nil }
+        let isDark = view.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let state = SidebarCellState()
+        state.isSelected = isSelected
+        let shape = RoundedRectangle(cornerRadius: 4)
+        let renderer = ImageRenderer(
+            content: VStack(alignment: .leading, spacing: 2) {
+                SidebarCellRoot(content: row, state: state)
+                    .environment(\.sidebarDragIconSymbol, conversion.map(iconSymbol))
+                    .frame(width: width, alignment: .leading)
+                if let conversion {
+                    words(conversion)
+                        .font(.callout)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(.background, in: shape)
+                        .overlay(shape.strokeBorder(Color(nsColor: .separatorColor)))
+                }
+            }
+            .environment(\.colorScheme, isDark ? .dark : .light)
+            .environment(\.isSidebarDragImage, true)
+        )
+        renderer.scale = view.window?.backingScaleFactor ?? 2
+        guard let image = renderer.nsImage, image.size.width > 0, image.size.height > 0 else { return nil }
+        return image
+    }
+
+    private static func iconSymbol(_ conversion: SidebarDragConversion) -> String {
+        switch conversion {
+        case .pinned: PinnedTabs.iconSymbol
+        case .scratch: ScratchTabs.iconSymbol
+        }
+    }
+
+    private static func words(_ conversion: SidebarDragConversion) -> Text {
+        switch conversion {
+        case .pinned: Text("Pin Tab")
+        case .scratch: Text("Convert to a scratch tab", comment: "Sidebar: words under a dragged tab while a drop makes it a scratch tab")
+        }
+    }
 }
 
 /// Content that the drag image of a sidebar row leaves out. `ImageRenderer`
@@ -781,11 +938,14 @@ final class SidebarHostingCell: NSTableCellView {
 
 /// The sidebar's outline view. It keeps the row of the last press, so that a
 /// drag takes that row only, and it tells the coordinator when a drag comes
-/// over the rows and leaves them.
+/// over the rows and leaves them. It is not a registered destination: its
+/// scroll view gets each drag and gives it to it (`SidebarOutlineScrollView`).
 final class SidebarOutlineView: NSOutlineView {
     /// The row of the last press, or -1.
     private(set) var pressedRow = -1
-    var onDropOver: ((Bool) -> Void)?
+    /// A drag comes over the rows (true) or leaves them (false). The drag
+    /// info comes with an exit, not with the end of a drag.
+    var onDropOver: ((Bool, (any NSDraggingInfo)?) -> Void)?
 
     override func mouseDown(with event: NSEvent) {
         pressedRow = row(at: convert(event.locationInWindow, from: nil))
@@ -793,13 +953,13 @@ final class SidebarOutlineView: NSOutlineView {
     }
 
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        onDropOver?(true)
+        onDropOver?(true, nil)
         return super.draggingEntered(sender)
     }
 
     override func draggingExited(_ sender: (any NSDraggingInfo)?) {
         super.draggingExited(sender)
-        onDropOver?(false)
+        onDropOver?(false, sender)
     }
 
     /// The end of a drag that was over the rows, also one that did not
@@ -809,12 +969,54 @@ final class SidebarOutlineView: NSOutlineView {
     /// exception broke AppKit's end of the drag, so the rows stayed stale
     /// (ui-review 0821).
     override func draggingEnded(_: any NSDraggingInfo) {
-        onDropOver?(false)
+        onDropOver?(false, nil)
     }
 
     override func concludeDragOperation(_ sender: (any NSDraggingInfo)?) {
         super.concludeDragOperation(sender)
-        onDropOver?(false)
+        onDropOver?(false, nil)
+    }
+}
+
+/// The scroll view of the sidebar's outline view, and the one destination of
+/// a drag on it. The rows scroll under the strip at the top of the sidebar,
+/// so the strip is the scroll view's top inset, where the outline view has
+/// no frame. The scroll view gives each drag to the outline view, on the
+/// rows and on the strip. So the strip is in the pin zone (Ethan, issue
+/// 0732), and a drag from the strip to the rows is one drag: the rows keep
+/// their hold, and AppKit's drop state stays in one view.
+final class SidebarOutlineScrollView: NSScrollView {
+    private var outline: NSOutlineView? {
+        documentView as? NSOutlineView
+    }
+
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        outline?.draggingEntered(sender) ?? []
+    }
+
+    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        outline?.draggingUpdated(sender) ?? []
+    }
+
+    override func draggingExited(_ sender: (any NSDraggingInfo)?) {
+        outline?.draggingExited(sender)
+    }
+
+    override func prepareForDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        outline?.prepareForDragOperation(sender) ?? false
+    }
+
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        outline?.performDragOperation(sender) ?? false
+    }
+
+    override func concludeDragOperation(_ sender: (any NSDraggingInfo)?) {
+        outline?.concludeDragOperation(sender)
+    }
+
+    /// Never call `super` (`SidebarOutlineView.draggingEnded`).
+    override func draggingEnded(_ sender: any NSDraggingInfo) {
+        outline?.draggingEnded(sender)
     }
 }
 

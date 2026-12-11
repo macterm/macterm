@@ -29,7 +29,7 @@ This file is the map: the build, the architecture, the folders and the conventio
 | `IconRenderer/` | the adaptive icon and its helper |
 | `server/` | the session server: build key, macOS attribution, the roaming link |
 | `scripts/` | setup, e2e, older-macOS smoke, session benchmark, the macOS VM |
-| `scripts/record-demos/` | the demo clips of the website, the takes in the VM |
+| `scripts/record-demos/` | the demo clips of the website, the takes in the VM and on the desktop |
 | `.github/` | CI, required checks, releases, the website |
 | `MactermTests/` | unit test conventions |
 
@@ -105,7 +105,7 @@ A `Pane` is the record of one terminal: its identity, its session, and the state
 
 - `Macterm/App/`: `AppState` (with `AppState+…` extensions for pinned tabs, the first run, the quick terminal, desktop widgets, text files and the bell badge), `WindowState`, `WindowRegistry`, `TabCycler`, `Preferences`, `Hotkeys`, `KeyRouter`, `Responders`, `KeybindPassthrough`, `GlobalHotkeys`, `AppCommand` with `AppCommandActions` and `AppCommandMenu` (the one source of the actions that a user can invoke: the palette, the menus and Settings render from `AppCommand.allCases`), `FocusRestoration`, `Updater` (Sparkle, with its own update UI), `FirstRunSeed`, `Tutorial`, `FinderServices`, `OpenFolder`, `TextFileDefaults`, `DockMenu`, `BellBadge`, `AdaptiveIcon…`, `PasswordPromptMonitor`, `BenchmarkControl`, `PollCadence`, `RecencyStack`.
 - `Macterm/Views/`: `MainWindow`, `Sidebar…`, `SplitTreeView`, `AnimatedSplitView` with `SplitLayout`, `TerminalPane`, `TerminalSurface`, `PaneDragDrop`, `CommandPalette`, `TabSwitcherOverlay`, `QuickTerminal`, `DesktopWidgetWindows`, `SurfaceIncubator`, `QuitConfirmation`, `RemoteServerConsent`, `Toast`, `PasswordBubble`, `WindowAppearance`. `Terminal/` has `GhosttyTerminalNSView`, `PaneSurface` with `SurfaceRegistry`, and what the pane view needs.
-- `Macterm/Ghostty/`: `GhosttyApp` (init, config, tick), `GhosttyCallbacks`, `ThemeResolver`, `Theme` (all UI colors), `AdaptiveTerminalBackground`, `AdaptiveTerminalChrome`.
+- `Macterm/Ghostty/`: `GhosttyApp` (init, config, tick), `GhosttyCallbacks`, `ThemeResolver`, `Theme` (the colors of the terminal and the window frame), `AdaptiveTerminalBackground`, `AdaptiveTerminalChrome`.
 - `Macterm/Model/`: `ModelMirror` (with `TerminalTab` and `SplitBranch`), `ModelWriter`, `ModelConversion`, `SplitNode`, `Pane`, `Project`, `ProjectPath`, `PinnedTabs`, `ScratchTabs`, `DesktopWidget`, `ForegroundSample`, `TerminalExecutionState`, `CopyMode`, `OutputExplanation`, `PasswordPrompt`, `FileLink`, `TextFileEditor`.
 - `Macterm/Memory/`: Project Insights.
 - `Macterm/Persistence/`: `GUIStateStore`, `V1TabsFile` (v1's file, read by the import), `ProjectStore`, `LayoutFileService`, `ProjectFileStore`, the layout files, `PinnedLayoutStore`, `WidgetLayoutStore`, `PasswordStore`.
@@ -176,7 +176,8 @@ The GUI text is in three String Catalogs: `Macterm/Localizable.xcstrings` (the a
 - **The GUI never shows the concept of unloading.** Macterm starts the shells of a project when a window selects it, so the user never loads or unloads a project. There is no action that stops a whole project and keeps its layout: no Unload command, menu item or Settings badge. Remove ends the sessions of a project for good. A project with a folder has its first tab from the moment it is added (`AppState.projectAdded`), so `project list` has no `loaded` field.
 - **A pane dims only when it is an unfocused split** (ghostty `unfocused-split-opacity` and `unfocused-split-fill`). No other state dims a pane: not a mirror, not a lost remote pane, not a card of the tab switcher. A dimmed sidebar row is a different thing and can stay.
 - **Use native SwiftUI and AppKit components only**. Accept a native limitation. Do not mimic the behavior.
-- All colors come from `MactermTheme`. Fixed system colors are allowed only for identity labels (`ProjectColor`, `AgentIcon.brandColor`).
+- **The terminal theme colors the terminal only.** App UI (the sidebar, the palette, Settings, toasts, panels, badges) uses system colors and materials: `.primary`, `.secondary`, `.tertiary`, `.quaternary`, `Color.accentColor`, `Color(nsColor: .separatorColor)`, the `.background` style and the materials. Do not read `MactermTheme` in app UI.
+- **A color that is the identity of a thing is fixed, the same in every theme.** A project color tag (`ProjectColor`) and a state dot (`PaletteRowStateDot`) use system colors. An agent logo uses the vendor's own color (`AgentIcon.brandColor`).
 - Put APIs that exist only on Tahoe behind `#available(macOS 26.0, *)`. For controls, also use `WindowAppearance.glassSupported`.
 - Settings text: section headers are Title Case. Controls are in sentence case. Buttons are Title Case. `AppCommand` titles are Title Case.
 - Settings captions are of two kinds, as in System Settings:

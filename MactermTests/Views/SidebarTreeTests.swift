@@ -250,4 +250,24 @@ struct SidebarTreeTests {
         #expect(MovableProject.beginDrag(id).projectID == id)
         #expect(MovableProject.lastDragged == id)
     }
+
+    /// The row after a removal: the first row after the removed rows that
+    /// stays, else the last row before them.
+    @Test
+    func the_row_after_a_removal_is_the_next_row_that_stays() {
+        let p = UUID(), q = UUID()
+        let t = (0 ..< 4).map { _ in UUID() }
+        let order: [SidebarItem] = [.project(p)] + t.map { .tab(projectID: p, tabID: $0) } + [.project(q)]
+        func next(_ selected: [SidebarItem], gone extra: Set<SidebarItem> = []) -> SidebarItem? {
+            let set = Set(selected)
+            return SidebarTree.rowAfterRemoval(of: set, in: order) { set.contains($0) || extra.contains($0) }
+        }
+        #expect(next([.tab(projectID: p, tabID: t[0])]) == .tab(projectID: p, tabID: t[1]))
+        #expect(next([.tab(projectID: p, tabID: t[0]), .tab(projectID: p, tabID: t[2])]) == .tab(projectID: p, tabID: t[3]))
+        #expect(next([.tab(projectID: p, tabID: t[3]), .project(q)]) == .tab(projectID: p, tabID: t[2]))
+        let tabsOfP = Set(t.map { SidebarItem.tab(projectID: p, tabID: $0) })
+        #expect(next([.project(p)], gone: tabsOfP) == .project(q), "the tabs of a removed project go with it")
+        #expect(next(order) == nil)
+        #expect(SidebarTree.rowAfterRemoval(of: [.project(p)], in: order) { _ in false } == nil, "no row goes")
+    }
 }

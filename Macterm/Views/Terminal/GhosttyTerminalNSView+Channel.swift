@@ -58,6 +58,12 @@ extension GhosttyTerminalNSView {
 
     /// Sets the manual surface fields. Both callbacks run on libghostty's io
     /// thread, possibly with the renderer lock held: they copy and return.
+    ///
+    /// A manual surface keeps its prompt lines at a resize, and this
+    /// includes the leader (the default of fork patch 0033). The shell's
+    /// redraw replaces them. nushell draws its prompt again only after the
+    /// resizes of a split animation stop. A clear at each resize made a pane
+    /// with only a prompt blank until then (issue 0860).
     static func enableManualIO(_ config: inout ghostty_surface_config_s) {
         config.manual_io = true
         config.manual_write = { userdata, bytes, count in
@@ -294,17 +300,7 @@ final class SurfaceChannelHost: PaneSessionHost, @unchecked Sendable {
 
     /// The lead is this surface's own: the session says it for each client.
     func paneLead(_ leader: Bool?) {
-        paneSizesPty(leader == true)
         DispatchQueue.main.async { [weak view] in view?.onLead?(leader) }
-    }
-
-    /// The surface clears the prompt lines at a resize only while its size
-    /// is the pty's, because only then the shell draws them again (fork
-    /// patch 0033). Set in order with the output.
-    func paneSizesPty(_ sizes: Bool) {
-        lock.lock()
-        defer { lock.unlock() }
-        if let surface { ghostty_surface_set_prompt_redraw(surface, sizes) }
     }
 
     /// The session's exit, or a session that is gone after the create: a

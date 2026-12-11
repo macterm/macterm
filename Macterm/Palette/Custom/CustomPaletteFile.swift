@@ -72,6 +72,10 @@ struct CustomPaletteFile: Codable, Equatable {
         var rows: String?
         var title: String?
         var subtitle: String?
+        /// Short text at the trailing edge of a listing row.
+        var detail: String?
+        /// A listing row's dot: `ok`, `warning` or `error` (`PaletteRowState`).
+        var state: String?
         var icon: String?
         var match: [String]?
         var export: [String: String]?
@@ -126,7 +130,8 @@ struct CustomPaletteFile: Codable, Equatable {
     /// which `CustomPaletteFileTests` holds these to.
     static let fileKeys: Set<String> = ["name", "icon", "description", "requires", "when", "root", "nodes"]
     static let nodeKeys: Set<String> = [
-        "placeholder", "items", "list", "rows", "title", "subtitle", "icon", "match", "export", "enter", "action", "alt",
+        "placeholder", "items", "list", "rows", "title", "subtitle", "detail", "state", "icon", "match", "export", "enter", "action",
+        "alt",
     ]
     static let itemKeys: Set<String> = ["title", "subtitle", "icon", "export", "enter", "action", "alt", "when"]
     static let conditionKeys: Set<String> = ["run", "unavailable"]
@@ -390,6 +395,10 @@ struct CustomPalette: Equatable, Identifiable {
         let rowsPath: String?
         let title: String
         let subtitle: String?
+        /// Short text at the trailing edge of each row: a path or a literal.
+        let detail: String?
+        /// Each row's dot (`PaletteRowState`): a path or a literal.
+        let state: String?
         let icon: String?
         /// Fields searched; defaults to the title and subtitle.
         let match: [String]
@@ -463,7 +472,7 @@ struct CustomPalette: Equatable, Identifiable {
             )
         }
         guard let command = node.list else {
-            for key in ["rows", "title", "subtitle", "match", "export"] where node.hasListingField(key) {
+            for key in ["rows", "title", "subtitle", "detail", "state", "match", "export"] where node.hasListingField(key) {
                 throw CustomPaletteError.invalid("\(name): \(key): belongs to a list: node")
             }
             if node.enter != nil || node.action != nil || node.alt != nil {
@@ -479,12 +488,20 @@ struct CustomPalette: Equatable, Identifiable {
             throw CustomPaletteError.invalid("\(name): match: needs at least one field, or leave it out")
         }
         let match = node.match ?? [title, node.subtitle].compactMap(\.self)
+        // A literal state is the same for every row, so a wrong one is a
+        // mistake of the file. A path is resolved for each row, and a wrong
+        // value there only gives that row no dot.
+        if let state = node.state, !state.hasPrefix("."), PaletteRowState(rawValue: state) == nil {
+            throw CustomPaletteError.invalid("\(name): state: must be ok, warning or error, or a path into the row")
+        }
         try CustomPaletteExports.validate(node.export, at: name)
         let listing = try Listing(
             command: command,
             rowsPath: node.rows,
             title: title,
             subtitle: node.subtitle,
+            detail: node.detail,
+            state: node.state,
             icon: node.icon,
             match: match,
             exports: node.export ?? [:],
@@ -522,6 +539,8 @@ private extension CustomPaletteFile.Node {
         case "rows": rows != nil
         case "title": title != nil
         case "subtitle": subtitle != nil
+        case "detail": detail != nil
+        case "state": state != nil
         case "match": match != nil
         case "export": export != nil
         default: false

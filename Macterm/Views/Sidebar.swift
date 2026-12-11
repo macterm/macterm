@@ -298,22 +298,15 @@ struct SidebarContent: View {
         // tab or pane drag. With a pinned row, the insertion line shows the
         // slot.
         .safeAreaInset(edge: .top, spacing: 0) {
-            // Same handlers as the drop slot, fixed at the first slot
-            // — the strip and the line are one operation, so a routing fix
-            // in one can't strand the other.
-            PinTabDropZone(
-                showsBand: appState.pinnedRecords.isEmpty,
-                isDragOnSidebar: pinDrag.isActive,
-                onTargetChange: { pinDrag.set(.strip, holds: $0) },
-                onPinTab: {
-                    pinDrag.reset()
-                    receivePinnedTabDrop($0, at: 0)
-                },
-                onPinPane: {
-                    pinDrag.reset()
-                    appState.separatePaneIntoPinned($0.paneID, atRecordIndex: 0)
-                }
-            )
+            if usesOutline {
+                // The outline view has no Pin Tab band (Ethan, UI review
+                // 0844). The strip keeps its idle height, so the rows do not
+                // move. A drag on it goes to the outline view, which pins
+                // the tab (issue 0732, `SidebarOutlineScrollView`).
+                Color.clear.frame(height: SidebarLayoutMetrics.idlePinDropHeight)
+            } else {
+                pinDropZone
+            }
         }
         .sidebarSafeAreaBar(
             isPresented: showNewProjectButton && !footerInAccessory,
@@ -331,6 +324,11 @@ struct SidebarContent: View {
             // Watching the selection rather than writing the anchor at each
             // click site is what keeps ours and AppKit's the same row.
             if items.count == 1 { presentation.selectionAnchor = items.first }
+            // A change of the selection ends the hold of the last tab that
+            // the user selected, unless it holds the selected tab. A tab
+            // that the user selects now holds below. A tab that the window
+            // shows by other means (Cmd-1, a new tab) then takes the keys.
+            appState.endSidebarHold(unlessOn: items, in: windowState)
             // Navigation follows a single selection only. A multi-selection is
             // for bulk actions (delete), so it must not yank the active project
             // or tab around as rows are added to the selection.
@@ -340,6 +338,7 @@ struct SidebarContent: View {
                 guard let project = projectStore.projects.first(where: { $0.id == projectID }) else { return }
                 appState.showProjectScreen(project, in: windowState)
             case let .tab(projectID, tabID):
+                appState.holdSidebarKeys(onTab: tabID, of: projectID, in: windowState)
                 // A pinned row: loaded → select; unloaded → restore from
                 // its declaration.
                 if let project = appState.model.project(projectID) {
@@ -380,19 +379,42 @@ struct SidebarContent: View {
                         trailingCount: showsBottomRows ? bottomProject.map { appState.model.tabs(of: $0.id).count } ?? 0 : 0
                     ),
                     isGuarded: $presentation.hasProjectDropSlots,
-                    onRowDrag: { event in
-                        switch event {
-                        case let .over(pasteboard):
-                            pinDrag.set(.rows, holds: PinDragPresence.isPinnable(pasteboard))
-                        case .exited:
-                            pinDrag.set(.rows, holds: false)
-                        case .ended:
-                            pinDrag.reset()
-                            dropTargetProject = nil
-                        }
-                    }
+                    onRowDrag: handleRowDrag,
+                    onOutline: { presentation.listOutline = $0 }
                 )
             }
+        }
+    }
+
+    /// The pin drop strip of the `List`: same handlers as the drop slot,
+    /// fixed at the first slot, so the strip and the line are one operation.
+    private var pinDropZone: some View {
+        PinTabDropZone(
+            showsBand: appState.pinnedRecords.isEmpty,
+            isDragOnSidebar: pinDrag.isActive,
+            onTargetChange: { pinDrag.set(.strip, holds: $0) },
+            onPinTab: {
+                pinDrag.reset()
+                receivePinnedTabDrop($0, at: 0)
+            },
+            onPinPane: {
+                pinDrag.reset()
+                appState.separatePaneIntoPinned($0.paneID, atRecordIndex: 0)
+            }
+        )
+    }
+
+    /// A drag on the `List`'s rows: a tab or a pane opens the pin band
+    /// while no tab is pinned.
+    private func handleRowDrag(_ event: OutlineDropGuard.RowDrag) {
+        switch event {
+        case let .over(pasteboard):
+            pinDrag.set(.rows, holds: PinDragPresence.isPinnable(pasteboard))
+        case .exited:
+            pinDrag.set(.rows, holds: false)
+        case .ended:
+            pinDrag.reset()
+            dropTargetProject = nil
         }
     }
 
@@ -532,6 +554,14 @@ struct SidebarContent: View {
         ))
     }
 
+    /// True in the overlay sidebar when it shows the footer: the outline
+    /// view's rows end at the footer. The overlay's footer has no
+    /// background. AppKit blurs rows under a footer only in a split view
+    /// item's accessory (`SidebarFooterAccessory`).
+    private var rowsStopAtFooter: Bool {
+        forcesScrollEdgeEffects && showNewProjectButton
+    }
+
     /// The rows in our own outline view (design 016, step 1). The same rows
     /// as the `List`, with no drags and no menus yet. The rows scroll under
     /// the toolbar, the pin strip and the footer, as the `List`'s do. The
@@ -546,7 +576,7 @@ struct SidebarContent: View {
                 insets: EdgeInsets(
                     top: proxy.safeAreaInsets.top,
                     leading: 0,
-                    bottom: proxy.safeAreaInsets.bottom,
+                    bottom: rowsStopAtFooter ? 0 : proxy.safeAreaInsets.bottom,
                     trailing: 0
                 ),
                 row: { outlineRow($0) },
@@ -583,7 +613,7 @@ struct SidebarContent: View {
                 },
                 drag: isInteractive ? outlineDrag : nil
             )
-            .ignoresSafeArea()
+            .ignoresSafeArea(edges: rowsStopAtFooter ? .top : .all)
         }
         .background {
             if #available(macOS 26.0, *) {
@@ -630,6 +660,11 @@ struct SidebarContent: View {
             guard let project = appState.model.project(projectID) else { return false }
             let offset = SidebarOutlineDrag.offset(before: before, in: appState.model.tabs(of: projectID).map(\.id))
             receivePaneDrop([pane], into: project, at: offset)
+        case let (.scratch(before), _):
+            // The same move as a drop among the scratch rows of the `List`.
+            // The first scratch tab makes the hidden project.
+            guard let id = appState.ensureScratchProject() else { return false }
+            return performOutlineDrop(item, at: .tabs(project: id, before: before))
         case let (.projects(parent, before), .project(dragged)):
             let offset = SidebarOutlineDrag.offset(before: before, in: projectStore.children(of: parent).map(\.id))
             guard projectStore.move(dragged.projectID, into: parent, at: offset) else { return false }
@@ -720,7 +755,7 @@ struct SidebarContent: View {
                 SidebarTabRow(
                     tab: tab,
                     index: index + 1,
-                    iconSymbolOverride: "pin",
+                    iconSymbolOverride: PinnedTabs.iconSymbol,
                     selectionItem: .tab(projectID: pinnedID, tabID: record.id),
                     presentation: presentation,
                     isInteractive: isInteractive,
@@ -739,7 +774,7 @@ struct SidebarContent: View {
                     // isn't running; the dimming is what says so. Swapping in
                     // `pin.slash` read as "unpinned", which is the one thing
                     // closing a pinned tab never does.
-                    Image(systemName: "pin")
+                    Image(systemName: PinnedTabs.iconSymbol)
                         .foregroundStyle(.tertiary)
                 }
                 .help("Not running. Select it to restore it from its saved layout.")
@@ -1295,13 +1330,10 @@ struct SidebarContent: View {
         windowState.expandedRows.insert(project.id)
     }
 
-    /// Remove the rows of a menu, one row or a set: the one engine of
-    /// Remove (`AppState.requestRemove`). It asks one question only when a
-    /// process runs, and clears the removed rows from the selection.
+    /// Remove the rows of a menu, one row or a set
+    /// (`AppState.requestRemove(_:in:store:)`).
     private func removeSelection(_ items: Set<SidebarItem>) {
-        let order = presentation.orderedItems
-        let rows = items.sorted { (order.firstIndex(of: $0) ?? .max) < (order.firstIndex(of: $1) ?? .max) }
-        appState.requestRemove(rows, store: projectStore)
+        appState.requestRemove(items, in: windowState, store: projectStore)
     }
 
     /// The New Project screen in this window's palette.
@@ -1317,13 +1349,11 @@ struct SidebarContent: View {
     }
 
     private func requestProjectRename(_ projectID: UUID) {
-        windowState.sidebarVisible = true
-        DispatchQueue.main.async { appState.renamingProjectID = projectID }
+        appState.requestProjectRename(projectID, in: windowState)
     }
 
     private func requestTabRename(_ tabID: UUID) {
-        windowState.sidebarVisible = true
-        DispatchQueue.main.async { appState.renamingTabID = tabID }
+        appState.requestTabRename(tabID, in: windowState)
     }
 }
 
@@ -1725,6 +1755,11 @@ private struct SidebarTabRow: View {
         }
     }
 
+    /// The icon of a drag image (`SidebarRowDragImage`). It takes the
+    /// place of the whole glyph: no agent logo and no badge.
+    @Environment(\.sidebarDragIconSymbol)
+    private var dragIconSymbol
+
     /// The effective icon symbol: the override wins over the preference.
     private var iconSymbol: String {
         iconSymbolOverride ?? tabIconSymbol
@@ -1751,7 +1786,14 @@ private struct SidebarTabRow: View {
 
     var body: some View {
         Group {
-            if iconSymbol == Preferences.noIcon {
+            if let dragIconSymbol {
+                Label {
+                    titleContent
+                } icon: {
+                    Image(systemName: dragIconSymbol)
+                        .foregroundStyle(.secondary)
+                }
+            } else if iconSymbol == Preferences.noIcon {
                 Label {
                     titleContent
                 } icon: {

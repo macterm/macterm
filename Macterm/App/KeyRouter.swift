@@ -42,6 +42,16 @@ final class KeyRouter {
         }
     }
 
+    /// Stop intercepting key events. Only tests call it: the app's router
+    /// lives as long as the app.
+    func uninstall() {
+        for monitor in [keyMonitor, flagsMonitor].compactMap(\.self) {
+            NSEvent.removeMonitor(monitor)
+        }
+        keyMonitor = nil
+        flagsMonitor = nil
+    }
+
     func register(_ responder: KeyResponder) {
         responders.append(responder)
     }

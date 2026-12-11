@@ -1,0 +1,5 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/macterm/macterm/main/assets/extension.schema.json
+name: GitHub
+description: "Show the pull requests and the issues of the project, and check out a pull request"
+icon: icon.png
+authors: [thdxg]

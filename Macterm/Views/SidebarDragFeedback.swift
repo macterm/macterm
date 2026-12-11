@@ -28,6 +28,8 @@ struct SidebarDragFeedback: NSViewRepresentable {
     @Binding var isGuarded: Bool
     /// Gets each drag on the rows (`OutlineDropGuard.observeRowDrag`).
     var onRowDrag: (OutlineDropGuard.RowDrag) -> Void = { _ in }
+    /// Gets the List's outline view when the probe finds it.
+    var onOutline: (NSOutlineView) -> Void = { _ in }
 
     func makeNSView(context _: Context) -> ProbeView {
         ProbeView()
@@ -36,6 +38,7 @@ struct SidebarDragFeedback: NSViewRepresentable {
     func updateNSView(_ view: ProbeView, context _: Context) {
         view.branches = branches
         view.onRowDrag = onRowDrag
+        view.onOutline = onOutline
         let report: (Bool) -> Void = { guarded in
             if isGuarded != guarded { isGuarded = guarded }
         }
@@ -63,6 +66,7 @@ struct SidebarDragFeedback: NSViewRepresentable {
         var branches = OutlineDropGuard.Branches()
         var onGuardChange: (Bool) -> Void = { _ in }
         var onRowDrag: (OutlineDropGuard.RowDrag) -> Void = { _ in }
+        var onOutline: (NSOutlineView) -> Void = { _ in }
         /// True while the guard is on the outline view of this probe.
         var isGuarded: Bool {
             guardIsOn && outline?.window != nil
@@ -104,6 +108,9 @@ struct SidebarDragFeedback: NSViewRepresentable {
             guard let window, let root = window.contentView else { return }
             let frame = convert(bounds, to: nil)
             if let found = Self.outline(at: frame, in: root) {
+                // The List's outline view, with or without the guard: the
+                // sidebar gives it the keys of a click (`SidebarKeyFocus`).
+                onOutline(found)
                 switch OutlineDropGuard.install(on: found, branches: branches) {
                 case .installed:
                     outline = found

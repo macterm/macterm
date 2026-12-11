@@ -37,6 +37,22 @@ enum SidebarTree {
         }
     }
 
+    /// The row that the sidebar selects when the `selected` rows go: the
+    /// first row after them that stays, else the last row before them
+    /// that stays. `gone` says which rows go: the selected rows, and the
+    /// rows inside a project that goes. Nil when no selected row goes, or
+    /// when no row stays.
+    static func rowAfterRemoval(
+        of selected: Set<SidebarItem>,
+        in order: [SidebarItem],
+        gone: (SidebarItem) -> Bool
+    ) -> SidebarItem? {
+        let indices = order.indices.filter { selected.contains(order[$0]) && gone(order[$0]) }
+        guard let first = indices.first, let last = indices.last else { return nil }
+        if let after = order[(last + 1)...].first(where: { !gone($0) }) { return after }
+        return order[..<first].last { !gone($0) }
+    }
+
     /// The projects to open so that the row of `projectID` shows: every
     /// project above it. A selected project inside a closed parent stays
     /// selected, and its parents open.
