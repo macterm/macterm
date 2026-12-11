@@ -6,6 +6,10 @@ import Foundation
 struct CustomPaletteRow: Equatable {
     let title: String
     let subtitle: String?
+    /// Short text at the trailing edge; nil when the path finds nothing.
+    var detail: String?
+    /// The dot; nil when the value is not `ok`, `warning` or `error`.
+    var state: PaletteRowState?
     let icon: String?
     /// What the search matches against.
     let match: [String]
@@ -39,6 +43,8 @@ enum CustomPaletteRows {
             return CustomPaletteRow(
                 title: title,
                 subtitle: listing.subtitle.flatMap { resolve($0, in: value) }.flatMap { $0.isEmpty ? nil : $0 },
+                detail: listing.detail.flatMap { resolve($0, in: value) }.flatMap { $0.isEmpty ? nil : $0 },
+                state: listing.state.flatMap { resolve($0, in: value) }.flatMap(PaletteRowState.init(rawValue:)),
                 icon: listing.icon.flatMap { resolve($0, in: value) },
                 match: listing.match.compactMap { resolve($0, in: value) },
                 exports: listing.exports.compactMapValues { resolve($0, in: value) },

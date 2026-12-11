@@ -1025,6 +1025,15 @@ private struct CommandPaletteRow: View {
             // without measure the same (the caps outgrow a single title line).
             .frame(minHeight: KeyCap.height)
             Spacer()
+            if let detail = item.detail {
+                Text(detail)
+                    .font(.system(size: 11))
+                    .foregroundStyle(item.isEnabled ? MactermTheme.fgMuted : MactermTheme.fgDim)
+                    .lineLimit(1)
+            }
+            if let state = item.state {
+                PaletteRowStateDot(state: state)
+            }
             if !showsAlt {
                 keybindView
             }
@@ -1084,6 +1093,39 @@ private struct CommandPaletteRow: View {
             Text(keybind)
                 .font(.system(size: 12, design: .monospaced))
                 .foregroundStyle(MactermTheme.fgDim)
+        }
+    }
+}
+
+/// The dot of a row's state (`PaletteRowState`), in the theme's status
+/// colors. A widget row draws the same view.
+struct PaletteRowStateDot: View {
+    let state: PaletteRowState
+
+    var body: some View {
+        Circle()
+            .fill(color)
+            .frame(width: 7, height: 7)
+            .accessibilityLabel(label)
+    }
+
+    private var color: Color {
+        switch state {
+        case .ok: MactermTheme.success
+        case .warning: MactermTheme.warning
+        case .error: MactermTheme.failure
+        }
+    }
+
+    private var label: String {
+        switch state {
+        case .ok: String(
+                localized: "palette.rowState.ok",
+                defaultValue: "OK",
+                comment: "VoiceOver: the green dot of an extension row whose state is ok"
+            )
+        case .warning: String(localized: "Warning", comment: "VoiceOver: the yellow dot of an extension row whose state is warning")
+        case .error: String(localized: "Error", comment: "VoiceOver: the red dot of an extension row whose state is error")
         }
     }
 }

@@ -95,7 +95,7 @@
       "if": { "required": ["list"] },
       "then": { "oneOf": [{ "required": ["enter"] }, { "required": ["action"] }] },
       "dependentRequired": {
-        "rows": ["list"], "title": ["list"], "subtitle": ["list"], "match": ["list"],
+        "rows": ["list"], "title": ["list"], "subtitle": ["list"], "detail": ["list"], "state": ["list"], "match": ["list"],
         "export": ["list"], "enter": ["list"], "action": ["list"], "alt": ["list"]
       },
       "properties": {
@@ -123,6 +123,14 @@
         "subtitle": {
           "type": "string",
           "description": "The second line of a listing row. It is a path or a literal."
+        },
+        "detail": {
+          "type": "string",
+          "description": "Short text at the trailing edge of a listing row. It is a path or a literal."
+        },
+        "state": {
+          "type": "string",
+          "description": "The dot at the trailing edge of a listing row: ok, warning or error. It is a path or a literal. A path that gives another value gives that row no dot."
         },
         "icon": {
           "type": "string",

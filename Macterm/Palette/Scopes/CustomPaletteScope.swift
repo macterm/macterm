@@ -317,7 +317,9 @@ final class CustomPaletteScope: PaletteScope {
                     outcome: listing.outcome,
                     operand: row.operand,
                     alt: listing.alt,
-                    altOperand: row.altOperand
+                    altOperand: row.altOperand,
+                    detail: row.detail,
+                    state: row.state
                 ), context: context).with(score: -Int(score), highlights: highlights)
             }
         } ?? []
@@ -339,6 +341,8 @@ final class CustomPaletteScope: PaletteScope {
         let operand: String?
         let alt: CustomPaletteAlt?
         let altOperand: String?
+        var detail: String?
+        var state: PaletteRowState?
         /// Why the row can't be used now (its `when:` failed): muted, with
         /// this in place of its subtitle.
         var unavailable: String?
@@ -370,6 +374,8 @@ final class CustomPaletteScope: PaletteScope {
                 opensScope: .custom(next),
                 icon: row.icon.map(PaletteIcon.symbol),
                 alt: alt,
+                detail: row.detail,
+                state: row.state,
                 action: {}
             )
         case let .perform(action):
@@ -381,6 +387,8 @@ final class CustomPaletteScope: PaletteScope {
                 isEnabled: isEnabled,
                 icon: row.icon.map(PaletteIcon.symbol),
                 alt: alt,
+                detail: row.detail,
+                state: row.state,
                 action: { [appState = context.appState, projects = context.projectStore.projects] in
                     CustomPaletteActions.perform(action, operand: operand, exports: exports, appState: appState, projects: projects)
                 }

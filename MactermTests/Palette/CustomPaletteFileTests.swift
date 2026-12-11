@@ -285,6 +285,24 @@ struct CustomPaletteFileTests {
     }
 
     @Test
+    func a_listing_takes_detail_and_state() throws {
+        let palette = try Self.palette("name: X\nnodes: { root: { list: ls, detail: .age, state: .health, action: { copy: . } } }")
+        #expect(palette.nodes["root"]?.listing?.detail == ".age")
+        #expect(palette.nodes["root"]?.listing?.state == ".health")
+        #expect(try Self.palette("name: X\nnodes: { root: { list: ls, state: warning, action: { copy: . } } }")
+            .nodes["root"]?.listing?.state == "warning")
+        #expect(Self.invalidMessage("name: X\nnodes: { root: { list: ls, state: red, action: { copy: . } } }")
+            == "root: state: must be ok, warning or error, or a path into the row")
+        #expect(Self.invalidMessage("name: X\nnodes: { root: { items: [], detail: .age } }") == "root: detail: belongs to a list: node")
+        #expect(Self.invalidMessage("name: X\nnodes: { root: { items: [], state: ok } }") == "root: state: belongs to a list: node")
+        #expect(
+            Self.invalidMessage("name: X\nnodes: { root: { items: [{ title: A, detail: x, action: { copy: . } }] } }")
+                == "root item 1 (A): detail: no such key",
+            "an item has no detail: in this step"
+        )
+    }
+
+    @Test
     func every_mistake_is_named_with_its_node_and_field() {
         #expect(Self.invalidMessage("name: X\nrequires: [kubectl jq]\nnodes: { root: { items: [] } }")
             == "requires: kubectl jq is not a program name")

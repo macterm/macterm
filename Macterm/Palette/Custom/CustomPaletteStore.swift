@@ -175,6 +175,8 @@ final class CustomPaletteStore {
                 "\(MactermExtension.palettesFolder)/\(broken.fileURL.lastPathComponent): \(failure.localizedDescription)"
             } else if palettes.isEmpty {
                 "no palettes in \(MactermExtension.palettesFolder)/"
+            } else if let widgetProblem = try? manifest.get().widgetProblem(palettes: Self.byStem(palettes)) {
+                widgetProblem
             } else if let iconProblem {
                 "\(MactermExtension.manifestName): \(iconProblem)"
             } else {
@@ -230,6 +232,15 @@ final class CustomPaletteStore {
             logger.error("palette \(id, privacy: .public): \(EnglishErrorText.describe(error), privacy: .public)")
             return Entry(id: id, fileURL: url, result: .failure(.parse(underlying: error)), header: header)
         }
+    }
+
+    /// The palettes of one extension by file stem, the name that a widget
+    /// gives (`ExtensionManifest.Widget.palette`).
+    private static func byStem(_ entries: [Entry]) -> [String: CustomPalette] {
+        Dictionary(
+            entries.compactMap { entry in entry.palette.map { (entry.fileURL.deletingPathExtension().lastPathComponent, $0) } },
+            uniquingKeysWith: { first, _ in first }
+        )
     }
 
     /// An installed extension's `extension.yaml`, or why it didn't read.
