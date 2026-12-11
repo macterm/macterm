@@ -267,6 +267,20 @@ struct CustomPaletteFileTests {
         #expect(CustomPaletteFile.conditionKeys == properties(defs["condition"]))
     }
 
+    /// The keys of `extension.yaml` and of each widget are the schema's.
+    @Test
+    func the_manifest_keys_are_the_schemas() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("assets/extension.schema.json")
+        let schema = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let properties = try #require(schema["properties"] as? [String: Any])
+        #expect(ExtensionManifest.keys == Set(properties.keys))
+        let widgets = try #require(properties["widgets"] as? [String: Any])
+        let widget = try #require((widgets["items"] as? [String: Any])?["properties"] as? [String: Any])
+        #expect(ExtensionManifest.Widget.keys == Set(widget.keys))
+    }
+
     /// `macterm mcp` serves the schema as `macterm://formats/palette`, and
     /// its `examples` are what an agent copies: each one is a valid palette.
     @Test

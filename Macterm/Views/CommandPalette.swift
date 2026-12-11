@@ -1024,6 +1024,8 @@ private struct CommandPaletteRow: View {
             // At least a key-cap tall, so a row with a keybind and one
             // without measure the same (the caps outgrow a single title line).
             .frame(minHeight: KeyCap.height)
+            // A long `detail` is cut before the title is.
+            .layoutPriority(1)
             Spacer()
             if let detail = item.detail {
                 Text(detail)
@@ -1033,6 +1035,7 @@ private struct CommandPaletteRow: View {
             }
             if let state = item.state {
                 PaletteRowStateDot(state: state)
+                    .opacity(item.isEnabled ? 1 : 0.4)
             }
             if !showsAlt {
                 keybindView

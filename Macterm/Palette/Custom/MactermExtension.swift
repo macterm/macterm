@@ -156,7 +156,13 @@ enum MactermExtension {
     /// every lookup: `<extension>/<file stem>`, so the palettes of two
     /// extensions never share an id.
     static func paletteID(extensionID id: String, path: String) -> String {
-        "\(id)/\(((path as NSString).lastPathComponent as NSString).deletingPathExtension)"
+        "\(id)/\(paletteStem(path: path))"
+    }
+
+    /// The name of a palette in its extension: its file name with no
+    /// extension. A palette's id ends in it, and a widget names a palette by it.
+    static func paletteStem(path: String) -> String {
+        ((path as NSString).lastPathComponent as NSString).deletingPathExtension
     }
 
     /// A README's first paragraph, for the gallery: the first block of text

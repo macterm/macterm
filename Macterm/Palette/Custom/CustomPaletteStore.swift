@@ -175,10 +175,10 @@ final class CustomPaletteStore {
                 "\(MactermExtension.palettesFolder)/\(broken.fileURL.lastPathComponent): \(failure.localizedDescription)"
             } else if palettes.isEmpty {
                 "no palettes in \(MactermExtension.palettesFolder)/"
-            } else if let widgetProblem = try? manifest.get().widgetProblem(palettes: Self.byStem(palettes)) {
-                widgetProblem
             } else if let iconProblem {
                 "\(MactermExtension.manifestName): \(iconProblem)"
+            } else if let widgetProblem = try? manifest.get().widgetProblem(palettes: Self.byStem(palettes)) {
+                widgetProblem
             } else {
                 palettes.lazy.compactMap { palette in
                     palette.palette?.iconProblems.first
@@ -238,7 +238,7 @@ final class CustomPaletteStore {
     /// gives (`ExtensionManifest.Widget.palette`).
     private static func byStem(_ entries: [Entry]) -> [String: CustomPalette] {
         Dictionary(
-            entries.compactMap { entry in entry.palette.map { (entry.fileURL.deletingPathExtension().lastPathComponent, $0) } },
+            entries.compactMap { entry in entry.palette.map { (MactermExtension.paletteStem(path: entry.fileURL.path), $0) } },
             uniquingKeysWith: { first, _ in first }
         )
     }
