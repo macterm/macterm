@@ -22,4 +22,6 @@ The extension also has two panels, for the project screen and Project Insights. 
 
 Click a row to open its screen in the palette. ⌥-click opens it in the browser. The panels refresh every 60 seconds. A panel with nothing open shows no card.
 
+Each row shows the GitHub icon of its state. The icons are [Octicons](https://github.com/primer/octicons), under the MIT license in `icons/LICENSE`.
+
 Needs `gh`, the GitHub CLI, and a login. Run `gh auth login` in a terminal one time. When you are not logged in, the palette and the panels say so.
