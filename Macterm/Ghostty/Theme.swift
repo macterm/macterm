@@ -3,11 +3,12 @@ import SwiftUI
 
 /// The colors of the terminal and the tint of the window frame, from the
 /// ghostty config. The frame is the title bar, the sidebar background, the
-/// strip around the panes, the split lines, and the light or dark look of
-/// the window (`window-theme`). With adaptive background on, the frame also
-/// follows a program's own background. App UI that is drawn in the frame
-/// (text, rows, buttons, panels, icons) never reads this type: it uses
-/// system colors and materials (root `AGENTS.md`, UI principles).
+/// strip around the panes and the split lines. With adaptive background on,
+/// the tint follows a program's own background. `colorScheme` gives the light
+/// or dark look of the window, from `window-theme`, never from the tint.
+/// App UI that is drawn in the frame (text, rows, buttons, panels, icons)
+/// never reads this type: it uses system colors and materials (root
+/// `AGENTS.md`, UI principles).
 enum MactermTheme {
     @MainActor
     static var bg: Color { Color(nsColor: nsBg) }

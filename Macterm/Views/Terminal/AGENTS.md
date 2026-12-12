@@ -4,7 +4,6 @@ This file loads when you work in `Macterm/Views/Terminal/`. The root `AGENTS.md`
 
 ## Terminal surface rules
 
-- The parts of the terminal read `MactermTheme`: the dim of an unfocused split (`MactermTheme.dimOverlay`), the search ticks of the scroller (`MactermTheme.nsSearchTick`) and the background of a pane preview. Controls over a pane (badges, bubbles, buttons) use system colors.
 - Never tear down the NSView from a SwiftUI path.
 - `SurfaceRegistry.destroySurfaces(of:)` kills the shell. Call it only when a pane is closed for good, or for a remote reconnect, which never kills the session.
 - **A destroyed surface never gets a view again** (`PaneSurface.isDestroyed`). `TerminalSurface` makes nothing for it in `makeNSView` and `updateNSView`. Do not call `ensureNSView` or `ensureScrollView` on a surface after `PaneSurface.destroy`.

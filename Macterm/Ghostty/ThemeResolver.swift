@@ -1,7 +1,7 @@
 import Foundation
 
-/// Resolves ghostty's `theme = light:X,dark:Y` split syntax for Macterm's own
-/// chrome (window, sidebar, palette — everything driven by `MactermTheme`).
+/// Resolves ghostty's `theme = light:X,dark:Y` split syntax for the colors
+/// that `MactermTheme` gives: the window frame and the terminal views.
 ///
 /// libghostty applies the active color scheme only to the terminal *surface* at
 /// render time (`ghostty_surface_set_color_scheme`); the surface re-resolves a
