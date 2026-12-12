@@ -1094,6 +1094,12 @@ final class AppState {
     /// See `endV1SessionsOnce`.
     @ObservationIgnored
     var v1SessionsEnded = OnceFlag.preferences
+    /// See `presentWhatsNewIfPending`.
+    @ObservationIgnored
+    var whatsNewPending = WhatsNewFlag.preferences
+    /// Runs the end of the v1 sessions on a host (`finishWhatsNew`).
+    @ObservationIgnored
+    var endV1HostSessions: V1HostSessions.Run = V1HostSessions.liveRun
     private var autoTileObserver: Any?
 
     /// Re-reads each pane's foreground process so tab names track the running

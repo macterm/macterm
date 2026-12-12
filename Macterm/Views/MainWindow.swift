@@ -322,6 +322,13 @@ struct MainWindow: View {
             onDismiss: { appState.restoreFocusToActivePane() },
             content: { PasswordEditorSheet(request: $0, vault: .shared) }
         )
+        .sheet(
+            item: $windowState.whatsNew,
+            onDismiss: { appState.restoreFocusToActivePane() },
+            content: { request in
+                WhatsNewSheet(request: request) { appState.finishWhatsNew(request, endHostSessions: $0) }
+            }
+        )
         .environment(windowState)
         // Applied here rather than in the scene so each copy knows WHICH
         // window it is: they stay grouped in these three modifiers, which is
@@ -354,6 +361,7 @@ struct MainWindow: View {
             // window adopts the first saved entry and opens the rest (#345).
             appState.restoreWindows(adopting: windowState)
             appState.presentUpdateNoticeIfNeeded()
+            appState.presentWhatsNewIfPending()
         }
         .onContinuousHover(coordinateSpace: .local) { phase in
             handleSidebarPeekHover(phase)
