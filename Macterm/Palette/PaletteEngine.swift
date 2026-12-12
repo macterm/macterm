@@ -146,7 +146,7 @@ struct PaletteItem: Identifiable {
 }
 
 /// The dot of a row: what an extension row's `state:` says. The palette row
-/// and a widget row draw it the same way. Any other value gives no dot.
+/// and a panel row draw it the same way. Any other value gives no dot.
 enum PaletteRowState: String, Equatable {
     case ok
     case warning

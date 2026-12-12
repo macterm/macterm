@@ -160,7 +160,7 @@ enum MactermExtension {
     }
 
     /// The name of a palette in its extension: its file name with no
-    /// extension. A palette's id ends in it, and a widget names a palette by it.
+    /// extension. A palette's id ends in it, and a panel names a palette by it.
     static func paletteStem(path: String) -> String {
         ((path as NSString).lastPathComponent as NSString).deletingPathExtension
     }
@@ -242,22 +242,37 @@ struct ExtensionManifest: Codable, Equatable {
     /// that you write for yourself. `CustomPaletteFileTests` requires it for
     /// each extension in the repository.
     var authors: [String]
-    /// The widgets of the extension (design 017): each one shows the rows of
+    /// The panels of the extension (design 017): each one shows the rows of
     /// one listing node of one of its palettes. `parse` checks each entry
-    /// alone. `widgetProblem(palettes:)` checks it against the palettes.
-    var widgets: [Widget]
+    /// alone. `panelProblem(palettes:)` checks it against the palettes.
+    var panels: [Panel]
 
-    /// One entry of `widgets:`. `palette` is the stem of a file in
+    /// One entry of `panels:`. `palette` is the stem of a file in
     /// `palettes/`, `node` a node of it with a `list:` (the palette's root
-    /// when absent), and `every` how often the rows run again.
-    struct Widget: Codable, Equatable {
+    /// when absent), and `every` how often the rows run again. `place` is
+    /// where it can show (both places when absent), and `size` the size
+    /// that it gets on the project screen when Macterm adds it (design 018).
+    struct Panel: Codable, Equatable {
         var name: String
         var palette: String
         var node: String?
         var every: String?
+        var place: String?
+        var size: String?
 
-        static let keys: Set<String> = ["name", "palette", "node", "every"]
-        /// When a widget runs again with no `every:`, in seconds.
+        static let keys: Set<String> = ["name", "palette", "node", "every", "place", "size"]
+
+        /// `place:`: both places when absent. `parse` refused any other value.
+        var places: Set<PanelPlace> {
+            place.flatMap(PanelPlace.init(rawValue:)).map { [$0] } ?? Set(PanelPlace.allCases)
+        }
+
+        /// `size:`: medium when absent. `parse` refused any other value.
+        var panelSize: PanelSize {
+            size.flatMap(PanelSize.init(rawValue:)) ?? .medium
+        }
+
+        /// When a panel runs again with no `every:`, in seconds.
         static let defaultInterval: TimeInterval = 60
         /// The shortest `every:`: the interval at which Project Insights
         /// reads git.
@@ -276,12 +291,12 @@ struct ExtensionManifest: Codable, Equatable {
         }
     }
 
-    init(name: String, description: String, icon: String? = nil, authors: [String] = [], widgets: [Widget] = []) {
+    init(name: String, description: String, icon: String? = nil, authors: [String] = [], panels: [Panel] = []) {
         self.name = name
         self.description = description
         self.icon = icon
         self.authors = authors
-        self.widgets = widgets
+        self.panels = panels
     }
 
     init(from decoder: Decoder) throws {
@@ -290,10 +305,10 @@ struct ExtensionManifest: Codable, Equatable {
         description = try container.decode(String.self, forKey: .description)
         icon = try container.decodeIfPresent(String.self, forKey: .icon)
         authors = try container.decodeIfPresent([String].self, forKey: .authors) ?? []
-        widgets = try container.decodeIfPresent([Widget].self, forKey: .widgets) ?? []
+        panels = try container.decodeIfPresent([Panel].self, forKey: .panels) ?? []
     }
 
-    static let keys: Set<String> = ["name", "description", "icon", "authors", "widgets"]
+    static let keys: Set<String> = ["name", "description", "icon", "authors", "panels"]
 
     static func parse(yaml: String) throws -> ExtensionManifest {
         let manifest: ExtensionManifest
@@ -307,11 +322,11 @@ struct ExtensionManifest: Codable, Equatable {
             if let stray = root.keys.filter({ !keys.contains($0) && $0 != "<<" }).min() {
                 throw CustomPaletteError.invalid("\(file): \(stray): no such key")
             }
-            for (index, value) in (root["widgets"] as? [Any] ?? []).enumerated() {
-                guard let widget = value as? [String: Any],
-                      let stray = widget.keys.filter({ !Widget.keys.contains($0) && $0 != "<<" }).min()
+            for (index, value) in (root["panels"] as? [Any] ?? []).enumerated() {
+                guard let panel = value as? [String: Any],
+                      let stray = panel.keys.filter({ !Panel.keys.contains($0) && $0 != "<<" }).min()
                 else { continue }
-                throw CustomPaletteError.invalid("\(file): widgets[\(index)]: \(stray): no such key")
+                throw CustomPaletteError.invalid("\(file): panels[\(index)]: \(stray): no such key")
             }
         }
         if manifest.name.trimmingCharacters(in: .whitespaces).isEmpty { throw CustomPaletteError.invalid("\(file): name: is empty") }
@@ -324,34 +339,44 @@ struct ExtensionManifest: Codable, Equatable {
         for author in manifest.authors where !isGitHubUsername(author) {
             throw CustomPaletteError.invalid("\(file): authors: \(author) is not a GitHub username")
         }
-        for (index, widget) in manifest.widgets.enumerated() {
-            let place = "\(file): widgets[\(index)]"
-            if widget.name.trimmingCharacters(in: .whitespaces).isEmpty { throw CustomPaletteError.invalid("\(place): name: is empty") }
-            if let every = widget.every {
-                guard let seconds = Widget.seconds(of: every) else {
+        for (index, panel) in manifest.panels.enumerated() {
+            let place = "\(file): panels[\(index)]"
+            if panel.name.trimmingCharacters(in: .whitespaces).isEmpty { throw CustomPaletteError.invalid("\(place): name: is empty") }
+            // The name is part of the panel's id (`ExtensionPanel.id`).
+            if let first = manifest.panels.firstIndex(where: { $0.name == panel.name }), first < index {
+                throw CustomPaletteError.invalid("\(place): name: \(panel.name) is also the name of panels[\(first)]")
+            }
+            if let value = panel.place, PanelPlace(rawValue: value) == nil {
+                throw CustomPaletteError.invalid("\(place): place: must be screen or insights")
+            }
+            if let value = panel.size, PanelSize(rawValue: value) == nil {
+                throw CustomPaletteError.invalid("\(place): size: must be small, medium or large")
+            }
+            if let every = panel.every {
+                guard let seconds = Panel.seconds(of: every) else {
                     throw CustomPaletteError.invalid("\(place): every: \(every) is not a time such as 60s or 5m")
                 }
-                if seconds < Widget.shortestInterval {
-                    throw CustomPaletteError.invalid("\(place): every: \(every) is shorter than \(Int(Widget.shortestInterval))s")
+                if seconds < Panel.shortestInterval {
+                    throw CustomPaletteError.invalid("\(place): every: \(every) is shorter than \(Int(Panel.shortestInterval))s")
                 }
             }
         }
         return manifest
     }
 
-    /// The first widget that does not point at a listing node of this
+    /// The first panel that does not point at a listing node of this
     /// extension. `palettes` are its palettes by file stem. The callers ask
     /// only when every palette read, because a palette that did not read is
     /// the problem of its own file.
-    func widgetProblem(palettes: [String: CustomPalette]) -> String? {
-        for (index, widget) in widgets.enumerated() {
-            let place = "\(MactermExtension.manifestName): widgets[\(index)]"
-            guard let palette = palettes[widget.palette] else {
-                return "\(place): no palette \"\(widget.palette)\" in this extension"
+    func panelProblem(palettes: [String: CustomPalette]) -> String? {
+        for (index, panel) in panels.enumerated() {
+            let place = "\(MactermExtension.manifestName): panels[\(index)]"
+            guard let palette = palettes[panel.palette] else {
+                return "\(place): no palette \"\(panel.palette)\" in this extension"
             }
-            let name = widget.node ?? palette.root
+            let name = panel.node ?? palette.root
             guard let node = palette.nodes[name] else {
-                return "\(place): node \"\(name)\" is not in palette \"\(widget.palette)\""
+                return "\(place): node \"\(name)\" is not in palette \"\(panel.palette)\""
             }
             if node.listing == nil { return "\(place): node \"\(name)\" has no list:" }
         }

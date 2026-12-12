@@ -90,7 +90,7 @@ final class PaletteRegistry {
 
         /// Why it can't be installed: its manifest or one of its palettes
         /// doesn't read in this build, it has no palette at all, its icon
-        /// file is missing or the wrong size, or a widget names no listing
+        /// file is missing or the wrong size, or a panel names no listing
         /// node of it.
         var failure: CustomPaletteError? {
             if case let .failure(error) = manifest { return error }
@@ -106,7 +106,7 @@ final class PaletteRegistry {
                     .compactMap { palette in (try? palette.result.get()).map { (MactermExtension.paletteStem(path: palette.path), $0) } },
                 uniquingKeysWith: { first, _ in first }
             )
-            if let problem = try? manifest.get().widgetProblem(palettes: byStem) { return .invalid(problem) }
+            if let problem = try? manifest.get().panelProblem(palettes: byStem) { return .invalid(problem) }
             return nil
         }
 

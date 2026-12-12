@@ -1,15 +1,14 @@
 import AppKit
 
 /// The context menu of the sidebar's outline view (design 016, step 2): the
-/// rows of `SidebarMenu` as `NSMenuItem`s. The `List`'s menu is SwiftUI's;
-/// the outline view's menu is AppKit's own, so a disabled item is only
-/// `isEnabled`.
+/// rows of `SidebarMenu` as `NSMenuItem`s. The menu is AppKit's own, so a
+/// disabled item is only `isEnabled`.
 @MainActor
 enum SidebarOutlineMenu {
     /// The rows that a menu acts on: the whole selection when the click is
     /// on a selected row, and only the clicked row when it is not. No rows
-    /// for a click on the empty space. The `List` gives its menu the same
-    /// set (`contextMenu(forSelectionType:)`).
+    /// for a click on the empty space, as a SwiftUI `List` gives its menu
+    /// (`contextMenu(forSelectionType:)`).
     static func targets(clicked: SidebarItem?, selection: Set<SidebarItem>) -> Set<SidebarItem> {
         guard let clicked else { return [] }
         return selection.contains(clicked) ? selection : [clicked]
@@ -43,7 +42,7 @@ enum SidebarOutlineMenu {
     }
 
     /// The Color submenu of a project: the palette of the tags, then None,
-    /// as `ProjectColorMenu` draws it in the `List`. The palette is AppKit's
+    /// as `ProjectColorMenu` draws it in Settings. The palette is AppKit's
     /// own color-tag menu, which SwiftUI's palette picker also shows.
     static func colorItem(selection: ProjectColor?, onSelect: @escaping @MainActor (ProjectColor?) -> Void) -> NSMenuItem {
         let colors = ProjectColor.allCases

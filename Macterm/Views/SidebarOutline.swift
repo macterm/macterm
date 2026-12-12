@@ -5,8 +5,8 @@ import UniformTypeIdentifiers
 
 private let logger = Logger(subsystem: appBundleID, category: "SidebarOutline")
 
-/// The sidebar's rows in our own `NSOutlineView` (design 016, step 1), in
-/// place of the `List` while `Preferences.sidebarOutline` is on.
+/// The sidebar's rows in our own `NSOutlineView` (design 016). It took the
+/// place of SwiftUI's `List` in step 5.
 ///
 /// We own the data source, so no row changes unless this view tells the
 /// outline view. A change of the model goes to the outline view as a diff
@@ -21,7 +21,7 @@ struct SidebarOutline: NSViewRepresentable {
     /// The open projects of this window (`WindowState.expandedRows`).
     let expanded: Set<UUID>
     /// The space at the top and the bottom that the toolbar, the pin strip
-    /// and the footer take. The rows scroll under them, as the `List`'s do.
+    /// and the footer take. The rows scroll under them.
     let insets: EdgeInsets
     /// The content of one row.
     let row: (SidebarItem) -> AnyView
@@ -101,8 +101,7 @@ struct SidebarOutline: NSViewRepresentable {
         /// True from the start of a drag of a row to its end, and while a
         /// drag from another place is over the rows. The rows of the model
         /// then wait (`update`, design 016 §1). When the user holds a drag on
-        /// a closed project, AppKit opens it (spring loading). The `List`
-        /// also opens a closed project under a drag on its header.
+        /// a closed project, AppKit opens it (spring loading).
         private(set) var dragActive = false
         private var dropActive = false
         /// The drop that the outline view shows: the line, or the drop on a
@@ -119,6 +118,8 @@ struct SidebarOutline: NSViewRepresentable {
 
         func makeScrollView() -> NSScrollView {
             let column = NSTableColumn(identifier: .init("row"))
+            // The outline view sizes the column at each width
+            // (`SidebarOutlineView.setFrameSize`). The mask lets it.
             column.resizingMask = .autoresizingMask
             outline.addTableColumn(column)
             outline.outlineTableColumn = column
@@ -131,7 +132,7 @@ struct SidebarOutline: NSViewRepresentable {
             // The `List` steps 12 pt for each level; the outline view's own
             // step was 13 pt (measured, ui-review 0799).
             outline.indentationPerLevel = 12
-            outline.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
+            outline.columnAutoresizingStyle = .noColumnAutoresizing
             outline.allowsMultipleSelection = true
             outline.allowsEmptySelection = true
             outline.floatsGroupRows = false
@@ -222,15 +223,21 @@ struct SidebarOutline: NSViewRepresentable {
             let row = outline.row(forItem: entry)
             guard row >= 0 else { return }
             outline.layoutSubtreeIfNeeded()
-            let target = NSPoint(x: 0, y: outline.rect(ofRow: row).minY - scroll.contentInsets.top)
+            // The first row goes to the top of the rows, with the outline
+            // view's space above it, as at the start (ui-review 0869).
+            let top = row == 0 ? 0 : outline.rect(ofRow: row).minY
+            let target = NSPoint(x: 0, y: top - scroll.contentInsets.top)
             clip.scroll(to: clip.constrainBoundsRect(NSRect(origin: target, size: clip.bounds.size)).origin)
             scroll.reflectScrolledClipView(clip)
         }
 
         /// The row at the top of the visible rows, under the top inset.
+        /// Above the first row (the outline view's space at the start), it
+        /// is the first row, so a scroll back to the start reports it.
         private var topItem: SidebarItem? {
             let y = scroll.contentView.bounds.minY + scroll.contentInsets.top + 1
-            let row = outline.row(at: NSPoint(x: 0, y: max(y, 0)))
+            guard outline.numberOfRows > 0 else { return nil }
+            let row = y < outline.rect(ofRow: 0).minY ? 0 : outline.row(at: NSPoint(x: 0, y: y))
             return row >= 0 ? (outline.item(atRow: row) as? Entry)?.item : nil
         }
 
@@ -270,8 +277,12 @@ struct SidebarOutline: NSViewRepresentable {
         }
 
         @objc
-        private func doubleClicked(_: Any?) {
-            let row = outline.clickedRow
+        func doubleClicked(_: Any?) {
+            rename(row: outline.clickedRow)
+        }
+
+        /// Starts the rename of the row at `row`, in the row's own field.
+        func rename(row: Int) {
             guard row >= 0, let config, let entry = outline.item(atRow: row) as? Entry else { return }
             config.onRename(entry.item)
         }
@@ -289,7 +300,7 @@ struct SidebarOutline: NSViewRepresentable {
 
         func outlineView(_: NSOutlineView, pasteboardWriterForItem item: Any) -> (any NSPasteboardWriting)? {
             guard config?.drag != nil, let entry = item as? Entry else { return nil }
-            // One row drags: the row that the press was on, as in the `List`.
+            // One row drags: the row that the press was on.
             let row = outline.row(forItem: entry)
             guard outline.pressedRow < 0 || outline.pressedRow == row else { return nil }
             return SidebarOutlineDrag.writer(for: entry.item)
@@ -950,6 +961,20 @@ final class SidebarOutlineView: NSOutlineView {
     override func mouseDown(with event: NSEvent) {
         pressedRow = row(at: convert(event.locationInWindow, from: nil))
         super.mouseDown(with: event)
+    }
+
+    private var isSizingColumn = false
+
+    /// The column fills the rows at each width, as the `List`'s did. This
+    /// is the one writer of the column's width. AppKit's autoresizing adds
+    /// only the change of the width. With a legacy scroller it lost the
+    /// scroller's width, and the titles ended early (ui-review 0869).
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        guard !isSizingColumn else { return }
+        isSizingColumn = true
+        defer { isSizingColumn = false }
+        sizeLastColumnToFit()
     }
 
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
