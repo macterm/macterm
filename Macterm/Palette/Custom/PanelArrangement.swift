@@ -33,6 +33,8 @@ struct PanelOffer: Equatable {
     /// The size that it gets on the project screen when Macterm adds it.
     let size: PanelSize
 
+    /// The owner of Macterm's own panels. An extension with this id has
+    /// no panels (`ExtensionPanel.read`).
     static let macterm = "macterm"
     static let title = PanelOffer(id: "macterm/title", places: [.screen], size: .medium)
     static let folder = PanelOffer(id: "macterm/folder", places: [.screen], size: .medium)
@@ -90,9 +92,9 @@ struct PanelArrangement: Equatable {
 
     /// The arrangement for the panels that are there now (design 018 §6).
     /// `stored` is the file's arrangement, nil with no file: then it is
-    /// `derived`. `settled` are the extensions whose panels Macterm knows
-    /// for sure: installed, and with a manifest and panels that read.
-    /// Macterm's own are always settled.
+    /// `derived`. `settled` are the extensions that are installed and
+    /// whose manifest and palettes read. Only for these does Macterm know
+    /// which panels they have. Macterm's own panels are always settled.
     ///
     /// - An entry of an extension that is not settled stays and draws
     ///   nothing, so a reinstall brings it back at its place and size. Its
@@ -103,7 +105,8 @@ struct PanelArrangement: Equatable {
     /// - A panel that is not in `seen` goes to the first free cell in
     ///   reading order (screen) or to the end (Insights), at its size, and
     ///   joins `seen`. A panel in `seen` and in no list was removed by the
-    ///   user and stays removed.
+    ///   user and stays removed. `seen` names a panel, not a place: a panel
+    ///   that gets a second place later is not added to it.
     /// - A panel that is twice in one list is kept once, at its first place.
     static func resolve(stored: PanelArrangement?, extensionOffers: [PanelOffer], settled: Set<String>) -> PanelArrangement {
         guard let stored else { return derived(extensionOffers: extensionOffers) }

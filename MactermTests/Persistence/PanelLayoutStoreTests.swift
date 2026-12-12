@@ -76,7 +76,17 @@ struct PanelLayoutStoreTests {
     func a_file_that_does_not_read_is_invalid() throws {
         let (store, dir) = makeStore()
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        for text in ["screen: [", "screen:\n  - { panel: macterm/title, size: huge, column: 0, row: 0 }\n"] {
+        let texts = [
+            "screen: [",
+            "screen:\n  - { panel: macterm/title, size: huge, column: 0, row: 0 }\n",
+            // A value out of the lattice would overflow it.
+            "screen:\n  - { panel: macterm/title, size: small, column: 9223372036854775807, row: 0 }\n",
+            "screen:\n  - { panel: macterm/title, size: small, column: 6, row: 0 }\n",
+            "screen:\n  - { panel: macterm/title, size: small, column: -1, row: 0 }\n",
+            "screen:\n  - { panel: macterm/title, size: small, column: 0, row: 1000 }\n",
+            "screen:\n  - { panel: macterm/title, size: small, column: 0, row: -2 }\n",
+        ]
+        for text in texts {
             try text.write(to: store.fileURL, atomically: true, encoding: .utf8)
             guard case .invalid = store.read() else {
                 Issue.record("expected .invalid for \(text)")

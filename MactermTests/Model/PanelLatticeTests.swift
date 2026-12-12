@@ -72,6 +72,19 @@ struct PanelLatticeTests {
     }
 
     @Test
+    func a_large_panel_finds_the_nearest_free_square() {
+        let occupied = [Self.area(0, 0, Self.medium), Self.area(2, 1, Self.small)]
+        // (1, 1) and (2, 0) cover the small panel; (0, 1) is in the first ring and free.
+        #expect(PanelLattice.nearestFree(Self.large, to: Cell(column: 1, row: 0), columns: 6, occupied: occupied) == Cell(
+            column: 0,
+            row: 1
+        ))
+        // With the left side taken too, the nearest free square is at the right.
+        let more = occupied + [Self.area(0, 1, Self.medium)]
+        #expect(PanelLattice.nearestFree(Self.large, to: Cell(column: 1, row: 0), columns: 6, occupied: more) == Cell(column: 3, row: 0))
+    }
+
+    @Test
     func a_full_row_sends_a_panel_below() {
         let occupied = [Self.area(0, 0, Self.medium), Self.area(2, 0, Self.medium), Self.area(4, 0, Self.medium)]
         #expect(PanelLattice.nearestFree(Self.medium, to: Cell(column: 2, row: 0), columns: 6, occupied: occupied) == Cell(

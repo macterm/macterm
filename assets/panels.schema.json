@@ -2,13 +2,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://macterm.thdxg.dev/schemas/panels.schema.json",
   "title": "Macterm panels",
-  "description": "The arrangement of the panels, in ~/.config/macterm/panels.yaml. It is the same for all projects. Macterm writes this file when you change the arrangement, and reads your edits before each of its own writes. With no file, Macterm uses its default arrangement. The entries of an extension that is not installed stay in the file, so a reinstall brings its panels back at their places.",
+  "description": "The arrangement of the panels, in ~/.config/macterm/panels.yaml. It is the same for all projects. Macterm writes this file when you change the arrangement. You can edit it. With no file, Macterm uses its default arrangement. The entries of an extension that is not installed stay in the file, so a reinstall brings its panels back at their places.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
     "screen": {
       "type": "array",
-      "description": "The panels of the project screen, each at a cell of the grid. The grid has at most 6 columns of 134pt cells with a 12pt gap, and no limit of rows. A window with fewer columns moves a panel that does not fit, but does not change its place in this file.",
+      "description": "The panels of the project screen, each at a cell of the grid. The grid has at most 6 columns of 134pt cells with a 12pt gap. A row number is at most 999. A window with fewer columns moves a panel that does not fit, but does not change its place in this file.",
       "items": { "$ref": "#/$defs/screenPanel" }
     },
     "insights": {
@@ -48,6 +48,7 @@
         "row": {
           "type": "integer",
           "minimum": 0,
+          "maximum": 999,
           "description": "The row of the top-left cell of the panel, from 0 at the top."
         }
       }

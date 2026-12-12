@@ -27,6 +27,37 @@ struct PanelLayoutFile: Codable, Equatable {
         var size: PanelSize
         var column: Int
         var row: Int
+
+        /// The highest row that the file can name. A hand-edited file with
+        /// a larger value does not read, so the lattice never overflows.
+        static let lastRow = 999
+
+        init(panel: String, size: PanelSize, column: Int, row: Int) {
+            self.panel = panel
+            self.size = size
+            self.column = column
+            self.row = row
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            panel = try container.decode(String.self, forKey: .panel)
+            size = try container.decode(PanelSize.self, forKey: .size)
+            column = try container.decode(Int.self, forKey: .column)
+            row = try container.decode(Int.self, forKey: .row)
+            guard (0 ..< PanelLattice.maximumColumns).contains(column) else {
+                throw DecodingError.dataCorruptedError(
+                    forKey: .column, in: container,
+                    debugDescription: "column: \(column) is not 0 to \(PanelLattice.maximumColumns - 1)"
+                )
+            }
+            guard (0 ... Self.lastRow).contains(row) else {
+                throw DecodingError.dataCorruptedError(
+                    forKey: .row, in: container,
+                    debugDescription: "row: \(row) is not 0 to \(Self.lastRow)"
+                )
+            }
+        }
     }
 
     struct InsightsEntry: Codable, Equatable {
@@ -85,8 +116,8 @@ struct PanelLayoutStore {
 
     enum ReadResult {
         /// No file, or an empty one: the arrangement is derived
-        /// (`PanelArrangement.derived`). An empty file is not "no panels",
-        /// so the truncate-then-write save of an editor removes nothing.
+        /// (`PanelArrangement.derived`). An editor can empty the file for a
+        /// short time when it saves. That is not "no panels".
         case absent
         case file(PanelArrangement, text: String)
         /// Present but not valid. A caller writes nothing over it, so a
@@ -121,8 +152,8 @@ struct PanelLayoutStore {
         )
         let header = """
         # Managed by Macterm: the arrangement of the panels, the same for all
-        # projects. You can edit it. Macterm reads your changes before each of
-        # its own writes. A panel in seen: and in no list stays removed.
+        # projects. You can edit it. A panel in seen: and in no list stays
+        # removed.
         """
         let text = try "\(header)\n\(PanelLayoutFile(arrangement).yaml())"
         try text.write(to: fileURL, atomically: true, encoding: .utf8)

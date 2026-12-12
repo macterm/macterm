@@ -3,7 +3,7 @@ import Foundation
 /// The lattice of the panels on the project screen (design 018, Decision):
 /// at most `maximumColumns` columns of `cell` with `gap`, and no row limit.
 /// A panel has a stored cell (the top-left of its span) and stays there.
-/// Pure and in whole cells, so every rule has a unit test. The idea is
+/// Pure and in whole cells. The idea is
 /// `DesktopWidgetGrid`'s: spans on one lattice, never two on one cell, and
 /// the nearest free cell in rings of growing distance.
 enum PanelLattice {
@@ -51,8 +51,9 @@ enum PanelLattice {
     }
 
     /// The free cell nearest to `target` that holds `span` in `columns`
-    /// columns, searched in rings of growing distance; in a ring, the cell
-    /// closest as the crow flies, then the first in reading order. Below
+    /// columns. It searches square rings of growing size around `target`.
+    /// In the first ring with a free cell, it takes the cell with the
+    /// shortest straight distance, then the first in reading order. Below
     /// every occupied cell there is always room, so it always finds one.
     static func nearestFree(_ span: DesktopWidgetSpan, to target: Cell, columns: Int, occupied: [Area]) -> Cell {
         let span = fitted(span, columns: columns)

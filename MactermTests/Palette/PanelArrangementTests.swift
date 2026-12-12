@@ -123,6 +123,18 @@ struct PanelArrangementTests {
     }
 
     @Test
+    func a_panel_removed_while_its_extension_was_not_installed_stays_removed() {
+        var stored = Self.stored
+        stored.screen.removeAll { $0.panel == "docker/Containers" }
+        stored.insights.removeAll { $0 == "docker/Containers" }
+        let uninstalled = PanelArrangement.resolve(stored: stored, extensionOffers: [], settled: [])
+        #expect(uninstalled.seen.contains("docker/Containers"))
+        let reinstalled = PanelArrangement.resolve(stored: uninstalled, extensionOffers: [Self.containers], settled: ["docker"])
+        #expect(!reinstalled.screen.contains { $0.panel == "docker/Containers" })
+        #expect(!reinstalled.insights.contains("docker/Containers"))
+    }
+
+    @Test
     func an_extension_that_does_not_read_keeps_its_entries() {
         // Installed, but its manifest or a palette does not read: not settled.
         let resolved = PanelArrangement.resolve(stored: Self.stored, extensionOffers: [], settled: [])

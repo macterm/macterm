@@ -41,7 +41,8 @@ struct ExtensionPanel: Identifiable, Equatable {
         let panels = store.extensions
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
             .flatMap { installed -> [ExtensionPanel] in
-                guard let manifest = try? installed.manifest.get() else { return [] }
+                // `macterm/<name>` are Macterm's own panels (`PanelOffer`).
+                guard installed.id != PanelOffer.macterm, let manifest = try? installed.manifest.get() else { return [] }
                 var palettes: [String: CustomPalette] = [:]
                 let prefix = "\(installed.id)/"
                 for id in installed.paletteIDs where id.hasPrefix(prefix) {
