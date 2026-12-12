@@ -137,16 +137,15 @@ enum ProgramBadge: Equatable {
         }
     }
 
-    /// The color of the symbol. nil for `working`: the spinner takes the
-    /// color of its row.
-    @MainActor
+    /// The color of the symbol, a system color that no terminal theme
+    /// changes. nil for `working`: the spinner takes the color of its row.
     var color: Color? {
         switch self {
         case .working: nil
-        case .done: MactermTheme.doneDot
-        case .failed: MactermTheme.failure
-        case .blocked: MactermTheme.blocked
-        case .output: MactermTheme.accent
+        case .done: .green
+        case .failed: .red
+        case .blocked: .orange
+        case .output: .accentColor
         }
     }
 }
