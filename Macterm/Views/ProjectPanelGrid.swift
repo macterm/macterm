@@ -236,8 +236,8 @@ struct ShortcutsPanel: View {
 
 /// An extension panel: a title line inside the box (the extension's icon
 /// and the panel's name), then as many rows as its size holds (design 017
-/// §1, §3; design 018 §1; Ethan, UI review 0935). The title and the
-/// "N More" row open the palette at the panel's node.
+/// §1, §3; design 018 §1; Ethan, UI review 0935). The title opens the
+/// palette at the panel's node.
 private struct ExtensionPanelView: View {
     let panel: ExtensionPanel
     let project: Project
@@ -264,8 +264,8 @@ private struct ExtensionPanelView: View {
     @ViewBuilder
     private func content(_ display: ExtensionPanelCard.Display) -> some View {
         switch display {
-        case let .rows(rows, more, _):
-            ExtensionPanelRows(items: items(rows), more: more, style: rowStyle, run: run, openMore: openNode)
+        case let .rows(rows, _, _):
+            ExtensionPanelRows(items: items(rows), style: rowStyle, run: run)
         case let .problem(problem):
             Text(verbatim: problem)
                 .foregroundStyle(.secondary)
@@ -366,16 +366,13 @@ struct ExtensionPanelTitle: View {
     }
 }
 
-/// The rows of a list panel: as many as the panel's height holds, then
-/// "N More" for the rest (`ViewThatFits` picks the longest list that fits).
-/// The count is the rows that the run did not give (`more`) plus the rows
-/// that do not fit.
+/// The rows of a list panel: as many as the panel's height holds
+/// (`ViewThatFits` picks the longest list that fits). There is no "N More"
+/// row (Ethan, 2026-12-12): the rest of the list is in the palette.
 struct ExtensionPanelRows: View {
     let items: [PaletteItem]
-    let more: Int
     let style: ExtensionPanelRow.Style
     let run: (PaletteItem) -> Void
-    let openMore: () -> Void
 
     var body: some View {
         ViewThatFits(in: .vertical) {
@@ -385,27 +382,11 @@ struct ExtensionPanelRows: View {
         }
     }
 
-    /// The first `count` rows and the "N More" row when rows are left.
+    /// The first `count` rows.
     func list(_ count: Int) -> some View {
-        let hidden = more + items.count - count
-        return VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(items.prefix(count).enumerated()), id: \.offset) { _, item in
                 ExtensionPanelRow(item: item, style: style, run: run)
-            }
-            if hidden > 0 {
-                // A row like the others, so it has the same insets and the
-                // same target.
-                Button(action: openMore) {
-                    HStack(spacing: 0) {
-                        Text("\(hidden) More", comment: "The last row of a panel card: how many rows the card does not show")
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(ExtensionPanelRow.insets)
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
             }
         }
     }
@@ -423,7 +404,7 @@ struct ExtensionPanelRow: View {
         case titleOnly
     }
 
-    /// The insets of every row of a panel: the rows, "N More" and the error
+    /// The insets of every row of a panel: the rows and the error
     /// line. The same on the leading and the trailing edge; the rows touch,
     /// so the gap between two rows is twice `vertical`.
     static let insets = EdgeInsets(top: vertical, leading: 6, bottom: vertical, trailing: 6)

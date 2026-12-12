@@ -4,7 +4,8 @@ import SwiftUI
 import Testing
 
 /// How many rows a list panel of each size shows (design 018 §1). The panel
-/// shows the longest list that fits its body (`ExtensionPanelRows`). The
+/// shows the longest list that fits its body (`ExtensionPanelRows`), with no
+/// "N More" row. The
 /// test measures each list that `ViewThatFits` can pick and takes the
 /// longest that fits, with rows that have every field. The counts depend on
 /// the system's metrics of a group box and a row.
@@ -48,43 +49,48 @@ struct ProjectPanelGridTests {
     }
 
     /// The rows that a panel of `size` shows of `total` rows. A run gives
-    /// at most `ExtensionPanelCard.rowLimit` rows and the count of the rest.
-    private static func shownRows(_ size: PanelSize, of total: Int, subtitle: Bool = true) -> Int {
+    /// at most `ExtensionPanelCard.rowLimit` rows (`limit`).
+    private static func shownRows(
+        _ size: PanelSize,
+        of total: Int,
+        subtitle: Bool = true,
+        limit: Int = ExtensionPanelCard.rowLimit
+    ) -> Int {
         let body = body(size)
         let style: ExtensionPanelRow.Style = size == .small ? .titleOnly : .full
-        let given = min(total, ExtensionPanelCard.rowLimit)
-        let rows = ExtensionPanelRows(
-            items: items(given, subtitle: subtitle),
-            more: total - given,
-            style: style,
-            run: { _ in },
-            openMore: {}
-        )
+        let given = min(total, limit)
+        let rows = ExtensionPanelRows(items: items(given, subtitle: subtitle), style: style, run: { _ in })
         return (0 ... given).reversed().first { count in
             height(rows.list(count).frame(width: body.width)) <= body.height
         } ?? 0
     }
 
-    /// Rows of one line: a small panel 3 (title only), a medium 3, a large
-    /// 8 (the run gives at most 8), each then "N More".
+    /// Rows of one line: a small panel 4 (title only), a medium 4, a large
+    /// 10. A panel has no "N More" row (Ethan, 2026-12-12).
     @Test
-    func each_size_shows_its_rows_of_one_line_then_n_more() {
-        #expect(Self.shownRows(.small, of: 9, subtitle: false) == 3)
-        #expect(Self.shownRows(.medium, of: 9, subtitle: false) == 3)
-        #expect(Self.shownRows(.large, of: 9, subtitle: false) == 8)
+    func each_size_shows_its_rows_of_one_line() {
+        #expect(Self.shownRows(.small, of: 20, subtitle: false) == 4)
+        #expect(Self.shownRows(.medium, of: 20, subtitle: false) == 4)
+        #expect(Self.shownRows(.large, of: 20, subtitle: false) == 10)
     }
 
-    /// Rows with a subtitle are two lines: a medium panel 2, a large 5. A
-    /// small panel shows the title only, so it still shows 3.
+    /// A large panel holds every row that a run gives.
+    @Test
+    func a_run_gives_the_rows_that_a_large_panel_holds() {
+        #expect(Self.shownRows(.large, of: 20, subtitle: false, limit: 20) == ExtensionPanelCard.rowLimit)
+    }
+
+    /// Rows with a subtitle are two lines: a medium panel 2, a large 6. A
+    /// small panel shows the title only, so it still shows 4.
     @Test
     func rows_with_a_subtitle_take_more_height() {
-        #expect(Self.shownRows(.small, of: 9) == 3)
-        #expect(Self.shownRows(.medium, of: 9) == 2)
-        #expect(Self.shownRows(.large, of: 9) == 5)
+        #expect(Self.shownRows(.small, of: 20) == 4)
+        #expect(Self.shownRows(.medium, of: 20) == 2)
+        #expect(Self.shownRows(.large, of: 20) == 6)
     }
 
     @Test
-    func a_list_that_fits_shows_no_n_more() {
+    func a_short_list_shows_all_its_rows() {
         #expect(Self.shownRows(.large, of: 2) == 2)
     }
 
