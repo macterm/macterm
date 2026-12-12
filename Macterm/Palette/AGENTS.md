@@ -74,6 +74,7 @@ This file loads when you work in `Macterm/Palette/`. The root `AGENTS.md` has th
       - The panel appears and vanishes in one frame. A view inside the window cannot get the fade at window level. It cannot get the blur of the backdrop either. The panel of the quick terminal gets both for free. A transition that we drew in its place read as a slower fade.
       - The breadcrumb and each pill come and go through `PaletteMotion`. This is `blurReplace` of SwiftUI on an ease-out of 120 ms. Reduce Motion lands them in one frame.
       - The pill of a frame is `PaletteScopeID.pill`, unless the row that opened it names a pill.
+      - The pill of an extension screen is the row that opened it: its title, and the icon that the row draws before the `icon:` of the node that it enters (0930). A node's `icon:` is the default of its own rows, so a pull request's pill shows its state, not the `safari` of the Open in Browser row.
       - An `AppCommand` opens a screen through `paletteScope`. This makes its palette row enter the screen in place, with the glyph of the pill (none for an input screen) and a chevron.
       - Each such command can have a keybind and toggles its screen.
       - **App hotkeys while the palette is up.** The palette keeps the keyboard of its window: `MainAppResponder` does not act, and no binding reaches the menu bar. `PaletteResponder` answers these chords:
