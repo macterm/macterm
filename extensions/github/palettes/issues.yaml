@@ -36,3 +36,26 @@ nodes:
     icon: safari
     action: { open: . }
     alt: { title: Copy Link, copy: . }
+  # The Issues panel (extension.yaml). Up to 50 open issues, with the age
+  # as the detail. It works alone: it uses no export of another node. A
+  # folder with no GitHub repository gives no rows, so no card (gh.sh).
+  open:
+    list: |
+      rows='
+        def age:
+          (now - (.createdAt | fromdate)) as $s
+          | if $s < 3600 then "\($s / 60 | floor)m"
+            elif $s < 86400 then "\($s / 3600 | floor)h"
+            else "\($s / 86400 | floor)d" end;
+        .[] | {
+          number, url, age: age,
+          title: "#\(.number) \(.title)",
+          author: (.author.login // "")
+        }'
+      "$MACTERM_EXTENSION_DIR/gh.sh" --panel issue list --limit 50 --json number,title,author,url,createdAt --jq "$rows"
+    title: .title
+    subtitle: .author
+    detail: .age
+    export: { NUMBER: .number, URL: .url }
+    enter: issue
+    alt: { title: Open in Browser, open: .url }
