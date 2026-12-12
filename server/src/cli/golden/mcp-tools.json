@@ -49,6 +49,10 @@
                 "type": "string",
                 "description": "The build key of the session, from its hello. Null when the session did not say."
               },
+              "session_key": {
+                "type": "string",
+                "description": "The session key of the session, from its hello. Null when the session did not say."
+              },
               "pid": {
                 "type": "integer",
                 "minimum": -9223372036854775808,
@@ -194,6 +198,10 @@
               "build_key": {
                 "type": "string",
                 "description": "The build key of the session, from its hello. Null when the session did not say."
+              },
+              "session_key": {
+                "type": "string",
+                "description": "The session key of the session, from its hello. Null when the session did not say."
               },
               "pid": {
                 "type": "integer",
@@ -976,6 +984,10 @@
                 "type": "string",
                 "description": "The build key of the session, from its hello. Null when the session did not say."
               },
+              "session_key": {
+                "type": "string",
+                "description": "The session key of the session, from its hello. Null when the session did not say."
+              },
               "pid": {
                 "type": "integer",
                 "minimum": -9223372036854775808,
@@ -1245,6 +1257,10 @@
               "build_key": {
                 "type": "string",
                 "description": "The build key of the session, from its hello. Null when the session did not say."
+              },
+              "session_key": {
+                "type": "string",
+                "description": "The session key of the session, from its hello. Null when the session did not say."
               },
               "pid": {
                 "type": "integer",
