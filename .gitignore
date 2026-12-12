@@ -7,6 +7,8 @@
 GhosttyKit.xcframework
 Macterm/Resources/*
 !Macterm/Resources/.gitkeep
+# The clips of the What's New sheet are source (design/012 section 4).
+!Macterm/Resources/whatsnew/
 # Records which pinned release the two artifacts above came from, so bumping
 # GHOSTTYKIT_TAG in setup.sh refreshes them instead of the presence checks
 # silently keeping the old copy. Per-checkout state, not source.
