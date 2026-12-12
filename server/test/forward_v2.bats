@@ -85,6 +85,17 @@ h.wait(lambda: want in h.call("session.history", id="s1")["text"], what=repr(wan
 PY
 }
 
+# Waits up to 10 s until `pane inspect` of s1 prints `needsConfirmQuit` as
+# `$1` (True or False).
+busy_is() {
+  local deadline=$((SECONDS + 10)) busy=
+  until [ "$busy" = "$1" ] || ((SECONDS > deadline)); do
+    sleep 0.2
+    busy=$("$ZMX" pane inspect --json --session s1 2>/dev/null | json_py 'r["inspect"]["needsConfirmQuit"]' 2>/dev/null) || true
+  done
+  [ "$busy" = "$1" ]
+}
+
 # Macterm's own master for the stub's config (`ssh_master.ownName`).
 own_master() {
   python3 -c '
@@ -261,22 +272,15 @@ PY
   start_local
   # A program holds the pty: the two verbs say busy, and nothing closes.
   "$ZMX" pane run --session s1 -- "sleep 60"
-  local deadline=$((SECONDS + 10)) busy=
-  until [ "$busy" = "True" ] || ((SECONDS > deadline)); do
-    busy=$("$ZMX" pane inspect --json --session s1 | json_py 'r["inspect"]["needsConfirmQuit"]')
-  done
-  [ "$busy" = "True" ]
+  busy_is True
   run "$ZMX" pane close --session s1
   [ "$status" -eq 1 ]
   [[ "$output" == *"has a running program"* ]]
-  # The shell is in front again: the two verbs say idle, and the close ends
-  # the host's session.
+  # The shell is in front again: the two verbs say idle, and the pane
+  # closes.
   "$ZMX" pane key --session s1 ctrl+c
-  deadline=$((SECONDS + 10))
-  until [ "$busy" = "False" ] || ((SECONDS > deadline)); do
-    busy=$("$ZMX" pane inspect --json --session s1 | json_py 'r["inspect"]["needsConfirmQuit"]')
-  done
-  [ "$busy" = "False" ]
+  busy_is False
+  [[ "$("$ZMX" pane list --json)" == *'"s1"'* ]]
   run "$ZMX" pane close --session s1
   [ "$status" -eq 0 ]
   run "$ZMX" pane list --json
