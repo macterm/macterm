@@ -7058,6 +7058,23 @@
         }
       }
     },
+    "Nothing to show" : {
+      "comment" : "The one line of an extension panel whose command listed no rows",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "표시할 항목 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有可显示的内容"
+          }
+        }
+      }
+    },
     "Number" : {
       "localizations" : {
         "ko" : {

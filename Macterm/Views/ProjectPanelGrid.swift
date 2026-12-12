@@ -50,9 +50,9 @@ struct ProjectPanelGrid: View {
     static func screen(for project: Project, appState: AppState) -> Screen {
         let read = ExtensionPanel.read(appState.customPalettes)
         let eligible = hasExtensionPanels(project)
-        let drawing = eligible
-            ? Set(read.panels.filter { appState.extensionPanels.card($0, in: project).display != .none }.map(\.id))
-            : []
+        // Every extension panel draws, also one that cannot run now (Ethan,
+        // UI review 0927): its card shows why.
+        let drawing = eligible ? Set(read.panels.map(\.id)) : []
         let panels = ProjectScreenGrid.panels(
             stored: appState.panelLayout.stored,
             installed: (read.panels.map(\.offer), read.settled),
@@ -71,7 +71,7 @@ struct ProjectPanelGrid: View {
 extension View {
     /// Runs `panels` of `project` for as long as this view shows: one loop
     /// for each panel (`ExtensionPanelSchedule`). The project screen carries
-    /// it, not the grid, because a panel that shows nothing still runs.
+    /// it, not the grid.
     func extensionPanelRuns(_ panels: [ExtensionPanel], for project: Project) -> some View {
         modifier(ExtensionPanelRunsModifier(project: project, panels: panels))
     }
@@ -282,14 +282,17 @@ private struct ExtensionPanelView: View {
                 .truncationMode(.tail)
                 .help(problem)
                 .padding(ExtensionPanelRow.insets)
+        case .empty:
+            Text(verbatim: ExtensionPanelCard.emptyText)
+                .foregroundStyle(.tertiary)
+                .lineLimit(1)
+                .padding(ExtensionPanelRow.insets)
         case .loading:
             // The spinner is in the body, under the title (Ethan, UI review
             // 0894). The panel has a fixed size, so the body does too.
             ProgressView()
                 .controlSize(.small)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        case .none:
-            EmptyView()
         }
     }
 

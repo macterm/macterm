@@ -163,16 +163,25 @@ struct ExtensionPanelsTests {
         #expect(card.display == .rows(Array(rows.prefix(8)), more: 2, problem: nil))
     }
 
+    /// A panel always draws its card (Ethan, UI review 0927).
     @Test
-    func an_empty_result_or_a_failed_when_draws_no_card() {
-        var empty = ExtensionPanelCard()
-        empty.apply(.rows([]))
-        #expect(empty.display == .none)
+    func an_empty_result_draws_a_card_with_one_quiet_line() {
+        var card = ExtensionPanelCard()
+        card.apply(.rows([]))
+        #expect(card.display == .empty)
+        #expect(card.display.problem == nil)
+    }
 
-        var unavailable = ExtensionPanelCard()
-        unavailable.apply(.rows([Self.row("api")]))
-        unavailable.apply(.unavailable)
-        #expect(unavailable.display == .none)
+    /// A failed `when:` draws the card with its reason, and hides the rows
+    /// of an earlier run: they are of a time when the panel applied.
+    @Test
+    func a_failed_when_draws_a_card_with_its_reason() {
+        var card = ExtensionPanelCard()
+        card.apply(.rows([Self.row("api")]))
+        card.apply(.unavailable("Docker is not running"))
+        #expect(card.display == .problem("Docker is not running"))
+        card.apply(.rows([Self.row("web")]))
+        #expect(card.display == .rows([Self.row("web")], more: 0, problem: nil))
     }
 
     @Test
@@ -252,8 +261,17 @@ struct ExtensionPanelsTests {
         let fake = FakeRunner()
         fake.outputs = ["containers": Self.ok("api\n")]
         let palette = Self.docker.replacingOccurrences(of: "requires: [docker]", with: "when: { run: up-check }")
-        #expect(try await run(fake, palette: palette) == .unavailable)
+        #expect(try await run(fake, palette: palette) == .unavailable(CustomPaletteCondition.defaultReason))
         #expect(!fake.commands.contains("containers"))
+    }
+
+    @Test
+    func a_failed_when_gives_the_reason_of_the_file() async throws {
+        let fake = FakeRunner()
+        let palette = Self.docker.replacingOccurrences(
+            of: "requires: [docker]", with: "when: { run: up-check, unavailable: Docker is not running }"
+        )
+        #expect(try await run(fake, palette: palette) == .unavailable("Docker is not running"))
     }
 
     /// A store over the extensions of the repository.
@@ -264,12 +282,14 @@ struct ExtensionPanelsTests {
         return CustomPaletteStore(extensionsURL: extensions, hotkeys: .isolated())
     }
 
-    /// A repository panel whose program is not there or not running shows
-    /// no card (TASTE.md, Quiet): its palette's `when:` fails first, and its
-    /// listing never runs. Kubernetes shows "Needs kubectl" on purpose, so it
-    /// is not here.
-    @Test(arguments: ["claude-code/Sessions", "docker/Containers", "podman/Containers"])
-    func a_repository_panel_whose_when_fails_shows_no_card(id: String) async throws {
+    /// A repository panel whose `when:` fails draws its card with the
+    /// reason of its file (Ethan, UI review 0927), and its listing never
+    /// runs. Kubernetes has no `when:`: its listing says "Needs kubectl".
+    @Test(arguments: [
+        "claude-code/Sessions", "docker/Containers", "podman/Containers", "git/Worktrees", "github/Pull Requests",
+        "github/Issues",
+    ])
+    func a_repository_panel_whose_when_fails_shows_its_reason(id: String) async throws {
         let store = Self.repositoryStore()
         let panel = try #require(ExtensionPanel.all(in: store).first { $0.id == id })
         let palette = try #require(store.palette(id: panel.paletteID))
@@ -279,11 +299,78 @@ struct ExtensionPanelsTests {
         let outcome = await ExtensionPanelRuns.run(
             panel, palette: palette, in: (environment: [:], directory: "/tmp"), runner: fake.runner, conditionRunner: fake.runner
         )
-        #expect(outcome == .unavailable)
+        #expect(condition.reason != CustomPaletteCondition.defaultReason, "the file names its reason")
+        #expect(outcome == .unavailable(condition.reason))
         #expect(fake.commands == [condition.command], "only the when: ran")
         var card = ExtensionPanelCard()
         card.apply(outcome)
-        #expect(card.display == .none)
+        #expect(card.display == .problem(condition.reason))
+    }
+
+    /// Runs `command` as a listing does (`sh -o errexit -c`), with only
+    /// `bin` before the system folders on the PATH.
+    private static func runListing(
+        _ command: String, bin: URL, environment: [String: String] = [:]
+    ) throws -> (status: Int32, stderr: String) {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-o", "errexit", "-c", command]
+        process.environment = environment.merging(["PATH": "\(bin.path):/usr/bin:/bin"]) { _, new in new }
+        let errors = Pipe()
+        process.standardError = errors
+        process.standardOutput = FileHandle.nullDevice
+        try process.run()
+        let text = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        process.waitUntilExit()
+        return (process.terminationStatus, text.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    /// A folder with one program in it, a script of `body`.
+    private static func stubBin(_ name: String, body: String) throws -> URL {
+        let bin = FileManager.default.temporaryDirectory.appendingPathComponent("macterm-panel-stub-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        let file = bin.appendingPathComponent(name)
+        try "#!/bin/sh\n\(body)\n".write(to: file, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
+        return bin
+    }
+
+    /// The Pods panel fails with a reason while the cluster does not
+    /// answer, so the card shows it, and exits 127 with no kubectl, so the
+    /// card says "Needs kubectl".
+    @Test
+    func the_pods_panel_fails_with_a_reason_while_the_cluster_does_not_answer() throws {
+        let palette = try #require(Self.repositoryStore().palette(id: "kubernetes/kubernetes"))
+        let command = try #require(palette.nodes["not-ready"]?.listing?.command)
+        let down = try Self.stubBin("kubectl", body: "exit 1")
+        defer { try? FileManager.default.removeItem(at: down) }
+        let result = try Self.runListing(command, bin: down)
+        #expect(result.status != 0)
+        #expect(result.stderr == "The cluster does not answer")
+        let empty = try Self.stubBin("other", body: "exit 0")
+        defer { try? FileManager.default.removeItem(at: empty) }
+        #expect(try Self.runListing(command, bin: empty).status == 127)
+    }
+
+    /// A GitHub panel in a folder with no GitHub repository fails with one
+    /// short line, so the card shows it (gh.sh).
+    @Test(arguments: [
+        "no git remotes found",
+        "none of the git remotes configured for this repository point to a known GitHub host",
+    ])
+    func a_github_panel_with_no_repository_fails_with_one_line(message: String) throws {
+        let folder = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("extensions/github", isDirectory: true)
+        let bin = try Self.stubBin("gh", body: "echo '\(message)' >&2; exit 1")
+        defer { try? FileManager.default.removeItem(at: bin) }
+        let result = try Self.runListing(
+            "\"$MACTERM_EXTENSION_DIR/gh.sh\" --panel pr list",
+            bin: bin,
+            environment: ["MACTERM_EXTENSION_DIR": folder.path]
+        )
+        #expect(result.status != 0)
+        #expect(result.stderr == "Not a GitHub repository")
     }
 
     /// The `when:` of claude-code passes for `claude` on the PATH and for
