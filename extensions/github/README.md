@@ -15,4 +15,6 @@ The search looks at the number, the title, the author and the state of the rows 
 
 Each palette is muted outside a git repository. It is also muted in a remote project, because the commands run on this Mac and the folder of a remote project is on its host.
 
+Each row shows the GitHub icon of its state. The icons are [Octicons](https://github.com/primer/octicons), under the MIT license in `icons/LICENSE`.
+
 Needs `gh`, the GitHub CLI, and a login. Run `gh auth login` in a terminal one time. When you are not logged in, the palette says so.

@@ -9,10 +9,9 @@ root: pulls
 nodes:
   pulls:
     placeholder: Search by number, title, author or state...
-    icon: arrow.triangle.pull
     # Up to 50 open pull requests, then the 30 newest closed ones. One JSON
     # object per line: the title, and the author, the state and (open only)
-    # the checks under it. More than 50 rows with checks can time out (504).
+    # the checks under it, and the Octicon of the state. More than 50 rows with checks can time out (504).
     # For typed text, the same lists come from GitHub's search, which also
     # finds a pull request by its number, with or without #.
     query: true
@@ -35,7 +34,11 @@ nodes:
           detail: ([.author.login // empty,
                     (if .isDraft and .state == "OPEN" then "Draft"
                      else {OPEN: "Open", MERGED: "Merged", CLOSED: "Closed"}[.state] end)]
-                   + [checks] | join(" · "))
+                   + [checks] | join(" · ")),
+          icon: "icons/\(if .state == "MERGED" then "git-merge"
+                          elif .state == "CLOSED" then "git-pull-request-closed"
+                          elif .isDraft then "git-pull-request-draft"
+                          else "git-pull-request" end).png"
         }'
       gh=$MACTERM_EXTENSION_DIR/gh.sh
       set --
@@ -44,14 +47,15 @@ nodes:
       "$gh" pr list --state closed "$@" --limit 30 --json number,title,author,state,isDraft,url --jq "$rows"
     title: .title
     subtitle: .detail
+    icon: .icon
     export: { NUMBER: .number, URL: .url }
     enter: pull
     alt: { title: Open in Browser, open: .url }
   pull:
     items:
-      - { title: Check Out, icon: arrow.triangle.branch, action: { run: gh pr checkout "$NUMBER", in: split } }
-      - { title: Show Diff, icon: plus.forwardslash.minus, action: { run: gh pr diff "$NUMBER", in: split } }
-      - { title: Show Checks, icon: checkmark.circle, action: { run: gh pr checks "$NUMBER", in: split } }
+      - { title: Check Out, icon: icons/git-branch.png, action: { run: gh pr checkout "$NUMBER", in: split } }
+      - { title: Show Diff, icon: icons/diff.png, action: { run: gh pr diff "$NUMBER", in: split } }
+      - { title: Show Checks, icon: icons/checklist.png, action: { run: gh pr checks "$NUMBER", in: split } }
     # An item's open: and copy: are literal text, so the link comes from a
     # listing of one row.
     list: printf '%s\n' "$URL"

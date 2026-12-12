@@ -9,9 +9,10 @@ root: issues
 nodes:
   issues:
     placeholder: Search by number, title, author or state...
-    icon: smallcircle.filled.circle
     # Up to 100 open issues, then the 30 newest closed ones. One JSON object
-    # per line: the title, and the author and the state under it. For typed
+    # per line: the title, the author and the state under it, and the
+    # Octicon of the state. A close as not planned or as a duplicate has
+    # GitHub's skip icon. For typed
     # text, the same lists come from GitHub's search, which also finds an
     # issue by its number, with or without #.
     query: true
@@ -19,15 +20,19 @@ nodes:
       rows='.[] | {
         number, url,
         title: "#\(.number) \(.title)",
-        detail: ([.author.login // empty, {OPEN: "Open", CLOSED: "Closed"}[.state]] | join(" · "))
+        detail: ([.author.login // empty, {OPEN: "Open", CLOSED: "Closed"}[.state]] | join(" · ")),
+        icon: "icons/\(if .state == "OPEN" then "issue-opened"
+                        elif .stateReason == "NOT_PLANNED" or .stateReason == "DUPLICATE" then "skip"
+                        else "issue-closed" end).png"
       }'
       gh=$MACTERM_EXTENSION_DIR/gh.sh
       set --
       [ -z "$MACTERM_QUERY" ] || set -- --search "$MACTERM_QUERY"
-      "$gh" issue list "$@" --limit 100 --json number,title,author,state,url --jq "$rows"
-      "$gh" issue list --state closed "$@" --limit 30 --json number,title,author,state,url --jq "$rows"
+      "$gh" issue list "$@" --limit 100 --json number,title,author,state,stateReason,url --jq "$rows"
+      "$gh" issue list --state closed "$@" --limit 30 --json number,title,author,state,stateReason,url --jq "$rows"
     title: .title
     subtitle: .detail
+    icon: .icon
     export: { NUMBER: .number, URL: .url }
     enter: issue
     alt: { title: Open in Browser, open: .url }
