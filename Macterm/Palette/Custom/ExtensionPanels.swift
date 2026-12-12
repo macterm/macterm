@@ -3,8 +3,14 @@ import Foundation
 /// One `panels:` entry of an installed extension, resolved against its
 /// palettes (design 017): the palette listing node that a card draws.
 struct ExtensionPanel: Identifiable, Equatable {
-    /// The extension, the index in `panels:` and every value of the entry.
+    /// The extension's id and the panel's name (design 018 §6): the name of
+    /// the panel in the arrangement (`PanelArrangement`). A change of the
+    /// other fields keeps it.
     let id: String
+    /// The id and every value of the entry. A changed entry has a new one,
+    /// so a card never shows the rows of the entry before it
+    /// (`ExtensionPanelRuns`).
+    let runID: String
     let extensionName: String
     let icon: PaletteIcon
     let name: String
@@ -12,6 +18,10 @@ struct ExtensionPanel: Identifiable, Equatable {
     let paletteID: String
     let node: String
     let interval: Duration
+    let places: Set<PanelPlace>
+    let size: PanelSize
+
+    var offer: PanelOffer { PanelOffer(id: id, places: places, size: size) }
 
     /// The panels of the installed extensions, by the name of the
     /// extension, then in the order of its `panels:`. An extension whose
@@ -19,10 +29,20 @@ struct ExtensionPanel: Identifiable, Equatable {
     /// (`ExtensionManifest.panelProblem`), has none.
     @MainActor
     static func all(in store: CustomPaletteStore) -> [ExtensionPanel] {
-        store.extensions
+        read(store).panels
+    }
+
+    /// The panels, and the ids of the extensions whose panels read: the
+    /// `settled` of `PanelArrangement.resolve`. An extension whose panels
+    /// do not read is not settled, so a typo does not drop its places.
+    @MainActor
+    static func read(_ store: CustomPaletteStore) -> (panels: [ExtensionPanel], settled: Set<String>) {
+        var settled = Set<String>()
+        let panels = store.extensions
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
             .flatMap { installed -> [ExtensionPanel] in
-                guard let manifest = try? installed.manifest.get(), !manifest.panels.isEmpty else { return [] }
+                // `macterm/<name>` are Macterm's own panels (`PanelOffer`).
+                guard installed.id != PanelOffer.macterm, let manifest = try? installed.manifest.get() else { return [] }
                 var palettes: [String: CustomPalette] = [:]
                 let prefix = "\(installed.id)/"
                 for id in installed.paletteIDs where id.hasPrefix(prefix) {
@@ -31,21 +51,26 @@ struct ExtensionPanel: Identifiable, Equatable {
                     }
                 }
                 guard manifest.panelProblem(palettes: palettes) == nil else { return [] }
+                // A palette that does not read is not in `palettes`, and its
+                // file may be under an edit: the extension is not settled.
+                if installed.paletteIDs.count == palettes.count { settled.insert(installed.id) }
                 return manifest.panels.enumerated().compactMap { index, panel in
                     guard let palette = palettes[panel.palette] else { return nil }
-                    // A changed entry is a new panel, so a card never shows
-                    // the rows of the entry that was at its place before.
                     return ExtensionPanel(
-                        id: "\(installed.id)/\(index)/\(panel.palette)/\(panel.node ?? "")/\(panel.name)/\(panel.interval)",
+                        id: "\(installed.id)/\(panel.name)",
+                        runID: "\(installed.id)/\(index)/\(panel.palette)/\(panel.node ?? "")/\(panel.name)/\(panel.interval)",
                         extensionName: installed.name,
                         icon: installed.icon,
                         name: panel.name,
                         paletteID: "\(installed.id)/\(panel.palette)",
                         node: panel.node ?? palette.root,
-                        interval: .seconds(panel.interval)
+                        interval: .seconds(panel.interval),
+                        places: panel.places,
+                        size: panel.panelSize
                     )
                 }
             }
+        return (panels, settled)
     }
 }
 
@@ -150,13 +175,13 @@ final class ExtensionPanelRuns {
     }
 
     func card(_ panel: ExtensionPanel, in project: Project) -> ExtensionPanelCard {
-        cards[Key(projectID: project.id, panelID: panel.id)] ?? ExtensionPanelCard()
+        cards[Key(projectID: project.id, panelID: panel.runID)] ?? ExtensionPanelCard()
     }
 
     /// Runs `panel` once in `project`, unless a run of it is under way
     /// there: a tick that comes during a run is skipped, never queued.
     func refresh(_ panel: ExtensionPanel, in project: Project, store: CustomPaletteStore) async {
-        let key = Key(projectID: project.id, panelID: panel.id)
+        let key = Key(projectID: project.id, panelID: panel.runID)
         guard !running.contains(key), let palette = store.palette(id: panel.paletteID) else { return }
         running.insert(key)
         defer { running.remove(key) }

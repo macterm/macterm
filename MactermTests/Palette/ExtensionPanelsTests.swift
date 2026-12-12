@@ -112,6 +112,40 @@ struct ExtensionPanelsTests {
         let manifest = Self.manifest + "\n  - { name: Gone, palette: missing }\n"
         let store = try makeStore(manifest: manifest, palettes: ["docker.yaml": Self.docker])
         #expect(ExtensionPanel.all(in: store).isEmpty)
+        #expect(ExtensionPanel.read(store).settled.isEmpty, "its places in panels.yaml stay")
+    }
+
+    /// The arrangement names a panel by the extension and the name (design
+    /// 018 §6), so a changed `every:` keeps its place. The runs key a card
+    /// by every field, so a changed entry never shows the rows before it.
+    @Test
+    func a_panel_is_named_by_its_extension_and_its_name() throws {
+        let store = try makeStore(manifest: Self.manifest, palettes: ["docker.yaml": Self.docker])
+        let panels = ExtensionPanel.all(in: store)
+        #expect(panels.map(\.id) == ["t/Containers", "t/Images"])
+        #expect(ExtensionPanel.read(store).settled == ["t"])
+
+        let changed = Self.manifest.replacingOccurrences(of: "every: 5m", with: "every: 2m")
+        let other = try ExtensionPanel.all(in: makeStore(manifest: changed, palettes: ["docker.yaml": Self.docker]))
+        #expect(other.map(\.id) == panels.map(\.id))
+        #expect(other[1].runID != panels[1].runID)
+        #expect(other[0].runID == panels[0].runID)
+    }
+
+    @Test
+    func a_panel_has_its_place_and_size() throws {
+        let manifest = Self.manifest + "\n  - { name: Pods, palette: docker, place: insights, size: large }\n"
+        let panels = try ExtensionPanel.all(in: makeStore(manifest: manifest, palettes: ["docker.yaml": Self.docker]))
+        #expect(panels.map(\.places) == [[.screen, .insights], [.screen, .insights], [.insights]])
+        #expect(panels.map(\.size) == [.medium, .medium, .large])
+    }
+
+    @Test
+    func an_extension_with_a_palette_that_does_not_read_is_not_settled() throws {
+        let store = try makeStore(manifest: Self.manifest, palettes: ["docker.yaml": Self.docker, "broken.yaml": "name: ["])
+        let read = ExtensionPanel.read(store)
+        #expect(read.panels.map(\.name) == ["Containers", "Images"], "its panels still show")
+        #expect(read.settled.isEmpty, "a file under an edit does not drop its places")
     }
 
     // MARK: - What a card shows

@@ -295,6 +295,7 @@ struct MainWindow: View {
                 appState.noteKeyWindow(appState.canonicalWindowState(for: window, proposed: windowState))
             },
             shouldHideOnClose: { appState.appDelegate?.hidesInsteadOfClosing($0) ?? true },
+            onWindowHidden: { appState.windowWillHide($0) },
             onWindowFrameChanged: { appState.windowFrameDidChange($0) }
         ))
         .overlay {
@@ -476,12 +477,9 @@ struct MainWindow: View {
         }
         .onChange(of: windowState.isCommandPaletteVisible) { _, visible in
             guard !visible else { return }
-            // Every close lands back on the root next time, however it closed
-            // (⌘P included); a scope's search text goes with it.
-            if windowState.paletteScope != nil {
-                windowState.resetPaletteStack()
-                appState.commandPaletteQuery = ""
-            }
+            // The next open shows what this close left on screen
+            // (`WindowState.keepPaletteForNextOpen`).
+            windowState.keepPaletteForNextOpen()
             // Run a post-dismiss action if one was registered, otherwise return
             // focus to the active terminal pane so typing resumes immediately.
             if let action = appState.postPaletteAction {
@@ -1584,6 +1582,8 @@ private struct WindowStyler: NSViewRepresentable {
     /// Whether the red close button should hide the window rather than close
     /// it — the app's one close policy (`AppDelegate.hidesInsteadOfClosing`).
     var shouldHideOnClose: (NSWindow) -> Bool = { _ in true }
+    /// The red close button hid the window in place of a close.
+    var onWindowHidden: (NSWindow) -> Void = { _ in }
     /// The window moved or resized — what `AppState` records as the frame the
     /// next launch reopens it at (#496).
     var onWindowFrameChanged: (NSWindow) -> Void = { _ in }
@@ -1622,6 +1622,7 @@ private struct WindowStyler: NSViewRepresentable {
         coordinator.observe(window: window)
         coordinator.onWindowBecameKey = onWindowBecameKey
         coordinator.shouldHideOnClose = shouldHideOnClose
+        coordinator.onWindowHidden = onWindowHidden
         coordinator.onWindowFrameChanged = onWindowFrameChanged
         onWindowAttached(window)
         // Record the frame it attached at (or was just restored to), so a
@@ -1688,6 +1689,7 @@ private struct WindowStyler: NSViewRepresentable {
 
         var onWindowBecameKey: (NSWindow) -> Void = { _ in }
         var shouldHideOnClose: (NSWindow) -> Bool = { _ in true }
+        var onWindowHidden: (NSWindow) -> Void = { _ in }
         var onWindowFrameChanged: (NSWindow) -> Void = { _ in }
 
         func windowDidResize(_ notification: Notification) {
@@ -1742,6 +1744,7 @@ private struct WindowStyler: NSViewRepresentable {
             // really closes, exactly as ⌘⇧W does. Hiding a second window made
             // it a zombie — see `AppDelegate.hidesInsteadOfClosing`.
             guard shouldHideOnClose(sender) else { return true }
+            onWindowHidden(sender)
             sender.orderOut(nil)
             return false
         }

@@ -249,14 +249,29 @@ struct ExtensionManifest: Codable, Equatable {
 
     /// One entry of `panels:`. `palette` is the stem of a file in
     /// `palettes/`, `node` a node of it with a `list:` (the palette's root
-    /// when absent), and `every` how often the rows run again.
+    /// when absent), and `every` how often the rows run again. `place` is
+    /// where it can show (both places when absent), and `size` the size
+    /// that it gets on the project screen when Macterm adds it (design 018).
     struct Panel: Codable, Equatable {
         var name: String
         var palette: String
         var node: String?
         var every: String?
+        var place: String?
+        var size: String?
 
-        static let keys: Set<String> = ["name", "palette", "node", "every"]
+        static let keys: Set<String> = ["name", "palette", "node", "every", "place", "size"]
+
+        /// `place:`: both places when absent. `parse` refused any other value.
+        var places: Set<PanelPlace> {
+            place.flatMap(PanelPlace.init(rawValue:)).map { [$0] } ?? Set(PanelPlace.allCases)
+        }
+
+        /// `size:`: medium when absent. `parse` refused any other value.
+        var panelSize: PanelSize {
+            size.flatMap(PanelSize.init(rawValue:)) ?? .medium
+        }
+
         /// When a panel runs again with no `every:`, in seconds.
         static let defaultInterval: TimeInterval = 60
         /// The shortest `every:`: the interval at which Project Insights
@@ -327,6 +342,16 @@ struct ExtensionManifest: Codable, Equatable {
         for (index, panel) in manifest.panels.enumerated() {
             let place = "\(file): panels[\(index)]"
             if panel.name.trimmingCharacters(in: .whitespaces).isEmpty { throw CustomPaletteError.invalid("\(place): name: is empty") }
+            // The name is part of the panel's id (`ExtensionPanel.id`).
+            if let first = manifest.panels.firstIndex(where: { $0.name == panel.name }), first < index {
+                throw CustomPaletteError.invalid("\(place): name: \(panel.name) is also the name of panels[\(first)]")
+            }
+            if let value = panel.place, PanelPlace(rawValue: value) == nil {
+                throw CustomPaletteError.invalid("\(place): place: must be screen or insights")
+            }
+            if let value = panel.size, PanelSize(rawValue: value) == nil {
+                throw CustomPaletteError.invalid("\(place): size: must be small, medium or large")
+            }
             if let every = panel.every {
                 guard let seconds = Panel.seconds(of: every) else {
                     throw CustomPaletteError.invalid("\(place): every: \(every) is not a time such as 60s or 5m")

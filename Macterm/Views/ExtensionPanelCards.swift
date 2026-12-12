@@ -28,8 +28,14 @@ struct ExtensionPanelCards: View {
     /// The panels of `project` whose card shows now.
     static func shown(in project: Project, appState: AppState) -> [ExtensionPanel] {
         guard hasPanels(project) else { return [] }
-        return ExtensionPanel.all(in: appState.customPalettes)
+        return screenPanels(in: appState.customPalettes)
             .filter { appState.extensionPanels.card($0, in: project).display != .none }
+    }
+
+    /// The panels that can show on the project screen (`place:`).
+    @MainActor
+    static func screenPanels(in store: CustomPaletteStore) -> [ExtensionPanel] {
+        ExtensionPanel.all(in: store).filter { $0.places.contains(.screen) }
     }
 
     static func showsCards(_ project: Project, appState: AppState) -> Bool {
@@ -68,9 +74,9 @@ private struct ExtensionPanelRunsModifier: ViewModifier {
     private var windowState
 
     func body(content: Content) -> some View {
-        let panels = ExtensionPanelCards.hasPanels(project) ? ExtensionPanel.all(in: appState.customPalettes) : []
+        let panels = ExtensionPanelCards.hasPanels(project) ? ExtensionPanelCards.screenPanels(in: appState.customPalettes) : []
         content
-            .task(id: TaskID(project: project.id, panels: panels.map(\.id))) {
+            .task(id: TaskID(project: project.id, panels: panels.map(\.runID))) {
                 let (appState, windowState, project) = (appState, windowState, project)
                 await ExtensionPanelSchedule.run(
                     panels,
