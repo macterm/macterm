@@ -11,7 +11,10 @@ nodes:
     placeholder: Search by number, title, author or state...
     icon: smallcircle.filled.circle
     # Up to 100 open issues, then the 30 newest closed ones. One JSON object
-    # per line: the title, and the author and the state under it.
+    # per line: the title, and the author and the state under it. For typed
+    # text, the same lists come from GitHub's search, which also finds an
+    # issue by its number, with or without #.
+    query: true
     list: |
       rows='.[] | {
         number, url,
@@ -19,8 +22,10 @@ nodes:
         detail: ([.author.login // empty, {OPEN: "Open", CLOSED: "Closed"}[.state]] | join(" · "))
       }'
       gh=$MACTERM_EXTENSION_DIR/gh.sh
-      "$gh" issue list --limit 100 --json number,title,author,state,url --jq "$rows"
-      "$gh" issue list --state closed --limit 30 --json number,title,author,state,url --jq "$rows"
+      set --
+      [ -z "$MACTERM_QUERY" ] || set -- --search "$MACTERM_QUERY"
+      "$gh" issue list "$@" --limit 100 --json number,title,author,state,url --jq "$rows"
+      "$gh" issue list --state closed "$@" --limit 30 --json number,title,author,state,url --jq "$rows"
     title: .title
     subtitle: .detail
     export: { NUMBER: .number, URL: .url }

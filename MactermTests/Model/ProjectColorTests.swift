@@ -54,7 +54,7 @@ struct ProjectColorTests {
         // "Orange" drew exactly "Red". Compare the resolved values, in a
         // single color space so the comparison is meaningful.
         let colors = ProjectColor.allCases.compactMap {
-            NSColor(MactermTheme.color(for: $0)).usingColorSpace(.sRGB)
+            NSColor($0.color).usingColorSpace(.sRGB)
         }
         #expect(colors.count == ProjectColor.allCases.count)
 

@@ -47,7 +47,7 @@ enum SidebarOutlineMenu {
     static func colorItem(selection: ProjectColor?, onSelect: @escaping @MainActor (ProjectColor?) -> Void) -> NSMenuItem {
         let colors = ProjectColor.allCases
         let palette = NSMenu.palette(
-            colors: colors.map { NSColor(MactermTheme.color(for: $0)) },
+            colors: colors.map { NSColor($0.color) },
             titles: colors.map(\.displayName),
             onSelectionChange: { menu in
                 MainActor.assumeIsolated {

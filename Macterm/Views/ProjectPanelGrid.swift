@@ -326,7 +326,7 @@ private struct ExtensionPanelView: View {
         else { return [] }
         let scope = CustomPaletteScope(target: target)
         return rows.enumerated().map { index, row in
-            scope.listedItem(row, at: index, listing: listing, nodeIcon: node.icon, context: context)
+            scope.listedItem(row, at: index, listing: listing, nodeIcon: node.fixedIcon, context: context)
         }
     }
 

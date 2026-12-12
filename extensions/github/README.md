@@ -11,7 +11,7 @@ Show the pull requests and the issues of the project's GitHub repository. The ex
 
 On the screen of one pull request or issue, ⌥↩ on Open in Browser copies the link.
 
-The search looks at the number, the title, the author and the state. For example, type `merged` to see only the merged pull requests.
+The search looks at the number, the title, the author and the state of the rows that the screen shows. After a short pause in typing, it also asks GitHub's search for the text, and adds the issues and pull requests that GitHub finds, also older ones. Type a number, with or without `#`, to find that item.
 
 Each palette is muted outside a git repository. It is also muted in a remote project, because the commands run on this Mac and the folder of a remote project is on its host.
 

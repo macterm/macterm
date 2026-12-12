@@ -142,6 +142,10 @@ nodes:
 - A listing runs one time when its screen opens, in the directory of the active project. The variables
   `MACTERM_PROJECT_DIR`, `MACTERM_PROJECT_NAME` and the exported variables are set. ⌘R runs it again. A
   listing that takes more than 30 seconds fails.
+- A listing that cannot list every item (an issue tracker, a search service) sets `query: true`. The
+  listing then runs again with the typed text in `MACTERM_QUERY`, after a short pause in typing, and
+  its rows join the first rows. The first run gets an empty
+  `MACTERM_QUERY`. Give the text to the program as a variable (`--search "$MACTERM_QUERY"`).
 - **Read exported values as variables** (`"$NAMESPACE"`). Do not paste them into another command.
   Macterm never puts the text of a row into a command. A value with spaces or quotes therefore cannot
   break the command. Keep this property in everything that you write.
@@ -155,6 +159,10 @@ nodes:
   drops a row whose title resolves to nothing. Inside a `{ }` flow mapping, put quotes around a path
   with an index, as in `PORT: '.spec.ports[0].port'`. Without quotes, YAML reads the brackets as a
   list. The same is true for a value that contains `: ` or ` #`.
+- The `icon:` of a node or an item is an SF Symbol name, or the path of a PNG in the extension folder
+  (a value that ends in `.png`, exactly 128×128 pixels, the shape in the alpha channel). In a
+  listing, `icon: .icon` lets each row name its own symbol or file, for example
+  `icons/pr-merged.png` for a merged pull request.
 - Use the output of `-o json`, `--format json` or `--json` with `rows:`. Do not cut up text. Name the
   fields that users search by in `match:` (an app label, a host, a branch). Then a search finds a pod
   by its deployment.
@@ -170,8 +178,9 @@ could not read, it prints `error:` and the reason. The reason names the node and
 example `pods: enter: no node named pod`. Fix the file and run the command again.
 
 A file that reads can still have problems. Each problem is a line under the palette that starts
-with `problem:`, for example `problem: root item 1 (One): icon: pluss is not an SF Symbol on this Mac`.
-The palette works, but that icon is empty. Fix the name. In `--json`, the problems are in `problems`.
+with `problem:`, for example `problem: root item 1 (One): icon: pluss is not an SF Symbol on this Mac`
+or `problem: root: icon: no file icons/repo.png`. The palette works, but that icon is empty. Fix the
+name or the file. In `--json`, the problems are in `problems`.
 
 The palette itself opens with ⌘P. There is no CLI verb for that. If a listing has side effects, never run its command yourself to test
 it. The shell of the user runs it.

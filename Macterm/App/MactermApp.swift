@@ -693,6 +693,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func closeTerminalWindow(_ window: NSWindow) {
         if hidesInsteadOfClosing(window) {
+            appState?.windowWillHide(window)
             window.orderOut(nil)
         } else {
             window.close()
