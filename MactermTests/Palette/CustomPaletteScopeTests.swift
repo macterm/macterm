@@ -356,7 +356,7 @@ struct CustomPaletteScopeTests {
 
     @Test
     func the_pill_of_an_entered_row_shows_the_rows_icon_before_the_icon_of_the_node() async throws {
-        // The GitHub shape: each pull request row has the icon of its state,
+        // The GitHub shape: each pull request row draws the icon of its state,
         // and the node that it enters has `safari` for its Open in Browser row.
         let yaml = """
         name: Pulls
@@ -377,7 +377,7 @@ struct CustomPaletteScopeTests {
         let (context, _, _) = try makeContext(files: ["pulls.yaml": yaml])
         let recorder = Recorder()
         recorder.outputs["pulls"] = CustomPaletteCommandResult(
-            stdout: ##"[{"t": "#1 Fix", "icon": "arrow.triangle.merge"}, {"t": "#2 Add"}]"##, stderr: "", status: 0
+            stdout: ##"[{"t": "#1 Fix", "icon": "arrow.triangle.merge"}, {"t": "#2 Add"}, {"t": "#3 Gone", "icon": "icons/gone.png"}]"##, stderr: "", status: 0
         )
         let scope = CustomPaletteScope(
             target: CustomPaletteTarget(paletteID: "t/pulls", node: "pulls", exports: [:], pill: PalettePill(title: "Pulls", icon: "x")),
@@ -393,7 +393,8 @@ struct CustomPaletteScopeTests {
         #expect(pills == [
             PalettePill(title: "#1 Fix", icon: "arrow.triangle.merge"),
             PalettePill(title: "#2 Add", icon: "safari"),
-        ], "the row's own icon, else the node's")
+            PalettePill(title: "#3 Gone", icon: nil),
+        ], "the row's icon, else the node's; a missing icon file gives no icon, not the node's")
     }
 
     @Test
