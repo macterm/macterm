@@ -392,8 +392,8 @@ struct ExtensionPanelsTests {
 
     @Test
     func only_a_local_project_with_a_folder_has_panels() {
-        #expect(ExtensionPanelCards.hasPanels(Project(name: "api", path: "/tmp/api", sortOrder: 0)))
-        #expect(!ExtensionPanelCards.hasPanels(Project(name: "box", path: "devbox:~/api", sortOrder: 0)))
-        #expect(!ExtensionPanelCards.hasPanels(Project(name: "notes", path: "", sortOrder: 0)))
+        #expect(ProjectPanelGrid.hasExtensionPanels(Project(name: "api", path: "/tmp/api", sortOrder: 0)))
+        #expect(!ProjectPanelGrid.hasExtensionPanels(Project(name: "box", path: "devbox:~/api", sortOrder: 0)))
+        #expect(!ProjectPanelGrid.hasExtensionPanels(Project(name: "notes", path: "", sortOrder: 0)))
     }
 }

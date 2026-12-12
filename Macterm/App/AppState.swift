@@ -1248,6 +1248,9 @@ final class AppState {
     /// (`~/.config/macterm/extensions/`). Macterm reads them again when the
     /// palette opens.
     let customPalettes: CustomPaletteStore
+    /// The arrangement of the panels, `~/.config/macterm/panels.yaml`
+    /// (`PanelLayout`).
+    let panelLayout: PanelLayout
     /// The cards of the extension panels: the last rows and the runs of
     /// each panel in each project (`ExtensionPanelRuns`).
     let extensionPanels = ExtensionPanelRuns()
@@ -1342,6 +1345,7 @@ final class AppState {
         pinnedLayoutStore = PinnedLayoutStore(directoryURL: projectFiles.configDirectoryURL)
         widgetLayoutStore = WidgetLayoutStore(directoryURL: projectFiles.configDirectoryURL)
         customPalettes = CustomPaletteStore(configDirectoryURL: projectFiles.configDirectoryURL, hotkeys: paletteHotkeys)
+        panelLayout = PanelLayout(store: PanelLayoutStore(directoryURL: projectFiles.configDirectoryURL))
         if let quickTerminal { adoptQuickTerminal(quickTerminal) }
         writer.onError = { [weak self] reason in
             self?.presentToast(String(localized: "The change did not apply"), subtitle: reason)

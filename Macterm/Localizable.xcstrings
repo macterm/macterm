@@ -6481,6 +6481,22 @@
         }
       }
     },
+    "No Panels" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "패널 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无面板"
+          }
+        }
+      }
+    },
     "No additional config files." : {
       "localizations" : {
         "ko" : {
