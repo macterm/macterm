@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://macterm.thdxg.dev/schemas/panels.schema.json",
+  "title": "Macterm panels",
+  "description": "The arrangement of the panels, in ~/.config/macterm/panels.yaml. It is the same for all projects. Macterm writes this file when you change the arrangement, and reads your edits before each of its own writes. With no file, Macterm uses its default arrangement. The entries of an extension that is not installed stay in the file, so a reinstall brings its panels back at their places.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "screen": {
+      "type": "array",
+      "description": "The panels of the project screen, each at a cell of the grid. The grid has at most 6 columns of 134pt cells with a 12pt gap, and no limit of rows. A window with fewer columns moves a panel that does not fit, but does not change its place in this file.",
+      "items": { "$ref": "#/$defs/screenPanel" }
+    },
+    "insights": {
+      "type": "array",
+      "description": "The panels of Project Insights, from top to bottom.",
+      "items": { "$ref": "#/$defs/insightsPanel" }
+    },
+    "seen": {
+      "type": "array",
+      "description": "The panels that Macterm already added. Macterm adds a new panel to each place where it can show, and adds it here. A panel that is here and in no list was removed, and stays removed, also after a reinstall of its extension.",
+      "items": { "$ref": "#/$defs/panelID" }
+    }
+  },
+  "$defs": {
+    "panelID": {
+      "type": "string",
+      "description": "The panel: macterm/<name> for a panel of Macterm (title, folder, shortcuts, summary, suggested, git, recent), or <extension id>/<name> for a panel of an extension, with the name: of its entry in extension.yaml.",
+      "pattern": "^[^/]+/.+$"
+    },
+    "screenPanel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["panel", "size", "column", "row"],
+      "properties": {
+        "panel": { "$ref": "#/$defs/panelID" },
+        "size": {
+          "type": "string",
+          "enum": ["small", "medium", "large"],
+          "description": "small is 1×1 cell, medium is 2×1 and large is 2×2."
+        },
+        "column": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5,
+          "description": "The column of the top-left cell of the panel, from 0 at the left."
+        },
+        "row": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The row of the top-left cell of the panel, from 0 at the top."
+        }
+      }
+    },
+    "insightsPanel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["panel"],
+      "properties": {
+        "panel": { "$ref": "#/$defs/panelID" }
+      }
+    }
+  }
+}

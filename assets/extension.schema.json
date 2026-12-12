@@ -58,6 +58,16 @@
             "type": "string",
             "pattern": "^[0-9]+(s|m)$",
             "description": "How often the command runs again, as seconds (60s) or minutes (5m). The default is 60s. The shortest is 15s."
+          },
+          "place": {
+            "type": "string",
+            "enum": ["screen", "insights"],
+            "description": "Where the panel can show: screen (the project screen) or insights (Project Insights). When absent, it can show in both places."
+          },
+          "size": {
+            "type": "string",
+            "enum": ["small", "medium", "large"],
+            "description": "The size that the panel gets on the project screen when Macterm adds it: small (1×1 cell), medium (2×1) or large (2×2). The default is medium."
           }
         }
       }
