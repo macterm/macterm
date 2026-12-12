@@ -51,7 +51,7 @@ struct ProjectPanelGrid: View {
         let read = ExtensionPanel.read(appState.customPalettes)
         let eligible = hasExtensionPanels(project)
         let drawing = eligible
-            ? Set(read.panels.filter { appState.extensionPanels.card($0, in: project).display != .none }.map(\.id))
+            ? Set(read.panels.filter { $0.draws(appState.extensionPanels.card($0, in: project).display) }.map(\.id))
             : []
         let panels = ProjectScreenGrid.panels(
             stored: appState.panelLayout.stored,
@@ -403,49 +403,34 @@ struct ExtensionPanelTitle: View {
 
 /// The stats of a panel with `template: stats` (issue 0856): each row as a
 /// stat, its `detail:` as a large number and its `title:` under it, with
-/// the row's dot. A panel shows one stat for each area of a small panel
-/// that its size has (`count`). A row with no `detail:` is not drawn: a
-/// stat with no number would be a guess. The body is one button that
-/// opens the palette at the panel's node, where each row does what it
-/// does in the palette.
+/// the row's dot. A small panel shows 1 stat, a medium or large panel 2
+/// (`count`). A row with no `detail:` is not drawn: a stat with no number
+/// would be a guess. The body is one button that opens the palette at the
+/// panel's node, where each row does what it does in the palette.
 struct ExtensionPanelStats: View {
     let rows: [CustomPaletteRow]
     let size: PanelSize
     let open: () -> Void
 
-    /// The stats that a size shows: small 1, medium 2 side by side, large
-    /// 4 in two lines. `ProjectPanelGridTests` measures that they fit.
+    /// The stats that a size shows, side by side: small 1, medium 2. A
+    /// large panel shows the 2 of a medium one: no extension gives more
+    /// than two counts (the GitHub extension gives pull requests and
+    /// issues). `ProjectPanelGridTests` measures that they fit.
     static func count(for size: PanelSize) -> Int {
-        switch size {
-        case .small: 1
-        case .medium: 2
-        case .large,
-             .wide: 4
-        }
-    }
-
-    /// The stats in one line: 1 for a small panel, else 2.
-    static func columns(for size: PanelSize) -> Int {
         size == .small ? 1 : 2
     }
 
-    /// The rows that show, in lines of `columns`.
-    static func lines(_ rows: [CustomPaletteRow], size: PanelSize) -> [[CustomPaletteRow]] {
-        let shown = Array(rows.filter { $0.detail != nil }.prefix(count(for: size)))
-        let columns = columns(for: size)
-        return stride(from: 0, to: shown.count, by: columns).map { Array(shown[$0 ..< min($0 + columns, shown.count)]) }
+    /// The rows that show: the first rows with a number.
+    static func shown(_ rows: [CustomPaletteRow], size: PanelSize) -> [CustomPaletteRow] {
+        Array(rows.filter { $0.detail != nil }.prefix(count(for: size)))
     }
 
     var body: some View {
         Button(action: open) {
-            Grid(alignment: .topLeading, horizontalSpacing: ExtensionPanelMetrics.gap, verticalSpacing: ExtensionPanelMetrics.gap) {
-                ForEach(Array(Self.lines(rows, size: size).enumerated()), id: \.offset) { _, line in
-                    GridRow {
-                        ForEach(Array(line.enumerated()), id: \.offset) { _, row in
-                            ExtensionPanelStat(row: row)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                    }
+            HStack(alignment: .top, spacing: ExtensionPanelMetrics.gap) {
+                ForEach(Array(Self.shown(rows, size: size).enumerated()), id: \.offset) { _, row in
+                    ExtensionPanelStat(row: row)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             .padding(.top, ExtensionPanelMetrics.titleGap)
@@ -457,7 +442,9 @@ struct ExtensionPanelStats: View {
 }
 
 /// One stat: the number in large type, and the label under it in the
-/// secondary color, with the row's dot after it.
+/// secondary color, with the row's dot after it. A number that does not
+/// fit shrinks to half its size, then is cut with an ellipsis, so a cut
+/// number never reads as a whole one.
 struct ExtensionPanelStat: View {
     let row: CustomPaletteRow
 

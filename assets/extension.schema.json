@@ -72,7 +72,7 @@
           "template": {
             "type": "string",
             "enum": ["list", "stats"],
-            "description": "How the panel draws the rows: list (each row as in the palette) or stats (each row as a number with a label: the row's detail: is the number and its title: is the label). The node of a stats panel must have detail:. The command gives the number, so a stat never counts rows. The default is list."
+            "description": "How the panel shows the rows: list (the default) or stats. A stat is a row: its detail: is the number and its title: is the label. The node of a stats panel must have detail:."
           }
         }
       }

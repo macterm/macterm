@@ -24,6 +24,17 @@ struct ExtensionPanel: Identifiable, Equatable {
 
     var offer: PanelOffer { PanelOffer(id: id, places: places, size: size) }
 
+    /// Whether a card with `display` draws. A stats panel whose rows have
+    /// no number draws nothing, as an empty result does.
+    func draws(_ display: ExtensionPanelCard.Display) -> Bool {
+        switch display {
+        case .none: false
+        case let .rows(rows, _, _): template == .list || rows.contains { $0.detail != nil }
+        case .loading,
+             .problem: true
+        }
+    }
+
     /// The panels of the installed extensions, by the name of the
     /// extension, then in the order of its `panels:`. An extension whose
     /// manifest does not read, or whose panels have a problem
