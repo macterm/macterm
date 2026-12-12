@@ -84,7 +84,7 @@
       "type": "object",
       "propertyNames": {
         "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
-        "not": { "enum": ["MACTERM_PROJECT_DIR", "MACTERM_PROJECT_NAME", "MACTERM_PALETTE_COMMAND", "MACTERM_PALETTE_REQUIRES", "MACTERM_EXTENSION_DIR"] }
+        "not": { "enum": ["MACTERM_PROJECT_DIR", "MACTERM_PROJECT_NAME", "MACTERM_PALETTE_COMMAND", "MACTERM_PALETTE_REQUIRES", "MACTERM_EXTENSION_DIR", "MACTERM_QUERY"] }
       },
       "additionalProperties": { "type": "string" }
     },
@@ -96,7 +96,7 @@
       "then": { "oneOf": [{ "required": ["enter"] }, { "required": ["action"] }] },
       "dependentRequired": {
         "rows": ["list"], "title": ["list"], "subtitle": ["list"], "detail": ["list"], "state": ["list"], "match": ["list"],
-        "export": ["list"], "enter": ["list"], "action": ["list"], "alt": ["list"]
+        "query": ["list"], "export": ["list"], "enter": ["list"], "action": ["list"], "alt": ["list"]
       },
       "properties": {
         "placeholder": {
@@ -110,7 +110,7 @@
         },
         "list": {
           "type": "string",
-          "description": "The command of a listing. It runs one time when the screen opens. Use POSIX sh with errexit (`sh -o errexit -c`), or the interpreter that a `#!` first line names. Macterm starts it through your login shell (non-interactive: it reads the login files, not .zshrc), so the command sees your PATH. It runs in the directory of the active project. Its environment has MACTERM_PROJECT_DIR, MACTERM_PROJECT_NAME and every value that was exported above this screen. Its output is JSON (an array, newline-delimited objects, or an object that has the array at `rows`) or plain lines, one row each. ⌘R runs it again."
+          "description": "The command of a listing. It runs one time when the screen opens, and again for the typed text when the node sets `query: true`. Use POSIX sh with errexit (`sh -o errexit -c`), or the interpreter that a `#!` first line names. Macterm starts it through your login shell (non-interactive: it reads the login files, not .zshrc), so the command sees your PATH. It runs in the directory of the active project. Its environment has MACTERM_PROJECT_DIR, MACTERM_PROJECT_NAME, MACTERM_QUERY (with `query: true`) and every value that was exported above this screen. Its output is JSON (an array, newline-delimited objects, or an object that has the array at `rows`) or plain lines, one row each. ⌘R runs it again."
         },
         "rows": {
           "type": "string",
@@ -141,6 +141,10 @@
           "minItems": 1,
           "description": "The fields that the search looks in. Each one is a path or a literal. The default is the title and the subtitle.",
           "items": { "type": "string" }
+        },
+        "query": {
+          "type": "boolean",
+          "description": "When true, the listing runs again with the text that the user types, in the variable MACTERM_QUERY, after a short pause in typing. The rows of that run join the rows of the first run. Use it when the first run cannot list every item. The first run gets an empty MACTERM_QUERY. The default is false."
         },
         "export": {
           "$ref": "#/$defs/exports",
