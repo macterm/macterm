@@ -470,7 +470,7 @@ struct CustomPaletteFileTests {
     }
 
     /// Two blocks with one key: the second would hide the first from the tests.
-    struct DuplicateCaption: Error, CustomStringConvertible {
+    private struct DuplicateCaption: Error, CustomStringConvertible {
         let key: String
         let pages: [String]
         var description: String {
@@ -479,7 +479,7 @@ struct CustomPaletteFileTests {
     }
 
     /// The docs pages of the website checkout, by file name.
-    static func docsPages() throws -> [(name: String, text: String)] {
+    private static func docsPages() throws -> [(name: String, text: String)] {
         let pages = try WebsiteDocs.requireDirectory()
         return try FileManager.default.contentsOfDirectory(at: pages, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "md" }
@@ -487,8 +487,9 @@ struct CustomPaletteFileTests {
             .map { try ($0.lastPathComponent, String(contentsOf: $0, encoding: .utf8)) }
     }
 
-    /// The fenced blocks of the pages whose first line `opens` keys, in page order.
-    static func blocks(
+    /// The fenced blocks of the pages, in page order. `opens` gives the key of
+    /// a block from its first line, or nil for a line that opens no block.
+    private static func blocks(
         in pages: [(name: String, text: String)], opens: (String) -> String?
     ) -> [(key: String, page: String, yaml: String)] {
         var found: [(key: String, page: String, yaml: String)] = []
@@ -510,9 +511,11 @@ struct CustomPaletteFileTests {
         return found
     }
 
-    /// The captioned blocks of the pages, keyed by the caption's group. A key
-    /// that two blocks share throws, because one would hide the other.
-    static func captionedBlocks(
+    /// The captioned blocks of the pages, keyed by the name in the caption's
+    /// path (a palette's file name, or an extension's folder). A name that two
+    /// blocks share throws, because one would hide the other, also when the
+    /// two palettes are in different folders.
+    private static func captionedBlocks(
         _ caption: Regex<(Substring, Substring)>, in pages: [(name: String, text: String)]
     ) throws -> [String: String] {
         var examples: [String: String] = [:]
@@ -529,10 +532,15 @@ struct CustomPaletteFileTests {
         try captionedBlocks(caption, in: docsPages())
     }
 
+    /// Opens a `yaml` block with no caption. Such a block has no key.
+    private static func opensUncaptioned(_ line: String) -> String? {
+        line == "```yaml" ? "" : nil
+    }
+
     /// Every `yaml` block of the docs with no caption: a part of a file,
     /// with its page.
-    static func docsFragments() throws -> [(key: String, page: String, yaml: String)] {
-        try blocks(in: docsPages(), opens: { $0 == "```yaml" ? "" : nil })
+    private static func docsFragments() throws -> [(page: String, yaml: String)] {
+        try blocks(in: docsPages(), opens: opensUncaptioned).map { ($0.page, $0.yaml) }
     }
 
     /// The extensions anyone can install from Settings → Extensions
@@ -689,7 +697,7 @@ struct CustomPaletteFileTests {
     func the_docs_detail_and_state_node_reads() throws {
         let page = try #require(Self.docsPages().first { $0.name.hasSuffix("-extension-palettes.md") })
         let section = try #require(page.text.components(separatedBy: "### Detail and state").dropFirst().first)
-        let node = try #require(Self.blocks(in: [(page.name, section)], opens: { $0 == "```yaml" ? "" : nil }).first)
+        let node = try #require(Self.blocks(in: [(page.name, section)], opens: Self.opensUncaptioned).first)
         #expect(node.yaml.contains("detail:") && node.yaml.contains("state:"))
         let name = try #require(node.yaml.components(separatedBy: ":").first)
         let indented = node.yaml.components(separatedBy: "\n").map { "  " + $0 }.joined(separator: "\n")
