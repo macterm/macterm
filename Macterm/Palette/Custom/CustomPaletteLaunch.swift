@@ -129,39 +129,64 @@ enum CustomPaletteLaunch {
 }
 
 /// Keeps what the rc files of an interactive shell print out of a check's or
-/// a listing's result. The shell runs `line(around:)`: a marker line on
-/// stdout and on stderr, the command, then the marker again on each, and
-/// the command's own status as the shell's. Only the text between the
-/// markers is the command's (`cut(_:marker:)`). The marker is new for each
-/// run, and it is in no file, so no rc text and no command output can print
-/// it by chance. The command does not get it: the line unsets it first.
-/// Text that an rc prints before the command (a greeting, `no job control`)
-/// and after it (`.zlogout`, `.bash_logout`) is outside the markers.
+/// a listing's result, and keeps the rc from changing how the command runs.
+/// The shell runs `line(around:)` after its rc files:
+///
+/// - `set +a +m`: no job control, so the command stays in the shell's
+///   process group, which a timeout or a cancel signals (bash `-i` puts each
+///   job in a group of its own); and no `allexport`, so the line's own
+///   variables do not go to the command.
+/// - `cd` back to the runner's folder (`directoryVariable`), which an rc
+///   `cd` changed.
+/// - A marker line on stdout and on stderr, the command, then the marker
+///   again on each, and the command's own status as the shell's.
+///
+/// Only the text between the markers is the command's (`result`). The
+/// marker is new for each run and in no file, so no rc text and no command
+/// output prints it by chance. The command does not get it, or the folder
+/// variable. Text that an rc prints before the command (a greeting,
+/// `no job control`) and after it (`.zlogout`, `.bash_logout`) is outside
+/// the markers. Each word of the line that is not the command is escaped
+/// (`\builtin`), so an alias of the rc does not change it.
 enum CustomPaletteOutputMarker {
     static let variable = "MACTERM_PALETTE_MARKER"
+    static let directoryVariable = "MACTERM_PALETTE_DIRECTORY"
 
-    /// `line` with the markers around it, for zsh and bash. Each word that
-    /// is not the command is a builtin, so an alias of the rc does not
-    /// change it.
+    /// `line` with the markers around it, for zsh and bash.
     static func line(around line: String) -> String {
-        #"__macterm_m=$MACTERM_PALETTE_MARKER; builtin unset MACTERM_PALETTE_MARKER; "#
-            + #"builtin printf '%s\n' "$__macterm_m"; builtin printf '%s\n' "$__macterm_m" >&2; "#
+        #"\builtin set +a +m; __macterm_m=$MACTERM_PALETTE_MARKER; \builtin unset MACTERM_PALETTE_MARKER; "#
+            + #"if \builtin test -n "${MACTERM_PALETTE_DIRECTORY-}"; then "#
+            + #"\builtin cd -- "$MACTERM_PALETTE_DIRECTORY" >/dev/null 2>&1; fi; \builtin unset MACTERM_PALETTE_DIRECTORY; "#
+            + #"\builtin printf '%s\n' "$__macterm_m"; \builtin printf '%s\n' "$__macterm_m" >&2; "#
             + line
-            + #"; __macterm_s=$?; builtin printf '\n%s\n' "$__macterm_m"; "#
-            + #"builtin printf '\n%s\n' "$__macterm_m" >&2; builtin exit $__macterm_s"#
+            + #"; __macterm_s=$?; \builtin printf '\n%s\n' "$__macterm_m"; "#
+            + #"\builtin printf '\n%s\n' "$__macterm_m" >&2; \builtin exit $__macterm_s"#
     }
 
-    /// The text between the markers. With no first marker, the command did
-    /// not run: `whole` (the shell's own error, for stderr) or nothing (for
-    /// stdout). With no last marker (the command was ended), all after the
-    /// first marker.
-    static func cut(_ text: String, marker: String, whole: Bool) -> String {
-        let start = marker + "\n"
-        guard let first = text.range(of: start) else { return whole ? text : "" }
+    /// The command's own result from the shell's output. It fails closed:
+    /// with no first marker the command did not run (an rc ran `exec` or
+    /// `exit`), and with no last marker it did not end through the line;
+    /// either is a failure, never a pass with no rows. stderr with no first
+    /// marker keeps the shell's own text, which says why.
+    static func result(stdout: String, stderr: String, status: Int32, marker: String) -> CustomPaletteCommandResult {
+        guard let output = between(stdout, marker: marker) else {
+            return CustomPaletteCommandResult(stdout: "", stderr: stderr, status: status == 0 ? 1 : status)
+        }
+        return CustomPaletteCommandResult(
+            stdout: output.text,
+            stderr: between(stderr, marker: marker)?.text ?? stderr,
+            status: output.ended || status != 0 ? status : 1
+        )
+    }
+
+    /// The text after the first marker line and before the last, and if
+    /// the last was there. nil with no first marker.
+    static func between(_ text: String, marker: String) -> (text: String, ended: Bool)? {
+        guard let first = text.range(of: marker + "\n") else { return nil }
         let rest = text[first.upperBound...]
         if let last = rest.range(of: "\n" + marker + "\n", options: .backwards) {
-            return String(rest[..<last.lowerBound])
+            return (String(rest[..<last.lowerBound]), true)
         }
-        return String(rest)
+        return (String(rest), false)
     }
 }

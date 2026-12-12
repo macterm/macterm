@@ -264,6 +264,9 @@ struct CustomPaletteRunnerTests {
         export PATH="$HOME/bin:$PATH"
         alias printf='echo aliased'
         alias exit='echo aliased'
+        alias builtin='echo aliased'
+        set -a
+        cd /
 
         """
         for (name, text) in [
@@ -291,16 +294,20 @@ struct CustomPaletteRunnerTests {
         let home = try Self.noisyHome()
         defer { try? FileManager.default.removeItem(at: home) }
         let invocation = CustomPaletteScript.invocation(
-            of: #"macterm-rc-tool; printf 'err' >&2; echo "${MACTERM_PALETTE_MARKER:-no marker}"; exit 3"#
+            of: #"macterm-rc-tool; printf 'err' >&2; echo "${MACTERM_PALETTE_MARKER:-no marker}"; "#
+                + #"env | grep -c __macterm || true; pwd -P; exit 3"#
         )
         let started = ContinuousClock.now
         let result = try await CustomPaletteRunner.runner(timeout: .seconds(20), shell: shell)(
             invocation.line,
             Self.environment(home: home).merging(invocation.environment) { _, new in new },
-            nil
+            home.path
         )
         #expect(ContinuousClock.now - started < .seconds(10), "the rc's read got end of file")
-        #expect(result.stdout == "tool-ran\nno marker\n")
+        let resolved = try #require(realpath(home.path, nil))
+        defer { free(resolved) }
+        let folder = String(cString: resolved)
+        #expect(result.stdout == "tool-ran\nno marker\n0\n\(folder)\n", "no marker, no variable of the line, the runner's folder")
         #expect(result.stderr == "err")
         #expect(result.status == 3)
     }
@@ -326,5 +333,60 @@ struct CustomPaletteRunnerTests {
             runner: runner
         )
         #expect(missing == ["macterm-no-such-program"])
+    }
+
+    /// With `-i`, bash puts each job in a process group of its own. The
+    /// line turns job control off, so a timeout still ends everything the
+    /// command started, and a listing still ends when its command does.
+    @Test(arguments: ["/bin/zsh", "/bin/bash"])
+    func an_interactive_listing_still_ends_everything_it_started(shell: String) async throws {
+        let home = try Self.noisyHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let environment = Self.environment(home: home)
+        func list(_ command: String, timeout: Duration) async throws -> CustomPaletteCommandResult {
+            let invocation = CustomPaletteScript.invocation(of: command)
+            return try await CustomPaletteRunner.runner(timeout: timeout, shell: shell)(
+                invocation.line, environment.merging(invocation.environment) { _, new in new }, nil
+            )
+        }
+
+        let hung = Self.marker()
+        let started = ContinuousClock.now
+        await #expect(throws: CustomPaletteRunner.TimedOut.self) {
+            try await list("sleep \(hung) | cat", timeout: .seconds(2))
+        }
+        #expect(ContinuousClock.now - started < .seconds(6))
+        try await Task.sleep(for: .milliseconds(1500))
+        #expect(!Self.running("sleep \(hung)"), "the timeout ended the pipeline")
+
+        let left = Self.marker()
+        let quick = ContinuousClock.now
+        let result = try await list("(sleep \(left) &); echo listed", timeout: .seconds(20))
+        #expect(result.stdout == "listed\n")
+        #expect(ContinuousClock.now - quick < .seconds(6), "the background sleep did not hold the output open")
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(!Self.running("sleep \(left)"), "what it left running was ended")
+    }
+
+    /// An rc that replaces the shell (`exec`) never runs the command: a
+    /// check fails and a listing fails, never a pass with no rows.
+    @Test(arguments: ["/bin/zsh", "/bin/bash"])
+    func an_rc_that_replaces_the_shell_fails_closed(shell: String) async throws {
+        let home = try Self.noisyHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        for name in [".zshrc", ".bashrc"] {
+            try "exec /bin/sh -c 'echo replaced'\n".write(to: home.appendingPathComponent(name), atomically: true, encoding: .utf8)
+        }
+        let runner = CustomPaletteRunner.runner(timeout: .seconds(20), shell: shell)
+        let verdicts = await CustomPaletteConditions.evaluate(
+            ["true"], environment: Self.environment(home: home), currentDirectory: nil, runner: runner
+        )
+        #expect(verdicts == ["true": false])
+        let invocation = CustomPaletteScript.invocation(of: "echo row")
+        let result = try await runner(
+            invocation.line, Self.environment(home: home).merging(invocation.environment) { _, new in new }, nil
+        )
+        #expect(result.stdout.isEmpty)
+        #expect(result.status != 0)
     }
 }

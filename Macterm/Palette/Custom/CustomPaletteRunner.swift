@@ -60,14 +60,16 @@ enum CustomPaletteRunner {
             var environment = ProcessInfo.processInfo.environment.merging(environment) { _, override in override }
             var line = command
             let marker = CustomPaletteLaunch.marksOutput(forShell: shell) ? UUID().uuidString : nil
+            let directory = currentDirectory.flatMap { FileManager.default.fileExists(atPath: $0) ? $0 : nil }
             if let marker {
                 environment[CustomPaletteOutputMarker.variable] = marker
+                environment[CustomPaletteOutputMarker.directoryVariable] = directory
                 line = CustomPaletteOutputMarker.line(around: command)
             }
             let child = try SpawnedCommand(
                 argv: [shell] + CustomPaletteLaunch.commandFlags(forShell: shell) + [line],
                 environment: environment,
-                currentDirectory: currentDirectory.flatMap { FileManager.default.fileExists(atPath: $0) ? $0 : nil }
+                currentDirectory: directory
             )
             let output = Task { await child.drain(child.stdout) }
             let errors = Task { await child.drain(child.stderr) }
@@ -95,11 +97,7 @@ enum CustomPaletteRunner {
             if child.didTimeOut { throw TimedOut() }
             let (stdout, stderr) = await (output.value, errors.value)
             guard let marker else { return CustomPaletteCommandResult(stdout: stdout, stderr: stderr, status: status) }
-            return CustomPaletteCommandResult(
-                stdout: CustomPaletteOutputMarker.cut(stdout, marker: marker, whole: false),
-                stderr: CustomPaletteOutputMarker.cut(stderr, marker: marker, whole: true),
-                status: status
-            )
+            return CustomPaletteOutputMarker.result(stdout: stdout, stderr: stderr, status: status, marker: marker)
         }
     }
 }
@@ -142,10 +140,12 @@ private final class SpawnedCommand: @unchecked Sendable {
         var attributes: posix_spawnattr_t?
         posix_spawnattr_init(&attributes)
         defer { posix_spawnattr_destroy(&attributes) }
-        // Its own process group (to signal as one), default dispositions for
+        // Its own session, so its own process group (to signal as one) with
+        // no controlling terminal: an interactive zsh in a background group
+        // of the app's terminal (a Debug app or the tests started from a
+        // shell) stops and never ends. Default dispositions for
         // what the app may ignore or handle (a pipeline's SIGPIPE must kill),
         // nothing blocked, and none of the app's other descriptors.
-        posix_spawnattr_setpgroup(&attributes, 0)
         var defaults = sigset_t()
         sigemptyset(&defaults)
         for signal in [SIGPIPE, SIGINT, SIGQUIT, SIGTERM, SIGHUP, SIGCHLD, SIGTTIN, SIGTTOU, SIGTSTP] {
@@ -157,7 +157,7 @@ private final class SpawnedCommand: @unchecked Sendable {
         posix_spawnattr_setsigmask(&attributes, &unblocked)
         posix_spawnattr_setflags(
             &attributes,
-            Int16(POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_CLOEXEC_DEFAULT)
+            Int16(POSIX_SPAWN_SETSID | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_CLOEXEC_DEFAULT)
         )
 
         var cargs: [UnsafeMutablePointer<CChar>?] = argv.map { strdup($0) }

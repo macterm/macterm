@@ -43,16 +43,27 @@ struct CustomPaletteLaunchTests {
         #expect(!CustomPaletteLaunch.marksOutput(forShell: "/opt/homebrew/bin/nu"))
     }
 
-    /// Only the text between the markers is the command's.
+    /// Only the text between the markers is the command's, and a run that
+    /// did not pass through both markers fails closed.
     @Test
     func only_the_text_between_the_markers_is_the_commands() {
-        let cut = { (text: String, whole: Bool) in CustomPaletteOutputMarker.cut(text, marker: "M", whole: whole) }
-        #expect(cut("hello\nM\nrow 1\nrow 2\n\nM\nbye\n", false) == "row 1\nrow 2\n")
-        #expect(cut("M\nno newline\nM\n", false) == "no newline", "the newline before the last marker is the line's")
-        #expect(cut("M\n\nM\n", false).isEmpty)
-        #expect(cut("M\nrow 1\nrow 2", false) == "row 1\nrow 2", "ended before the last marker")
-        #expect(cut("rc: error\n", false).isEmpty, "the command did not run")
-        #expect(cut("rc: error\n", true) == "rc: error\n", "the shell's own error stays")
+        let result = { (stdout: String, stderr: String, status: Int32) in
+            CustomPaletteOutputMarker.result(stdout: stdout, stderr: stderr, status: status, marker: "M")
+        }
+        #expect(result("hello\nM\nrow 1\nrow 2\n\nM\nbye\n", "warn\nM\nerr\nM\n", 0)
+            == CustomPaletteCommandResult(stdout: "row 1\nrow 2\n", stderr: "err", status: 0))
+        #expect(
+            result("M\nno newline\nM\n", "M\n\nM\n", 3)
+                == CustomPaletteCommandResult(stdout: "no newline", stderr: "", status: 3),
+            "the status is the command's"
+        )
+        #expect(result("M\n\nM\n", "", 0).stdout.isEmpty)
+        // Ended before the last marker: its text stays, and a 0 is no pass.
+        #expect(result("M\nrow 1", "M\n", 143) == CustomPaletteCommandResult(stdout: "row 1", stderr: "", status: 143))
+        #expect(result("M\nrow 1\n", "M\n", 0).status == 1)
+        // An rc that ran `exec` or `exit`: the command never ran.
+        #expect(result("replaced\n", "rc: error\n", 0) == CustomPaletteCommandResult(stdout: "", stderr: "rc: error\n", status: 1))
+        #expect(result("", "", 2).status == 2)
     }
 
     @Test
