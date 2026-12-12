@@ -96,7 +96,7 @@
       "then": { "oneOf": [{ "required": ["enter"] }, { "required": ["action"] }] },
       "dependentRequired": {
         "rows": ["list"], "title": ["list"], "subtitle": ["list"], "detail": ["list"], "state": ["list"], "match": ["list"],
-        "export": ["list"], "enter": ["list"], "action": ["list"], "alt": ["list"]
+        "query": ["list"], "export": ["list"], "enter": ["list"], "action": ["list"], "alt": ["list"]
       },
       "properties": {
         "placeholder": {
@@ -141,6 +141,10 @@
           "minItems": 1,
           "description": "The fields that the search looks in. Each one is a path or a literal. The default is the title and the subtitle.",
           "items": { "type": "string" }
+        },
+        "query": {
+          "type": "boolean",
+          "description": "When true, the listing runs again with the text that the user types, in the variable MACTERM_QUERY. The rows of that run replace the rows of the first run while the text is in the field. Use it when the first run cannot list every item. The first run gets an empty MACTERM_QUERY. The default is false."
         },
         "export": {
           "$ref": "#/$defs/exports",

@@ -29,14 +29,64 @@ struct CustomPaletteTarget: Hashable {
 /// the rows and filters them per
 /// keystroke. A command that fails — not found, non-zero, output that isn't
 /// the shape asked for — becomes `failure`, retried with ⌘R.
+///
+/// A listing with `query: true` also runs again for the typed text
+/// (`MACTERM_QUERY`), `queryPause` after the last keystroke, so the search
+/// finds items that the first run did not list (Ethan, issue 0901). Until
+/// that run ends, the rows on screen are the last ones, searched here; a
+/// run for older text is cancelled and its rows never show. The run's rows
+/// are then the rows for that text, in the command's order. An empty field
+/// shows the first run's rows. A run shows `loading` only while it leaves
+/// no row on screen or takes longer than `slowQuery`, and a failed run is
+/// `failure`, run again by ⌘R or by the next text.
 @MainActor
 final class CustomPaletteScope: PaletteScope {
     let target: CustomPaletteTarget
     private let runner: CustomPaletteCommandRunner
     private let conditionRunner: CustomPaletteCommandRunner
 
-    private(set) var loading: PaletteLoading?
-    private(set) var failure: PaletteFailure?
+    /// The first listing or the palette's check in flight.
+    private var listingLoading: PaletteLoading?
+    /// The first listing's failure, or the palette's.
+    private var listingFailure: PaletteFailure?
+
+    var loading: PaletteLoading? {
+        if let listingLoading { return listingLoading }
+        guard let pending = pendingQuery, !showsRows || pending.isSlow else { return nil }
+        return PaletteLoading(message: String(localized: "Searching \(target.pill.title)…"))
+    }
+
+    var failure: PaletteFailure? { listingFailure ?? queryFailure?.failure }
+
+    /// How long the typing must pause before a `query: true` listing runs
+    /// for the text.
+    static let queryPause: Duration = .milliseconds(300)
+    /// How long a run for the text can take before the field shows a
+    /// spinner over the rows.
+    static let slowQuery: Duration = .seconds(1)
+
+    /// The run for the typed text that is waiting for the pause or running.
+    private var pendingQuery: PendingQuery?
+    /// The rows of the last run for typed text, and that text.
+    private var queryRows: QueryRows?
+    /// The last run for typed text failed, and that text. A run for other
+    /// text clears it.
+    private var queryFailure: (text: String, failure: PaletteFailure)?
+    /// Whether the last `sections` showed any row.
+    private var showsRows = false
+
+    private struct QueryRows {
+        let text: String
+        let rows: [CustomPaletteRow]
+        let search: SearchSession
+    }
+
+    private struct PendingQuery {
+        let text: String
+        let task: Task<Void, Never>
+        var isSlow = false
+    }
+
     private var rows: [CustomPaletteRow]? {
         didSet { rowSearch = rows.map { SearchSession(index: SearchIndex($0.map(\.match))) } }
     }
@@ -101,7 +151,7 @@ final class CustomPaletteScope: PaletteScope {
         let (environment, cwd) = Self.commandContext(for: target, context: context)
         let runner = conditionRunner
         gated = true
-        loading = PaletteLoading(message: String(localized: "Checking \(palette.name)…"))
+        listingLoading = PaletteLoading(message: String(localized: "Checking \(palette.name)…"))
         onChange?()
         checks = Task { @MainActor [weak self] in
             let verdicts = await CustomPaletteConditions.evaluate(
@@ -109,12 +159,15 @@ final class CustomPaletteScope: PaletteScope {
             )
             guard let self, !Task.isCancelled else { return }
             checks = nil
-            loading = nil
+            listingLoading = nil
             gated = false
             if verdicts[condition.command] == true {
                 proceed()
             } else {
-                failure = PaletteFailure(title: String(localized: "\(palette.name) is not available"), detail: condition.reason)
+                listingFailure = PaletteFailure(
+                    title: String(localized: "\(palette.name) is not available"),
+                    detail: condition.reason
+                )
                 onChange?()
             }
         }
@@ -153,11 +206,11 @@ final class CustomPaletteScope: PaletteScope {
     /// entering a broken palette shows what is wrong with it.
     private func fileReads(_ context: PaletteContext) -> Bool {
         guard let entry = context.appState.customPalettes.entry(id: target.paletteID) else {
-            failure = PaletteFailure(title: String(localized: "This palette's file is gone"), detail: nil)
+            listingFailure = PaletteFailure(title: String(localized: "This palette's file is gone"), detail: nil)
             return false
         }
         if let error = entry.failure {
-            failure = PaletteFailure(
+            listingFailure = PaletteFailure(
                 title: String(localized: "Cannot read \(entry.fileURL.lastPathComponent)"),
                 detail: error.localizedDescription
             )
@@ -171,11 +224,20 @@ final class CustomPaletteScope: PaletteScope {
         task = nil
         checks?.cancel()
         checks = nil
+        pendingQuery?.task.cancel()
+        pendingQuery = nil
     }
 
     func retry() {
+        // A failed run for the typed text runs again; the next `sections`
+        // starts it.
+        if listingFailure == nil, queryFailure != nil {
+            queryFailure = nil
+            onChange?()
+            return
+        }
         guard task == nil, checks == nil else { return }
-        failure = nil
+        listingFailure = nil
         itemVerdicts = [:]
         // The file may have been fixed since: read it again before deciding
         // what there is to check and list.
@@ -195,7 +257,7 @@ final class CustomPaletteScope: PaletteScope {
         let requires = palette.requires
         let runner = runner
         let title = target.pill.title
-        loading = PaletteLoading(message: String(localized: "Listing \(title)…"))
+        listingLoading = PaletteLoading(message: String(localized: "Listing \(title)…"))
         onChange?()
         task = Task { @MainActor [weak self] in
             let outcome: Result<[CustomPaletteRow], PaletteFailure> = switch await Self.list(
@@ -210,13 +272,64 @@ final class CustomPaletteScope: PaletteScope {
             }
             guard let self, !Task.isCancelled else { return }
             self.task = nil
-            self.loading = nil
+            self.listingLoading = nil
             switch outcome {
             case let .success(rows): self.rows = rows
-            case let .failure(failure): self.failure = failure
+            case let .failure(failure): self.listingFailure = failure
             }
             self.onChange?()
         }
+    }
+
+    /// Keep the run for the typed text in step with `text`: none for an
+    /// empty field, else one run for the text after `queryPause`. A run for
+    /// other text is cancelled, and a task that ends after a newer text
+    /// came drops its rows.
+    private func followQuery(_ text: String, listing: CustomPalette.Listing) {
+        guard !text.isEmpty else {
+            pendingQuery?.task.cancel()
+            pendingQuery = nil
+            queryRows = nil
+            queryFailure = nil
+            return
+        }
+        // Running for it, done for it, or failed for it (⌘R runs it again).
+        guard pendingQuery?.text != text, queryRows?.text != text, queryFailure?.text != text else { return }
+        pendingQuery?.task.cancel()
+        queryFailure = nil
+        guard let context, let palette = palette(context) else { return }
+        var (environment, cwd) = Self.commandContext(for: target, context: context)
+        environment[CustomPaletteEnvironment.queryKey] = text
+        let requires = palette.requires
+        let runner = runner
+        let title = target.pill.title
+        let task = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: Self.queryPause)
+            guard !Task.isCancelled else { return }
+            let slow = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: Self.slowQuery)
+                guard let self, !Task.isCancelled, pendingQuery?.text == text else { return }
+                pendingQuery?.isSlow = true
+                onChange?()
+            }
+            defer { slow.cancel() }
+            let outcome = await Self.list(listing, requires: requires, title: title, in: (environment, cwd), runner: runner)
+            guard let self, !Task.isCancelled, pendingQuery?.text == text else { return }
+            pendingQuery = nil
+            switch outcome {
+            case let .success(rows):
+                queryRows = QueryRows(text: text, rows: rows, search: SearchSession(index: SearchIndex(rows.map(\.match))))
+            case let .failure(.listing(failure)):
+                queryFailure = (text, failure)
+            case let .failure(.missing(programs)):
+                queryFailure = (text, PaletteFailure(
+                    title: String(localized: "Cannot list \(title)"),
+                    detail: CustomPaletteRequirements.message(missing: programs)
+                ))
+            }
+            onChange?()
+        }
+        pendingQuery = PendingQuery(text: text, task: task)
     }
 
     /// Why a listing gave no rows: its own failure, or the programs of
@@ -236,7 +349,12 @@ final class CustomPaletteScope: PaletteScope {
         in place: (environment: [String: String], directory: String),
         runner: @escaping CustomPaletteCommandRunner
     ) async -> Result<[CustomPaletteRow], ListFailure> {
-        let (environment, directory) = place
+        var (environment, directory) = place
+        // A `query: true` listing always has the variable: empty on a run
+        // for no text, the palette's and a panel's first run.
+        if listing.query, environment[CustomPaletteEnvironment.queryKey] == nil {
+            environment[CustomPaletteEnvironment.queryKey] = ""
+        }
         let invocation = CustomPaletteScript.invocation(of: listing.command)
         do {
             let result = try await runner(invocation.line, environment.merging(invocation.environment) { _, new in new }, directory)
@@ -302,7 +420,7 @@ final class CustomPaletteScope: PaletteScope {
         guard let node = palette.nodes[target.node] else {
             // The palette's notice, as every message of a screen. ⌘R reads
             // the file again.
-            failure = failure ?? PaletteFailure(
+            listingFailure = listingFailure ?? PaletteFailure(
                 title: String(localized: "No node named \(target.node)"),
                 detail: String(localized: "Check the palette's file")
             )
@@ -328,20 +446,35 @@ final class CustomPaletteScope: PaletteScope {
         }
         let listed: [PaletteItem] = node.listing.map { listing in
             guard let rows, let rowSearch else { return [] }
+            let text = query.trimmed
+            if listing.query { followQuery(text, listing: listing) }
+            // The rows of a run for exactly this text: in the command's
+            // order, which is the command's own search.
+            if listing.query, let queryRows, queryRows.text == text {
+                return queryRows.rows.enumerated().map { index, row in
+                    listedItem(row, at: index, listing: listing, nodeIcon: node.icon, context: context)
+                        .with(score: index, highlights: [])
+                }
+            }
+            // Else the last rows that a run gave, searched here.
+            let (shown, session) = listing.query && !text.isEmpty
+                ? queryRows.map { ($0.rows, $0.search) } ?? (rows, rowSearch)
+                : (rows, rowSearch)
             let found: [(index: Int, score: Int32)] = search.isEmpty
-                ? rows.indices.map { ($0, 0) }
-                : rowSearch.search(query.trimmed).map { ($0.index, $0.score) }
+                ? shown.indices.map { ($0, 0) }
+                : session.search(text).map { ($0.index, $0.score) }
             return found.map { index, score in
-                let row = rows[index]
+                let row = shown[index]
                 // Highlights are offsets in the first field matched, which
                 // is the title unless the row's `match:` leads with another.
                 let highlights = !search.isEmpty && row.match.first == row.title
-                    ? rowSearch.index.highlights(search, at: index) : []
+                    ? session.index.highlights(search, at: index) : []
                 return listedItem(row, at: index, listing: listing, nodeIcon: node.icon, context: context)
                     .with(score: -Int(score), highlights: highlights)
             }
         } ?? []
         let items = written + listed
+        showsRows = !items.isEmpty
         // Empty, the listing's own order; searching, best match first.
         let ranked = query.isEmpty ? items : items.rankedByScore()
         return ranked.isEmpty ? [] : [PaletteSection(header: nil, items: ranked)]

@@ -78,6 +78,10 @@ struct CustomPaletteFile: Codable, Equatable {
         var state: String?
         var icon: String?
         var match: [String]?
+        /// Whether the listing runs again with the typed text in
+        /// `MACTERM_QUERY`, so the search finds items the first run did
+        /// not list.
+        var query: Bool?
         var export: [String: String]?
         var enter: String?
         var action: Action?
@@ -130,8 +134,8 @@ struct CustomPaletteFile: Codable, Equatable {
     /// which `CustomPaletteFileTests` holds these to.
     static let fileKeys: Set<String> = ["name", "icon", "description", "requires", "when", "root", "nodes"]
     static let nodeKeys: Set<String> = [
-        "placeholder", "items", "list", "rows", "title", "subtitle", "detail", "state", "icon", "match", "export", "enter", "action",
-        "alt",
+        "placeholder", "items", "list", "rows", "title", "subtitle", "detail", "state", "icon", "match", "query", "export", "enter",
+        "action", "alt",
     ]
     static let itemKeys: Set<String> = ["title", "subtitle", "icon", "export", "enter", "action", "alt", "when"]
     static let conditionKeys: Set<String> = ["run", "unavailable"]
@@ -301,6 +305,7 @@ enum CustomPaletteExports {
     static let reserved: Set<String> = [
         CustomPaletteEnvironment.projectDirectoryKey,
         CustomPaletteEnvironment.projectNameKey,
+        CustomPaletteEnvironment.queryKey,
         CustomPaletteScript.commandVariable,
         CustomPaletteRequirements.variable,
         MactermExtension.directoryVariable,
@@ -402,6 +407,10 @@ struct CustomPalette: Equatable, Identifiable {
         let icon: String?
         /// Fields searched; defaults to the title and subtitle.
         let match: [String]
+        /// `query: true`: the command runs again with the typed text
+        /// (`CustomPaletteEnvironment.queryKey`), and its rows replace the
+        /// first run's while the text is in the field.
+        var query = false
         let exports: [String: String]
         let outcome: CustomPaletteOutcome
         var alt: CustomPaletteAlt?
@@ -472,7 +481,7 @@ struct CustomPalette: Equatable, Identifiable {
             )
         }
         guard let command = node.list else {
-            for key in ["rows", "title", "subtitle", "detail", "state", "match", "export"] where node.hasListingField(key) {
+            for key in ["rows", "title", "subtitle", "detail", "state", "match", "query", "export"] where node.hasListingField(key) {
                 throw CustomPaletteError.invalid("\(name): \(key): belongs to a list: node")
             }
             if node.enter != nil || node.action != nil || node.alt != nil {
@@ -504,6 +513,7 @@ struct CustomPalette: Equatable, Identifiable {
             state: node.state,
             icon: node.icon,
             match: match,
+            query: node.query ?? false,
             exports: node.export ?? [:],
             outcome: outcome(enter: node.enter, action: node.action, at: name),
             alt: alt(node.alt, at: name)
@@ -542,6 +552,7 @@ private extension CustomPaletteFile.Node {
         case "detail": detail != nil
         case "state": state != nil
         case "match": match != nil
+        case "query": query != nil
         case "export": export != nil
         default: false
         }
