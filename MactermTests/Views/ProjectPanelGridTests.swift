@@ -28,28 +28,34 @@ struct ProjectPanelGridTests {
     }
 
     /// The size of the body of a list panel of `size`: the panel less the
-    /// group box's insets. The panel has no title (Ethan, UI review 0926).
+    /// group box's insets and the title line inside the box (the
+    /// extension's icon and the panel's name, Ethan, UI review 0935).
     private static func body(_ size: PanelSize) -> CGSize {
         let inner: CGFloat = 40
         let box = NSHostingView(rootView: GroupBox {
             Color.clear.frame(width: inner, height: inner)
         }).fittingSize
+        let title = NSHostingView(rootView: ExtensionPanelTitle(
+            name: "Containers",
+            icon: .symbol("shippingbox"),
+            problem: nil,
+            open: {}
+        )).fittingSize
         return CGSize(
             width: ProjectScreenGrid.length(size.span.columns) - (box.width - inner),
-            height: ProjectScreenGrid.height(size.span.rows) - (box.height - inner)
+            height: ProjectScreenGrid.height(size.span.rows) - (box.height - inner) - title.height
         )
     }
 
     /// The rows that a panel of `size` shows of `total` rows. A run gives
     /// at most `ExtensionPanelCard.rowLimit` rows and the count of the rest.
-    private static func shownRows(_ size: PanelSize, of total: Int, subtitle: Bool = true, problem: String? = nil) -> Int {
+    private static func shownRows(_ size: PanelSize, of total: Int, subtitle: Bool = true) -> Int {
         let body = body(size)
         let style: ExtensionPanelRow.Style = size == .small ? .titleOnly : .full
         let given = min(total, ExtensionPanelCard.rowLimit)
         let rows = ExtensionPanelRows(
             items: items(given, subtitle: subtitle),
             more: total - given,
-            problem: problem,
             style: style,
             run: { _ in },
             openMore: {}
@@ -59,32 +65,22 @@ struct ProjectPanelGridTests {
         } ?? 0
     }
 
-    /// Rows of one line: a small panel 4 (title only), a medium 4, a large
-    /// 8 (the run gives at most 8), each then "N More". The panel has no
-    /// title (UI review 0926), so each size holds one row more than with it.
+    /// Rows of one line: a small panel 3 (title only), a medium 3, a large
+    /// 8 (the run gives at most 8), each then "N More".
     @Test
     func each_size_shows_its_rows_of_one_line_then_n_more() {
-        #expect(Self.shownRows(.small, of: 9, subtitle: false) == 4)
-        #expect(Self.shownRows(.medium, of: 9, subtitle: false) == 4)
+        #expect(Self.shownRows(.small, of: 9, subtitle: false) == 3)
+        #expect(Self.shownRows(.medium, of: 9, subtitle: false) == 3)
         #expect(Self.shownRows(.large, of: 9, subtitle: false) == 8)
     }
 
-    /// Rows with a subtitle are two lines: a medium panel 2, a large 6. A
-    /// small panel shows the title only, so it still shows 4.
+    /// Rows with a subtitle are two lines: a medium panel 2, a large 5. A
+    /// small panel shows the title only, so it still shows 3.
     @Test
     func rows_with_a_subtitle_take_more_height() {
-        #expect(Self.shownRows(.small, of: 9) == 4)
+        #expect(Self.shownRows(.small, of: 9) == 3)
         #expect(Self.shownRows(.medium, of: 9) == 2)
-        #expect(Self.shownRows(.large, of: 9) == 6)
-    }
-
-    /// After a failed run, the error is the last row, with the old rows
-    /// above it: a small panel 3, a medium 1, a large 5.
-    @Test
-    func the_error_of_a_failed_run_takes_a_row() {
-        #expect(Self.shownRows(.small, of: 9, problem: "Containers: exit 1") == 3)
-        #expect(Self.shownRows(.medium, of: 9, problem: "Containers: exit 1") == 1)
-        #expect(Self.shownRows(.large, of: 9, problem: "Containers: exit 1") == 5)
+        #expect(Self.shownRows(.large, of: 9) == 5)
     }
 
     @Test
@@ -94,14 +90,15 @@ struct ProjectPanelGridTests {
 
     // MARK: - Macterm's own panels
 
-    /// The size that a built-in panel needs: its content in a group box.
+    /// The size that a built-in panel needs: its content alone, because a
+    /// built-in panel has no box (Ethan, UI review 0935).
     private static func fitting(_ content: some View) -> CGSize {
-        NSHostingView(rootView: GroupBox { content }).fittingSize
+        NSHostingView(rootView: content).fittingSize
     }
 
     /// The project panel and Shortcuts fit a wide strip (572 × 61 pt) with
     /// no cut line (UI review 0919): two lines of text each. Measured on
-    /// macOS 27: the project panel 197 × 47 pt, Shortcuts 287 × 46 pt.
+    /// macOS 27: the project panel 187 × 37 pt, Shortcuts 277 × 36 pt.
     @Test
     func the_built_in_panels_fit_a_wide_strip() {
         let strip = CGSize(width: ProjectScreenGrid.length(4), height: ProjectScreenGrid.height(1))

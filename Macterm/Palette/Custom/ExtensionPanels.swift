@@ -97,7 +97,7 @@ struct ExtensionPanelCard: Equatable {
     }
 
     enum Display: Equatable {
-        /// The first run is under way: a spinner alone in the body.
+        /// The first run is under way: the title, and a spinner in the body.
         case loading
         /// The rows, the count of rows past `rowLimit`, and the problem of
         /// the last run, if it failed after an earlier run gave the rows.
