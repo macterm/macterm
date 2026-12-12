@@ -658,6 +658,7 @@ fn createFor(s: *Server, peer: u64, re: u64, args: m.SessionCreate.Args) void {
 }
 
 pub fn kill(s: *Server, p: *Peer, re: u64, id: []const u8) void {
+    if (remoteHost(s, id)) |host| return forward.start(s, p, re, host, id, .kill);
     const e = findEntry(s, id) orelse return peers.replyError(s, p.id, re, .not_found, "No session has this id.");
     if (e.refused) return peers.replyError(s, p.id, re, .refused, "The session runs a build that this server cannot speak to.");
     if (e.state == null) return peers.replyError(s, p.id, re, .starting, "The session is not ready.");
@@ -779,8 +780,8 @@ pub const read_only_refusal = "The pane is read-only, so the terminal does not s
 pub const read_only_hint = "Click the Read-Only pill of the pane or run Read-Only Mode, then try again.";
 
 /// The host of the session `id` when the session is on a host: no local
-/// session has the id, and a pane of the model names it with a host. The
-/// request then goes to the host's server (`forward.zig`).
+/// session has the id, and a pane of the model names it with a host. Each
+/// session method then goes to the host's server (`forward.zig`).
 fn remoteHost(s: *Server, id: []const u8) ?[]const u8 {
     if (findEntry(s, id) != null) return null;
     return forward.hostOf(s, id);
@@ -858,12 +859,18 @@ pub fn readHistory(s: *Server, p: *Peer, re: u64, args: m.SessionHistory.Args) v
 
 /// `session.wait`: the session waits, and the reply goes when its `waited`
 /// comes. The server keeps its own deadline, so that a session that does not
-/// answer does not hold the request for ever (`timers`).
+/// answer does not hold the request for ever (`timers`). A session on a
+/// host waits there, and the host's server answers (`forward.zig`).
 pub fn startWait(s: *Server, p: *Peer, re: u64, args: m.SessionWait.Args) void {
     if (args.text) |t| if (t.len == 0 or t.len > m.wait_text_max)
         return peers.replyError(s, p.id, re, .invalid_args, "The marker must be 1 to 1024 bytes.");
     if (args.timeout_ms > m.wait_max_ms)
         return peers.replyError(s, p.id, re, .invalid_args, "timeout_ms is over 600000.");
+    if (remoteHost(s, args.id)) |host| {
+        const text = if (args.text) |t| s.gpa.dupe(u8, t) catch
+            return peers.replyError(s, p.id, re, .unavailable, "The server is out of memory.") else null;
+        return forward.start(s, p, re, host, args.id, .{ .wait = .{ .text = text, .timeout_ms = args.timeout_ms } });
+    }
     const e = terminalEntry(s, p, re, args.id, false) orelse return;
     s.wait_tag += 1;
     const tag = s.wait_tag;
@@ -934,9 +941,10 @@ pub fn tailLines(text: []const u8, n: u32) Tail {
 
 /// `session.inspect`: while an app serves, the app first gives the view of
 /// the pane (`app_relay.ask`). The reply goes when the session's `inspect`
-/// comes, and has both.
+/// comes, and has both. A session on a host is read through the host's
+/// server, and the reply has the app's view too (`forward.zig`).
 pub fn readInspect(s: *Server, p: *Peer, re: u64, id: []const u8) void {
-    _ = terminalEntry(s, p, re, id, false) orelse return;
+    if (remoteHost(s, id) == null) _ = terminalEntry(s, p, re, id, false) orelse return;
     if (!app_relay.asksFor(s, p.id)) return inspectNow(s, p.id, re, id, .none);
     const owned = s.gpa.dupe(u8, id) catch
         return peers.replyError(s, p.id, re, .unavailable, "The server is out of memory.");
@@ -947,11 +955,12 @@ pub fn readInspect(s: *Server, p: *Peer, re: u64, id: []const u8) void {
 /// the app gave one.
 pub fn inspectNow(s: *Server, peer: u64, re: u64, id: []const u8, surface: app_relay.Answer) void {
     const p = peers.findPeer(s, peer) orelse return;
-    const e = terminalEntry(s, p, re, id, false) orelse return;
     const view: ?m.SurfaceState = switch (surface) {
         .view => |v| v,
         .none, .failed => null,
     };
+    if (remoteHost(s, id)) |host| return forward.start(s, p, re, host, id, .{ .inspect = view });
+    const e = terminalEntry(s, p, re, id, false) orelse return;
     wait(s, &e.waiters, .{ .peer = p.id, .re = re, .kind = .inspect, .surface = view });
     sendEntryPane(s, e, m.InspectRead, .{});
 }
@@ -1005,6 +1014,29 @@ pub fn replyList(s: *Server, peer: u64, re: u64) void {
 /// is a status read.
 pub fn listRead(s: *Server) void {
     for (s.entries.items) |e| if (e.listed() and e.exit != null) statusRead(s, e);
+}
+
+/// `session.info`: the reply goes when the session is listed. A session on
+/// a host is read through the host's server (`forward.zig`).
+pub fn readInfo(s: *Server, p: *Peer, re: u64, id: []const u8) void {
+    if (remoteHost(s, id)) |host| return forward.start(s, p, re, host, id, .info);
+    const e = findEntry(s, id) orelse
+        return peers.replyError(s, p.id, re, .not_found, "No session has this id.");
+    if (e.listed()) return replyInfo(s, p.id, re, e);
+    wait(s, &e.waiters, .{ .peer = p.id, .re = re, .kind = .info });
+}
+
+/// `pane.seen`: the reply goes when the session sent its flags clear. A
+/// session on a host clears them there (`forward.zig`).
+pub fn markSeen(s: *Server, p: *Peer, re: u64, id: []const u8) void {
+    if (remoteHost(s, id)) |host| return forward.start(s, p, re, host, id, .seen);
+    const e = findEntry(s, id) orelse
+        return peers.replyError(s, p.id, re, .not_found, "No session has this id.");
+    if (e.refused) return peers.replyError(s, p.id, re, .refused, "The session runs a build that this server cannot speak to.");
+    if (e.conn.dead or e.exit != null) return peers.replyError(s, p.id, re, .not_found, "No running session has this id.");
+    if (!e.listed()) return peers.replyError(s, p.id, re, .starting, "The session is not ready.");
+    wait(s, &e.waiters, .{ .peer = p.id, .re = re, .kind = .seen });
+    sendEntryPane(s, e, m.Seen, .{});
 }
 
 /// `session.info`. An `exited` state in the reply is a status read.

@@ -38,7 +38,8 @@ struct CustomPaletteTarget: Hashable {
 /// order. A run for older text is cancelled, and its rows never show.
 /// While a run waits, the screen searches the rows it has. A run shows
 /// `loading` only while no row is on the screen or after `slowQuery`. A
-/// failed run is `failure`, run again by ⌘R or by other text.
+/// failed run is `failure`. ⌘R runs it again, and other text starts a run
+/// for that text.
 @MainActor
 final class CustomPaletteScope: PaletteScope {
     let target: CustomPaletteTarget
@@ -240,6 +241,9 @@ final class CustomPaletteScope: PaletteScope {
         pendingQuery = nil
     }
 
+    /// ⌘R and Retry. After a failed run for the typed text, only the run
+    /// for the text runs again. Else the file is read again and the first
+    /// listing runs. When the field has text, a run for it follows.
     func retry() {
         // A failed run for the typed text runs again; the next `sections`
         // starts it.
