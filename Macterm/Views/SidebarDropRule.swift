@@ -39,16 +39,28 @@ struct SidebarDrop: Equatable {
     /// of their project.
     let pill: UUID?
     /// What the drop makes of a tab or a pane of another place: a pinned
-    /// tab or a scratch tab. The dragged image then shows it
+    /// tab, a scratch tab, or a tab of a project. The dragged image then
+    /// shows it
     /// (`SidebarRowDragImage`). Nil for a move in its own place.
     var conversion: SidebarDragConversion?
 }
 
 /// What a drop on the sidebar's outline view makes of a tab of another
-/// place (Ethan, issues 0731 and 0732).
+/// place (Ethan, issues 0731, 0732 and 0933).
 enum SidebarDragConversion: Equatable {
     case pinned
     case scratch
+    /// A pinned tab or a scratch tab that goes into a project: the
+    /// counterpart of `pinned` and `scratch`.
+    case projectTab(fromPinned: Bool)
+
+    /// The conversion of a tab at `moving` that goes into a project. Only
+    /// the pinned and the scratch tabs are at the top level. Nil for a tab
+    /// of a project and for a pane.
+    static func intoProject(moving: (parent: SidebarItem?, index: Int)?, in tree: SidebarDropRule.Tree) -> Self? {
+        guard let moving, moving.parent == nil else { return nil }
+        return .projectTab(fromPinned: moving.index < tree.pinnedCount)
+    }
 }
 
 /// The pin zone (Ethan, issue 0732): a tab or a pane that the pointer drags
@@ -327,11 +339,13 @@ enum SidebarDropRule {
 
     private static func onto(_ payload: SidebarDragPayload, project: UUID, in tree: Tree) -> SidebarDrop? {
         let landing: SidebarDropLanding
+        var conversion: SidebarDragConversion?
         switch payload {
         case let .tab(tab):
             // A tab of this project stays where it is.
             guard tree.place(of: .tab(projectID: project, tabID: tab)) == nil else { return nil }
             landing = .tabs(project: project, before: nil)
+            conversion = SidebarDragConversion.intoProject(moving: tree.place(of: tabItem(tab, in: tree)), in: tree)
         case let .pane(_, canSeparate):
             guard canSeparate else { return nil }
             landing = .tabs(project: project, before: nil)
@@ -343,7 +357,7 @@ enum SidebarDropRule {
             else { return nil }
             landing = .projects(parent: project, before: nil)
         }
-        return SidebarDrop(parent: .project(project), index: -1, landing: landing, pill: project)
+        return SidebarDrop(parent: .project(project), index: -1, landing: landing, pill: project, conversion: conversion)
     }
 
     // MARK: A drop between rows
@@ -389,7 +403,8 @@ enum SidebarDropRule {
                 parent: .project(id),
                 index: slot,
                 landing: .tabs(project: id, before: slot < tabs.count ? tabs[slot] : nil),
-                pill: id
+                pill: id,
+                conversion: SidebarDragConversion.intoProject(moving: moving, in: tree)
             )
         case .tab?:
             return nil

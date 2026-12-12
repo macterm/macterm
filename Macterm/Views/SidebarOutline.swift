@@ -782,6 +782,14 @@ struct SidebarCellRoot: View {
     }
 }
 
+/// The icon of a tab row in a drag image (`SidebarRowDragImage`).
+enum SidebarDragIcon: Equatable {
+    /// The pin or the scratch icon.
+    case symbol(String)
+    /// The user's tab icon, the icon of a tab of a project.
+    case tabIcon
+}
+
 extension EnvironmentValues {
     /// True in a row of the sidebar's outline view (`SidebarCellRoot`). A
     /// row there draws the styles that the `List` gives a sidebar row by
@@ -791,15 +799,17 @@ extension EnvironmentValues {
     @Entry var isSidebarDragImage = false
     /// The icon that a tab row draws in a drag image in place of its own
     /// (`SidebarRowDragImage`). Nil: the row's own icon.
-    @Entry var sidebarDragIconSymbol: String?
+    @Entry var sidebarDragIcon: SidebarDragIcon?
 }
 
 /// The drag image of a tab row while it is over the outline view: the
 /// row's label at its own height, with no background. As a pinned tab
 /// (Ethan, issue 0732), the row has the pin icon, and "Pin Tab" is under
 /// it. As a scratch tab (issue 0731), the row has the scratch icon, and
-/// "Convert to a scratch tab" is under it. A drag has no tooltip, so the
-/// words are in the image.
+/// "Convert to a scratch tab" is under it. A pinned tab or a scratch tab
+/// that goes into a project (issue 0933) has the user's tab icon, and
+/// "Unpin Tab" or "Move Tab to Project" under it. A drag has no tooltip,
+/// so the words are in the image.
 @MainActor
 enum SidebarRowDragImage {
     static func image(
@@ -817,7 +827,7 @@ enum SidebarRowDragImage {
         let renderer = ImageRenderer(
             content: VStack(alignment: .leading, spacing: 2) {
                 SidebarCellRoot(content: row, state: state)
-                    .environment(\.sidebarDragIconSymbol, conversion.map(iconSymbol))
+                    .environment(\.sidebarDragIcon, conversion.map(icon))
                     .frame(width: width, alignment: .leading)
                 if let conversion {
                     words(conversion)
@@ -836,17 +846,22 @@ enum SidebarRowDragImage {
         return image
     }
 
-    private static func iconSymbol(_ conversion: SidebarDragConversion) -> String {
+    private static func icon(_ conversion: SidebarDragConversion) -> SidebarDragIcon {
         switch conversion {
-        case .pinned: PinnedTabs.iconSymbol
-        case .scratch: ScratchTabs.iconSymbol
+        case .pinned: .symbol(PinnedTabs.iconSymbol)
+        case .scratch: .symbol(ScratchTabs.iconSymbol)
+        case .projectTab: .tabIcon
         }
     }
 
+    /// The words of the command that does the same move, where there is
+    /// one: Pin Tab, Unpin Tab, Move Tab to Project.
     private static func words(_ conversion: SidebarDragConversion) -> Text {
         switch conversion {
         case .pinned: Text("Pin Tab")
         case .scratch: Text("Convert to a scratch tab", comment: "Sidebar: words under a dragged tab while a drop makes it a scratch tab")
+        case .projectTab(fromPinned: true): Text("Unpin Tab")
+        case .projectTab(fromPinned: false): Text("Move Tab to Project")
         }
     }
 }

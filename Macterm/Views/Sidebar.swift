@@ -1070,8 +1070,18 @@ private struct SidebarTabRow: View {
 
     /// The icon of a drag image (`SidebarRowDragImage`). It takes the
     /// place of the whole glyph: no agent logo and no badge.
-    @Environment(\.sidebarDragIconSymbol)
-    private var dragIconSymbol
+    @Environment(\.sidebarDragIcon)
+    private var dragIcon
+
+    /// The symbol of `dragIcon`. The tab icon of a tab of a project is the
+    /// user's tab icon, with no override: "None" gives no icon.
+    private var dragIconSymbol: String? {
+        switch dragIcon {
+        case let .symbol(symbol)?: symbol
+        case .tabIcon?: tabIconSymbol
+        case nil: nil
+        }
+    }
 
     /// The effective icon symbol: the override wins over the preference.
     private var iconSymbol: String {
@@ -1099,7 +1109,9 @@ private struct SidebarTabRow: View {
 
     var body: some View {
         Group {
-            if let dragIconSymbol {
+            if dragIconSymbol == Preferences.noIcon {
+                titleContent
+            } else if let dragIconSymbol {
                 Label {
                     titleContent
                 } icon: {

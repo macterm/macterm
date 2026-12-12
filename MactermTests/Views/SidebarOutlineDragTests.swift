@@ -501,6 +501,44 @@ struct SidebarOutlineDragTests {
         #expect(tabDrag.item.draggingFrame.height > 0)
     }
 
+    /// A pinned tab and a scratch tab that a drop takes into a project show
+    /// the tab of a project (issue 0933): the counterpart of the pin and
+    /// the scratch images. Where no drop is, the row's own image comes back.
+    @Test
+    func a_pinned_or_scratch_tab_into_a_project_shows_the_project_tab_image() throws {
+        // The own place: the upper edge of P0, and the lower edge of X0 (the
+        // top of X0 is above the scratch zone, at the end of Next).
+        for (item, fromPinned, ownRow, ownEdge) in [
+            (SidebarItem.tab(projectID: pinned, tabID: p0), true, 0, CGFloat(0.1)),
+            (.tab(projectID: scratch, tabID: x0), false, 10, 0.9),
+        ] {
+            let log = Log()
+            let (coordinator, window) = makeOutline(log: log, topInset: 40)
+            defer { window.close() }
+            let outline = coordinator.outline
+            let scroll = try scrollView(of: coordinator)
+            let pasteboard = try pasteboard(with: #require(SidebarOutlineDrag.writer(for: item)))
+            defer { pasteboard.releaseGlobally() }
+            // Over D0 (row 6): before D0, in Deep.
+            let intoDeep = drag(pasteboard, at: outline.rect(ofRow: 6).midY, in: outline, window: window)
+            _ = scroll.draggingEntered(intoDeep)
+            #expect(!scroll.draggingUpdated(intoDeep).isEmpty)
+            #expect(coordinator.shownDrop?.landing == .tabs(project: deep, before: d0))
+            #expect(coordinator.shownDrop?.conversion == .projectTab(fromPinned: fromPinned))
+            let projectFrame = intoDeep.item.draggingFrame
+            #expect(projectFrame.height > outline.rowHeight)
+            scroll.draggingExited(intoDeep)
+            // Over its own row: no drop, and the row's own image.
+            let ownRect = outline.rect(ofRow: ownRow)
+            let own = drag(pasteboard, at: ownRect.minY + ownEdge * ownRect.height, in: outline, window: window)
+            _ = scroll.draggingEntered(own)
+            _ = scroll.draggingUpdated(own)
+            #expect(coordinator.shownDrop == nil)
+            #expect(own.item.draggingFrame.height < projectFrame.height)
+            scroll.draggingExited(own)
+        }
+    }
+
     /// A held drag opens AppKit's gap: the rows after the drop slot move
     /// down by a row. A change of the model in the hold waits, so no row
     /// changes while the gap is open (design 016 §1: AppKit raised, and in
