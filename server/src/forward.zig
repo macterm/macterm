@@ -1,8 +1,8 @@
-//! Requests to a remote pane (design/011 §8). `session.send`, `session.key`
-//! and `session.history` always come to the local server. When the session
-//! is on a host, the server sends the request to the host's server over one
-//! ssh channel on the host's master, and gives the host's reply to the
-//! client. Every pane has this one path: no app carries the request.
+//! Requests to a remote pane (design/011 §8). The session methods
+//! (`Request`) always come to the local server. When the session is on a
+//! host, the server sends the request to the host's server over one ssh
+//! channel on the host's master, and gives the host's reply to the client.
+//! Every pane has this one path: no app carries the request.
 //!
 //! One request, one channel, in three steps, each a child process of the
 //! server that the loop reads:
@@ -177,20 +177,46 @@ fn findSession(node: *const tree.SplitNode, id: []const u8) ?*const tree.Pane {
 
 const Failure = struct { code: m.ErrorCode, message: []const u8 };
 
-/// What goes to the host: input, or a read of the session's text.
+/// What goes to the host: one session method.
 pub const Request = union(enum) {
+    /// `session.send` or `session.key`.
     input: registry.Input,
     /// `session.history`. The host gets `tail_lines`, and the local server
     /// cuts the text again (`registry.tailLines`): a host of an older build
     /// ignores the field and sends all the text. A second cut of text that
     /// the host cut changes nothing.
     history: struct { scrollback: bool, tail_lines: ?u32 },
+    /// `session.inspect`, with the app's view of the pane, or null. The
+    /// host's server has no app, so the local server adds the view to the
+    /// host's reply.
+    inspect: ?m.SurfaceState,
+    /// `session.wait`. The server owns `text`. The forward has the time of
+    /// the wait in addition (`timeLimit`).
+    wait: struct { text: ?[]u8, timeout_ms: u32 },
+    /// `session.info`. The host's server reads an exited status as it does
+    /// for its own clients.
+    info,
+    /// `session.kill`.
+    kill,
+    /// `pane.seen`.
+    seen,
 
     pub fn deinit(r: Request, gpa: std.mem.Allocator) void {
         switch (r) {
             .input => |i| i.deinit(gpa),
-            .history => {},
+            .wait => |w| if (w.text) |t| gpa.free(t),
+            .history, .inspect, .info, .kill, .seen => {},
         }
+    }
+
+    /// The time for the forward, in ms: `total_ms`, and for a wait also
+    /// the wait's timeout and the time that the host's server gives a
+    /// session to answer after it (`registry.wait_grace_ms`).
+    fn timeLimit(r: Request) i64 {
+        return switch (r) {
+            .wait => |w| total_ms + @as(i64, w.timeout_ms) + registry.wait_grace_ms,
+            else => total_ms,
+        };
     }
 };
 
@@ -213,7 +239,7 @@ pub fn start(s: *Server, p: *Peer, re: u64, host: []const u8, id: []const u8, re
         return peers.replyError(s, p.id, re, .unavailable, "The server is out of memory.");
     };
     const t = s.now();
-    f.deadline = t + total_ms;
+    f.deadline = t + request.timeLimit();
     f.step_deadline = t + step_ms;
     // The config that the app's ssh reads (`ssh_master.configFile`), so that
     // the path is the one of the app's master.
@@ -440,6 +466,11 @@ fn greet(s: *Server, f: *Forward, theirs: m.Hello) void {
             .key => m.SessionKey.since,
         },
         .history => m.SessionHistory.since,
+        .inspect => m.SessionInspect.since,
+        .wait => m.SessionWait.since,
+        .info => m.SessionInfo.since,
+        .kill => m.SessionKill.since,
+        .seen => m.PaneSeen.since,
     };
     if (level < since) return fail(s, f, older);
     var out: std.Io.Writer.Allocating = .init(s.gpa);
@@ -450,6 +481,11 @@ fn greet(s: *Server, f: *Forward, theirs: m.Hello) void {
             .key => |k| m.encodeRequest(&out.writer, request_id, m.SessionKey, .{ .id = f.id, .chord = k.chord, .option_as_alt = k.option_as_alt }),
         },
         .history => |h| m.encodeRequest(&out.writer, request_id, m.SessionHistory, .{ .id = f.id, .scrollback = h.scrollback, .tail_lines = h.tail_lines }),
+        .inspect => m.encodeRequest(&out.writer, request_id, m.SessionInspect, .{ .id = f.id }),
+        .wait => |w| m.encodeRequest(&out.writer, request_id, m.SessionWait, .{ .id = f.id, .text = w.text, .timeout_ms = w.timeout_ms }),
+        .info => m.encodeRequest(&out.writer, request_id, m.SessionInfo, .{ .id = f.id }),
+        .kill => m.encodeRequest(&out.writer, request_id, m.SessionKill, .{ .id = f.id }),
+        .seen => m.encodeRequest(&out.writer, request_id, m.PaneSeen, .{ .id = f.id }),
     }) catch return fail(s, f, out_of_memory);
     c.send(s.gpa, frame.control_channel, .msg, out.written()) catch return fail(s, f, out_of_memory);
 }
@@ -465,12 +501,14 @@ fn refusal(f: *const Forward, reason: []const u8) Failure {
 }
 
 /// The host's reply goes to the client with the client's request id. The
-/// text of a history read gets its tail here, as for a local session.
+/// text of a history read gets its tail here, as for a local session, and
+/// an inspect gets the app's view.
 fn answer(s: *Server, f: *Forward, res: m.Response) void {
-    switch (f.request) {
-        .history => |h| if (res.ok != null) return answerHistory(s, f, res, h.tail_lines),
-        .input => {},
-    }
+    if (res.ok != null) switch (f.request) {
+        .history => |h| return answerHistory(s, f, res, h.tail_lines),
+        .inspect => |view| return answerInspect(s, f, res, view),
+        .input, .wait, .info, .kill, .seen => {},
+    };
     if (peers.findPeer(s, f.peer)) |p| peers.sendControl(s, p, m.Response{ .re = f.re, .ok = res.ok, .err = res.err });
     finish(s, f);
 }
@@ -486,6 +524,15 @@ fn answerHistory(s: *Server, f: *Forward, res: m.Response, tail_lines: ?u32) voi
         .truncated = h.truncated or tail.cut > 0,
         .lines_cut = h.lines_cut + tail.cut,
     });
+    finish(s, f);
+}
+
+fn answerInspect(s: *Server, f: *Forward, res: m.Response, view: ?m.SurfaceState) void {
+    var arena_state: std.heap.ArenaAllocator = .init(s.gpa);
+    defer arena_state.deinit();
+    const i = m.decodeResult(m.SessionInspect, arena_state.allocator(), res) catch
+        return fail(s, f, .{ .code = .unavailable, .message = "The host's server sent a bad message." });
+    peers.reply(s, f.peer, f.re, m.SessionInspect, .{ .terminal = i.terminal, .surface = view });
     finish(s, f);
 }
 
@@ -526,7 +573,9 @@ pub fn timers(s: *Server) void {
     for (s.forwards.list.items) |f| {
         if (f.stage == .done) continue;
         if (t >= f.deadline) {
-            fail(s, f, .{ .code = .timeout, .message = "The host did not answer in 7 s." });
+            const message = std.fmt.bufPrint(&f.text, "The host did not answer in {d} s.", .{@divTrunc(f.request.timeLimit() + 999, 1000)}) catch
+                "The host did not answer in time.";
+            fail(s, f, .{ .code = .timeout, .message = message });
             continue;
         }
         if (t >= f.step_deadline) {

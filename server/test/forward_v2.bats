@@ -1,7 +1,8 @@
 #!/usr/bin/env bats
 # Requests to a remote pane (src/forward.zig, design/011 §8): `pane run`,
-# `pane key` and `pane dump` go to the local server, which sends them to the
-# host's server over one channel on the host's ssh master.
+# `pane key`, `pane dump`, `pane inspect` and the session methods `wait`,
+# `info`, `kill` and `pane.seen` go to the local server, which sends them to
+# the host's server over one channel on the host's ssh master.
 #
 # The first tests put a stub `ssh` first on the local server's PATH
 # (test/ssh_stub.sh): it answers `-G` and `-O check`, logs each call, and
@@ -107,6 +108,16 @@ print(sys.argv[1] + "/cm/" + hashlib.sha256(e.encode()).digest()[:8].hex())' "$M
   run "$ZMX" pane dump --session s1
   [ "$status" -eq 1 ]
   [[ "$output" == *"The host box is not connected."* ]]
+  local verb
+  for verb in "pane inspect --session s1" "session kill s1" \
+    "api call session.wait --args {\"id\":\"s1\",\"timeout_ms\":100}" \
+    "api call session.info --args {\"id\":\"s1\"}" \
+    "api call pane.seen --args {\"id\":\"s1\"}"; do
+    # shellcheck disable=SC2086
+    run "$ZMX" $verb
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"The host box is not connected."* ]]
+  done
 }
 
 @test "forward: with HOME at the account's home, ssh -G gets no -F" {
@@ -177,6 +188,64 @@ json_py() {
   [ "$(printf '%s' "$output" | json_py 'len(r["text"].rstrip("\n").split("\n")) <= 2 and r["truncated"] and r["lines_cut"] > 0')" = "True" ]
   # Each of the three reads went over a channel on the master, as the input does.
   [ "$(grep -c -- 'ProxyCommand=/usr/bin/false' "$T/ssh.log")" -eq $((before + 3)) ]
+}
+
+@test "forward: pane inspect and session.wait reach the host's session" {
+  export STUB_CONTROLPATH="$T/user-cm"
+  touch "$STUB_CONTROLPATH"
+  start_host
+  start_local
+  run "$ZMX" pane inspect --json --session s1
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s' "$output" | json_py 'r["inspect"]["session"], r["inspect"]["cols"] > 0, r["inspect"]["processExited"]')" = "s1 True False" ]
+  # The wait runs on the host, and ends at the marker that comes after it.
+  (sleep 1; "$ZMX" pane run --session s1 -- "WAIT-42-done") &
+  run "$ZMX" api call session.wait --args '{"id": "s1", "text": "WAIT-42", "timeout_ms": 10000}'
+  wait
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s' "$output" | json_py 'r["end"], r["line"]')" = "matched WAIT-42-done" ]
+  # A wait longer than the forward's own 7 s gets its time too.
+  local started=$SECONDS
+  run "$ZMX" api call session.wait --args '{"id": "s1", "text": "never-here", "timeout_ms": 8000}'
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s' "$output" | json_py 'r["end"]')" = "timeout" ]
+  ((SECONDS - started >= 8))
+}
+
+@test "forward: the inspect of a remote pane has the app's view of the pane" {
+  export STUB_CONTROLPATH="$T/user-cm"
+  touch "$STUB_CONTROLPATH"
+  start_host
+  start_local
+  python3 - <<'PY'
+from v2client import CONTROL
+from pane_surface import Steps
+t = Steps()
+t.cli.send_msg(CONTROL, {"id": 60, "m": "session.inspect", "a": {"id": "s1"}})
+t.answer(read_only=True, width_px=640)
+r = t.reply(60)
+assert r["ok"]["surface"]["read_only"] is True and r["ok"]["surface"]["width_px"] == 640, r
+assert r["ok"]["terminal"]["cols"] > 0, r
+PY
+}
+
+@test "forward: session.info, pane.seen and session kill reach the host's session" {
+  export STUB_CONTROLPATH="$T/user-cm"
+  touch "$STUB_CONTROLPATH"
+  start_host
+  start_local
+  run "$ZMX" api call session.info --args '{"id": "s1"}'
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s' "$output" | json_py 'r["session"]["id"], r["session"]["state"]')" = "s1 running" ]
+  run "$ZMX" api call pane.seen --args '{"id": "s1"}'
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s' "$output" | json_py 'r == {}')" = "True" ]
+  run "$ZMX" session kill s1
+  [ "$status" -eq 0 ]
+  # The host's server has no session s1 now.
+  run env MACTERM_RUNTIME_DIR="$HOST_RT" "$HOST_BIN" api call session.info --args '{"id": "s1"}'
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"No session has this id."* ]]
 }
 
 @test "forward: Macterm's own master in the state folder carries the input when the config names none" {
