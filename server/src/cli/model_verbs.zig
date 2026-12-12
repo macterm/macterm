@@ -9,7 +9,8 @@
 //! given, when the app's close of the same target would ask (`close.judge`,
 //! `AppState.judgeClose`). With no app, the server's reading decides: a pane
 //! runs a program (`session.inspect`), and a pane whose state the CLI cannot
-//! read counts as busy (a remote pane, or a session that does not answer).
+//! read counts as busy (a session that does not answer, or a remote pane whose
+//! host is not connected).
 
 const std = @import("std");
 const cli = @import("cli.zig");
@@ -392,14 +393,13 @@ fn titlesOf(view: ?m.ProjectView.Result) []const m.TabView {
     return if (view) |v| v.tabs else &.{};
 }
 
-/// One pane to check before a close: its session, and whether it is a
-/// remote pane. The strings are copies.
-const PaneRef = struct { session: []const u8, remote: bool };
+/// One pane to check before a close: its session. The string is a copy.
+const PaneRef = struct { session: []const u8 };
 
 fn paneRefs(a: std.mem.Allocator, tab: *const model.Tab, out: *std.ArrayList(PaneRef)) error{OutOfMemory}!void {
     var list: std.ArrayList(*const model.Pane) = .empty;
     try tree.collectPanes(a, &tab.root, &list);
-    for (list.items) |p| try out.append(a, .{ .session = try a.dupe(u8, p.session), .remote = p.host != null });
+    for (list.items) |p| try out.append(a, .{ .session = try a.dupe(u8, p.session) });
 }
 
 const Busy = union(enum) { busy: bool, exit: u8 };
@@ -420,12 +420,12 @@ fn judgeClose(ctx: Context, conn: *client.Connection, target: m.CloseJudge.Args,
 }
 
 /// The verdict with no app, from the server's state: a pane is busy when a
-/// program other than the shell holds its pty. A pane that the CLI cannot
-/// read is busy (fail closed). A local pane with no session has nothing to
-/// end.
+/// program other than the shell holds its pty. The server sends the inspect
+/// of a remote pane to the host's server (`forward.zig`). A pane that the CLI
+/// cannot read is busy (fail closed): a session that does not answer, or a
+/// host that is not connected. A pane with no session has nothing to end.
 fn serverBusy(ctx: Context, conn: *client.Connection, refs: []const PaneRef) Error!Busy {
     for (refs) |r| {
-        if (r.remote) return .{ .busy = true };
         switch (conn.request(m.SessionInspect, .{ .id = r.session }) catch |err| return .{ .exit = try cli.requestFailed(ctx, conn.*, err) }) {
             .ok => |res| if (!res.terminal.exited and (res.terminal.busy orelse true)) return .{ .busy = true },
             .err => |e| if (!std.mem.eql(u8, e.code, "not_found")) return .{ .busy = true },
@@ -1050,7 +1050,7 @@ fn paneClose(ctx: Context, parsed: command.Parsed) Error!u8 {
     };
     const f = (try resolvePane(ctx, &conn, &state, parsed)) orelse return 1;
     const id = try ctx.arena.dupe(u8, f.pane.id.text);
-    const ref: PaneRef = .{ .session = try ctx.arena.dupe(u8, f.pane.session), .remote = f.pane.host != null };
+    const ref: PaneRef = .{ .session = try ctx.arena.dupe(u8, f.pane.session) };
     if (!parsed.flag("--force")) switch (try judgeClose(ctx, &conn, .{ .pane = id }, &.{ref})) {
         .exit => |code| return code,
         .busy => |busy| if (busy) return refuse(ctx, .{

@@ -119,6 +119,10 @@ print(sys.argv[1] + "/cm/" + hashlib.sha256(e.encode()).digest()[:8].hex())' "$M
     [ "$status" -eq 1 ]
     [[ "$output" == *"The host box is not connected."* ]]
   done
+  # The close check cannot read the pane, so it is busy (fail closed).
+  run "$ZMX" pane close --session s1
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"has a running program"* ]]
 }
 
 @test "forward: with HOME at the account's home, ssh -G gets no -F" {
@@ -247,6 +251,36 @@ PY
   run env MACTERM_RUNTIME_DIR="$HOST_RT" "$HOST_BIN" api call session.info --args '{"id": "s1"}'
   [ "$status" -eq 1 ]
   [[ "$output" == *"No session has this id."* ]]
+}
+
+@test "forward: with no app, pane close reads the host's session and gives the verdict of pane inspect" {
+  export STUB_CONTROLPATH="$T/user-cm"
+  touch "$STUB_CONTROLPATH"
+  cp "$ZMX" "$HOST_BIN"
+  env -u MACTERM_STATE_DIR HOME="$HOST_HOME" MACTERM_RUNTIME_DIR="$HOST_RT" "$HOST_BIN" _internal create-session s1 -- /bin/sh -i
+  start_local
+  # A program holds the pty: the two verbs say busy, and nothing closes.
+  "$ZMX" pane run --session s1 -- "sleep 60"
+  local deadline=$((SECONDS + 10)) busy=
+  until [ "$busy" = "True" ] || ((SECONDS > deadline)); do
+    busy=$("$ZMX" pane inspect --json --session s1 | json_py 'r["inspect"]["needsConfirmQuit"]')
+  done
+  [ "$busy" = "True" ]
+  run "$ZMX" pane close --session s1
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"has a running program"* ]]
+  # The shell is in front again: the two verbs say idle, and the close ends
+  # the host's session.
+  "$ZMX" pane key --session s1 ctrl+c
+  deadline=$((SECONDS + 10))
+  until [ "$busy" = "False" ] || ((SECONDS > deadline)); do
+    busy=$("$ZMX" pane inspect --json --session s1 | json_py 'r["inspect"]["needsConfirmQuit"]')
+  done
+  [ "$busy" = "False" ]
+  run "$ZMX" pane close --session s1
+  [ "$status" -eq 0 ]
+  run "$ZMX" pane list --json
+  [[ "$output" != *'"s1"'* ]]
 }
 
 @test "forward: Macterm's own master in the state folder carries the input when the config names none" {
