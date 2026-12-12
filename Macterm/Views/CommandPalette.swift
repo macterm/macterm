@@ -807,11 +807,14 @@ private extension CommandPalettePanel {
 /// search's, and the panel's surface stays the panel's. The row is always
 /// laid out, empty on the root, so each pill — the first included — is an
 /// insertion into a row that is already there and blurs in where it lands.
-/// The current screen's pill is drawn in full and takes the width first; its
-/// ancestors are muted, shrink first (middle-truncated) and pop the stack
-/// back to themselves when clicked. The row never outgrows the panel: a
-/// current pill named by a long row title truncates in the middle rather
-/// than pushing the panel off its anchor.
+/// The current screen's pill is drawn in full; its ancestors are muted and
+/// pop the stack back to themselves when clicked. When the whole row does
+/// not fit the panel, every ancestor with an icon collapses to its icon
+/// (Ethan, 0931), and the current pill takes the width that is left; a
+/// title still too long truncates in the middle. An ancestor with no icon
+/// (an input screen) has nothing to collapse to: it keeps its title, cut in
+/// the middle only when the row has no room for it. The row never outgrows
+/// the panel (`PaletteBreadcrumbLayout`).
 struct PaletteBreadcrumb: View {
     /// The row's height — what the overlay lifts the panel's anchor by,
     /// with `gap`, so it must be exact.
@@ -838,13 +841,14 @@ struct PaletteBreadcrumb: View {
     }
 
     private var row: some View {
-        HStack(spacing: 6) {
+        PaletteBreadcrumbLayout(spacing: 6) {
             ForEach(Array(frames.enumerated()), id: \.element.id) { index, frame in
                 if index > 0 {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundStyle(.secondary)
                         .shadow(color: .black.opacity(0.5), radius: 2)
+                        .layoutValue(key: PaletteBreadcrumbLayout.Role.self, value: .fixed)
                         .transition(PaletteMotion.transition)
                 }
                 let isCurrent = index == frames.count - 1
@@ -855,11 +859,109 @@ struct PaletteBreadcrumb: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(isCurrent)
-                .layoutPriority(isCurrent ? 1 : 0)
+                .layoutValue(
+                    key: PaletteBreadcrumbLayout.Role.self,
+                    value: isCurrent ? .current : frame.pill.icon == nil ? .shrinking : .collapsing
+                )
                 // A frame pushed or popped comes and goes as the panel does.
                 .transition(PaletteMotion.transition)
             }
         }
+    }
+}
+
+/// The breadcrumb's row, left to right. When every view fits at its ideal
+/// width, each gets that width. When not, an ancestor pill with an icon
+/// (`collapsing`) gets the width of its smallest form, which is its icon
+/// alone (`PaletteScopePill`). An ancestor with no icon (`shrinking`) gets
+/// its title before the current pill grows past its smallest form, because
+/// its smallest form is an empty capsule. The current pill gets its ideal
+/// width or what is left. A pill reads the width that it is offered, so the
+/// row needs no state.
+struct PaletteBreadcrumbLayout: Layout {
+    /// What a view of the row does when the row does not fit.
+    enum Role: LayoutValueKey {
+        static let defaultValue = Role.fixed
+        /// Keeps its ideal width: a chevron.
+        case fixed
+        /// Takes its smallest form: an ancestor with an icon.
+        case collapsing
+        /// Keeps its title if it can, else truncates in the middle: an
+        /// ancestor with no icon.
+        case shrinking
+        /// Takes the width first, down to its smallest form.
+        case current
+    }
+
+    /// One view's widths: at its ideal size and at its smallest form.
+    struct Item: Equatable {
+        let role: Role
+        let ideal: CGFloat
+        let smallest: CGFloat
+    }
+
+    let spacing: CGFloat
+
+    /// The width of each item in a row of `width`.
+    static func widths(of items: [Item], in width: CGFloat, spacing: CGFloat) -> [CGFloat] {
+        let gaps = spacing * CGFloat(max(items.count - 1, 0))
+        let ideal = items.reduce(0) { $0 + $1.ideal } + gaps
+        guard ideal > width else { return items.map(\.ideal) }
+        var widths = items.map { item -> CGFloat in
+            switch item.role {
+            case .fixed: item.ideal
+            case .collapsing,
+                 .shrinking,
+                 .current: item.smallest
+            }
+        }
+        var left = width - gaps - widths.reduce(0, +)
+        let shrinking = items.indices.filter { items[$0].role == .shrinking }
+        if !shrinking.isEmpty, left > 0 {
+            let share = left / CGFloat(shrinking.count)
+            for index in shrinking {
+                let more = min(items[index].ideal - widths[index], share)
+                widths[index] += more
+                left -= more
+            }
+        }
+        if let current = items.firstIndex(where: { $0.role == .current }), left > 0 {
+            widths[current] += min(items[current].ideal - widths[current], left)
+        }
+        return widths
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
+        let widths = widths(subviews: subviews, width: proposal.width)
+        let height = subviews.indices
+            .map { subviews[$0].sizeThatFits(ProposedViewSize(width: widths[$0], height: proposal.height)).height }
+            .max() ?? 0
+        let gaps = spacing * CGFloat(max(subviews.count - 1, 0))
+        return CGSize(width: widths.reduce(0, +) + gaps, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+        let widths = widths(subviews: subviews, width: bounds.width)
+        var x = bounds.minX
+        for index in subviews.indices {
+            subviews[index].place(
+                at: CGPoint(x: x, y: bounds.midY),
+                anchor: .leading,
+                proposal: ProposedViewSize(width: widths[index], height: bounds.height)
+            )
+            x += widths[index] + spacing
+        }
+    }
+
+    private func widths(subviews: Subviews, width: CGFloat?) -> [CGFloat] {
+        let items = subviews.map { subview in
+            Item(
+                role: subview[Role.self],
+                ideal: subview.sizeThatFits(.unspecified).width,
+                smallest: subview.sizeThatFits(ProposedViewSize(width: 0, height: nil)).width
+            )
+        }
+        return Self.widths(of: items, in: width ?? .infinity, spacing: spacing)
     }
 }
 
@@ -877,10 +979,16 @@ private struct PaletteScopePill: View {
     var body: some View {
         Group {
             if let icon = pill.icon {
-                Label {
-                    Text(pill.title)
-                } icon: {
-                    PaletteIconImage(icon: icon, side: 14)
+                // The width that the row offers picks the form: the icon
+                // and the title, else, for an ancestor, the icon alone
+                // (`PaletteBreadcrumbLayout`). The current pill has one form,
+                // which truncates. The icon alone keeps the title as its
+                // accessibility label.
+                ViewThatFits(in: .horizontal) {
+                    label(icon: icon)
+                    if !isCurrent {
+                        label(icon: icon).labelStyle(.iconOnly)
+                    }
                 }
             } else {
                 Text(pill.title)
@@ -893,6 +1001,15 @@ private struct PaletteScopePill: View {
         .padding(.horizontal, 9)
         .frame(height: Self.height)
         .modifier(PillBackground())
+        .help(isCurrent ? "" : pill.title)
+    }
+
+    private func label(icon: PaletteIcon) -> some View {
+        Label {
+            Text(pill.title)
+        } icon: {
+            PaletteIconImage(icon: icon, side: 14)
+        }
     }
 
     private struct PillBackground: ViewModifier {
