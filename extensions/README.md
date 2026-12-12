@@ -77,7 +77,7 @@ Then do these steps:
 Take the screenshots with Macterm. Macterm frames the command palette in the same way each time:
 
 1. Put your extension folder in `~/.config/macterm/extensions/`. Open the screen that you want to show.
-2. Run **Capture Palette**. Bind it to a key in Settings → Keymaps, and press the key while the palette is open. If you run it from the menu (View) or from the palette, it captures the first screen of the palette.
+2. Run **Capture Palette**. Bind it to a key in Settings → Keymaps, and press the key while the palette is open. If you run it from the menu (View), it opens the palette and captures the screen that the palette showed when it last closed.
 3. Save the file in the `screenshots/` folder of your extension. For an installed extension, Macterm offers that folder.
 4. Give the file the name of the screen that it shows, in lowercase words that you join with `-`. Use the name on the last pill above the palette (`branches.png`, `all-sessions.png`). For a screen of one item, use the kind of the item (`branch.png`, `container.png`).
 5. Show each screenshot in the `README.md` of the extension, under a `## Screenshots` heading. Put the name of the screen above it:

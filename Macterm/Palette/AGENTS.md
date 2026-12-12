@@ -42,7 +42,9 @@ This file loads when you work in `Macterm/Palette/`. The root `AGENTS.md` has th
     - `PaletteScope` holds the alternate screens of the palette: a placeholder and its own sections. It also has `loading`, `failure`, `retry`, and a lifecycle `activate` and `deactivate`, for a screen whose listing takes time.
       - It is a class for each screen. Its `PaletteFrame` keeps it for as long as the frame is on `WindowState.paletteStack`.
       - Macterm draws a row of pills that float above the panel, outside its glass (`PaletteBreadcrumb`). The row is always laid out, and it is empty on the root. The first pill is therefore an insertion like every other pill. It blurs in where it lands, and it does not ride the own insertion of the row. The anchor of the panel already allows for the row, so the panel never moves or grows.
-      - **A close keeps the palette for the next open of its window** (Ethan, 0898; `WindowState.keepPaletteForNextOpen`): the screens, the text and the selected row. Escape on a screen still goes back one screen, and Escape on the root closes. ⌘P opens what the close kept. A screen's own chord still shows that screen alone.
+      - **A close keeps the palette for the next open of its window** (Ethan, 0898; `WindowState.keepPaletteForNextOpen`): the screens, the text and the selected row.
+        - Escape on a screen still goes back one screen, and Escape on the root closes.
+        - The root chord opens what the close kept. A screen's own chord still shows that screen alone.
         - Each kept screen gets a new scope, so its listing runs again when it shows.
         - A screen about a target that can be gone by then fails closed (`PaletteScopeID.keepsAcrossClose`): an input screen and a move to a project. The close drops it and every screen above it, and the palette opens on the screen under it, with that screen's text.
         - A run of a row ends the task: the next open is the root, empty (`WindowState.endPaletteTask`).

@@ -387,9 +387,7 @@ struct CommandPalettePanel: View {
             }
         }
         // The row that a close keeps (`WindowState.paletteSelection`).
-        .onChange(of: selectedIndex) { _, index in
-            windowState.paletteSelection = flatItems.indices.contains(index) ? flatItems[index].id : nil
-        }
+        .onChange(of: selectedIndex) { keepSelection() }
         .onChange(of: query) {
             keptSelection = nil
             selectedIndex = restingIndex
@@ -483,7 +481,7 @@ struct CommandPalettePanel: View {
     /// redraws come back through `refresh`. Idempotent on the scope's side,
     /// so a frame that returns to the top after a pop is simply told again.
     private func activateScope() {
-        guard let scope else { return }
+        guard windowState.isCommandPaletteVisible, let scope else { return }
         let context = PaletteContext(appState: appState, projectStore: projectStore)
         scope.activate(context: context) { refresh() }
     }
@@ -532,6 +530,17 @@ struct CommandPalettePanel: View {
         }
         // A kept row that the finished listing does not have is gone.
         if keptSelection != nil, loading == nil { keptSelection = nil }
+        keepSelection()
+    }
+
+    /// Record the selected row for the next open
+    /// (`WindowState.paletteSelection`). The rows change with each
+    /// refresh, so a refresh records it again too. Not while a kept row
+    /// waits for its listing, and not after the palette closed: a run
+    /// cleared the record (`WindowState.endPaletteTask`).
+    private func keepSelection() {
+        guard windowState.isCommandPaletteVisible, keptSelection == nil else { return }
+        windowState.paletteSelection = flatItems.indices.contains(selectedIndex) ? flatItems[selectedIndex].id : nil
     }
 
     /// Step the keyboard selection by `delta`, skipping disabled rows so

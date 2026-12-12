@@ -1901,9 +1901,6 @@ struct PaletteScopeWindowTests {
 
         state.isCommandPaletteVisible = true
         #expect(window.paletteStack.map(\.scopeID) == [.passwords, .files])
-        state.isCommandPaletteVisible = false
-        state.openCommandPalette(scope: nil)
-        #expect(window.paletteStack.map(\.scopeID) == [.passwords, .files], "nil opens the kept screens too")
         #expect(state.commandPaletteQuery == "read")
 
         state.isCommandPaletteVisible = false

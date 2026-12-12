@@ -186,12 +186,15 @@ final class WindowState: Identifiable {
     }
 
     /// The palette closed with no run: keep what it showed for the next
-    /// open. A screen about a target that can be gone by then
-    /// (`PaletteScopeID.keepsAcrossClose`: an input screen, a move of
-    /// rows) is dropped with every screen above it, and the palette opens
-    /// on the screen under it, with that screen's text. Each kept screen
-    /// gets a new scope, so its listing runs again when it shows
-    /// (`PaletteScope.activate`); the old scopes stop here.
+    /// open.
+    ///
+    /// Some screens are about a target that can be gone by then: an input
+    /// screen and a move of rows (`PaletteScopeID.keepsAcrossClose`). The
+    /// close drops such a screen and every screen above it. The palette
+    /// then opens on the screen under it, with that screen's text.
+    ///
+    /// Each kept screen gets a new scope, so its listing runs again when it
+    /// shows (`PaletteScope.activate`). The old scopes stop here.
     func keepPaletteForNextOpen() {
         let kept = paletteStack.prefix { $0.scopeID.keepsAcrossClose }
         guard !paletteStack.isEmpty else { return }

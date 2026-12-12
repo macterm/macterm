@@ -868,14 +868,13 @@ final class AppState {
         keyOrFirstWindow?.paletteStack.last?.scope.failure?.retryable == true
     }
 
-    /// Show the palette on `scope` alone, whatever stack of screens was up
-    /// or was kept from the last close. A different screen starts from its
-    /// own text (`PaletteScope.initialQuery`: empty for a search) — text
-    /// typed for one search means nothing to another. With nil, the
-    /// palette opens on what the last close kept, as the root chord does.
-    func openCommandPalette(scope: PaletteScopeID?) {
+    /// Show the palette on `scope` alone. This replaces the screens that
+    /// were up or that the last close kept. A different screen starts from
+    /// its own text (`PaletteScope.initialQuery`: empty for a search),
+    /// because text typed for one search means nothing to another.
+    func openCommandPalette(scope: PaletteScopeID) {
         guard let window = keyOrFirstWindow else { return }
-        if let scope, window.paletteScope != scope || window.paletteStack.count > 1 {
+        if window.paletteScope != scope || window.paletteStack.count > 1 {
             window.showPaletteScope(scope)
             window.paletteQuery = window.paletteStack.last?.scope.initialQuery ?? ""
             window.paletteSelection = nil

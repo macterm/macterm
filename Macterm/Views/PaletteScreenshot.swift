@@ -25,8 +25,9 @@ private let logger = Logger(subsystem: appBundleID, category: "PaletteScreenshot
 enum PaletteScreenshot {
     /// Captures the key window's palette and asks where to save it. With the
     /// palette down (the menu, the palette's own row) it opens the palette
-    /// first and captures its first screen once it is drawn; a deeper
-    /// screen is captured by this command's keybind, pressed on it.
+    /// first and captures it once it is drawn: the screen that the last
+    /// close kept (`WindowState.keepPaletteForNextOpen`). To capture a
+    /// screen for sure, press this command's keybind on it.
     static func capture(appState: AppState) {
         guard let windowState = appState.keyWindow ?? appState.windows.first else { return }
         if windowState.isCommandPaletteVisible, windowState.paletteAnchor?.window != nil {
