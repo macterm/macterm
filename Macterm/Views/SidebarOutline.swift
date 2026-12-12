@@ -148,11 +148,10 @@ struct SidebarOutline: NSViewRepresentable {
             menu.autoenablesItems = false
             menu.delegate = self
             outline.menu = menu
-            // The drags of the rows. The rows slide apart at the drop slot
-            // (AppKit's gap, issue 0859). AppKit raises when the rows change
-            // while the gap is open (design 015, design 016 §1), so the rows
-            // of the model wait under every drag (`isDragging`). A drag that
-            // leaves the app carries nothing.
+            // The drags of the rows. The rows slide apart at the drop place
+            // (AppKit's gap). The rows must not change while the gap is open
+            // (design 016 §1). So a change of the model waits under every
+            // drag. A drag that leaves the app carries nothing.
             outline.draggingDestinationFeedbackStyle = .gap
             // The scroll view is the one destination: the drag over the rows
             // and over the strip above them is one drag
@@ -452,10 +451,11 @@ struct SidebarOutline: NSViewRepresentable {
         /// The bottom of the rows above the scratch rows, in the outline
         /// view's coordinates: the bottom of the row above the first scratch
         /// row, or the bottom of the last row. Not the top of the first
-        /// scratch row: AppKit's gap opens between the two rows and moves
-        /// the scratch row down, so the zone moved with the gap, and the drop
-        /// went back and forth between the last project and the scratch
-        /// rows as the pointer went down (issue 0859).
+        /// scratch row. AppKit's gap opens above that row and moves it down.
+        /// The zone then moved with the gap, and the drop went back and forth
+        /// as the pointer went down (issue 0859). The gap can also move the
+        /// row above, but only while the pointer is over it, above the zone
+        /// (`the_scratch_zone_is_steady_under_the_gap`).
         private func projectRowsBottom(pinnedProject: UUID?) -> CGFloat {
             let firstScratch = roots.lazy.map(\.item).first { item in
                 if case let .tab(project, _) = item { project != pinnedProject } else { false }

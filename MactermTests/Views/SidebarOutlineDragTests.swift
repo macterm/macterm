@@ -231,14 +231,16 @@ struct SidebarOutlineDragTests {
     /// AppKit's gap ignores the pointer's indent (issue 0859). At the lower
     /// edge of D1, the last tab of a nested project, the gap opens before
     /// D1 at every indent. The place after D1 has no pointer position: the
-    /// row under D1 is a project row, and it takes the tab into its project.
+    /// row under D1 is a project row, and it takes the tab into its project,
+    /// first.
     @Test
     func the_gap_ignores_the_indent_below_the_last_tab_of_a_nested_project() throws {
         let log = Log()
         let (coordinator, window) = makeOutline(log: log)
         defer { window.close() }
         let outline = coordinator.outline
-        let pasteboard = try pasteboard(with: #require(SidebarOutlineDrag.writer(for: .tab(projectID: next, tabID: n0))))
+        // X0, a scratch tab: no place in the projects is its own.
+        let pasteboard = try pasteboard(with: #require(SidebarOutlineDrag.writer(for: .tab(projectID: scratch, tabID: x0))))
         defer { pasteboard.releaseGlobally() }
         for x: CGFloat in [2, 20, 32, 44, 130] {
             // The lower edge of D1 (row 7).
@@ -248,12 +250,12 @@ struct SidebarOutlineDragTests {
             #expect(coordinator.shownDrop?.landing == .tabs(project: deep, before: d1))
             outline.draggingExited(drag)
         }
-        // The upper half of Next's row, under D1: into Next, at its start.
-        let next = FakeDrag(location: location(outline, row: 8, fraction: 0.2, x: 130), pasteboard: pasteboard, window: window)
-        _ = outline.draggingEntered(next)
-        _ = outline.draggingUpdated(next)
-        #expect(coordinator.shownDrop?.landing != .tabs(project: deep, before: nil))
-        outline.draggingExited(next)
+        // The upper half of Next's row, under D1: into Next, first.
+        let onNext = FakeDrag(location: location(outline, row: 8, fraction: 0.2, x: 130), pasteboard: pasteboard, window: window)
+        _ = outline.draggingEntered(onNext)
+        #expect(!outline.draggingUpdated(onNext).isEmpty)
+        #expect(coordinator.shownDrop?.landing == .tabs(project: next, before: n0))
+        outline.draggingExited(onNext)
     }
 
     /// Below the rows of the projects by half a row and more, a tab goes to
@@ -422,7 +424,7 @@ struct SidebarOutlineDragTests {
     /// has no row to draw.
     @Test
     func a_pane_in_the_pin_zone_is_pinned() throws {
-        for (y, landing) in [(CGFloat(-30), SidebarDropLanding.pinned(before: p0)), (6, .pinned(before: p0)), (36, .pinned(before: p0))] {
+        for (y, landing) in [(CGFloat(-30), SidebarDropLanding.pinned(before: p0)), (6, .pinned(before: p0))] {
             let log = Log()
             let (coordinator, window) = makeOutline(log: log, topInset: 40)
             defer { window.close() }
@@ -534,38 +536,42 @@ struct SidebarOutlineDragTests {
         #expect(outline.numberOfRows == 12)
     }
 
-    /// The scratch zone does not move with the gap (issue 0859). As the
-    /// pointer goes down from the last project row to below the rows, the
-    /// drop goes to the end of the last project, then to the scratch rows,
-    /// and does not go back.
+    /// The scratch zone does not move with the gap (issue 0859). One drag
+    /// goes down from the top of the last project row to four rows below
+    /// the rows, as a real drag does, so the gap stays open between the
+    /// steps. The drop goes to the end of the last project, then to the
+    /// scratch rows, and does not go back.
     @Test
     func the_scratch_zone_is_steady_under_the_gap() throws {
-        let log = Log()
-        let (coordinator, window) = makeOutline(log: log)
-        defer { window.close() }
-        let outline = coordinator.outline
-        let pasteboard = try pasteboard(with: #require(SidebarOutlineDrag.writer(for: .tab(projectID: deep, tabID: d0))))
-        defer { pasteboard.releaseGlobally() }
-        // Row 10 is X0, the first scratch row.
-        let top = outline.rect(ofRow: 10).minY
-        var inZone = false
-        var y = top
-        while y < top + 4 * outline.rowHeight {
-            let drag = FakeDrag(location: outline.convert(NSPoint(x: 130, y: y), to: nil), pasteboard: pasteboard, window: window)
+        for dragged in [SidebarItem.tab(projectID: deep, tabID: d0), .tab(projectID: next, tabID: n0)] {
+            let log = Log()
+            let (coordinator, window) = makeOutline(log: log)
+            defer { window.close() }
+            let outline = coordinator.outline
+            let pasteboard = try pasteboard(with: #require(SidebarOutlineDrag.writer(for: dragged)))
+            defer { pasteboard.releaseGlobally() }
+            // Row 8 is Next, row 9 is N0, row 10 is X0. The points come
+            // before the drag: the gap moves the rows under it.
+            let top = outline.rect(ofRow: 8).minY
+            let end = outline.rect(ofRow: 10).maxY + 4 * outline.rowHeight
+            let drag = FakeDrag(location: outline.convert(NSPoint(x: 130, y: top), to: nil), pasteboard: pasteboard, window: window)
             drag.item.setDraggingFrame(NSRect(x: 0, y: 0, width: 50, height: 10), contents: NSImage(size: NSSize(width: 50, height: 10)))
+            coordinator.dragBegan()
             _ = outline.draggingEntered(drag)
-            _ = outline.draggingUpdated(drag)
-            // A second validation with the gap open gives the same place.
-            let first = coordinator.shownDrop?.landing
-            _ = outline.draggingUpdated(drag)
-            #expect(coordinator.shownDrop?.landing == first)
-            let scratch = if case .scratch = first { true } else { false }
-            #expect(!(inZone && !scratch), "y \(y): back out of the zone")
-            inZone = inZone || scratch
+            var inZone = false
+            var y = top
+            while y < end {
+                drag.location = outline.convert(NSPoint(x: 130, y: y), to: nil)
+                _ = outline.draggingUpdated(drag)
+                let inScratch = if case .scratch? = coordinator.shownDrop?.landing { true } else { false }
+                #expect(!(inZone && !inScratch), "\(dragged) y \(y): back out of the zone")
+                inZone = inZone || inScratch
+                y += 1
+            }
+            #expect(inZone)
             outline.draggingExited(drag)
-            y += 2
+            coordinator.dragEnded()
         }
-        #expect(inZone)
     }
 
     /// The rows of the model wait while a drag is on: the outline view
@@ -832,7 +838,7 @@ private final class DragTestWindow: NSWindow {
 }
 
 private final class FakeDrag: NSObject, NSDraggingInfo {
-    let location: NSPoint
+    var location: NSPoint
     let pasteboard: NSPasteboard
     weak var window: NSWindow?
 

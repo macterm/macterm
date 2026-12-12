@@ -29,7 +29,7 @@ enum SidebarDropLanding: Equatable {
 /// One drop as the outline view shows it and as the sidebar performs it.
 struct SidebarDrop: Equatable {
     /// The item and the child index that the outline view gets
-    /// (`setDropItem`): a line at `index` in `parent`, or the drop pill on
+    /// (`setDropItem`): the gap at `index` in `parent`, or the drop pill on
     /// `parent` for the index -1.
     let parent: SidebarItem?
     let index: Int
@@ -114,7 +114,7 @@ enum SidebarScratchZone {
 /// The one rule of a drop on the sidebar's outline view (design 016 §2).
 /// The validation and the drop both call it, so the gap, the pill and the
 /// landing come from one proposal. It returns nil for a drop that would
-/// change nothing: then there is no line, no pill and no drop.
+/// change nothing: then there is no gap, no pill and no drop.
 ///
 /// The rule takes the proposal of AppKit (the item and the child index
 /// under the pointer) and moves it to the nearest place that the dragged
@@ -411,7 +411,7 @@ enum SidebarDropRule {
             } else {
                 // The top level takes no tab. Below a project, the tab goes to
                 // the end of the last open project at the bottom of its rows:
-                // the rows just above the line. Above the scratch zone, a slot
+                // the rows just above the gap. Above the scratch zone, a slot
                 // among the scratch rows is the slot after the last project.
                 let index = min(index, tree.scratchStart)
                 guard index > pinned, index - 1 < top.count, case var .project(last) = top[index - 1] else { return nil }
