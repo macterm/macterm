@@ -3,3 +3,11 @@ name: GitHub
 description: "Show the pull requests and the issues of the project, and check out a pull request"
 icon: icon.png
 authors: [thdxg]
+panels:
+  - name: Pull Requests
+    palette: pull-requests
+    node: open
+    size: large
+  - name: Issues
+    palette: issues
+    node: open

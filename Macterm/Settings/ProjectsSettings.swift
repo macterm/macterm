@@ -348,7 +348,7 @@ private struct ProjectRow: View {
             // (a concrete `Color` and the hierarchical `.secondary`), which a
             // `??` can't reconcile on its own.
             Image(systemName: project.isRemote ? "network" : "folder")
-                .foregroundStyle(project.color.map { AnyShapeStyle(MactermTheme.color(for: $0)) } ?? AnyShapeStyle(.secondary))
+                .foregroundStyle(project.color.map { AnyShapeStyle($0.color) } ?? AnyShapeStyle(.secondary))
                 .frame(width: 16)
 
             VStack(alignment: .leading, spacing: 1) {

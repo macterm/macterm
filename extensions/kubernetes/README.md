@@ -4,6 +4,8 @@ Browse a cluster from ⌘P: namespaces, pods, deployments and services. Each one
 
 While the cluster does not answer, every row except Contexts is muted and says *Cluster unreachable*.
 
+The extension also has a **Pods** panel for the project screen and Project Insights. It shows the pods of the current context and namespace that are not ready, with the namespace and the phase, and a red dot. A pod that ended with success is not shown. Click a row to open its screen in the palette. The panel refreshes every 60 seconds. When all pods are ready, or while the cluster does not answer, the panel shows no card.
+
 Needs `kubectl`.
 
 ## Screenshots

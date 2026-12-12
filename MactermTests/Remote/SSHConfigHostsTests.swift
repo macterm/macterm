@@ -211,4 +211,48 @@ struct SSHConfigHostsTests {
         #expect(SSHConfigHost(alias: "a", hostName: nil, user: "me").detail == "me@a")
         #expect(SSHConfigHost(alias: "a", hostName: nil, user: nil).detail == nil)
     }
+
+    // MARK: - The config of a run with a `$HOME` of its own
+
+    /// A demo take or the e2e harness starts the app with its own `HOME`.
+    /// The list shows only the hosts of that home's config, and every ssh
+    /// of the app reads the same file.
+    @Test @MainActor
+    func a_home_of_its_own_gives_its_hosts_and_its_config_to_ssh() throws {
+        let folder = try Folder()
+        try folder.write("Host demo-box\n    HostName 10.0.0.9\n")
+        #expect(SSHConfigHosts.load(home: folder.home.path) == [SSHConfigHost(alias: "demo-box", hostName: "10.0.0.9", user: nil)])
+
+        let options = SSHConfigHosts.sshOptions(home: folder.home.path, accountHome: "/Users/someone")
+        #expect(options == ["-F", folder.config.path])
+        let connections = SSHConnections(configuration: .init(
+            options: options, controlDirectory: URL(fileURLWithPath: NSTemporaryDirectory())
+        ))
+        let route = SSHConnections.Route(controlPath: "/tmp/cm/abc", isUsersOwn: false)
+        let argv = connections.ttyArguments(route, "demo-box", "true")
+        #expect(Array(argv.prefix(4)) == ["/usr/bin/env", "ssh", "-F", folder.config.path])
+    }
+
+    /// With no config in that home, the list is empty, and ssh still gets
+    /// that file: ssh refuses it and never reads the account's config. The
+    /// options do not depend on the file, so a file made later changes
+    /// nothing in them.
+    @Test
+    func a_home_of_its_own_with_no_config_lists_nothing_and_never_gives_ssh_the_account_config() throws {
+        let folder = try Folder()
+        #expect(SSHConfigHosts.load(home: folder.home.path).isEmpty)
+        #expect(SSHConfigHosts.sshOptions(home: folder.home.path, accountHome: "/Users/someone") == ["-F", folder.config.path])
+    }
+
+    /// A normal run: `$HOME` is the account's home, and the argv of ssh
+    /// does not change.
+    @Test
+    func the_account_home_gives_ssh_no_option() {
+        let account = SSHConfigHosts.accountHome()
+        #expect(account != nil)
+        if let account {
+            #expect(SSHConfigHosts.sshOptions(home: account, accountHome: account).isEmpty)
+            #expect(SSHConfigHosts.configFile(home: account).path == account + "/.ssh/config")
+        }
+    }
 }

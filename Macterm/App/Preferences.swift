@@ -432,13 +432,6 @@ final class Preferences {
         didSet { Keys.showNewProjectButton.write(showNewProjectButton, to: defaults) }
     }
 
-    /// Hidden, with no Settings UI: the sidebar draws its rows in its own
-    /// outline view (`SidebarOutline`, design 016) in place of the `List`.
-    /// Off until the outline view has every part of the `List` (step 5).
-    var sidebarOutline: Bool {
-        didSet { Keys.sidebarOutline.write(sidebarOutline, to: defaults) }
-    }
-
     /// Show a New Tab button while the pointer rests on a project row.
     var showProjectNewTabButton: Bool {
         didSet { Keys.showProjectNewTabButton.write(showProjectNewTabButton, to: defaults) }
@@ -1035,7 +1028,6 @@ final class Preferences {
         autoAssignProjectColors = Keys.autoAssignProjectColors.read(defaults)
         projectMemory = Keys.projectMemory.read(defaults)
         showNewProjectButton = Keys.showNewProjectButton.read(defaults)
-        sidebarOutline = Keys.sidebarOutline.read(defaults)
         showProjectNewTabButton = Keys.showProjectNewTabButton.read(defaults)
         reconnectRemotePanes = Keys.reconnectRemotePanes.read(defaults)
         textFilePlacement = Keys.textFilePlacement.read(defaults)
@@ -1227,7 +1219,6 @@ final class Preferences {
         static let projectMemory = PreferenceStorageKey("macterm.memory.enabled", default: false)
         static let legacyProjectMemoryPanelVisible = PreferenceStorageKey("macterm.memory.panelVisible", default: false)
         static let showNewProjectButton = PreferenceStorageKey("macterm.sidebar.showNewProjectButton", default: true)
-        static let sidebarOutline = PreferenceStorageKey("macterm.sidebar.outline", default: false)
         static let showProjectNewTabButton = PreferenceStorageKey("macterm.sidebar.showProjectNewTabButton", default: true)
         static let reconnectRemotePanes = PreferenceStorageKey("macterm.remote.reconnectDroppedPanes", default: true)
         static let textFilePlacement = PreferenceStorageKey("macterm.textFiles.placement", default: TextFilePlacement.split)

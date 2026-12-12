@@ -64,12 +64,12 @@ Then do these steps:
 - **`extension.yaml`** with these keys:
   - `name`.
   - `description`: one line that starts with a verb.
-  - `icon`: an SF Symbol name, or the path of a PNG file in the folder. The card of the extension and each of its palettes show it. A PNG must be exactly 128×128 pixels, with the shape in the alpha channel. Macterm draws it in the color of the theme.
+  - `icon`: an SF Symbol name, or the path of a PNG file in the folder. The card of the extension and each of its palettes show it. A PNG must be exactly 128×128 pixels, with the shape in the alpha channel. Macterm draws it in the color of the theme. A node, an item or a listing row of a palette can also name a PNG of the folder as its `icon:`, with the same rule. A listing row can name its own file from its data, for example one icon for each state of a pull request.
   - `authors`: the GitHub usernames of the people who maintain the extension. A change to an extension that another person wrote needs the approval of that person in the pull request.
 - **At least one palette** in `palettes/`.
 - **`README.md`**.
 - **No hidden files.** Macterm keeps its record of an install in `.source.json` in the folder.
-- **Files under 500 KB each.** All files are text, except the screenshots and the icon file.
+- **Files under 500 KB each.** All files are text, except the screenshots and the icon files.
 - **Screenshots, if any, in `screenshots/`.** Use at most 6 PNG files. Each file is exactly 1600×1000 pixels. Then the screenshots of all extensions look the same in the gallery.
 
 ## Screenshots
@@ -77,7 +77,7 @@ Then do these steps:
 Take the screenshots with Macterm. Macterm frames the command palette in the same way each time:
 
 1. Put your extension folder in `~/.config/macterm/extensions/`. Open the screen that you want to show.
-2. Run **Capture Palette**. Bind it to a key in Settings → Keymaps, and press the key while the palette is open. If you run it from the menu (View) or from the palette, it captures the first screen of the palette.
+2. Run **Capture Palette**. Bind it to a key in Settings → Keymaps, and press the key while the palette is open. If you run it from the menu (View), it opens the palette and captures the screen that the palette showed when it last closed.
 3. Save the file in the `screenshots/` folder of your extension. For an installed extension, Macterm offers that folder.
 4. Give the file the name of the screen that it shows, in lowercase words that you join with `-`. Use the name on the last pill above the palette (`branches.png`, `all-sessions.png`). For a screen of one item, use the kind of the item (`branch.png`, `container.png`).
 5. Show each screenshot in the `README.md` of the extension, under a `## Screenshots` heading. Put the name of the screen above it:

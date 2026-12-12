@@ -2,8 +2,9 @@ import AppKit
 import SwiftUI
 
 /// What a palette row, a pill or an extension card draws at its leading
-/// edge: an SF Symbol, or the icon file that an extension bundles
-/// (`MactermExtension.iconFile`). A string literal is a symbol.
+/// edge: an SF Symbol, or an icon file that an extension bundles (its
+/// manifest's `icon`, or a palette's, `ExtensionIconFiles`). A string
+/// literal is a symbol.
 ///
 /// An icon file is held as its bytes, which the store read and checked
 /// when it loaded the extension. A view never reads a file, and an edit

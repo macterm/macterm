@@ -233,6 +233,9 @@ private final class SpawnedCommand: @unchecked Sendable {
 enum CustomPaletteEnvironment {
     static let projectDirectoryKey = "MACTERM_PROJECT_DIR"
     static let projectNameKey = "MACTERM_PROJECT_NAME"
+    /// The typed text, for the listing of a node with `query: true`: empty
+    /// on the first run, the search field's text on each run after.
+    static let queryKey = "MACTERM_QUERY"
 
     static func make(projectName: String?, projectDirectory: String?, exports: [String: String]) -> [String: String] {
         var env = exports

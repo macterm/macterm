@@ -156,27 +156,24 @@ class MactermHarness:
         self.data_dir = os.path.join(self.home, "app-data")
         # The instance's own server: the CLI never reaches the developer's.
         self.socket = os.path.join(self.home, "run", ".server")
-        # ssh reads ~/.ssh from the user record, not $HOME, so the instance
-        # gets an `ssh` first on its PATH that reads this file instead (and
-        # not /etc/ssh/ssh_config). The
-        # app and its server run ssh from the PATH. A test adds a `Host`
-        # block for its own sshd (test_remote_input.py).
-        self.ssh_config = os.path.join(self.home, "ssh_config")
+        # The ssh config of the instance. With a $HOME that is not the
+        # account's home, the app and its server give each ssh that they run
+        # `-F $HOME/.ssh/config` (`SSHConfigHosts.sshOptions`), and New
+        # Remote Project lists its hosts. A test adds a `Host` block for its
+        # own sshd (test_remote_input.py).
+        ssh_dir = os.path.join(self.home, ".ssh")
+        os.makedirs(ssh_dir, mode=0o700)
+        self.ssh_config = os.path.join(ssh_dir, "config")
         open(self.ssh_config, "w").close()
-        shim_dir = os.path.join(self.home, "bin")
-        os.makedirs(shim_dir)
-        shim = os.path.join(shim_dir, "ssh")
-        with open(shim, "w") as f:
-            f.write(f'#!/bin/sh\nexec /usr/bin/ssh -F "{self.ssh_config}" "$@"\n')
-        os.chmod(shim, 0o755)
+        os.chmod(self.ssh_config, 0o600)
         self.env = {
             "MACTERM_BENCHMARK": "1",
             "MACTERM_BENCHMARK_DATA_DIR": self.data_dir,
             "HOME": self.home,
             "MACTERM_RUNTIME_DIR": os.path.join(self.home, "run"),
             "ZMX_DIR": os.path.join(self.home, "zmx"),
-            # launchd's default PATH, which the app had before, with the shim first.
-            "PATH": f"{shim_dir}:/usr/bin:/bin:/usr/sbin:/sbin",
+            # launchd's default PATH.
+            "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
         }
         self.pid = None
         self.log_stream = None

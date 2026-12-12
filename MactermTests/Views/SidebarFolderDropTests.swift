@@ -26,35 +26,36 @@ struct SidebarFolderDropTests {
         ])
     }
 
-    /// A folder drag over the sidebar List with `OutlineDropGuard` on it,
-    /// as in the sidebar: the folder target is over the List and takes the
-    /// drag (AppKit gives a drag to the topmost view that registers its
-    /// type). The outline view does not take file URLs, and the drop opens
-    /// the folder.
+    /// A folder drag over the real sidebar: the folder target is over the
+    /// outline view and takes the drag (AppKit gives a drag to the topmost
+    /// view that registers its type). The outline view and its scroll view
+    /// do not take file URLs, and the drop adds the folder as a project.
     @Test
-    func a_folder_drag_over_the_guarded_sidebar_goes_to_the_folder_target() async throws {
+    func a_folder_drag_over_the_sidebar_goes_to_the_folder_target() async throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("macterm-tests-folder-drop-\(UUID().uuidString)", isDirectory: true)
         let folder = root.appendingPathComponent("proj", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
 
-        let dropped = DroppedPaths()
-        let content = List {
-            ForEach(["A0", "A1"], id: \.self) { Text($0) }
-        }
-        .listStyle(.sidebar)
-        .background { SidebarDragFeedback(isGuarded: .constant(false)) }
-        .overlay { SidebarFolderDropTarget(isEnabled: true) { dropped.paths = $0 } }
+        let state = TestModel.appState()
+        let store = TestModel.projectStore(state)
+        let windowState = WindowState()
+        state.registerWindow(windowState)
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 240, height: 320),
+            contentRect: NSRect(x: -10000, y: -10000, width: 240, height: 320),
             styleMask: [.titled],
             backing: .buffered,
             defer: false
         )
         window.isReleasedWhenClosed = false
         defer { window.close() }
-        window.contentView = NSHostingView(rootView: content)
+        window.contentView = NSHostingView(
+            rootView: SidebarContent(presentation: windowState.sidebar, isInteractive: true)
+                .environment(state)
+                .environment(windowState)
+                .environment(store)
+        )
         window.layoutIfNeeded()
 
         func all(_ view: NSView) -> [NSView] {
@@ -63,14 +64,13 @@ struct SidebarFolderDropTests {
         var views: [NSView] = []
         for _ in 0 ..< 100 {
             views = try all(#require(window.contentView))
-            if let outline = views.compactMap({ $0 as? NSOutlineView }).first, OutlineDropGuard.isGuarded(outline) {
-                break
-            }
+            if views.contains(where: { $0 is NSOutlineView }) { break }
             try await Task.sleep(for: .milliseconds(20))
         }
         let outline = try #require(views.compactMap { $0 as? NSOutlineView }.first)
-        #expect(OutlineDropGuard.isGuarded(outline))
+        let scroll = try #require(outline.enclosingScrollView)
         #expect(!outline.registeredDraggedTypes.contains(.fileURL))
+        #expect(!scroll.registeredDraggedTypes.contains(.fileURL))
         let target = try #require(views.compactMap { $0 as? SidebarFolderDropTarget.DropView }.first)
         #expect(target.registeredDraggedTypes.contains(.fileURL))
 
@@ -81,10 +81,11 @@ struct SidebarFolderDropTests {
         let drag = FolderDrag(pasteboard: pasteboard, window: window)
         #expect(target.draggingEntered(drag) == .copy)
         #expect(target.performDragOperation(drag))
-        for _ in 0 ..< 100 where dropped.paths.isEmpty {
+        let path = ProjectPath.canonicalLocal(folder.path(percentEncoded: false))
+        for _ in 0 ..< 100 where !store.projects.contains(where: { $0.path == path }) {
             try await Task.sleep(for: .milliseconds(20))
         }
-        #expect(dropped.paths == [ProjectPath.canonicalLocal(folder.path(percentEncoded: false))])
+        #expect(store.projects.contains { $0.path == path })
     }
 
     @Test
@@ -115,11 +116,6 @@ struct SidebarFolderDropTests {
         #expect(other.activeProjectID == project?.id)
         #expect(state.activeProjectID == before)
     }
-}
-
-@MainActor
-private final class DroppedPaths {
-    var paths: [String] = []
 }
 
 /// A drag of files that the test drives by hand.

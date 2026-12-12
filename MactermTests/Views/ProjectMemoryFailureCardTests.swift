@@ -67,6 +67,78 @@ struct ProjectMemoryFailureCardTests {
         }
     }
 
+    /// The card draws with system colors (TASTE: the terminal theme colors
+    /// only the terminal): two terminal themes of one appearance give the
+    /// same pixels, and the failure glyph is system red.
+    @available(macOS 26.0, *)
+    @Test
+    func a_terminal_theme_does_not_recolor_the_card() throws {
+        let saved = GhosttyApp.shared.resolvedColors
+        defer { GhosttyApp.shared.resolvedColors = saved }
+        let entry = try #require(Self.fixtures.first).entry
+        let appearances: [(themes: [String], scheme: ColorScheme, appearance: NSAppearance.Name)] = [
+            (["Atom One Light", "GitHub Light Default"], .light, .aqua),
+            (["Dracula", "Gruvbox Dark"], .dark, .darkAqua),
+        ]
+        for appearance in appearances {
+            // The first drawing of a scheme can lay out the text again.
+            _ = Self.render(entry, scheme: appearance.scheme)
+            var drawings: [NSBitmapImageRep] = []
+            for theme in appearance.themes {
+                try GhosttyApp.shared.adoptResolvedColors(BundledTheme.colors(named: theme))
+                let rep = try Self.pixels(#require(Self.render(entry, scheme: appearance.scheme)))
+                #expect(Self.containsSystemRed(rep, appearance: appearance.appearance), "\(theme)")
+                drawings.append(rep)
+            }
+            #expect(Self.differentPixels(drawings[0], drawings[1]) == 0, "\(appearance.themes)")
+        }
+    }
+
+    /// The pixels of `a` and `b` that differ by more than 2/255 in a
+    /// channel; all of them when the sizes differ.
+    private static func differentPixels(_ a: NSBitmapImageRep, _ b: NSBitmapImageRep) -> Int {
+        guard a.pixelsWide == b.pixelsWide, a.pixelsHigh == b.pixelsHigh else { return max(a.pixelsWide * a.pixelsHigh, 1) }
+        var count = 0
+        for y in 0 ..< a.pixelsHigh {
+            for x in 0 ..< a.pixelsWide {
+                guard let p = a.colorAt(x: x, y: y), let q = b.colorAt(x: x, y: y) else { count += 1
+                    continue
+                }
+                let delta = max(
+                    abs(p.redComponent - q.redComponent), abs(p.greenComponent - q.greenComponent),
+                    abs(p.blueComponent - q.blueComponent), abs(p.alphaComponent - q.alphaComponent)
+                )
+                if delta > 2.0 / 255 { count += 1 }
+            }
+        }
+        return count
+    }
+
+    private static func pixels(_ image: NSImage) throws -> NSBitmapImageRep {
+        let rep = try #require(image.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:)))
+        return try #require(rep.converting(to: .sRGB, renderingIntent: .default))
+    }
+
+    /// A pixel of the glyph: opaque and near system red of `appearance`.
+    private static func containsSystemRed(_ rep: NSBitmapImageRep, appearance: NSAppearance.Name) -> Bool {
+        var red = NSColor.red
+        NSAppearance(named: appearance)?.performAsCurrentDrawingAppearance {
+            red = NSColor.systemRed.usingColorSpace(.sRGB) ?? .red
+        }
+        for y in 0 ..< rep.pixelsHigh {
+            for x in 0 ..< rep.pixelsWide {
+                guard let color = rep.colorAt(x: x, y: y), color.alphaComponent > 0.95 else { continue }
+                if abs(color.redComponent - red.redComponent) < 0.08,
+                   abs(color.greenComponent - red.greenComponent) < 0.08,
+                   abs(color.blueComponent - red.blueComponent) < 0.08
+                {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
     /// Writes each fixture in a light and a dark theme to
     /// `MACTERM_RENDER_DIR`, for a UI review. Runs only when it is set
     /// (`TEST_RUNNER_MACTERM_RENDER_DIR=<dir> mise run test`), because it
@@ -81,7 +153,7 @@ struct ProjectMemoryFailureCardTests {
             ("dark", "Apple System Colors", .dark),
         ]
         for theme in themes {
-            let colors = try Self.colors(ofTheme: theme.file)
+            let colors = try BundledTheme.colors(named: theme.file)
             GhosttyApp.shared.adoptResolvedColors(colors)
             // A tint that another test left would be the background that
             // the theme's foreground is checked against (`MactermTheme.nsFg`).
@@ -89,7 +161,7 @@ struct ProjectMemoryFailureCardTests {
             GhosttyApp.shared.adoptAdaptiveBackgroundColor(.black, for: window)
             GhosttyApp.shared.adoptAdaptiveBackgroundColor(nil, for: window)
             #expect(GhosttyApp.shared.adaptiveBackgroundColor == nil)
-            let background = try Color(nsColor: Self.rgb(#require(colors.background)))
+            let background = try Color(nsColor: BundledTheme.rgb(#require(colors.background)))
             for fixture in Self.fixtures {
                 let image = try #require(Self.render(fixture.entry, scheme: theme.scheme, background: background))
                 let data = try #require(image.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:))?.representation(
@@ -99,38 +171,5 @@ struct ProjectMemoryFailureCardTests {
                 try data.write(to: directory.appendingPathComponent("\(fixture.name)-\(theme.name).png"))
             }
         }
-    }
-
-    /// The background, the foreground and the palette of a theme that
-    /// Ghostty bundles.
-    private static func colors(ofTheme name: String) throws -> GhosttyApp.ResolvedColors {
-        let url = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Macterm/Resources/ghostty/themes/\(name)")
-        var colors = GhosttyApp.ResolvedColors(palette: Array(repeating: nil, count: 256))
-        for line in try String(contentsOf: url, encoding: .utf8).split(separator: "\n") {
-            let parts = line.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
-            guard parts.count == 2 else { continue }
-            switch parts[0] {
-            case "background": colors.background = hex(parts[1])
-            case "foreground": colors.foreground = hex(parts[1])
-            case "palette":
-                let entry = parts[1].split(separator: "=", maxSplits: 1)
-                if entry.count == 2, let index = Int(entry[0]), (0 ..< 256).contains(index) {
-                    colors.palette[index] = hex(String(entry[1]))
-                }
-            default: break
-            }
-        }
-        return colors
-    }
-
-    private static func hex(_ text: String) -> GhosttyApp.ResolvedColors.RGB? {
-        guard let value = UInt32(text.trimmingCharacters(in: CharacterSet(charactersIn: "#")), radix: 16) else { return nil }
-        return .init(r: UInt8(value >> 16 & 0xFF), g: UInt8(value >> 8 & 0xFF), b: UInt8(value & 0xFF))
-    }
-
-    private static func rgb(_ rgb: GhosttyApp.ResolvedColors.RGB) -> NSColor {
-        NSColor(srgbRed: CGFloat(rgb.r) / 255, green: CGFloat(rgb.g) / 255, blue: CGFloat(rgb.b) / 255, alpha: 1)
     }
 }

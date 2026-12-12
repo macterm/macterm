@@ -172,7 +172,9 @@ struct TabStatusBadge: View {
                 .resizable()
                 .scaledToFit()
                 .symbolRenderingMode(.palette)
-                .foregroundStyle(MactermTheme.badgeGlyph, color)
+                // The glyph is white on the badge's color, as
+                // `app.badge.checkmark` draws it.
+                .foregroundStyle(.white, color)
                 .frame(width: side, height: side)
         } else {
             HiddenInSidebarDragImage {

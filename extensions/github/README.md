@@ -11,8 +11,17 @@ Show the pull requests and the issues of the project's GitHub repository. The ex
 
 On the screen of one pull request or issue, ⌥↩ on Open in Browser copies the link.
 
-The search looks at the number, the title, the author and the state. For example, type `merged` to see only the merged pull requests.
+The search looks at the number, the title, the author and the state of the rows that the screen shows. After a short pause in typing, it also asks GitHub's search for the text, and adds the issues and pull requests that GitHub finds, also older ones. Type a number, with or without `#`, to find that item.
 
 Each palette is muted outside a git repository. It is also muted in a remote project, because the commands run on this Mac and the folder of a remote project is on its host.
 
-Needs `gh`, the GitHub CLI, and a login. Run `gh auth login` in a terminal one time. When you are not logged in, the palette says so.
+The extension also has two panels, for the project screen and Project Insights. They show only in a local project whose folder is a GitHub repository:
+
+- **Pull Requests**: Up to 20 open pull requests, with the author (and Draft) and the age. The dot shows the result of the checks: green when they pass, yellow while they run, red when one fails. A pull request with no checks has no dot.
+- **Issues**: Up to 50 open issues, with the author and the age.
+
+Click a row to open its screen in the palette. ⌥-click opens it in the browser. The panels refresh every 60 seconds. A panel with nothing open shows no card.
+
+Each row shows the GitHub icon of its state. The icons are [Octicons](https://github.com/primer/octicons), under the MIT license in `icons/LICENSE`.
+
+Needs `gh`, the GitHub CLI, and a login. Run `gh auth login` in a terminal one time. When you are not logged in, the palette and the panels say so.

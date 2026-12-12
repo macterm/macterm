@@ -320,7 +320,7 @@ private struct TabSwitcherCard: View {
                 .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
-                        .strokeBorder(MactermTheme.border.opacity(0.6), lineWidth: 1)
+                        .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1)
                 )
                 // The selection is a fill hugging the PREVIEW, evenly on all
                 // four sides and concentric with its corner, rather than a
@@ -335,7 +335,7 @@ private struct TabSwitcherCard: View {
                         cornerRadius: Self.cornerRadius + Self.selectionHalo,
                         style: .continuous
                     )
-                    .fill(isSelected ? MactermTheme.fg.opacity(0.14) : .clear)
+                    .fill(isSelected ? Color.primary.opacity(0.14) : .clear)
                 )
 
             HStack(spacing: 6) {
@@ -351,11 +351,11 @@ private struct TabSwitcherCard: View {
                 TabGlyph(
                     tab: tab,
                     index: number,
-                    tint: isSelected ? MactermTheme.fg : MactermTheme.fgMuted
+                    tint: isSelected ? .primary : .secondary
                 )
                 Text(tab.sidebarRowTitle)
                     .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
-                    .foregroundStyle(isSelected ? MactermTheme.fg : MactermTheme.fgMuted)
+                    .foregroundStyle(isSelected ? .primary : .secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }

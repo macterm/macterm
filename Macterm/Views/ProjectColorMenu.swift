@@ -23,7 +23,7 @@ struct ProjectColorMenu: View {
             Picker("Color", selection: Binding(get: { selection }, set: { onSelect($0) })) {
                 ForEach(ProjectColor.allCases, id: \.self) { color in
                     Label(color.displayName, systemImage: "circle.fill")
-                        .tint(MactermTheme.color(for: color))
+                        .tint(color.color)
                         .tag(ProjectColor?.some(color))
                 }
             }

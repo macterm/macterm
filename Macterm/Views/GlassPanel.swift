@@ -16,7 +16,7 @@ extension View {
         glassPanelBackground(cornerRadius: cornerRadius)
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(MactermTheme.border, lineWidth: 1)
+                    .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1)
             )
             .shadow(color: .black.opacity(0.35), radius: 20, x: 0, y: 8)
     }

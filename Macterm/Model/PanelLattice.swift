@@ -1,0 +1,112 @@
+import Foundation
+
+/// The lattice of the panels on the project screen (design 018, Decision):
+/// at most `maximumColumns` columns of `cell` with `gap`, and no row limit.
+/// A panel has a stored cell (the top-left of its span) and stays there.
+/// Pure and in whole cells. The idea is
+/// `DesktopWidgetGrid`'s: spans on one lattice, never two on one cell, and
+/// the nearest free cell in rings of growing distance.
+enum PanelLattice {
+    static let maximumColumns = 6
+    static let cell: CGFloat = 134
+    static let gap: CGFloat = 12
+
+    struct Cell: Hashable, CustomStringConvertible {
+        var column: Int
+        var row: Int
+
+        var description: String { "(\(column), \(row))" }
+    }
+
+    /// The cells that a span covers with its top-left at a cell.
+    struct Area: Equatable {
+        var cell: Cell
+        var span: DesktopWidgetSpan
+
+        func overlaps(_ other: Area) -> Bool {
+            cell.column < other.cell.column + other.span.columns
+                && other.cell.column < cell.column + span.columns
+                && cell.row < other.cell.row + other.span.rows
+                && other.cell.row < cell.row + span.rows
+        }
+
+        func fits(columns: Int) -> Bool {
+            cell.column >= 0 && cell.row >= 0 && cell.column + span.columns <= columns
+        }
+    }
+
+    /// The first cell in reading order (row by row, left to right) where
+    /// `span` fits in `columns` columns and overlaps nothing in `occupied`.
+    static func firstFree(_ span: DesktopWidgetSpan, columns: Int, occupied: [Area]) -> Cell {
+        let span = fitted(span, columns: columns)
+        let columns = max(1, columns)
+        var row = 0
+        while true {
+            for column in 0 ... (columns - span.columns) {
+                let area = Area(cell: Cell(column: column, row: row), span: span)
+                if !occupied.contains(where: area.overlaps) { return area.cell }
+            }
+            row += 1
+        }
+    }
+
+    /// The free cell nearest to `target` that holds `span` in `columns`
+    /// columns. It searches square rings of growing size around `target`.
+    /// In the first ring with a free cell, it takes the cell with the
+    /// shortest straight distance, then the first in reading order. Below
+    /// every occupied cell there is always room, so it always finds one.
+    static func nearestFree(_ span: DesktopWidgetSpan, to target: Cell, columns: Int, occupied: [Area]) -> Cell {
+        let span = fitted(span, columns: columns)
+        let lastColumn = max(1, columns) - span.columns
+        let start = Cell(column: min(max(target.column, 0), lastColumn), row: max(target.row, 0))
+        let bottom = occupied.map { $0.cell.row + $0.span.rows }.max() ?? 0
+        // At the distance down to `bottom`, the cell under `start` is free.
+        let reach = max(lastColumn, bottom - start.row, 0)
+        for distance in 0 ... reach {
+            var best: (cell: Cell, score: Int)?
+            for row in max(0, start.row - distance) ... start.row + distance {
+                for column in max(0, start.column - distance) ... min(lastColumn, start.column + distance)
+                    where max(abs(column - start.column), abs(row - start.row)) == distance
+                {
+                    let area = Area(cell: Cell(column: column, row: row), span: span)
+                    guard !occupied.contains(where: area.overlaps) else { continue }
+                    let dx = column - start.column
+                    let dy = row - start.row
+                    let score = dx * dx + dy * dy
+                    if best.map({ score < $0.score }) ?? true { best = (area.cell, score) }
+                }
+            }
+            if let best { return best.cell }
+        }
+        return firstFree(span, columns: columns, occupied: occupied)
+    }
+
+    /// Where each panel draws in a window of `columns` columns. The stored
+    /// places never change for it: a panel that fits keeps its stored cell,
+    /// in the order of `stored` (the first of two that overlap keeps it),
+    /// and each other panel takes the first free cell in reading order, in
+    /// the same order. A span wider than the window is cut to its width.
+    static func layout(_ stored: [Area], columns: Int) -> [Area] {
+        let columns = max(1, columns)
+        var placed: [Area?] = Array(repeating: nil, count: stored.count)
+        var occupied: [Area] = []
+        for (index, area) in stored.enumerated() {
+            let area = Area(cell: area.cell, span: fitted(area.span, columns: columns))
+            if area.fits(columns: columns), !occupied.contains(where: area.overlaps) {
+                placed[index] = area
+                occupied.append(area)
+            }
+        }
+        for (index, area) in stored.enumerated() where placed[index] == nil {
+            let span = fitted(area.span, columns: columns)
+            let moved = Area(cell: firstFree(span, columns: columns, occupied: occupied), span: span)
+            placed[index] = moved
+            occupied.append(moved)
+        }
+        return placed.compactMap(\.self)
+    }
+
+    private static func fitted(_ span: DesktopWidgetSpan, columns: Int) -> DesktopWidgetSpan {
+        DesktopWidgetSpan(columns: min(span.columns, max(1, columns)), rows: span.rows)
+    }
+}

@@ -90,7 +90,7 @@ struct CommandPaletteOverlay: View {
                         // listing means nothing to another. An input screen
                         // gets its value back (`initialQuery`).
                         windowState.popPaletteFrames(above: index)
-                        appState.commandPaletteQuery = windowState.paletteStack.last?.scope.initialQuery ?? ""
+                        windowState.paletteQuery = windowState.paletteStack.last?.scope.initialQuery ?? ""
                     }
                     CommandPalettePanel()
                         .glassPanel(cornerRadius: Self.cornerRadius)
@@ -120,6 +120,11 @@ struct CommandPalettePanel: View {
 
     @State
     private var selectedIndex = 0
+    /// The row that the last close left selected (`WindowState.paletteSelection`),
+    /// until a refresh lists it or the screen's listing ends without it.
+    /// A kept screen lists again when it opens, so the row can come late.
+    @State
+    private var keptSelection: String?
     /// True when `refresh` put the selection on an input screen's resting
     /// row: that is not navigation, so the list does not scroll to it (a
     /// Cancel row under many completions stays out of view).
@@ -165,11 +170,11 @@ struct CommandPalettePanel: View {
     /// Coordinate space the results scroll view and row frames share.
     private let rowSpace = "paletteRows"
 
-    /// The search text, stored on `AppState` so it persists across the palette
-    /// being closed and reopened. The panel binds to it directly.
+    /// The text of this window's palette, kept across a close
+    /// (`WindowState.paletteQuery`). The panel binds to it directly.
     private var query: String {
-        get { appState.commandPaletteQuery }
-        nonmutating set { appState.commandPaletteQuery = newValue }
+        get { windowState.paletteQuery }
+        nonmutating set { windowState.paletteQuery = newValue }
     }
 
     /// Sources are stateless structs, so rebuilding the engine per render is fine.
@@ -222,7 +227,7 @@ struct CommandPalettePanel: View {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 14))
                     .foregroundStyle(.secondary)
-                TextField(placeholderText, text: $appState.commandPaletteQuery)
+                TextField(placeholderText, text: Bindable(windowState).paletteQuery)
                     .textFieldStyle(.plain)
                     .font(.system(size: 14))
                     .foregroundStyle(.primary)
@@ -347,9 +352,10 @@ struct CommandPalettePanel: View {
             }
         }
         .onAppear {
-            // Don't clear `query` — it lives on AppState and is deliberately
-            // preserved across close/reopen.
+            // The text, the screens and the row are what the last close
+            // left (`WindowState.keepPaletteForNextOpen`).
             selectedIndex = restingIndex
+            keptSelection = windowState.paletteSelection
             optionHeld = NSEvent.modifierFlags.contains(.option)
             eventMonitor = PaletteEventMonitor(
                 onFlags: { optionHeld = $0.contains(.option) },
@@ -380,11 +386,15 @@ struct CommandPalettePanel: View {
                 selectFieldText(once: query)
             }
         }
+        // The row that a close keeps (`WindowState.paletteSelection`).
+        .onChange(of: selectedIndex) { keepSelection() }
         .onChange(of: query) {
+            keptSelection = nil
             selectedIndex = restingIndex
             refresh()
         }
         .onChange(of: windowState.paletteStack) {
+            keptSelection = nil
             selectedIndex = restingIndex
             activateScope()
             checkPaletteAvailability()
@@ -471,7 +481,7 @@ struct CommandPalettePanel: View {
     /// redraws come back through `refresh`. Idempotent on the scope's side,
     /// so a frame that returns to the top after a pop is simply told again.
     private func activateScope() {
-        guard let scope else { return }
+        guard windowState.isCommandPaletteVisible, let scope else { return }
         let context = PaletteContext(appState: appState, projectStore: projectStore)
         scope.activate(context: context) { refresh() }
     }
@@ -479,7 +489,7 @@ struct CommandPalettePanel: View {
     private func refresh() {
         // An input action ran after its check (a host said yes): close.
         if inputScope?.takeCloseRequest() == true {
-            query = ""
+            windowState.endPaletteTask()
             windowState.isCommandPaletteVisible = false
             return
         }
@@ -509,11 +519,28 @@ struct CommandPalettePanel: View {
                 selectionIsResting = true
                 selectedIndex = inputScope.restingItemID.flatMap { id in flatItems.firstIndex { $0.id == id } } ?? -1
             }
+        } else if let kept = keptSelection, let index = flatItems.firstIndex(where: { $0.id == kept && $0.isEnabled }) {
+            keptSelection = nil
+            selectedIndex = index
+            return
         } else if !flatItems.indices.contains(selectedIndex) || !flatItems[selectedIndex].isEnabled,
                   let firstEnabled = flatItems.indices.first(where: { flatItems[$0].isEnabled })
         {
             selectedIndex = firstEnabled
         }
+        // A kept row that the finished listing does not have is gone.
+        if keptSelection != nil, loading == nil { keptSelection = nil }
+        keepSelection()
+    }
+
+    /// Record the selected row for the next open
+    /// (`WindowState.paletteSelection`). The rows change with each
+    /// refresh, so a refresh records it again too. Not while a kept row
+    /// waits for its listing, and not after the palette closed: a run
+    /// cleared the record (`WindowState.endPaletteTask`).
+    private func keepSelection() {
+        guard windowState.isCommandPaletteVisible, keptSelection == nil else { return }
+        windowState.paletteSelection = flatItems.indices.contains(selectedIndex) ? flatItems[selectedIndex].id : nil
     }
 
     /// Step the keyboard selection by `delta`, skipping disabled rows so
@@ -521,6 +548,7 @@ struct CommandPalettePanel: View {
     /// direction, the selection stays put.
     private func moveSelection(_ delta: Int) {
         selectionIsResting = false
+        keptSelection = nil
         var idx = min(selectedIndex, flatItems.count) + delta
         while idx >= 0, idx < flatItems.count, !flatItems[idx].isEnabled {
             idx += delta
@@ -686,7 +714,7 @@ struct CommandPalettePanel: View {
         case let .opens(next):
             enterScope(next)
         case .closed:
-            query = ""
+            windowState.endPaletteTask()
             windowState.isCommandPaletteVisible = false
         }
     }
@@ -701,7 +729,7 @@ struct CommandPalettePanel: View {
         // guards the mouse-hover path).
         guard item.isEnabled else { return }
         if let altAction = item.alt, alt {
-            query = ""
+            windowState.endPaletteTask()
             windowState.isCommandPaletteVisible = false
             altAction.action()
             return
@@ -710,9 +738,9 @@ struct CommandPalettePanel: View {
             enterScope(next)
             return
         }
-        // Executing a command finishes the task, so the next open should start
-        // fresh — only a dismissal (Escape / click-outside) preserves the query.
-        query = ""
+        // A run finishes the task, so the next open starts on the root,
+        // empty. Only a close with no run keeps the screen and its text.
+        windowState.endPaletteTask()
         windowState.isCommandPaletteVisible = false
         item.action()
     }
