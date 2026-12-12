@@ -8,18 +8,26 @@ enum PanelPlace: String, CaseIterable, Codable {
     case insights
 }
 
-/// The size of a panel on the project screen (design 018 §1), in cells of
-/// `PanelLattice`.
+/// The size of a panel on the project screen (design 018 §1), in columns
+/// and half rows of `PanelLattice`. `small`, `medium` and `large` are the
+/// sizes of an extension panel (`extensionSizes`). `wide` is a strip of one
+/// half row for Macterm's own panels, which show one or two lines (Ethan,
+/// UI review 0919).
 enum PanelSize: String, CaseIterable, Codable {
     case small
     case medium
     case large
+    case wide
+
+    /// The sizes that an extension's `size:` can name.
+    static let extensionSizes: [PanelSize] = [.small, .medium, .large]
 
     var span: DesktopWidgetSpan {
         switch self {
-        case .small: DesktopWidgetSpan(columns: 1, rows: 1)
-        case .medium: DesktopWidgetSpan(columns: 2, rows: 1)
-        case .large: DesktopWidgetSpan(columns: 2, rows: 2)
+        case .small: DesktopWidgetSpan(columns: 1, rows: 2)
+        case .medium: DesktopWidgetSpan(columns: 2, rows: 2)
+        case .large: DesktopWidgetSpan(columns: 2, rows: 4)
+        case .wide: DesktopWidgetSpan(columns: 4, rows: 1)
         }
     }
 }
@@ -32,20 +40,30 @@ struct PanelOffer: Equatable {
     let places: Set<PanelPlace>
     /// The size that it gets on the project screen when Macterm adds it.
     let size: PanelSize
+    /// The sizes that it can have. A stored entry with another size gets
+    /// `size` (`PanelArrangement.resolve`).
+    let sizes: [PanelSize]
+
+    init(id: String, places: Set<PanelPlace>, size: PanelSize, sizes: [PanelSize] = PanelSize.extensionSizes) {
+        self.id = id
+        self.places = places
+        self.size = size
+        self.sizes = sizes
+    }
 
     /// The owner of Macterm's own panels. An extension with this id has
     /// no panels (`ExtensionPanel.read`).
     static let macterm = "macterm"
-    static let title = PanelOffer(id: "macterm/title", places: [.screen], size: .medium)
-    static let folder = PanelOffer(id: "macterm/folder", places: [.screen], size: .medium)
-    static let shortcuts = PanelOffer(id: "macterm/shortcuts", places: [.screen], size: .medium)
+    /// The project's name, and its folder under it.
+    static let project = PanelOffer(id: "macterm/project", places: [.screen], size: .wide, sizes: [.wide])
+    static let shortcuts = PanelOffer(id: "macterm/shortcuts", places: [.screen], size: .wide, sizes: [.wide])
     static let summary = PanelOffer(id: "macterm/summary", places: [.insights], size: .medium)
     static let suggested = PanelOffer(id: "macterm/suggested", places: [.insights], size: .medium)
     static let git = PanelOffer(id: "macterm/git", places: [.insights], size: .medium)
     static let recent = PanelOffer(id: "macterm/recent", places: [.insights], size: .medium)
 
     /// Macterm's own panels, in the order of the default arrangement.
-    static let builtIn: [PanelOffer] = [title, folder, shortcuts, summary, suggested, git, recent]
+    static let builtIn: [PanelOffer] = [project, shortcuts, summary, suggested, git, recent]
 
     /// The extension of a panel id: the text before the first `/`.
     static func owner(of id: String) -> String {
@@ -72,7 +90,7 @@ struct PanelArrangement: Equatable {
     var seen: [String]
 
     /// The arrangement that Macterm uses while there is no file (design 018
-    /// §7): Title and Folder, then each extension panel for the screen at
+    /// §7): the project panel, then each extension panel for the screen at
     /// its size, and Shortcuts only when no extension panel is there, each
     /// at the first free cell in reading order. Insights: Summary,
     /// Suggested, Git, the extension panels for Insights, then Recent.
@@ -80,7 +98,7 @@ struct PanelArrangement: Equatable {
     static func derived(extensionOffers: [PanelOffer]) -> PanelArrangement {
         let forScreen = extensionOffers.filter { $0.places.contains(.screen) }
         var arrangement = PanelArrangement(screen: [], insights: [], seen: [])
-        for offer in [PanelOffer.title, .folder] + forScreen + (forScreen.isEmpty ? [.shortcuts] : []) {
+        for offer in [PanelOffer.project] + forScreen + (forScreen.isEmpty ? [.shortcuts] : []) {
             arrangement.addToScreen(offer)
         }
         arrangement.insights = ([PanelOffer.summary, .suggested, .git]
@@ -108,20 +126,23 @@ struct PanelArrangement: Equatable {
     ///   user and stays removed. `seen` names a panel, not a place: a panel
     ///   that gets a second place later is not added to it.
     /// - A panel that is twice in one list is kept once, at its first place.
+    /// - A screen entry with a size that its panel does not have gets the
+    ///   panel's size, at the same cell.
     static func resolve(stored: PanelArrangement?, extensionOffers: [PanelOffer], settled: Set<String>) -> PanelArrangement {
         guard let stored else { return derived(extensionOffers: extensionOffers) }
         let offers = PanelOffer.builtIn + extensionOffers
-        let places = Dictionary(offers.map { ($0.id, $0.places) }) { first, _ in first }
+        let byID = Dictionary(offers.map { ($0.id, $0) }) { first, _ in first }
         let settled = settled.union([PanelOffer.macterm])
         /// Whether an entry stays in `place` (nil: in `seen`).
         func keeps(_ id: String, in place: PanelPlace?) -> Bool {
             guard settled.contains(PanelOffer.owner(of: id)) else { return true }
-            guard let offered = places[id] else { return false }
+            guard let offered = byID[id]?.places else { return false }
             return place.map(offered.contains) ?? true
         }
         var arrangement = PanelArrangement(screen: [], insights: [], seen: [])
         var onScreen = Set<String>()
-        for placed in stored.screen where keeps(placed.panel, in: .screen) && onScreen.insert(placed.panel).inserted {
+        for var placed in stored.screen where keeps(placed.panel, in: .screen) && onScreen.insert(placed.panel).inserted {
+            if let offer = byID[placed.panel], !offer.sizes.contains(placed.size) { placed.size = offer.size }
             arrangement.screen.append(placed)
         }
         var inInsights = Set<String>()

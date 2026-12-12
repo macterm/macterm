@@ -518,23 +518,6 @@
         }
       }
     },
-    "%lld More" : {
-      "comment" : "The last row of a panel card: how many rows the card does not show",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld개 더 보기"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "另外 %lld 项"
-          }
-        }
-      }
-    },
     "%lld commands ran in %@, the last one %@." : {
       "localizations" : {
         "en" : {
@@ -6477,6 +6460,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "项目中的下一个标签页"
+          }
+        }
+      }
+    },
+    "No Panels" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "패널 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无面板"
           }
         }
       }

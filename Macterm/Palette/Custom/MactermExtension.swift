@@ -404,7 +404,7 @@ struct ExtensionManifest: Codable, Equatable {
             if let value = panel.place, PanelPlace(rawValue: value) == nil {
                 throw CustomPaletteError.invalid("\(place): place: must be screen or insights")
             }
-            if let value = panel.size, PanelSize(rawValue: value) == nil {
+            if let value = panel.size, PanelSize(rawValue: value).map(PanelSize.extensionSizes.contains) != true {
                 throw CustomPaletteError.invalid("\(place): size: must be small, medium or large")
             }
             if let every = panel.every {

@@ -15,7 +15,7 @@ struct PanelArrangementTests {
         Placed(panel: id, size: size, cell: PanelLattice.Cell(column: column, row: row))
     }
 
-    private static let builtInScreen = ["macterm/title", "macterm/folder", "macterm/shortcuts"]
+    private static let builtInScreen = ["macterm/project", "macterm/shortcuts"]
     private static let builtInInsights = ["macterm/summary", "macterm/suggested", "macterm/git", "macterm/recent"]
 
     // MARK: - No file
@@ -23,10 +23,10 @@ struct PanelArrangementTests {
     @Test
     func with_no_extension_panel_the_default_has_the_shortcuts() {
         let derived = PanelArrangement.derived(extensionOffers: [])
+        // A wide panel is 4 columns and 1 row: the second goes under it.
         #expect(derived.screen == [
-            Self.placed("macterm/title", .medium, 0, 0),
-            Self.placed("macterm/folder", .medium, 2, 0),
-            Self.placed("macterm/shortcuts", .medium, 4, 0),
+            Self.placed("macterm/project", .wide, 0, 0),
+            Self.placed("macterm/shortcuts", .wide, 0, 1),
         ])
         #expect(derived.insights == Self.builtInInsights)
         #expect(derived.seen == Self.builtInScreen + Self.builtInInsights)
@@ -36,8 +36,7 @@ struct PanelArrangementTests {
     func with_extension_panels_the_default_has_them_in_order_and_no_shortcuts() {
         let derived = PanelArrangement.derived(extensionOffers: [Self.containers, Self.images, Self.pulls])
         #expect(derived.screen == [
-            Self.placed("macterm/title", .medium, 0, 0),
-            Self.placed("macterm/folder", .medium, 2, 0),
+            Self.placed("macterm/project", .wide, 0, 0),
             Self.placed("docker/Containers", .large, 4, 0),
             Self.placed("docker/Images", .small, 0, 1),
         ])
@@ -65,9 +64,9 @@ struct PanelArrangementTests {
 
     // MARK: - A file
 
-    /// The user's arrangement: Folder removed, Containers moved down, a gap.
+    /// The user's arrangement: Shortcuts removed, Containers moved down, a gap.
     private static let stored = PanelArrangement(
-        screen: [placed("macterm/title", .small, 0, 0), placed("docker/Containers", .large, 3, 2)],
+        screen: [placed("macterm/project", .wide, 0, 0), placed("docker/Containers", .large, 3, 2)],
         insights: ["docker/Containers", "macterm/git"],
         seen: builtInScreen + builtInInsights + ["docker/Containers"]
     )
@@ -85,7 +84,7 @@ struct PanelArrangementTests {
             extensionOffers: [Self.containers, Self.images, Self.pulls],
             settled: ["docker", "github"]
         )
-        #expect(resolved.screen == Self.stored.screen + [Self.placed("docker/Images", .small, 1, 0)])
+        #expect(resolved.screen == Self.stored.screen + [Self.placed("docker/Images", .small, 4, 0)])
         #expect(resolved.insights == Self.stored.insights + ["github/Pull Requests"])
         #expect(resolved.seen == Self.stored.seen + ["docker/Images", "github/Pull Requests"])
         // At the next resolve the new panels are seen: nothing more moves.
@@ -150,7 +149,7 @@ struct PanelArrangementTests {
         #expect(!resolved.insights.contains("docker/Containers"))
         #expect(!resolved.seen.contains("docker/Containers"))
         // The renamed panel is new: at the first free cell, at the end.
-        #expect(resolved.screen.last == Self.placed("docker/Services", .medium, 1, 0))
+        #expect(resolved.screen.last == Self.placed("docker/Services", .medium, 4, 0))
         #expect(resolved.insights == ["macterm/git", "docker/Services"])
     }
 
@@ -158,7 +157,7 @@ struct PanelArrangementTests {
     func an_entry_in_a_place_that_its_panel_does_not_offer_is_dropped() {
         let stored = PanelArrangement(
             screen: [Self.placed("github/Pull Requests", .medium, 0, 0), Self.placed("macterm/summary", .medium, 2, 0)],
-            insights: ["macterm/title", "github/Pull Requests"],
+            insights: ["macterm/project", "github/Pull Requests"],
             seen: Self.builtInScreen + Self.builtInInsights + ["github/Pull Requests"]
         )
         let resolved = PanelArrangement.resolve(stored: stored, extensionOffers: [Self.pulls], settled: ["github"])
@@ -180,12 +179,12 @@ struct PanelArrangementTests {
     @Test
     func a_panel_twice_in_a_list_is_kept_once_at_its_first_place() {
         let stored = PanelArrangement(
-            screen: [Self.placed("macterm/title", .medium, 0, 0), Self.placed("macterm/title", .small, 4, 4)],
+            screen: [Self.placed("macterm/project", .wide, 0, 0), Self.placed("macterm/project", .wide, 2, 4)],
             insights: ["macterm/git", "macterm/git"],
             seen: Self.builtInScreen + Self.builtInInsights + ["macterm/git"]
         )
         let resolved = PanelArrangement.resolve(stored: stored, extensionOffers: [], settled: [])
-        #expect(resolved.screen == [Self.placed("macterm/title", .medium, 0, 0)])
+        #expect(resolved.screen == [Self.placed("macterm/project", .wide, 0, 0)])
         #expect(resolved.insights == ["macterm/git"])
         #expect(resolved.seen == Self.builtInScreen + Self.builtInInsights)
     }
@@ -193,10 +192,34 @@ struct PanelArrangementTests {
     @Test
     func a_built_in_panel_that_is_not_seen_is_added() {
         // A file from before a new panel of Macterm, or written by hand.
-        let stored = PanelArrangement(screen: [Self.placed("macterm/title", .medium, 0, 0)], insights: [], seen: ["macterm/title"])
+        let stored = PanelArrangement(screen: [Self.placed("macterm/project", .wide, 0, 0)], insights: [], seen: ["macterm/project"])
         let resolved = PanelArrangement.resolve(stored: stored, extensionOffers: [], settled: [])
         #expect(resolved.screen.map(\.panel) == Self.builtInScreen)
         #expect(resolved.insights == Self.builtInInsights)
         #expect(resolved.seen == Self.builtInScreen + Self.builtInInsights)
+    }
+
+    @Test
+    func a_size_that_a_panel_does_not_have_gets_its_own_size() {
+        let stored = PanelArrangement(
+            screen: [Self.placed("macterm/project", .medium, 2, 3), Self.placed("docker/Images", .wide, 0, 0)],
+            insights: [],
+            seen: Self.builtInScreen + Self.builtInInsights + ["docker/Images"]
+        )
+        let resolved = PanelArrangement.resolve(stored: stored, extensionOffers: [Self.images], settled: ["docker"])
+        #expect(resolved.screen == [Self.placed("macterm/project", .wide, 2, 3), Self.placed("docker/Images", .small, 0, 0)])
+    }
+
+    @Test
+    func the_old_title_and_folder_become_the_project_panel() {
+        // A file from before the two panels were one (UI review 0919).
+        let stored = PanelArrangement(
+            screen: [Self.placed("macterm/title", .medium, 0, 0), Self.placed("macterm/folder", .medium, 2, 0)],
+            insights: [],
+            seen: ["macterm/title", "macterm/folder", "macterm/shortcuts"] + Self.builtInInsights
+        )
+        let resolved = PanelArrangement.resolve(stored: stored, extensionOffers: [], settled: [])
+        #expect(resolved.screen == [Self.placed("macterm/project", .wide, 0, 0)])
+        #expect(resolved.seen == ["macterm/shortcuts"] + Self.builtInInsights + ["macterm/project"])
     }
 }
