@@ -81,11 +81,12 @@ enum PanelLattice {
         return firstFree(span, columns: columns, occupied: occupied)
     }
 
-    /// Where each panel draws in a window of `columns` columns. The stored
-    /// places never change for it: a panel that fits keeps its stored cell,
-    /// in the order of `stored` (the first of two that overlap keeps it),
-    /// and each other panel takes the first free cell in reading order, in
-    /// the same order. A span wider than the window is cut to its width.
+    /// Where each panel draws in a window of `columns` columns, in the order
+    /// of `stored`. The stored places never change for it. A panel that
+    /// fits keeps its stored cell (the first of two that overlap keeps it).
+    /// Each other panel takes the first free cell in reading order, and the
+    /// panels move in the reading order of their stored cells. A span wider
+    /// than the window is cut to its width.
     static func layout(_ stored: [Area], columns: Int) -> [Area] {
         let columns = max(1, columns)
         var placed: [Area?] = Array(repeating: nil, count: stored.count)
@@ -97,7 +98,12 @@ enum PanelLattice {
                 occupied.append(area)
             }
         }
-        for (index, area) in stored.enumerated() where placed[index] == nil {
+        let moving = stored.indices.filter { placed[$0] == nil }.sorted { first, second in
+            let (a, b) = (stored[first].cell, stored[second].cell)
+            return (a.row, a.column, first) < (b.row, b.column, second)
+        }
+        for index in moving {
+            let area = stored[index]
             let span = fitted(area.span, columns: columns)
             let moved = Area(cell: firstFree(span, columns: columns, occupied: occupied), span: span)
             placed[index] = moved

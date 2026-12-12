@@ -110,6 +110,14 @@ struct PanelLatticeTests {
     }
 
     @Test
+    func the_panels_that_move_go_in_the_reading_order_of_their_cells() {
+        // The panel lower on the screen is first in the list.
+        let stored = [Self.area(5, 3, Self.small), Self.area(5, 0, Self.small)]
+        let laid = PanelLattice.layout(stored, columns: 2)
+        #expect(laid == [Self.area(1, 0, Self.small), Self.area(0, 0, Self.small)])
+    }
+
+    @Test
     func two_stored_panels_on_one_cell_do_not_overlap() {
         let stored = [Self.area(0, 0, Self.medium), Self.area(1, 0, Self.small)]
         let laid = PanelLattice.layout(stored, columns: 6)

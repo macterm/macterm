@@ -16,8 +16,11 @@ final class PanelLayout {
     @ObservationIgnored private var readDate: Date?
     @ObservationIgnored private var hasRead = false
 
+    /// Reads the file at once, so the first project screen draws the
+    /// stored arrangement and not the default.
     init(store: PanelLayoutStore) {
         self.store = store
+        reloadIfChanged()
     }
 
     /// Reads the file again when it changed since the last read. The project
@@ -35,12 +38,5 @@ final class PanelLayout {
         case let .invalid(message):
             logger.error("\(PanelLayoutStore.filename, privacy: .public) not used: \(message.english, privacy: .public)")
         }
-    }
-
-    /// The arrangement for the panels that are there now
-    /// (`PanelArrangement.resolve`).
-    func arrangement(in palettes: CustomPaletteStore) -> PanelArrangement {
-        let read = ExtensionPanel.read(palettes)
-        return PanelArrangement.resolve(stored: stored, extensionOffers: read.panels.map(\.offer), settled: read.settled)
     }
 }

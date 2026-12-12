@@ -28,7 +28,6 @@ struct ProjectPanelGrid: View {
             }
         }
         .frame(width: layout.size.width, height: layout.size.height, alignment: .topLeading)
-        .animation(.default, value: layout)
     }
 
     /// A local project with a folder. A remote project has no extension
@@ -37,46 +36,51 @@ struct ProjectPanelGrid: View {
         project.hasFolder && !project.isRemote
     }
 
-    /// The panels of the arrangement that draw on the screen of `project`,
-    /// in stored order. A panel of an extension that is not installed, a
-    /// panel with nothing to show and the Folder of a project with no
-    /// folder draw nothing.
-    static func shown(
-        in project: Project,
-        extensionPanels panels: [String: ExtensionPanel],
-        appState: AppState
-    ) -> [PanelArrangement.Placed] {
-        appState.panelLayout.arrangement(in: appState.customPalettes).screen.filter { placed in
-            switch placed.panel {
-            case PanelOffer.title.id,
-                 PanelOffer.shortcuts.id: true
-            case PanelOffer.folder.id: project.hasFolder
-            default: panels[placed.panel].map { appState.extensionPanels.card($0, in: project).display != .none } ?? false
-            }
-        }
+    /// What the screen of `project` draws and runs, read once for each
+    /// draw of the screen (`ProjectScreenGrid.panels`).
+    struct Screen {
+        /// The panels that draw, in stored order.
+        let placed: [PanelArrangement.Placed]
+        /// The extension panels that draw, by id.
+        let extensionPanels: [String: ExtensionPanel]
+        /// The extension panels that run while the screen shows.
+        let running: [ExtensionPanel]
     }
 
-    /// The extension panels that are on the screen of `project`: the ones
-    /// that run while the screen shows.
-    static func extensionPanels(in project: Project, appState: AppState) -> [ExtensionPanel] {
-        guard hasExtensionPanels(project) else { return [] }
-        let placed = Set(appState.panelLayout.arrangement(in: appState.customPalettes).screen.map(\.panel))
-        return ExtensionPanel.all(in: appState.customPalettes).filter { $0.places.contains(.screen) && placed.contains($0.id) }
+    static func screen(for project: Project, appState: AppState) -> Screen {
+        let read = ExtensionPanel.read(appState.customPalettes)
+        let eligible = hasExtensionPanels(project)
+        let drawing = eligible
+            ? Set(read.panels.filter { appState.extensionPanels.card($0, in: project).display != .none }.map(\.id))
+            : []
+        let panels = ProjectScreenGrid.panels(
+            stored: appState.panelLayout.stored,
+            installed: (read.panels.map(\.offer), read.settled),
+            extensionPanels: eligible,
+            hasFolder: project.hasFolder,
+            drawing: drawing
+        )
+        let byID = Dictionary(read.panels.map { ($0.id, $0) }) { first, _ in first }
+        return Screen(
+            placed: panels.placed,
+            extensionPanels: byID.filter { drawing.contains($0.key) },
+            running: panels.running.compactMap { byID[$0] }
+        )
     }
 }
 
 extension View {
-    /// Runs the extension panels of `project` for as long as this view
-    /// shows: one loop for each panel (`ExtensionPanelSchedule`). The project
-    /// screen carries it, not the grid, because the grid goes away with its
-    /// last panel.
-    func extensionPanelRuns(for project: Project) -> some View {
-        modifier(ExtensionPanelRunsModifier(project: project))
+    /// Runs `panels` of `project` for as long as this view shows: one loop
+    /// for each panel (`ExtensionPanelSchedule`). The project screen carries
+    /// it, not the grid, because a panel that shows nothing still runs.
+    func extensionPanelRuns(_ panels: [ExtensionPanel], for project: Project) -> some View {
+        modifier(ExtensionPanelRunsModifier(project: project, panels: panels))
     }
 }
 
 private struct ExtensionPanelRunsModifier: ViewModifier {
     let project: Project
+    let panels: [ExtensionPanel]
 
     @Environment(AppState.self)
     private var appState
@@ -84,7 +88,6 @@ private struct ExtensionPanelRunsModifier: ViewModifier {
     private var windowState
 
     func body(content: Content) -> some View {
-        let panels = ProjectPanelGrid.extensionPanels(in: project, appState: appState)
         content
             .task(id: TaskID(project: project.id, panels: panels.map(\.runID))) {
                 let (appState, windowState, project) = (appState, windowState, project)
@@ -115,8 +118,7 @@ private struct ExtensionPanelRunsModifier: ViewModifier {
     }
 }
 
-/// One panel: its content in a native `GroupBox` that fills the panel's
-/// frame. `onLattice` is false while the panels are stacked at the full
+/// One panel: a native `GroupBox` that fills the panel's frame. `onLattice` is false while the panels are stacked at the full
 /// width, so a small panel then shows what a medium one does.
 private struct ProjectPanelView: View {
     let panel: String
@@ -129,9 +131,13 @@ private struct ProjectPanelView: View {
     private var projectStore
 
     var body: some View {
-        GroupBox {
-            content
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        if let extensionPanel {
+            ExtensionPanelView(panel: extensionPanel, project: project, rowStyle: small ? .titleOnly : .full)
+        } else {
+            GroupBox {
+                content
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
         }
     }
 
@@ -149,9 +155,7 @@ private struct ProjectPanelView: View {
         case PanelOffer.shortcuts.id:
             ShortcutsPanel()
         default:
-            if let extensionPanel {
-                ExtensionPanelView(panel: extensionPanel, project: project, rowStyle: small ? .titleOnly : .full)
-            }
+            EmptyView()
         }
     }
 }
@@ -247,11 +251,11 @@ private struct ExtensionPanelView: View {
 
     var body: some View {
         let display = appState.extensionPanels.card(panel, in: project).display
-        VStack(alignment: .leading, spacing: 4) {
-            header(display)
-                .padding(.horizontal, ExtensionPanelRow.insets.leading)
+        GroupBox {
             content(display)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        } label: {
+            header(display)
         }
     }
 
@@ -276,7 +280,6 @@ private struct ExtensionPanelView: View {
                     .accessibilityLabel(problem)
             }
         }
-        .font(.headline)
     }
 
     @ViewBuilder

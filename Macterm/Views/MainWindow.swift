@@ -1006,26 +1006,23 @@ struct EmptyProjectView: View {
     private var appState
 
     var body: some View {
-        let extensionPanels = Dictionary(
-            ProjectPanelGrid.extensionPanels(in: project, appState: appState).map { ($0.id, $0) }
-        ) { first, _ in first }
-        let shown = ProjectPanelGrid.shown(in: project, extensionPanels: extensionPanels, appState: appState)
+        let screen = ProjectPanelGrid.screen(for: project, appState: appState)
         GeometryReader { geometry in
-            if shown.isEmpty {
+            if screen.placed.isEmpty {
                 ContentUnavailableView {
                     Label("No Panels", systemImage: "square.grid.2x2")
                 }
             } else {
-                let layout = ProjectScreenGrid.layout(shown, width: geometry.size.width)
+                let layout = ProjectScreenGrid.layout(screen.placed, width: geometry.size.width)
                 ScrollView {
-                    ProjectPanelGrid(project: project, layout: layout, extensionPanels: extensionPanels)
+                    ProjectPanelGrid(project: project, layout: layout, extensionPanels: screen.extensionPanels)
                         .padding(ProjectScreenGrid.padding)
                         .frame(maxWidth: .infinity, minHeight: geometry.size.height)
                 }
                 .scrollBounceBehavior(.basedOnSize)
             }
         }
-        .extensionPanelRuns(for: project)
+        .extensionPanelRuns(screen.running, for: project)
     }
 }
 

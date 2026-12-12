@@ -68,15 +68,17 @@ struct ProjectScreenGridTests {
             Self.placed("docker/Images", .small, 5, 3),
         ]
         let narrow = ProjectScreenGrid.layout(stored, width: Self.width(columns: 2))
+        #expect(narrow.frames.map(\.panel) == ["macterm/title", "docker/Images", "docker/Containers"])
         #expect(narrow.frames.map(\.rect.origin) == [
-            CGPoint(x: 0, y: 146),
             .zero,
             CGPoint(x: 146, y: 0),
+            CGPoint(x: 0, y: 146),
         ])
         let wide = ProjectScreenGrid.layout(stored, width: Self.width(columns: 6))
+        #expect(wide.frames.map(\.panel) == ["macterm/title", "docker/Containers", "docker/Images"])
         #expect(wide.frames.map(\.rect.origin) == [
-            CGPoint(x: 584, y: 0),
             .zero,
+            CGPoint(x: 584, y: 0),
             CGPoint(x: 730, y: 438),
         ])
         #expect(wide.size.height == ProjectScreenGrid.length(4))

@@ -4,9 +4,10 @@ import SwiftUI
 import Testing
 
 /// How many rows a list panel of each size shows (design 018 §1). The panel
-/// shows the longest list that fits its body (`ExtensionPanelRows`), so this
-/// measures the laid-out views as `ViewThatFits` does, with rows that have
-/// every field.
+/// shows the longest list that fits its body (`ExtensionPanelRows`). The
+/// test measures each list that `ViewThatFits` can pick and takes the
+/// longest that fits, with rows that have every field. The counts depend on
+/// the system's metrics of a group box and a row.
 @MainActor
 struct ProjectPanelGridTests {
     private static func items(_ count: Int, subtitle: Bool) -> [PaletteItem] {
@@ -26,15 +27,22 @@ struct ProjectPanelGridTests {
         NSHostingView(rootView: view).fittingSize.height
     }
 
-    /// The height and width of the body of a list panel of `size`: the
-    /// panel less the group box's insets, the title and the gap under it.
+    /// The size of the body of a list panel of `size`: the panel less the
+    /// group box's insets and its label (the extension's icon and the
+    /// panel's name, as `ExtensionPanelView` draws it).
     private static func body(_ size: PanelSize) -> CGSize {
         let inner: CGFloat = 40
-        let box = NSHostingView(rootView: GroupBox { Color.clear.frame(width: inner, height: inner) }).fittingSize
-        let title = height(Text(verbatim: "Containers").font(.headline))
+        let box = NSHostingView(rootView: GroupBox {
+            Color.clear.frame(width: inner, height: inner)
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "shippingbox")
+                Text(verbatim: "Containers")
+            }
+        }).fittingSize
         return CGSize(
             width: ProjectScreenGrid.length(size.span.columns) - (box.width - inner),
-            height: ProjectScreenGrid.length(size.span.rows) - (box.height - inner) - title - 4
+            height: ProjectScreenGrid.length(size.span.rows) - (box.height - inner)
         )
     }
 
@@ -65,13 +73,13 @@ struct ProjectPanelGridTests {
         #expect(Self.shownRows(.large, of: 9, subtitle: false) == 8)
     }
 
-    /// Rows with a subtitle are two lines: a medium panel 2, a large 5. A
+    /// Rows with a subtitle are two lines: a medium panel 2, a large 6. A
     /// small panel shows the title only, so it still shows 3.
     @Test
     func rows_with_a_subtitle_take_more_height() {
         #expect(Self.shownRows(.small, of: 9) == 3)
         #expect(Self.shownRows(.medium, of: 9) == 2)
-        #expect(Self.shownRows(.large, of: 9) == 5)
+        #expect(Self.shownRows(.large, of: 9) == 6)
     }
 
     @Test

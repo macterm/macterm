@@ -21,13 +21,65 @@ enum ProjectScreenGrid {
     }
 
     struct Layout: Equatable {
-        /// The frames, in the order of the stored panels, from the top left
-        /// of `size`.
+        /// The frames, in reading order, from the top left of `size`.
         let frames: [Frame]
         /// The size of the panels' area, with no padding.
         let size: CGSize
         /// The number of lattice columns; 1 when the panels are stacked.
         let columns: Int
+    }
+
+    /// The panels of one project's screen.
+    struct Panels: Equatable {
+        /// The panels that draw, in stored order.
+        let placed: [PanelArrangement.Placed]
+        /// The ids of the extension panels that run while the screen shows.
+        /// A panel whose card shows nothing still runs, so it can come back.
+        let running: [String]
+    }
+
+    /// The panels of a project's screen.
+    ///
+    /// - `stored`: the arrangement of `panels.yaml`, nil with no file.
+    /// - `installed`: the offers of the installed extension panels and the
+    ///   settled extensions (`ExtensionPanel.read`), for
+    ///   `PanelArrangement.resolve`.
+    /// - `extensionPanels`: false for a remote project and a project with
+    ///   no folder, which draw no extension panel (design 017 §4, option A).
+    /// - `drawing`: the extension panels whose card shows something now.
+    ///
+    /// With a file, a panel that draws nothing keeps its cells. With no file,
+    /// the derived default is made from the panels that draw, so it has no
+    /// hole, and it has Shortcuts when no extension panel draws.
+    static func panels(
+        stored: PanelArrangement?,
+        installed: (offers: [PanelOffer], settled: Set<String>),
+        extensionPanels: Bool,
+        hasFolder: Bool,
+        drawing: Set<String>
+    ) -> Panels {
+        let offers = installed.offers
+        let screenOffers = extensionPanels ? offers.filter { $0.places.contains(.screen) } : []
+        let arrangement: PanelArrangement
+        let running: [String]
+        if let stored {
+            arrangement = PanelArrangement.resolve(stored: stored, extensionOffers: offers, settled: installed.settled)
+            let onScreen = Set(arrangement.screen.map(\.panel))
+            running = screenOffers.map(\.id).filter(onScreen.contains)
+        } else {
+            arrangement = PanelArrangement.derived(extensionOffers: screenOffers.filter { drawing.contains($0.id) })
+            running = screenOffers.map(\.id)
+        }
+        let runs = Set(running)
+        let placed = arrangement.screen.filter { panel in
+            switch panel.panel {
+            case PanelOffer.title.id,
+                 PanelOffer.shortcuts.id: true
+            case PanelOffer.folder.id: hasFolder
+            default: runs.contains(panel.panel) && drawing.contains(panel.panel)
+            }
+        }
+        return Panels(placed: placed, running: running)
     }
 
     /// The number of lattice columns in `width` points of the screen (the
@@ -60,7 +112,16 @@ enum ProjectScreenGrid {
             ))
         }
         let bottom = frames.map(\.rect.maxY).max() ?? 0
-        return Layout(frames: frames, size: CGSize(width: length(columns), height: bottom), columns: columns)
+        return Layout(frames: readingOrder(frames), size: CGSize(width: length(columns), height: bottom), columns: columns)
+    }
+
+    /// The frames in the order that a reader sees them, so VoiceOver reads
+    /// the panels as they draw.
+    private static func readingOrder(_ frames: [Frame]) -> [Frame] {
+        frames.enumerated().sorted { first, second in
+            let (a, b) = (first.element.rect.origin, second.element.rect.origin)
+            return (a.y, a.x, first.offset) < (b.y, b.x, second.offset)
+        }.map(\.element)
     }
 
     /// Each panel at `width`, one under the other, in reading order.
