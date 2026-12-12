@@ -64,12 +64,12 @@ Then do these steps:
 - **`extension.yaml`** with these keys:
   - `name`.
   - `description`: one line that starts with a verb.
-  - `icon`: an SF Symbol name, or the path of a PNG file in the folder. The card of the extension and each of its palettes show it. A PNG must be exactly 128×128 pixels, with the shape in the alpha channel. Macterm draws it in the color of the theme.
+  - `icon`: an SF Symbol name, or the path of a PNG file in the folder. The card of the extension and each of its palettes show it. A PNG must be exactly 128×128 pixels, with the shape in the alpha channel. Macterm draws it in the color of the theme. A node, an item or a listing row of a palette can also name a PNG of the folder as its `icon:`, with the same rule. A listing row can name its own file from its data, for example one icon for each state of a pull request.
   - `authors`: the GitHub usernames of the people who maintain the extension. A change to an extension that another person wrote needs the approval of that person in the pull request.
 - **At least one palette** in `palettes/`.
 - **`README.md`**.
 - **No hidden files.** Macterm keeps its record of an install in `.source.json` in the folder.
-- **Files under 500 KB each.** All files are text, except the screenshots and the icon file.
+- **Files under 500 KB each.** All files are text, except the screenshots and the icon files.
 - **Screenshots, if any, in `screenshots/`.** Use at most 6 PNG files. Each file is exactly 1600×1000 pixels. Then the screenshots of all extensions look the same in the gallery.
 
 ## Screenshots

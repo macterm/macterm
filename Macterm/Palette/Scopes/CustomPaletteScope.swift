@@ -317,7 +317,7 @@ final class CustomPaletteScope: PaletteScope {
                 id: "menu:\(index)",
                 title: entry.title,
                 subtitle: entry.subtitle,
-                icon: entry.icon ?? node.icon,
+                icon: entry.icon ?? node.fixedIcon,
                 exports: entry.exports,
                 outcome: entry.outcome,
                 operand: entry.outcome.literalOperand,
@@ -337,7 +337,7 @@ final class CustomPaletteScope: PaletteScope {
                 // is the title unless the row's `match:` leads with another.
                 let highlights = !search.isEmpty && row.match.first == row.title
                     ? rowSearch.index.highlights(search, at: index) : []
-                return listedItem(row, at: index, listing: listing, nodeIcon: node.icon, context: context)
+                return listedItem(row, at: index, listing: listing, nodeIcon: node.fixedIcon, context: context)
                     .with(score: -Int(score), highlights: highlights)
             }
         } ?? []
@@ -409,9 +409,13 @@ final class CustomPaletteScope: PaletteScope {
         let icon = entry?.icon(row.icon)
         switch row.outcome {
         case let .enter(node):
-            let nextIcon = entry?.icon(palette(context)?.nodes[node]?.icon ?? row.icon) ?? target.pill.icon
+            // The pill shows the icon that the node or the row names, or none
+            // when that is an icon file with no good copy. With no name, it
+            // keeps the pill of this frame.
+            let named = palette(context)?.nodes[node]?.fixedIcon ?? row.icon
+            let nextIcon = named == nil ? target.pill.icon : entry?.icon(named)
             let next = target.entering(node, pill: PalettePill(title: row.title, icon: nextIcon), adding: row.exports)
-            return PaletteItem(
+            var item = PaletteItem(
                 id: "\(target.node)/\(row.id)",
                 title: row.title,
                 subtitle: subtitle,
@@ -423,6 +427,10 @@ final class CustomPaletteScope: PaletteScope {
                 state: row.state,
                 action: {}
             )
+            // A row that names an icon file with no good copy draws no icon,
+            // not the icon of the pill that it opens (`ExtensionIconFiles.icon`).
+            if row.icon != nil, icon == nil { item.icon = nil }
+            return item
         case let .perform(action):
             let operand = row.operand
             return PaletteItem(

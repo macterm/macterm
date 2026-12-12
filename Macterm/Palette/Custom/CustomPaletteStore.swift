@@ -180,7 +180,7 @@ final class CustomPaletteStore {
                 return try? Data(contentsOf: url)
             }
             let files = ExtensionSource.files(in: folder)
-            let paletteIcons = ExtensionIconFiles(paths: files.keys) { path in
+            let paletteIcons = ExtensionIconFiles(paths: Self.pngPaths(in: folder)) { path in
                 try? Data(contentsOf: folder.appendingPathComponent(path))
             }
             let palettes = Self.extensionEntries(id: id, folder: folder, icon: icon, iconFiles: paletteIcons)
@@ -342,6 +342,24 @@ final class CustomPaletteStore {
     private static func modificationDate(_ url: URL) -> Date {
         (try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.contentModificationDateKey]))?
             .contentModificationDate ?? .distantPast
+    }
+
+    /// The paths of the PNGs in an extension's folder, a link to a file
+    /// (from a dotfiles manager) too. `ExtensionSource.files(in:)` skips a
+    /// link, because Install never writes one.
+    private static func pngPaths(in folder: URL) -> [String] {
+        let root = folder.resolvingSymlinksInPath().standardizedFileURL.path + "/"
+        let enumerator = FileManager.default.enumerator(
+            at: folder.resolvingSymlinksInPath(),
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles]
+        )
+        var paths: [String] = []
+        while let url = enumerator?.nextObject() as? URL {
+            let path = String(url.standardizedFileURL.path.dropFirst(root.count))
+            if MactermExtension.isIconFile(path) { paths.append(path) }
+        }
+        return paths
     }
 
     private static func iconKey(_ url: URL) -> String {

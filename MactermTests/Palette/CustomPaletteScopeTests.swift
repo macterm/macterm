@@ -279,6 +279,8 @@ struct CustomPaletteScopeTests {
               - { title: Repo, action: { copy: x } }
               - { title: Gone, icon: icons/gone.png, action: { copy: x } }
               - { title: Pulls, enter: pulls }
+              - { title: Gone Pulls, icon: icons/gone.png, enter: pulls }
+              - { title: Linked, icon: icons/linked.png, action: { copy: x } }
           pulls:
             icon: .icon
             list: pulls
@@ -300,14 +302,38 @@ struct CustomPaletteScopeTests {
 
         let entry = try #require(store.entry(id: "t/pulls"))
         #expect(entry.palette != nil, "a missing icon file never stops the palette")
-        #expect(entry.iconProblems == ["root item 2 (Gone): icon: no file icons/gone.png"])
+        #expect(entry.iconProblems == [
+            "root item 2 (Gone): icon: no file icons/gone.png",
+            "root item 4 (Gone Pulls): icon: no file icons/gone.png",
+            "root item 5 (Linked): icon: no file icons/linked.png",
+        ])
         #expect(store.installedExtension(id: "t")?.problem == "palettes/pulls.yaml: root item 2 (Gone): icon: no file icons/gone.png")
+
+        // A new icon file is seen on the next open, as an edit to a palette
+        // is. A dotfiles manager keeps it as a link.
+        let target = dir.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("linked.png")
+        let linked = PaletteRegistryTests.png(side: MactermExtension.iconPixelSize) + Data([2])
+        try linked.write(to: target)
+        try FileManager.default.createSymbolicLink(at: icons.appendingPathComponent("linked.png"), withDestinationURL: target)
+        store.reloadIfChanged()
+        #expect(try #require(store.entry(id: "t/pulls")).iconProblems.count == 2)
 
         let root = try #require(store.rootTarget(id: "t/pulls"))
         let menu = CustomPaletteScope(target: root, runner: Recorder().runner)
         menu.activate(context: context) {}
         let items = menu.sections(for: PaletteQuery(raw: ""), context: context).flatMap(\.items)
-        #expect(items.map(\.icon) == [.image(repo), nil, .image(repo)], "an item without its own icon takes the node's")
+        #expect(
+            items.map(\.icon) == [.image(repo), nil, .image(repo), nil, .image(linked)],
+            "an item without its own icon takes the node's, and a missing file draws no icon, not the pill's"
+        )
+        guard case let .custom(next)? = items[3].opensScope else { Issue.record("Gone Pulls does not enter a node")
+            return
+        }
+        #expect(next.pill.icon == nil, "the pill of a missing file has no icon too")
+        guard case let .custom(pulls)? = items[2].opensScope else { Issue.record("Pulls does not enter a node")
+            return
+        }
+        #expect(pulls.pill.icon == .image(repo), "a listing's path into each row is no icon of its pill")
 
         let recorder = Recorder()
         recorder.outputs["pulls"] = CustomPaletteCommandResult(

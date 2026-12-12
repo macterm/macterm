@@ -381,6 +381,13 @@ struct CustomPalette: Equatable, Identifiable {
         let listing: Listing?
         /// The glyph every row shows unless the row names its own.
         let icon: String?
+
+        /// `icon` when it is one value for the whole node. A listing's
+        /// `icon:` that starts with `.` is a path into each row, so it is
+        /// no glyph of the node, its written items or its pill.
+        var fixedIcon: String? {
+            listing != nil && icon?.hasPrefix(".") == true ? nil : icon
+        }
     }
 
     struct Item: Equatable {
