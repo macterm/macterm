@@ -17,18 +17,26 @@ struct WhatsNewSheet: View {
     /// Continue on the last page, with the value of the box.
     let onContinue: (_ endHostSessions: Bool) -> Void
 
-    @State private var pageIndex = 0
+    @State private var flow: WhatsNewFlow
     @State private var endHostSessions = true
 
-    private let pages = WhatsNewPage.pages()
+    private let pages: [WhatsNewPage]
+
+    init(request: WhatsNewRequest, onContinue: @escaping (_ endHostSessions: Bool) -> Void) {
+        self.request = request
+        self.onContinue = onContinue
+        let pages = WhatsNewPage.pages()
+        self.pages = pages
+        _flow = State(initialValue: WhatsNewFlow(pageCount: pages.count, hasHostBox: !request.hostSessions.isEmpty))
+    }
 
     var body: some View {
         VStack(spacing: 20) {
             Text("What's New in Macterm 2")
                 .font(.largeTitle.bold())
                 .multilineTextAlignment(.center)
-            page(pages[pageIndex], isLast: pageIndex == pages.count - 1)
-                .id(pageIndex)
+            page(pages[flow.pageIndex], isLast: flow.isLastPage)
+                .id(flow.pageIndex)
                 .frame(width: Self.contentWidth, height: Self.pageHeight, alignment: .top)
             continueButton
         }
@@ -48,8 +56,9 @@ struct WhatsNewSheet: View {
     /// One height for every page, so the sheet does not change size and never
     /// scrolls: the clip and two lines of the feature.
     private static let pageHeight: CGFloat = clipHeight + 80
-    /// Rounder than the system's sheet, as Ethan asked (review 0956).
-    private static let cornerRadius: CGFloat = 26
+    /// Rounder than the system's sheet, as Ethan asked (reviews 0956 and
+    /// 0959: 26 pt was rounder, and he asked for more).
+    private static let cornerRadius: CGFloat = 40
 
     private func page(_ page: WhatsNewPage, isLast: Bool) -> some View {
         VStack(spacing: 16) {
@@ -96,7 +105,7 @@ struct WhatsNewSheet: View {
             Text("Continue").frame(maxWidth: .infinity)
         }
         .controlSize(.extraLarge)
-        .keyboardShortcut(.defaultAction)
+        .keyboardShortcut(flow.returnContinues ? .defaultAction : nil)
         if #available(macOS 26.0, *), WindowAppearance.glassSupported {
             button.buttonStyle(.glassProminent).buttonSizing(.flexible)
         } else {
@@ -105,11 +114,42 @@ struct WhatsNewSheet: View {
     }
 
     private func advance() {
-        if pageIndex < pages.count - 1 {
-            pageIndex += 1
-        } else {
+        if flow.advance() == .finish {
             onContinue(endHostSessions && !request.hostSessions.isEmpty)
         }
+    }
+}
+
+/// Where the sheet is in its pages, and what Return does there.
+///
+/// Return is Continue on each page, so a run of Return presses goes through
+/// the pages. It must not also close the last page while the box "End old
+/// sessions on your hosts" is on it: the box is on, and the user did not see
+/// it (review 0959). On that page Continue is not the default button, as a
+/// macOS dialog gives no default button to an action that the user can
+/// regret. The user clicks Continue there. No timer: a delay would let a slow
+/// run of presses through.
+struct WhatsNewFlow: Equatable {
+    let pageCount: Int
+    /// The last page has the box for the v1 sessions on hosts.
+    let hasHostBox: Bool
+    private(set) var pageIndex = 0
+
+    enum Step: Equatable {
+        case nextPage
+        case finish
+    }
+
+    var isLastPage: Bool { pageIndex == pageCount - 1 }
+
+    /// Return presses Continue on this page.
+    var returnContinues: Bool { !(isLastPage && hasHostBox) }
+
+    /// Continue: the next page, or on the last page, close the sheet.
+    mutating func advance() -> Step {
+        guard !isLastPage else { return .finish }
+        pageIndex += 1
+        return .nextPage
     }
 }
 

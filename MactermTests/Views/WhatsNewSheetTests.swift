@@ -29,4 +29,44 @@ struct WhatsNewSheetTests {
         #expect(WhatsNewPage.pages(insightsSupported: true).last?.clip == nil)
         #expect(WhatsNewPage.pages(insightsSupported: false).last?.clip == nil)
     }
+
+    /// Presses Return until it no longer presses Continue, as a user who
+    /// holds or hits Return fast does.
+    private static func pressReturnRepeatedly(_ flow: inout WhatsNewFlow, times: Int) -> [WhatsNewFlow.Step] {
+        var steps: [WhatsNewFlow.Step] = []
+        for _ in 0 ..< times where flow.returnContinues {
+            steps.append(flow.advance())
+        }
+        return steps
+    }
+
+    @Test
+    func a_run_of_return_presses_stops_on_the_last_page_when_it_has_the_host_box() {
+        var flow = WhatsNewFlow(pageCount: 6, hasHostBox: true)
+        let steps = Self.pressReturnRepeatedly(&flow, times: 50)
+
+        #expect(steps == Array(repeating: .nextPage, count: 5))
+        #expect(flow.isLastPage)
+        #expect(!flow.returnContinues)
+        // A click on Continue closes it.
+        #expect(flow.advance() == .finish)
+    }
+
+    @Test
+    func with_no_host_box_return_goes_through_every_page_and_closes_the_sheet() {
+        var flow = WhatsNewFlow(pageCount: 5, hasHostBox: false)
+        let steps = Self.pressReturnRepeatedly(&flow, times: 5)
+
+        #expect(steps == Array(repeating: .nextPage, count: 4) + [.finish])
+    }
+
+    @Test
+    func return_continues_on_every_page_before_the_last() {
+        var flow = WhatsNewFlow(pageCount: 6, hasHostBox: true)
+        for _ in 0 ..< 5 {
+            #expect(flow.returnContinues)
+            #expect(flow.advance() == .nextPage)
+        }
+        #expect(!flow.returnContinues)
+    }
 }
