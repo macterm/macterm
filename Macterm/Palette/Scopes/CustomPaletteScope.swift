@@ -240,6 +240,9 @@ final class CustomPaletteScope: PaletteScope {
         pendingQuery = nil
     }
 
+    /// ⌘R and Retry. After a failed run for the typed text, only that run
+    /// runs again. Else the file is read again and the first listing runs,
+    /// and a run for the typed text follows it.
     func retry() {
         // A failed run for the typed text runs again; the next `sections`
         // starts it.
