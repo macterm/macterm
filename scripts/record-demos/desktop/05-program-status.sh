@@ -11,7 +11,7 @@
 # take.mov (the master), take.focus.jsonl, clip.mp4 and strip.png.
 #
 # Before you run it:
-#   - Run it in an empty AeroSpace workspace (`aerospace workspace 9`): the
+#   - Run it in an empty AeroSpace space: the
 #     preflight refuses another window in the focused space.
 #   - `claude auth status` must say loggedIn. The take spends one short prompt
 #     of the model Haiku.
