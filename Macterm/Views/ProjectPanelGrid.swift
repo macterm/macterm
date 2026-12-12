@@ -234,10 +234,11 @@ struct ShortcutsPanel: View {
     }
 }
 
-/// An extension panel: the extension's icon and the panel's name as the
-/// title, then as many rows as its size holds (design 017 §1, §3; design
-/// 018 §1). The title and the "N More" row open the palette at the
-/// panel's node.
+/// An extension panel: as many rows as its size holds, with no title and
+/// no icon (design 017 §1, §3; design 018 §1). As a desktop widget, a panel
+/// says what it is by its rows (Ethan, UI review 0926). The panel's name is
+/// its accessibility label and the start of the help of an error. The
+/// "N More" row opens the palette at the panel's node.
 private struct ExtensionPanelView: View {
     let panel: ExtensionPanel
     let project: Project
@@ -253,49 +254,42 @@ private struct ExtensionPanelView: View {
         GroupBox {
             content(display)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        } label: {
-            header(display)
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(verbatim: panel.name))
     }
 
-    private func header(_ display: ExtensionPanelCard.Display) -> some View {
-        HStack(spacing: 6) {
-            Button(action: openNode) {
-                HStack(spacing: 6) {
-                    PaletteIconImage(icon: panel.icon)
-                        .foregroundStyle(.secondary)
-                    Text(panel.name)
-                        .lineLimit(1)
-                }
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            if let problem = display.problem {
-                // The glyph that a palette row with a problem has: the last
-                // run failed, with old rows under it or none.
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(Color(nsColor: .systemRed))
-                    .help(problem)
-                    .accessibilityLabel(problem)
-            }
-        }
+    /// The help of an error: the panel's name, then the error, because the
+    /// panel has no title that names it.
+    private func help(_ problem: String) -> String {
+        String(
+            localized: "\(panel.name): \(problem)",
+            comment: "The help of an error on a project screen panel: the panel's name, then the error"
+        )
     }
 
     @ViewBuilder
     private func content(_ display: ExtensionPanelCard.Display) -> some View {
         switch display {
-        case let .rows(rows, more, _):
-            ExtensionPanelRows(items: items(rows), more: more, style: rowStyle, run: run, openMore: openNode)
+        case let .rows(rows, more, problem):
+            ExtensionPanelRows(
+                items: items(rows),
+                more: more,
+                problem: problem.map(help),
+                style: rowStyle,
+                run: run,
+                openMore: openNode
+            )
         case let .problem(problem):
             Text(verbatim: problem)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .help(problem)
+                .help(help(problem))
                 .padding(ExtensionPanelRow.insets)
         case .loading:
-            // The spinner is in the body, not beside the title (Ethan, UI
-            // review 0894). The panel has a fixed size, so the body does too.
+            // The spinner alone fills the body (Ethan, UI reviews 0894 and
+            // 0926). The panel has a fixed size, so the body does too.
             ProgressView()
                 .controlSize(.small)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -354,6 +348,9 @@ private struct ExtensionPanelView: View {
 struct ExtensionPanelRows: View {
     let items: [PaletteItem]
     let more: Int
+    /// The error of the last run, when it failed after an earlier run gave
+    /// the rows, with the panel's name. The last row shows it, always.
+    var problem: String?
     let style: ExtensionPanelRow.Style
     let run: (PaletteItem) -> Void
     let openMore: () -> Void
@@ -388,14 +385,28 @@ struct ExtensionPanelRows: View {
                 }
                 .buttonStyle(.plain)
             }
+            if let problem {
+                // The glyph that a palette row with a problem has. The
+                // panel has no title to carry it.
+                Label {
+                    Text(verbatim: problem)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(Color(nsColor: .systemRed))
+                }
+                .help(problem)
+                .padding(ExtensionPanelRow.insets)
+            }
         }
     }
 }
 
 /// A row of a list panel: the palette row's title, subtitle, detail and
 /// state dot, in system colors, as a native button. A small panel shows
-/// the title only. No icon: the panel's title has the extension's icon,
-/// and on each row it repeated (Ethan, UI review 0877).
+/// the title only. No icon: on each row the extension's icon repeated
+/// (Ethan, UI review 0877).
 struct ExtensionPanelRow: View {
     enum Style {
         /// The title, subtitle, detail and state.

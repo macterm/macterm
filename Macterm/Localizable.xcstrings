@@ -501,6 +501,29 @@
         }
       }
     },
+    "%@: %@" : {
+      "comment" : "The help of an error on a project screen panel: the panel's name, then the error",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@: %2$@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@: %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@：%2$@"
+          }
+        }
+      }
+    },
     "%@s" : {
       "comment" : "A duration in seconds, as in 4.2s",
       "localizations" : {
