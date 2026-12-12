@@ -142,8 +142,8 @@ struct SidebarContent: View {
     private var presentation: SidebarPresentationState
     private let isInteractive: Bool
     /// True in the overlay sidebar (`SidebarOverlayPanel`). Its panel draws
-    /// the glass, so its footer has no background of its own, and the
-    /// footer's edge is always soft (`SidebarFooterAccessory.edgeStyle`).
+    /// the glass, so its SwiftUI footer bar has no background of its own
+    /// (`rowsEndAtFooter`).
     private let isOverlay: Bool
 
     init(
@@ -287,7 +287,6 @@ struct SidebarContent: View {
                         state.openCommandPalette(scope: .input(.newProject))
                     }),
                     isOn: showNewProjectButton,
-                    followsRows: !isOverlay,
                     isInstalled: $footerInAccessory
                 )
             }

@@ -35,22 +35,14 @@ struct SidebarFooterAccessoryTests {
         #expect(!under(900))
     }
 
-    /// In the window's sidebar, the edge is hard while rows are under the
-    /// footer, and soft while none are (ui-review 0809).
+    /// The edge is hard while rows are under the footer, and soft while
+    /// none are, in the window's sidebar and in the overlay sidebar
+    /// (ui-review 0809, issue 0938).
     @Test
     @available(macOS 26.1, *)
-    func the_sidebar_footer_follows_the_rows() {
-        #expect(SidebarFooterAccessory.edgeStyle(hasRowsUnder: true, followsRows: true) == .hard)
-        #expect(SidebarFooterAccessory.edgeStyle(hasRowsUnder: false, followsRows: true) == .soft)
-    }
-
-    /// In the overlay sidebar, the edge is always soft, as the `List`'s
-    /// was there (ui-review 0869).
-    @Test
-    @available(macOS 26.1, *)
-    func the_overlay_footer_is_always_soft() {
-        #expect(SidebarFooterAccessory.edgeStyle(hasRowsUnder: true, followsRows: false) == .soft)
-        #expect(SidebarFooterAccessory.edgeStyle(hasRowsUnder: false, followsRows: false) == .soft)
+    func the_footer_follows_the_rows() {
+        #expect(SidebarFooterAccessory.edgeStyle(hasRowsUnder: true) == .hard)
+        #expect(SidebarFooterAccessory.edgeStyle(hasRowsUnder: false) == .soft)
     }
 
     /// The probe finds the item of the nearest split view controller that
