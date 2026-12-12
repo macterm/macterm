@@ -619,7 +619,7 @@ struct CustomPaletteFileTests {
     @Test(.enabled(if: WebsiteDocs.canRun, "needs a checkout of macterm/website: set MACTERM_WEBSITE_DIR"))
     func every_palette_file_in_the_docs_reads() throws {
         let examples = try Self.docsExamples()
-        #expect(Set(examples.keys) == ["git", "docker", "ssh"])
+        #expect(Set(examples.keys) == ["git", "docker", "ssh", "worktrees"])
         for (id, yaml) in examples {
             #expect(throws: Never.self, "the docs' \(id).yaml doesn't read") {
                 try Self.palette(yaml, id: id)
