@@ -256,16 +256,21 @@ struct ExtensionPanelsTests {
         #expect(!fake.commands.contains("containers"))
     }
 
-    /// A repository panel whose program is not installed shows no card
-    /// (TASTE.md, Quiet): its palette's `when:` fails first, and its listing
-    /// never runs. Kubernetes shows "Needs kubectl" on purpose, so it is not
-    /// here.
-    @Test(arguments: ["claude-code/Sessions", "docker/Containers", "podman/Containers"])
-    func a_repository_panel_with_no_program_shows_no_card(id: String) async throws {
+    /// A store over the extensions of the repository.
+    private static func repositoryStore() -> CustomPaletteStore {
         let extensions = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("extensions", isDirectory: true)
-        let store = CustomPaletteStore(extensionsURL: extensions, hotkeys: .isolated())
+        return CustomPaletteStore(extensionsURL: extensions, hotkeys: .isolated())
+    }
+
+    /// A repository panel whose program is not there or not running shows
+    /// no card (TASTE.md, Quiet): its palette's `when:` fails first, and its
+    /// listing never runs. Kubernetes shows "Needs kubectl" on purpose, so it
+    /// is not here.
+    @Test(arguments: ["claude-code/Sessions", "docker/Containers", "podman/Containers"])
+    func a_repository_panel_whose_when_fails_shows_no_card(id: String) async throws {
+        let store = Self.repositoryStore()
         let panel = try #require(ExtensionPanel.all(in: store).first { $0.id == id })
         let palette = try #require(store.palette(id: panel.paletteID))
         let condition = try #require(palette.condition, "the palette has a when:")
@@ -279,6 +284,45 @@ struct ExtensionPanelsTests {
         var card = ExtensionPanelCard()
         card.apply(outcome)
         #expect(card.display == .none)
+    }
+
+    /// The `when:` of claude-code passes for `claude` on the PATH and for
+    /// `claude` in a place of its installer (which `.zshrc` can put on the
+    /// PATH, out of reach of a check), and fails with neither.
+    @Test
+    func the_claude_code_when_finds_claude_where_it_is_installed() throws {
+        let palette = try #require(Self.repositoryStore().palette(id: "claude-code/claude-code"))
+        let command = try #require(palette.condition?.command)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("macterm-claude-when-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let home = root.appendingPathComponent("home")
+        let bin = root.appendingPathComponent("bin")
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        func placeClaude(in folder: URL) throws {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let file = folder.appendingPathComponent("claude")
+            try "#!/bin/sh\n".write(to: file, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
+        }
+        func status() throws -> Int32 {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/bin/sh")
+            process.arguments = ["-o", "errexit", "-c", command]
+            process.environment = ["HOME": home.path, "PATH": bin.path]
+            try process.run()
+            process.waitUntilExit()
+            return process.terminationStatus
+        }
+        #expect(try status() != 0, "no claude")
+        try placeClaude(in: bin)
+        #expect(try status() == 0, "claude on the PATH")
+        try FileManager.default.removeItem(at: bin.appendingPathComponent("claude"))
+        try placeClaude(in: home.appendingPathComponent(".local/bin"))
+        #expect(try status() == 0, "the native installer's place")
+        try FileManager.default.removeItem(at: home.appendingPathComponent(".local"))
+        try placeClaude(in: home.appendingPathComponent(".claude/local"))
+        #expect(try status() == 0, "the local install's place")
     }
 
     @Test

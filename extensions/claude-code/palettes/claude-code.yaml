@@ -5,7 +5,13 @@
 name: Claude Code
 description: Manage Claude Code sessions in this project
 requires: [claude, jq]
-when: { run: command -v claude, unavailable: Claude Code is not installed }
+# Claude Code is installed: on the PATH of the login shell, or in the place
+# where its installer puts it. The native installer asks for that folder on
+# the PATH in .zshrc or .bashrc, which only an interactive shell reads, and a
+# check is not interactive. A `run: claude` action is.
+when:
+  run: command -v claude >/dev/null || [ -x "$HOME/.local/bin/claude" ] || [ -x "$HOME/.claude/local/claude" ]
+  unavailable: Claude Code is not installed
 root: menu
 nodes:
   # New Session and All Sessions, then the three most recent sessions.
