@@ -807,14 +807,13 @@ private extension CommandPalettePanel {
 /// search's, and the panel's surface stays the panel's. The row is always
 /// laid out, empty on the root, so each pill — the first included — is an
 /// insertion into a row that is already there and blurs in where it lands.
-/// The current screen's pill is drawn in full; its ancestors are muted and
-/// pop the stack back to themselves when clicked. When the whole row does
-/// not fit the panel, every ancestor with an icon collapses to its icon
-/// (Ethan, 0931), and the current pill takes the width that is left; a
-/// title still too long truncates in the middle. An ancestor with no icon
-/// (an input screen) has nothing to collapse to: it keeps its title, cut in
-/// the middle only when the row has no room for it. The row never outgrows
-/// the panel (`PaletteBreadcrumbLayout`).
+/// The current screen's pill is drawn in full. Its ancestors are muted, and
+/// a click on one pops the stack back to it. When the whole row does not fit
+/// the panel, each ancestor with an icon shows its icon alone (Ethan, 0931).
+/// The current pill then takes the width first, and a title that is still
+/// too long truncates in the middle. An ancestor with no icon has nothing to
+/// collapse to, so it shrinks into the width that is left. The row never
+/// outgrows the panel (`PaletteBreadcrumbLayout`).
 struct PaletteBreadcrumb: View {
     /// The row's height — what the overlay lifts the panel's anchor by,
     /// with `gap`, so it must be exact.
@@ -871,13 +870,11 @@ struct PaletteBreadcrumb: View {
 }
 
 /// The breadcrumb's row, left to right. When every view fits at its ideal
-/// width, each gets that width. When not, an ancestor pill with an icon
-/// (`collapsing`) gets the width of its smallest form, which is its icon
-/// alone (`PaletteScopePill`). An ancestor with no icon (`shrinking`) gets
-/// its title before the current pill grows past its smallest form, because
-/// its smallest form is an empty capsule. The current pill gets its ideal
-/// width or what is left. A pill reads the width that it is offered, so the
-/// row needs no state.
+/// width, each gets that width. When not, an ancestor with an icon gets the
+/// width of its smallest form, which is its icon alone (`PaletteScopePill`).
+/// The current pill gets its ideal width, or what is left. The ancestors
+/// with no icon then get what is left, from the left. A pill reads the
+/// width that it is offered, so the row needs no state.
 struct PaletteBreadcrumbLayout: Layout {
     /// What a view of the row does when the row does not fit.
     enum Role: LayoutValueKey {
@@ -886,8 +883,8 @@ struct PaletteBreadcrumbLayout: Layout {
         case fixed
         /// Takes its smallest form: an ancestor with an icon.
         case collapsing
-        /// Keeps its title if it can, else truncates in the middle: an
-        /// ancestor with no icon.
+        /// Gets what is left after the current pill, truncated in the
+        /// middle: an ancestor with no icon.
         case shrinking
         /// Takes the width first, down to its smallest form.
         case current
@@ -902,6 +899,9 @@ struct PaletteBreadcrumbLayout: Layout {
 
     let spacing: CGFloat
 
+    /// What `placeSubviews` adds to each width that it offers.
+    static let slack: CGFloat = 0.5
+
     /// The width of each item in a row of `width`.
     static func widths(of items: [Item], in width: CGFloat, spacing: CGFloat) -> [CGFloat] {
         let gaps = spacing * CGFloat(max(items.count - 1, 0))
@@ -915,18 +915,16 @@ struct PaletteBreadcrumbLayout: Layout {
                  .current: item.smallest
             }
         }
+        // The current pill first, then the shrinking ancestors from the left.
+        // Each takes what it needs from what is left, so a second pass with
+        // the width that the first gave gives the same widths.
         var left = width - gaps - widths.reduce(0, +)
-        let shrinking = items.indices.filter { items[$0].role == .shrinking }
-        if !shrinking.isEmpty, left > 0 {
-            let share = left / CGFloat(shrinking.count)
-            for index in shrinking {
-                let more = min(items[index].ideal - widths[index], share)
-                widths[index] += more
-                left -= more
-            }
-        }
-        if let current = items.firstIndex(where: { $0.role == .current }), left > 0 {
-            widths[current] += min(items[current].ideal - widths[current], left)
+        let order = items.indices.filter { items[$0].role == .current }
+            + items.indices.filter { items[$0].role == .shrinking }
+        for index in order where left > 0 {
+            let more = min(items[index].ideal - widths[index], left)
+            widths[index] += more
+            left -= more
         }
         return widths
     }
@@ -947,7 +945,9 @@ struct PaletteBreadcrumbLayout: Layout {
             subviews[index].place(
                 at: CGPoint(x: x, y: bounds.midY),
                 anchor: .leading,
-                proposal: ProposedViewSize(width: widths[index], height: bounds.height)
+                // A little more than the width, so that a rounding error
+                // never makes a pill at its ideal width take its icon alone.
+                proposal: ProposedViewSize(width: widths[index] + Self.slack, height: bounds.height)
             )
             x += widths[index] + spacing
         }

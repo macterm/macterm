@@ -44,21 +44,24 @@ struct PaletteBreadcrumbLayoutTests {
     }
 
     @Test
-    func an_ancestor_with_no_icon_keeps_its_title_before_the_current_pill_grows() {
-        // Its smallest form is an empty capsule, so it gets its title (100)
-        // first; the current pill gets the rest: 320 - 24 - 32 - 6 - 6 - 100.
+    func an_ancestor_with_no_icon_gets_what_is_left_after_the_current_pill() {
+        // The current pill first (200), then the ancestor with no icon: it
+        // grows from 20 by 320 - 24 - (32 + 6 + 20 + 6 + 40) - 160 = 32.
         let rename = Item(role: .shrinking, ideal: 100, smallest: 20)
-        let current = Item(role: .current, ideal: 400, smallest: 40)
+        let current = Item(role: .current, ideal: 200, smallest: 40)
         let widths = PaletteBreadcrumbLayout.widths(of: [github, chevron, rename, chevron, current], in: 320, spacing: 6)
-        #expect(widths == [32, 6, 100, 6, 152])
+        #expect(widths == [32, 6, 52, 6, 200])
     }
 
     @Test
-    func an_ancestor_with_no_icon_truncates_only_when_the_row_has_no_room() {
-        // 160 - 24 - 32 - 6 - 6 - 40 (the current pill's smallest) = 52.
-        let rename = Item(role: .shrinking, ideal: 100, smallest: 20)
-        let current = Item(role: .current, ideal: 400, smallest: 40)
-        let widths = PaletteBreadcrumbLayout.widths(of: [github, chevron, rename, chevron, current], in: 160, spacing: 6)
-        #expect(widths == [32, 6, 52, 6, 40])
+    func a_second_pass_with_the_width_that_the_first_gave_gives_the_same_widths() {
+        // placeSubviews gets the width that sizeThatFits reported.
+        let first = Item(role: .shrinking, ideal: 30, smallest: 20)
+        let second = Item(role: .shrinking, ideal: 100, smallest: 20)
+        let current = Item(role: .current, ideal: 200, smallest: 40)
+        let items = [first, chevron, second, chevron, current]
+        let widths = PaletteBreadcrumbLayout.widths(of: items, in: 320, spacing: 6)
+        let reported = widths.reduce(0, +) + 24
+        #expect(PaletteBreadcrumbLayout.widths(of: items, in: reported, spacing: 6) == widths)
     }
 }
