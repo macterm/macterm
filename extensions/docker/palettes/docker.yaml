@@ -18,3 +18,15 @@ nodes:
       - { title: Logs, subtitle: Follow in a split, action: { run: docker logs -f "$CONTAINER", in: split } }
       - { title: Shell, action: { run: docker exec -it "$CONTAINER" sh, in: split } }
       - { title: Stop, action: { run: docker stop "$CONTAINER" } }
+  # The Containers panel (extension.yaml). The running containers, with
+  # the status as the detail, and a yellow dot for a container that
+  # restarts or is unhealthy. It only reads.
+  running:
+    list: |
+      docker ps --format '{"id":{{json .ID}},"name":{{json .Names}},"image":{{json .Image}},"status":{{json .Status}},"state":{{if or (eq .State "restarting") (gt (len (split .Status "(unhealthy)")) 1)}}"warning"{{else}}null{{end}}}'
+    title: .name
+    subtitle: .image
+    detail: .status
+    state: .state
+    export: { CONTAINER: .id }
+    enter: container

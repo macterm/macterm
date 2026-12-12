@@ -122,3 +122,21 @@ nodes:
         action: { run: kubectl describe service -n "$NAMESPACE" "$SERVICE" }
       - title: Endpoints
         action: { run: kubectl get endpoints -n "$NAMESPACE" "$SERVICE" -o wide }
+
+  # The Pods panel (extension.yaml). The pods of the current context and
+  # namespace that are not ready (a pod that ended with success is not
+  # listed), with the phase as the detail and a red dot. It works alone:
+  # it uses no export of another node. A cluster that does not answer gives
+  # no rows, so no card. With no kubectl (127), the card says what it needs.
+  # It only reads.
+  not-ready:
+    list: |
+      kubectl get --raw /readyz --request-timeout=2s >/dev/null 2>&1 || { status=$?; [ "$status" -eq 127 ] && exit 127; exit 0; }
+      kubectl get pods -o go-template='{{range .items}}{{if ne .status.phase "Succeeded"}}{{$ready := false}}{{range .status.conditions}}{{if and (eq .type "Ready") (eq .status "True")}}{{$ready = true}}{{end}}{{end}}{{if not $ready}}{"name":{{printf "%q" .metadata.name}},"namespace":{{printf "%q" .metadata.namespace}},"phase":{{printf "%q" .status.phase}}}{{"\n"}}{{end}}{{end}}{{end}}'
+    title: .name
+    subtitle: .namespace
+    detail: .phase
+    state: error
+    icon: shippingbox
+    export: { POD: .name, NAMESPACE: .namespace }
+    enter: pod-menu
