@@ -15,4 +15,11 @@ The search looks at the number, the title, the author and the state of the rows 
 
 Each palette is muted outside a git repository. It is also muted in a remote project, because the commands run on this Mac and the folder of a remote project is on its host.
 
-Needs `gh`, the GitHub CLI, and a login. Run `gh auth login` in a terminal one time. When you are not logged in, the palette says so.
+The extension also has two panels, for the project screen and Project Insights. They show only in a local project whose folder is a GitHub repository:
+
+- **Pull Requests**: Up to 20 open pull requests, with the author (and Draft) and the age. The dot shows the result of the checks: green when they pass, yellow while they run, red when one fails. A pull request with no checks has no dot.
+- **Issues**: Up to 50 open issues, with the author and the age.
+
+Click a row to open its screen in the palette. ⌥-click opens it in the browser. The panels refresh every 60 seconds. A panel with nothing open shows no card.
+
+Needs `gh`, the GitHub CLI, and a login. Run `gh auth login` in a terminal one time. When you are not logged in, the palette and the panels say so.

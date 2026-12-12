@@ -59,3 +59,39 @@ nodes:
     icon: safari
     action: { open: . }
     alt: { title: Copy Link, copy: . }
+  # The Pull Requests panel (extension.yaml). Up to 20 open pull requests,
+  # with the result of the checks as the dot (no dot with no checks) and
+  # the age as the detail. It works alone: it uses no export of another node.
+  # A folder with no GitHub repository gives no rows, so no card (gh.sh).
+  open:
+    list: |
+      rows='
+        def checks:
+          [.statusCheckRollup[]?
+            | if .__typename == "StatusContext" then .state
+              elif .status == "COMPLETED" then .conclusion
+              else "PENDING" end]
+          | if length == 0 then null
+            elif any(.[]; IN("FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE"))
+              then "error"
+            elif any(.[]; IN("PENDING", "EXPECTED", "QUEUED", "IN_PROGRESS", "WAITING", "REQUESTED"))
+              then "warning"
+            else "ok" end;
+        def age:
+          ([now - (.createdAt | fromdate), 0] | max) as $s
+          | if $s < 3600 then "\($s / 60 | floor)m"
+            elif $s < 86400 then "\($s / 3600 | floor)h"
+            else "\($s / 86400 | floor)d" end;
+        .[] | {
+          number, url, age: age, checks: checks,
+          title: "#\(.number) \(.title)",
+          author: ([.author.login // empty, (if .isDraft then "Draft" else empty end)] | join(" · "))
+        }'
+      "$MACTERM_EXTENSION_DIR/gh.sh" --panel pr list --limit 20 --json number,title,author,isDraft,url,createdAt,statusCheckRollup --jq "$rows"
+    title: .title
+    subtitle: .author
+    detail: .age
+    state: .checks
+    export: { NUMBER: .number, URL: .url }
+    enter: pull
+    alt: { title: Open in Browser, open: .url }

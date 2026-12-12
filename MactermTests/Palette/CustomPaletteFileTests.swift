@@ -518,8 +518,11 @@ struct CustomPaletteFileTests {
             #expect(MactermExtension.isID(id), "\(id): an id is lowercase words joined by -")
             let text = { (name: String) in (try? String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8)) ?? "" }
             var iconFile: String?
+            var readManifest: ExtensionManifest?
+            var palettesByStem: [String: CustomPalette] = [:]
             do {
                 let manifest = try ExtensionManifest.parse(yaml: text(MactermExtension.manifestName))
+                readManifest = manifest
                 #expect(!manifest.authors.isEmpty, "\(id): authors: names at least one GitHub username")
                 #expect(manifest.icon != nil, "\(id): an icon, for its card and its palettes")
                 let resolved = MactermExtension.icon(of: manifest) { try? Data(contentsOf: folder.appendingPathComponent($0)) }
@@ -545,6 +548,7 @@ struct CustomPaletteFileTests {
                 }
                 do {
                     let palette = try Self.palette(text(path), id: MactermExtension.paletteID(extensionID: id, path: path))
+                    palettesByStem[(file as NSString).deletingPathExtension] = palette
                     #expect(palette.description?.isEmpty == false, "\(id)/\(path): a description")
                     #expect(!palette.requires.isEmpty, "\(id)/\(path): requires: names the programs it needs")
                     let problems = palette.iconProblems(in: iconFiles)
@@ -554,6 +558,11 @@ struct CustomPaletteFileTests {
                 } catch {
                     Issue.record("\(id)/\(path) doesn't read: \(error.localizedDescription)")
                 }
+            }
+            // Each panel names a listing node of its own palettes.
+            if let readManifest, palettesByStem.count == palettes.count {
+                let problem = readManifest.panelProblem(palettes: palettesByStem)
+                #expect(problem == nil, "\(id): \(problem ?? "")")
             }
             var screenshots = 0
             let root = folder.standardizedFileURL.path + "/"
