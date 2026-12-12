@@ -77,9 +77,11 @@ final class RemoteHosts {
         /// Whether to open a roaming link (design/009) after a connect. Off
         /// by default, so that a test never opens a UDP port.
         var roamingEnabled: @MainActor () -> Bool = { false }
-        /// The time limit of the roaming link's handshake over UDP, for each
-        /// try of one ssh link (from 0). Tests make a try fail.
-        var roamingHandshakeTimeout: @MainActor (_ attempt: Int) -> TimeInterval = { _ in RoamingLink.handshakeTimeout }
+        /// Whether a try of the roaming link (from 0, for each ssh link)
+        /// uses a key that the host does not know. The host never answers
+        /// such a packet, so the handshake fails at its time limit. Tests
+        /// make a try fail with it, on any machine speed.
+        var roamingWrongKey: @MainActor (_ attempt: Int) -> Bool = { _ in false }
         /// The host scripts: the plain shell of a host with no server.
         var scripts: HostCommands.Scripts? = .bundled
 

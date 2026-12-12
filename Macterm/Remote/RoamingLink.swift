@@ -58,7 +58,7 @@ enum RoamingLink {
         over ssh: RemoteServers.Link,
         connections: SSHConnections,
         enabled: Bool,
-        handshakeTimeout: TimeInterval = handshakeTimeout,
+        wrongKey: Bool = false,
         events: Events
     ) async -> Outcome {
         guard enabled else { return .unsupported }
@@ -102,7 +102,11 @@ enum RoamingLink {
         var transport: LinkTransport?
         var handedOff = false
         do {
-            let made = try LinkTransport(host: host, port: port, key: key, keyID: keyID)
+            // A test's fault (`RemoteHosts.Configuration.roamingWrongKey`):
+            // the host gets packets that do not authenticate and does not
+            // answer.
+            let transportKey = wrongKey ? Data(key.map { ~$0 }) : key
+            let made = try LinkTransport(host: host, port: port, key: transportKey, keyID: keyID)
             transport = made
             try made.start(onDead: events.dead, onQuiet: events.quiet, onAnswered: events.answered)
             handedOff = true

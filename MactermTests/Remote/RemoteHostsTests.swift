@@ -174,8 +174,11 @@ struct RemoteHostsTests {
     @Test(.enabled(if: LocalSSHD.isAvailable), .timeLimit(.minutes(3)))
     func a_roaming_link_whose_first_open_fails_opens_on_the_next_try() async throws {
         try await withSSHDHost { host in
-            // The first handshake has no time to finish.
-            let fixture = Fixture(host, roaming: true, handshakeTimeout: { $0 == 0 ? 0.000_1 : RoamingLink.handshakeTimeout })
+            // The first try uses a key that the host does not know, so its
+            // handshake fails at the time limit. A short time limit was not a
+            // sure fault: the kernel rounds it up, and a fast runner's
+            // handshake finished in it.
+            let fixture = Fixture(host, roaming: true, wrongKey: { $0 == 0 })
             let pane = fixture.pane()
             let connect = Date()
             let first = try await fixture.start(pane)
@@ -895,13 +898,13 @@ struct RemoteHostsTests {
             _ host: SSHDHost,
             creationGrace: TimeInterval = 30,
             roaming: Bool = false,
-            handshakeTimeout: @escaping @MainActor (Int) -> TimeInterval = { _ in RoamingLink.handshakeTimeout },
+            wrongKey: @escaping @MainActor (Int) -> Bool = { _ in false },
             scripts: HostCommands.Scripts? = .bundled
         ) {
             directory = host.home.path
             var configuration = RemoteHosts.Configuration(key: host.key, declines: .memory(), creationGrace: creationGrace)
             configuration.roamingEnabled = { roaming }
-            configuration.roamingHandshakeTimeout = handshakeTimeout
+            configuration.roamingWrongKey = wrongKey
             configuration.scripts = scripts
             configuration.hostDidConnect = { [connections] destination in connections.mutate { $0.append(destination) } }
             configuration.linkReady = { [readyHosts] destination, _ in readyHosts.mutate { $0.append(destination) } }
