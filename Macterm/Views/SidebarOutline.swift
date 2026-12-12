@@ -148,8 +148,12 @@ struct SidebarOutline: NSViewRepresentable {
             menu.autoenablesItems = false
             menu.delegate = self
             outline.menu = menu
-            // The drags of the rows. The line is AppKit's own; never `.gap`
-            // (design 015). A drag that leaves the app carries nothing.
+            // The drags of the rows. The rows slide apart at the drop slot
+            // (AppKit's gap, issue 0859). AppKit raises when the rows change
+            // while the gap is open (design 015, design 016 §1), so the rows
+            // of the model wait under every drag (`isDragging`). A drag that
+            // leaves the app carries nothing.
+            outline.draggingDestinationFeedbackStyle = .gap
             // The scroll view is the one destination: the drag over the rows
             // and over the strip above them is one drag
             // (`SidebarOutlineScrollView`).

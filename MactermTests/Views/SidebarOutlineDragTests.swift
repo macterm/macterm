@@ -12,6 +12,8 @@ import Testing
 struct SidebarOutlineDragTests {
     private final class Log {
         var drops: [(SidebarDropItem, SidebarDropLanding)] = []
+        /// True: the model refuses the drop.
+        var refuses = false
     }
 
     let pinned = UUID(), scratch = UUID()
@@ -54,7 +56,7 @@ struct SidebarOutlineDragTests {
                 canSeparate: { _ in true },
                 perform: { item, landing in
                     log.drops.append((item, landing))
-                    return true
+                    return !log.refuses
                 }
             )
         )
@@ -63,7 +65,7 @@ struct SidebarOutlineDragTests {
     private func makeOutline(log: Log, topInset: CGFloat = 0) -> (SidebarOutline.Coordinator, NSWindow) {
         let coordinator = SidebarOutline.Coordinator()
         let scroll = coordinator.makeScrollView()
-        let window = NSWindow(
+        let window = DragTestWindow(
             contentRect: NSRect(x: 0, y: 0, width: 260, height: 480),
             styleMask: [.titled],
             backing: .buffered,
@@ -72,6 +74,7 @@ struct SidebarOutlineDragTests {
         window.isReleasedWhenClosed = false
         scroll.frame = window.contentView!.bounds
         window.contentView!.addSubview(scroll)
+        window.scroll = scroll
         coordinator.update(config(roots(), log: log, topInset: topInset))
         window.layoutIfNeeded()
         return (coordinator, window)
@@ -568,10 +571,12 @@ struct SidebarOutlineDragTests {
 
     /// A drag from another place (a pane, a row of another window) ends
     /// with `draggingEnded` only, after a drop that the rows refuse: the
-    /// rows that waited come in.
+    /// rows that waited come in. The refused drop closes AppKit's gap first,
+    /// as every end of a drag on the rows does.
     @Test
     func a_drag_from_another_place_ends_at_dragging_ended() {
         let log = Log()
+        log.refuses = true
         let (coordinator, window) = makeOutline(log: log)
         defer { window.close() }
         let outline = coordinator.outline
@@ -581,6 +586,9 @@ struct SidebarOutlineDragTests {
         _ = outline.draggingEntered(drag)
         _ = outline.draggingUpdated(drag)
         coordinator.update(config(roots(extraTabInOuter: UUID()), log: log))
+        #expect(outline.numberOfRows == 11)
+        #expect(outline.prepareForDragOperation(drag))
+        #expect(!outline.performDragOperation(drag))
         #expect(outline.numberOfRows == 11)
         outline.draggingEnded(drag)
         #expect(outline.numberOfRows == 12)
@@ -601,6 +609,10 @@ struct SidebarOutlineDragTests {
         _ = outline.draggingEntered(drag)
         _ = outline.draggingUpdated(drag)
         coordinator.update(config(roots(extraTabInOuter: UUID()), log: log))
+        // The pointer leaves the rows (AppKit's exit closes the gap). The
+        // rows still wait for the end of the row's drag.
+        outline.draggingExited(drag)
+        #expect(outline.numberOfRows == 11)
         coordinator.dragEnded()
         #expect(outline.numberOfRows == 12)
         #expect(coordinator.pillProject == nil)
@@ -738,15 +750,43 @@ struct SidebarOutlineDragTests {
     }
 }
 
+/// A window that ends the drag over its rows when it closes, as AppKit
+/// ends every real drag on its destination with an exit or a drop. An
+/// outline view with an open gap keeps reading the drag in its layout.
+private final class DragTestWindow: NSWindow {
+    weak var scroll: NSScrollView?
+
+    override func close() {
+        if let scroll, let drag = FakeDrag.last(in: self) {
+            scroll.draggingExited(drag)
+        }
+        super.close()
+    }
+}
+
 private final class FakeDrag: NSObject, NSDraggingInfo {
     let location: NSPoint
     let pasteboard: NSPasteboard
     weak var window: NSWindow?
 
+    /// Every fake drag stays alive to the end of the tests. An outline view
+    /// keeps the dragging info of the last validation without a retain, and
+    /// reads it again in its layout and in an exit, also after the test. A
+    /// real drag's info is AppKit's own and lives as long as the drag.
+    @MainActor private static var all: [FakeDrag] = []
+
+    @MainActor
     init(location: NSPoint, pasteboard: NSPasteboard, window: NSWindow) {
         self.location = location
         self.pasteboard = pasteboard
         self.window = window
+        super.init()
+        Self.all.append(self)
+    }
+
+    @MainActor
+    static func last(in window: NSWindow) -> FakeDrag? {
+        all.last { $0.window === window }
     }
 
     var draggingDestinationWindow: NSWindow? { window }
