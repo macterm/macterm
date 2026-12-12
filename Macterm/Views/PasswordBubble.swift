@@ -221,7 +221,7 @@ private struct PasswordBubbleView: View {
                 if let problem {
                     Text(problem)
                         .font(.callout)
-                        .foregroundStyle(MactermTheme.failure)
+                        .foregroundStyle(.red)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.leading, 34)
                 }

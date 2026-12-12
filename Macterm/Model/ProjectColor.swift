@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 
 /// A project's optional color tag, drawn as a tint on the sidebar icons of
 /// the project and of each of its tabs — and nowhere else, so a row with no
@@ -33,6 +33,20 @@ enum ProjectColor: String, CaseIterable, Codable {
         case .blue: String(localized: "Blue", comment: "Project color tag")
         case .purple: String(localized: "Purple", comment: "Project color tag")
         case .pink: String(localized: "Pink", comment: "Project color tag")
+        }
+    }
+
+    /// The system color of the tag.
+    var color: Color {
+        switch self {
+        case .red: .red
+        case .orange: .orange
+        case .yellow: .yellow
+        case .green: .green
+        case .cyan: .cyan
+        case .blue: .blue
+        case .purple: .purple
+        case .pink: .pink
         }
     }
 }

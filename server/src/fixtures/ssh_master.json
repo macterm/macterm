@@ -26,5 +26,13 @@
     { "destination": "box\tx", "valid": false },
     { "destination": "box\nx", "valid": false },
     { "destination": "box\u0007", "valid": false }
+  ],
+  "config_file": [
+    { "home": "/Users/bob", "account_home": "/Users/bob", "file": null },
+    { "home": "/Users/bob/", "account_home": "/Users/bob", "file": null },
+    { "home": "", "account_home": "/Users/bob", "file": null },
+    { "home": "/tmp/take", "account_home": "/Users/bob", "file": "/tmp/take/.ssh/config" },
+    { "home": "/tmp/take/", "account_home": "/Users/bob", "file": "/tmp/take/.ssh/config" },
+    { "home": "/tmp/take", "account_home": null, "file": "/tmp/take/.ssh/config" }
   ]
 }

@@ -238,27 +238,14 @@ pub fn call(s: *Server, comptime M: type, p: *Peer, re: u64, args: M.Args) void 
             if (registry.allSettled(s)) return registry.replyList(s, p.id, re);
             registry.wait(s, &s.list_waiters, .{ .peer = p.id, .re = re, .kind = .list });
         },
-        m.SessionInfo => {
-            const e = registry.findEntry(s, args.id) orelse
-                return replyError(s, p.id, re, .not_found, "No session has this id.");
-            if (e.listed()) return registry.replyInfo(s, p.id, re, e);
-            registry.wait(s, &e.waiters, .{ .peer = p.id, .re = re, .kind = .info });
-        },
+        m.SessionInfo => registry.readInfo(s, p, re, args.id),
         m.SessionKill => registry.kill(s, p, re, args.id),
         m.SessionSend => registry.send(s, p, re, args),
         m.SessionKey => registry.sendKey(s, p, re, args),
         m.SessionHistory => registry.readHistory(s, p, re, args),
         m.SessionWait => registry.startWait(s, p, re, args),
         m.SessionInspect => registry.readInspect(s, p, re, args.id),
-        m.PaneSeen => {
-            const e = registry.findEntry(s, args.id) orelse
-                return replyError(s, p.id, re, .not_found, "No session has this id.");
-            if (e.refused) return replyError(s, p.id, re, .refused, "The session runs a build that this server cannot speak to.");
-            if (e.conn.dead or e.exit != null) return replyError(s, p.id, re, .not_found, "No running session has this id.");
-            if (!e.listed()) return replyError(s, p.id, re, .starting, "The session is not ready.");
-            registry.wait(s, &e.waiters, .{ .peer = p.id, .re = re, .kind = .seen });
-            registry.sendEntryPane(s, e, m.Seen, .{});
-        },
+        m.PaneSeen => registry.markSeen(s, p, re, args.id),
         m.ServerExit => {
             std.log.info("server: server.exit", .{});
             // On disk before the reply: a newer server that starts after it

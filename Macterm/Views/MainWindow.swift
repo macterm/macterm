@@ -295,6 +295,7 @@ struct MainWindow: View {
                 appState.noteKeyWindow(appState.canonicalWindowState(for: window, proposed: windowState))
             },
             shouldHideOnClose: { appState.appDelegate?.hidesInsteadOfClosing($0) ?? true },
+            onWindowHidden: { appState.windowWillHide($0) },
             onWindowFrameChanged: { appState.windowFrameDidChange($0) }
         ))
         .overlay {
@@ -476,12 +477,9 @@ struct MainWindow: View {
         }
         .onChange(of: windowState.isCommandPaletteVisible) { _, visible in
             guard !visible else { return }
-            // Every close lands back on the root next time, however it closed
-            // (⌘P included); a scope's search text goes with it.
-            if windowState.paletteScope != nil {
-                windowState.resetPaletteStack()
-                appState.commandPaletteQuery = ""
-            }
+            // The next open shows what this close left on screen
+            // (`WindowState.keepPaletteForNextOpen`).
+            windowState.keepPaletteForNextOpen()
             // Run a post-dismiss action if one was registered, otherwise return
             // focus to the active terminal pane so typing resumes immediately.
             if let action = appState.postPaletteAction {
@@ -933,10 +931,10 @@ struct WelcomeView: View {
             VStack(spacing: 6) {
                 Text(appDisplayName)
                     .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(MactermTheme.fg)
+                    .foregroundStyle(.primary)
                 Text("No project selected")
                     .font(.system(size: 12))
-                    .foregroundStyle(MactermTheme.fgMuted)
+                    .foregroundStyle(.secondary)
             }
 
             VStack(alignment: .leading, spacing: 6) {
@@ -944,11 +942,11 @@ struct WelcomeView: View {
                     HStack(spacing: 10) {
                         Text(label)
                             .font(.system(size: 12))
-                            .foregroundStyle(MactermTheme.fgMuted)
+                            .foregroundStyle(.secondary)
                             .frame(width: 160, alignment: .leading)
                         Text(shortcutLabel(for: action))
                             .font(.system(size: 11, design: .monospaced))
-                            .foregroundStyle(MactermTheme.fgDim)
+                            .foregroundStyle(.tertiary)
                     }
                 }
             }
@@ -985,10 +983,10 @@ struct StandAsideNotice: View {
         VStack(spacing: 4) {
             Text(title)
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(MactermTheme.fg)
+                .foregroundStyle(.primary)
             Text(detail)
                 .font(.system(size: 11))
-                .foregroundStyle(MactermTheme.fgMuted)
+                .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
         }
         .padding(16)
@@ -1001,6 +999,8 @@ struct EmptyProjectView: View {
 
     @Environment(ProjectStore.self)
     private var projectStore
+    @Environment(AppState.self)
+    private var appState
 
     @State
     private var preferences = Preferences.shared
@@ -1021,42 +1021,62 @@ struct EmptyProjectView: View {
     }
 
     var body: some View {
-        VStack(spacing: 20) {
-            Spacer()
+        // Centered while it fits; it scrolls when the panel cards make it
+        // taller than the window, so no card goes off the screen.
+        GeometryReader { geometry in
+            ScrollView {
+                content
+                    .padding(32)
+                    .frame(maxWidth: .infinity, minHeight: geometry.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .extensionPanelRuns(for: project)
+    }
 
+    private var content: some View {
+        VStack(spacing: 20) {
             VStack(spacing: 6) {
                 // The full path of names, with a dim separator, as the
                 // palette names the project.
                 ProjectPathText.text(SidebarTree.names(of: project, in: projectStore))
                     .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(MactermTheme.fg)
+                    .foregroundStyle(.primary)
                 // A project with no folder (Scratch Tabs) has no directory to
                 // show, as the window's subtitle has none.
                 Text(project.hasFolder ? project.path : "")
                     .font(.system(size: 12, design: .monospaced))
-                    .foregroundStyle(MactermTheme.fgMuted)
+                    .foregroundStyle(.secondary)
                     .textSelection(.enabled)
             }
 
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(shortcuts, id: \.0) { action, label in
-                    HStack(spacing: 10) {
-                        Text(label)
-                            .font(.system(size: 12))
-                            .foregroundStyle(MactermTheme.fgMuted)
-                            .frame(width: 160, alignment: .leading)
-                        Text(shortcutLabel(for: action))
-                            .font(.system(size: 11, design: .monospaced))
-                            .foregroundStyle(MactermTheme.fgDim)
-                    }
+            // Under the name and the folder (design 017). The panel cards
+            // take the place of the shortcut hints: while one card shows,
+            // the hints do not (Ethan, UI review 0883).
+            if ExtensionPanelCards.showsCards(project, appState: appState) {
+                ExtensionPanelCards(project: project)
+                    .frame(maxWidth: ExtensionPanelCards.maximumWidth)
+            } else {
+                hints
+            }
+        }
+    }
+
+    private var hints: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(shortcuts, id: \.0) { action, label in
+                HStack(spacing: 10) {
+                    Text(label)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 160, alignment: .leading)
+                    Text(shortcutLabel(for: action))
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(.tertiary)
                 }
             }
-            .padding(.top, 4)
-
-            Spacer()
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(32)
+        .padding(.top, 4)
     }
 }
 
@@ -1253,11 +1273,15 @@ struct StatusPill<Icon: View>: View {
 }
 
 /// The one chrome of every badge in a pane's corner, so that all of them
-/// have the same height, font, padding and corner: the native glass capsule
-/// button on macOS 26, below that the flat badge in the theme colors. With
-/// no action, the pill takes no clicks.
+/// have the same height, font, padding and corner: a native glass capsule on
+/// macOS 26, below that the flat capsule in system colors. With no action,
+/// the pill takes no clicks.
 ///
-/// At rest the pill shows its icon only. The pointer on the pill reveals the
+/// At rest the pill shows its icon only, and it is a circle (Ethan, issue
+/// 0879): the icon is in a square of `iconSide`, with `restInset` on each
+/// side. The pill is not the `.glass` button style, because that style puts
+/// 10 pt of padding at each end of a capsule and 3 pt at its top and bottom,
+/// and has no way to change them. The pointer on the pill reveals the
 /// title: the pill widens on the curve of `PaletteMotion`, and the badges
 /// beside it move with it. With Reduce Motion, the change has no animation.
 /// The hover comes from `RowHoverTracker`, an AppKit tracking area. The
@@ -1276,11 +1300,28 @@ struct StatusPill<Icon: View>: View {
 /// the trailing edge, so a narrower pill moves out from under the pointer,
 /// and then the pill closes.
 struct PanePill<Icon: View>: View {
-    /// The least height of every pill's content: the tallest icon. The
-    /// glass button sizes to its label, and the icons have different heights.
-    /// It is also the least width of the icon. A wider icon makes a wider
-    /// pill.
-    static var contentHeight: CGFloat { 15 }
+    /// The side of the square that holds the icon: the widest icon of a
+    /// pill at rest (`eye`, 17 pt). Every pill at rest therefore has the
+    /// same size, whichever icon or spinner it shows. A wider icon makes a
+    /// wider pill.
+    static var iconSide: CGFloat { 17 }
+
+    /// The padding on each side of a pill at rest, and at the top and bottom
+    /// of every pill. A pill at rest is 25 pt by 25 pt.
+    static var restInset: CGFloat { 4 }
+
+    /// The padding at each end of a pill that shows its title.
+    static var titleInset: CGFloat { 10 }
+
+    /// The font of the title: the font of a small glass button on macOS 26,
+    /// below that the flat badge's medium weight.
+    static var font: Font {
+        if #available(macOS 26.0, *), WindowAppearance.glassSupported {
+            .system(size: 11)
+        } else {
+            .system(size: 11, weight: .medium)
+        }
+    }
 
     /// The widest that a title gets. A longer program message ends in an
     /// ellipsis.
@@ -1323,15 +1364,19 @@ struct PanePill<Icon: View>: View {
     var body: some View {
         Group {
             if #available(macOS 26.0, *), WindowAppearance.glassSupported {
-                Button(action: action ?? {}) { label }
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.capsule)
-                    .controlSize(.small)
+                Button(action: action ?? {}) {
+                    label
+                        .font(Self.font)
+                        .contentShape([.interaction, .focusEffect], Capsule())
+                }
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(action != nil), in: .capsule)
             } else {
                 Button(action: action ?? {}) {
                     label
+                        .font(Self.font)
                         .modifier(FlatPillChrome())
-                        .contentShape(Rectangle())
+                        .contentShape([.interaction, .focusEffect], Capsule())
                 }
                 .buttonStyle(.plain)
             }
@@ -1363,7 +1408,10 @@ struct PanePill<Icon: View>: View {
             accessibilityLabel: accessibilityLabel,
             icon: icon
         )
-        .frame(minHeight: Self.contentHeight)
+        // A change of the reveal animates the padding in the same
+        // transaction as the width of the title.
+        .padding(.horizontal, isRevealed ? Self.titleInset : Self.restInset)
+        .padding(.vertical, Self.restInset)
     }
 
     private var isRevealed: Bool {
@@ -1432,7 +1480,7 @@ struct PanePillLabel<Icon: View>: View {
 
     var body: some View {
         RevealLayout(reveal: reveal) {
-            icon().frame(minWidth: PanePill<Icon>.contentHeight)
+            icon().frame(minWidth: PanePill<Icon>.iconSide, minHeight: PanePill<Icon>.iconSide)
             ZStack(alignment: .leading) {
                 // Hidden, so that the title keeps the width of the widest.
                 ForEach(heldTitles, id: \.self) { Text($0).hidden() }
@@ -1502,21 +1550,17 @@ private struct RevealLayout: Layout {
     }
 }
 
-/// The flat chrome of a pill below macOS 26, in the theme colors.
+/// The flat chrome of a pill below macOS 26, in system colors. The pill is
+/// over terminal text, so its fill is a material. The pill gives the font
+/// and the padding.
 private struct FlatPillChrome: ViewModifier {
     func body(content: Content) -> some View {
         content
-            .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(MactermTheme.fg)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
+            .foregroundStyle(.primary)
             .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(MactermTheme.surface)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .stroke(MactermTheme.border, lineWidth: 1)
-                    )
+                Capsule()
+                    .fill(.regularMaterial)
+                    .overlay(Capsule().stroke(Color(nsColor: .separatorColor), lineWidth: 1))
             )
     }
 }
@@ -1538,6 +1582,8 @@ private struct WindowStyler: NSViewRepresentable {
     /// Whether the red close button should hide the window rather than close
     /// it — the app's one close policy (`AppDelegate.hidesInsteadOfClosing`).
     var shouldHideOnClose: (NSWindow) -> Bool = { _ in true }
+    /// The red close button hid the window in place of a close.
+    var onWindowHidden: (NSWindow) -> Void = { _ in }
     /// The window moved or resized — what `AppState` records as the frame the
     /// next launch reopens it at (#496).
     var onWindowFrameChanged: (NSWindow) -> Void = { _ in }
@@ -1576,6 +1622,7 @@ private struct WindowStyler: NSViewRepresentable {
         coordinator.observe(window: window)
         coordinator.onWindowBecameKey = onWindowBecameKey
         coordinator.shouldHideOnClose = shouldHideOnClose
+        coordinator.onWindowHidden = onWindowHidden
         coordinator.onWindowFrameChanged = onWindowFrameChanged
         onWindowAttached(window)
         // Record the frame it attached at (or was just restored to), so a
@@ -1642,6 +1689,7 @@ private struct WindowStyler: NSViewRepresentable {
 
         var onWindowBecameKey: (NSWindow) -> Void = { _ in }
         var shouldHideOnClose: (NSWindow) -> Bool = { _ in true }
+        var onWindowHidden: (NSWindow) -> Void = { _ in }
         var onWindowFrameChanged: (NSWindow) -> Void = { _ in }
 
         func windowDidResize(_ notification: Notification) {
@@ -1696,6 +1744,7 @@ private struct WindowStyler: NSViewRepresentable {
             // really closes, exactly as ⌘⇧W does. Hiding a second window made
             // it a zombie — see `AppDelegate.hidesInsteadOfClosing`.
             guard shouldHideOnClose(sender) else { return true }
+            onWindowHidden(sender)
             sender.orderOut(nil)
             return false
         }

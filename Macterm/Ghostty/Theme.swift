@@ -1,9 +1,14 @@
 import AppKit
 import SwiftUI
 
-/// The colors of the terminal and of the window frame, from the ghostty
-/// config. App UI does not read this type: it uses system colors and
-/// materials (root `AGENTS.md`, UI principles).
+/// The colors of the terminal and the tint of the window frame, from the
+/// ghostty config. The frame is the title bar, the sidebar background, the
+/// strip around the panes and the split lines. With adaptive background on,
+/// the tint follows a program's own background. `colorScheme` gives the light
+/// or dark look of the window, from `window-theme`, never from the tint.
+/// App UI that is drawn in the frame (text, rows, buttons, panels, icons)
+/// never reads this type: it uses system colors and materials (root
+/// `AGENTS.md`, UI principles).
 enum MactermTheme {
     @MainActor
     static var bg: Color { Color(nsColor: nsBg) }
@@ -25,82 +30,15 @@ enum MactermTheme {
     }
 
     @MainActor
-    static var fg: Color { Color(nsColor: nsFg) }
-    @MainActor
-    static var fgMuted: Color { fgAlpha(0.65) }
-    @MainActor
-    static var fgDim: Color { fgAlpha(0.4) }
-    @MainActor
-    static var surface: Color { fgAlpha(0.08) }
-    @MainActor
     static var border: Color { Color(nsColor: nsBorder) }
     @MainActor
     static var nsBorder: NSColor { nsFg.withAlphaComponent(0.12) }
-    @MainActor
-    static var hover: Color { fgAlpha(0.06) }
-    @MainActor
-    static var accent: Color { Color(nsColor: GhosttyApp.shared.accentColor) }
-    @MainActor
-    static var nsAccent: NSColor { GhosttyApp.shared.accentColor }
-    @MainActor
-    static var accentSoft: Color { Color(nsColor: GhosttyApp.shared.accentColor.withAlphaComponent(0.1)) }
-    @MainActor
-    static var terminalBg: Color { bg }
 
     @MainActor
     static var nsFg: NSColor {
         let preferred = GhosttyApp.shared.foregroundColor
         guard preferred.contrastRatio(with: nsBg) < 4.5 else { return preferred }
         return nsBg.contrastingMonochromeColor
-    }
-
-    /// Semantic status colors, mapped from the ghostty terminal palette so they
-    /// track the user's theme instead of the fixed system
-    /// `.red`/`.yellow`/`.green`. Palette indices follow the ANSI convention:
-    /// 1 = red, 2 = green, 3 = yellow.
-    @MainActor
-    static var warning: Color {
-        GhosttyApp.shared.paletteColor(at: 3).map { Color(nsColor: $0) } ?? .yellow
-    }
-
-    @MainActor
-    static var success: Color {
-        GhosttyApp.shared.paletteColor(at: 2).map { Color(nsColor: $0) } ?? .green
-    }
-
-    /// The tab's done badge. Always green (Ethan, ui-review 0433): palette
-    /// index 2 is not green in every theme, and the done badge must read as
-    /// green.
-    static var doneDot: Color { .green }
-
-    /// The badge of a program that waits for the user (`ProgramBadge.blocked`).
-    /// Always orange, as the done badge is always green: no palette index is
-    /// orange in every theme.
-    static var blocked: Color { .orange }
-
-    /// The glyph inside a status badge (the check of `checkmark.circle.fill`).
-    /// Always white on the badge's color, as `app.badge.checkmark` draws it.
-    static var badgeGlyph: Color { .white }
-
-    @MainActor
-    static var failure: Color {
-        GhosttyApp.shared.paletteColor(at: 1).map { Color(nsColor: $0) } ?? .red
-    }
-
-    /// A project's color tag. System colors rather than the ghostty palette —
-    /// see `ProjectColor` for why deriving them from the theme was wrong.
-    @MainActor
-    static func color(for projectColor: ProjectColor) -> Color {
-        switch projectColor {
-        case .red: .red
-        case .orange: .orange
-        case .yellow: .yellow
-        case .green: .green
-        case .cyan: .cyan
-        case .blue: .blue
-        case .purple: .purple
-        case .pink: .pink
-        }
     }
 
     /// Scrollbar search-tick colors (NSColor: drawn by an AppKit overlay),
@@ -144,10 +82,5 @@ enum MactermTheme {
     @MainActor
     static var colorScheme: ColorScheme {
         GhosttyApp.shared.windowScheme == .dark ? .dark : .light
-    }
-
-    @MainActor
-    private static func fgAlpha(_ alpha: CGFloat) -> Color {
-        Color(nsColor: nsFg.withAlphaComponent(alpha))
     }
 }

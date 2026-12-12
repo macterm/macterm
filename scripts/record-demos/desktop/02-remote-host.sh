@@ -21,10 +21,11 @@ LX=${LX:-719} LY=${LY:-308} LW=${LW:-520} LH=${LH:-325}
 SX=${SX:-$FX} SY=${SY:-$((FY + 40))} SW=${SW:-560} SH=${SH:-350}
 
 # The host: a podman container with sshd and zmx (remote/Containerfile). The
-# take runs it on a port of 127.0.0.1 and adds a marked `Host` block at the
-# start of ~/.ssh/config: ssh reads the passwd home, not $HOME, so the copy
-# of the app cannot have a config of its own. The block and the container
-# are removed at the end (the EXIT trap too).
+# take runs it on a port of 127.0.0.1. The copy of the app starts with
+# HOME=<take folder>/home, and its Host block is in <take folder>/home/.ssh/config:
+# the palette lists only that file, and every ssh of the app gets -F with it
+# (issue 0891). The real ~/.ssh/config is not read or changed. The container is
+# removed at the end (the EXIT trap too).
 HOST_ALIAS=demo-box
 HOST_USER=demo
 HOST_PORT=${HOST_PORT:-2232}
@@ -33,13 +34,10 @@ HOST_MARKER=macterm-demo-container
 HOST_IMAGE=macterm-demo-remote
 HOST_CONTAINER=macterm-demo-desktop
 HOST_DIR="$DESK_LIB_DIR/../remote"
-HOST_MARK="macterm take 0832"
 HOST_UP=""
-SSH_CONFIG="$HOME/.ssh/config"
 command -v podman >/dev/null 2>&1 || PATH="/opt/podman/bin:$PATH"
 
 host_block() {
-  echo "# >>> $HOST_ALIAS ($HOST_MARK) >>>"
   echo "Host $HOST_ALIAS"
   echo "  HostName localhost"
   echo "  AddressFamily inet"
@@ -51,18 +49,6 @@ host_block() {
   echo "  StrictHostKeyChecking no"
   echo "  UserKnownHostsFile /dev/null"
   echo "  LogLevel ERROR"
-  echo "# <<< $HOST_ALIAS ($HOST_MARK) <<<"
-}
-
-# Remove the block of this take from a config file.
-host_unblock() {  # host_unblock <file>
-  [ -f "$1" ] || return 0
-  grep -qF "($HOST_MARK)" "$1" || return 0
-  awk -v s="# >>> $HOST_ALIAS ($HOST_MARK) >>>" -v e="# <<< $HOST_ALIAS ($HOST_MARK) <<<" '
-    $0 == s {skip = 1}
-    skip {if ($0 == e) {skip = 0; blank = 1}; next}
-    blank && $0 == "" {blank = 0; next}
-    {blank = 0; print}' "$1" >"$1.take-new" && cat "$1.take-new" >"$1" && rm -f "$1.take-new"
 }
 
 # The key of the check: always the key, whatever the block says.
@@ -90,19 +76,16 @@ host_up() {
   HOST_UP=1
   podman run -d --name "$HOST_CONTAINER" --hostname "$HOST_ALIAS" -p "127.0.0.1:$HOST_PORT:22" "$HOST_IMAGE" >/dev/null ||
     take_die "podman run failed"
-  mkdir -p "$HOME/.ssh"
-  touch "$SSH_CONFIG"
-  chmod 600 "$SSH_CONFIG"
-  host_unblock "$SSH_CONFIG"
-  { host_block; echo; cat "$SSH_CONFIG"; } >"$SSH_CONFIG.take-new" && cat "$SSH_CONFIG.take-new" >"$SSH_CONFIG" && rm -f "$SSH_CONFIG.take-new"
-  # The palette of the copy lists the hosts of its own $HOME.
+  # Before the first connect: a missing file makes ssh fail.
   mkdir -p "$DESK_DIR/home/.ssh"
+  chmod 700 "$DESK_DIR/home/.ssh"
   host_block >"$DESK_DIR/home/.ssh/config"
+  chmod 600 "$DESK_DIR/home/.ssh/config"
   take_until 30 host_ssh true >/dev/null 2>&1 || take_die "$HOST_ALIAS did not answer ssh in 30 s"
   # Never go on against something that is not the container.
   marker=$(host_ssh cat /etc/macterm-demo 2>/dev/null || true)
   [ "$marker" = "$HOST_MARKER" ] || take_die "$HOST_USER@$HOST_ALIAS is not the demo container (marker '$marker')"
-  i=$(ssh -G "$HOST_ALIAS" | awk '$1 == "hostname" {print $2}')
+  i=$(ssh -F "$DESK_DIR/home/.ssh/config" -G "$HOST_ALIAS" | awk '$1 == "hostname" {print $2}')
   [ "$i" = localhost ] || take_die "ssh resolves $HOST_ALIAS to '$i', not localhost"
   take_log "host up: $HOST_USER@$HOST_ALIAS = localhost:$HOST_PORT, password login"
 }
@@ -111,7 +94,6 @@ host_up() {
 host_down() {
   [ -n "$HOST_UP" ] || return 0
   podman rm -f "$HOST_CONTAINER" >/dev/null 2>&1 || true
-  host_unblock "$SSH_CONFIG"
   HOST_UP=""
   take_log "host down"
 }

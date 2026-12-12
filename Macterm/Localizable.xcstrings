@@ -518,6 +518,23 @@
         }
       }
     },
+    "%lld More" : {
+      "comment" : "The last row of a panel card: how many rows the card does not show",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld개 더 보기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "另外 %lld 项"
+          }
+        }
+      }
+    },
     "%lld commands ran in %@, the last one %@." : {
       "localizations" : {
         "en" : {
@@ -6008,6 +6025,23 @@
         }
       }
     },
+    "Needs %@" : {
+      "comment" : "A panel card whose programs are not installed. The value is a list of program names.",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 필요"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要 %@"
+          }
+        }
+      }
+    },
     "Needs Answer" : {
       "comment" : "The pill of a pane whose program waits for an answer from the user",
       "localizations" : {
@@ -9660,6 +9694,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "搜索已存储的密码"
+          }
+        }
+      }
+    },
+    "Searching %@…" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 검색 중…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在搜索 %@…"
           }
         }
       }

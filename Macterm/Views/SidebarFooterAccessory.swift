@@ -5,32 +5,35 @@ import SwiftUI
 private let logger = Logger(subsystem: appBundleID, category: "SidebarFooterAccessory")
 
 /// The sidebar's footer as a bottom accessory of the sidebar's split view
-/// item, for our own outline view (design 016, ui-review 0799).
+/// item (design 016, ui-review 0799).
 ///
 /// A SwiftUI `safeAreaBar` gives its scroll edge effect (the blur and the
-/// line at the top of the footer) only to a SwiftUI scroll view. The
-/// `List` is one; our outline view's `NSScrollView` is not, so its rows
-/// drew through the footer. AppKit gives the same edge effect to the
-/// scroll views of a split view item through the item's accessory
+/// line at the top of the footer) only to a SwiftUI scroll view, such as
+/// the `List` that the sidebar had before. Our outline view's
+/// `NSScrollView` is not one, so its rows drew through the footer. AppKit
+/// gives the same edge effect to the scroll views of a split view item
+/// through the item's accessory
 /// (`NSSplitViewItemAccessoryViewController.preferredScrollEdgeEffectStyle`).
 /// The accessory also adds its height to the item's safe area, so the last
 /// row scrolls fully above the footer.
 ///
-/// The style follows the rows (ui-review 0809, `edgeStyle(hasRowsUnder:)`).
-/// The `List` shows its line only while rows are under the footer, in a key
-/// window, and always in a window that is not key. AppKit's hard style
-/// always draws the line, and its soft style blurs the rows under the
-/// footer less than the `List` does. Both styles look the same when no row
-/// is under the footer, except for the line. So the accessory is hard while
-/// rows are under the footer, and soft while none are: AppKit's soft edge
-/// then hides the line in a key window and shows it in a window that is
-/// not key, as the `List` does.
+/// In the window's sidebar, the style follows the rows (ui-review 0809,
+/// `edgeStyle(hasRowsUnder:followsRows:)`).
+/// The old `List` showed its line only while rows were under the footer,
+/// in a key window, and always in a window that is not key. AppKit's hard
+/// style always draws the line, and its soft style blurs the rows under
+/// the footer less than the `List` did. Both styles look the same when no
+/// row is under the footer, except for the line. So the accessory is hard
+/// while rows are under the footer, and soft while none are: AppKit's soft
+/// edge then hides the line in a key window and shows it in a window that
+/// is not key, as the `List` did. In the overlay sidebar the style is
+/// always soft, as the `List`'s was there.
 ///
 /// The probe goes in the background of the outline view. It finds the
-/// sidebar item of its window, and only an item that holds the probe: the
-/// overlay sidebar is not in that item, so it keeps the SwiftUI bar. When
-/// it finds no item, `isInstalled` stays false and the sidebar draws the
-/// SwiftUI bar (fail closed).
+/// split view item that holds it: the window's sidebar item, or the item of
+/// the overlay sidebar's own split view (`SidebarPeekSplit`, design 016 §9).
+/// When it finds no item, `isInstalled` stays false and the sidebar draws
+/// the SwiftUI bar (fail closed).
 @available(macOS 26.0, *)
 struct SidebarFooterAccessory: NSViewRepresentable {
     /// The space that the accessory itself puts around its view. Measured
@@ -38,7 +41,7 @@ struct SidebarFooterAccessory: NSViewRepresentable {
     static let margins = EdgeInsets(top: 9, leading: 10, bottom: 9, trailing: 10)
 
     /// The footer's padding in the accessory, so that the button and the
-    /// line at the top of the footer are where the `List`'s bar puts them.
+    /// line at the top of the footer are where the SwiftUI bar puts them.
     static let footerPadding = EdgeInsets(
         top: SidebarFooter.barPadding.top - margins.top,
         leading: SidebarFooter.barPadding.leading - margins.leading,
@@ -54,9 +57,21 @@ struct SidebarFooterAccessory: NSViewRepresentable {
         documentHeight > visibleBottom - bottomInset + 0.5
     }
 
+    /// The edge style of the footer. In the window's sidebar, it follows
+    /// the rows (ui-review 0809). In the overlay sidebar, it is always
+    /// soft. AppKit's hard style filled the footer (ui-review 0869). The
+    /// soft style hides the rows under the footer, where the `List`
+    /// blurred them. Ethan kept it with no blur of our own (ui-review 0890).
+    @available(macOS 26.1, *)
+    static func edgeStyle(hasRowsUnder: Bool, followsRows: Bool) -> NSScrollEdgeEffectStyle {
+        followsRows && hasRowsUnder ? .hard : .soft
+    }
+
     let footer: AnyView
     /// False when the user hides the New Project button.
     let isOn: Bool
+    /// False in the overlay sidebar: the edge is always soft there.
+    let followsRows: Bool
     @Binding var isInstalled: Bool
 
     func makeCoordinator() -> Coordinator {
@@ -70,7 +85,7 @@ struct SidebarFooterAccessory: NSViewRepresentable {
     }
 
     func updateNSView(_ view: ProbeView, context: Context) {
-        context.coordinator.update(view: view, footer: footer, isOn: isOn, isInstalled: $isInstalled)
+        context.coordinator.update(view: view, footer: footer, isOn: isOn, followsRows: followsRows, isInstalled: $isInstalled)
     }
 
     static func dismantleNSView(_: ProbeView, coordinator: Coordinator) {
@@ -101,18 +116,20 @@ struct SidebarFooterAccessory: NSViewRepresentable {
         private var observers: [NSObjectProtocol] = []
         private var footer = AnyView(EmptyView())
         private var isOn = false
+        private var followsRows = true
         private var isInstalled: Binding<Bool>?
 
-        func update(view: ProbeView, footer: AnyView, isOn: Bool, isInstalled: Binding<Bool>) {
+        func update(view: ProbeView, footer: AnyView, isOn: Bool, followsRows: Bool, isInstalled: Binding<Bool>) {
             self.view = view
             self.footer = footer
             self.isOn = isOn
+            self.followsRows = followsRows
             self.isInstalled = isInstalled
             refresh()
         }
 
         func refresh() {
-            guard isOn, let view, let item = Self.sidebarItem(holding: view) else {
+            guard isOn, let view, let item = Self.item(holding: view) else {
                 detach()
                 return
             }
@@ -197,7 +214,7 @@ struct SidebarFooterAccessory: NSViewRepresentable {
                     bottomInset: scroll.contentInsets.bottom
                 )
             }
-            let style: NSScrollEdgeEffectStyle = hasRowsUnder ? .hard : .soft
+            let style = SidebarFooterAccessory.edgeStyle(hasRowsUnder: hasRowsUnder, followsRows: followsRows)
             if accessory.preferredScrollEdgeEffectStyle != style {
                 accessory.preferredScrollEdgeEffectStyle = style
             }
@@ -212,14 +229,20 @@ struct SidebarFooterAccessory: NSViewRepresentable {
             }
         }
 
-        /// The sidebar item of the window's split view, when it holds `view`.
-        private static func sidebarItem(holding view: NSView) -> NSSplitViewItem? {
-            guard let split = view.window?.contentView?.firstSplitView,
-                  let item = split.owningSplitViewController?.splitViewItems.first,
-                  item.behavior == .sidebar,
-                  view.isDescendant(of: item.viewController.view)
-            else { return nil }
-            return item
+        /// The item of the nearest split view controller above `view` that
+        /// holds `view`: the window's sidebar item, or the overlay
+        /// sidebar's own item. Nil when no such item holds it, or when the
+        /// view is in no window.
+        static func item(holding view: NSView) -> NSSplitViewItem? {
+            guard view.window != nil else { return nil }
+            var ancestor = view.superview
+            while let current = ancestor {
+                if let controller = (current as? NSSplitView)?.owningSplitViewController {
+                    return controller.splitViewItems.first { view.isDescendant(of: $0.viewController.view) }
+                }
+                ancestor = current.superview
+            }
+            return nil
         }
 
         /// The outline view's scroll view (`SidebarOutline.scrollViewID`).

@@ -1,8 +1,8 @@
-//! Input to a remote pane (design/011 §8). `session.send` and `session.key`
-//! always come to the local server. When the session is on a host, the
-//! server sends the request to the host's server over one ssh channel on
-//! the host's master, and gives the host's reply to the client. Every pane
-//! has this one path: no app carries the input.
+//! Requests to a remote pane (design/011 §8). The session methods
+//! (`Request`) always come to the local server. When the session is on a
+//! host, the server sends the request to the host's server over one ssh
+//! channel on the host's master, and gives the host's reply to the client.
+//! Every pane has this one path: no app carries the request.
 //!
 //! One request, one channel, in three steps, each a child process of the
 //! server that the loop reads:
@@ -19,8 +19,8 @@
 //!    nothing. The server says `hello`, sends the one request, and closes
 //!    the channel after the reply.
 //!
-//! The read-only gate (`pane.surface`) runs before this, on the local server:
-//! the host's server has no app.
+//! The read-only gate (`pane.surface`) runs before the input, on the local
+//! server: the host's server has no app.
 
 const std = @import("std");
 const build_options = @import("build_options");
@@ -103,7 +103,7 @@ pub const Forward = struct {
     role: m.Role,
     host: []u8,
     id: []u8,
-    input: registry.Input,
+    request: Request,
     stage: Stage = .config,
     deadline: i64,
     step_deadline: i64,
@@ -126,7 +126,7 @@ pub const Forward = struct {
         f.child.deinit(gpa);
         if (f.conn) |*c| c.deinit(gpa);
         for (f.paths) |p| if (p) |path| gpa.free(path);
-        f.input.deinit(gpa);
+        f.request.deinit(gpa);
         gpa.free(f.host);
         gpa.free(f.id);
     }
@@ -177,35 +177,90 @@ fn findSession(node: *const tree.SplitNode, id: []const u8) ?*const tree.Pane {
 
 const Failure = struct { code: m.ErrorCode, message: []const u8 };
 
+/// What goes to the host: one session method.
+pub const Request = union(enum) {
+    /// `session.send` or `session.key`.
+    input: registry.Input,
+    /// `session.history`. The host gets `tail_lines`, and the local server
+    /// cuts the text again (`registry.tailLines`): a host of an older build
+    /// ignores the field and sends all the text. A second cut of text that
+    /// the host cut changes nothing.
+    history: struct { scrollback: bool, tail_lines: ?u32 },
+    /// `session.inspect`, with the app's view of the pane, or null. The
+    /// host's server has no app, so the local server adds the view to the
+    /// host's reply.
+    inspect: ?m.SurfaceState,
+    /// `session.wait`. The server owns `text`. The time limit is longer
+    /// (`timeLimit`).
+    wait: struct { text: ?[]u8, timeout_ms: u32 },
+    /// `session.info`.
+    info,
+    /// `session.kill`.
+    kill,
+    /// `pane.seen`.
+    seen,
+
+    pub fn deinit(r: Request, gpa: std.mem.Allocator) void {
+        switch (r) {
+            .input => |i| i.deinit(gpa),
+            .wait => |w| if (w.text) |t| gpa.free(t),
+            .history, .inspect, .info, .kill, .seen => {},
+        }
+    }
+
+    /// The time limit of the forward, in ms: `total_ms`. For a wait, also
+    /// `timeout_ms` and `registry.wait_grace_ms`.
+    fn timeLimit(r: Request) i64 {
+        return switch (r) {
+            .wait => |w| total_ms + @as(i64, w.timeout_ms) + registry.wait_grace_ms,
+            else => total_ms,
+        };
+    }
+};
+
 /// Starts the request of `p` to the session `id` on `host`. The server owns
-/// `input`; the reply goes when the host answers or the request fails.
-pub fn start(s: *Server, p: *Peer, re: u64, host: []const u8, id: []const u8, input: registry.Input) void {
+/// `request`; the reply goes when the host answers or the request fails.
+pub fn start(s: *Server, p: *Peer, re: u64, host: []const u8, id: []const u8, request: Request) void {
     if (!ssh_master.validDestination(host)) {
-        input.deinit(s.gpa);
+        request.deinit(s.gpa);
         return peers.replyError(s, p.id, re, .invalid_args, "The pane's host is not a valid ssh destination.");
     }
     if (build_options.key == null) {
-        input.deinit(s.gpa);
+        request.deinit(s.gpa);
         return peers.replyError(s, p.id, re, .unavailable, "This server has no build key, so it cannot reach the server on a host.");
     }
     if (s.forwards.list.items.len >= max_forwards) {
-        input.deinit(s.gpa);
+        request.deinit(s.gpa);
         return peers.replyError(s, p.id, re, .busy, "Too many requests to hosts are open now.");
     }
-    const f = create(s, p, re, host, id, input) catch {
+    const f = create(s, p, re, host, id, request) catch {
         return peers.replyError(s, p.id, re, .unavailable, "The server is out of memory.");
     };
     const t = s.now();
-    f.deadline = t + total_ms;
+    f.deadline = t + request.timeLimit();
     f.step_deadline = t + step_ms;
-    spawnStep(s, f, &.{ "ssh", "-G", "--", f.host }, .pipe) catch |err| {
+    // The config that the app's ssh reads (`ssh_master.configFile`), so that
+    // the path is the one of the app's master.
+    var config_buf: [1024]u8 = undefined;
+    const config = ssh_master.configFile(&config_buf, lib_posix.getenv("HOME"), accountHome());
+    const spawned = if (config) |file|
+        spawnStep(s, f, &.{ "ssh", "-F", file, "-G", "--", f.host }, .pipe)
+    else
+        spawnStep(s, f, &.{ "ssh", "-G", "--", f.host }, .pipe);
+    spawned catch |err| {
         std.log.warn("server: cannot run ssh for {s}: {s}", .{ f.host, @errorName(err) });
         fail(s, f, .{ .code = .start_failed, .message = "The server cannot run ssh." });
     };
 }
 
-fn create(s: *Server, p: *Peer, re: u64, host: []const u8, id: []const u8, input: registry.Input) !*Forward {
-    errdefer input.deinit(s.gpa);
+/// The home folder of the user record, which ssh reads.
+fn accountHome() ?[]const u8 {
+    const pw = std.c.getpwuid(std.c.getuid()) orelse return null;
+    return if (pw.dir) |d| std.mem.span(d) else null;
+}
+
+fn create(s: *Server, p: *Peer, re: u64, host: []const u8, id: []const u8, request: Request) !*Forward {
+    errdefer request.deinit(s.gpa);
     const owned_host = try s.gpa.dupe(u8, host);
     errdefer s.gpa.free(owned_host);
     const owned_id = try s.gpa.dupe(u8, id);
@@ -218,7 +273,7 @@ fn create(s: *Server, p: *Peer, re: u64, host: []const u8, id: []const u8, input
         .role = if (p.role == .mcp) .mcp else .server,
         .host = owned_host,
         .id = owned_id,
-        .input = input,
+        .request = request,
         .deadline = 0,
         .step_deadline = 0,
     };
@@ -403,16 +458,32 @@ fn greet(s: *Server, f: *Forward, theirs: m.Hello) void {
         .refuse => return fail(s, f, older),
         .speak => |level| level,
     };
-    const since: u32 = switch (f.input) {
-        .text => m.SessionSend.since,
-        .key => m.SessionKey.since,
+    const since: u32 = switch (f.request) {
+        .input => |i| switch (i) {
+            .text => m.SessionSend.since,
+            .key => m.SessionKey.since,
+        },
+        .history => m.SessionHistory.since,
+        .inspect => m.SessionInspect.since,
+        .wait => m.SessionWait.since,
+        .info => m.SessionInfo.since,
+        .kill => m.SessionKill.since,
+        .seen => m.PaneSeen.since,
     };
     if (level < since) return fail(s, f, older);
     var out: std.Io.Writer.Allocating = .init(s.gpa);
     defer out.deinit();
-    (switch (f.input) {
-        .text => |t| m.encodeRequest(&out.writer, request_id, m.SessionSend, .{ .id = f.id, .text = .{ .bytes = t.bytes }, .submit = t.submit }),
-        .key => |k| m.encodeRequest(&out.writer, request_id, m.SessionKey, .{ .id = f.id, .chord = k.chord, .option_as_alt = k.option_as_alt }),
+    (switch (f.request) {
+        .input => |i| switch (i) {
+            .text => |t| m.encodeRequest(&out.writer, request_id, m.SessionSend, .{ .id = f.id, .text = .{ .bytes = t.bytes }, .submit = t.submit }),
+            .key => |k| m.encodeRequest(&out.writer, request_id, m.SessionKey, .{ .id = f.id, .chord = k.chord, .option_as_alt = k.option_as_alt }),
+        },
+        .history => |h| m.encodeRequest(&out.writer, request_id, m.SessionHistory, .{ .id = f.id, .scrollback = h.scrollback, .tail_lines = h.tail_lines }),
+        .inspect => m.encodeRequest(&out.writer, request_id, m.SessionInspect, .{ .id = f.id }),
+        .wait => |w| m.encodeRequest(&out.writer, request_id, m.SessionWait, .{ .id = f.id, .text = w.text, .timeout_ms = w.timeout_ms }),
+        .info => m.encodeRequest(&out.writer, request_id, m.SessionInfo, .{ .id = f.id }),
+        .kill => m.encodeRequest(&out.writer, request_id, m.SessionKill, .{ .id = f.id }),
+        .seen => m.encodeRequest(&out.writer, request_id, m.PaneSeen, .{ .id = f.id }),
     }) catch return fail(s, f, out_of_memory);
     c.send(s.gpa, frame.control_channel, .msg, out.written()) catch return fail(s, f, out_of_memory);
 }
@@ -427,9 +498,39 @@ fn refusal(f: *const Forward, reason: []const u8) Failure {
     return older;
 }
 
-/// The host's reply goes to the client with the client's request id.
+/// The host's reply goes to the client with the client's request id. The
+/// text of a history read gets its tail here, as for a local session, and
+/// an inspect gets the app's view.
 fn answer(s: *Server, f: *Forward, res: m.Response) void {
+    if (res.ok != null) switch (f.request) {
+        .history => |h| return answerHistory(s, f, res, h.tail_lines),
+        .inspect => |view| return answerInspect(s, f, res, view),
+        .input, .wait, .info, .kill, .seen => {},
+    };
     if (peers.findPeer(s, f.peer)) |p| peers.sendControl(s, p, m.Response{ .re = f.re, .ok = res.ok, .err = res.err });
+    finish(s, f);
+}
+
+fn answerHistory(s: *Server, f: *Forward, res: m.Response, tail_lines: ?u32) void {
+    var arena_state: std.heap.ArenaAllocator = .init(s.gpa);
+    defer arena_state.deinit();
+    const h = m.decodeResult(m.SessionHistory, arena_state.allocator(), res) catch
+        return fail(s, f, .{ .code = .unavailable, .message = "The host's server sent a bad message." });
+    const tail = if (tail_lines) |n| registry.tailLines(h.text.bytes, n) else registry.Tail{ .text = h.text.bytes, .cut = 0 };
+    peers.reply(s, f.peer, f.re, m.SessionHistory, .{
+        .text = .{ .bytes = tail.text },
+        .truncated = h.truncated or tail.cut > 0,
+        .lines_cut = h.lines_cut + tail.cut,
+    });
+    finish(s, f);
+}
+
+fn answerInspect(s: *Server, f: *Forward, res: m.Response, view: ?m.SurfaceState) void {
+    var arena_state: std.heap.ArenaAllocator = .init(s.gpa);
+    defer arena_state.deinit();
+    const i = m.decodeResult(m.SessionInspect, arena_state.allocator(), res) catch
+        return fail(s, f, .{ .code = .unavailable, .message = "The host's server sent a bad message." });
+    peers.reply(s, f.peer, f.re, m.SessionInspect, .{ .terminal = i.terminal, .surface = view });
     finish(s, f);
 }
 
@@ -470,7 +571,9 @@ pub fn timers(s: *Server) void {
     for (s.forwards.list.items) |f| {
         if (f.stage == .done) continue;
         if (t >= f.deadline) {
-            fail(s, f, .{ .code = .timeout, .message = "The host did not answer in 7 s." });
+            const message = std.fmt.bufPrint(&f.text, "The host did not answer in {d} s.", .{@divTrunc(f.request.timeLimit() + 999, 1000)}) catch
+                "The host did not answer in time.";
+            fail(s, f, .{ .code = .timeout, .message = message });
             continue;
         }
         if (t >= f.step_deadline) {
