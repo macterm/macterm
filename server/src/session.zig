@@ -527,6 +527,7 @@ const Session = struct {
             .min_level = m.min_level,
             .build = build_options.version,
             .build_key = build_options.key,
+            .session_key = build_options.session_key,
             .role = .session,
             .epoch = s.epoch,
             .caps = &.{ m.tty_read_cap, m.notification_cap },

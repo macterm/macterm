@@ -587,6 +587,22 @@ actor ServerBuilds {
         return key(in: names)
     }
 
+    /// The session key of the bundled server (`scripts/build-server.sh
+    /// session-key`): the hash of only the sources of the session process.
+    /// `scripts/embed-server.sh` writes it to `server/session-key`.
+    /// `SessionBuild` compares it with a session's own. nil with no file, or
+    /// with text that is not a key.
+    nonisolated static let bundledSessionKey: String? = bundledDirectory.flatMap { directory in
+        let file = directory.appendingPathComponent("session-key")
+        return (try? String(contentsOf: file, encoding: .utf8)).flatMap(sessionKey(in:))
+    }
+
+    /// The key in the text of a `session-key` file.
+    nonisolated static func sessionKey(in text: String) -> String? {
+        let key = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return HostCommands.isWord(key) && !key.isEmpty ? key : nil
+    }
+
     /// The key in the one `macterm-<key>-universal-macos.gz` of `names`.
     nonisolated static func key(in names: [String]) -> String? {
         let prefix = "macterm-", suffix = "-\(ZmxHostTarget.macOS.rawValue).gz"

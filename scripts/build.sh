@@ -159,6 +159,13 @@ if ! gzip -dc "$SERVER_BUILDS/macterm-$SERVER_KEY-universal-macos.gz" | cmp -s -
   echo "ERROR: $SERVER_BUILDS/macterm-$SERVER_KEY-universal-macos.gz is not the bundled server" >&2
   exit 1
 fi
+# The session key of the bundle must be the tree's, so that the app marks a
+# running session as older exactly when the session code changed.
+SESSION_KEY="$(scripts/build-server.sh session-key)"
+if [[ "$(cat "$SERVER_BUILDS/session-key" 2>/dev/null)" != "$SESSION_KEY" ]]; then
+  echo "ERROR: $SERVER_BUILDS/session-key is not the session key $SESSION_KEY of this tree. Run scripts/setup.sh" >&2
+  exit 1
+fi
 # Each Linux file must be an ELF binary for the machine its name says
 # (e_machine at offset 18: 62 is x86_64, 183 is aarch64), so an empty or wrong
 # build never ships.

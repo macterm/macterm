@@ -97,6 +97,9 @@ pub const Entry = struct {
     /// The session's build key, from its `hello`. Null when it sent none, or
     /// one that is not a key.
     build_key: ?[]u8 = null,
+    /// The session's session key, from its `hello`. Null when it sent none,
+    /// or one that is not a key.
+    session_key: ?[]u8 = null,
     level: u32 = 0,
     /// Its `hello` has the `tty-read` cap: it answers `tty_read`.
     tty_read: bool = false,
@@ -149,6 +152,7 @@ pub const Entry = struct {
             .build = e.build,
             .level = e.level,
             .build_key = e.build_key,
+            .session_key = e.session_key,
         };
         if (e.state) |*st| {
             out.pid = st.pid;
@@ -242,6 +246,7 @@ pub fn handleEntryFrame(s: *Server, e: *Entry, f: frame.Frame, arena: std.mem.Al
                 if (e.conn.greeted or e.refused) return;
                 e.build = s.gpa.dupe(u8, buildName(h.build)) catch return entryGone(s, e);
                 if (keyOf(h.build_key)) |k| e.build_key = s.gpa.dupe(u8, k) catch return entryGone(s, e);
+                if (keyOf(h.session_key)) |k| e.session_key = s.gpa.dupe(u8, k) catch return entryGone(s, e);
                 e.level = h.level;
                 for (h.caps) |cap| if (std.mem.eql(u8, cap, m.tty_read_cap)) {
                     e.tty_read = true;
