@@ -93,3 +93,22 @@ extension AppState {
         }
     }
 }
+
+/// What the bottom right of a project screen shows (`PanelScreenBar`).
+enum PanelScreenButtons: Equatable {
+    /// Customize, which starts Edit Panels.
+    case customize
+    /// Add Panel and Done.
+    case editing
+}
+
+extension AppState {
+    /// The buttons of `project`'s screen in `window`: none when the window
+    /// does not show that project screen, and no Customize while the screen
+    /// has no panel ("No Panels" has its own Edit Panels button).
+    func panelScreenButtons(for project: Project, in window: WindowState, hasPanels: Bool) -> PanelScreenButtons? {
+        guard projectWithPanels(in: window)?.id == project.id else { return nil }
+        if window.panelEdit?.projectID == project.id { return .editing }
+        return hasPanels ? .customize : nil
+    }
+}

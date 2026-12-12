@@ -1046,10 +1046,12 @@ struct EmptyProjectView: View {
                 }
             }
         }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            if isEditing {
-                PanelEditBar(
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let buttons = appState.panelScreenButtons(for: project, in: windowState, hasPanels: !screen.placed.isEmpty) {
+                PanelScreenBar(
+                    buttons: buttons,
                     escapeEnds: !windowState.isCommandPaletteVisible,
+                    customize: { appState.beginEditingPanels(in: windowState) },
                     add: { showsGallery = true },
                     done: { appState.endEditingPanels(in: windowState) }
                 )

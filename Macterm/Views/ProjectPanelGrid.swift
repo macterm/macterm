@@ -102,18 +102,17 @@ struct ProjectPanelGrid: View {
             }
     }
 
-    /// The rect of the place where the dragged panel lands.
+    /// The rect of the place where the dragged panel lands, after the empty
+    /// rows close (`PanelArrangement.dropPlace`).
     private var dropTarget: CGRect? {
-        guard let drag, let frame = layout.frames.first(where: { $0.panel == drag.panel }),
-              let placed = arrangement.screen.first(where: { $0.panel == drag.panel })
-        else { return nil }
+        guard let drag, let frame = layout.frames.first(where: { $0.panel == drag.panel }) else { return nil }
         let target = ProjectScreenGrid.cell(nearest: CGPoint(
             x: frame.rect.minX + drag.translation.width,
             y: frame.rect.minY + drag.translation.height
         ))
-        let cell = arrangement.nearestPlace(for: drag.panel, size: placed.size, to: target, columns: layout.columns, drawn: drawn)
+        guard let placed = arrangement.dropPlace(of: drag.panel, at: target, columns: layout.columns, drawn: drawn) else { return nil }
         let span = frame.area?.span ?? placed.size.span
-        return ProjectScreenGrid.rect(of: PanelLattice.Area(cell: cell, span: span))
+        return ProjectScreenGrid.rect(of: PanelLattice.Area(cell: placed.cell, span: span))
     }
 
     private func remove(_ panel: String) {

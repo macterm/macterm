@@ -3200,6 +3200,22 @@
         }
       }
     },
+    "Customize" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사용자화"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自定义"
+          }
+        }
+      }
+    },
     "Cyan" : {
       "comment" : "Project color tag",
       "localizations" : {

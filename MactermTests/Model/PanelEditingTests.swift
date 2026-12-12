@@ -89,8 +89,8 @@ struct PanelEditingTests {
     @Test
     func a_drop_on_a_free_place_lands_there() {
         var arrangement = Self.arrangement
-        arrangement.drop("a/Small", at: Cell(column: 5, row: 4), columns: 6, drawn: Self.drawn(arrangement, columns: 6))
-        #expect(Self.cell(arrangement, "a/Small") == Cell(column: 5, row: 4))
+        arrangement.drop("a/Small", at: Cell(column: 5, row: 2), columns: 6, drawn: Self.drawn(arrangement, columns: 6))
+        #expect(Self.cell(arrangement, "a/Small") == Cell(column: 5, row: 2))
     }
 
     @Test
@@ -179,6 +179,47 @@ struct PanelEditingTests {
         #expect(moved.place(of: "a/Small", moved: .right, columns: 4, drawn: Self.drawn(moved, columns: 4)) == nil)
     }
 
+    // MARK: - No empty rows
+
+    @Test
+    func a_drop_far_below_the_panels_lands_right_under_them() {
+        var arrangement = Self.arrangement
+        let drawn = Self.drawn(arrangement, columns: 6)
+        arrangement.drop("a/Small", at: Cell(column: 5, row: 9), columns: 6, drawn: drawn)
+        // The panels end at row 3, so the small panel goes to row 3, not row 9.
+        #expect(Self.cell(arrangement, "a/Small") == Cell(column: 5, row: 3))
+        #expect(arrangement.dropPlace(of: "a/Small", at: Cell(column: 5, row: 9), columns: 6, drawn: drawn)?.cell == Cell(
+            column: 5,
+            row: 3
+        ))
+    }
+
+    @Test
+    func a_smaller_size_and_a_remove_leave_no_empty_row() {
+        var arrangement = Self.arrangement
+        arrangement.screen.append(Self.placed("a/Bottom", .small, 0, 5))
+        // The large panel covers rows 1 to 4. As medium it covers 1 and 2,
+        // and rows 3 and 4 close.
+        arrangement.resize("a/Medium", to: .large, columns: 6, drawn: Self.drawn(arrangement, columns: 6))
+        arrangement.resize("a/Medium", to: .medium, columns: 6, drawn: Self.drawn(arrangement, columns: 6))
+        #expect(Self.cell(arrangement, "a/Bottom") == Cell(column: 0, row: 3))
+        arrangement.removeFromScreen("a/Medium")
+        arrangement.removeFromScreen("a/Small")
+        #expect(Self.cell(arrangement, "a/Bottom") == Cell(column: 0, row: 1))
+        #expect(!Self.overlaps(arrangement))
+    }
+
+    @Test
+    func close_empty_rows_keeps_columns_and_order() {
+        var arrangement = PanelArrangement(
+            screen: [Self.placed("a", .small, 0, 2), Self.placed("b", .medium, 3, 6), Self.placed("c", .small, 5, 7)],
+            insights: [],
+            seen: []
+        )
+        arrangement.closeEmptyRows()
+        #expect(arrangement.screen.map(\.cell) == [Cell(column: 0, row: 0), Cell(column: 3, row: 2), Cell(column: 5, row: 3)])
+    }
+
     // MARK: - A window narrower than the panel
 
     @Test
@@ -214,11 +255,13 @@ struct PanelEditingTests {
     }
 
     @Test
-    func a_move_down_from_the_bottom_goes_one_row_down() {
+    func a_move_down_from_the_bottom_row_is_off() {
+        // A step down would leave an empty row, which closes again.
         var arrangement = Self.arrangement
-        arrangement.screen.append(Self.placed("a/Bottom", .small, 5, 9))
+        arrangement.screen.append(Self.placed("a/Bottom", .small, 5, 3))
         let drawn = Self.drawn(arrangement, columns: 6)
-        #expect(arrangement.place(of: "a/Bottom", moved: .down, columns: 6, drawn: drawn) == Cell(column: 5, row: 10))
+        #expect(arrangement.place(of: "a/Bottom", moved: .down, columns: 6, drawn: drawn) == nil)
+        #expect(arrangement.place(of: "a/Small", moved: .down, columns: 6, drawn: drawn) == Cell(column: 4, row: 2))
     }
 
     // MARK: - Points and cells

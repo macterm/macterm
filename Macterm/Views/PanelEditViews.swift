@@ -28,9 +28,11 @@ struct PanelEditChrome: ViewModifier {
                 if isEditing {
                     Button(action: remove) {
                         Image(systemName: "minus.circle.fill")
-                            .font(.system(size: 18))
+                            .font(.system(size: 20))
                             .symbolRenderingMode(.hierarchical)
                             .foregroundStyle(.secondary)
+                            .frame(width: PanelEditMetrics.removeTarget, height: PanelEditMetrics.removeTarget)
+                            .contentShape(.circle)
                     }
                     .buttonStyle(.plain)
                     .help(String(localized: "Remove Panel"))
@@ -47,32 +49,64 @@ struct PanelEditChrome: ViewModifier {
 enum PanelEditMetrics {
     /// The corner of the outline: the corner of a `GroupBox`.
     static let cornerRadius: CGFloat = 8
-    /// How far the remove button sits out of the panel's corner.
-    static let removeInset: CGFloat = 7
+    /// The size of the remove button's click target, a circle around its
+    /// glyph (UI review 0961: the glyph alone was too small to hit).
+    static let removeTarget: CGFloat = 32
+    /// How far the center of the remove button sits out of the panel's
+    /// corner, so the glyph sits on the corner of the outline.
+    static let removeInset: CGFloat = 16
 }
 
-/// The bar of Edit Panels over the project screen: Add Panel (+), which
-/// opens the panel gallery, and Done. Escape is Done too, but not while the
-/// palette is up: there Escape is the palette's.
-struct PanelEditBar: View {
+/// The buttons at the bottom right of the project screen (Ethan, UI review
+/// 0961): Customize, which starts Edit Panels, and in edit mode Add Panel
+/// (+), which opens the panel gallery, and Done, in the same place. They
+/// are over the grid, never in it, and the screen leaves room for them
+/// (`safeAreaInset`), so they never cover a panel. Escape is Done too, but
+/// not while the palette is up: there Escape is the palette's.
+struct PanelScreenBar: View {
+    let buttons: PanelScreenButtons
     let escapeEnds: Bool
+    let customize: () -> Void
     let add: () -> Void
     let done: () -> Void
 
     var body: some View {
         HStack(spacing: 8) {
-            Spacer()
-            Button(action: add) {
-                Label("Add Panel", systemImage: "plus")
-                    .labelStyle(.iconOnly)
+            switch buttons {
+            case .customize:
+                Button("Customize", action: customize)
+                    .panelScreenButtonStyle(prominent: false)
+            case .editing:
+                Button(action: add) {
+                    Label("Add Panel", systemImage: "plus")
+                        .labelStyle(.iconOnly)
+                }
+                .help(String(localized: "Add Panel"))
+                .panelScreenButtonStyle(prominent: false)
+                Button("Done", action: done)
+                    .keyboardShortcut(escapeEnds ? .cancelAction : nil)
+                    .panelScreenButtonStyle(prominent: true)
             }
-            .help(String(localized: "Add Panel"))
-            Button("Done", action: done)
-                .buttonStyle(.borderedProminent)
-                .keyboardShortcut(escapeEnds ? .cancelAction : nil)
         }
-        .padding(.horizontal, ProjectScreenGrid.padding)
-        .padding(.top, 12)
+        .controlSize(.large)
+        .padding(PanelScreenBar.inset)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
+    /// The space between the buttons and the corner of the screen.
+    static let inset: CGFloat = 20
+}
+
+private extension View {
+    /// Glass where the window has glass (`WindowAppearance.glassSupported`),
+    /// else bordered.
+    @ViewBuilder
+    func panelScreenButtonStyle(prominent: Bool) -> some View {
+        if #available(macOS 26.0, *), WindowAppearance.glassSupported {
+            if prominent { buttonStyle(.glassProminent) } else { buttonStyle(.glass) }
+        } else {
+            if prominent { buttonStyle(.borderedProminent) } else { buttonStyle(.bordered) }
+        }
     }
 }
 
@@ -174,7 +208,8 @@ struct PanelGallery: View {
         } detail: {
             detail
         }
-        .frame(minWidth: 720, minHeight: 460)
+        // The detail fits a wide preview (`PanelSize.wide`) with its padding.
+        .frame(minWidth: 820, minHeight: 460)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Done") { dismiss() }
@@ -229,13 +264,10 @@ private struct PanelGalleryItem: View {
     var body: some View {
         let size = size ?? offer.size
         let rect = ProjectScreenGrid.rect(of: PanelLattice.Area(cell: .init(column: 0, row: 0), span: size.span))
-        HStack(alignment: .top, spacing: 16) {
-            ProjectPanelView(panel: offer.id, extensionPanel: extensionPanel, size: size, project: project, onLattice: true)
-                .disabled(true)
-                .allowsHitTesting(false)
-                .frame(width: rect.width, height: rect.height)
-                .accessibilityLabel(Text(verbatim: PanelNames.title(of: offer.id, extensionPanel: extensionPanel)))
-            VStack(alignment: .leading, spacing: 8) {
+        // The controls are over the preview: beside a wide preview they
+        // went out of the sheet (UI review 0961).
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
                 if offer.sizes.count > 1 {
                     Picker("Size", selection: Binding(get: { size }, set: { self.size = $0 })) {
                         ForEach(offer.sizes, id: \.self) { size in
@@ -248,6 +280,11 @@ private struct PanelGalleryItem: View {
                 }
                 Button("Add") { add(size) }
             }
+            ProjectPanelView(panel: offer.id, extensionPanel: extensionPanel, size: size, project: project, onLattice: true)
+                .disabled(true)
+                .allowsHitTesting(false)
+                .frame(width: rect.width, height: rect.height)
+                .accessibilityLabel(Text(verbatim: PanelNames.title(of: offer.id, extensionPanel: extensionPanel)))
         }
         .task(id: extensionPanel?.runID) {
             guard let extensionPanel else { return }

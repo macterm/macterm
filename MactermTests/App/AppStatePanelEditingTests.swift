@@ -102,4 +102,25 @@ struct AppStatePanelEditingTests {
         state.removePanel(PanelOffer.project.id, of: project, in: window)
         #expect(try String(contentsOf: state.panelLayout.store.fileURL, encoding: .utf8) == text)
     }
+
+    @Test
+    func customize_shows_on_the_project_screen_and_done_while_editing() {
+        let (state, project, window) = screen()
+        #expect(state.panelScreenButtons(for: project, in: window, hasPanels: true) == .customize)
+        // "No Panels" has its own button.
+        #expect(state.panelScreenButtons(for: project, in: window, hasPanels: false) == nil)
+        state.beginEditingPanels(in: window)
+        #expect(state.panelScreenButtons(for: project, in: window, hasPanels: true) == .editing)
+        #expect(state.panelScreenButtons(for: project, in: window, hasPanels: false) == .editing)
+        state.endEditingPanels(in: window)
+        #expect(state.panelScreenButtons(for: project, in: window, hasPanels: true) == .customize)
+    }
+
+    @Test
+    func a_window_with_no_project_screen_has_no_button() {
+        let (state, project, _) = screen()
+        let other = WindowState(activeProjectID: project.id)
+        state.registerWindow(other)
+        #expect(state.panelScreenButtons(for: project, in: other, hasPanels: true) == nil)
+    }
 }
