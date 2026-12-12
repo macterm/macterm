@@ -298,6 +298,20 @@ struct CustomPaletteFileTests {
         }
     }
 
+    /// `query: true` makes a listing run again for the typed text (issue
+    /// 0901). It is off by default, belongs to a listing, and the variable
+    /// it sets is Macterm's.
+    @Test
+    func a_listing_takes_query() throws {
+        #expect(try Self.palette("name: X\nnodes: { root: { list: ls, query: true, action: { copy: . } } }")
+            .nodes["root"]?.listing?.query == true)
+        #expect(try Self.palette("name: X\nnodes: { root: { list: ls, action: { copy: . } } }")
+            .nodes["root"]?.listing?.query == false)
+        #expect(Self.invalidMessage("name: X\nnodes: { root: { items: [], query: true } }") == "root: query: belongs to a list: node")
+        #expect(Self.invalidMessage("name: X\nnodes: { root: { list: ls, export: { MACTERM_QUERY: . }, action: { copy: . } } }")
+            == "root: export: MACTERM_QUERY is set by Macterm. Use another name")
+    }
+
     @Test
     func a_listing_takes_detail_and_state() throws {
         let palette = try Self.palette("name: X\nnodes: { root: { list: ls, detail: .age, state: .health, action: { copy: . } } }")

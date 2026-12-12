@@ -13,6 +13,9 @@ nodes:
     # Up to 50 open pull requests, then the 30 newest closed ones. One JSON
     # object per line: the title, and the author, the state and (open only)
     # the checks under it. More than 50 rows with checks can time out (504).
+    # For typed text, the same lists come from GitHub's search, which also
+    # finds a pull request by its number, with or without #.
+    query: true
     list: |
       rows='
         def checks:
@@ -35,8 +38,10 @@ nodes:
                    + [checks] | join(" · "))
         }'
       gh=$MACTERM_EXTENSION_DIR/gh.sh
-      "$gh" pr list --limit 50 --json number,title,author,state,isDraft,url,statusCheckRollup --jq "$rows"
-      "$gh" pr list --state closed --limit 30 --json number,title,author,state,isDraft,url --jq "$rows"
+      set --
+      [ -z "$MACTERM_QUERY" ] || set -- --search "$MACTERM_QUERY"
+      "$gh" pr list "$@" --limit 50 --json number,title,author,state,isDraft,url,statusCheckRollup --jq "$rows"
+      "$gh" pr list --state closed "$@" --limit 30 --json number,title,author,state,isDraft,url --jq "$rows"
     title: .title
     subtitle: .detail
     export: { NUMBER: .number, URL: .url }
