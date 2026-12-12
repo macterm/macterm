@@ -41,17 +41,25 @@ enum ZmxHostTarget: String, CaseIterable, Equatable {
 /// - At the same level, builds have no order. Replace another build only
 ///   when the app owns the server's file (`ownsServer`), and never when the
 ///   app has no build key.
+/// - Replace a server of the same build when it must move to the app's
+///   server bundle (`movesServer`).
 struct ServerReplacement: Equatable {
     /// The app's build key (`ServerBuilds.bundledKey`).
     var key: String?
-    /// Locally: the server runs from the app's own file, or from a file that
-    /// an update removed. On a host: this connect installed the app's build.
+    /// Locally: the server runs from the app's own file, from a server
+    /// bundle that this app or a removed app made (`ServerBundle`), or from a
+    /// file that an update removed. On a host: this connect installed the
+    /// app's build.
     var ownsServer: Bool
+    /// Locally: the server runs from the app's own file, and the app has a
+    /// server bundle. The server moves to the bundle, so that an update does
+    /// not remove the file of the sessions that it starts.
+    var movesServer = false
     var level: UInt32 = MactermProtocol.level
 
     func replaces(_ hello: MactermProtocol.Hello) -> Bool {
         if hello.level != level { return hello.level < level }
         guard let key, ownsServer else { return false }
-        return hello.buildKey != key
+        return hello.buildKey != key || movesServer
     }
 }
