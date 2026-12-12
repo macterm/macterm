@@ -330,10 +330,10 @@ struct CustomPaletteScopeTests {
             return
         }
         #expect(next.pill.icon == nil, "the pill of a missing file has no icon too")
-        guard case let .custom(pulls)? = items[2].opensScope else { Issue.record("Pulls does not enter a node")
+        guard case let .custom(pullsTarget)? = items[2].opensScope else { Issue.record("Pulls does not enter a node")
             return
         }
-        #expect(pulls.pill.icon == .image(repo), "a listing's path into each row is no icon of its pill")
+        #expect(pullsTarget.pill.icon == .image(repo), "a listing's path into each row is no icon of its pill")
 
         let recorder = Recorder()
         recorder.outputs["pulls"] = CustomPaletteCommandResult(
