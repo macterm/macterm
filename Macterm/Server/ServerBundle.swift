@@ -30,9 +30,10 @@ private let logger = Logger(subsystem: appBundleID, category: "ServerBundle")
 ///   built again, or signed with another identity, has the same key and
 ///   another file. The app never writes over a file that a session can run
 ///   from, so another file gets its own folder.
-/// - The copy has the bytes and the mode of the file, not its extended
-///   attributes: an app from a download has a quarantine mark on its files,
-///   and macOS would check the copy alone at its first start.
+/// - The copy has the bytes and the mode of the file, and no quarantine
+///   attribute: an app from a download has it on its files, and macOS
+///   would check the copy alone at its first start. The app already runs,
+///   so its server passed that check.
 /// - The signature is in the Mach-O, so the copy needs no new signature.
 struct ServerBundle: Equatable {
     /// The folder of one flavor's bundles: `<Application Support>/server/<flavor>`.
@@ -114,6 +115,9 @@ struct ServerBundle: Equatable {
         guard copyfile(source.path, executable(in: staging).path, nil, copyfile_flags_t(COPYFILE_DATA | COPYFILE_STAT)) == 0 else {
             throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: source.path])
         }
+        // `copyfile` puts a new quarantine mark on the copy of a file that
+        // has one (measured), also with no `COPYFILE_XATTR`.
+        removexattr(executable(in: staging).path, "com.apple.quarantine", 0)
         // Another app of the flavor can make the same folder at the same
         // moment. Its folder is complete too, so this one goes.
         if rename(staging.path, target.path) != 0, !files.isExecutableFile(atPath: bundle.executable.path) {
