@@ -9,10 +9,11 @@ private let logger = Logger(subsystem: appBundleID, category: "PanelLayoutStore"
 // the arrangement, and the user can edit it. Schema `assets/panels.schema.json`:
 //
 //     screen:                      # the project screen, on the lattice
-//       - panel: macterm/title     # macterm/<name>, or <extension id>/<name>
-//         size: medium             # small, medium or large
+//       - panel: macterm/project   # macterm/<name>, or <extension id>/<name>
+//         size: wide               # small, medium, large or wide
 //         column: 0                # the cell of its top-left corner, from
-//         row: 0                   #   the top-left of the lattice
+//         row: 0                   #   the top-left of the lattice (a row
+//                                  #   is half a column high)
 //     insights:                    # Project Insights, in order
 //       - panel: macterm/summary
 //     seen: [docker/Containers]    # the panels that Macterm already added

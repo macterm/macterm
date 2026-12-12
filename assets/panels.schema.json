@@ -8,7 +8,7 @@
   "properties": {
     "screen": {
       "type": "array",
-      "description": "The panels of the project screen, each at a cell of the grid. The grid has at most 6 columns of 134pt cells with a 12pt gap. A row number is at most 999. A window with fewer columns moves a panel that does not fit, but does not change its place in this file.",
+      "description": "The panels of the project screen, each at a cell of the grid. The grid has at most 6 columns of 134pt with a 12pt gap. A row is 61pt high, half a column, so two rows and their gap are 134pt. A row number is at most 999. A window with fewer columns moves a panel that does not fit, but does not change its place in this file.",
       "items": { "$ref": "#/$defs/screenPanel" }
     },
     "insights": {
@@ -36,8 +36,8 @@
         "panel": { "$ref": "#/$defs/panelID" },
         "size": {
           "type": "string",
-          "enum": ["small", "medium", "large"],
-          "description": "small is 1×1 cell, medium is 2×1 and large is 2×2."
+          "enum": ["small", "medium", "large", "wide"],
+          "description": "In columns × rows: small is 1×2 (134×134pt), medium is 2×2 (280×134pt), large is 2×4 (280×280pt) and wide is 4×1 (572×61pt). An extension panel is small, medium or large. Macterm's own panels are wide. A size that a panel does not have gets the panel's own size."
         },
         "column": {
           "type": "integer",

@@ -42,7 +42,7 @@ struct ProjectPanelGridTests {
         }).fittingSize
         return CGSize(
             width: ProjectScreenGrid.length(size.span.columns) - (box.width - inner),
-            height: ProjectScreenGrid.length(size.span.rows) - (box.height - inner)
+            height: ProjectScreenGrid.height(size.span.rows) - (box.height - inner)
         )
     }
 
@@ -85,5 +85,25 @@ struct ProjectPanelGridTests {
     @Test
     func a_list_that_fits_shows_no_n_more() {
         #expect(Self.shownRows(.large, of: 2) == 2)
+    }
+
+    // MARK: - Macterm's own panels
+
+    /// The size that a built-in panel needs: its content in a group box.
+    private static func fitting(_ content: some View) -> CGSize {
+        NSHostingView(rootView: GroupBox { content }).fittingSize
+    }
+
+    /// The project panel and Shortcuts fit a wide strip (572 × 61 pt) with
+    /// no cut line (UI review 0919): two lines of text each. Measured on
+    /// macOS 27: the project panel 197 × 47 pt, Shortcuts 287 × 46 pt.
+    @Test
+    func the_built_in_panels_fit_a_wide_strip() {
+        let strip = CGSize(width: ProjectScreenGrid.length(4), height: ProjectScreenGrid.height(1))
+        let project = Self.fitting(ProjectNamePanel(names: ["Work", "api"], path: "admin@192.0.2.1:/srv/app"))
+        let shortcuts = Self.fitting(ShortcutsPanel())
+        #expect(project.height <= strip.height)
+        #expect(shortcuts.height <= strip.height)
+        #expect(shortcuts.width <= strip.width)
     }
 }

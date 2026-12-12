@@ -2,14 +2,19 @@ import Foundation
 
 /// The lattice of the panels on the project screen (design 018, Decision):
 /// at most `maximumColumns` columns of `cell` with `gap`, and no row limit.
+/// A row is half a cell high (`row`), so that two rows and their gap are
+/// one cell: a 134 pt panel spans 2 rows, and a strip of one line spans 1.
 /// A panel has a stored cell (the top-left of its span) and stays there.
 /// Pure and in whole cells. The idea is
 /// `DesktopWidgetGrid`'s: spans on one lattice, never two on one cell, and
 /// the nearest free cell in rings of growing distance.
 enum PanelLattice {
     static let maximumColumns = 6
+    /// The width of a column.
     static let cell: CGFloat = 134
     static let gap: CGFloat = 12
+    /// The height of a row: half a cell less half a gap.
+    static let row: CGFloat = (cell - gap) / 2
 
     struct Cell: Hashable, CustomStringConvertible {
         var column: Int

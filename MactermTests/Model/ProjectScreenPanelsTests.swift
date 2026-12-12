@@ -19,14 +19,12 @@ struct ProjectScreenPanelsTests {
     private static func panels(
         stored: PanelArrangement? = nil,
         extensionPanels: Bool = true,
-        hasFolder: Bool = true,
         drawing: Set<String>
     ) -> ProjectScreenGrid.Panels {
         ProjectScreenGrid.panels(
             stored: stored,
             installed: (offers, settled),
             extensionPanels: extensionPanels,
-            hasFolder: hasFolder,
             drawing: drawing
         )
     }
@@ -37,8 +35,7 @@ struct ProjectScreenPanelsTests {
     func with_no_file_the_default_has_the_panels_that_draw() {
         let result = Self.panels(drawing: ["docker/Containers", "docker/Images"])
         #expect(result.placed == [
-            Self.placed("macterm/title", .medium, 0, 0),
-            Self.placed("macterm/folder", .medium, 2, 0),
+            Self.placed("macterm/project", .wide, 0, 0),
             Self.placed("docker/Containers", .large, 4, 0),
             Self.placed("docker/Images", .small, 0, 1),
         ])
@@ -49,8 +46,7 @@ struct ProjectScreenPanelsTests {
     func with_no_file_a_panel_that_draws_nothing_leaves_no_hole() {
         let result = Self.panels(drawing: ["docker/Images"])
         #expect(result.placed == [
-            Self.placed("macterm/title", .medium, 0, 0),
-            Self.placed("macterm/folder", .medium, 2, 0),
+            Self.placed("macterm/project", .wide, 0, 0),
             Self.placed("docker/Images", .small, 4, 0),
         ])
         #expect(result.running == ["docker/Containers", "docker/Images"], "a panel that shows nothing still runs")
@@ -59,20 +55,14 @@ struct ProjectScreenPanelsTests {
     @Test
     func with_no_file_and_no_extension_panel_that_draws_the_shortcuts_show() {
         let result = Self.panels(drawing: [])
-        #expect(result.placed.map(\.panel) == ["macterm/title", "macterm/folder", "macterm/shortcuts"])
+        #expect(result.placed.map(\.panel) == ["macterm/project", "macterm/shortcuts"])
     }
 
     @Test
     func a_remote_project_draws_and_runs_no_extension_panel() {
         let result = Self.panels(extensionPanels: false, drawing: ["docker/Containers"])
-        #expect(result.placed.map(\.panel) == ["macterm/title", "macterm/folder", "macterm/shortcuts"])
+        #expect(result.placed.map(\.panel) == ["macterm/project", "macterm/shortcuts"])
         #expect(result.running.isEmpty)
-    }
-
-    @Test
-    func a_project_with_no_folder_draws_no_folder_panel() {
-        let result = Self.panels(extensionPanels: false, hasFolder: false, drawing: [])
-        #expect(result.placed.map(\.panel) == ["macterm/title", "macterm/shortcuts"])
     }
 
     // MARK: - A file
@@ -80,7 +70,7 @@ struct ProjectScreenPanelsTests {
     private static let stored = PanelArrangement(
         screen: [
             placed("docker/Containers", .large, 0, 0),
-            placed("macterm/title", .small, 2, 0),
+            placed("macterm/project", .wide, 2, 0),
             placed("acme/Builds", .medium, 2, 1),
         ],
         insights: [],
@@ -92,7 +82,7 @@ struct ProjectScreenPanelsTests {
         let result = Self.panels(stored: Self.stored, drawing: ["docker/Containers"])
         #expect(result.placed == [
             Self.placed("docker/Containers", .large, 0, 0),
-            Self.placed("macterm/title", .small, 2, 0),
+            Self.placed("macterm/project", .wide, 2, 0),
         ], "the panel of acme, which is not installed, draws nothing")
         #expect(result.running == ["docker/Containers"], "a removed panel does not run")
     }
@@ -100,7 +90,7 @@ struct ProjectScreenPanelsTests {
     @Test
     func with_a_file_a_panel_that_draws_nothing_is_left_out() {
         let result = Self.panels(stored: Self.stored, drawing: [])
-        #expect(result.placed == [Self.placed("macterm/title", .small, 2, 0)])
+        #expect(result.placed == [Self.placed("macterm/project", .wide, 2, 0)])
         #expect(result.running == ["docker/Containers"])
     }
 

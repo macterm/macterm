@@ -16,11 +16,14 @@ struct PanelLatticeTests {
         Area(cell: Cell(column: column, row: row), span: span)
     }
 
+    /// The other tests use spans of whole cells. A size is in columns and
+    /// half rows: a 134 pt cell is 2 rows (UI review 0919).
     @Test
     func the_sizes_are_the_spans_of_the_design() {
-        #expect(PanelSize.small.span == Self.small)
-        #expect(PanelSize.medium.span == Self.medium)
-        #expect(PanelSize.large.span == Self.large)
+        #expect(PanelSize.small.span == DesktopWidgetSpan(columns: 1, rows: 2))
+        #expect(PanelSize.medium.span == DesktopWidgetSpan(columns: 2, rows: 2))
+        #expect(PanelSize.large.span == DesktopWidgetSpan(columns: 2, rows: 4))
+        #expect(PanelSize.wide.span == DesktopWidgetSpan(columns: 4, rows: 1))
     }
 
     @Test

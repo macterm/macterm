@@ -1007,9 +1007,12 @@ struct EmptyProjectView: View {
         let screen = ProjectPanelGrid.screen(for: project, appState: appState)
         GeometryReader { geometry in
             if screen.placed.isEmpty {
+                // A `GeometryReader` puts its content at the top left, so
+                // the view fills the screen to be in its center (UI review 0919).
                 ContentUnavailableView {
                     Label("No Panels", systemImage: "square.grid.2x2")
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 let layout = ProjectScreenGrid.layout(screen.placed, width: geometry.size.width)
                 ScrollView {

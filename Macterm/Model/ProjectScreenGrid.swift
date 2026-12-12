@@ -4,7 +4,8 @@ import CoreGraphics
 /// free positions). Pure, so the rules have unit tests.
 ///
 /// - A window of 2 or more columns draws the lattice (`PanelLattice.layout`):
-///   at most 6 columns of `PanelLattice.cell` with `PanelLattice.gap`, a
+///   at most 6 columns of `PanelLattice.cell`, rows of `PanelLattice.row`,
+///   and `PanelLattice.gap` between them. A
 ///   panel that fits keeps its stored cell, and each other takes the first
 ///   free cell in reading order. The stored cells never change, so a wide
 ///   window shows the stored layout again.
@@ -48,14 +49,14 @@ enum ProjectScreenGrid {
     ///   no folder, which draw no extension panel (design 017 §4, option A).
     /// - `drawing`: the extension panels whose card shows something now.
     ///
-    /// With a file, a panel that draws nothing keeps its cells. With no file,
+    /// Macterm's own panels always draw. With a file, a panel that draws
+    /// nothing keeps its cells. With no file,
     /// the derived default is made from the panels that draw, so it has no
     /// hole, and it has Shortcuts when no extension panel draws.
     static func panels(
         stored: PanelArrangement?,
         installed: (offers: [PanelOffer], settled: Set<String>),
         extensionPanels: Bool,
-        hasFolder: Bool,
         drawing: Set<String>
     ) -> Panels {
         let offers = installed.offers
@@ -72,12 +73,8 @@ enum ProjectScreenGrid {
         }
         let runs = Set(running)
         let placed = arrangement.screen.filter { panel in
-            switch panel.panel {
-            case PanelOffer.title.id,
-                 PanelOffer.shortcuts.id: true
-            case PanelOffer.folder.id: hasFolder
-            default: runs.contains(panel.panel) && drawing.contains(panel.panel)
-            }
+            PanelOffer.owner(of: panel.panel) == PanelOffer.macterm
+                || runs.contains(panel.panel) && drawing.contains(panel.panel)
         }
         return Panels(placed: placed, running: running)
     }
@@ -91,9 +88,14 @@ enum ProjectScreenGrid {
         return min(PanelLattice.maximumColumns, max(0, fit))
     }
 
-    /// The length of `cells` lattice cells with the gaps between them.
-    static func length(_ cells: Int) -> CGFloat {
-        CGFloat(cells) * PanelLattice.cell + CGFloat(max(0, cells - 1)) * PanelLattice.gap
+    /// The width of `columns` lattice columns with the gaps between them.
+    static func length(_ columns: Int) -> CGFloat {
+        CGFloat(columns) * PanelLattice.cell + CGFloat(max(0, columns - 1)) * PanelLattice.gap
+    }
+
+    /// The height of `rows` lattice rows with the gaps between them.
+    static func height(_ rows: Int) -> CGFloat {
+        CGFloat(rows) * PanelLattice.row + CGFloat(max(0, rows - 1)) * PanelLattice.gap
     }
 
     /// The layout of `placed` (the panels that draw, in stored order) in a
@@ -102,13 +104,12 @@ enum ProjectScreenGrid {
         let columns = columns(forWidth: width)
         guard columns >= 2 else { return stack(placed, width: max(0, width - 2 * padding)) }
         let areas = PanelLattice.layout(placed.map(\.area), columns: columns)
-        let pitch = PanelLattice.cell + PanelLattice.gap
         let frames = zip(placed, areas).map { panel, area in
             Frame(panel: panel.panel, size: panel.size, rect: CGRect(
-                x: CGFloat(area.cell.column) * pitch,
-                y: CGFloat(area.cell.row) * pitch,
+                x: CGFloat(area.cell.column) * (PanelLattice.cell + PanelLattice.gap),
+                y: CGFloat(area.cell.row) * (PanelLattice.row + PanelLattice.gap),
                 width: length(area.span.columns),
-                height: length(area.span.rows)
+                height: height(area.span.rows)
             ))
         }
         let bottom = frames.map(\.rect.maxY).max() ?? 0
@@ -135,9 +136,9 @@ enum ProjectScreenGrid {
         var frames: [Frame] = []
         var y: CGFloat = 0
         for (_, panel) in ordered {
-            let height = length(panel.size.span.rows)
-            frames.append(Frame(panel: panel.panel, size: panel.size, rect: CGRect(x: 0, y: y, width: width, height: height)))
-            y += height + PanelLattice.gap
+            let tall = height(panel.size.span.rows)
+            frames.append(Frame(panel: panel.panel, size: panel.size, rect: CGRect(x: 0, y: y, width: width, height: tall)))
+            y += tall + PanelLattice.gap
         }
         return Layout(frames: frames, size: CGSize(width: width, height: max(0, y - PanelLattice.gap)), columns: 1)
     }

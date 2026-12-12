@@ -57,7 +57,6 @@ struct ProjectPanelGrid: View {
             stored: appState.panelLayout.stored,
             installed: (read.panels.map(\.offer), read.settled),
             extensionPanels: eligible,
-            hasFolder: project.hasFolder,
             drawing: drawing
         )
         let byID = Dictionary(read.panels.map { ($0.id, $0) }) { first, _ in first }
@@ -118,8 +117,9 @@ private struct ExtensionPanelRunsModifier: ViewModifier {
     }
 }
 
-/// One panel: a native `GroupBox` that fills the panel's frame. `onLattice` is false while the panels are stacked at the full
-/// width, so a small panel then shows what a medium one does.
+/// One panel: a native `GroupBox` that fills the panel's frame. `onLattice`
+/// is false while the panels are stacked at the full width, so a small
+/// panel then shows what a medium one does.
 private struct ProjectPanelView: View {
     let panel: String
     let extensionPanel: ExtensionPanel?
@@ -132,26 +132,22 @@ private struct ProjectPanelView: View {
 
     var body: some View {
         if let extensionPanel {
-            ExtensionPanelView(panel: extensionPanel, project: project, rowStyle: small ? .titleOnly : .full)
+            ExtensionPanelView(panel: extensionPanel, project: project, rowStyle: onLattice && size == .small ? .titleOnly : .full)
         } else {
             GroupBox {
                 content
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             }
         }
-    }
-
-    private var small: Bool {
-        onLattice && size == .small
     }
 
     @ViewBuilder
     private var content: some View {
         switch panel {
-        case PanelOffer.title.id:
-            TitlePanel(names: SidebarTree.names(of: project, in: projectStore), lines: small ? 2 : 1)
-        case PanelOffer.folder.id:
-            FolderPanel(path: project.path)
+        case PanelOffer.project.id:
+            // A project with no folder (Scratch Tabs) has no path to show,
+            // as the window's subtitle has none.
+            ProjectNamePanel(names: SidebarTree.names(of: project, in: projectStore), path: project.hasFolder ? project.path : nil)
         case PanelOffer.shortcuts.id:
             ShortcutsPanel()
         default:
@@ -160,42 +156,37 @@ private struct ProjectPanelView: View {
     }
 }
 
-/// The project's path of names (design 018 §2). A small panel wraps it to
-/// two lines.
-private struct TitlePanel: View {
+/// The project panel (design 018 §2; Ethan, UI review 0919): the project's
+/// path of names, and its folder under it in one line, cut in the middle. A
+/// remote project's folder is `host:path`.
+struct ProjectNamePanel: View {
     let names: [String]
-    let lines: Int
+    let path: String?
 
     var body: some View {
-        ProjectPathText.text(names)
-            .font(.system(size: 22, weight: .semibold))
-            .foregroundStyle(.primary)
-            .lineLimit(lines)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .padding(.horizontal, 4)
+        VStack(alignment: .leading, spacing: 2) {
+            ProjectPathText.text(names)
+                .font(Self.nameFont)
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+            if let path {
+                Text(verbatim: path)
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .textSelection(.enabled)
+                    .help(path)
+            }
+        }
+        .padding(.horizontal, 4)
     }
+
+    static let nameFont = Font.system(size: 17, weight: .semibold)
 }
 
-/// The project's folder in one line, cut in the middle. A remote project's
-/// path is `host:path`.
-private struct FolderPanel: View {
-    let path: String
-
-    var body: some View {
-        Text(verbatim: path)
-            .font(.system(size: 12, design: .monospaced))
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-            .truncationMode(.middle)
-            .textSelection(.enabled)
-            .help(path)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .padding(.horizontal, 4)
-    }
-}
-
-/// The four shortcut hints.
-private struct ShortcutsPanel: View {
+/// The four shortcut hints, two in each line.
+struct ShortcutsPanel: View {
     @State
     private var preferences = Preferences.shared
 
@@ -215,23 +206,31 @@ private struct ShortcutsPanel: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ForEach(shortcuts, id: \.0) { action, label in
-                HStack(spacing: 10) {
-                    Text(label)
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                    Spacer(minLength: 8)
-                    Text(shortcutLabel(for: action))
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(.tertiary)
-                        .lineLimit(1)
+        let hints = shortcuts
+        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
+            ForEach([0, 2], id: \.self) { first in
+                GridRow {
+                    hint(hints[first])
+                    hint(hints[first + 1])
+                        .padding(.leading, 14)
                 }
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .padding(.horizontal, 4)
+    }
+
+    private func hint(_ hint: (HotkeyAction, String)) -> some View {
+        HStack(spacing: 8) {
+            Text(hint.1)
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+            Text(shortcutLabel(for: hint.0))
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundStyle(.tertiary)
+                .lineLimit(1)
+        }
     }
 }
 
