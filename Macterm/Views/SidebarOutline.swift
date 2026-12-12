@@ -104,7 +104,7 @@ struct SidebarOutline: NSViewRepresentable {
         /// a closed project, AppKit opens it (spring loading).
         private(set) var dragActive = false
         private var dropActive = false
-        /// The drop that the outline view shows: the line, or the drop on a
+        /// The drop that the outline view shows: the gap, or the drop on a
         /// row. Nil when no drag is over the rows or the drag has no drop.
         private(set) var shownDrop: SidebarDrop?
         /// The project whose row shows the drop pill.
@@ -148,8 +148,11 @@ struct SidebarOutline: NSViewRepresentable {
             menu.autoenablesItems = false
             menu.delegate = self
             outline.menu = menu
-            // The drags of the rows. The line is AppKit's own; never `.gap`
-            // (design 015). A drag that leaves the app carries nothing.
+            // The drags of the rows. The rows slide apart at the drop place
+            // (AppKit's gap). The rows must not change while the gap is open
+            // (design 016 §1). So a change of the model waits under every
+            // drag. A drag that leaves the app carries nothing.
+            outline.draggingDestinationFeedbackStyle = .gap
             // The scroll view is the one destination: the drag over the rows
             // and over the strip above them is one drag
             // (`SidebarOutlineScrollView`).
@@ -446,15 +449,21 @@ struct SidebarOutline: NSViewRepresentable {
         }
 
         /// The bottom of the rows above the scratch rows, in the outline
-        /// view's coordinates: the top of the first scratch row, or the
-        /// bottom of the last row.
+        /// view's coordinates: the bottom of the row above the first scratch
+        /// row, or the bottom of the last row. Not the top of the first
+        /// scratch row. AppKit's gap opens above that row and moves it down.
+        /// The zone then moved with the gap, and the drop went back and forth
+        /// as the pointer went down (issue 0859). The gap can also move the
+        /// row above, but only while the pointer is over it, above the zone
+        /// (`the_scratch_zone_is_steady_under_the_gap`).
         private func projectRowsBottom(pinnedProject: UUID?) -> CGFloat {
             let firstScratch = roots.lazy.map(\.item).first { item in
                 if case let .tab(project, _) = item { project != pinnedProject } else { false }
             }
             if let firstScratch, let entry = entries[firstScratch] {
                 let row = outline.row(forItem: entry)
-                if row >= 0 { return outline.rect(ofRow: row).minY }
+                if row > 0 { return outline.rect(ofRow: row - 1).maxY }
+                if row == 0 { return outline.rect(ofRow: 0).minY }
             }
             let last = outline.numberOfRows - 1
             return last >= 0 ? outline.rect(ofRow: last).maxY : 0
