@@ -725,4 +725,216 @@ struct CustomPaletteScopeTests {
         #expect(try broken.opensScope == .custom(#require(store.rootTarget(id: "t/broken"))))
         #expect(kubernetes.warning == nil)
     }
+
+    // MARK: - query: true (issue 0901)
+
+    /// A runner for the runs of a `query: true` listing: it answers each
+    /// text (`MACTERM_QUERY`) from `answers`, and holds a text in `held`
+    /// until the test lets it go, whether or not its task was cancelled.
+    private final class QueryRunner: @unchecked Sendable {
+        private let lock = NSLock()
+        private var _texts: [String?] = []
+        private var _held: Set<String> = []
+        let answers: [String: CustomPaletteCommandResult]
+
+        init(answers: [String: CustomPaletteCommandResult], held: Set<String> = []) {
+            self.answers = answers
+            _held = held
+        }
+
+        /// The text of each run, in order; nil for a run with no variable.
+        var texts: [String?] { lock.withLock { _texts } }
+        func release(_ text: String) {
+            _ = lock.withLock { _held.remove(text) }
+        }
+
+        var runner: CustomPaletteCommandRunner {
+            { [self] _, environment, _ in
+                let text = environment[CustomPaletteEnvironment.queryKey]
+                lock.withLock { _texts.append(text) }
+                while lock.withLock({ _held.contains(text ?? "") }) {
+                    try? await Task.sleep(for: .milliseconds(10))
+                }
+                return answers[text ?? ""] ?? CustomPaletteCommandResult(stdout: "", stderr: "no answer", status: 1)
+            }
+        }
+    }
+
+    private static func rows(_ titles: String...) -> CustomPaletteCommandResult {
+        CustomPaletteCommandResult(stdout: titles.joined(separator: "\n"), stderr: "", status: 0)
+    }
+
+    /// Polls `condition` until it holds, for at most 5 s.
+    private func waitUntil(_ condition: () -> Bool) async {
+        for _ in 0 ..< 500 where !condition() {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    private func titles(_ scope: CustomPaletteScope, _ query: String, _ context: PaletteContext) -> [String] {
+        scope.sections(for: PaletteQuery(raw: query), context: context).flatMap(\.items).map(\.title)
+    }
+
+    private func queryScope(
+        _ runner: QueryRunner, query: Bool = true
+    ) throws -> (CustomPaletteScope, PaletteContext) {
+        let yaml = "name: Things\nnodes: { root: { list: things, query: \(query), action: { copy: . } } }\n"
+        let (context, _, _) = try makeContext(files: ["things.yaml": yaml])
+        let scope = CustomPaletteScope(
+            target: CustomPaletteTarget(paletteID: "t/things", node: "root", exports: [:], pill: PalettePill(title: "Things", icon: nil)),
+            runner: runner.runner
+        )
+        scope.activate(context: context) {}
+        return (scope, context)
+    }
+
+    /// The GitHub extension's issue list, from the file in the repository:
+    /// a typed number, with or without `#`, a part of a number and words of
+    /// a title find a loaded row at once, before any run for the text
+    /// (Ethan, issue 0897).
+    @Test(arguments: ["1122", "#1122", "112", "pill", "round pill", "#1122 pill", "ethan"])
+    func the_github_issue_list_finds_a_loaded_issue_by_number_or_title(query: String) async throws {
+        let runner = QueryRunner(answers: ["": Self.githubRows])
+        let (scope, context) = try githubIssues(runner)
+        await waitUntil { scope.loading == nil }
+        #expect(scope.failure == nil, "\(String(describing: scope.failure))")
+        #expect(titles(scope, "", context).count == 3)
+        let found = titles(scope, query, context)
+        #expect(found.first == "#1122 Make a collapsed pill round", "\(query): \(found)")
+    }
+
+    /// An issue that the first run did not list is found by the run for the
+    /// typed text, which GitHub's search answers (issue 0901). Meanwhile the
+    /// screen says that it searches, not that nothing matches.
+    @Test
+    func the_github_issue_list_finds_an_older_issue_through_a_run_for_the_text() async throws {
+        let older = Self.rows(##"{"number": 419, "url": "u4", "title": "#419 Processes launched from Macterm", "detail": "dc · Closed"}"##)
+        let runner = QueryRunner(answers: ["": Self.githubRows, "#419": older])
+        let (scope, context) = try githubIssues(runner)
+        await waitUntil { scope.loading == nil }
+        #expect(runner.texts == [""], "the first run has an empty MACTERM_QUERY")
+        #expect(titles(scope, "#419", context).isEmpty)
+        #expect(scope.loading != nil && scope.failure == nil, "no row and a run on its way: Searching, not No Matches")
+        await waitUntil { !titles(scope, "#419", context).isEmpty }
+        #expect(titles(scope, "#419", context) == ["#419 Processes launched from Macterm"])
+        #expect(runner.texts == ["", "#419"])
+        #expect(scope.loading == nil)
+    }
+
+    /// The issues list of the GitHub extension, from the file in the
+    /// repository, with the rows of `runner`. The `when:` check runs outside
+    /// the scope's runner; these tests are about the search.
+    private func githubIssues(_ runner: QueryRunner) throws -> (CustomPaletteScope, PaletteContext) {
+        let file = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("extensions/github/palettes/issues.yaml")
+        let text = try String(contentsOf: file, encoding: .utf8)
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .filter { !$0.hasPrefix("when:") }
+            .joined(separator: "\n")
+        let (context, _, _) = try makeContext(files: ["issues.yaml": text])
+        let scope = CustomPaletteScope(
+            target: CustomPaletteTarget(
+                paletteID: "t/issues", node: "issues", exports: [:],
+                pill: PalettePill(title: "GitHub Issues", icon: "shippingbox")
+            ),
+            runner: runner.runner
+        )
+        scope.activate(context: context) {}
+        return (scope, context)
+    }
+
+    private static let githubRows = rows(
+        ##"{"number": 1122, "url": "u1", "title": "#1122 Make a collapsed pill round", "detail": "ethan · Open"}"##,
+        ##"{"number": 1093, "url": "u2", "title": "#1093 Read the ssh config", "detail": "someone · Closed"}"##,
+        ##"{"number": 7, "url": "u3", "title": "#7 First issue", "detail": "other · Closed"}"##
+    )
+
+    /// The rows of a run for the text are shown in the command's order, and
+    /// an empty field shows the first run's rows again with no new run.
+    @Test
+    func a_run_for_the_text_shows_its_rows_in_order_and_an_empty_field_the_first_rows() async throws {
+        let runner = QueryRunner(answers: ["": Self.rows("alpha", "beta"), "x": Self.rows("zeta", "xenon")])
+        let (scope, context) = try queryScope(runner)
+        await waitUntil { scope.loading == nil }
+        _ = titles(scope, "x", context)
+        await waitUntil { titles(scope, "x", context) == ["zeta", "xenon"] }
+        #expect(titles(scope, "x", context) == ["zeta", "xenon"], "the command's order, though zeta has no x")
+        #expect(titles(scope, "", context) == ["alpha", "beta"])
+        #expect(runner.texts == ["", "x"])
+    }
+
+    /// A run for older text that ends after newer text came never shows its
+    /// rows: until the newer run ends, the screen searches the rows it had.
+    @Test
+    func a_run_for_older_text_never_shows_its_rows() async throws {
+        let runner = QueryRunner(
+            answers: ["": Self.rows("base"), "a": Self.rows("a stale row b"), "ab": Self.rows("ab row")],
+            held: ["a", "ab"]
+        )
+        let (scope, context) = try queryScope(runner)
+        await waitUntil { scope.loading == nil }
+        _ = titles(scope, "a", context)
+        await waitUntil { runner.texts.contains("a") }
+        #expect(titles(scope, "ab", context).isEmpty)
+        await waitUntil { runner.texts.contains("ab") }
+        runner.release("a")
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(titles(scope, "ab", context).isEmpty, "the stale run's row matches ab, and must not show")
+        runner.release("ab")
+        await waitUntil { !titles(scope, "ab", context).isEmpty }
+        #expect(titles(scope, "ab", context) == ["ab row"])
+    }
+
+    /// While a run is on its way, the rows on screen stay, with no spinner,
+    /// until the run takes longer than `CustomPaletteScope.slowQuery`.
+    @Test
+    func the_rows_stay_while_a_run_is_on_its_way_and_a_slow_run_spins() async throws {
+        let runner = QueryRunner(answers: ["": Self.rows("bread", "butter"), "b": Self.rows("bagel")], held: ["b"])
+        let (scope, context) = try queryScope(runner)
+        await waitUntil { scope.loading == nil }
+        #expect(titles(scope, "b", context) == ["bread", "butter"])
+        await waitUntil { runner.texts.contains("b") }
+        #expect(titles(scope, "b", context) == ["bread", "butter"])
+        #expect(scope.loading == nil, "a run that is not slow shows no spinner over rows")
+        await waitUntil { scope.loading != nil }
+        #expect(scope.loading != nil, "a slow run shows the spinner")
+        #expect(titles(scope, "b", context) == ["bread", "butter"])
+        runner.release("b")
+        await waitUntil { titles(scope, "b", context) == ["bagel"] }
+        #expect(scope.loading == nil)
+    }
+
+    /// A failed run for the text is the screen's failure; ⌘R runs it again.
+    @Test
+    func a_failed_run_for_the_text_is_the_failure_and_a_retry_runs_it_again() async throws {
+        let runner = QueryRunner(answers: ["": Self.rows("one")])
+        let (scope, context) = try queryScope(runner)
+        await waitUntil { scope.loading == nil }
+        _ = titles(scope, "q", context)
+        await waitUntil { scope.failure != nil }
+        #expect(scope.failure?.detail == "no answer")
+        #expect(runner.texts == ["", "q"])
+        _ = titles(scope, "q", context)
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(runner.texts == ["", "q"], "the same text does not run again by itself")
+        scope.retry()
+        #expect(scope.failure == nil)
+        _ = titles(scope, "q", context)
+        await waitUntil { runner.texts.count == 3 }
+        #expect(runner.texts == ["", "q", "q"])
+    }
+
+    /// A listing with no `query:` runs once, as before: typing only
+    /// searches its rows, and its command gets no MACTERM_QUERY.
+    @Test
+    func a_listing_without_query_runs_once() async throws {
+        let runner = QueryRunner(answers: ["": Self.rows("alpha", "beta")])
+        let (scope, context) = try queryScope(runner, query: false)
+        await waitUntil { scope.loading == nil }
+        #expect(titles(scope, "be", context) == ["beta"])
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(titles(scope, "be", context) == ["beta"])
+        #expect(runner.texts == [nil])
+    }
 }
