@@ -96,6 +96,48 @@ struct ProjectPanelGridTests {
         #expect(Self.shownRows(.large, of: 2) == 2)
     }
 
+    // MARK: - Stats
+
+    private static func stat(_ index: Int, detail: String? = "1,284") -> CustomPaletteRow {
+        CustomPaletteRow(
+            title: "Open pull requests \(index)",
+            subtitle: nil,
+            detail: detail,
+            state: .warning,
+            icon: nil,
+            match: [],
+            exports: [:],
+            operand: nil
+        )
+    }
+
+    /// A stats panel shows one stat for each small panel's area of its
+    /// size, and each size holds its stats with a long number and a long
+    /// label (issue 0856).
+    @Test
+    func each_size_holds_its_stats() {
+        let rows = (0 ..< 8).map { Self.stat($0) }
+        for size in PanelSize.extensionSizes {
+            let lines = ExtensionPanelStats.lines(rows, size: size)
+            #expect(lines.flatMap(\.self).count == ExtensionPanelStats.count(for: size))
+            let body = Self.body(size)
+            let stats = ExtensionPanelStats(rows: rows, size: size, open: {})
+            #expect(Self.height(stats.frame(width: body.width)) <= body.height, "\(size) holds its stats")
+        }
+        #expect(ExtensionPanelStats.count(for: .small) == 1)
+        #expect(ExtensionPanelStats.count(for: .medium) == 2)
+        #expect(ExtensionPanelStats.lines(rows, size: .large).map(\.count) == [2, 2], "two stats in each of two lines")
+    }
+
+    @Test
+    func a_row_with_no_number_draws_no_stat() {
+        let rows = [Self.stat(0, detail: nil), Self.stat(1), Self.stat(2)]
+        #expect(ExtensionPanelStats.lines(rows, size: .medium).flatMap(\.self).map(\.title) == [
+            "Open pull requests 1",
+            "Open pull requests 2",
+        ])
+    }
+
     // MARK: - Macterm's own panels
 
     /// The size that a built-in panel needs: its content alone, because a

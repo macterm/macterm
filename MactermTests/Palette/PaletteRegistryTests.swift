@@ -340,6 +340,9 @@ struct PaletteRegistryTests {
         #expect(message("{ name: W, palette: p, place: insights, size: large }") == nil)
         #expect(message("{ name: W, palette: p, place: sidebar }") == "extension.yaml: panels[0]: place: must be screen or insights")
         #expect(message("{ name: W, palette: p, size: huge }") == "extension.yaml: panels[0]: size: must be small, medium or large")
+        #expect(message("{ name: W, palette: p, template: stats }") == nil)
+        #expect(message("{ name: W, palette: p, template: list }") == nil)
+        #expect(message("{ name: W, palette: p, template: gauge }") == "extension.yaml: panels[0]: template: must be list or stats")
         #expect(
             message("{ name: W, palette: p }\n  - { name: W, palette: q }")
                 == "extension.yaml: panels[1]: name: W is also the name of panels[0]",
@@ -349,6 +352,9 @@ struct PaletteRegistryTests {
             .parse(yaml: "name: K\ndescription: D\npanels:\n  - { name: W, palette: p, place: insights, size: small }\n")
         #expect(placed.panels[0].places == [.insights] && placed.panels[0].panelSize == .small)
         #expect(manifest.panels[0].places == [.screen, .insights] && manifest.panels[0].panelSize == .medium, "both places, medium")
+        #expect(manifest.panels[0].panelTemplate == .list, "a list when absent")
+        let stats = try ExtensionManifest.parse(yaml: "name: K\ndescription: D\npanels:\n  - { name: W, palette: p, template: stats }\n")
+        #expect(stats.panels[0].panelTemplate == .stats)
 
         // The old name has no alias: no release had it (issue 0886).
         #expect(throws: CustomPaletteError.self) {
@@ -364,6 +370,7 @@ struct PaletteRegistryTests {
         nodes:
           menu: { items: [{ title: All, enter: all }] }
           all: { list: ls, action: { copy: . } }
+          counts: { list: ls, title: .label, detail: .count, action: { copy: .count } }
         """
         let worktrees = try CustomPalette(file: CustomPaletteFile.parse(yaml: yaml), id: "git/worktrees")
         let palettes = ["worktrees": worktrees]
@@ -377,6 +384,12 @@ struct PaletteRegistryTests {
         #expect(
             try problem("{ name: W, palette: worktrees }") == "extension.yaml: panels[0]: node \"menu\" has no list:",
             "the root is the node when none is named, and written items alone are not a panel"
+        )
+        #expect(try problem("{ name: W, palette: worktrees, node: counts, template: stats }") == nil)
+        #expect(
+            try problem("{ name: W, palette: worktrees, node: all, template: stats }")
+                == "extension.yaml: panels[0]: node \"all\" has no detail: for the number of a stat",
+            "a stat's number is the row's detail:, never a count of rows"
         )
     }
 

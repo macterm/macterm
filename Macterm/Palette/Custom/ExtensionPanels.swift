@@ -20,6 +20,7 @@ struct ExtensionPanel: Identifiable, Equatable {
     let interval: Duration
     let places: Set<PanelPlace>
     let size: PanelSize
+    let template: PanelTemplate
 
     var offer: PanelOffer { PanelOffer(id: id, places: places, size: size) }
 
@@ -58,7 +59,10 @@ struct ExtensionPanel: Identifiable, Equatable {
                     guard let palette = palettes[panel.palette] else { return nil }
                     return ExtensionPanel(
                         id: "\(installed.id)/\(panel.name)",
-                        runID: "\(installed.id)/\(index)/\(panel.palette)/\(panel.node ?? "")/\(panel.name)/\(panel.interval)",
+                        runID: [
+                            installed.id, "\(index)", panel.palette, panel.node ?? "", panel.name, "\(panel.interval)",
+                            panel.panelTemplate.rawValue,
+                        ].joined(separator: "/"),
                         extensionName: installed.name,
                         icon: installed.icon,
                         name: panel.name,
@@ -66,7 +70,8 @@ struct ExtensionPanel: Identifiable, Equatable {
                         node: panel.node ?? palette.root,
                         interval: .seconds(panel.interval),
                         places: panel.places,
-                        size: panel.panelSize
+                        size: panel.panelSize,
+                        template: panel.panelTemplate
                     )
                 }
             }
