@@ -809,7 +809,8 @@ private extension CommandPalettePanel {
 /// insertion into a row that is already there and blurs in where it lands.
 /// The current screen's pill is drawn in full. Its ancestors are muted, and
 /// a click on one pops the stack back to it. When the whole row does not fit
-/// the panel, each ancestor with an icon shows its icon alone (Ethan, 0931).
+/// the panel, each ancestor with an icon shows its icon alone, in a circle
+/// (Ethan, 0931).
 /// The current pill then takes the width first, and a title that is still
 /// too long truncates in the middle. An ancestor with no icon has nothing to
 /// collapse to, so it shrinks into the width that is left. The row never
@@ -871,7 +872,8 @@ struct PaletteBreadcrumb: View {
 
 /// The breadcrumb's row, left to right. When every view fits at its ideal
 /// width, each gets that width. When not, an ancestor with an icon gets the
-/// width of its smallest form, which is its icon alone (`PaletteScopePill`).
+/// width of its smallest form, which is its icon alone in a circle
+/// (`PaletteScopePill`).
 /// The current pill gets its ideal width, or what is left. The ancestors
 /// with no icon then get what is left, from the left. A pill reads the
 /// width that it is offered, so the row needs no state.
@@ -972,6 +974,10 @@ struct PaletteBreadcrumbLayout: Layout {
 private struct PaletteScopePill: View {
     /// The pill's height, and the palette input row's.
     static let height: CGFloat = 22
+    /// The side of the icon.
+    static let iconSide: CGFloat = 14
+    /// The padding at each end of a pill that shows its title.
+    static let titleInset: CGFloat = 9
 
     let pill: PalettePill
     let isCurrent: Bool
@@ -982,23 +988,27 @@ private struct PaletteScopePill: View {
                 // The width that the row offers picks the form: the icon
                 // and the title, else, for an ancestor, the icon alone
                 // (`PaletteBreadcrumbLayout`). The current pill has one form,
-                // which truncates. The icon alone keeps the title as its
+                // which truncates. The icon alone is a circle, as a pane pill
+                // at rest is (Ethan, 0931), and it keeps the title as its
                 // accessibility label.
                 ViewThatFits(in: .horizontal) {
                     label(icon: icon)
+                        .padding(.horizontal, Self.titleInset)
                     if !isCurrent {
-                        label(icon: icon).labelStyle(.iconOnly)
+                        label(icon: icon)
+                            .labelStyle(.iconOnly)
+                            .frame(width: Self.height)
                     }
                 }
             } else {
                 Text(pill.title)
+                    .padding(.horizontal, Self.titleInset)
             }
         }
         .font(.system(size: 12, weight: .medium))
         .foregroundStyle(isCurrent ? .primary : .secondary)
         .lineLimit(1)
         .truncationMode(.middle)
-        .padding(.horizontal, 9)
         .frame(height: Self.height)
         .modifier(PillBackground())
         .help(isCurrent ? "" : pill.title)
@@ -1008,7 +1018,7 @@ private struct PaletteScopePill: View {
         Label {
             Text(pill.title)
         } icon: {
-            PaletteIconImage(icon: icon, side: 14)
+            PaletteIconImage(icon: icon, side: Self.iconSide)
         }
     }
 
