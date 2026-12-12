@@ -38,4 +38,11 @@ struct ServerTargetsTests {
         #expect(ServerBuilds.key(in: names + ["macterm-ffff-universal-macos.gz"]) == nil)
         #expect(ServerBuilds.key(in: ["macterm-a b-universal-macos.gz"]) == nil)
     }
+
+    @Test
+    func a_session_key_file_reads_one_key() {
+        #expect(ServerBuilds.sessionKey(in: "16eb6e21e0573de6\n") == "16eb6e21e0573de6")
+        #expect(ServerBuilds.sessionKey(in: "") == nil)
+        #expect(ServerBuilds.sessionKey(in: "not a key") == nil)
+    }
 }

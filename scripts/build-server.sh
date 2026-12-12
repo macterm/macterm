@@ -4,6 +4,11 @@
 #
 #   scripts/build-server.sh key            print the key of the working tree
 #   scripts/build-server.sh key-of <rev>   print the key of a commit
+#   scripts/build-server.sh session-key    print the session key of the working tree
+#   scripts/build-server.sh session-key-of <rev>
+#                                          print the session key of a commit
+#   scripts/build-server.sh session-sources [<rev>]
+#                                          list the sources of the session key
 #   scripts/build-server.sh dirty          exit 0 when a source has changes
 #                                          that are not committed
 #   scripts/build-server.sh targets        print the targets, one a line
@@ -78,8 +83,78 @@ key_from_tree() {
   done | shasum -a 256 | cut -c1-16
 }
 
-# The key of the working tree. For a clean tree it is the key of HEAD.
-server_key() {
+# The session key: the hash of only the sources of the session process
+# (`_internal session`). The app marks a running session as older by this key
+# (`SessionBuild`).
+#
+# The files come from the build, not from a list. The key has these files:
+#   - the entry file, not its imports (its `main()` runs before `session.zig`
+#     gets the process, and it imports the CLI);
+#   - each file that `session.zig` imports, directly or through other files
+#     (`@import` and `@embedFile` of a path);
+#   - the files of each named module that these files import (`cross` is
+#     `server/src/c.h`, `formats` is the two schemas);
+#   - the build files and this script (the dependency `ghostty-vt` is in
+#     `build.zig.zon`, `build_options` in `build.zig`).
+# An unknown named import stops the script. A path that is not in the tree
+# also stops it. So a new module cannot change the key in silence.
+SESSION_ENTRY=server/src/main.zig
+SESSION_ROOT=server/src/session.zig
+
+# The sources of the session process in a tree, one path on each line.
+session_sources() {
+  local tree="$1"
+  python3 -I - "$ROOT" "$tree" "$SESSION_ENTRY" "$SESSION_ROOT" <<'PY'
+import posixpath, re, subprocess, sys
+root, tree, entry, start = sys.argv[1:5]
+fixed = ["server/build.zig", "server/build.zig.zon", "scripts/build-server.sh"]
+modules = {
+    "std": [], "builtin": [], "root": [],
+    "build_options": [],
+    "cross": ["server/src/c.h"],
+    "ghostty-vt": [],
+    "formats": ["assets/palette.schema.json", "assets/project.schema.json"],
+}
+def read(path):
+    out = subprocess.run(["git", "-C", root, "cat-file", "blob", f"{tree}:{path}"], capture_output=True)
+    if out.returncode != 0:
+        sys.exit(f"error: the session sources name {path}, which is not in the tree")
+    return out.stdout.decode("utf-8", "replace")
+found = set()
+queue = [start, entry] + fixed
+while queue:
+    path = queue.pop()
+    if path in found:
+        continue
+    found.add(path)
+    text = read(path)
+    if path in fixed or path == entry or not path.endswith(".zig"):
+        continue
+    # A comment is not an import.
+    code = "\n".join(line.split("//", 1)[0] for line in text.splitlines())
+    for kind, name in re.findall(r'@(import|embedFile)\("([^"]+)"\)', code):
+        if kind == "import" and not name.endswith((".zig", ".zon")):
+            if name not in modules:
+                sys.exit(f"error: {path} imports the module {name}, which the session key does not know (scripts/build-server.sh)")
+            queue.extend(modules[name])
+            continue
+        queue.append(posixpath.normpath(posixpath.join(posixpath.dirname(path), name)))
+for path in sorted(found):
+    print(path)
+PY
+}
+
+# The session key from the objects of the session sources in a tree.
+session_key_from_tree() {
+  local tree="$1" sources path
+  sources="$(session_sources "$tree")" || return 1
+  while IFS= read -r path; do
+    printf '%s %s\n' "$path" "$(git -C "$ROOT" rev-parse -q --verify "$tree:$path")"
+  done <<< "$sources" | shasum -a 256 | cut -c1-16
+}
+
+# The tree of the sources as they are on disk, committed or not.
+working_tree() {
   local index tree
   # An empty index of our own: `git add` hashes the files as they are on
   # disk, untracked ones too, and respects .gitignore (zig-out, .zig-cache).
@@ -92,7 +167,21 @@ server_key() {
     return 1
   fi
   rm -f "$index"
+  printf '%s\n' "$tree"
+}
+
+# The key of the working tree. For a clean tree it is the key of HEAD.
+server_key() {
+  local tree
+  tree="$(working_tree)" || return 1
   key_from_tree "$tree"
+}
+
+# The session key of the working tree.
+server_session_key() {
+  local tree
+  tree="$(working_tree)" || return 1
+  session_key_from_tree "$tree"
 }
 
 is_dirty() {
@@ -109,18 +198,19 @@ package() {
   tar -c -f - --uid 0 --gid 0 --uname root --gname root -C "$dir" zmx | gzip -n -9 > "$out"
 }
 
-# The manifest of the build `key` in `dir`, from its tarballs.
+# The manifest of the build `key` in `dir`, from its tarballs, with the
+# session key of the build.
 write_manifest() {
-  local dir="$1" key="$2"
-  python3 -I - "$dir" "$key" "${TARGETS[@]}" <<'PY'
+  local dir="$1" key="$2" session_key="$3"
+  python3 -I - "$dir" "$key" "$session_key" "${TARGETS[@]}" <<'PY'
 import hashlib, json, os, sys
-folder, key, targets = sys.argv[1], sys.argv[2], sys.argv[3:]
+folder, key, session_key, targets = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
 files = {}
 for target in targets:
     name = f"macterm-{key}-{target}.tar.gz"
     with open(os.path.join(folder, name), "rb") as f:
         files[target] = {"file": name, "sha256": hashlib.sha256(f.read()).hexdigest()}
-manifest = {"key": key, "targets": targets, "files": files}
+manifest = {"key": key, "session_key": session_key, "targets": targets, "files": files}
 with open(os.path.join(folder, f"macterm-{key}-server.json"), "w") as f:
     json.dump(manifest, f, indent=2)
     f.write("\n")
@@ -256,7 +346,7 @@ download() {
 WORK=""
 
 build() {
-  local out="$1" key version upstream
+  local out="$1" key session_key version upstream
   [[ "$(uname -s)" == Darwin ]] || { echo "error: the server build needs macOS (lipo)" >&2; exit 1; }
   if ! command -v zig >/dev/null 2>&1; then
     echo "error: the server build needs Zig $ZIG_VERSION, and zig is not on PATH" >&2
@@ -267,6 +357,7 @@ build() {
     exit 1
   fi
   key="$(server_key)"
+  session_key="$(server_session_key)"
   upstream="$(sed -n 's/^ *\.version = "\(.*\)",$/\1/p' "$ROOT/server/build.zig.zon")"
   [[ -n "$upstream" ]] || { echo "error: no version in server/build.zig.zon" >&2; exit 1; }
   # `zmx version` names the build for people. The key goes in its own option,
@@ -287,7 +378,7 @@ build() {
     [[ "$zig_target" == *-linux-musl ]] && strip=true
     echo "Building the server for $zig_target ($version)"
     (cd "$ROOT/server" && zig build -Doptimize=ReleaseSafe -Dtarget="$zig_target" \
-      -Dversion="$version" -Dkey="$key" -Dstrip="$strip" --prefix "$work/$zig_target")
+      -Dversion="$version" -Dkey="$key" -Dsession-key="$session_key" -Dstrip="$strip" --prefix "$work/$zig_target")
   done
 
   mkdir -p "$work/universal-macos" "$work/x86_64-linux" "$work/aarch64-linux"
@@ -307,7 +398,7 @@ build() {
   for target in "${TARGETS[@]}"; do
     package "$work/$target" "$out/macterm-$key-$target.tar.gz"
   done
-  write_manifest "$out" "$key"
+  write_manifest "$out" "$key" "$session_key"
   echo "Built the server $key into $out"
 }
 
@@ -316,6 +407,14 @@ case "${1:-}" in
   key-of)
     [[ -n "${2:-}" ]] || { echo "usage: $0 key-of <commit>" >&2; exit 2; }
     key_from_tree "$2^{tree}"
+    ;;
+  session-key) server_session_key ;;
+  session-key-of)
+    [[ -n "${2:-}" ]] || { echo "usage: $0 session-key-of <commit>" >&2; exit 2; }
+    session_key_from_tree "$2^{tree}"
+    ;;
+  session-sources)
+    if [[ -n "${2:-}" ]]; then session_sources "$2^{tree}"; else session_sources "$(working_tree)"; fi
     ;;
   dirty) is_dirty ;;
   targets) printf '%s\n' "${TARGETS[@]}" ;;
@@ -341,7 +440,7 @@ case "${1:-}" in
     ;;
   zig-version) echo "$ZIG_VERSION" ;;
   *)
-    echo "usage: $0 key | key-of <commit> | dirty | targets | build <dir> | verify <dir> [key] | file <dir> <target> | stage <dir> <tag> <out> | download <repo> <release> <key> <dir> | zig-version" >&2
+    echo "usage: $0 key | key-of <commit> | session-key | session-key-of <commit> | session-sources [<commit>] | dirty | targets | build <dir> | verify <dir> [key] | file <dir> <target> | stage <dir> <tag> <out> | download <repo> <release> <key> <dir> | zig-version" >&2
     exit 2
     ;;
 esac

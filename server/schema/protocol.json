@@ -1535,6 +1535,13 @@
           "optional": true,
           "since": 3,
           "doc": "The build key, in lowercase hex. Two builds are the same build only when their keys are equal. Null for a build with no key (a development build)."
+        },
+        {
+          "name": "session_key",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The session key, in lowercase hex: the hash of only the sources of the session process. Two sessions run the same code when their keys are equal, also when their build keys differ. Only a session sends it. Null for a build with no key."
         }
       ],
       "cases": [],
@@ -2033,6 +2040,13 @@
           "optional": true,
           "since": 3,
           "doc": "The build key of the session, from its hello. Null when the session did not say."
+        },
+        {
+          "name": "session_key",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The session key of the session, from its hello. Null when the session did not say."
         },
         {
           "name": "pid",

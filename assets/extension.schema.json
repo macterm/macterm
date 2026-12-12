@@ -68,6 +68,11 @@
             "type": "string",
             "enum": ["small", "medium", "large"],
             "description": "The size that the panel gets on the project screen when Macterm adds it: small (1×1 cell), medium (2×1) or large (2×2). The default is medium."
+          },
+          "template": {
+            "type": "string",
+            "enum": ["list", "stats"],
+            "description": "How the panel shows the rows: list (the default) or stats. A stat is a row: its detail: is the number and its title: is the label. The node of a stats panel must have detail:."
           }
         }
       }

@@ -75,6 +75,9 @@ struct SessionInfo: Equatable {
     /// The build key of the build that started the session, which an update
     /// never changes. nil when the session did not say.
     var buildKey: String?
+    /// The session key of that build: the hash of only the sources of the
+    /// session process (`SessionBuild`). nil when the session did not say.
+    var sessionKey: String?
 
     init(
         name: String,
@@ -82,7 +85,8 @@ struct SessionInfo: Equatable {
         shellPID: pid_t? = nil,
         isRunning: Bool = true,
         clients: Int? = 0,
-        buildKey: String? = nil
+        buildKey: String? = nil,
+        sessionKey: String? = nil
     ) {
         self.name = name
         self.pid = pid
@@ -90,6 +94,7 @@ struct SessionInfo: Equatable {
         self.isRunning = isRunning
         self.clients = clients
         self.buildKey = buildKey
+        self.sessionKey = sessionKey
     }
 
     init(_ session: MactermProtocol.Session) {
@@ -99,7 +104,8 @@ struct SessionInfo: Equatable {
             shellPID: session.shellPid.flatMap { pid_t(exactly: $0) },
             isRunning: session.state == .running,
             clients: session.clients.map(Int.init),
-            buildKey: session.buildKey
+            buildKey: session.buildKey,
+            sessionKey: session.sessionKey
         )
     }
 }

@@ -589,6 +589,7 @@ pub const Server = struct {
                 e.waiters.deinit(s.gpa);
                 s.gpa.free(e.build);
                 if (e.build_key) |k| s.gpa.free(k);
+                if (e.session_key) |k| s.gpa.free(k);
                 s.gpa.free(e.id);
                 s.gpa.destroy(e);
                 _ = s.entries.orderedRemove(i);

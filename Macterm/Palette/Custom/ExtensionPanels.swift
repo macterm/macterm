@@ -20,8 +20,20 @@ struct ExtensionPanel: Identifiable, Equatable {
     let interval: Duration
     let places: Set<PanelPlace>
     let size: PanelSize
+    let template: PanelTemplate
 
     var offer: PanelOffer { PanelOffer(id: id, places: places, size: size) }
+
+    /// Whether a card with `display` draws. A stats panel whose rows have
+    /// no number draws nothing, as an empty result does.
+    func draws(_ display: ExtensionPanelCard.Display) -> Bool {
+        switch display {
+        case .none: false
+        case let .rows(rows, _, _): template == .list || rows.contains { $0.detail != nil }
+        case .loading,
+             .problem: true
+        }
+    }
 
     /// The panels of the installed extensions, by the name of the
     /// extension, then in the order of its `panels:`. An extension whose
@@ -58,7 +70,10 @@ struct ExtensionPanel: Identifiable, Equatable {
                     guard let palette = palettes[panel.palette] else { return nil }
                     return ExtensionPanel(
                         id: "\(installed.id)/\(panel.name)",
-                        runID: "\(installed.id)/\(index)/\(panel.palette)/\(panel.node ?? "")/\(panel.name)/\(panel.interval)",
+                        runID: [
+                            installed.id, "\(index)", panel.palette, panel.node ?? "", panel.name, "\(panel.interval)",
+                            panel.panelTemplate.rawValue,
+                        ].joined(separator: "/"),
                         extensionName: installed.name,
                         icon: installed.icon,
                         name: panel.name,
@@ -66,7 +81,8 @@ struct ExtensionPanel: Identifiable, Equatable {
                         node: panel.node ?? palette.root,
                         interval: .seconds(panel.interval),
                         places: panel.places,
-                        size: panel.panelSize
+                        size: panel.panelSize,
+                        template: panel.panelTemplate
                     )
                 }
             }

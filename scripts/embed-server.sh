@@ -64,6 +64,16 @@ if ! key="$(plutil -extract key raw -o - "${manifest}" 2>/dev/null)" || [[ -z "$
   echo "error: ${manifest} is not there. Run 'mise run setup' to get it." >&2
   exit 1
 fi
+# The binary must be the build of the manifest. The app reads its keys from
+# the manifest (the file names below and `session-key`), not from the binary.
+# A binary that someone copied in by hand would give the app the keys of
+# another build, and the app would then mark the wrong sessions as older.
+binary_version="$("${destination}" version 2>/dev/null | awk '$1 == "zmx" { print $2 }')"
+if [[ "${binary_version}" != *"+thdxg.${key}" ]]; then
+  echo "error: ${server_source} is not the build of ${manifest} (key ${key}, binary ${binary_version:-unknown})." >&2
+  echo "       Run 'mise run setup' to install the server and its manifest together." >&2
+  exit 1
+fi
 server_dir="${resources}/server"
 rm -rf "${server_dir}"
 mkdir -p "${server_dir}"
@@ -85,4 +95,13 @@ if [[ ! -s "${license_source}" ]]; then
   exit 1
 fi
 cp -p "${license_source}" "${server_dir}/LICENSE"
+# The session key of the build (`build-server.sh session-key`), from the same
+# manifest. The app reads it from this file (`ServerBuilds.bundledSessionKey`)
+# and marks a running session as older only when its session key differs. A
+# manifest with no session key writes no file, and the app compares build
+# keys.
+session_key="$(plutil -extract session_key raw -o - "${manifest}" 2>/dev/null || true)"
+if [[ -n "${session_key}" ]]; then
+  printf '%s\n' "${session_key}" > "${server_dir}/session-key"
+fi
 echo "✓ embedded the server builds ${key} → ${server_dir}"

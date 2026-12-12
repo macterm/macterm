@@ -96,6 +96,79 @@ struct ProjectPanelGridTests {
         #expect(Self.shownRows(.large, of: 2) == 2)
     }
 
+    // MARK: - Stats
+
+    private static func stat(_ index: Int, detail: String? = "1,284") -> CustomPaletteRow {
+        CustomPaletteRow(
+            title: "Open pull requests \(index)",
+            subtitle: nil,
+            detail: detail,
+            state: .warning,
+            icon: nil,
+            match: [],
+            exports: [:],
+            operand: nil
+        )
+    }
+
+    /// A stats panel shows 1 stat when small and 2 when medium or large,
+    /// and each size holds its stats (issue 0856).
+    @Test
+    func each_size_holds_its_stats() {
+        let rows = (0 ..< 8).map { Self.stat($0) }
+        #expect(ExtensionPanelStats.shown(rows, size: .small).count == 1)
+        #expect(ExtensionPanelStats.shown(rows, size: .medium).count == 2)
+        #expect(ExtensionPanelStats.shown(rows, size: .large).count == 2, "no extension gives more than two counts")
+        for size in PanelSize.extensionSizes {
+            let body = Self.body(size)
+            let stats = ExtensionPanelStats(rows: rows, size: size, open: {})
+            #expect(Self.height(stats.frame(width: body.width)) <= body.height, "\(size) holds its stats")
+        }
+    }
+
+    /// A five-digit number fits the width of a stat of a small panel at
+    /// its full size, so a count does not shrink or get cut.
+    @Test
+    func a_five_digit_number_fits_a_small_panel() {
+        let row = CustomPaletteRow(
+            title: "PRs",
+            subtitle: nil,
+            detail: "12,345",
+            state: nil,
+            icon: nil,
+            match: [],
+            exports: [:],
+            operand: nil
+        )
+        let stat = NSHostingView(rootView: ExtensionPanelStat(row: row).fixedSize()).fittingSize
+        #expect(stat.width <= Self.body(.small).width)
+    }
+
+    @Test
+    func a_row_with_no_number_draws_no_stat() {
+        let rows = [Self.stat(0, detail: nil), Self.stat(1), Self.stat(2)]
+        #expect(ExtensionPanelStats.shown(rows, size: .medium).map(\.title) == ["Open pull requests 1", "Open pull requests 2"])
+    }
+
+    /// A stats panel whose rows have no number draws no card, as an empty
+    /// result does. A list panel draws its rows.
+    @Test
+    func a_stats_panel_with_no_number_draws_no_card() {
+        func panel(_ template: PanelTemplate) -> ExtensionPanel {
+            ExtensionPanel(
+                id: "github/Counts", runID: "r", extensionName: "GitHub", icon: .symbol("number"), name: "Counts",
+                paletteID: "github/counts", node: "counts", interval: .seconds(60), places: [.screen], size: .medium,
+                template: template
+            )
+        }
+        let noNumber: ExtensionPanelCard.Display = .rows([Self.stat(0, detail: nil)], more: 0, problem: nil)
+        #expect(!panel(.stats).draws(noNumber))
+        #expect(panel(.list).draws(noNumber))
+        #expect(panel(.stats).draws(.rows([Self.stat(0)], more: 0, problem: nil)))
+        #expect(panel(.stats).draws(.loading) && panel(.stats).draws(.problem("Needs gh")))
+        #expect(!panel(.stats).draws(.none))
+    }
+
     // MARK: - Macterm's own panels
 
     /// The size that a built-in panel needs: its content alone, because a

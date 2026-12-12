@@ -8,6 +8,17 @@ enum PanelPlace: String, CaseIterable, Codable {
     case insights
 }
 
+/// How an extension panel draws its rows (`template:`, design 017 §1).
+/// `list` draws each row as the palette row. `stats` draws each row as a
+/// stat: the row's `detail:` as a large number, and its `title:` as the
+/// label under it. The command gives the number, so Macterm never counts
+/// rows: a list that a command cuts (`gh pr list` gives 30) cannot give a
+/// wrong number.
+enum PanelTemplate: String, CaseIterable, Codable {
+    case list
+    case stats
+}
+
 /// The size of a panel on the project screen (design 018 §1), in columns
 /// and half rows of `PanelLattice`. `small`, `medium` and `large` are the
 /// sizes of an extension panel (`extensionSizes`). `wide` is a strip of one
