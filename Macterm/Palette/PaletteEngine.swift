@@ -45,7 +45,7 @@ struct PaletteItem: Identifiable {
     /// icon file. A row that opens a scope shows the scope's pill glyph by
     /// default, with a chevron at the trailing edge, so a place to go reads
     /// differently from a thing to do.
-    let icon: PaletteIcon?
+    var icon: PaletteIcon?
     /// Something wrong with what the row opens — a palette file that
     /// didn't read — shown as a warning glyph at the trailing edge, with
     /// this text as its tooltip. The row stays enabled: entering it shows

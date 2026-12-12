@@ -39,9 +39,9 @@ enum MactermExtension {
     /// later. One exact size makes every bundled icon look the same.
     static let iconPixelSize = 128
 
-    /// Whether the `icon` of a manifest names a file in the extension's
-    /// folder and not an SF Symbol: the value ends in `.png`. No SF Symbol
-    /// name does.
+    /// Whether an `icon` names a file in the extension's folder and not an
+    /// SF Symbol: the value ends in `.png`. No SF Symbol name does. The same
+    /// rule holds for the manifest and for the icons of a palette.
     static func isIconFile(_ icon: String) -> Bool {
         (icon as NSString).pathExtension.lowercased() == "png"
     }
@@ -65,10 +65,18 @@ enum MactermExtension {
             return (.symbol(name), nil)
         }
         guard let data = file(name) else { return (.symbol(defaultIcon), "icon: no file \(name)") }
-        guard let size = pngSize(data), size.width == iconPixelSize, size.height == iconPixelSize else {
-            return (.symbol(defaultIcon), "icon: \(name) is not a PNG of \(iconPixelSize)×\(iconPixelSize) pixels")
-        }
+        if let problem = iconFileProblem(name, data: data) { return (.symbol(defaultIcon), problem) }
         return (.image(data), nil)
+    }
+
+    /// Why the bytes of an icon file can't be drawn: they are not a PNG of
+    /// exactly `iconPixelSize`. One rule for the icon of a manifest and the
+    /// icons of a palette (`ExtensionIconFiles`).
+    static func iconFileProblem(_ name: String, data: Data) -> String? {
+        guard let size = pngSize(data), size.width == iconPixelSize, size.height == iconPixelSize else {
+            return "icon: \(name) is not a PNG of \(iconPixelSize)×\(iconPixelSize) pixels"
+        }
+        return nil
     }
 
     /// Where an extension keeps its screenshots, and what they must be: PNGs
@@ -226,6 +234,53 @@ struct ExtensionSource: Codable, Equatable {
             files[String(url.standardizedFileURL.path.dropFirst(root.count))] = blobSHA(data)
         }
         return files
+    }
+}
+
+/// The icon files of an extension: each PNG in its folder that is not a
+/// screenshot, read when the store loads the extension. A node, an item or
+/// a listing row of a palette names one by its path in the folder, the rule
+/// of the manifest's `icon` (`MactermExtension.icon(of:file:)`). A listing
+/// row resolves its `icon:` path for each row, so a row picks its image by
+/// its data. A view never reads a file.
+struct ExtensionIconFiles: Equatable {
+    /// The PNGs of exactly `MactermExtension.iconPixelSize`, by path.
+    private(set) var images: [String: Data] = [:]
+    /// Each other PNG, by path: why it can't be drawn.
+    private(set) var problems: [String: String] = [:]
+
+    static let none = ExtensionIconFiles()
+
+    init() {}
+
+    /// `read` gives the bytes of a file by its path in the folder.
+    init(paths: some Sequence<String>, read: (String) -> Data?) {
+        for path in paths where MactermExtension.isIconFile(path) && !MactermExtension.isScreenshot(path) {
+            guard let data = read(path) else { continue }
+            if let problem = MactermExtension.iconFileProblem(path, data: data) {
+                problems[path] = problem
+            } else {
+                images[path] = data
+            }
+        }
+    }
+
+    /// What a palette draws for an `icon:` value: an SF Symbol, an icon
+    /// file, or nothing for a file that the extension has no good copy of.
+    /// A wrong glyph is worse than none, so a missing file gets no stand-in.
+    func icon(_ name: String) -> PaletteIcon? {
+        guard MactermExtension.isIconFile(name) else { return .symbol(name) }
+        return images[name].map(PaletteIcon.image)
+    }
+
+    /// Why an `icon:` value draws no glyph: a name that is not an SF Symbol
+    /// on this Mac, or a file that is outside the folder, missing, or not a
+    /// PNG of `MactermExtension.iconPixelSize`.
+    func problem(_ name: String) -> String? {
+        guard MactermExtension.isIconFile(name) else { return SFSymbolNames.problem(name) }
+        guard MactermExtension.isIconPath(name) else { return "icon: \(name) is not a path inside the extension folder" }
+        if images[name] != nil { return nil }
+        return problems[name] ?? "icon: no file \(name)"
     }
 }
 

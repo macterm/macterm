@@ -266,6 +266,94 @@ struct CustomPaletteScopeTests {
         #expect(searched.first?.detail == "2h" && searched.first?.state == .ok, "a scored copy keeps them")
     }
 
+    /// A pull request row picks its image by its data: the listing's
+    /// `icon:` is a path into each row, and the row holds the file's path.
+    @Test
+    func a_node_an_item_and_each_listing_row_can_show_an_icon_file_of_the_extension() async throws {
+        let yaml = """
+        name: Pulls
+        nodes:
+          root:
+            icon: icons/repo.png
+            items:
+              - { title: Repo, action: { copy: x } }
+              - { title: Gone, icon: icons/gone.png, action: { copy: x } }
+              - { title: Pulls, enter: pulls }
+              - { title: Gone Pulls, icon: icons/gone.png, enter: pulls }
+              - { title: Linked, icon: icons/linked.png, action: { copy: x } }
+          pulls:
+            icon: .icon
+            list: pulls
+            title: .t
+            action: { copy: . }
+        """
+        let (context, store, dir) = try makeContext(files: ["pulls.yaml": yaml])
+        let icons = dir.deletingLastPathComponent().appendingPathComponent("icons", isDirectory: true)
+        try FileManager.default.createDirectory(at: icons, withIntermediateDirectories: true)
+        let repo = PaletteRegistryTests.png(side: MactermExtension.iconPixelSize)
+        // Two images with different bytes, so that the test sees which one a row has.
+        let open = PaletteRegistryTests.png(side: MactermExtension.iconPixelSize) + Data([0])
+        let merged = PaletteRegistryTests.png(side: MactermExtension.iconPixelSize) + Data([1])
+        try repo.write(to: icons.appendingPathComponent("repo.png"))
+        try open.write(to: icons.appendingPathComponent("open.png"))
+        try merged.write(to: icons.appendingPathComponent("merged.png"))
+        try PaletteRegistryTests.png(side: 64).write(to: icons.appendingPathComponent("small.png"))
+        store.reload()
+
+        let entry = try #require(store.entry(id: "t/pulls"))
+        #expect(entry.palette != nil, "a missing icon file never stops the palette")
+        #expect(entry.iconProblems == [
+            "root item 2 (Gone): icon: no file icons/gone.png",
+            "root item 4 (Gone Pulls): icon: no file icons/gone.png",
+            "root item 5 (Linked): icon: no file icons/linked.png",
+        ])
+        #expect(store.installedExtension(id: "t")?.problem == "palettes/pulls.yaml: root item 2 (Gone): icon: no file icons/gone.png")
+
+        // A new icon file is seen on the next open, as an edit to a palette
+        // is. A dotfiles manager keeps it as a link.
+        let target = dir.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("linked.png")
+        let linked = PaletteRegistryTests.png(side: MactermExtension.iconPixelSize) + Data([2])
+        try linked.write(to: target)
+        try FileManager.default.createSymbolicLink(at: icons.appendingPathComponent("linked.png"), withDestinationURL: target)
+        store.reloadIfChanged()
+        #expect(try #require(store.entry(id: "t/pulls")).iconProblems.count == 2)
+
+        let root = try #require(store.rootTarget(id: "t/pulls"))
+        let menu = CustomPaletteScope(target: root, runner: Recorder().runner)
+        menu.activate(context: context) {}
+        let items = menu.sections(for: PaletteQuery(raw: ""), context: context).flatMap(\.items)
+        #expect(
+            items.map(\.icon) == [.image(repo), nil, .image(repo), nil, .image(linked)],
+            "an item without its own icon takes the node's, and a missing file draws no icon, not the pill's"
+        )
+        guard case let .custom(next)? = items[3].opensScope else { Issue.record("Gone Pulls does not enter a node")
+            return
+        }
+        #expect(next.pill.icon == nil, "the pill of a missing file has no icon too")
+        guard case let .custom(pullsTarget)? = items[2].opensScope else { Issue.record("Pulls does not enter a node")
+            return
+        }
+        #expect(pullsTarget.pill.icon == .image(repo), "a listing's path into each row is no icon of its pill")
+
+        let recorder = Recorder()
+        recorder.outputs["pulls"] = CustomPaletteCommandResult(
+            stdout: #"""
+            [{"t": "1", "icon": "icons/open.png"}, {"t": "2", "icon": "icons/merged.png"},
+             {"t": "3", "icon": "icons/small.png"}, {"t": "4", "icon": "checkmark.circle"}]
+            """#,
+            stderr: "",
+            status: 0
+        )
+        let pulls = CustomPaletteScope(
+            target: CustomPaletteTarget(paletteID: "t/pulls", node: "pulls", exports: [:], pill: root.pill),
+            runner: recorder.runner
+        )
+        pulls.activate(context: context) {}
+        await settle()
+        let rows = pulls.sections(for: PaletteQuery(raw: ""), context: context).flatMap(\.items)
+        #expect(rows.map(\.icon) == [.image(open), .image(merged), nil, .symbol("checkmark.circle")])
+    }
+
     @Test
     func entering_from_a_listing_row_carries_its_exports_down() async throws {
         let (context, _, _) = try makeContext(files: ["kubernetes.yaml": CustomPaletteFileTests.kubernetes])

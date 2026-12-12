@@ -453,7 +453,7 @@ final class CustomPaletteScope: PaletteScope {
                 id: "menu:\(index)",
                 title: entry.title,
                 subtitle: entry.subtitle,
-                icon: entry.icon ?? node.icon,
+                icon: entry.icon ?? node.fixedIcon,
                 exports: entry.exports,
                 outcome: entry.outcome,
                 operand: entry.outcome.literalOperand,
@@ -480,7 +480,7 @@ final class CustomPaletteScope: PaletteScope {
                 // is the title unless the row's `match:` leads with another.
                 let highlights = !search.isEmpty && row.match.first == row.title
                     ? session.index.highlights(search, at: index) : []
-                return listedItem(row, at: index, listing: listing, nodeIcon: node.icon, context: context)
+                return listedItem(row, at: index, listing: listing, nodeIcon: node.fixedIcon, context: context)
                     .with(score: -Int(score), highlights: highlights)
             }
             // The command found the rest of its rows by text that this
@@ -489,7 +489,7 @@ final class CustomPaletteScope: PaletteScope {
             guard let base, base.text == text else { return matched }
             let matchedIndices = Set(found.map(\.index))
             return matched + base.added.filter { !matchedIndices.contains($0) }.map { index in
-                listedItem(shown[index], at: index, listing: listing, nodeIcon: node.icon, context: context)
+                listedItem(shown[index], at: index, listing: listing, nodeIcon: node.fixedIcon, context: context)
                     .with(score: index, highlights: [])
             }
         } ?? []
@@ -558,22 +558,32 @@ final class CustomPaletteScope: PaletteScope {
                 CustomPaletteActions.perform(alt.action, operand: altOperand, exports: exports, appState: appState, projects: projects)
             }
         }
+        let entry = context.appState.customPalettes.entry(id: target.paletteID)
+        let icon = entry?.icon(row.icon)
         switch row.outcome {
         case let .enter(node):
-            let nextIcon = (palette(context)?.nodes[node]?.icon ?? row.icon).map(PaletteIcon.symbol) ?? target.pill.icon
+            // The pill shows the icon that the node or the row names, or none
+            // when that is an icon file with no good copy. With no name, it
+            // keeps the pill of this frame.
+            let named = palette(context)?.nodes[node]?.fixedIcon ?? row.icon
+            let nextIcon = named == nil ? target.pill.icon : entry?.icon(named)
             let next = target.entering(node, pill: PalettePill(title: row.title, icon: nextIcon), adding: row.exports)
-            return PaletteItem(
+            var item = PaletteItem(
                 id: "\(target.node)/\(row.id)",
                 title: row.title,
                 subtitle: subtitle,
                 isEnabled: isEnabled,
                 opensScope: .custom(next),
-                icon: row.icon.map(PaletteIcon.symbol),
+                icon: icon,
                 alt: alt,
                 detail: row.detail,
                 state: row.state,
                 action: {}
             )
+            // A row that names an icon file with no good copy draws no icon,
+            // not the icon of the pill that it opens (`ExtensionIconFiles.icon`).
+            if row.icon != nil, icon == nil { item.icon = nil }
+            return item
         case let .perform(action):
             let operand = row.operand
             return PaletteItem(
@@ -581,7 +591,7 @@ final class CustomPaletteScope: PaletteScope {
                 title: row.title,
                 subtitle: subtitle,
                 isEnabled: isEnabled,
-                icon: row.icon.map(PaletteIcon.symbol),
+                icon: icon,
                 alt: alt,
                 detail: row.detail,
                 state: row.state,
