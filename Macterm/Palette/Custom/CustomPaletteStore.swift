@@ -38,6 +38,18 @@ final class CustomPaletteStore {
         /// card of the extension have one glyph. The `icon:` of a palette
         /// file is not used.
         var extensionIcon: PaletteIcon = .symbol(MactermExtension.defaultIcon)
+        /// The icon files of its extension, which its nodes, items and
+        /// listing rows can name.
+        var iconFiles: ExtensionIconFiles = .none
+
+        /// The icons of the palette that draw no glyph
+        /// (`CustomPalette.iconProblems(in:)`).
+        var iconProblems: [String] { palette?.iconProblems(in: iconFiles) ?? [] }
+
+        /// What a row draws for an `icon:` value (`ExtensionIconFiles.icon`).
+        func icon(_ name: String?) -> PaletteIcon? {
+            name.flatMap(iconFiles.icon)
+        }
 
         var palette: CustomPalette? { try? result.get() }
         var failure: CustomPaletteError? {
@@ -75,7 +87,7 @@ final class CustomPaletteStore {
         let files: [String: String]
         /// What's wrong with it, if anything: its manifest, the first of its
         /// palettes that doesn't read, no palette at all, its icon, or the
-        /// first icon of a palette that is not an SF Symbol.
+        /// first icon of a palette that draws no glyph.
         let problem: String?
         /// What the extension adds to Macterm, one name for each feature, for
         /// example "Kubernetes palette". Today the features are its palettes.
@@ -167,7 +179,11 @@ final class CustomPaletteStore {
                 iconFiles.append(url)
                 return try? Data(contentsOf: url)
             }
-            let palettes = Self.extensionEntries(id: id, folder: folder, icon: icon)
+            let files = ExtensionSource.files(in: folder)
+            let paletteIcons = ExtensionIconFiles(paths: files.keys) { path in
+                try? Data(contentsOf: folder.appendingPathComponent(path))
+            }
+            let palettes = Self.extensionEntries(id: id, folder: folder, icon: icon, iconFiles: paletteIcons)
             extensionEntries += palettes
             let problem: String? = if case let .failure(error) = manifest {
                 error.localizedDescription
@@ -181,11 +197,10 @@ final class CustomPaletteStore {
                 panelProblem
             } else {
                 palettes.lazy.compactMap { palette in
-                    palette.palette?.iconProblems.first
+                    palette.iconProblems.first
                         .map { "\(MactermExtension.palettesFolder)/\(palette.fileURL.lastPathComponent): \($0)" }
                 }.first
             }
-            let files = ExtensionSource.files(in: folder)
             return InstalledExtension(
                 id: id,
                 folder: folder,
@@ -256,8 +271,13 @@ final class CustomPaletteStore {
     }
 
     /// An installed extension's palettes, each read like a palette file,
-    /// each with the icon of the extension.
-    private static func extensionEntries(id extensionID: String, folder: URL, icon: PaletteIcon) -> [Entry] {
+    /// each with the icon of the extension and its icon files.
+    private static func extensionEntries(
+        id extensionID: String,
+        folder: URL,
+        icon: PaletteIcon,
+        iconFiles: ExtensionIconFiles
+    ) -> [Entry] {
         let palettesFolder = folder.appendingPathComponent(MactermExtension.palettesFolder, isDirectory: true)
         var seen = Set<String>()
         return paletteFiles(in: palettesFolder).map { url in
@@ -275,6 +295,7 @@ final class CustomPaletteStore {
             entry.extensionID = extensionID
             entry.extensionDirectory = folder
             entry.extensionIcon = icon
+            entry.iconFiles = iconFiles
             return entry
         }
     }

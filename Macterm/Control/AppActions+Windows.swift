@@ -128,7 +128,7 @@ extension AppActions {
     /// `palette list`: every file of the palettes folder, read again when a
     /// file changed since the last read, with the error of each file that
     /// does not parse and the problems of a file that reads
-    /// (`CustomPalette.iconProblems`). An agent runs it after it writes a
+    /// (`CustomPaletteStore.Entry.iconProblems`). An agent runs it after it writes a
     /// palette.
     func paletteList() -> [MactermProtocol.PaletteInfo] {
         appState.customPalettes.reloadIfChanged()
@@ -141,7 +141,7 @@ extension AppActions {
                 description: entry.palette?.description,
                 keybind: HotkeyRegistry.parseShortcut(chord) == nil ? nil : chord,
                 error: entry.failure.map(EnglishErrorText.describe),
-                problems: entry.palette.flatMap { $0.iconProblems.isEmpty ? nil : $0.iconProblems }
+                problems: entry.iconProblems.isEmpty ? nil : entry.iconProblems
             )
         }
     }

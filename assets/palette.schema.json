@@ -134,7 +134,7 @@
         },
         "icon": {
           "type": "string",
-          "description": "An SF Symbol for every row of this node, unless the row names its own. In a listing, it is a path or a literal."
+          "description": "The icon of every row of this node, unless the row names its own: an SF Symbol, or the path of a PNG of exactly 128×128 pixels in the extension folder (a value that ends in .png). The PNG is drawn as a template image: its alpha is the shape, in the color of the row text. In a listing, it is a path or a literal, so each row can name its own file. A missing file or a file of the wrong size draws no icon and is a problem of the extension. The palette still reads."
         },
         "match": {
           "type": "array",
@@ -168,7 +168,10 @@
       "properties": {
         "title": { "type": "string" },
         "subtitle": { "type": "string" },
-        "icon": { "type": "string", "description": "An SF Symbol for this row." },
+        "icon": {
+          "type": "string",
+          "description": "The icon of this row: an SF Symbol, or the path of a PNG of exactly 128×128 pixels in the extension folder (a value that ends in .png), drawn as a template image."
+        },
         "export": {
           "$ref": "#/$defs/exports",
           "description": "Literal environment variables this row sets for everything below it."

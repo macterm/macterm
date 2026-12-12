@@ -405,9 +405,11 @@ final class CustomPaletteScope: PaletteScope {
                 CustomPaletteActions.perform(alt.action, operand: altOperand, exports: exports, appState: appState, projects: projects)
             }
         }
+        let entry = context.appState.customPalettes.entry(id: target.paletteID)
+        let icon = entry?.icon(row.icon)
         switch row.outcome {
         case let .enter(node):
-            let nextIcon = (palette(context)?.nodes[node]?.icon ?? row.icon).map(PaletteIcon.symbol) ?? target.pill.icon
+            let nextIcon = entry?.icon(palette(context)?.nodes[node]?.icon ?? row.icon) ?? target.pill.icon
             let next = target.entering(node, pill: PalettePill(title: row.title, icon: nextIcon), adding: row.exports)
             return PaletteItem(
                 id: "\(target.node)/\(row.id)",
@@ -415,7 +417,7 @@ final class CustomPaletteScope: PaletteScope {
                 subtitle: subtitle,
                 isEnabled: isEnabled,
                 opensScope: .custom(next),
-                icon: row.icon.map(PaletteIcon.symbol),
+                icon: icon,
                 alt: alt,
                 detail: row.detail,
                 state: row.state,
@@ -428,7 +430,7 @@ final class CustomPaletteScope: PaletteScope {
                 title: row.title,
                 subtitle: subtitle,
                 isEnabled: isEnabled,
-                icon: row.icon.map(PaletteIcon.symbol),
+                icon: icon,
                 alt: alt,
                 detail: row.detail,
                 state: row.state,
