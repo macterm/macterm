@@ -40,8 +40,7 @@ struct SidebarDrop: Equatable {
     let pill: UUID?
     /// What the drop makes of a tab or a pane of another place: a pinned
     /// tab, a scratch tab, or a tab of a project. The dragged image then
-    /// shows it
-    /// (`SidebarRowDragImage`). Nil for a move in its own place.
+    /// shows it (`SidebarRowDragImage`). Nil for a move in its own place.
     var conversion: SidebarDragConversion?
 }
 

@@ -393,6 +393,10 @@ struct SidebarContent: View {
     // MARK: - Pinned rows
 
     /// The content of a pinned row.
+    /// The icon of a drag image (`SidebarRowDragImage`).
+    @Environment(\.sidebarDragIcon)
+    private var dragIcon
+
     private func pinnedRowLabel(record: PinnedTabRecord, index: Int) -> some View {
         Group {
             if let tab = appState.pinnedTabs.first(where: { $0.id == record.id }) {
@@ -412,18 +416,27 @@ struct SidebarContent: View {
             } else {
                 // Unloaded: the sessions ended (a close, or their own death).
                 // The row stays; selecting it restores from the layout.
-                Label {
-                    FadingText(record.displayTitle)
-                        .foregroundStyle(.secondary)
-                } icon: {
-                    // The pin stays as-is — the row is still pinned, it just
-                    // isn't running; the dimming is what says so. Swapping in
-                    // `pin.slash` read as "unpinned", which is the one thing
-                    // closing a pinned tab never does.
-                    Image(systemName: PinnedTabs.iconSymbol)
-                        .foregroundStyle(.tertiary)
+                if let dragIcon {
+                    // The drag image of an unloaded pinned row that goes
+                    // into a project (`SidebarRowDragImage`).
+                    SidebarDragIconLabel(icon: dragIcon, index: index + 1) {
+                        FadingText(record.displayTitle)
+                            .foregroundStyle(.secondary)
+                    }
+                } else {
+                    Label {
+                        FadingText(record.displayTitle)
+                            .foregroundStyle(.secondary)
+                    } icon: {
+                        // The pin stays as-is — the row is still pinned, it just
+                        // isn't running; the dimming is what says so. Swapping in
+                        // `pin.slash` read as "unpinned", which is the one thing
+                        // closing a pinned tab never does.
+                        Image(systemName: PinnedTabs.iconSymbol)
+                            .foregroundStyle(.tertiary)
+                    }
+                    .help("Not running. Select it to restore it from its saved layout.")
                 }
-                .help("Not running. Select it to restore it from its saved layout.")
             }
         }
         .padding(.trailing, rowTrailingInset)
@@ -1073,16 +1086,6 @@ private struct SidebarTabRow: View {
     @Environment(\.sidebarDragIcon)
     private var dragIcon
 
-    /// The symbol of `dragIcon`. The tab icon of a tab of a project is the
-    /// user's tab icon, with no override: "None" gives no icon.
-    private var dragIconSymbol: String? {
-        switch dragIcon {
-        case let .symbol(symbol)?: symbol
-        case .tabIcon?: tabIconSymbol
-        case nil: nil
-        }
-    }
-
     /// The effective icon symbol: the override wins over the preference.
     private var iconSymbol: String {
         iconSymbolOverride ?? tabIconSymbol
@@ -1109,15 +1112,8 @@ private struct SidebarTabRow: View {
 
     var body: some View {
         Group {
-            if dragIconSymbol == Preferences.noIcon {
-                titleContent
-            } else if let dragIconSymbol {
-                Label {
-                    titleContent
-                } icon: {
-                    Image(systemName: dragIconSymbol)
-                        .foregroundStyle(.secondary)
-                }
+            if let dragIcon {
+                SidebarDragIconLabel(icon: dragIcon, index: index) { titleContent }
             } else if iconSymbol == Preferences.noIcon {
                 Label {
                     titleContent
@@ -1221,6 +1217,40 @@ private struct TabRowTitle: View {
             }
         } else {
             FadingText(tab.sidebarRowTitle)
+        }
+    }
+}
+
+/// A tab row's label in a drag image (`SidebarRowDragImage`): the icon of
+/// the place that the drop makes, in place of the row's whole glyph, with no
+/// agent logo and no badge. The tab icon is drawn as a tab row draws it
+/// (`TabRowIcon`), so a number icon shows the row's number. The tab icon
+/// "None" gives no icon.
+struct SidebarDragIconLabel<Title: View>: View {
+    let icon: SidebarDragIcon
+    let index: Int
+    @ViewBuilder let title: Title
+    @AppStorage(Preferences.Keys.tabIconSymbol)
+    private var tabIconSymbol: String
+
+    var body: some View {
+        switch icon {
+        case let .symbol(symbol):
+            Label {
+                title
+            } icon: {
+                Image(systemName: symbol)
+                    .foregroundStyle(.secondary)
+            }
+        case .tabIcon where tabIconSymbol == Preferences.noIcon:
+            title
+        case .tabIcon:
+            Label {
+                title
+            } icon: {
+                TabRowIcon(symbol: tabIconSymbol, index: index)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 }

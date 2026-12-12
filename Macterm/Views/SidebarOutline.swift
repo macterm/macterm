@@ -469,15 +469,16 @@ struct SidebarOutline: NSViewRepresentable {
             return last >= 0 ? outline.rect(ofRow: last).maxY : 0
         }
 
-        /// While a drop makes the dragged tab a pinned tab or a scratch tab,
-        /// the drag shows it: the tab's row with the pin or the scratch icon,
-        /// and the words under it (`SidebarRowDragImage`). Out of the zone,
-        /// the row's own image comes back. A destination can change the
-        /// dragged image in a validation
+        /// While a drop makes the dragged tab a pinned tab, a scratch tab or
+        /// a tab of a project, the drag shows it: the tab's row with the icon
+        /// of that place, and the words under it (`SidebarRowDragImage`).
+        /// Where the drop makes nothing new, the row's own image comes back.
+        /// A destination can change the dragged image in a validation
         /// (`NSDraggingInfo.enumerateDraggingItems`). AppKit keeps the
         /// change when the drag leaves the view, so the exit sets the row's
         /// own image again (`dropOver`). Both images are drawn here, so that
-        /// the change back does not need an image from AppKit. A pane keeps its image: it has no row to draw.
+        /// the change back does not need an image from AppKit. A pane keeps
+        /// its image: it has no row to draw.
         private func showConversionImage(_ conversion: SidebarDragConversion?, _ info: any NSDraggingInfo) {
             guard conversion != shownConversion,
                   let config,

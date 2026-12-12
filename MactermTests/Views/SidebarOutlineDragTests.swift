@@ -503,7 +503,8 @@ struct SidebarOutlineDragTests {
 
     /// A pinned tab and a scratch tab that a drop takes into a project show
     /// the tab of a project (issue 0933): the counterpart of the pin and
-    /// the scratch images. Where no drop is, the row's own image comes back.
+    /// the scratch images. When the same drag goes on to a place where no
+    /// drop is, the row's own image comes back.
     @Test
     func a_pinned_or_scratch_tab_into_a_project_shows_the_project_tab_image() throws {
         // The own place: the upper edge of P0, and the lower edge of X0 (the
@@ -519,23 +520,27 @@ struct SidebarOutlineDragTests {
             let scroll = try scrollView(of: coordinator)
             let pasteboard = try pasteboard(with: #require(SidebarOutlineDrag.writer(for: item)))
             defer { pasteboard.releaseGlobally() }
-            // Over D0 (row 6): before D0, in Deep.
-            let intoDeep = drag(pasteboard, at: outline.rect(ofRow: 6).midY, in: outline, window: window)
-            _ = scroll.draggingEntered(intoDeep)
-            #expect(!scroll.draggingUpdated(intoDeep).isEmpty)
+            // The own place before the drag. The gap opens before D0 (row
+            // 6), so a row after it moves down by one row.
+            let ownRect = outline.rect(ofRow: ownRow)
+            let ownY = ownRect.minY + ownEdge * ownRect.height + (ownRow > 6 ? outline.rowHeight : 0)
+            // Over D0: before D0, in Deep.
+            let drag = drag(pasteboard, at: outline.rect(ofRow: 6).midY, in: outline, window: window)
+            _ = scroll.draggingEntered(drag)
+            let ownImage = drag.item.draggingFrame
+            #expect(!scroll.draggingUpdated(drag).isEmpty)
             #expect(coordinator.shownDrop?.landing == .tabs(project: deep, before: d0))
             #expect(coordinator.shownDrop?.conversion == .projectTab(fromPinned: fromPinned))
-            let projectFrame = intoDeep.item.draggingFrame
-            #expect(projectFrame.height > outline.rowHeight)
-            scroll.draggingExited(intoDeep)
-            // Over its own row: no drop, and the row's own image.
-            let ownRect = outline.rect(ofRow: ownRow)
-            let own = drag(pasteboard, at: ownRect.minY + ownEdge * ownRect.height, in: outline, window: window)
-            _ = scroll.draggingEntered(own)
-            _ = scroll.draggingUpdated(own)
+            let projectImage = drag.item.draggingFrame
+            #expect(projectImage.height > outline.rowHeight)
+            // The same drag over its own place: no drop, and the row's own
+            // image: a new image with no words.
+            drag.location = outline.convert(NSPoint(x: 130, y: ownY), to: nil)
+            _ = scroll.draggingUpdated(drag)
             #expect(coordinator.shownDrop == nil)
-            #expect(own.item.draggingFrame.height < projectFrame.height)
-            scroll.draggingExited(own)
+            #expect(drag.item.draggingFrame.height < projectImage.height)
+            #expect(drag.item.draggingFrame.height != ownImage.height)
+            scroll.draggingExited(drag)
         }
     }
 
