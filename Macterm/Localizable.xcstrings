@@ -1068,6 +1068,22 @@
         }
       }
     },
+    "Add Panel" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "패널 추가"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加面板"
+          }
+        }
+      }
+    },
     "Add Password" : {
       "localizations" : {
         "ko" : {
@@ -1940,6 +1956,22 @@
         }
       }
     },
+    "Cannot edit the panels" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "패널을 편집할 수 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法编辑面板"
+          }
+        }
+      }
+    },
     "Cannot install %@: %@" : {
       "localizations" : {
         "en" : {
@@ -2026,6 +2058,22 @@
         }
       }
     },
+    "Cannot remove the panel" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "패널을 제거할 수 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法移除面板"
+          }
+        }
+      }
+    },
     "Cannot rename project" : {
       "localizations" : {
         "ko" : {
@@ -2054,6 +2102,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法存储布局"
+          }
+        }
+      }
+    },
+    "Cannot save the panels" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "패널을 저장할 수 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法存储面板"
           }
         }
       }
@@ -3008,6 +3072,22 @@
         }
       }
     },
+    "Correct the errors in %@ first." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "먼저 %@의 오류를 수정하십시오."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请先更正 %@ 中的错误。"
+          }
+        }
+      }
+    },
     "Create Another Project" : {
       "localizations" : {
         "ko" : {
@@ -3319,6 +3399,22 @@
         }
       }
     },
+    "Edit Panels" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "패널 편집"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "编辑面板"
+          }
+        }
+      }
+    },
     "Edit Path" : {
       "localizations" : {
         "ko" : {
@@ -3412,6 +3508,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "错误"
+          }
+        }
+      }
+    },
+    "Every panel of this source is on the screen." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 항목의 모든 패널이 화면에 있습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此来源的所有面板都已在屏幕上。"
           }
         }
       }
@@ -5769,6 +5881,7 @@
       }
     },
     "Move Down" : {
+      "comment" : "Context menu item that moves a panel",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -5780,6 +5893,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "下移"
+          }
+        }
+      }
+    },
+    "Move Left" : {
+      "comment" : "Context menu item that moves a panel",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "왼쪽으로 이동"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "左移"
           }
         }
       }
@@ -5896,6 +6026,23 @@
         }
       }
     },
+    "Move Right" : {
+      "comment" : "Context menu item that moves a panel",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "오른쪽으로 이동"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "右移"
+          }
+        }
+      }
+    },
     "Move Tab Down" : {
       "localizations" : {
         "ko" : {
@@ -5945,6 +6092,7 @@
       }
     },
     "Move Up" : {
+      "comment" : "Context menu item that moves a panel",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -6476,6 +6624,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无面板"
+          }
+        }
+      }
+    },
+    "No Panels to Add" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "추가할 패널 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有可添加的面板"
           }
         }
       }
@@ -8664,6 +8828,23 @@
         }
       }
     },
+    "Remove %@" : {
+      "comment" : "Accessibility label of the remove button of a panel; the argument is the panel's name",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 제거"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除 %@"
+          }
+        }
+      }
+    },
     "Remove %lld Items" : {
       "localizations" : {
         "ko" : {
@@ -8724,6 +8905,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "要移除 %lld 个项目吗？"
+          }
+        }
+      }
+    },
+    "Remove Panel" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "패널 제거"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除面板"
           }
         }
       }
@@ -10100,6 +10297,23 @@
       }
     },
     "Shortcut" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "단축키"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "快捷键"
+          }
+        }
+      }
+    },
+    "Shortcuts" : {
+      "comment" : "Name of the shortcuts panel of the project screen",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -13005,6 +13219,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "我在 ${project} 中进行到哪里了"
+          }
+        }
+      }
+    },
+    "Wide" : {
+      "comment" : "Size of a panel",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "넓게"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "宽"
           }
         }
       }

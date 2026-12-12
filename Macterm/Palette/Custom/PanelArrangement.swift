@@ -162,6 +162,21 @@ struct PanelArrangement: Equatable {
         return arrangement
     }
 
+    /// The arrangement that an edit starts from while there is no file: the
+    /// screen as the project shows it (`derived` of the panels that draw
+    /// there, `drawing`), then each other panel for the screen at the first
+    /// free cell, so that it still shows in a project where it draws.
+    /// Insights and `seen` are those of `derived` with every offer.
+    static func firstEdit(extensionOffers: [PanelOffer], drawing: Set<String>) -> PanelArrangement {
+        let forScreen = extensionOffers.filter { $0.places.contains(.screen) }
+        var arrangement = derived(extensionOffers: extensionOffers)
+        arrangement.screen = derived(extensionOffers: forScreen.filter { drawing.contains($0.id) }).screen
+        for offer in forScreen where !drawing.contains(offer.id) {
+            arrangement.addToScreen(offer)
+        }
+        return arrangement
+    }
+
     /// Puts `offer` on the screen at its size, at the first free cell in
     /// reading order of the full lattice.
     private mutating func addToScreen(_ offer: PanelOffer) {

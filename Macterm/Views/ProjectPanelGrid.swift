@@ -12,10 +12,31 @@ struct ProjectPanelGrid: View {
     let layout: ProjectScreenGrid.Layout
     /// The extension panels of the screen, by id.
     let extensionPanels: [String: ExtensionPanel]
+    /// The arrangement that the context menu changes (`Screen.editable`).
+    let arrangement: PanelArrangement
+    /// Whether this window edits the panels (`WindowState.panelEdit`).
+    let isEditing: Bool
+
+    @Environment(AppState.self)
+    private var appState
+    @Environment(WindowState.self)
+    private var windowState
+    /// The panel that the user drags in edit mode, and how far.
+    @State
+    private var drag: (panel: String, translation: CGSize)?
 
     var body: some View {
         ZStack(alignment: .topLeading) {
+            if let target = dropTarget {
+                // Where the drop puts the panel: the free place nearest to
+                // the pointer (`PanelArrangement.drop`).
+                RoundedRectangle(cornerRadius: PanelEditMetrics.cornerRadius)
+                    .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                    .frame(width: target.width, height: target.height)
+                    .offset(x: target.minX, y: target.minY)
+            }
             ForEach(layout.frames, id: \.panel) { frame in
+                let dragged = drag?.panel == frame.panel
                 ProjectPanelView(
                     panel: frame.panel,
                     extensionPanel: extensionPanels[frame.panel],
@@ -23,11 +44,99 @@ struct ProjectPanelGrid: View {
                     project: project,
                     onLattice: layout.columns > 1
                 )
+                .allowsHitTesting(!isEditing)
                 .frame(width: frame.rect.width, height: frame.rect.height)
-                .offset(x: frame.rect.minX, y: frame.rect.minY)
+                .modifier(PanelEditChrome(
+                    isEditing: isEditing,
+                    isBuiltIn: PanelOffer.owner(of: frame.panel) == PanelOffer.macterm,
+                    title: PanelNames.title(of: frame.panel, extensionPanel: extensionPanels[frame.panel]),
+                    remove: { remove(frame.panel) }
+                ))
+                .contentShape(.rect)
+                .gesture(dragGesture(for: frame), including: canDrag ? .all : .subviews)
+                .contextMenu { menu(for: frame) }
+                .offset(
+                    x: frame.rect.minX + (dragged ? drag?.translation.width ?? 0 : 0),
+                    y: frame.rect.minY + (dragged ? drag?.translation.height ?? 0 : 0)
+                )
+                .zIndex(dragged ? 1 : 0)
             }
         }
         .frame(width: layout.size.width, height: layout.size.height, alignment: .topLeading)
+    }
+
+    /// A drag moves a panel only in edit mode, on the lattice.
+    private var canDrag: Bool { isEditing && layout.columns > 1 }
+
+    /// Where each panel draws now, for the rules of an edit.
+    private var drawn: [String: PanelLattice.Area] {
+        Dictionary(layout.frames.compactMap { frame in frame.area.map { (frame.panel, $0) } }) { first, _ in first }
+    }
+
+    private func dragGesture(for frame: ProjectScreenGrid.Frame) -> some Gesture {
+        DragGesture(minimumDistance: 4)
+            .onChanged { value in drag = (frame.panel, value.translation) }
+            .onEnded { value in
+                drag = nil
+                let target = ProjectScreenGrid.cell(nearest: CGPoint(
+                    x: frame.rect.minX + value.translation.width,
+                    y: frame.rect.minY + value.translation.height
+                ))
+                let (columns, drawn) = (layout.columns, drawn)
+                appState.editPanels(in: windowState) { $0.drop(frame.panel, at: target, columns: columns, drawn: drawn) }
+            }
+    }
+
+    /// The rect of the place where the dragged panel lands.
+    private var dropTarget: CGRect? {
+        guard let drag, let frame = layout.frames.first(where: { $0.panel == drag.panel }),
+              let placed = arrangement.screen.first(where: { $0.panel == drag.panel })
+        else { return nil }
+        let target = ProjectScreenGrid.cell(nearest: CGPoint(
+            x: frame.rect.minX + drag.translation.width,
+            y: frame.rect.minY + drag.translation.height
+        ))
+        let cell = arrangement.nearestPlace(for: drag.panel, size: placed.size, to: target, columns: layout.columns, drawn: drawn)
+        let span = frame.area?.span ?? placed.size.span
+        return ProjectScreenGrid.rect(of: PanelLattice.Area(cell: cell, span: span))
+    }
+
+    private func remove(_ panel: String) {
+        appState.removePanel(panel, of: project, in: windowState)
+    }
+
+    @ViewBuilder
+    private func menu(for frame: ProjectScreenGrid.Frame) -> some View {
+        if isEditing {
+            let sizes = PanelNames.sizes(of: frame.panel, extensionPanel: extensionPanels[frame.panel])
+            if sizes.count > 1 {
+                Picker("Size", selection: Binding(
+                    get: { frame.size },
+                    set: { size in
+                        let (columns, drawn) = (layout.columns, drawn)
+                        appState.editPanels(in: windowState) { $0.resize(frame.panel, to: size, columns: columns, drawn: drawn) }
+                    }
+                )) {
+                    ForEach(sizes, id: \.self) { size in
+                        Text(size.title).tag(size)
+                    }
+                }
+                .pickerStyle(.inline)
+                Divider()
+            }
+            ForEach(PanelMoveDirection.allCases, id: \.self) { direction in
+                let (columns, drawn) = (layout.columns, drawn)
+                Button(direction.title) {
+                    appState.editPanels(in: windowState) { $0.move(frame.panel, direction, columns: columns, drawn: drawn) }
+                }
+                .disabled(columns < 2 || arrangement.place(of: frame.panel, moved: direction, columns: columns, drawn: drawn) == nil)
+            }
+            Divider()
+        } else {
+            Button("Edit Panels") { appState.beginEditingPanels(in: windowState) }
+            Divider()
+        }
+        Button("Remove Panel") { remove(frame.panel) }
     }
 
     /// A local project with a folder. A remote project has no extension
@@ -45,16 +154,27 @@ struct ProjectPanelGrid: View {
         let extensionPanels: [String: ExtensionPanel]
         /// The extension panels that run while the screen shows.
         let running: [ExtensionPanel]
+        /// Every installed extension panel, for the panel gallery.
+        let installed: [ExtensionPanel]
+        /// The arrangement that an edit starts from (`AppState.beginEditingPanels`).
+        let editable: PanelArrangement
     }
 
-    static func screen(for project: Project, appState: AppState) -> Screen {
+    /// The screen of `project` in `window`: while the window edits the
+    /// panels of `project`, its draft is the stored arrangement.
+    static func screen(for project: Project, appState: AppState, window: WindowState? = nil) -> Screen {
         let read = ExtensionPanel.read(appState.customPalettes)
         let eligible = hasExtensionPanels(project)
         let drawing = eligible
             ? Set(read.panels.filter { appState.extensionPanels.card($0, in: project).display != .none }.map(\.id))
             : []
+        let draft = window?.panelEdit.flatMap { $0.projectID == project.id ? $0.arrangement : nil }
+        let stored = draft ?? appState.panelLayout.stored
+        let offers = read.panels.map(\.offer)
+        let editable = stored.map { PanelArrangement.resolve(stored: $0, extensionOffers: offers, settled: read.settled) }
+            ?? PanelArrangement.firstEdit(extensionOffers: offers, drawing: drawing)
         let panels = ProjectScreenGrid.panels(
-            stored: appState.panelLayout.stored,
+            stored: stored,
             installed: (read.panels.map(\.offer), read.settled),
             extensionPanels: eligible,
             drawing: drawing
@@ -63,7 +183,9 @@ struct ProjectPanelGrid: View {
         return Screen(
             placed: panels.placed,
             extensionPanels: byID.filter { drawing.contains($0.key) },
-            running: panels.running.compactMap { byID[$0] }
+            running: panels.running.compactMap { byID[$0] },
+            installed: read.panels,
+            editable: editable
         )
     }
 }
@@ -122,7 +244,7 @@ private struct ExtensionPanelRunsModifier: ViewModifier {
 /// their content shows (Ethan, UI review 0935). `onLattice` is false while
 /// the panels are stacked at the full width, so a small panel then shows
 /// what a medium one does.
-private struct ProjectPanelView: View {
+struct ProjectPanelView: View {
     let panel: String
     let extensionPanel: ExtensionPanel?
     let size: PanelSize

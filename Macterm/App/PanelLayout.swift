@@ -12,6 +12,9 @@ final class PanelLayout {
     /// keeps the last arrangement that read, so a typo in an edit changes
     /// nothing on the screen.
     private(set) var stored: PanelArrangement?
+    /// The file is there and does not read. An edit then writes nothing
+    /// over it (`AppState.beginEditingPanels`), so the typo is not lost.
+    private(set) var isInvalid = false
     @ObservationIgnored let store: PanelLayoutStore
     @ObservationIgnored private var readDate: Date?
     @ObservationIgnored private var hasRead = false
@@ -30,13 +33,26 @@ final class PanelLayout {
         guard !hasRead || date != readDate else { return }
         hasRead = true
         readDate = date
+        isInvalid = false
         switch store.read() {
         case .absent:
             stored = nil
         case let .file(arrangement, _):
             stored = arrangement
         case let .invalid(message):
+            isInvalid = true
             logger.error("\(PanelLayoutStore.filename, privacy: .public) not used: \(message.english, privacy: .public)")
         }
+    }
+
+    /// Writes `arrangement` to the file (an edit of the panels), and takes it
+    /// as the stored arrangement. The file's new date is the date of the
+    /// last read, so the next `reloadIfChanged` does not read it again.
+    func write(_ arrangement: PanelArrangement) throws {
+        try store.write(arrangement)
+        stored = arrangement
+        isInvalid = false
+        hasRead = true
+        readDate = try? store.fileURL.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
     }
 }

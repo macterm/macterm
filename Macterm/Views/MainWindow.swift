@@ -1002,27 +1002,67 @@ struct EmptyProjectView: View {
 
     @Environment(AppState.self)
     private var appState
+    @Environment(WindowState.self)
+    private var windowState
+    @State
+    private var showsGallery = false
 
     var body: some View {
-        let screen = ProjectPanelGrid.screen(for: project, appState: appState)
+        let screen = ProjectPanelGrid.screen(for: project, appState: appState, window: windowState)
+        let isEditing = windowState.panelEdit?.projectID == project.id
         GeometryReader { geometry in
-            if screen.placed.isEmpty {
-                // A `GeometryReader` puts its content at the top left, so
-                // the view fills the screen to be in its center (UI review 0919).
-                ContentUnavailableView {
-                    Label("No Panels", systemImage: "square.grid.2x2")
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                let layout = ProjectScreenGrid.layout(screen.placed, width: geometry.size.width)
-                ScrollView {
-                    ProjectPanelGrid(project: project, layout: layout, extensionPanels: screen.extensionPanels)
+            Group {
+                if screen.placed.isEmpty {
+                    // A `GeometryReader` puts its content at the top left, so
+                    // the view fills the screen to be in its center (UI review 0919).
+                    ContentUnavailableView {
+                        Label("No Panels", systemImage: "square.grid.2x2")
+                    } actions: {
+                        if !isEditing {
+                            Button("Edit Panels") { appState.beginEditingPanels(in: windowState) }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    let layout = ProjectScreenGrid.layout(screen.placed, width: geometry.size.width)
+                    ScrollView {
+                        ProjectPanelGrid(
+                            project: project,
+                            layout: layout,
+                            extensionPanels: screen.extensionPanels,
+                            arrangement: screen.editable,
+                            isEditing: isEditing
+                        )
                         .padding(ProjectScreenGrid.padding)
                         .frame(maxWidth: .infinity, minHeight: geometry.size.height)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
                 }
-                .scrollBounceBehavior(.basedOnSize)
+            }
+            .contentShape(.rect)
+            .contextMenu {
+                if !isEditing {
+                    Button("Edit Panels") { appState.beginEditingPanels(in: windowState) }
+                }
             }
         }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if isEditing {
+                PanelEditBar(add: { showsGallery = true }, done: { appState.endEditingPanels(in: windowState) })
+            }
+        }
+        .sheet(isPresented: $showsGallery) {
+            PanelGallery(
+                project: project,
+                installed: screen.installed,
+                onScreen: Set(screen.editable.screen.map(\.panel))
+            ) { offer, size in
+                appState.editPanels(in: windowState) { $0.addToScreen(offer, size: size) }
+            }
+        }
+        // A switch to another project or tab ends the edit (`.id(project.id)`
+        // makes a new view for another project).
+        .onDisappear { appState.endEditingPanels(in: windowState) }
         .extensionPanelRuns(screen.running, for: project)
     }
 }

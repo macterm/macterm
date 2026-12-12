@@ -19,6 +19,8 @@ enum ProjectScreenGrid {
         let panel: String
         let size: PanelSize
         let rect: CGRect
+        /// The lattice area where it draws; nil while the panels are stacked.
+        var area: PanelLattice.Area?
     }
 
     struct Layout: Equatable {
@@ -105,15 +107,29 @@ enum ProjectScreenGrid {
         guard columns >= 2 else { return stack(placed, width: max(0, width - 2 * padding)) }
         let areas = PanelLattice.layout(placed.map(\.area), columns: columns)
         let frames = zip(placed, areas).map { panel, area in
-            Frame(panel: panel.panel, size: panel.size, rect: CGRect(
-                x: CGFloat(area.cell.column) * (PanelLattice.cell + PanelLattice.gap),
-                y: CGFloat(area.cell.row) * (PanelLattice.row + PanelLattice.gap),
-                width: length(area.span.columns),
-                height: height(area.span.rows)
-            ))
+            Frame(panel: panel.panel, size: panel.size, rect: rect(of: area), area: area)
         }
         let bottom = frames.map(\.rect.maxY).max() ?? 0
         return Layout(frames: readingOrder(frames), size: CGSize(width: length(columns), height: bottom), columns: columns)
+    }
+
+    /// Where `area` draws, from the top left of the panels' area.
+    static func rect(of area: PanelLattice.Area) -> CGRect {
+        CGRect(
+            x: CGFloat(area.cell.column) * (PanelLattice.cell + PanelLattice.gap),
+            y: CGFloat(area.cell.row) * (PanelLattice.row + PanelLattice.gap),
+            width: length(area.span.columns),
+            height: height(area.span.rows)
+        )
+    }
+
+    /// The lattice cell nearest to `point`, a top-left corner in the
+    /// panels' area: where a drag puts a panel.
+    static func cell(nearest point: CGPoint) -> PanelLattice.Cell {
+        PanelLattice.Cell(
+            column: Int((point.x / (PanelLattice.cell + PanelLattice.gap)).rounded()),
+            row: Int((point.y / (PanelLattice.row + PanelLattice.gap)).rounded())
+        )
     }
 
     /// The frames in the order that a reader sees them, so VoiceOver reads

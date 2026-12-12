@@ -1,0 +1,251 @@
+import SwiftUI
+
+/// The look of a panel in Edit Panels (design 018 §3): the accent outline
+/// of an edited desktop widget, and a remove button (−) at the top-left
+/// corner, as in the system's widget editing. Macterm's own panels draw no
+/// box (UI review 0935), so edit mode also tints their bounds.
+struct PanelEditChrome: ViewModifier {
+    let isEditing: Bool
+    let isBuiltIn: Bool
+    let title: String
+    let remove: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                if isEditing, isBuiltIn {
+                    RoundedRectangle(cornerRadius: PanelEditMetrics.cornerRadius)
+                        .fill(Color.accentColor.opacity(0.08))
+                }
+            }
+            .overlay {
+                if isEditing {
+                    RoundedRectangle(cornerRadius: PanelEditMetrics.cornerRadius)
+                        .strokeBorder(Color.accentColor, lineWidth: 2)
+                }
+            }
+            .overlay(alignment: .topLeading) {
+                if isEditing {
+                    Button(action: remove) {
+                        Image(systemName: "minus.circle.fill")
+                            .font(.system(size: 18))
+                            .symbolRenderingMode(.palette)
+                            .foregroundStyle(.white, .secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help(String(localized: "Remove Panel"))
+                    .accessibilityLabel(Text(
+                        "Remove \(title)",
+                        comment: "Accessibility label of the remove button of a panel; the argument is the panel's name"
+                    ))
+                    .offset(x: -PanelEditMetrics.removeInset, y: -PanelEditMetrics.removeInset)
+                }
+            }
+    }
+}
+
+enum PanelEditMetrics {
+    /// The corner of the outline: the corner of a `GroupBox`.
+    static let cornerRadius: CGFloat = 8
+    /// How far the remove button sits out of the panel's corner.
+    static let removeInset: CGFloat = 7
+}
+
+/// The bar of Edit Panels over the project screen: Add Panel (+), which
+/// opens the panel gallery, and Done. Escape is Done too.
+struct PanelEditBar: View {
+    let add: () -> Void
+    let done: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Spacer()
+            Button(action: add) {
+                Label("Add Panel", systemImage: "plus")
+                    .labelStyle(.iconOnly)
+            }
+            .help(String(localized: "Add Panel"))
+            Button("Done", action: done)
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.cancelAction)
+        }
+        .padding(.horizontal, ProjectScreenGrid.padding)
+        .padding(.top, 12)
+    }
+}
+
+/// The names and sizes of a panel, for the menus, the gallery and
+/// VoiceOver.
+enum PanelNames {
+    static func title(of id: String, extensionPanel: ExtensionPanel?) -> String {
+        switch id {
+        case PanelOffer.project.id: String(localized: "Project")
+        case PanelOffer.shortcuts.id: String(localized: "Shortcuts", comment: "Name of the shortcuts panel of the project screen")
+        default: extensionPanel?.name ?? id
+        }
+    }
+
+    /// The sizes that the panel can have (`PanelOffer.sizes`).
+    static func sizes(of id: String, extensionPanel: ExtensionPanel?) -> [PanelSize] {
+        if let offer = PanelOffer.builtIn.first(where: { $0.id == id }) { return offer.sizes }
+        return extensionPanel?.offer.sizes ?? PanelSize.extensionSizes
+    }
+}
+
+extension PanelSize {
+    var title: String {
+        switch self {
+        case .small: String(localized: "Small")
+        case .medium: String(localized: "Medium")
+        case .large: String(localized: "Large")
+        case .wide: String(localized: "Wide", comment: "Size of a panel")
+        }
+    }
+}
+
+extension PanelMoveDirection {
+    var title: String {
+        switch self {
+        case .up: String(localized: "Move Up", comment: "Context menu item that moves a panel")
+        case .down: String(localized: "Move Down", comment: "Context menu item that moves a panel")
+        case .left: String(localized: "Move Left", comment: "Context menu item that moves a panel")
+        case .right: String(localized: "Move Right", comment: "Context menu item that moves a panel")
+        }
+    }
+}
+
+/// The panel gallery (design 018 §3, Add): a sidebar with Macterm and each
+/// installed extension that has panels for the project screen, and each of
+/// their panels that is not on the screen, as a preview with a size menu
+/// and an Add button.
+struct PanelGallery: View {
+    let project: Project
+    /// The installed extension panels (`ProjectPanelGrid.Screen.installed`).
+    let installed: [ExtensionPanel]
+    /// The panels on the screen now.
+    let onScreen: Set<String>
+    let add: (PanelOffer, PanelSize) -> Void
+
+    @Environment(\.dismiss)
+    private var dismiss
+    @State
+    private var source: String? = PanelOffer.macterm
+
+    private struct Source: Identifiable {
+        let id: String
+        let name: String
+        let icon: PaletteIcon?
+    }
+
+    private var forScreen: [ExtensionPanel] {
+        installed.filter { $0.places.contains(.screen) }
+    }
+
+    private var sources: [Source] {
+        var sources = [Source(id: PanelOffer.macterm, name: appDisplayName, icon: nil)]
+        for panel in forScreen {
+            let owner = PanelOffer.owner(of: panel.id)
+            if !sources.contains(where: { $0.id == owner }) {
+                sources.append(Source(id: owner, name: panel.extensionName, icon: panel.icon))
+            }
+        }
+        return sources
+    }
+
+    var body: some View {
+        NavigationSplitView {
+            List(sources, selection: $source) { source in
+                Label {
+                    Text(verbatim: source.name)
+                } icon: {
+                    if let icon = source.icon {
+                        PaletteIconImage(icon: icon)
+                    } else {
+                        Image(systemName: "terminal")
+                    }
+                }
+                .tag(source.id)
+            }
+            .navigationSplitViewColumnWidth(180)
+        } detail: {
+            detail
+        }
+        .frame(minWidth: 720, minHeight: 460)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Done") { dismiss() }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var detail: some View {
+        let items = items(of: source ?? PanelOffer.macterm)
+        if items.isEmpty {
+            ContentUnavailableView {
+                Label("No Panels to Add", systemImage: "square.grid.2x2")
+            } description: {
+                Text("Every panel of this source is on the screen.")
+            }
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    ForEach(items, id: \.offer.id) { item in
+                        PanelGalleryItem(project: project, offer: item.offer, extensionPanel: item.panel) { size in
+                            add(item.offer, size)
+                        }
+                    }
+                }
+                .padding(24)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    private func items(of source: String) -> [(offer: PanelOffer, panel: ExtensionPanel?)] {
+        let all: [(offer: PanelOffer, panel: ExtensionPanel?)] = source == PanelOffer.macterm
+            ? PanelOffer.builtIn.filter { $0.places.contains(.screen) }.map { ($0, nil) }
+            : forScreen.filter { PanelOffer.owner(of: $0.id) == source }.map { ($0.offer, $0) }
+        return all.filter { !onScreen.contains($0.offer.id) }
+    }
+}
+
+/// One panel of the gallery: its name, a preview at the size that the menu
+/// picks, and Add.
+private struct PanelGalleryItem: View {
+    let project: Project
+    let offer: PanelOffer
+    let extensionPanel: ExtensionPanel?
+    let add: (PanelSize) -> Void
+
+    @State
+    private var size: PanelSize?
+
+    var body: some View {
+        let size = size ?? offer.size
+        let title = PanelNames.title(of: offer.id, extensionPanel: extensionPanel)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                Text(verbatim: title)
+                    .font(.headline)
+                Spacer()
+                if offer.sizes.count > 1 {
+                    Picker("Size", selection: Binding(get: { size }, set: { self.size = $0 })) {
+                        ForEach(offer.sizes, id: \.self) { size in
+                            Text(size.title).tag(size)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                    .fixedSize()
+                }
+                Button("Add") { add(size) }
+            }
+            let rect = ProjectScreenGrid.rect(of: PanelLattice.Area(cell: .init(column: 0, row: 0), span: size.span))
+            ProjectPanelView(panel: offer.id, extensionPanel: extensionPanel, size: size, project: project, onLattice: true)
+                .allowsHitTesting(false)
+                .frame(width: rect.width, height: rect.height)
+                .accessibilityLabel(Text(verbatim: title))
+        }
+    }
+}
