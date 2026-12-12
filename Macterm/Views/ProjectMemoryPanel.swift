@@ -99,7 +99,7 @@ struct ProjectMemoryPanel: View {
     /// at the sidebar's icon size.
     private var projectIcon: some View {
         TabRowIcon(symbol: "folder", index: 1)
-            .foregroundStyle(project.color.map { AnyShapeStyle(MactermTheme.color(for: $0)) } ?? AnyShapeStyle(.secondary))
+            .foregroundStyle(project.color.map { AnyShapeStyle($0.color) } ?? AnyShapeStyle(.secondary))
     }
 
     // MARK: - Content

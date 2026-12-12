@@ -68,41 +68,6 @@ enum MactermTheme {
         GhosttyApp.shared.paletteColor(at: 2).map { Color(nsColor: $0) } ?? .green
     }
 
-    /// The tab's done badge. Always green (Ethan, ui-review 0433): palette
-    /// index 2 is not green in every theme, and the done badge must read as
-    /// green.
-    static var doneDot: Color { .green }
-
-    /// The badge of a program that waits for the user (`ProgramBadge.blocked`).
-    /// Always orange, as the done badge is always green: no palette index is
-    /// orange in every theme.
-    static var blocked: Color { .orange }
-
-    /// The glyph inside a status badge (the check of `checkmark.circle.fill`).
-    /// Always white on the badge's color, as `app.badge.checkmark` draws it.
-    static var badgeGlyph: Color { .white }
-
-    @MainActor
-    static var failure: Color {
-        GhosttyApp.shared.paletteColor(at: 1).map { Color(nsColor: $0) } ?? .red
-    }
-
-    /// A project's color tag. System colors rather than the ghostty palette —
-    /// see `ProjectColor` for why deriving them from the theme was wrong.
-    @MainActor
-    static func color(for projectColor: ProjectColor) -> Color {
-        switch projectColor {
-        case .red: .red
-        case .orange: .orange
-        case .yellow: .yellow
-        case .green: .green
-        case .cyan: .cyan
-        case .blue: .blue
-        case .purple: .purple
-        case .pink: .pink
-        }
-    }
-
     /// Scrollbar search-tick colors (NSColor: drawn by an AppKit overlay),
     /// mirroring the renderer's search highlight backgrounds
     /// (`search-background` / `search-selected-background`) so the ticks read

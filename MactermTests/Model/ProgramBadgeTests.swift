@@ -51,13 +51,13 @@ struct ProgramBadgeTests {
 
     @Test
     @MainActor
-    func each_badge_has_its_theme_color() {
+    func each_badge_has_its_system_color() {
         #expect(ProgramBadge.working.color == nil)
-        #expect(ProgramBadge.done.color == MactermTheme.doneDot)
-        #expect(ProgramBadge.failed.color == MactermTheme.failure)
-        #expect(ProgramBadge.output.color == MactermTheme.accent)
-        #expect(ProgramBadge.blocked(.auth).color == MactermTheme.blocked)
-        #expect(ProgramBadge.blocked(nil).color == MactermTheme.blocked)
+        #expect(ProgramBadge.done.color == .green)
+        #expect(ProgramBadge.failed.color == .red)
+        #expect(ProgramBadge.output.color == .accentColor)
+        #expect(ProgramBadge.blocked(.auth).color == .orange)
+        #expect(ProgramBadge.blocked(nil).color == .orange)
     }
 
     @Test

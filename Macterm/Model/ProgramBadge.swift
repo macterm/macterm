@@ -138,15 +138,16 @@ enum ProgramBadge: Equatable {
     }
 
     /// The color of the symbol. nil for `working`: the spinner takes the
-    /// color of its row.
-    @MainActor
+    /// color of its row. A fixed system color, the same in every terminal
+    /// theme (Ethan, ui-review 0433: a palette index is not green or red in
+    /// every theme). New output has the system accent color.
     var color: Color? {
         switch self {
         case .working: nil
-        case .done: MactermTheme.doneDot
-        case .failed: MactermTheme.failure
-        case .blocked: MactermTheme.blocked
-        case .output: MactermTheme.accent
+        case .done: .green
+        case .failed: .red
+        case .blocked: .orange
+        case .output: .accentColor
         }
     }
 }
