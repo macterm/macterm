@@ -156,11 +156,11 @@ struct ExtensionPanelsTests {
     }
 
     @Test
-    func a_card_shows_at_most_ten_rows_and_counts_the_rest() {
+    func a_card_shows_at_most_eight_rows_and_counts_the_rest() {
         var card = ExtensionPanelCard()
-        let rows = (1 ... 12).map { Self.row("c\($0)") }
+        let rows = (1 ... 10).map { Self.row("c\($0)") }
         card.apply(.rows(rows))
-        #expect(card.display == .rows(Array(rows.prefix(10)), more: 2, problem: nil))
+        #expect(card.display == .rows(Array(rows.prefix(8)), more: 2, problem: nil))
     }
 
     @Test

@@ -336,16 +336,19 @@ private struct ExtensionPanelView: View {
     }
 }
 
-/// The insets of an extension panel inside its `GroupBox` (Ethan, UI
-/// review 0940: the padding was not in proportion). With the box's own
-/// 5 pt, the content is 11 pt from each of the four edges, and the title
-/// and each row are 6 pt apart: a row has half the gap above and below it
+/// The insets of an extension panel inside its `GroupBox`: even (Ethan, UI
+/// review 0940) and loose (UI review 0947). With the box's own 5 pt, the
+/// content is 15 pt from each of the four edges, and the title and each
+/// row are 10 pt apart: a row has half the gap above and below it
 /// (`ExtensionPanelRow.insets`), so the bottom padding is less by that half.
 enum ExtensionPanelMetrics {
-    static let inset: CGFloat = 6
+    static let inset: CGFloat = 10
+    static let gap: CGFloat = 10
     /// Half the gap: above and below a row, and under the title.
-    static let titleGap: CGFloat = inset / 2
+    static let titleGap: CGFloat = gap / 2
     static let padding = EdgeInsets(top: inset, leading: inset, bottom: inset - titleGap, trailing: inset)
+    /// The space between the title and the subtitle of a row.
+    static let subtitleGap: CGFloat = 2
 }
 
 /// The title line of an extension panel, inside its box: the extension's
@@ -436,7 +439,7 @@ struct ExtensionPanelRow: View {
     var body: some View {
         Button { run(item) } label: {
             HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: ExtensionPanelMetrics.subtitleGap) {
                     Text(verbatim: item.title)
                         .lineLimit(1)
                     if style == .full, let subtitle = item.subtitle {

@@ -71,9 +71,9 @@ struct ProjectPanelGridTests {
     /// 10. A panel has no "N More" row (Ethan, 2026-12-12).
     @Test
     func each_size_shows_its_rows_of_one_line() {
-        #expect(Self.shownRows(.small, of: 20, subtitle: false) == 4)
-        #expect(Self.shownRows(.medium, of: 20, subtitle: false) == 4)
-        #expect(Self.shownRows(.large, of: 20, subtitle: false) == 10)
+        #expect(Self.shownRows(.small, of: 20, subtitle: false) == 3)
+        #expect(Self.shownRows(.medium, of: 20, subtitle: false) == 3)
+        #expect(Self.shownRows(.large, of: 20, subtitle: false) == 8)
     }
 
     /// A large panel holds every row that a run gives.
@@ -86,9 +86,9 @@ struct ProjectPanelGridTests {
     /// small panel shows the title only, so it still shows 4.
     @Test
     func rows_with_a_subtitle_take_more_height() {
-        #expect(Self.shownRows(.small, of: 20) == 4)
+        #expect(Self.shownRows(.small, of: 20) == 3)
         #expect(Self.shownRows(.medium, of: 20) == 2)
-        #expect(Self.shownRows(.large, of: 20) == 6)
+        #expect(Self.shownRows(.large, of: 20) == 5)
     }
 
     @Test

@@ -87,7 +87,7 @@ struct ExtensionPanelCard: Equatable {
     /// A card shows at most this many rows: the rows of one line that a
     /// large panel holds (`ProjectPanelGridTests`). A panel has no "N More"
     /// row (Ethan, 2026-12-12); the palette has the rest.
-    static let rowLimit = 10
+    static let rowLimit = 8
 
     enum Outcome: Equatable {
         case rows([CustomPaletteRow])
