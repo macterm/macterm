@@ -25,3 +25,31 @@ Click a row to open its screen in the palette. ⌥-click opens it in the browser
 Each row shows the GitHub icon of its state. The icons are [Octicons](https://github.com/primer/octicons), under the MIT license in `icons/LICENSE`.
 
 Needs `gh`, the GitHub CLI, and a login. Run `gh auth login` in a terminal one time. When you are not logged in, the palette and the panels say so.
+
+## Screenshots
+
+The screenshots show the real pull requests and issues of macterm/macterm. They were taken in a macOS VM that has no git, so a small stand-in `git` gave the repository and its GitHub remote to `gh`.
+
+### Pull Requests
+
+![Pull Requests](screenshots/pull-requests.png)
+
+### Search
+
+The search for "demo in the VM" finds closed, open and merged pull requests:
+
+![Search](screenshots/pull-requests-states.png)
+
+### Pull Request
+
+![Pull Request](screenshots/pull-request.png)
+
+### Issues
+
+The search for "insights" finds an issue closed as not planned and issues closed as completed:
+
+![Issues](screenshots/issues.png)
+
+### Light Theme
+
+![Light Theme](screenshots/pull-requests-light.png)
