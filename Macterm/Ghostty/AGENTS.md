@@ -19,6 +19,7 @@ The bundle mirrors Ghostty.app. `Contents/Resources/ghostty/{themes,shell-integr
 
 `AdaptiveTerminalBackground` infers the background of a TUI from the BGRA8 IOSurface of libghostty. It fails closed if the format changes. It can also take OSC 11 directly.
 
+- The tint is a tint of the window frame only (root `AGENTS.md`). App UI in the frame keeps its system colors.
 - **Macterm presents a report over the inference. It never writes the report into the inference** (`AdaptiveTerminalChrome.reportedCandidate`). libghostty reports an OSC 111 reset as a change *to the configured color*. A report that reset the stabilizer left the stale sampled color as the fallback. The `:theme` of Helix then left a hole of tint over the bare shell after you quit, until the config reload of a new surface.
 - The report carries the alpha at which the renderer paints cells (`reportedPaintAlpha`: the window opacity under `background-opacity-cells`, if not opaque). It is never a bare 1.
 - The alpha floor derives from the window opacity (`minimumPaintedAlpha`). Painted cells arrive premultiplied at `background-opacity`.
