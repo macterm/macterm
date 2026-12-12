@@ -1482,7 +1482,7 @@ final class AppState {
         zmxRefreshInFlight = true
         Task { [weak self, sessionClient] in
             let sessions = await sessionClient.listSessions()
-            let outdated = sessions.map { SessionBuild.outdatedNames(in: $0, appKey: ServerBuilds.bundledKey) }
+            let outdated = sessions.map { SessionBuild.outdatedNames(in: $0, app: .bundled) }
             await MainActor.run {
                 self?.zmxRefreshInFlight = false
                 if let outdated, self?.outdatedSessions != outdated { self?.outdatedSessions = outdated }

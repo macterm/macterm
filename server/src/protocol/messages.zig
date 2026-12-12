@@ -75,7 +75,7 @@ pub const Hello = struct {
     pub const name = "hello";
     pub const since = 1;
     pub const senders = everyone;
-    pub const field_since = .{ .build_key = 3 };
+    pub const field_since = .{ .build_key = 3, .session_key = 3 };
 
     level: u32,
     min_level: u32,
@@ -85,6 +85,9 @@ pub const Hello = struct {
     caps: []const []const u8,
     /// `scripts/build-server.sh` makes the key.
     build_key: ?[]const u8 = null,
+    /// `scripts/build-server.sh session-key` makes the key. Only a session
+    /// sends it.
+    session_key: ?[]const u8 = null,
 
     pub const field_doc = .{
         .level = "The highest protocol level that the sender speaks.",
@@ -94,6 +97,7 @@ pub const Hello = struct {
         .epoch = "A random id for each start of the sender. A new epoch tells a client that the server started again.",
         .caps = "What the build or its platform can do apart from its level (tcc, password-tty). A peer ignores a cap that it does not know.",
         .build_key = "The build key, in lowercase hex. Two builds are the same build only when their keys are equal. Null for a build with no key (a development build).",
+        .session_key = "The session key, in lowercase hex: the hash of only the sources of the session process. Two sessions run the same code when their keys are equal, also when their build keys differ. Only a session sends it. Null for a build with no key.",
     };
 };
 
@@ -385,6 +389,7 @@ pub const Session = struct {
         .build = "The build of the session, from its hello.",
         .level = "The protocol level of the session, from its hello.",
         .build_key = "The build key of the session, from its hello. Null when the session did not say.",
+        .session_key = "The session key of the session, from its hello. Null when the session did not say.",
         .pid = "The session process. Null when state is refused.",
         .shell_pid = "The shell, or the command, of the session.",
         .pty = "The path of the slave side of the pty.",
@@ -398,13 +403,14 @@ pub const Session = struct {
         .bell = "The pane rang the bell.",
         .output = "A program printed in the pane, and no one saw it.",
     };
-    pub const field_since = .{ .build_key = 3, .output = 3 };
+    pub const field_since = .{ .build_key = 3, .output = 3, .session_key = 3 };
 
     id: []const u8,
     state: SessionState,
     build: []const u8,
     level: u32,
     build_key: ?[]const u8 = null,
+    session_key: ?[]const u8 = null,
     pid: ?i64 = null,
     shell_pid: ?i64 = null,
     pty: ?msgpack.Bin = null,

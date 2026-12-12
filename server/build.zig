@@ -12,10 +12,15 @@ pub fn build(b: *std.Build) void {
     // The build key (`scripts/build-server.sh`). A build with no key (a
     // development build) says so in `hello` with no `build_key`.
     const key = b.option([]const u8, "key", "Build key");
+    // The session key: the hash of only the sources of the session process
+    // (`scripts/build-server.sh session-key`). The session's `hello` carries
+    // it, and the app marks a session as older by it.
+    const session_key = b.option([]const u8, "session-key", "Session key");
 
     const options = b.addOptions();
     options.addOption([]const u8, "version", version);
     options.addOption(?[]const u8, "key", key);
+    options.addOption(?[]const u8, "session_key", session_key);
     const ghostty_ver = build_zig_zon.dependencies.ghostty.hash;
     options.addOption([]const u8, "ghostty_version", ghostty_ver);
 

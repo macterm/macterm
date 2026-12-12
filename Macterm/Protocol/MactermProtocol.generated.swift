@@ -760,6 +760,7 @@ extension MactermProtocol {
         var epoch: UInt64
         var caps: [String]
         var buildKey: String?
+        var sessionKey: String?
     }
 }
 
@@ -772,6 +773,7 @@ extension MactermProtocol.Hello: ProtocolValue {
         var epoch: UInt64?
         var caps: [String]?
         var buildKey: String?
+        var sessionKey: String?
         try reader.readMap { key, reader in
             switch key {
             case "level": level = try UInt32(from: &reader)
@@ -781,6 +783,7 @@ extension MactermProtocol.Hello: ProtocolValue {
             case "epoch": epoch = try UInt64(from: &reader)
             case "caps": caps = try [String](from: &reader)
             case "build_key": buildKey = try reader.readOptional(String.self)
+            case "session_key": sessionKey = try reader.readOptional(String.self)
             default: return false
             }
             return true
@@ -792,11 +795,13 @@ extension MactermProtocol.Hello: ProtocolValue {
         self.epoch = try MessagePackReader.required(epoch, "epoch")
         self.caps = try MessagePackReader.required(caps, "caps")
         self.buildKey = buildKey
+        self.sessionKey = sessionKey
     }
 
     func encode(to writer: inout MessagePackWriter) {
         var keyCount = 6
         if buildKey != nil { keyCount += 1 }
+        if sessionKey != nil { keyCount += 1 }
         writer.writeMapHeader(keyCount)
         writer.writeString("level")
         level.encode(to: &writer)
@@ -813,6 +818,10 @@ extension MactermProtocol.Hello: ProtocolValue {
         if let buildKey {
             writer.writeString("build_key")
             buildKey.encode(to: &writer)
+        }
+        if let sessionKey {
+            writer.writeString("session_key")
+            sessionKey.encode(to: &writer)
         }
     }
 }
@@ -1521,6 +1530,7 @@ extension MactermProtocol {
         var build: String
         var level: UInt32
         var buildKey: String?
+        var sessionKey: String?
         var pid: Int64?
         var shellPid: Int64?
         var pty: ProtocolBin?
@@ -1543,6 +1553,7 @@ extension MactermProtocol.Session: ProtocolValue {
         var build: String?
         var level: UInt32?
         var buildKey: String?
+        var sessionKey: String?
         var pid: Int64?
         var shellPid: Int64?
         var pty: ProtocolBin?
@@ -1562,6 +1573,7 @@ extension MactermProtocol.Session: ProtocolValue {
             case "build": build = try String(from: &reader)
             case "level": level = try UInt32(from: &reader)
             case "build_key": buildKey = try reader.readOptional(String.self)
+            case "session_key": sessionKey = try reader.readOptional(String.self)
             case "pid": pid = try reader.readOptional(Int64.self)
             case "shell_pid": shellPid = try reader.readOptional(Int64.self)
             case "pty": pty = try reader.readOptional(ProtocolBin.self)
@@ -1583,6 +1595,7 @@ extension MactermProtocol.Session: ProtocolValue {
         self.build = try MessagePackReader.required(build, "build")
         self.level = try MessagePackReader.required(level, "level")
         self.buildKey = buildKey
+        self.sessionKey = sessionKey
         self.pid = pid
         self.shellPid = shellPid
         self.pty = pty
@@ -1600,6 +1613,7 @@ extension MactermProtocol.Session: ProtocolValue {
     func encode(to writer: inout MessagePackWriter) {
         var keyCount = 8
         if buildKey != nil { keyCount += 1 }
+        if sessionKey != nil { keyCount += 1 }
         if pid != nil { keyCount += 1 }
         if shellPid != nil { keyCount += 1 }
         if pty != nil { keyCount += 1 }
@@ -1620,6 +1634,10 @@ extension MactermProtocol.Session: ProtocolValue {
         if let buildKey {
             writer.writeString("build_key")
             buildKey.encode(to: &writer)
+        }
+        if let sessionKey {
+            writer.writeString("session_key")
+            sessionKey.encode(to: &writer)
         }
         if let pid {
             writer.writeString("pid")

@@ -85,4 +85,13 @@ if [[ ! -s "${license_source}" ]]; then
   exit 1
 fi
 cp -p "${license_source}" "${server_dir}/LICENSE"
+# The session key of the build (`build-server.sh session-key`), from the same
+# manifest. The app reads it from this file (`ServerBuilds.bundledSessionKey`)
+# and marks a running session as older only when its session key differs. A
+# manifest with no session key writes no file, and the app compares build
+# keys.
+session_key="$(plutil -extract session_key raw -o - "${manifest}" 2>/dev/null || true)"
+if [[ -n "${session_key}" ]]; then
+  printf '%s\n' "${session_key}" > "${server_dir}/session-key"
+fi
 echo "✓ embedded the server builds ${key} → ${server_dir}"
