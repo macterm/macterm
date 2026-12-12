@@ -34,7 +34,7 @@ The screenshots show the real pull requests and issues of macterm/macterm. The V
 
 ![GitHub Pull Requests](screenshots/github-pull-requests.png)
 
-The search "demo in the VM" finds closed, open and merged pull requests.
+The search "demo in the VM" finds closed and merged pull requests.
 
 ![GitHub Pull Requests, a search](screenshots/github-pull-requests-search.png)
 
@@ -44,7 +44,7 @@ With a light terminal theme:
 
 ### Pull Request
 
-The actions of pull request #1106.
+The actions of pull request #1151.
 
 ![Pull Request](screenshots/pull-request.png)
 
