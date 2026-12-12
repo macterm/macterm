@@ -85,7 +85,7 @@ private struct WidgetRow: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: symbol)
-                .foregroundStyle(isEditing ? AnyShapeStyle(MactermTheme.accent) : AnyShapeStyle(.secondary))
+                .foregroundStyle(isEditing ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.secondary))
                 .frame(width: 16)
 
             VStack(alignment: .leading, spacing: 1) {

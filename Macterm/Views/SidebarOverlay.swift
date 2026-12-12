@@ -1,11 +1,23 @@
+import AppKit
 import SwiftUI
 
-/// The overlay peek is a separate visual surface, never a second split-view
-/// column. It is a side panel with the surface of the Project Insights panel
+/// The overlay peek is a separate visual surface, never a column of the
+/// window's split view. It is a side panel with the surface of the Project Insights panel
 /// (`glassPanel`, `GlassPanelMetrics.sidePanelCornerRadius`), mirrored on the
 /// leading side: it starts below the toolbar and keeps the same inset from
 /// the window content.
+///
+/// On macOS 26 and later, the rows are in a split view item of their own
+/// (`SidebarPeekSplit`), so that the footer is the item's bottom accessory
+/// and AppKit gives the rows its edge effect under it (design 016 §9).
 struct SidebarOverlayPanel: View {
+    @Environment(AppState.self)
+    private var appState
+    @Environment(WindowState.self)
+    private var windowState
+    @Environment(ProjectStore.self)
+    private var projectStore
+
     let width: CGFloat
     let chromeHidden: Bool
     let presentation: SidebarPresentationState
@@ -14,34 +26,125 @@ struct SidebarOverlayPanel: View {
     let onResizeStateChanged: (Bool) -> Void
 
     var body: some View {
-        SidebarContent(
-            presentation: presentation,
-            isInteractive: isInteractive,
-            paintsFallbackFooterBackground: false,
-            forcesScrollEdgeEffects: true
-        )
-        .frame(width: width)
-        .frame(maxHeight: .infinity)
-        // The rows scroll inside the panel's corners, not over its stroke.
-        .clipShape(RoundedRectangle(cornerRadius: GlassPanelMetrics.sidePanelCornerRadius, style: .continuous))
-        .glassPanel(cornerRadius: GlassPanelMetrics.sidePanelCornerRadius)
-        .overlay(alignment: .trailing) {
-            ResizeDragBand(
-                axis: .horizontal,
-                valueAtDragStart: { width },
-                resizedValue: { start, delta in
-                    SidebarOverlayMetrics.resizedWidth(start: start, delta: delta)
-                },
-                onResize: onResize,
-                onResizeStateChanged: onResizeStateChanged
+        rows
+            .frame(width: width)
+            .frame(maxHeight: .infinity)
+            // The rows scroll inside the panel's corners, not over its stroke.
+            .clipShape(RoundedRectangle(cornerRadius: GlassPanelMetrics.sidePanelCornerRadius, style: .continuous))
+            .glassPanel(cornerRadius: GlassPanelMetrics.sidePanelCornerRadius)
+            .overlay(alignment: .trailing) {
+                ResizeDragBand(
+                    axis: .horizontal,
+                    valueAtDragStart: { width },
+                    resizedValue: { start, delta in
+                        SidebarOverlayMetrics.resizedWidth(start: start, delta: delta)
+                    },
+                    onResize: onResize,
+                    onResizeStateChanged: onResizeStateChanged
+                )
+                .frame(width: SplitDividerMetrics.bandThickness)
+            }
+            .padding(GlassPanelMetrics.sidePanelInset)
+            // With the title bar hidden, SwiftUI keeps the titlebar's safe area.
+            // Ignore it, so the inset counts from the window top, as the detail
+            // column (and the Project Insights panel in it) does.
+            .ignoresSafeArea(chromeHidden ? .container : [], edges: .top)
+    }
+
+    @ViewBuilder
+    private var rows: some View {
+        if #available(macOS 26.0, *) {
+            SidebarPeekSplit(
+                presentation: presentation,
+                isInteractive: isInteractive,
+                appState: appState,
+                windowState: windowState,
+                projectStore: projectStore
             )
-            .frame(width: SplitDividerMetrics.bandThickness)
+        } else {
+            SidebarContent(
+                presentation: presentation,
+                isInteractive: isInteractive,
+                isOverlay: true
+            )
         }
-        .padding(GlassPanelMetrics.sidePanelInset)
-        // With the title bar hidden, SwiftUI keeps the titlebar's safe area.
-        // Ignore it, so the inset counts from the window top, as the detail
-        // column (and the Project Insights panel in it) does.
-        .ignoresSafeArea(chromeHidden ? .container : [], edges: .top)
+    }
+}
+
+/// The peek's rows as the one item of a split view controller (design 016
+/// §9, issue 0857). AppKit gives the rows of a scroll view its edge effect
+/// under a footer only in a split view item's accessory
+/// (`NSSplitViewItemAccessoryViewController`), also in a split view
+/// controller that is not the window's. `SidebarFooterAccessory` finds this
+/// item and puts the footer in it. A plain item, not a sidebar item: the
+/// panel draws its own glass.
+///
+/// The rows' root view changes only when an input changes, not at each
+/// update of the panel (a width change of a resize). The rows follow the
+/// model by themselves (Observation).
+@available(macOS 26.0, *)
+struct SidebarPeekSplit: NSViewControllerRepresentable {
+    let presentation: SidebarPresentationState
+    let isInteractive: Bool
+    // A hosting controller has no environment of its own.
+    let appState: AppState
+    let windowState: WindowState
+    let projectStore: ProjectStore
+
+    /// The inputs of the root view, by identity.
+    struct Inputs: Equatable {
+        let presentation: ObjectIdentifier
+        let isInteractive: Bool
+        let appState: ObjectIdentifier
+        let windowState: ObjectIdentifier
+        let projectStore: ObjectIdentifier
+    }
+
+    final class Coordinator {
+        var inputs: Inputs?
+    }
+
+    private var inputs: Inputs {
+        Inputs(
+            presentation: ObjectIdentifier(presentation),
+            isInteractive: isInteractive,
+            appState: ObjectIdentifier(appState),
+            windowState: ObjectIdentifier(windowState),
+            projectStore: ObjectIdentifier(projectStore)
+        )
+    }
+
+    private var content: AnyView {
+        AnyView(
+            SidebarContent(presentation: presentation, isInteractive: isInteractive, isOverlay: true)
+                .environment(appState)
+                .environment(windowState)
+                .environment(projectStore)
+        )
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
+    func makeNSViewController(context: Context) -> NSSplitViewController {
+        let host = NSHostingController(rootView: content)
+        // The panel sets the size. The rows' own size must not.
+        host.sizingOptions = []
+        context.coordinator.inputs = inputs
+        let item = NSSplitViewItem(viewController: host)
+        item.canCollapse = false
+        let split = NSSplitViewController()
+        split.addSplitViewItem(item)
+        return split
+    }
+
+    func updateNSViewController(_ split: NSSplitViewController, context: Context) {
+        guard context.coordinator.inputs != inputs,
+              let host = split.splitViewItems.first?.viewController as? NSHostingController<AnyView>
+        else { return }
+        context.coordinator.inputs = inputs
+        host.rootView = content
     }
 }
 

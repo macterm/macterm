@@ -60,23 +60,6 @@ enum SidebarTree {
         store.ancestors(of: projectID)
     }
 
-    /// A project dragged onto the header of `target` goes inside `target`,
-    /// at the end (Ethan, design 013: "A"). Move Up and Move Down change the
-    /// order. Returns false when the store refuses the move (a project into
-    /// itself or into a project inside it).
-    @discardableResult
-    static func drop(_ id: UUID, onto target: Project, in store: ProjectStore) -> Bool {
-        guard id != target.id else { return false }
-        return store.move(id, into: target.id)
-    }
-
-    /// True when a drop of the project `id` on the header of `target` moves
-    /// it: `target` is not the project, not a project inside it, and not its
-    /// parent already. The header shows its drop highlight only then.
-    static func accepts(_ id: UUID, onto target: Project, in store: ProjectStore) -> Bool {
-        id != target.id && store.row(id)?.parent != target.id && !store.ancestors(of: target.id).contains(id)
-    }
-
     /// The projects that `id` can move into with Move to Project: every
     /// project except its own parent, itself, and the projects inside it.
     static func moveTargets(for id: UUID, in store: ProjectStore) -> [Project] {

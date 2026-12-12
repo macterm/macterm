@@ -211,11 +211,11 @@ private struct LinkHoverBanner: View {
             .font(.caption)
             .lineLimit(1)
             .truncationMode(.middle)
-            .foregroundStyle(MactermTheme.fgMuted)
+            .foregroundStyle(.secondary)
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
-            .background(MactermTheme.bg, in: RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(MactermTheme.border))
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color(nsColor: .separatorColor)))
             .frame(maxWidth: 480, alignment: .leading)
             .padding(6)
             .allowsHitTesting(false)
@@ -286,7 +286,7 @@ struct ProgramStatusPill: View {
             accessibilityLabel: Self.accessibilityLabel(badge: badge, status: status)
         ) {
             if let symbol = badge.symbolName {
-                Image(systemName: symbol).foregroundStyle(badge.color ?? MactermTheme.fg)
+                Image(systemName: symbol).foregroundStyle(badge.color ?? .primary)
             } else {
                 ProgressView().controlSize(.mini)
             }

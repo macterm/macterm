@@ -100,10 +100,12 @@ desk_cli() {
 
 # The pids of the processes whose command line starts with <path>. The live
 # app and other builds have another path.
+# /tmp is /private/tmp: ps shows one form for the app and the other for its
+# server, so both sides drop the /private.
 desk_pids_of() {  # desk_pids_of <path>
-  local pid
-  for pid in $(pgrep -f -- "$(printf '%s' "$1" | sed 's/[][\.*^$+?(){}|]/\\&/g')" || true); do
-    case "$(ps -p "$pid" -o command= 2>/dev/null)" in "$1"*) echo "$pid" ;; esac
+  local pid path=${1#/private}
+  for pid in $(pgrep -f -- "$(printf '%s' "$path" | sed 's/[][\.*^$+?(){}|]/\\&/g')" || true); do
+    case "$(ps -p "$pid" -o command= 2>/dev/null | sed 's#^/private/#/#')" in "$path"*) echo "$pid" ;; esac
   done
 }
 
@@ -192,7 +194,9 @@ desk_events() {  # desk_events <AppleScript of System Events> [argv...]
 desk_key() {  # desk_key <key code> [command|shift|option|control ...]
   local code=${1:?desk_key <key code> [modifiers]} mods="" m; shift
   for m in "$@"; do mods+="${mods:+, }$m down"; done
-  desk_events "key code $code${mods:+ using {$mods}}"
+  # Not ${mods:+ using {$mods}}: its first } ends the expansion.
+  [ -z "$mods" ] || mods=" using {$mods}"
+  desk_events "key code $code$mods"
 }
 
 desk_type() { desk_events 'keystroke (item 1 of argv)' "$1"; }  # desk_type <text>
@@ -497,10 +501,10 @@ desk_app_gone() { [ -z "$(desk_pids_of "$DESK_BIN")" ]; }
 # The processes with <dir> in their command line: the folder of the take
 # (mktemp), so no process of another app.
 desk_pids_in() {  # desk_pids_in <dir>
-  local pid
-  for pid in $(pgrep -f -- "$(printf '%s' "$1" | sed 's/[][\.*^$+?(){}|]/\\&/g')" || true); do
+  local pid dir=${1#/private}
+  for pid in $(pgrep -f -- "$(printf '%s' "$dir" | sed 's/[][\.*^$+?(){}|]/\\&/g')" || true); do
     [ "$pid" != "$$" ] || continue
-    case "$(ps -p "$pid" -o command= 2>/dev/null)" in *"$1"*) echo "$pid" ;; esac
+    case "$(ps -p "$pid" -o command= 2>/dev/null | sed 's#/private/tmp/#/tmp/#g')" in *"$dir"*) echo "$pid" ;; esac
   done
 }
 desk_none_in() { [ -z "$(desk_pids_in "$1")" ]; }

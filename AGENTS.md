@@ -73,7 +73,7 @@ Macterm needs macOS 14 or later and Swift 6.0 or later. Liquid glass and some ch
 MactermApp (SwiftUI @main)
   └─ WindowGroup                       one scene, N windows (#353)
        └─ MainWindow  ── WindowState   per window: project, tab per project, sidebar, sheets
-            ├─ SidebarContent          List with native selection
+            ├─ SidebarContent          SidebarOutline: NSOutlineView with native selection
             └─ TabContentView
                  └─ SplitTreeView      recursive
                       └─ TerminalPane
@@ -105,7 +105,7 @@ A `Pane` is the record of one terminal: its identity, its session, and the state
 
 - `Macterm/App/`: `AppState` (with `AppState+…` extensions for pinned tabs, the first run, the quick terminal, desktop widgets, text files and the bell badge), `WindowState`, `WindowRegistry`, `TabCycler`, `Preferences`, `Hotkeys`, `KeyRouter`, `Responders`, `KeybindPassthrough`, `GlobalHotkeys`, `AppCommand` with `AppCommandActions` and `AppCommandMenu` (the one source of the actions that a user can invoke: the palette, the menus and Settings render from `AppCommand.allCases`), `FocusRestoration`, `Updater` (Sparkle, with its own update UI), `FirstRunSeed`, `Tutorial`, `FinderServices`, `OpenFolder`, `TextFileDefaults`, `DockMenu`, `BellBadge`, `AdaptiveIcon…`, `PasswordPromptMonitor`, `BenchmarkControl`, `PollCadence`, `RecencyStack`.
 - `Macterm/Views/`: `MainWindow`, `Sidebar…`, `SplitTreeView`, `AnimatedSplitView` with `SplitLayout`, `TerminalPane`, `TerminalSurface`, `PaneDragDrop`, `CommandPalette`, `TabSwitcherOverlay`, `QuickTerminal`, `DesktopWidgetWindows`, `SurfaceIncubator`, `QuitConfirmation`, `RemoteServerConsent`, `Toast`, `PasswordBubble`, `WindowAppearance`. `Terminal/` has `GhosttyTerminalNSView`, `PaneSurface` with `SurfaceRegistry`, and what the pane view needs.
-- `Macterm/Ghostty/`: `GhosttyApp` (init, config, tick), `GhosttyCallbacks`, `ThemeResolver`, `Theme` (all UI colors), `AdaptiveTerminalBackground`, `AdaptiveTerminalChrome`.
+- `Macterm/Ghostty/`: `GhosttyApp` (init, config, tick), `GhosttyCallbacks`, `ThemeResolver`, `Theme` (the colors of the terminal and the window frame), `AdaptiveTerminalBackground`, `AdaptiveTerminalChrome`.
 - `Macterm/Model/`: `ModelMirror` (with `TerminalTab` and `SplitBranch`), `ModelWriter`, `ModelConversion`, `SplitNode`, `Pane`, `Project`, `ProjectPath`, `PinnedTabs`, `ScratchTabs`, `DesktopWidget`, `ForegroundSample`, `TerminalExecutionState`, `CopyMode`, `OutputExplanation`, `PasswordPrompt`, `FileLink`, `TextFileEditor`.
 - `Macterm/Memory/`: Project Insights.
 - `Macterm/Persistence/`: `GUIStateStore`, `V1TabsFile` (v1's file, read by the import), `ProjectStore`, `LayoutFileService`, `ProjectFileStore`, the layout files, `PinnedLayoutStore`, `WidgetLayoutStore`, `PasswordStore`.
@@ -176,17 +176,18 @@ The GUI text is in three String Catalogs: `Macterm/Localizable.xcstrings` (the a
 - **The GUI never shows the concept of unloading.** Macterm starts the shells of a project when a window selects it, so the user never loads or unloads a project. There is no action that stops a whole project and keeps its layout: no Unload command, menu item or Settings badge. Remove ends the sessions of a project for good. A project with a folder has its first tab from the moment it is added (`AppState.projectAdded`), so `project list` has no `loaded` field.
 - **A pane dims only when it is an unfocused split** (ghostty `unfocused-split-opacity` and `unfocused-split-fill`). No other state dims a pane: not a mirror, not a lost remote pane, not a card of the tab switcher. A dimmed sidebar row is a different thing and can stay.
 - **Use native SwiftUI and AppKit components only**. Accept a native limitation. Do not mimic the behavior.
-- All colors come from `MactermTheme`. Fixed system colors are allowed only for identity labels (`ProjectColor`, `AgentIcon.brandColor`) and the state dot of a palette row (`PaletteRowStateDot`, Ethan in ui-review 0862).
+- **The terminal theme colors the terminal only.** App UI (the sidebar, the palette, Settings, toasts, panels, badges) uses system colors and materials: `.primary`, `.secondary`, `.tertiary`, `.quaternary`, `Color.accentColor`, `Color(nsColor: .separatorColor)`, the `.background` style and the materials. Do not read `MactermTheme` in app UI.
+- **The window frame is the one exception: the terminal background tints it** (`MactermTheme`). The frame is the title bar, the sidebar background, the strip around the panes and the split lines. With adaptive background on, the tint follows a program's own background. The light or dark look of the window comes from `window-theme` (by default, from the terminal background), never from the adaptive tint.
+- All that is drawn in the frame (text, rows, buttons, panels, icons) uses system colors.
+- **A color that is the identity of a thing is fixed, the same in every theme.** A project color tag (`ProjectColor`) and a state dot (`PaletteRowStateDot`) use system colors. An agent logo uses the vendor's own color (`AgentIcon.brandColor`).
 - Put APIs that exist only on Tahoe behind `#available(macOS 26.0, *)`. For controls, also use `WindowAppearance.glassSupported`.
 - Settings text: section headers are Title Case. Controls are in sentence case. Buttons are Title Case. `AppCommand` titles are Title Case.
 - Settings captions are of two kinds, as in System Settings:
   - A **description** explains one control. It is the second `Text` of the control's label (`Toggle(isOn:) { Text("Title"); Text("…").settingsDescription() }`), which a grouped form draws under the title, with no divider. `settingsDescription()` sets the color, so the text dims with a disabled control, and a 2 pt top gap (`SettingsDescription.gap`). A row with no native subtitle (a slider, a custom `HStack` row) puts the text in a `VStack` with `.settingsSecondaryText()`, with the same gap added to the stack spacing.
   - A **footnote** is about the whole section. It is a row of its own, the last row of the section (`.settingsSecondaryText()`, which a status line in a pane also uses).
 - **Controls on a row that a hover reveals change values, not the structure of the view. Never use `.onHover`.**
-  - The new-tab button of `SidebarProjectHeader` is one `isRevealed` Bool. It drives padding, opacity and hit testing. An `if/else` in the label of a `List` row tears the row down and corrupts the reuse of `NSTableView`.
+  - The new-tab button of `SidebarProjectHeader` is one `isRevealed` Bool. It drives padding, opacity and hit testing. An `if/else` in the label of a hosted row tears the row's view down and resets its state.
   - Hover comes from an `NSTrackingArea` (`RowHoverTracker`, `.activeInActiveApp`).
-- With stacked `.dropDestination`s, only the first one that you apply wins.
-- The closure of `.contextMenu(forSelectionType:)` in the sidebar runs one time for each open of the menu. It never runs on a redraw of a row. A cheap read (`SidebarMenu.rows`) therefore belongs there. Inside it, `.disabled` on a `Menu` is dropped. The item then renders enabled over an empty submenu. A disabled submenu must therefore be a disabled `Button` (`SidebarContent.menuRow`, a move with no destinations).
 - **Anything that takes mouse input over a pane needs an AppKit view**. `GhosttyTerminalNSView` wins the hit test. SwiftUI gestures over a pane therefore never see the press. `PaneDragSource` and `ResizeDragBand` are `NSViewRepresentable`s. They forward what they do not own to `viewBeneath`. `NSHostingView` swallows hit tests even with `allowsHitTesting(false)`. Override `hitTest`.
 
 ### Adding a new feature

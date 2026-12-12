@@ -51,9 +51,10 @@ final class GhosttyApp {
     /// active `theme = light:X,dark:Y` side already applied. Populated from
     /// `GHOSTTY_ACTION_CONFIG_CHANGE` (see `adoptResolvedColors`) and preferred
     /// over the app-global config getters, which always collapse a split to its
-    /// light side. Nil until the first surface reports its config.
+    /// light side. Nil until the first surface reports its config. A test that
+    /// adopts a theme puts the value back here.
     @ObservationIgnored
-    private var resolvedColors: ResolvedColors?
+    var resolvedColors: ResolvedColors?
     /// Opt-in window-wide background inferred from a lone visible terminal
     /// pane. Split-pane colors stay local to their panes, so nil also means
     /// window chrome continues to use the configured Ghostty theme.
@@ -447,8 +448,6 @@ final class GhosttyApp {
         if let rgb = splitThemeColors(windowScheme)?.foreground { return nsColor(rgb) }
         return read(Keys.foreground) ?? .white
     }
-
-    var accentColor: NSColor { paletteColor(at: 4) ?? foregroundColor }
 
     func paletteColor(at index: Int) -> NSColor? {
         guard (0 ..< 256).contains(index) else { return nil }

@@ -97,7 +97,7 @@ struct PasswordEditorSheet: View {
                     if entry == nil { Text("New Password") }
                 } footer: {
                     Text(verbatim: problem ?? caption)
-                        .foregroundStyle(problem == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(MactermTheme.failure))
+                        .foregroundStyle(problem == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.red))
                 }
             }
             .formStyle(.grouped)

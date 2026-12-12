@@ -41,11 +41,56 @@ enum SSHConfigHosts {
     /// times would otherwise read 2^16 files before the depth stops it.
     static let maxFiles = 256
 
-    static func load(
-        config: URL = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".ssh/config"),
-        sshDirectory: URL = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".ssh"),
-        home: String = NSHomeDirectory()
-    ) -> [SSHConfigHost] {
+    /// The ssh config of this run: `.ssh/config` under `$HOME`
+    /// (`ProjectPath.currentHome`). The list reads it. Every ssh that
+    /// Macterm runs reads it too (`sshOptions`).
+    static func configFile(home: String = ProjectPath.currentHome) -> URL {
+        URL(fileURLWithPath: home).appendingPathComponent(".ssh/config")
+    }
+
+    /// The options that make ssh read `configFile`. ssh reads the config of
+    /// the account's home (the user record), not the config of `$HOME`.
+    ///
+    /// - In a normal run, the two homes are the same folder. The options are
+    ///   empty, and the argv does not change.
+    /// - A run with a `$HOME` of its own (the e2e harness, a demo take) gets
+    ///   `-F` with the file. ssh then never reads the account's config. When
+    ///   the file is missing, ssh refuses to start: fail closed.
+    ///
+    /// The rule does not read the file, so the answer does not change while
+    /// the app runs. The local server's `ssh -G` for pane input has the same
+    /// rule (`configFile` in `ssh_master.zig`), so it finds the master of
+    /// the app. `server/src/fixtures/ssh_master.json` has the cases of the
+    /// two sides.
+    ///
+    /// Not changed: ssh still expands `~` and finds a relative `Include`
+    /// under the account's home, and its default `known_hosts` and keys are
+    /// there too.
+    static func sshOptions(home: String = ProjectPath.currentHome, accountHome: String? = accountHome()) -> [String] {
+        func trimmed(_ path: String) -> Substring {
+            path[..<(path.lastIndex { $0 != "/" }.map { path.index(after: $0) } ?? path.startIndex)]
+        }
+        guard !home.isEmpty else { return [] }
+        if let accountHome, trimmed(home) == trimmed(accountHome) { return [] }
+        return ["-F", configFile(home: home).path]
+    }
+
+    /// The home folder of the user record, which ssh reads. nil when the
+    /// record has none.
+    static func accountHome() -> String? {
+        guard let entry = getpwuid(getuid()), let dir = entry.pointee.pw_dir else { return nil }
+        return String(cString: dir)
+    }
+
+    static func load(home: String = ProjectPath.currentHome) -> [SSHConfigHost] {
+        load(
+            config: configFile(home: home),
+            sshDirectory: URL(fileURLWithPath: home).appendingPathComponent(".ssh"),
+            home: home
+        )
+    }
+
+    static func load(config: URL, sshDirectory: URL, home: String) -> [SSHConfigHost] {
         var reader = Reader(sshDirectory: sshDirectory, home: home)
         reader.read(config, condition: .always, depth: 0)
         return reader.aliases.map { alias in

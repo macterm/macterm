@@ -668,7 +668,7 @@ private struct QuickTerminalDragHandle: View {
             .frame(height: 14)
             .overlay {
                 Capsule()
-                    .fill(MactermTheme.fgDim)
+                    .fill(.tertiary)
                     .frame(width: 36, height: 5)
                     .allowsHitTesting(false)
             }

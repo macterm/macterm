@@ -68,7 +68,7 @@ enum ProjectPathText {
     @MainActor
     private static func separator(matched: Bool) -> Text {
         Text(verbatim: String(Project.displaySeparator))
-            .foregroundStyle(matched ? MactermTheme.fg : MactermTheme.fgDim)
+            .foregroundStyle(matched ? .primary : .tertiary)
     }
 
     /// One `Text` of `parts`, in order. It builds the interpolation that

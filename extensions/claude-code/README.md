@@ -4,6 +4,8 @@ Start a Claude Code session, or resume one of the sessions of a project. The thr
 
 Press ⌥↩ (or ⌥-click) to open a session in a split. Without it, a session opens in a new tab.
 
+The extension also has a **Sessions** panel for the project screen and Project Insights. It shows the 8 latest sessions of the project, with the git branch and the time since you last used each one. Click a row to resume the session in a new tab. ⌥-click resumes it in a split. The panel refreshes every 60 seconds. A project with no session shows no card.
+
 Needs `claude` and `jq`.
 
 ## Screenshots

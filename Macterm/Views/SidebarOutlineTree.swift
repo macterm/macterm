@@ -7,7 +7,7 @@ struct SidebarOutlineNode: Equatable {
     let item: SidebarItem
     var children: [SidebarOutlineNode] = []
 
-    /// The top-level rows in the order of the `List`: the pinned rows, the
+    /// The top-level rows in their order: the pinned rows, the
     /// project tree, then the scratch rows. `tabs` gives the tabs of a
     /// project in their order.
     static func roots(

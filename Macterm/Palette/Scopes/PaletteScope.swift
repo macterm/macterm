@@ -85,6 +85,21 @@ enum PaletteScopeID: Hashable {
         items.contains(where: \.isTab) ? .moveToProject : .moveProjectToProject
     }
 
+    /// Whether a close keeps this screen for the next open
+    /// (`WindowState.keepPaletteForNextOpen`). An input screen (a rename, a
+    /// folder, a pending value) and a move of rows are about a tab, a pane
+    /// or a set of rows that can be gone by then, so they fail closed.
+    var keepsAcrossClose: Bool {
+        switch self {
+        case .passwords,
+             .files,
+             .remoteHosts,
+             .custom: true
+        case .input,
+             .moveToProject: false
+        }
+    }
+
     @MainActor
     func makeScope() -> any PaletteScope {
         switch self {

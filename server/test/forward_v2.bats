@@ -1,7 +1,9 @@
 #!/usr/bin/env bats
-# Input to a remote pane (src/forward.zig, design/011 §8): `pane run` and
-# `pane key` go to the local server, which sends them to the host's server
-# over one channel on the host's ssh master.
+# Requests to a remote pane (src/forward.zig, design/011 §8): the session
+# methods (`pane run`, `pane key`, `pane dump`, `pane inspect`,
+# `session kill`, `session.wait`, `session.info` and `pane.seen`) go to the
+# local server, which sends them to the host's server over one channel on
+# the host's ssh master.
 #
 # The first tests put a stub `ssh` first on the local server's PATH
 # (test/ssh_stub.sh): it answers `-G` and `-O check`, logs each call, and
@@ -83,6 +85,17 @@ h.wait(lambda: want in h.call("session.history", id="s1")["text"], what=repr(wan
 PY
 }
 
+# Waits up to 10 s until `pane inspect` of s1 prints `needsConfirmQuit` as
+# `$1` (True or False).
+busy_is() {
+  local deadline=$((SECONDS + 10)) busy=
+  until [ "$busy" = "$1" ] || ((SECONDS > deadline)); do
+    sleep 0.2
+    busy=$("$ZMX" pane inspect --json --session s1 2>/dev/null | json_py 'r["inspect"]["needsConfirmQuit"]' 2>/dev/null) || true
+  done
+  [ "$busy" = "$1" ]
+}
+
 # Macterm's own master for the stub's config (`ssh_master.ownName`).
 own_master() {
   python3 -c '
@@ -104,6 +117,39 @@ print(sys.argv[1] + "/cm/" + hashlib.sha256(e.encode()).digest()[:8].hex())' "$M
   run "$ZMX" pane key --session s1 ctrl+c
   [ "$status" -eq 1 ]
   [[ "$output" == *"is not connected"* ]]
+  run "$ZMX" pane dump --session s1
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"The host box is not connected."* ]]
+  local verb
+  for verb in "pane inspect --session s1" "session kill s1" \
+    "api call session.wait --args {\"id\":\"s1\",\"timeout_ms\":100}" \
+    "api call session.info --args {\"id\":\"s1\"}" \
+    "api call pane.seen --args {\"id\":\"s1\"}"; do
+    # shellcheck disable=SC2086
+    run "$ZMX" $verb
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"The host box is not connected."* ]]
+  done
+  # The close check cannot read the pane, so it is busy (fail closed).
+  run "$ZMX" pane close --session s1
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"has a running program"* ]]
+}
+
+@test "forward: with HOME at the account's home, ssh -G gets no -F" {
+  # ssh reads its own config, and the argv does not change. The runners of
+  # server.yml run bats with HOME at the account's home.
+  start_local
+  run "$ZMX" pane run --session s1 -- echo hi
+  [ "$(head -n 1 "$T/ssh.log")" = "-G -- box" ]
+}
+
+@test "forward: a server with a HOME of its own gives ssh -G that HOME's config" {
+  mkdir -p "$T/lhome/.ssh"
+  touch "$T/lhome/.ssh/config"
+  HOME="$T/lhome" start_local
+  run "$ZMX" pane run --session s1 -- echo hi
+  [ "$(head -n 1 "$T/ssh.log")" = "-F $T/lhome/.ssh/config -G -- box" ]
 }
 
 @test "forward: pane run and pane key reach the host's session over the user's own master" {
@@ -126,6 +172,119 @@ print(sys.argv[1] + "/cm/" + hashlib.sha256(e.encode()).digest()[:8].hex())' "$M
   grep -qF -- "-F /dev/null -O check -S $STUB_CONTROLPATH -- box" "$T/ssh.log"
   grep -qF -- "-F /dev/null -S $STUB_CONTROLPATH -o ControlMaster=no -o BatchMode=yes -o ProxyCommand=/usr/bin/false -o RemoteCommand=none -T -- box sh -c 'echo macterm-host proxy; exec \"\$HOME/.local/share/macterm/bin/macterm-$KEY\" _internal proxy'" "$T/ssh.log"
   ! grep -q -- 'attach.sh\|install' "$T/ssh.log"
+}
+
+# Prints the value at the Python expression $1 of the JSON on stdin (`r`).
+json_py() {
+  python3 -c "import json, sys; r = json.load(sys.stdin); print($1)"
+}
+
+@test "forward: pane dump reads the host's session, and tail_lines gives its last lines" {
+  export STUB_CONTROLPATH="$T/user-cm"
+  touch "$STUB_CONTROLPATH"
+  start_host
+  start_local
+  local line
+  for line in DUMP-1 DUMP-2 DUMP-3 DUMP-4; do
+    run "$ZMX" pane run --session s1 -- "$line"
+    [ "$status" -eq 0 ]
+  done
+  host_shows "DUMP-4"
+  local before
+  before=$(grep -c -- 'ProxyCommand=/usr/bin/false' "$T/ssh.log")
+  run "$ZMX" pane dump --session s1
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"DUMP-1"* && "$output" == *"DUMP-4"* ]]
+  [[ "$output" != *"no zmx session"* ]]
+  run "$ZMX" pane dump --scrollback --json --session s1
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s' "$output" | json_py 'r["dump"]["session"] == "s1" and "DUMP-4" in r["dump"]["text"]')" = "True" ]
+  run "$ZMX" api call session.history --args '{"id": "s1", "tail_lines": 2}'
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s' "$output" | json_py 'len(r["text"].rstrip("\n").split("\n")) <= 2 and r["truncated"] and r["lines_cut"] > 0')" = "True" ]
+  # Each of the three reads went over a channel on the master, as the input does.
+  [ "$(grep -c -- 'ProxyCommand=/usr/bin/false' "$T/ssh.log")" -eq $((before + 3)) ]
+}
+
+@test "forward: pane inspect and session.wait reach the host's session" {
+  export STUB_CONTROLPATH="$T/user-cm"
+  touch "$STUB_CONTROLPATH"
+  start_host
+  start_local
+  run "$ZMX" pane inspect --json --session s1
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s' "$output" | json_py 'r["inspect"]["session"], r["inspect"]["cols"] > 0, r["inspect"]["processExited"]')" = "s1 True False" ]
+  # The wait runs on the host, and ends at the marker that comes after it.
+  (sleep 1; "$ZMX" pane run --session s1 -- "WAIT-42-done") &
+  run "$ZMX" api call session.wait --args '{"id": "s1", "text": "WAIT-42", "timeout_ms": 10000}'
+  wait
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s' "$output" | json_py 'r["end"], r["line"]')" = "matched WAIT-42-done" ]
+  # A wait longer than the forward's own 7 s gets its time too.
+  local started=$SECONDS
+  run "$ZMX" api call session.wait --args '{"id": "s1", "text": "never-here", "timeout_ms": 8000}'
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s' "$output" | json_py 'r["end"]')" = "timeout" ]
+  ((SECONDS - started >= 8))
+}
+
+@test "forward: the inspect of a remote pane has the app's view of the pane" {
+  export STUB_CONTROLPATH="$T/user-cm"
+  touch "$STUB_CONTROLPATH"
+  start_host
+  start_local
+  python3 - <<'PY'
+from v2client import CONTROL
+from pane_surface import Steps
+t = Steps()
+t.cli.send_msg(CONTROL, {"id": 60, "m": "session.inspect", "a": {"id": "s1"}})
+t.answer(read_only=True, width_px=640)
+r = t.reply(60)
+assert r["ok"]["surface"]["read_only"] is True and r["ok"]["surface"]["width_px"] == 640, r
+assert r["ok"]["terminal"]["cols"] > 0, r
+PY
+}
+
+@test "forward: session.info, pane.seen and session kill reach the host's session" {
+  export STUB_CONTROLPATH="$T/user-cm"
+  touch "$STUB_CONTROLPATH"
+  start_host
+  start_local
+  run "$ZMX" api call session.info --args '{"id": "s1"}'
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s' "$output" | json_py 'r["session"]["id"], r["session"]["state"]')" = "s1 running" ]
+  run "$ZMX" api call pane.seen --args '{"id": "s1"}'
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s' "$output" | json_py 'r == {}')" = "True" ]
+  run "$ZMX" session kill s1
+  [ "$status" -eq 0 ]
+  # The host's server has no session s1 now.
+  run env MACTERM_RUNTIME_DIR="$HOST_RT" "$HOST_BIN" api call session.info --args '{"id": "s1"}'
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"No session has this id."* ]]
+}
+
+@test "forward: with no app, pane close reads the host's session and gives the verdict of pane inspect" {
+  export STUB_CONTROLPATH="$T/user-cm"
+  touch "$STUB_CONTROLPATH"
+  cp "$ZMX" "$HOST_BIN"
+  env -u MACTERM_STATE_DIR HOME="$HOST_HOME" MACTERM_RUNTIME_DIR="$HOST_RT" "$HOST_BIN" _internal create-session s1 -- /bin/sh -i
+  start_local
+  # A program holds the pty: the two verbs say busy, and nothing closes.
+  "$ZMX" pane run --session s1 -- "sleep 60"
+  busy_is True
+  run "$ZMX" pane close --session s1
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"has a running program"* ]]
+  # The shell is in front again: the two verbs say idle, and the pane
+  # closes.
+  "$ZMX" pane key --session s1 ctrl+c
+  busy_is False
+  [[ "$("$ZMX" pane list --project Remote --json)" == *'"s1"'* ]]
+  run "$ZMX" pane close --session s1
+  [ "$status" -eq 0 ]
+  run "$ZMX" pane list --project Remote --json
+  [[ "$output" != *'"s1"'* ]]
 }
 
 @test "forward: Macterm's own master in the state folder carries the input when the config names none" {

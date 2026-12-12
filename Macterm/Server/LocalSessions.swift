@@ -135,7 +135,28 @@ actor LocalSessions: ServerEndpoint {
         let connection = try await task.value
         self.connection = connection
         watch(connection)
+        if !prunedBundles {
+            prunedBundles = true
+            Task { await pruneBundles() }
+        }
         return connection
+    }
+
+    /// Whether this launch removed the server bundles that nothing runs
+    /// from. This occurs once for each launch. The app removes a bundle of an
+    /// older key at the first launch after its last session ended.
+    private var prunedBundles = false
+
+    /// Removes the server bundles that no process runs from
+    /// (`ServerBundle.removable`). The kernel's list of processes is the
+    /// source, not the server's list of sessions: a session that is stopped
+    /// or slow is not in the server's list, but it runs from its bundle.
+    private func pruneBundles() async {
+        guard let bundle = server?.bundle else { return }
+        await Task.detached(priority: .utility) {
+            guard let running = ServerBundle.runningFiles() else { return }
+            bundle.prune(running: running)
+        }.value
     }
 
     private func drop(_ old: ServerConnection) {

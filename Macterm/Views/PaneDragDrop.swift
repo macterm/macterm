@@ -13,8 +13,8 @@ import UniformTypeIdentifiers
 //   triangular edge zones highlighting the half the pane will land in. Handled
 //   by `ModelWriter.paneMove`, reshaping the tab's tree.
 // - The sidebar, where a drop separates the pane into its own tab at the slot
-//   it lands on. Handled by `AppState.separatePane` (see `SidebarDropItem` /
-//   `TabSlotDropItem`), moving it between tabs — and projects — instead.
+//   it lands on. Handled by `AppState.separatePane` (see `SidebarDropItem`),
+//   moving it between tabs — and projects — instead.
 //
 // Either way the `Pane` object, and with it the live surface and shell, is
 // reused; only the structure around it changes.
@@ -33,9 +33,9 @@ extension NSPasteboard.PasteboardType {
 ///
 /// Deliberately NOT `Transferable` itself: the drag lifts as an AppKit
 /// `NSDraggingSession` (see `PaneDragSource`), never through `.draggable`, so
-/// there is no export side to declare, and the two importers that do exist —
-/// the sidebar's `SidebarDropItem` and `TabSlotDropItem` unions — decode these
-/// bytes as one case among several. The tab area leaves read the pasteboard
+/// there is no export side to declare, and the sidebar's importer
+/// (`SidebarOutlineDrag.item(on:)`) decodes these bytes as one case among
+/// several. The tab area leaves read the pasteboard
 /// directly instead (`fromDragPasteboard`), so every path decodes the same 16
 /// bytes through `init?(payload:)`.
 struct MovablePane {
@@ -43,7 +43,7 @@ struct MovablePane {
 
     /// Decode the wire form: the pane UUID as 16 raw bytes. The one decoder
     /// every drop path shares, so the leaves' pasteboard read and the
-    /// sidebar's `Transferable` import can't drift.
+    /// sidebar's import can't drift.
     init?(payload: Data) {
         guard payload.count == 16 else { return nil }
         self.init(paneID: payload.withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) })
@@ -114,7 +114,7 @@ struct PaneGrabHandle: View {
                     if inRevealBand || isHovering || isDragging {
                         Image(systemName: "ellipsis")
                             .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(MactermTheme.fg.opacity(isHovering || isDragging ? 0.8 : 0.35))
+                            .foregroundStyle(Color.primary.opacity(isHovering || isDragging ? 0.8 : 0.35))
                             .allowsHitTesting(false)
                             .transition(.opacity)
                     }
@@ -370,7 +370,7 @@ struct TabDropPreview: View {
         GeometryReader { geo in
             if let resolution {
                 Rectangle()
-                    .fill(MactermTheme.accent.opacity(0.3))
+                    .fill(Color.accentColor.opacity(0.3))
                     .frame(
                         width: resolution.preview.width * geo.size.width,
                         height: resolution.preview.height * geo.size.height

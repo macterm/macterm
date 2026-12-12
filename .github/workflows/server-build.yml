@@ -113,10 +113,22 @@ jobs:
         with:
           version: "26.3"
 
+      # Only the packages (.zig-cache/p) are cached. Zig checks them by hash.
+      # A restored cache of build outputs broke the link (run 48884107092:
+      # "failed to parse TBD file: NotLibStub" on libcompiler_rt.a), also
+      # when a job that passed saved it. The outputs are built in each job.
       - name: Install Zig
         uses: mlugg/setup-zig@v2
         with:
           version: ${{ needs.prebuilt.outputs.zig }}
+          use-cache: false
+
+      - name: Restore the Zig Packages
+        id: zig-packages
+        uses: actions/cache/restore@v6
+        with:
+          path: .zig-cache/p
+          key: server-build-zig-packages-${{ hashFiles('server/build.zig.zon') }}
 
       # The key of this checkout must be the key of Find Prebuilt, because
       # the steps below use that key.
@@ -124,6 +136,14 @@ jobs:
         run: |
           test "$(scripts/build-server.sh key)" = "$KEY"
           scripts/build-server.sh build build/server
+
+      # Only after a build that passed, and only for a new key.
+      - name: Save the Zig Packages
+        if: steps.zig-packages.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .zig-cache/p
+          key: ${{ steps.zig-packages.outputs.cache-primary-key }}
 
       # Never replaces or removes an asset: an app that is out carries the
       # checksums of what the release serves. Every file of the build has the

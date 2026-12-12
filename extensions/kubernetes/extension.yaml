@@ -3,3 +3,7 @@ name: Kubernetes
 description: "Browse the namespaces, pods, deployments and services of a cluster"
 icon: icon.png
 authors: [thdxg]
+panels:
+  - name: Pods
+    palette: kubernetes
+    node: not-ready

@@ -90,7 +90,7 @@ struct CommandPaletteOverlay: View {
                         // listing means nothing to another. An input screen
                         // gets its value back (`initialQuery`).
                         windowState.popPaletteFrames(above: index)
-                        appState.commandPaletteQuery = windowState.paletteStack.last?.scope.initialQuery ?? ""
+                        windowState.paletteQuery = windowState.paletteStack.last?.scope.initialQuery ?? ""
                     }
                     CommandPalettePanel()
                         .glassPanel(cornerRadius: Self.cornerRadius)
@@ -120,6 +120,11 @@ struct CommandPalettePanel: View {
 
     @State
     private var selectedIndex = 0
+    /// The row that the last close left selected (`WindowState.paletteSelection`),
+    /// until a refresh lists it or the screen's listing ends without it.
+    /// A kept screen lists again when it opens, so the row can come late.
+    @State
+    private var keptSelection: String?
     /// True when `refresh` put the selection on an input screen's resting
     /// row: that is not navigation, so the list does not scroll to it (a
     /// Cancel row under many completions stays out of view).
@@ -165,11 +170,11 @@ struct CommandPalettePanel: View {
     /// Coordinate space the results scroll view and row frames share.
     private let rowSpace = "paletteRows"
 
-    /// The search text, stored on `AppState` so it persists across the palette
-    /// being closed and reopened. The panel binds to it directly.
+    /// The text of this window's palette, kept across a close
+    /// (`WindowState.paletteQuery`). The panel binds to it directly.
     private var query: String {
-        get { appState.commandPaletteQuery }
-        nonmutating set { appState.commandPaletteQuery = newValue }
+        get { windowState.paletteQuery }
+        nonmutating set { windowState.paletteQuery = newValue }
     }
 
     /// Sources are stateless structs, so rebuilding the engine per render is fine.
@@ -221,11 +226,11 @@ struct CommandPalettePanel: View {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 14))
-                    .foregroundStyle(MactermTheme.fgMuted)
-                TextField(placeholderText, text: $appState.commandPaletteQuery)
+                    .foregroundStyle(.secondary)
+                TextField(placeholderText, text: Bindable(windowState).paletteQuery)
                     .textFieldStyle(.plain)
                     .font(.system(size: 14))
-                    .foregroundStyle(MactermTheme.fg)
+                    .foregroundStyle(.primary)
                     .focused($isFieldFocused)
                 // A screen refreshing rows it already shows spins here; one
                 // with no rows yet spins in the list instead (one spinner).
@@ -238,7 +243,7 @@ struct CommandPalettePanel: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
 
-            Divider().background(MactermTheme.border)
+            Divider()
 
             // Results
             ScrollViewReader { proxy in
@@ -265,7 +270,7 @@ struct CommandPalettePanel: View {
                                 if let header = section.header {
                                     Text(header)
                                         .font(.system(size: 11, weight: .semibold))
-                                        .foregroundStyle(MactermTheme.fgDim)
+                                        .foregroundStyle(.secondary)
                                         .padding(.horizontal, PaletteRowInsets.text)
                                         .padding(.top, sectionIndex == 0 ? 8 : 12)
                                         .padding(.bottom, 4)
@@ -347,9 +352,10 @@ struct CommandPalettePanel: View {
             }
         }
         .onAppear {
-            // Don't clear `query` — it lives on AppState and is deliberately
-            // preserved across close/reopen.
+            // The text, the screens and the row are what the last close
+            // left (`WindowState.keepPaletteForNextOpen`).
             selectedIndex = restingIndex
+            keptSelection = windowState.paletteSelection
             optionHeld = NSEvent.modifierFlags.contains(.option)
             eventMonitor = PaletteEventMonitor(
                 onFlags: { optionHeld = $0.contains(.option) },
@@ -380,11 +386,15 @@ struct CommandPalettePanel: View {
                 selectFieldText(once: query)
             }
         }
+        // The row that a close keeps (`WindowState.paletteSelection`).
+        .onChange(of: selectedIndex) { keepSelection() }
         .onChange(of: query) {
+            keptSelection = nil
             selectedIndex = restingIndex
             refresh()
         }
         .onChange(of: windowState.paletteStack) {
+            keptSelection = nil
             selectedIndex = restingIndex
             activateScope()
             checkPaletteAvailability()
@@ -471,7 +481,7 @@ struct CommandPalettePanel: View {
     /// redraws come back through `refresh`. Idempotent on the scope's side,
     /// so a frame that returns to the top after a pop is simply told again.
     private func activateScope() {
-        guard let scope else { return }
+        guard windowState.isCommandPaletteVisible, let scope else { return }
         let context = PaletteContext(appState: appState, projectStore: projectStore)
         scope.activate(context: context) { refresh() }
     }
@@ -479,7 +489,7 @@ struct CommandPalettePanel: View {
     private func refresh() {
         // An input action ran after its check (a host said yes): close.
         if inputScope?.takeCloseRequest() == true {
-            query = ""
+            windowState.endPaletteTask()
             windowState.isCommandPaletteVisible = false
             return
         }
@@ -509,11 +519,28 @@ struct CommandPalettePanel: View {
                 selectionIsResting = true
                 selectedIndex = inputScope.restingItemID.flatMap { id in flatItems.firstIndex { $0.id == id } } ?? -1
             }
+        } else if let kept = keptSelection, let index = flatItems.firstIndex(where: { $0.id == kept && $0.isEnabled }) {
+            keptSelection = nil
+            selectedIndex = index
+            return
         } else if !flatItems.indices.contains(selectedIndex) || !flatItems[selectedIndex].isEnabled,
                   let firstEnabled = flatItems.indices.first(where: { flatItems[$0].isEnabled })
         {
             selectedIndex = firstEnabled
         }
+        // A kept row that the finished listing does not have is gone.
+        if keptSelection != nil, loading == nil { keptSelection = nil }
+        keepSelection()
+    }
+
+    /// Record the selected row for the next open
+    /// (`WindowState.paletteSelection`). The rows change with each
+    /// refresh, so a refresh records it again too. Not while a kept row
+    /// waits for its listing, and not after the palette closed: a run
+    /// cleared the record (`WindowState.endPaletteTask`).
+    private func keepSelection() {
+        guard windowState.isCommandPaletteVisible, keptSelection == nil else { return }
+        windowState.paletteSelection = flatItems.indices.contains(selectedIndex) ? flatItems[selectedIndex].id : nil
     }
 
     /// Step the keyboard selection by `delta`, skipping disabled rows so
@@ -521,6 +548,7 @@ struct CommandPalettePanel: View {
     /// direction, the selection stays put.
     private func moveSelection(_ delta: Int) {
         selectionIsResting = false
+        keptSelection = nil
         var idx = min(selectedIndex, flatItems.count) + delta
         while idx >= 0, idx < flatItems.count, !flatItems[idx].isEnabled {
             idx += delta
@@ -686,7 +714,7 @@ struct CommandPalettePanel: View {
         case let .opens(next):
             enterScope(next)
         case .closed:
-            query = ""
+            windowState.endPaletteTask()
             windowState.isCommandPaletteVisible = false
         }
     }
@@ -701,7 +729,7 @@ struct CommandPalettePanel: View {
         // guards the mouse-hover path).
         guard item.isEnabled else { return }
         if let altAction = item.alt, alt {
-            query = ""
+            windowState.endPaletteTask()
             windowState.isCommandPaletteVisible = false
             altAction.action()
             return
@@ -710,9 +738,9 @@ struct CommandPalettePanel: View {
             enterScope(next)
             return
         }
-        // Executing a command finishes the task, so the next open should start
-        // fresh — only a dismissal (Escape / click-outside) preserves the query.
-        query = ""
+        // A run finishes the task, so the next open starts on the root,
+        // empty. Only a close with no run keeps the screen and its text.
+        windowState.endPaletteTask()
         windowState.isCommandPaletteVisible = false
         item.action()
     }
@@ -815,7 +843,7 @@ struct PaletteBreadcrumb: View {
                 if index > 0 {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(MactermTheme.fgMuted)
+                        .foregroundStyle(.secondary)
                         .shadow(color: .black.opacity(0.5), radius: 2)
                         .transition(PaletteMotion.transition)
                 }
@@ -859,7 +887,7 @@ private struct PaletteScopePill: View {
             }
         }
         .font(.system(size: 12, weight: .medium))
-        .foregroundStyle(isCurrent ? MactermTheme.fg : MactermTheme.fgMuted)
+        .foregroundStyle(isCurrent ? .primary : .secondary)
         .lineLimit(1)
         .truncationMode(.middle)
         .padding(.horizontal, 9)
@@ -876,7 +904,7 @@ private struct PaletteScopePill: View {
             } else {
                 content
                     .background(.regularMaterial, in: Capsule())
-                    .overlay(Capsule().strokeBorder(MactermTheme.border, lineWidth: 1))
+                    .overlay(Capsule().strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1))
                     .shadow(color: .black.opacity(0.25), radius: 8, x: 0, y: 3)
             }
         }
@@ -918,7 +946,7 @@ enum PaletteNotice: Equatable {
 /// Every notice of the palette draws here, centered, in one style: a
 /// failure has the failure color's warning glyph over what failed, then
 /// why, then Retry when the listing can run again.
-private struct PaletteNoticeView: View {
+struct PaletteNoticeView: View {
     let notice: PaletteNotice
     let retry: () -> Void
 
@@ -945,25 +973,25 @@ private struct PaletteNoticeView: View {
                     .controlSize(.small)
                 loadingText(loading)
                     .font(.system(size: 13))
-                    .foregroundStyle(MactermTheme.fgMuted)
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
         case .noMatches:
             Text("No matches.")
                 .font(.system(size: 13))
-                .foregroundStyle(MactermTheme.fgMuted)
+                .foregroundStyle(.secondary)
         case let .failure(failure):
             VStack(spacing: 8) {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .font(.system(size: 22))
-                    .foregroundStyle(MactermTheme.failure)
+                    .foregroundStyle(.red)
                 Text(failure.title)
                     .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(MactermTheme.fg)
+                    .foregroundStyle(.primary)
                 if let detail = failure.detail {
                     Text(detail)
                         .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(MactermTheme.fgMuted)
+                        .foregroundStyle(.secondary)
                         .lineLimit(4)
                         .textSelection(.enabled)
                 }
@@ -991,7 +1019,7 @@ private struct RowFramesKey: PreferenceKey {
 
 // MARK: - Row
 
-private struct CommandPaletteRow: View {
+struct CommandPaletteRow: View {
     let item: PaletteItem
     let isSelected: Bool
     /// Option is down: a row with an alt action shows that action's title
@@ -1006,17 +1034,17 @@ private struct CommandPaletteRow: View {
             if let icon = item.icon {
                 PaletteIconImage(icon: icon)
                     .font(.system(size: 13))
-                    .foregroundStyle(item.isEnabled ? MactermTheme.fgMuted : MactermTheme.fgDim)
+                    .foregroundStyle(item.isEnabled ? .secondary : .tertiary)
                     .frame(width: 18)
             }
             VStack(alignment: .leading, spacing: 2) {
                 titleText
                     .font(.system(size: 13))
-                    .foregroundStyle(item.isEnabled ? MactermTheme.fg : MactermTheme.fgDim)
+                    .foregroundStyle(item.isEnabled ? .primary : .tertiary)
                 if let subtitle = subtitleText {
                     subtitle
                         .font(.system(size: 11))
-                        .foregroundStyle(item.isEnabled ? MactermTheme.fgMuted : MactermTheme.fgDim)
+                        .foregroundStyle(item.isEnabled ? .secondary : .tertiary)
                         .lineLimit(1)
                         .truncationMode(item.subtitleIsPath && !showsAlt ? .middle : .tail)
                 }
@@ -1028,8 +1056,7 @@ private struct CommandPaletteRow: View {
             Spacer()
             if let detail = item.detail {
                 // Laid out before the title, so a long title wraps or is
-                // cut and the detail keeps its width (ui-review 0862). App
-                // chrome, so system colors, not the terminal theme.
+                // cut and the detail keeps its width (ui-review 0862).
                 Text(detail)
                     .font(.system(size: 11))
                     .foregroundStyle(item.isEnabled ? .secondary : .tertiary)
@@ -1046,19 +1073,19 @@ private struct CommandPaletteRow: View {
             if let warning = item.warning {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .font(.system(size: 12))
-                    .foregroundStyle(MactermTheme.failure)
+                    .foregroundStyle(.red)
                     .help(warning)
             }
             // A way into a screen, not a thing to do.
             if item.opensScope != nil {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(MactermTheme.fgDim)
+                    .foregroundStyle(.secondary)
             }
         }
         .padding(.horizontal, PaletteRowInsets.content)
         .padding(.vertical, 8)
-        .background(isSelected ? MactermTheme.fg.opacity(0.12) : .clear)
+        .background(isSelected ? Color.primary.opacity(0.12) : .clear)
         // Radius is concentric with the palette container (16) minus the 6pt
         // inset below, so the highlight's curve aligns with the palette's edge.
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -1098,7 +1125,7 @@ private struct CommandPaletteRow: View {
             // symbols (command items always supply symbols).
             Text(keybind)
                 .font(.system(size: 12, design: .monospaced))
-                .foregroundStyle(MactermTheme.fgDim)
+                .foregroundStyle(.tertiary)
         }
     }
 }
@@ -1147,11 +1174,11 @@ private struct KeyCap: View {
     var body: some View {
         Text(symbol)
             .font(.system(size: 11, weight: .medium, design: .rounded))
-            .foregroundStyle(MactermTheme.fgMuted)
+            .foregroundStyle(.secondary)
             .frame(minWidth: 16)
             .frame(height: Self.height)
             .padding(.horizontal, 4)
-            .background(MactermTheme.surface, in: .rect(cornerRadius: 5))
+            .background(.quaternary, in: .rect(cornerRadius: 5))
     }
 }
 

@@ -15,27 +15,27 @@ struct TerminalSearchBar: View {
                 HStack(spacing: 4) {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 11))
-                        .foregroundStyle(MactermTheme.fgMuted)
+                        .foregroundStyle(.secondary)
                     TextField("Search", text: $searchState.needle)
                         .textFieldStyle(.plain)
                         .font(.system(size: 12))
-                        .foregroundStyle(MactermTheme.fg)
+                        .foregroundStyle(.primary)
                         .focused($isFieldFocused)
                         .onSubmit { onNavigateNext() }
                         .onChange(of: searchState.needle) { searchState.pushNeedle() }
                     if !searchState.displayText.isEmpty {
                         Text(searchState.displayText)
                             .font(.system(size: 10))
-                            .foregroundStyle(MactermTheme.fgMuted)
+                            .foregroundStyle(.secondary)
                             .lineLimit(1)
                             .fixedSize()
                     }
                 }
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
-                .background(MactermTheme.surface)
+                .background(.quaternary)
                 .clipShape(RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(MactermTheme.border, lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1))
 
                 Button(action: onNavigateNext) {
                     Image(systemName: "chevron.up").font(.system(size: 10, weight: .semibold))
@@ -50,7 +50,7 @@ struct TerminalSearchBar: View {
             .padding(.horizontal, 8)
             .frame(height: 32)
             .background(Color.clear)
-            Rectangle().fill(MactermTheme.border).frame(height: 1)
+            Divider()
         }
         .onAppear { isFieldFocused = true }
         .onKeyPress(.escape) { onClose()
@@ -80,8 +80,8 @@ private struct SearchButtonStyle: ButtonStyle {
         configuration.label
             .frame(width: 22, height: 22)
             .contentShape(Rectangle())
-            .foregroundStyle(MactermTheme.fgMuted)
-            .background(configuration.isPressed ? MactermTheme.surface : .clear)
+            .foregroundStyle(.secondary)
+            .background(configuration.isPressed ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear))
             .clipShape(RoundedRectangle(cornerRadius: 4))
     }
 }

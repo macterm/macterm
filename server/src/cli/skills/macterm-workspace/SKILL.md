@@ -33,9 +33,9 @@ persistent zmx session. A window shows one project at a time.
 - **`read_only` means ask.** The user can make a pane read-only. Then `pane run` and `pane key` answer
   `read_only` and type nothing. `macterm pane inspect` shows `read-only`. Do not try to turn it off. Ask
   the user.
-- **A remote pane needs its host's connection.** `pane run` and `pane key` reach a pane on a host only
-  while Macterm's ssh connection to that host is up. Otherwise they answer `is not connected` and type
-  nothing. Ask the user to open Macterm, which connects the host.
+- **A remote pane needs its host's connection.** `pane run`, `pane key`, `pane dump` and `pane inspect`
+  reach a pane on a host only while Macterm's ssh connection to that host is up. Otherwise they answer
+  `is not connected` and do nothing. Ask the user to open Macterm, which connects the host.
 - **Wait for a sentinel, not for a fixed time.** Make the command create a file when it ends, or print a
   marker that you assemble at run time: `printf done-%s 4f1c` prints `done-4f1c`. The echoed command line
   never contains it. Use a new random token each time. Give each wait loop a deadline.
