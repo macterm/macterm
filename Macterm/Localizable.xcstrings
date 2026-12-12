@@ -9698,6 +9698,22 @@
         }
       }
     },
+    "Searching %@…" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 검색 중…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在搜索 %@…"
+          }
+        }
+      }
+    },
     "Secure Input" : {
       "comment" : "The title of the lock badge of a pane while secure keyboard input is on",
       "localizations" : {
