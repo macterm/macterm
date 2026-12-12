@@ -342,7 +342,8 @@ struct PendingDialogAlert: ViewModifier {
 /// Reading `GhosttyApp.shared.configVersion` (an `@Observable` property bumped
 /// on config reload and on system appearance changes) registers a SwiftUI
 /// dependency, so `.preferredColorScheme` — and every `MactermTheme` color read
-/// downstream — re-evaluates when the resolved theme changes. Without this the
+/// of the frame and the terminal views — re-evaluates when the resolved theme
+/// changes. Without this the
 /// chrome would freeze at its launch appearance, since `MactermTheme.colorScheme`
 /// reads `NSApp`/theme files rather than observable state (issue #38).
 private struct AppColorScheme: ViewModifier {
