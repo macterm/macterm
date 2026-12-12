@@ -449,8 +449,6 @@ final class GhosttyApp {
         return read(Keys.foreground) ?? .white
     }
 
-    var accentColor: NSColor { paletteColor(at: 4) ?? foregroundColor }
-
     func paletteColor(at index: Int) -> NSColor? {
         guard (0 ..< 256).contains(index) else { return nil }
         if let rgb = resolvedColors?.palette[index] { return nsColor(rgb) }

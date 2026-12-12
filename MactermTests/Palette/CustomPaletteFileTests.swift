@@ -298,6 +298,20 @@ struct CustomPaletteFileTests {
         }
     }
 
+    /// `query: true` makes a listing run again for the typed text (issue
+    /// 0901). It is off by default, belongs to a listing, and the variable
+    /// it sets is Macterm's.
+    @Test
+    func a_listing_takes_query() throws {
+        #expect(try Self.palette("name: X\nnodes: { root: { list: ls, query: true, action: { copy: . } } }")
+            .nodes["root"]?.listing?.query == true)
+        #expect(try Self.palette("name: X\nnodes: { root: { list: ls, action: { copy: . } } }")
+            .nodes["root"]?.listing?.query == false)
+        #expect(Self.invalidMessage("name: X\nnodes: { root: { items: [], query: true } }") == "root: query: belongs to a list: node")
+        #expect(Self.invalidMessage("name: X\nnodes: { root: { list: ls, export: { MACTERM_QUERY: . }, action: { copy: . } } }")
+            == "root: export: MACTERM_QUERY is set by Macterm. Use another name")
+    }
+
     @Test
     func a_listing_takes_detail_and_state() throws {
         let palette = try Self.palette("name: X\nnodes: { root: { list: ls, detail: .age, state: .health, action: { copy: . } } }")
@@ -376,12 +390,53 @@ struct CustomPaletteFileTests {
                 action: { copy: x }
             """
         }
-        #expect(try Self.palette(file("folder", "plus", ".kind")).iconProblems.isEmpty, "real names, and a listing's path into each row")
-        #expect(try Self.palette(file(".kind", "pluss", "foldr")).iconProblems == [
+        #expect(
+            try Self.palette(file("folder", "plus", ".kind")).iconProblems(in: .none).isEmpty,
+            "real names, and a listing's path into each row"
+        )
+        #expect(try Self.palette(file(".kind", "pluss", "foldr")).iconProblems(in: .none) == [
             "pods: icon: foldr is not an SF Symbol on this Mac",
             "root: icon: .kind is not an SF Symbol on this Mac",
             "root item 1 (One): icon: pluss is not an SF Symbol on this Mac",
         ], "a node with no list: draws its icon as it is written")
+    }
+
+    @Test @MainActor
+    func an_icon_can_be_a_png_of_the_extension_and_a_bad_one_is_a_problem_but_the_palette_still_reads() throws {
+        let image = PaletteRegistryTests.png(side: MactermExtension.iconPixelSize)
+        let disk = [
+            "icons/open.png": image,
+            "icons/small.png": PaletteRegistryTests.png(side: 64),
+            "screenshots/one.png": PaletteRegistryTests.png(side: MactermExtension.iconPixelSize),
+            "README.md": Data("# X".utf8),
+        ]
+        let files = ExtensionIconFiles(paths: disk.keys) { disk[$0] }
+        #expect(files.images == ["icons/open.png": image], "a screenshot and a text file are not icon files")
+        #expect(files.icon("icons/open.png") == .image(image))
+        #expect(files.icon("folder") == .symbol("folder"), "a name that does not end in .png is an SF Symbol")
+        #expect(files.icon("icons/small.png") == nil, "no glyph is better than a wrong one")
+        #expect(files.icon("icons/gone.png") == nil)
+
+        let palette = try Self.palette("""
+        name: Icons
+        nodes:
+          root:
+            icon: icons/open.png
+            items:
+              - { title: Small, icon: icons/small.png, action: { copy: x } }
+              - { title: Gone, icon: icons/gone.png, action: { copy: x } }
+              - { title: Outside, icon: ../open.png, action: { copy: x } }
+              - { title: Same, action: { copy: x } }
+          pulls:
+            list: gh pr list
+            icon: .icon
+            action: { copy: x }
+        """)
+        #expect(palette.iconProblems(in: files) == [
+            "root item 1 (Small): icon: icons/small.png is not a PNG of 128×128 pixels",
+            "root item 2 (Gone): icon: no file icons/gone.png",
+            "root item 3 (Outside): icon: ../open.png is not a path inside the extension folder",
+        ], "a listing's path into each row is not known before it runs")
     }
 
     /// The oldest macOS that Macterm runs on (`LSMinimumSystemVersion`, from
@@ -441,8 +496,8 @@ struct CustomPaletteFileTests {
     /// with its name, description and authors, a README, and palettes in
     /// `palettes/` that read through the validator and say what they are — a
     /// description, the programs they need — and holds nothing but text, a
-    /// few screenshots of one exact size, and the icon file that its manifest
-    /// names, if any.
+    /// few screenshots of one exact size, and icon files of one exact size:
+    /// the one its manifest names, and those its palettes name.
     @Test @MainActor
     func every_extension_in_the_repo_reads_and_says_what_it_is() throws {
         let fm = FileManager.default
@@ -476,6 +531,9 @@ struct CustomPaletteFileTests {
                 Issue.record("\(id)/\(MactermExtension.manifestName) doesn't read: \(error.localizedDescription)")
             }
             #expect(MactermExtension.summary(readme: text(MactermExtension.readmeName)) != nil, "\(id): a README saying what it does")
+            let iconFiles = ExtensionIconFiles(paths: ExtensionSource.files(in: folder).keys) {
+                try? Data(contentsOf: folder.appendingPathComponent($0))
+            }
             let palettesFolder = folder.appendingPathComponent(MactermExtension.palettesFolder, isDirectory: true)
             let palettes = (try? fm.contentsOfDirectory(atPath: palettesFolder.path)) ?? []
             #expect(!palettes.isEmpty, "\(id): at least one palette in \(MactermExtension.palettesFolder)/")
@@ -489,10 +547,9 @@ struct CustomPaletteFileTests {
                     let palette = try Self.palette(text(path), id: MactermExtension.paletteID(extensionID: id, path: path))
                     #expect(palette.description?.isEmpty == false, "\(id)/\(path): a description")
                     #expect(!palette.requires.isEmpty, "\(id)/\(path): requires: names the programs it needs")
-                    #expect(palette.iconProblems.isEmpty, "\(id)/\(path): \(palette.iconProblems)")
-                    let icons = palette.nodes.values.flatMap { node in
-                        [node.listing == nil || node.icon?.hasPrefix(".") == false ? node.icon : nil] + node.items.map(\.icon)
-                    }
+                    let problems = palette.iconProblems(in: iconFiles)
+                    #expect(problems.isEmpty, "\(id)/\(path): \(problems)")
+                    let icons = palette.iconUses.map(\.name).filter { !MactermExtension.isIconFile($0) }
                     #expect(Self.iconsMissingOnOldestMacOS(icons).isEmpty, "\(id)/\(path): \(Self.iconsMissingOnOldestMacOS(icons))")
                 } catch {
                     Issue.record("\(id)/\(path) doesn't read: \(error.localizedDescription)")
@@ -515,6 +572,11 @@ struct CustomPaletteFileTests {
                 let data = try Data(contentsOf: file)
                 if path == iconFile {
                     continue
+                } else if MactermExtension.isIconFile(path), !MactermExtension.isScreenshot(path) {
+                    #expect(
+                        MactermExtension.iconFileProblem(path, data: data) == nil,
+                        "\(name): an icon file is a \(MactermExtension.iconPixelSize)×\(MactermExtension.iconPixelSize) PNG"
+                    )
                 } else if MactermExtension.isScreenshot(path) {
                     screenshots += 1
                     let size = MactermExtension.pngSize(data)
@@ -526,7 +588,7 @@ struct CustomPaletteFileTests {
                 } else {
                     #expect(
                         String(data: data, encoding: .utf8) != nil,
-                        "\(name): text — the only images are PNG screenshots in \(MactermExtension.screenshotsFolder)/ and the icon file"
+                        "\(name): text — the only images are PNG screenshots in \(MactermExtension.screenshotsFolder)/ and PNG icon files"
                     )
                 }
             }

@@ -949,7 +949,7 @@ private struct SidebarProjectRow: View {
                 .foregroundStyle(.secondary)
                 .opacity(lost ? 0 : 1)
             Image(systemName: "network.slash")
-                .foregroundStyle(onProminentSelection ? AnyShapeStyle(.primary) : AnyShapeStyle(MactermTheme.failure))
+                .foregroundStyle(onProminentSelection ? AnyShapeStyle(.primary) : AnyShapeStyle(.red))
                 .opacity(lost ? 1 : 0)
         }
         .font(.caption2)
@@ -995,7 +995,7 @@ private struct SidebarProjectRow: View {
             // would flatten the styling AppKit gives a selected row.
             if let color = project.color {
                 TabRowIcon(symbol: "folder", index: 1)
-                    .foregroundStyle(MactermTheme.color(for: color))
+                    .foregroundStyle(color.color)
             } else if isOutlineRow {
                 TabRowIcon(symbol: "folder", index: 1)
                     .foregroundStyle(outlineFolderStyle)
@@ -1083,7 +1083,7 @@ private struct SidebarTabRow: View {
     /// brand colors included.
     @MainActor
     private var tagColor: Color? {
-        projectColor.map { MactermTheme.color(for: $0) }
+        projectColor.map(\.color)
     }
 
     /// The icon's style: the tag when tagged, else the hierarchical
