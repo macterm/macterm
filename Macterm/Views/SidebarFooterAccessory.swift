@@ -33,8 +33,8 @@ private let logger = Logger(subsystem: appBundleID, category: "SidebarFooterAcce
 ///
 /// The probe goes in the background of the outline view. It finds the
 /// split view item that holds it: the window's sidebar item. When it finds
-/// no item, `isInstalled` stays false and the sidebar draws
-/// the SwiftUI bar (fail closed).
+/// no item, `isInstalled` stays false and the sidebar draws the SwiftUI
+/// bar (fail closed).
 @available(macOS 26.0, *)
 struct SidebarFooterAccessory: NSViewRepresentable {
     /// The space that the accessory itself puts around its view. Measured
@@ -224,8 +224,8 @@ struct SidebarFooterAccessory: NSViewRepresentable {
         }
 
         /// The item of the nearest split view controller above `view` that
-        /// holds `view`: the window's sidebar item. Nil when no such item holds it, or when the
-        /// view is in no window.
+        /// holds `view`: the window's sidebar item. Nil when no such item
+        /// holds it, or when the view is in no window.
         static func item(holding view: NSView) -> NSSplitViewItem? {
             guard view.window != nil else { return nil }
             var ancestor = view.superview

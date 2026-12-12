@@ -44,8 +44,7 @@ struct SidebarFooterAccessoryTests {
         #expect(SidebarFooterAccessory.edgeStyle(hasRowsUnder: false) == .soft)
     }
 
-    /// The probe finds the item of the nearest split view controller that
-    /// holds it, as the window's sidebar item.
+    /// The probe finds the split view item that holds it.
     @Test
     @available(macOS 26.0, *)
     func the_probe_finds_the_item_of_the_split_view_that_holds_it() {
