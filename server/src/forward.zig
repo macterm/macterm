@@ -190,11 +190,10 @@ pub const Request = union(enum) {
     /// host's server has no app, so the local server adds the view to the
     /// host's reply.
     inspect: ?m.SurfaceState,
-    /// `session.wait`. The server owns `text`. The forward has the time of
-    /// the wait in addition (`timeLimit`).
+    /// `session.wait`. The server owns `text`. The time limit is longer
+    /// (`timeLimit`).
     wait: struct { text: ?[]u8, timeout_ms: u32 },
-    /// `session.info`. The host's server reads an exited status as it does
-    /// for its own clients.
+    /// `session.info`.
     info,
     /// `session.kill`.
     kill,
@@ -209,9 +208,8 @@ pub const Request = union(enum) {
         }
     }
 
-    /// The time for the forward, in ms: `total_ms`, and for a wait also
-    /// the wait's timeout and the time that the host's server gives a
-    /// session to answer after it (`registry.wait_grace_ms`).
+    /// The time limit of the forward, in ms: `total_ms`. For a wait, also
+    /// `timeout_ms` and `registry.wait_grace_ms`.
     fn timeLimit(r: Request) i64 {
         return switch (r) {
             .wait => |w| total_ms + @as(i64, w.timeout_ms) + registry.wait_grace_ms,

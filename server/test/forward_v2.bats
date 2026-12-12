@@ -1,8 +1,9 @@
 #!/usr/bin/env bats
-# Requests to a remote pane (src/forward.zig, design/011 §8): `pane run`,
-# `pane key`, `pane dump`, `pane inspect` and the session methods `wait`,
-# `info`, `kill` and `pane.seen` go to the local server, which sends them to
-# the host's server over one channel on the host's ssh master.
+# Requests to a remote pane (src/forward.zig, design/011 §8): the session
+# methods (`pane run`, `pane key`, `pane dump`, `pane inspect`,
+# `session kill`, `session.wait`, `session.info` and `pane.seen`) go to the
+# local server, which sends them to the host's server over one channel on
+# the host's ssh master.
 #
 # The first tests put a stub `ssh` first on the local server's PATH
 # (test/ssh_stub.sh): it answers `-G` and `-O check`, logs each call, and
