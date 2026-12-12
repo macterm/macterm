@@ -228,38 +228,32 @@ struct SidebarOutlineDragTests {
         }
     }
 
-    /// Below the last tab of a nested project, the pointer's indent picks
-    /// the level (design 015, 0728): straight below the tab, the end of
-    /// Deep; to the left, a level up; at the far left, the end of Deep again.
+    /// AppKit's gap ignores the pointer's indent (issue 0859). At the lower
+    /// edge of D1, the last tab of a nested project, the gap opens before
+    /// D1 at every indent. The place after D1 has no pointer position: the
+    /// row under D1 is a project row, and it takes the tab into its project.
     @Test
-    func below_the_last_tab_of_a_nested_project_the_indent_picks_the_level() throws {
+    func the_gap_ignores_the_indent_below_the_last_tab_of_a_nested_project() throws {
         let log = Log()
         let (coordinator, window) = makeOutline(log: log)
         defer { window.close() }
         let outline = coordinator.outline
-        var landings: [CGFloat: SidebarDropLanding] = [:]
+        let pasteboard = try pasteboard(with: #require(SidebarOutlineDrag.writer(for: .tab(projectID: next, tabID: n0))))
+        defer { pasteboard.releaseGlobally() }
         for x: CGFloat in [2, 20, 32, 44, 130] {
-            let pasteboard = try pasteboard(with: #require(SidebarOutlineDrag.writer(for: .tab(projectID: next, tabID: n0))))
-            defer { pasteboard.releaseGlobally() }
             // The lower edge of D1 (row 7).
             let drag = FakeDrag(location: location(outline, row: 7, fraction: 0.97, x: x), pasteboard: pasteboard, window: window)
             _ = outline.draggingEntered(drag)
             #expect(!outline.draggingUpdated(drag).isEmpty)
-            landings[x] = coordinator.shownDrop?.landing
+            #expect(coordinator.shownDrop?.landing == .tabs(project: deep, before: d1))
             outline.draggingExited(drag)
         }
-        let allowed: [SidebarDropLanding] = [
-            .tabs(project: deep, before: nil),
-            .tabs(project: inner, before: nil),
-            .tabs(project: outer, before: nil),
-        ]
-        for landing in landings.values {
-            #expect(allowed.contains(landing))
-        }
-        #expect(landings[130] == .tabs(project: deep, before: nil))
-        #expect(landings[2] == .tabs(project: deep, before: nil))
-        // Between them, the indent gives a level up.
-        #expect([20, 32, 44].contains { landings[$0] != .tabs(project: deep, before: nil) })
+        // The upper half of Next's row, under D1: into Next, at its start.
+        let next = FakeDrag(location: location(outline, row: 8, fraction: 0.2, x: 130), pasteboard: pasteboard, window: window)
+        _ = outline.draggingEntered(next)
+        _ = outline.draggingUpdated(next)
+        #expect(coordinator.shownDrop?.landing != .tabs(project: deep, before: nil))
+        outline.draggingExited(next)
     }
 
     /// Below the rows of the projects by half a row and more, a tab goes to
@@ -279,8 +273,10 @@ struct SidebarOutlineDragTests {
             drag.item.setDraggingFrame(NSRect(x: 0, y: 0, width: 50, height: 10), contents: NSImage(size: NSSize(width: 50, height: 10)))
             return drag
         }
-        // Row 9 is N0, the last row of the projects; row 10 is X0.
+        // Row 9 is N0, the last row of the projects; row 10 is X0. Both
+        // points before the drag: the gap moves the rows under it.
         let zone = drag(row: 10, fraction: 0.8)
+        let back = drag(row: 9, fraction: 0.5)
         _ = outline.draggingEntered(zone)
         #expect(!outline.draggingUpdated(zone).isEmpty)
         #expect(coordinator.shownDrop?.landing == .scratch(before: x0))
@@ -288,12 +284,12 @@ struct SidebarOutlineDragTests {
         // The image has the row and the words under it.
         #expect(zone.item.draggingFrame.height > outline.rowHeight)
         let scratchFrame = zone.item.draggingFrame
-        // Over the lower half of N0: the end of Next, and the row's own image
-        // again, at the same top left corner.
-        let back = drag(row: 9, fraction: 0.8)
+        // Over N0, out of the gap: before N0, and the row's own image
+        // again, at the same top left corner. In the open gap, AppKit keeps
+        // the drop with no validation.
         back.item.setDraggingFrame(scratchFrame, contents: nil)
         #expect(!outline.draggingUpdated(back).isEmpty)
-        #expect(coordinator.shownDrop?.landing == .tabs(project: next, before: nil))
+        #expect(coordinator.shownDrop?.landing == .tabs(project: next, before: n0))
         #expect(back.item.draggingFrame.origin == scratchFrame.origin)
         #expect(back.item.draggingFrame.height > 0)
         #expect(back.item.draggingFrame.height < scratchFrame.height)
@@ -366,11 +362,13 @@ struct SidebarOutlineDragTests {
     func a_tab_above_the_first_project_is_pinned_up_to_the_top() throws {
         #expect(try pinDrop(y: { _ in -30 }) == .pinned(before: p0))
         #expect(try pinDrop(y: { $0.rect(ofRow: 0).minY - 4 }) == .pinned(before: p0))
-        // The lower half of P0: the slot after it.
-        #expect(try pinDrop(y: { $0.rect(ofRow: 0).minY + 26 }) == .pinned(before: nil))
-        // With no pinned tab: the first one.
+        // The lower half of P0: AppKit's gap opens before the row under the
+        // pointer. The place after the last pinned row has no pointer
+        // position, because a project row is under it (issue 0859).
+        #expect(try pinDrop(y: { $0.rect(ofRow: 0).minY + 26 }) == .pinned(before: p0))
+        // With no pinned tab: the first one, from the strip.
         #expect(try pinDrop(y: { _ in -30 }, roots: Array(roots().dropFirst())) == .pinned(before: nil))
-        #expect(try pinDrop(y: { $0.rect(ofRow: 0).minY + 4 }, roots: Array(roots().dropFirst())) == .pinned(before: nil))
+        #expect(try pinDrop(y: { $0.rect(ofRow: 0).minY - 4 }, roots: Array(roots().dropFirst())) == .pinned(before: nil))
     }
 
     /// The pin image in the light and the dark look: the row and the words
@@ -424,7 +422,7 @@ struct SidebarOutlineDragTests {
     /// has no row to draw.
     @Test
     func a_pane_in_the_pin_zone_is_pinned() throws {
-        for (y, landing) in [(CGFloat(-30), SidebarDropLanding.pinned(before: p0)), (6, .pinned(before: p0)), (36, .pinned(before: nil))] {
+        for (y, landing) in [(CGFloat(-30), SidebarDropLanding.pinned(before: p0)), (6, .pinned(before: p0)), (36, .pinned(before: p0))] {
             let log = Log()
             let (coordinator, window) = makeOutline(log: log, topInset: 40)
             defer { window.close() }
@@ -450,13 +448,13 @@ struct SidebarOutlineDragTests {
         coordinator.update(config([tab(pinned, p1)] + roots(), log: log, topInset: 40))
         let outline = coordinator.outline
         let scroll = try scrollView(of: coordinator)
-        let pasteboard = try pasteboard(with: #require(SidebarOutlineDrag.writer(for: .tab(projectID: pinned, tabID: p1))))
+        let pasteboard = try pasteboard(with: #require(SidebarOutlineDrag.writer(for: .tab(projectID: pinned, tabID: p0))))
         defer { pasteboard.releaseGlobally() }
-        // The lower half of P0, the second row: after P0.
-        let drag = drag(pasteboard, at: outline.rect(ofRow: 1).minY + 26, in: outline, window: window)
+        // P0, the second row, over P1, the first row: before P1.
+        let drag = drag(pasteboard, at: outline.rect(ofRow: 0).minY + 6, in: outline, window: window)
         _ = scroll.draggingEntered(drag)
         #expect(!scroll.draggingUpdated(drag).isEmpty)
-        #expect(coordinator.shownDrop?.landing == .pinned(before: nil))
+        #expect(coordinator.shownDrop?.landing == .pinned(before: p1))
         #expect(coordinator.shownDrop?.conversion == nil)
         #expect(drag.item.draggingFrame.height == 10)
     }
@@ -499,6 +497,75 @@ struct SidebarOutlineDragTests {
         scroll.draggingExited(tabDrag)
         #expect(tabDrag.item.draggingFrame.height < pinFrame.height)
         #expect(tabDrag.item.draggingFrame.height > 0)
+    }
+
+    /// A held drag opens AppKit's gap: the rows after the drop slot move
+    /// down by a row. A change of the model in the hold waits, so no row
+    /// changes while the gap is open (design 016 §1: AppKit raised, and in
+    /// the tests the outline view corrupted memory). The drop lands at the
+    /// gap, and the rows that waited come in after it.
+    @Test
+    func a_held_drag_opens_the_gap_and_the_drop_lands_there() throws {
+        let log = Log()
+        let (coordinator, window) = makeOutline(log: log)
+        defer { window.close() }
+        let outline = coordinator.outline
+        #expect(outline.draggingDestinationFeedbackStyle == .gap)
+        let pasteboard = try pasteboard(with: #require(SidebarOutlineDrag.writer(for: .tab(projectID: next, tabID: n0))))
+        defer { pasteboard.releaseGlobally() }
+        let before = outline.rect(ofRow: 7).minY
+        coordinator.dragBegan()
+        // Over D0 (row 6): the gap opens before D0, and D1 moves down.
+        let drag = FakeDrag(location: location(outline, row: 6, fraction: 0.5, x: 130), pasteboard: pasteboard, window: window)
+        _ = outline.draggingEntered(drag)
+        #expect(!outline.draggingUpdated(drag).isEmpty)
+        #expect(outline.rect(ofRow: 7).minY == before + outline.rowHeight)
+        #expect(coordinator.shownDrop?.landing == .tabs(project: deep, before: d0))
+        // The model changes in the hold: the rows wait.
+        coordinator.update(config(roots(extraTabInOuter: UUID()), log: log))
+        #expect(outline.numberOfRows == 11)
+        _ = outline.draggingUpdated(drag)
+        #expect(outline.prepareForDragOperation(drag))
+        #expect(outline.performDragOperation(drag))
+        outline.concludeDragOperation(drag)
+        #expect(log.drops.count == 1)
+        #expect(log.drops.first?.1 == .tabs(project: deep, before: d0))
+        coordinator.dragEnded()
+        #expect(outline.numberOfRows == 12)
+    }
+
+    /// The scratch zone does not move with the gap (issue 0859). As the
+    /// pointer goes down from the last project row to below the rows, the
+    /// drop goes to the end of the last project, then to the scratch rows,
+    /// and does not go back.
+    @Test
+    func the_scratch_zone_is_steady_under_the_gap() throws {
+        let log = Log()
+        let (coordinator, window) = makeOutline(log: log)
+        defer { window.close() }
+        let outline = coordinator.outline
+        let pasteboard = try pasteboard(with: #require(SidebarOutlineDrag.writer(for: .tab(projectID: deep, tabID: d0))))
+        defer { pasteboard.releaseGlobally() }
+        // Row 10 is X0, the first scratch row.
+        let top = outline.rect(ofRow: 10).minY
+        var inZone = false
+        var y = top
+        while y < top + 4 * outline.rowHeight {
+            let drag = FakeDrag(location: outline.convert(NSPoint(x: 130, y: y), to: nil), pasteboard: pasteboard, window: window)
+            drag.item.setDraggingFrame(NSRect(x: 0, y: 0, width: 50, height: 10), contents: NSImage(size: NSSize(width: 50, height: 10)))
+            _ = outline.draggingEntered(drag)
+            _ = outline.draggingUpdated(drag)
+            // A second validation with the gap open gives the same place.
+            let first = coordinator.shownDrop?.landing
+            _ = outline.draggingUpdated(drag)
+            #expect(coordinator.shownDrop?.landing == first)
+            let scratch = if case .scratch = first { true } else { false }
+            #expect(!(inZone && !scratch), "y \(y): back out of the zone")
+            inZone = inZone || scratch
+            outline.draggingExited(drag)
+            y += 2
+        }
+        #expect(inZone)
     }
 
     /// The rows of the model wait while a drag is on: the outline view

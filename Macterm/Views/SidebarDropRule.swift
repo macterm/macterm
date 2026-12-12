@@ -112,7 +112,7 @@ enum SidebarScratchZone {
 }
 
 /// The one rule of a drop on the sidebar's outline view (design 016 §2).
-/// The validation and the drop both call it, so the line, the pill and the
+/// The validation and the drop both call it, so the gap, the pill and the
 /// landing come from one proposal. It returns nil for a drop that would
 /// change nothing: then there is no line, no pill and no drop.
 ///
