@@ -377,7 +377,12 @@ struct CustomPaletteScopeTests {
         let (context, _, _) = try makeContext(files: ["pulls.yaml": yaml])
         let recorder = Recorder()
         recorder.outputs["pulls"] = CustomPaletteCommandResult(
-            stdout: ##"[{"t": "#1 Fix", "icon": "arrow.triangle.merge"}, {"t": "#2 Add"}, {"t": "#3 Gone", "icon": "icons/gone.png"}]"##, stderr: "", status: 0
+            stdout: ##"""
+            [{"t": "#1 Fix", "icon": "arrow.triangle.merge"}, {"t": "#2 Add"},
+             {"t": "#3 Gone", "icon": "icons/gone.png"}]
+            """##,
+            stderr: "",
+            status: 0
         )
         let scope = CustomPaletteScope(
             target: CustomPaletteTarget(paletteID: "t/pulls", node: "pulls", exports: [:], pill: PalettePill(title: "Pulls", icon: "x")),
