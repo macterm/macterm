@@ -1,6 +1,7 @@
 import Foundation
 @testable import Macterm
 import Testing
+import Yams
 
 /// The palette file (`CustomPaletteFile`): what parses, what validates,
 /// and what each mistake is called.
@@ -468,27 +469,70 @@ struct CustomPaletteFileTests {
         try captionedBlocks(#/^```yaml title="~/\.config/macterm/extensions/([a-z0-9-]+)/extension\.yaml"$/#)
     }
 
-    private static func captionedBlocks(_ caption: Regex<(Substring, Substring)>) throws -> [String: String] {
+    /// Two blocks with one key: the second would hide the first from the tests.
+    struct DuplicateCaption: Error, CustomStringConvertible {
+        let key: String
+        let pages: [String]
+        var description: String {
+            "two docs blocks have the caption of \(key) (\(pages.joined(separator: ", "))): give each its own"
+        }
+    }
+
+    /// The docs pages of the website checkout, by file name.
+    static func docsPages() throws -> [(name: String, text: String)] {
         let pages = try WebsiteDocs.requireDirectory()
-        var examples: [String: String] = [:]
-        for file in try FileManager.default.contentsOfDirectory(at: pages, includingPropertiesForKeys: nil)
-            where file.pathExtension == "md"
-        {
-            var current: (id: String, lines: [String])?
-            for line in try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n") {
+        return try FileManager.default.contentsOfDirectory(at: pages, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "md" }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+            .map { try ($0.lastPathComponent, String(contentsOf: $0, encoding: .utf8)) }
+    }
+
+    /// The fenced blocks of the pages whose first line `opens` keys, in page order.
+    static func blocks(
+        in pages: [(name: String, text: String)], opens: (String) -> String?
+    ) -> [(key: String, page: String, yaml: String)] {
+        var found: [(key: String, page: String, yaml: String)] = []
+        for page in pages {
+            var current: (key: String, lines: [String])?
+            for line in page.text.components(separatedBy: "\n") {
                 if let open = current {
                     if line == "```" {
-                        examples[open.id] = open.lines.joined(separator: "\n")
+                        found.append((open.key, page.name, open.lines.joined(separator: "\n")))
                         current = nil
                     } else {
                         current?.lines.append(line)
                     }
-                } else if let match = line.firstMatch(of: caption) {
-                    current = (String(match.output.1), [])
+                } else if let key = opens(line) {
+                    current = (key, [])
                 }
             }
         }
+        return found
+    }
+
+    /// The captioned blocks of the pages, keyed by the caption's group. A key
+    /// that two blocks share throws, because one would hide the other.
+    static func captionedBlocks(
+        _ caption: Regex<(Substring, Substring)>, in pages: [(name: String, text: String)]
+    ) throws -> [String: String] {
+        var examples: [String: String] = [:]
+        var pagesOf: [String: [String]] = [:]
+        for block in blocks(in: pages, opens: { $0.firstMatch(of: caption).map { String($0.output.1) } }) {
+            pagesOf[block.key, default: []].append(block.page)
+            if examples[block.key] != nil { throw DuplicateCaption(key: block.key, pages: pagesOf[block.key] ?? []) }
+            examples[block.key] = block.yaml
+        }
         return examples
+    }
+
+    private static func captionedBlocks(_ caption: Regex<(Substring, Substring)>) throws -> [String: String] {
+        try captionedBlocks(caption, in: docsPages())
+    }
+
+    /// Every `yaml` block of the docs with no caption: a part of a file,
+    /// with its page.
+    static func docsFragments() throws -> [(key: String, page: String, yaml: String)] {
+        try blocks(in: docsPages(), opens: { $0 == "```yaml" ? "" : nil })
     }
 
     /// The extensions anyone can install from Settings → Extensions
@@ -614,6 +658,43 @@ struct CustomPaletteFileTests {
                 try ExtensionManifest.parse(yaml: yaml)
             }
         }
+    }
+
+    @Test
+    func two_docs_blocks_with_one_caption_fail() throws {
+        let caption = #/^```yaml title="~/\.config/macterm/extensions/([a-z0-9-]+)/extension\.yaml"$/#
+        let block = "```yaml title=\"~/.config/macterm/extensions/git/extension.yaml\"\nname: Git\n```"
+        #expect(throws: DuplicateCaption.self) {
+            try Self.captionedBlocks(caption, in: [("a.md", block), ("b.md", block)])
+        }
+        let other = block.replacingOccurrences(of: "/git/", with: "/tools/")
+        #expect(try Set(Self.captionedBlocks(caption, in: [("a.md", block), ("b.md", other)]).keys) == ["git", "tools"])
+    }
+
+    @Test(.enabled(if: WebsiteDocs.canRun, "needs a checkout of macterm/website: set MACTERM_WEBSITE_DIR"))
+    func every_yaml_fragment_in_the_docs_parses() throws {
+        let fragments = try Self.docsFragments()
+        #expect(!fragments.isEmpty)
+        for fragment in fragments {
+            #expect(throws: Never.self, "a yaml block of \(fragment.page) doesn't parse:\n\(fragment.yaml)") {
+                // The palette reader's resolver, so an anchor and a merge key read as they do there.
+                _ = try Yams.load(yaml: fragment.yaml, Resolver.basic.appending(.merge))
+            }
+        }
+    }
+
+    /// The `detail:` and `state:` example of the palette reference is one
+    /// node: it reads as the only node of a palette.
+    @Test(.enabled(if: WebsiteDocs.canRun, "needs a checkout of macterm/website: set MACTERM_WEBSITE_DIR"))
+    func the_docs_detail_and_state_node_reads() throws {
+        let page = try #require(Self.docsPages().first { $0.name.hasSuffix("-extension-palettes.md") })
+        let section = try #require(page.text.components(separatedBy: "### Detail and state").dropFirst().first)
+        let node = try #require(Self.blocks(in: [(page.name, section)], opens: { $0 == "```yaml" ? "" : nil }).first)
+        #expect(node.yaml.contains("detail:") && node.yaml.contains("state:"))
+        let name = try #require(node.yaml.components(separatedBy: ":").first)
+        let indented = node.yaml.components(separatedBy: "\n").map { "  " + $0 }.joined(separator: "\n")
+        let palette = "name: Detail and state\ndescription: The docs' example\nroot: \(name)\nnodes:\n\(indented)"
+        _ = try Self.palette(palette, id: "detail-and-state")
     }
 
     @Test(.enabled(if: WebsiteDocs.canRun, "needs a checkout of macterm/website: set MACTERM_WEBSITE_DIR"))
