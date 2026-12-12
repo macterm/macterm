@@ -47,7 +47,7 @@ nodes:
     alt: { title: Copy Link, copy: . }
   # The Issues panel (extension.yaml). Up to 50 open issues, with the age
   # as the detail. It works alone: it uses no export of another node. A
-  # folder with no GitHub repository gives no rows, so no card (gh.sh).
+  # folder with no GitHub repository shows its error in the card (gh.sh).
   open:
     list: |
       rows='

@@ -20,7 +20,7 @@ The extension also has two panels, for the project screen and Project Insights. 
 - **Pull Requests**: Up to 20 open pull requests, with the author (and Draft) and the age. The dot shows the result of the checks: green when they pass, yellow while they run, red when one fails. A pull request with no checks has no dot.
 - **Issues**: Up to 50 open issues, with the author and the age.
 
-Click a row to open its screen in the palette. ⌥-click opens it in the browser. The panels refresh every 60 seconds. A panel with nothing open shows no card.
+Click a row to open its screen in the palette. ⌥-click opens it in the browser. The panels refresh every 60 seconds. A panel with nothing open shows "Nothing to show". A folder with no GitHub repository shows "Not a GitHub repository".
 
 Each row shows the GitHub icon of its state. The icons are [Octicons](https://github.com/primer/octicons), under the MIT license in `icons/LICENSE`.
 

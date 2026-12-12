@@ -120,7 +120,7 @@ nodes:
   # The Sessions panel (extension.yaml). The 8 latest sessions of the
   # project, the rows that a card shows (All Sessions lists every one),
   # with the git branch as the subtitle and the age as the detail (5m, 3h,
-  # 2d). A project with no session gives no rows, so no card. It only reads.
+  # 2d). A project with no session gives no rows. It only reads.
   recent:
     list: |
       age() {
