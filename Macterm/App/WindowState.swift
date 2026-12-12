@@ -131,8 +131,21 @@ final class WindowState: Identifiable {
     /// the root itself. Every push and pop goes through the methods below,
     /// which own a frame's end of life (`PaletteScope.deactivate`); the
     /// panel owns its start, since activation needs the palette's context.
-    /// Emptied whenever the palette closes.
+    ///
+    /// A close keeps the screens, the text and the selected row for the
+    /// next open of this window (`keepPaletteForNextOpen`): what was on
+    /// screen when it closed. A run of a row ends the task and starts the
+    /// next open on the root (`endPaletteTask`). Nothing is kept across a
+    /// window close or a hide (`forgetPalette`), or an app restart.
     private(set) var paletteStack: [PaletteFrame] = []
+
+    /// The palette's text in this window: a search, or an input screen's
+    /// value. Kept with the stack.
+    var paletteQuery = ""
+
+    /// The id of the row that was selected (`PaletteItem.id`), so that the
+    /// next open selects it again when its screen lists it.
+    var paletteSelection: String?
 
     /// The screen on top, nil on the root.
     var paletteScope: PaletteScopeID? { paletteStack.last?.scopeID }
@@ -170,6 +183,42 @@ final class WindowState: Identifiable {
         let popped = paletteStack
         paletteStack = []
         popped.forEach { $0.scope.deactivate() }
+    }
+
+    /// The palette closed with no run: keep what it showed for the next
+    /// open.
+    ///
+    /// Some screens are about a target that can be gone by then: an input
+    /// screen and a move of rows (`PaletteScopeID.keepsAcrossClose`). The
+    /// close drops such a screen and every screen above it. The palette
+    /// then opens on the screen under it, with that screen's text.
+    ///
+    /// Each kept screen gets a new scope, so its listing runs again when it
+    /// shows (`PaletteScope.activate`). The old scopes stop here.
+    func keepPaletteForNextOpen() {
+        let kept = paletteStack.prefix { $0.scopeID.keepsAcrossClose }
+        guard !paletteStack.isEmpty else { return }
+        let dropped = kept.count < paletteStack.count
+        let old = paletteStack
+        paletteStack = kept.map { PaletteFrame($0.scopeID, pill: $0.pill) }
+        old.forEach { $0.scope.deactivate() }
+        if dropped {
+            paletteQuery = paletteStack.last?.scope.initialQuery ?? ""
+            paletteSelection = nil
+        }
+    }
+
+    /// A row ran: the next open starts on the root, empty.
+    func endPaletteTask() {
+        resetPaletteStack()
+        paletteQuery = ""
+        paletteSelection = nil
+    }
+
+    /// The window closed or hid: keep nothing.
+    func forgetPalette() {
+        isCommandPaletteVisible = false
+        endPaletteTask()
     }
 
     /// The password editor sheet up in this window — the palette's Password
