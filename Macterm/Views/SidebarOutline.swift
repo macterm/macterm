@@ -112,6 +112,11 @@ struct SidebarOutline: NSViewRepresentable {
             shownDrop?.pill
         }
 
+        /// True from a drop on the rows to the next change of the rows: the
+        /// rows of that drop. They can come before or after the end of the
+        /// drag (`apply`).
+        private var dropLands = false
+
         /// The conversion that the dragged tab's image shows
         /// (`showConversionImage`). Nil: the row's own image.
         private var shownConversion: SidebarDragConversion?
@@ -396,7 +401,8 @@ struct SidebarOutline: NSViewRepresentable {
             else { return false }
             // False when the model refused the move (the project or the row
             // went away in the hold): AppKit then slides the image back.
-            return drag.perform(dropped, drop.landing)
+            dropLands = drag.perform(dropped, drop.landing)
+            return dropLands
         }
 
         /// The drop for a proposal of AppKit (`SidebarDropRule`), from the
@@ -533,6 +539,17 @@ struct SidebarOutline: NSViewRepresentable {
                 outline.reloadData()
                 return
             }
+            // The rows of a drop land with no animation. AppKit already
+            // slid the image into the gap, so a move here slid the rows a
+            // second time (issue 0934).
+            let landsAtOnce = dropLands
+            dropLands = false
+            NSAnimationContext.beginGrouping()
+            if landsAtOnce {
+                NSAnimationContext.current.duration = 0
+                NSAnimationContext.current.allowsImplicitAnimation = false
+            }
+            defer { NSAnimationContext.endGrouping() }
             outline.beginUpdates()
             for change in changes {
                 switch change {
