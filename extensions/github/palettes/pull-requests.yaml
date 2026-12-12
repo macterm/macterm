@@ -10,8 +10,9 @@ nodes:
   pulls:
     placeholder: Search by number, title, author or state...
     # Up to 50 open pull requests, then the 30 newest closed ones. One JSON
-    # object per line: the title, and the author, the state and (open only)
-    # the checks under it, and the Octicon of the state. More than 50 rows with checks can time out (504).
+    # object per line: the title, the author, the state and (open only) the
+    # checks under it, and the Octicon of the state. More than 50 rows with
+    # checks can time out (504).
     # For typed text, the same lists come from GitHub's search, which also
     # finds a pull request by its number, with or without #.
     query: true
@@ -63,3 +64,41 @@ nodes:
     icon: safari
     action: { open: . }
     alt: { title: Copy Link, copy: . }
+  # The Pull Requests panel (extension.yaml). Up to 20 open pull requests,
+  # with the result of the checks as the dot (no dot with no checks) and
+  # the age as the detail. It works alone: it uses no export of another node.
+  # A folder with no GitHub repository gives no rows, so no card (gh.sh).
+  open:
+    list: |
+      rows='
+        def checks:
+          [.statusCheckRollup[]?
+            | if .__typename == "StatusContext" then .state
+              elif .status == "COMPLETED" then .conclusion
+              else "PENDING" end]
+          | if length == 0 then null
+            elif any(.[]; IN("FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE"))
+              then "error"
+            elif any(.[]; IN("PENDING", "EXPECTED", "QUEUED", "IN_PROGRESS", "WAITING", "REQUESTED"))
+              then "warning"
+            else "ok" end;
+        def age:
+          ([now - (.createdAt | fromdate), 0] | max) as $s
+          | if $s < 3600 then "\($s / 60 | floor)m"
+            elif $s < 86400 then "\($s / 3600 | floor)h"
+            else "\($s / 86400 | floor)d" end;
+        .[] | {
+          number, url, age: age, checks: checks,
+          title: "#\(.number) \(.title)",
+          author: ([.author.login // empty, (if .isDraft then "Draft" else empty end)] | join(" · ")),
+          icon: "icons/\(if .isDraft then "git-pull-request-draft" else "git-pull-request" end).png"
+        }'
+      "$MACTERM_EXTENSION_DIR/gh.sh" --panel pr list --limit 20 --json number,title,author,isDraft,url,createdAt,statusCheckRollup --jq "$rows"
+    title: .title
+    subtitle: .author
+    detail: .age
+    state: .checks
+    icon: .icon
+    export: { NUMBER: .number, URL: .url }
+    enter: pull
+    alt: { title: Open in Browser, open: .url }
