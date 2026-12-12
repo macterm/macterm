@@ -11,11 +11,16 @@ import Foundation
 /// side has no key, the key marks nothing.
 ///
 /// A session whose own file an update deleted is older too, also with the
-/// same key: an update that did not change the server still replaces the
-/// bundle. Each session process is the responsible process of its programs,
-/// and tccd denies every protected folder (Documents, Desktop, Downloads)
-/// to a process with no file (server/AGENTS.md, "Session daemons and macOS
-/// attribution"). Only a restart from the new bundle gives the access back.
+/// same key. Each session process is the responsible process of its
+/// programs, and tccd denies every protected folder (Documents, Desktop,
+/// Downloads) to a process with no file (server/AGENTS.md, "Session daemons
+/// and macOS attribution"). Only a restart gives the access back.
+///
+/// A session now runs from the server's bundle outside the app
+/// (`ServerBundle`), and an update does not delete that file. So the key
+/// alone marks a session that started from such a bundle. The check of
+/// the deleted file stays for the sessions that started from the app's own
+/// file, before the bundle: the first update after it strands them.
 enum SessionBuild {
     /// Whether the session's build key is another than `appKey`.
     static func isOlder(_ sessionKey: String?, appKey: String?) -> Bool {

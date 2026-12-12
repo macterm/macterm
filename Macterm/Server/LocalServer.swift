@@ -6,11 +6,11 @@ private let logger = Logger(subsystem: appBundleID, category: "LocalServer")
 /// The app's way to the local `macterm _internal server` (design/001, A): it connects
 /// to the server's socket, and starts the bundled server when nothing
 /// answers. It replaces a server that an older app started (design/002, "The
-/// update, step by step").
-///
-/// Nothing in the app calls it yet: v1's panes still run their own zmx.
+/// update, step by step"). The server runs from its `ServerBundle`, not
+/// from the app, so that an update never deletes a running session's file.
 struct LocalServer {
-    /// The server binary (`bundledExecutable`, or a test's own).
+    /// The server binary: the file of `bundle`, else `bundledExecutable`,
+    /// or a test's own.
     var executable: URL
     /// The runtime directory that holds the server's and the sessions'
     /// sockets. The app gives it to the server, so the two agree.
@@ -21,6 +21,12 @@ struct LocalServer {
     /// The folder of the server's `model.json` (`MACTERM_STATE_DIR`). Nil:
     /// the server has no model (design/010 §2).
     var stateDirectory: URL?
+    /// The bundle that `executable` is in (`ServerBundle`). Nil: the server
+    /// starts from the app's own file.
+    var bundle: ServerBundle?
+    /// The server in the app (`bundledExecutable`). A server that runs from
+    /// it is the app's own, from before the bundle.
+    var appExecutable: URL?
 
     /// The server's socket in `directory` (`socket_name` in `server.zig`).
     static let socketName = ".server"
@@ -38,20 +44,40 @@ struct LocalServer {
         Bundle.main.url(forResource: "macterm", withExtension: nil, subdirectory: "bin")
     }
 
-    /// The bundled server, or nil when setup put none in the bundle.
+    /// The bundled server, or nil when setup put none in the bundle. It
+    /// starts from its `ServerBundle`, made once for each launch.
     static var bundled: LocalServer? {
         guard let executable = bundledExecutable,
               let directory = runtimeDirectory(environment: ProcessInfo.processInfo.environment)
         else { return nil }
         return LocalServer(
-            executable: executable,
+            executable: installedBundle?.executable ?? executable,
             directory: directory,
             buildTag: ServerBuilds.bundledKey,
             // The folder of the v1 files (design/010 §2): `model.json` is
             // next to them.
-            stateDirectory: FileStorage.appSupportDirectory()
+            stateDirectory: FileStorage.appSupportDirectory(),
+            bundle: installedBundle,
+            appExecutable: executable
         )
     }
+
+    /// The server's bundle of this launch, or nil when the app has no
+    /// server or no key, or the bundle cannot be made (the server then
+    /// starts from the app's own file, and an update strands its sessions
+    /// as before).
+    private static let installedBundle: ServerBundle? = {
+        guard let source = bundledExecutable, let key = ServerBuilds.bundledKey,
+              let bundleID = Bundle.main.bundleIdentifier
+        else { return nil }
+        let root = ServerBundle.root(appSupport: FileStorage.appSupportDirectory(), flavor: folderName(bundleID: bundleID))
+        do {
+            return try ServerBundle.install(source: source, key: key, bundleID: bundleID, root: root)
+        } catch {
+            logger.error("cannot make the server bundle: \(EnglishErrorText.describe(error), privacy: .public)")
+            return nil
+        }
+    }()
 
     /// The runtime directory as `resolveDir` in `server/src/runtime.zig`
     /// finds it on macOS, with one folder for each build flavor: `macterm`
@@ -150,17 +176,25 @@ struct LocalServer {
 
     /// True when the server that answers is older than this app's
     /// (`ServerReplacement`). The app owns a server that runs from its own
-    /// path, or from a file that an update removed. A build that runs from
-    /// another app (a Debug build next to a Release build) stays.
+    /// file, from any bundle of its flavor (`ServerBundle.root`: each build
+    /// key has its own), from the app's own file (a server from before the
+    /// bundle), or from a file that an update removed. A build that runs
+    /// from another app (a Debug build next to a Release build) stays.
     func shouldReplace(_ hello: MactermProtocol.Hello, executable: ServerExecutable) -> Bool {
         let owns = switch executable {
-        case let .path(path):
-            URL(fileURLWithPath: path).resolvingSymlinksInPath().path
-                == self.executable.resolvingSymlinksInPath().path
+        case let .path(path): owns(path: path)
         case .gone: true
         case .unknown: false
         }
         return ServerReplacement(key: buildTag, ownsServer: owns).replaces(hello)
+    }
+
+    private func owns(path: String) -> Bool {
+        let path = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+        let files = [executable, appExecutable].compactMap { $0?.resolvingSymlinksInPath().path }
+        if files.contains(path) { return true }
+        guard let root = bundle?.root.resolvingSymlinksInPath().path else { return false }
+        return path.hasPrefix(root + "/")
     }
 
     /// Runs `<executable> _internal server`. It returns when the server listens, or at
