@@ -90,12 +90,26 @@ enum CustomPaletteLaunch {
         }
     }
 
-    /// What starts `shell` as a login shell running one command, for a
-    /// listing: `flags(forShell:)` without the interactive flag — a listing
-    /// has no terminal, and an interactive rc would print into its rows.
-    /// csh, tcsh and elvish reject `-l` beside `-c`, so they run it plain.
-    static func loginFlags(forShell shell: String) -> [String] {
-        flags(forShell: shell).filter { $0 != "-i" && $0 != "-Interactive" }
+    /// What starts `shell` running a check, a `requires:` probe or a
+    /// listing (`CustomPaletteRunner`). zsh and bash get the flags of an
+    /// action (`flags(forShell:)`), so a program that only `.zshrc` or
+    /// `.bashrc` puts on the PATH is found by a check as by an action (Ethan,
+    /// issue 0937). The runner then keeps the text that their rc files print
+    /// out of the result (`CustomPaletteOutputMarker`). Every other shell
+    /// runs as a login shell that is not interactive, as before: an
+    /// interactive rc of a shell that the marker line does not parse in would
+    /// print into the rows. csh, tcsh and elvish reject `-l` beside `-c`, so
+    /// they run it plain.
+    static func commandFlags(forShell shell: String) -> [String] {
+        if marksOutput(forShell: shell) { return flags(forShell: shell) }
+        return flags(forShell: shell).filter { $0 != "-i" && $0 != "-Interactive" }
+    }
+
+    /// The shells whose checks and listings run interactive, with their
+    /// output between markers: zsh and bash, which read the marker line
+    /// (`CustomPaletteOutputMarker.line(around:)`) the same way.
+    static func marksOutput(forShell shell: String) -> Bool {
+        ["zsh", "bash"].contains((shell as NSString).lastPathComponent)
     }
 
     /// The arguments put in front of the resolved command: the bundled CLI's
@@ -111,5 +125,43 @@ enum CustomPaletteLaunch {
         let exec = Array(arguments[(split + 1)...])
         guard !exec.isEmpty else { return nil }
         return (Array(arguments[..<split]), exec)
+    }
+}
+
+/// Keeps what the rc files of an interactive shell print out of a check's or
+/// a listing's result. The shell runs `line(around:)`: a marker line on
+/// stdout and on stderr, the command, then the marker again on each, and
+/// the command's own status as the shell's. Only the text between the
+/// markers is the command's (`cut(_:marker:)`). The marker is new for each
+/// run, and it is in no file, so no rc text and no command output can print
+/// it by chance. The command does not get it: the line unsets it first.
+/// Text that an rc prints before the command (a greeting, `no job control`)
+/// and after it (`.zlogout`, `.bash_logout`) is outside the markers.
+enum CustomPaletteOutputMarker {
+    static let variable = "MACTERM_PALETTE_MARKER"
+
+    /// `line` with the markers around it, for zsh and bash. Each word that
+    /// is not the command is a builtin, so an alias of the rc does not
+    /// change it.
+    static func line(around line: String) -> String {
+        #"__macterm_m=$MACTERM_PALETTE_MARKER; builtin unset MACTERM_PALETTE_MARKER; "#
+            + #"builtin printf '%s\n' "$__macterm_m"; builtin printf '%s\n' "$__macterm_m" >&2; "#
+            + line
+            + #"; __macterm_s=$?; builtin printf '\n%s\n' "$__macterm_m"; "#
+            + #"builtin printf '\n%s\n' "$__macterm_m" >&2; builtin exit $__macterm_s"#
+    }
+
+    /// The text between the markers. With no first marker, the command did
+    /// not run: `whole` (the shell's own error, for stderr) or nothing (for
+    /// stdout). With no last marker (the command was ended), all after the
+    /// first marker.
+    static func cut(_ text: String, marker: String, whole: Bool) -> String {
+        let start = marker + "\n"
+        guard let first = text.range(of: start) else { return whole ? text : "" }
+        let rest = text[first.upperBound...]
+        if let last = rest.range(of: "\n" + marker + "\n", options: .backwards) {
+            return String(rest[..<last.lowerBound])
+        }
+        return String(rest)
     }
 }

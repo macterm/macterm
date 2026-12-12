@@ -23,9 +23,9 @@ enum CustomPaletteRunner {
     struct TimedOut: Error {}
 
     /// The user's login shell (`getpwuid`), else `/bin/sh`. Commands start in
-    /// it as a login shell (`CustomPaletteLaunch.loginFlags`), by way of
-    /// `CustomPaletteScript.trampoline`: its rc files are the only place its
-    /// PATH lives.
+    /// it with `CustomPaletteLaunch.commandFlags` (interactive login for zsh
+    /// and bash, as an action), by way of `CustomPaletteScript.trampoline`:
+    /// its rc files are the only place its PATH lives.
     nonisolated static var loginShell: String {
         if let shell = getpwuid(getuid())?.pointee.pw_shell.map({ String(cString: $0) }), !shell.isEmpty {
             return shell
@@ -51,12 +51,22 @@ enum CustomPaletteRunner {
     /// open, so the screen sat on "Listing…" until they finished on their
     /// own. The pipes are read on threads of their own, not Swift's
     /// cooperative pool, and a timeout doesn't wait for them.
-    static func runner(timeout: Duration) -> CustomPaletteCommandRunner {
+    ///
+    /// stdin is `/dev/null`, so an interactive rc that asks a question reads
+    /// end of file and goes on.
+    static func runner(timeout: Duration, shell: String? = nil) -> CustomPaletteCommandRunner {
         { command, environment, currentDirectory in
-            let shell = loginShell
+            let shell = shell ?? loginShell
+            var environment = ProcessInfo.processInfo.environment.merging(environment) { _, override in override }
+            var line = command
+            let marker = CustomPaletteLaunch.marksOutput(forShell: shell) ? UUID().uuidString : nil
+            if let marker {
+                environment[CustomPaletteOutputMarker.variable] = marker
+                line = CustomPaletteOutputMarker.line(around: command)
+            }
             let child = try SpawnedCommand(
-                argv: [shell] + CustomPaletteLaunch.loginFlags(forShell: shell) + [command],
-                environment: ProcessInfo.processInfo.environment.merging(environment) { _, override in override },
+                argv: [shell] + CustomPaletteLaunch.commandFlags(forShell: shell) + [line],
+                environment: environment,
                 currentDirectory: currentDirectory.flatMap { FileManager.default.fileExists(atPath: $0) ? $0 : nil }
             )
             let output = Task { await child.drain(child.stdout) }
@@ -83,7 +93,13 @@ enum CustomPaletteRunner {
             // timeout task throws, and then its exit status (143) comes
             // first. The timeout still wins.
             if child.didTimeOut { throw TimedOut() }
-            return await CustomPaletteCommandResult(stdout: output.value, stderr: errors.value, status: status)
+            let (stdout, stderr) = await (output.value, errors.value)
+            guard let marker else { return CustomPaletteCommandResult(stdout: stdout, stderr: stderr, status: status) }
+            return CustomPaletteCommandResult(
+                stdout: CustomPaletteOutputMarker.cut(stdout, marker: marker, whole: false),
+                stderr: CustomPaletteOutputMarker.cut(stderr, marker: marker, whole: true),
+                status: status
+            )
         }
     }
 }

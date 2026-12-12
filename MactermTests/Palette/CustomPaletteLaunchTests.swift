@@ -25,15 +25,34 @@ struct CustomPaletteLaunchTests {
         #expect(CustomPaletteLaunch.flags(forShell: "/usr/local/bin/pwsh") == ["-Login", "-Interactive", "-Command"])
     }
 
-    /// A listing's login shell: no interactive flag, and plain `-c` for the
-    /// shells that refuse `-l` beside it.
+    /// A check's or a listing's shell: zsh and bash as an action
+    /// (interactive login, with marked output); every other shell as a
+    /// login shell with no interactive flag, and plain `-c` for the shells
+    /// that refuse `-l` beside it.
     @Test
-    func a_listing_starts_its_shell_as_a_login_shell_where_it_can() {
-        #expect(CustomPaletteLaunch.loginFlags(forShell: "/bin/zsh") == ["-l", "-c"])
-        #expect(CustomPaletteLaunch.loginFlags(forShell: "/opt/homebrew/bin/nu") == ["-l", "-c"])
-        #expect(CustomPaletteLaunch.loginFlags(forShell: "/bin/tcsh") == ["-c"])
-        #expect(CustomPaletteLaunch.loginFlags(forShell: "/opt/homebrew/bin/elvish") == ["-c"])
-        #expect(CustomPaletteLaunch.loginFlags(forShell: "/usr/local/bin/pwsh") == ["-Login", "-Command"])
+    func a_listing_starts_zsh_and_bash_as_an_action_and_other_shells_as_login_shells() {
+        #expect(CustomPaletteLaunch.commandFlags(forShell: "/bin/zsh") == ["-i", "-l", "-c"])
+        #expect(CustomPaletteLaunch.commandFlags(forShell: "/opt/homebrew/bin/bash") == ["-i", "-l", "-c"])
+        #expect(CustomPaletteLaunch.commandFlags(forShell: "/opt/homebrew/bin/nu") == ["-l", "-c"])
+        #expect(CustomPaletteLaunch.commandFlags(forShell: "/opt/homebrew/bin/fish") == ["-l", "-c"])
+        #expect(CustomPaletteLaunch.commandFlags(forShell: "/bin/sh") == ["-l", "-c"])
+        #expect(CustomPaletteLaunch.commandFlags(forShell: "/bin/tcsh") == ["-c"])
+        #expect(CustomPaletteLaunch.commandFlags(forShell: "/opt/homebrew/bin/elvish") == ["-c"])
+        #expect(CustomPaletteLaunch.commandFlags(forShell: "/usr/local/bin/pwsh") == ["-Login", "-Command"])
+        #expect(CustomPaletteLaunch.marksOutput(forShell: "/bin/zsh"))
+        #expect(!CustomPaletteLaunch.marksOutput(forShell: "/opt/homebrew/bin/nu"))
+    }
+
+    /// Only the text between the markers is the command's.
+    @Test
+    func only_the_text_between_the_markers_is_the_commands() {
+        let cut = { (text: String, whole: Bool) in CustomPaletteOutputMarker.cut(text, marker: "M", whole: whole) }
+        #expect(cut("hello\nM\nrow 1\nrow 2\n\nM\nbye\n", false) == "row 1\nrow 2\n")
+        #expect(cut("M\nno newline\nM\n", false) == "no newline", "the newline before the last marker is the line's")
+        #expect(cut("M\n\nM\n", false).isEmpty)
+        #expect(cut("M\nrow 1\nrow 2", false) == "row 1\nrow 2", "ended before the last marker")
+        #expect(cut("rc: error\n", false).isEmpty, "the command did not run")
+        #expect(cut("rc: error\n", true) == "rc: error\n", "the shell's own error stays")
     }
 
     @Test
