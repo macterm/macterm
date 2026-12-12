@@ -25,12 +25,45 @@ desk_wait_prompt() {
   take_until 60 desk_prompt_now || { take_log "screen: $(desk_cli pane dump | tail -n 8)"; take_die "no prompt after 60 s"; }
 }
 
+summary_done() { desk_cli project memory orbit-api 2>/dev/null | grep -Eq '^summary\[done\]: .{40}'; }
+
 # The frame of the clip (the take window).
 FX=${FX:-420} FY=${FY:-110} FW=${FW:-1240} FH=${FH:-800}
-# The region that the zoom shows: the trailing side of the window, where the
-# panel is. The panel is about 380 pt wide.
-ZW=${ZW:-480} ZH=${ZH:-600}
-ZX=${ZX:-$((FX + FW - ZW))} ZY=${ZY:-$((FY + 40))}
+# The two views of the zoom (2x). The panel is as tall as the window, so one
+# view cannot hold it at this zoom. The first view is its top (the summary
+# and the failure card), the second is its bottom (Suggested, Git, Recent).
+# Both views have the aspect of the frame and the trailing edge of it.
+ZW=${ZW:-620} ZH=${ZH:-400}
+ZX=${ZX:-$((FX + FW - ZW))}
+ZY1=${ZY1:-$((FY + 50))} ZY2=${ZY2:-$((FY + FH - ZH))}
+# The summary takes the time that Apple Intelligence needs. The wait is
+# played this many times faster (the zoom moves stay at normal speed).
+SPEED=${SPEED:-3}
+
+# now_s: seconds of the master, the same time base as the focus timeline.
+now_s() { perl -e 'printf "%.2f", $ARGV[0] - $ARGV[1]' "$(take_now)" "$TAKE_REC_MARK"; }
+
+# speed_up <from s> <to s> <k>: play the master from..to k times faster, and
+# move the focus timeline and the trim with it. The master is kept as
+# take.orig.mov.
+speed_up() {
+  local from=$1 to=$2 k=$3 orig="$DESK_OUT/take.orig.mov"
+  mv "$DESK_MASTER" "$orig"
+  ffmpeg -nostdin -loglevel error -y -i "$orig" -filter_complex \
+    "[0:v]trim=0:$from,setpts=PTS-STARTPTS[a];[0:v]trim=$from:$to,setpts=(PTS-STARTPTS)/$k[b];[0:v]trim=start=$to,setpts=PTS-STARTPTS[c];[a][b][c]concat=n=3:v=1:a=0,fps=$DESK_FPS[o]" \
+    -map '[o]' -c:v libx264 -crf 12 -preset veryfast -pix_fmt yuv420p "$DESK_MASTER"
+  python3 - "$TAKE_FOCUS" "$from" "$to" "$k" <<'PY'
+import json, sys
+path, a, b, k = sys.argv[1], *map(float, sys.argv[2:])
+def remap(t):
+    if t <= a: return t
+    if t <= b: return a + (t - a) / k
+    return t - (b - a) * (1 - 1 / k)
+rows = [json.loads(l) for l in open(path) if l.strip()]
+for r in rows: r["t"] = round(remap(r["t"]), 3)
+open(path, "w").write("".join(json.dumps(r) + "\n" for r in rows))
+PY
+}
 
 desk_begin 04-project-insights
 desk_pref macterm.sidebar.outline -bool true
@@ -73,7 +106,8 @@ for c in "git log --oneline" "git status -s" "python3 test_cart.py"; do
   sleep 1.5
   desk_wait_prompt
 done
-desk_line clear
+# Ctrl-L clears the screen, and is no command that Recent would list.
+desk_key 37 control # l
 sleep 1
 desk_wait_prompt
 take_log "memory: $(desk_cli project memory orbit-api 2>&1 | tr '\n' ';' | cut -c1-600)"
@@ -81,25 +115,45 @@ sleep 2
 if [ -n "${TRIAL:-}" ]; then
   screencapture -x "$DESK_OUT/trial.png"
   take_log "trial picture: $DESK_OUT/trial.png"
+  if [ "$TRIAL" = 2 ]; then
+    desk_preflight
+    desk_key 34 command # i
+    sleep 1.5
+    screencapture -x "$DESK_OUT/trial-panel-0.png"
+    take_until 90 summary_done || take_die "the summary did not finish in 90 s"
+    sleep 1
+    screencapture -x "$DESK_OUT/trial-panel.png"
+  fi
   exit 0
 fi
 desk_preflight
 desk_rec_start
-sleep 1.5 # a beat on the first picture
+sleep 0.4 # a beat on the first picture
 START=$(perl -e 'printf "%.2f", $ARGV[0] - $ARGV[1]' "$(take_now)" "$TAKE_REC_MARK")
 
-# Command-I opens the panel. The zoom goes to it as the summary streams in.
+# Command-I opens the panel. The zoom goes to its top as the summary streams
+# in, then to its bottom, then out.
 desk_key 34 command # i
-sleep 1
-take_focus "$ZX" "$ZY" "$ZW" "$ZH"
-summary_done() { desk_cli project memory orbit-api 2>/dev/null | grep -Eq '^summary\[done\]: .{40}'; }
+sleep 0.5
+take_focus "$ZX" "$ZY1" "$ZW" "$ZH"
+sleep 1.8 # the zoom in arrives
+RAMP_FROM=$(now_s)
 take_until 90 summary_done || take_die "the summary did not finish in 90 s"
-sleep 3 # a beat to read it
+RAMP_TO=$(now_s)
+sleep 1.5 # a beat to read it
 take_log "memory: $(desk_cli project memory orbit-api 2>&1 | tr '\n' ';' | cut -c1-900)"
+take_focus "$ZX" "$ZY2" "$ZW" "$ZH"
+sleep 2.6 # the pan arrives, and a beat on Suggested and Recent
 take_focus full
-sleep 2.2 # the zoom out arrives and holds
-END=$(perl -e 'printf "%.2f", $ARGV[0] - $ARGV[1]' "$(take_now)" "$TAKE_REC_MARK")
+sleep 1.7 # the zoom out arrives and holds
+END=$(now_s)
 
 desk_rec_stop
 desk_end
+# The wait for the summary, faster. The cut stays inside the held zoom.
+RAMP_TO=$(perl -e 'print $ARGV[0] + 0' "$RAMP_TO")
+if perl -e 'exit !($ARGV[1] - $ARGV[0] > 1.0)' "$RAMP_FROM" "$RAMP_TO"; then
+  speed_up "$RAMP_FROM" "$RAMP_TO" "$SPEED"
+  END=$(perl -e 'printf "%.2f", $ARGV[0] - ($ARGV[2] - $ARGV[1]) * (1 - 1 / $ARGV[3])' "$END" "$RAMP_FROM" "$RAMP_TO" "$SPEED")
+fi
 desk_encode "$START" "$END"
