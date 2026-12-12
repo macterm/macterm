@@ -52,7 +52,7 @@ FILE_TOKENS = {
     "scripts/record-demos/desktop/lib.sh": ["--workspace focused"],
     # The take of demo 5 runs in an empty desktop space of AeroSpace.
     "scripts/record-demos/AGENTS.md": ["AeroSpace workspace"],
-    "scripts/record-demos/desktop/05-program-status.sh": ["AeroSpace workspace"],
+    "scripts/record-demos/desktop/05-program-status.sh": ["AeroSpace workspace", "aerospace workspace 9"],
     # The key of version 1 of model.json, in prose.
     "server/src/model/model.zig": ["`workspaces`"],
 }
