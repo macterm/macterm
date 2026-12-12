@@ -1048,13 +1048,17 @@ struct EmptyProjectView: View {
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             if isEditing {
-                PanelEditBar(add: { showsGallery = true }, done: { appState.endEditingPanels(in: windowState) })
+                PanelEditBar(
+                    escapeEnds: !windowState.isCommandPaletteVisible,
+                    add: { showsGallery = true },
+                    done: { appState.endEditingPanels(in: windowState) }
+                )
             }
         }
         .sheet(isPresented: $showsGallery) {
             PanelGallery(
                 project: project,
-                installed: screen.installed,
+                installed: ProjectPanelGrid.hasExtensionPanels(project) ? screen.installed : [],
                 onScreen: Set(screen.editable.screen.map(\.panel))
             ) { offer, size in
                 appState.editPanels(in: windowState) { $0.addToScreen(offer, size: size) }

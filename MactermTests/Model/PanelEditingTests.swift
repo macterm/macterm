@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 @testable import Macterm
 import Testing
@@ -176,6 +177,62 @@ struct PanelEditingTests {
         moved.move("a/Small", .right, columns: 4, drawn: drawn)
         #expect(Self.cell(moved, "a/Small") == Cell(column: 3, row: 1))
         #expect(moved.place(of: "a/Small", moved: .right, columns: 4, drawn: Self.drawn(moved, columns: 4)) == nil)
+    }
+
+    // MARK: - A window narrower than the panel
+
+    @Test
+    func a_panel_wider_than_the_window_does_not_move() {
+        // In 3 columns the 4-column strip draws cut to 3: its full width
+        // cannot be checked there, so it keeps its stored cell.
+        let arrangement = Self.arrangement
+        let drawn = Self.drawn(arrangement, columns: 3)
+        var edited = arrangement
+        edited.drop("macterm/project", at: Cell(column: 0, row: 6), columns: 3, drawn: drawn)
+        #expect(edited == arrangement)
+        for direction in PanelMoveDirection.allCases {
+            #expect(arrangement.place(of: "macterm/project", moved: direction, columns: 3, drawn: drawn) == nil)
+        }
+    }
+
+    @Test
+    func a_size_wider_than_the_window_is_refused() {
+        var arrangement = Self.arrangement
+        arrangement.resize("a/Small", to: .medium, columns: 1, drawn: [:])
+        #expect(arrangement == Self.arrangement)
+        #expect(!PanelArrangement.canPlace(.wide, columns: 3))
+        #expect(PanelArrangement.canPlace(.medium, columns: 3))
+        #expect(!PanelArrangement.canPlace(.small, columns: 1), "stacked panels have no lattice")
+    }
+
+    @Test
+    func a_narrow_window_moves_down_past_the_panels_that_draw_there() {
+        let arrangement = Self.arrangement
+        let drawn = Self.drawn(arrangement, columns: 4)
+        // The small panel draws at (2, 1). Down, column 2 is free from row 2.
+        #expect(arrangement.place(of: "a/Small", moved: .down, columns: 4, drawn: drawn) == Cell(column: 2, row: 2))
+    }
+
+    @Test
+    func a_move_down_from_the_bottom_goes_one_row_down() {
+        var arrangement = Self.arrangement
+        arrangement.screen.append(Self.placed("a/Bottom", .small, 5, 9))
+        let drawn = Self.drawn(arrangement, columns: 6)
+        #expect(arrangement.place(of: "a/Bottom", moved: .down, columns: 6, drawn: drawn) == Cell(column: 5, row: 10))
+    }
+
+    // MARK: - Points and cells
+
+    @Test
+    func a_point_goes_to_the_nearest_cell_and_a_cell_to_its_rect() {
+        let pitch = PanelLattice.cell + PanelLattice.gap
+        let rowPitch = PanelLattice.row + PanelLattice.gap
+        #expect(ProjectScreenGrid.cell(nearest: CGPoint(x: pitch * 2.4, y: rowPitch * 0.6)) == Cell(column: 2, row: 1))
+        #expect(ProjectScreenGrid.cell(nearest: CGPoint(x: -pitch * 0.4, y: 0)) == Cell(column: 0, row: 0))
+        let rect = ProjectScreenGrid.rect(of: PanelLattice.Area(cell: Cell(column: 1, row: 2), span: PanelSize.medium.span))
+        #expect(rect == CGRect(x: pitch, y: rowPitch * 2, width: 280, height: 134))
+        let layout = ProjectScreenGrid.layout(Self.arrangement.screen, width: 2 * ProjectScreenGrid.padding + ProjectScreenGrid.length(6))
+        #expect(layout.frames.allSatisfy { $0.area.map(ProjectScreenGrid.rect(of:)) == $0.rect })
     }
 
     // MARK: - The first edit with no file

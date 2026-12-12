@@ -29,8 +29,8 @@ struct PanelEditChrome: ViewModifier {
                     Button(action: remove) {
                         Image(systemName: "minus.circle.fill")
                             .font(.system(size: 18))
-                            .symbolRenderingMode(.palette)
-                            .foregroundStyle(.white, .secondary)
+                            .symbolRenderingMode(.hierarchical)
+                            .foregroundStyle(.secondary)
                     }
                     .buttonStyle(.plain)
                     .help(String(localized: "Remove Panel"))
@@ -52,8 +52,10 @@ enum PanelEditMetrics {
 }
 
 /// The bar of Edit Panels over the project screen: Add Panel (+), which
-/// opens the panel gallery, and Done. Escape is Done too.
+/// opens the panel gallery, and Done. Escape is Done too, but not while the
+/// palette is up: there Escape is the palette's.
 struct PanelEditBar: View {
+    let escapeEnds: Bool
     let add: () -> Void
     let done: () -> Void
 
@@ -67,7 +69,7 @@ struct PanelEditBar: View {
             .help(String(localized: "Add Panel"))
             Button("Done", action: done)
                 .buttonStyle(.borderedProminent)
-                .keyboardShortcut(.cancelAction)
+                .keyboardShortcut(escapeEnds ? .cancelAction : nil)
         }
         .padding(.horizontal, ProjectScreenGrid.padding)
         .padding(.top, 12)
@@ -120,7 +122,9 @@ extension PanelMoveDirection {
 /// and an Add button.
 struct PanelGallery: View {
     let project: Project
-    /// The installed extension panels (`ProjectPanelGrid.Screen.installed`).
+    /// The installed extension panels (`ProjectPanelGrid.Screen.installed`):
+    /// none for a project that draws no extension panel
+    /// (`ProjectPanelGrid.hasExtensionPanels`).
     let installed: [ExtensionPanel]
     /// The panels on the screen now.
     let onScreen: Set<String>
@@ -142,7 +146,7 @@ struct PanelGallery: View {
     }
 
     private var sources: [Source] {
-        var sources = [Source(id: PanelOffer.macterm, name: appDisplayName, icon: nil)]
+        var sources = [Source(id: PanelOffer.macterm, name: "Macterm", icon: nil)]
         for panel in forScreen {
             let owner = PanelOffer.owner(of: panel.id)
             if !sources.contains(where: { $0.id == owner }) {
@@ -184,8 +188,6 @@ struct PanelGallery: View {
         if items.isEmpty {
             ContentUnavailableView {
                 Label("No Panels to Add", systemImage: "square.grid.2x2")
-            } description: {
-                Text("Every panel of this source is on the screen.")
             }
         } else {
             ScrollView {
@@ -210,25 +212,30 @@ struct PanelGallery: View {
     }
 }
 
-/// One panel of the gallery: its name, a preview at the size that the menu
-/// picks, and Add.
+/// One panel of the gallery: a preview at the size that the menu picks, the
+/// menu and Add. An extension panel runs once for its preview, because only
+/// the panels on the screen run.
 private struct PanelGalleryItem: View {
     let project: Project
     let offer: PanelOffer
     let extensionPanel: ExtensionPanel?
     let add: (PanelSize) -> Void
 
+    @Environment(AppState.self)
+    private var appState
     @State
     private var size: PanelSize?
 
     var body: some View {
         let size = size ?? offer.size
-        let title = PanelNames.title(of: offer.id, extensionPanel: extensionPanel)
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
-                Text(verbatim: title)
-                    .font(.headline)
-                Spacer()
+        let rect = ProjectScreenGrid.rect(of: PanelLattice.Area(cell: .init(column: 0, row: 0), span: size.span))
+        HStack(alignment: .top, spacing: 16) {
+            ProjectPanelView(panel: offer.id, extensionPanel: extensionPanel, size: size, project: project, onLattice: true)
+                .disabled(true)
+                .allowsHitTesting(false)
+                .frame(width: rect.width, height: rect.height)
+                .accessibilityLabel(Text(verbatim: PanelNames.title(of: offer.id, extensionPanel: extensionPanel)))
+            VStack(alignment: .leading, spacing: 8) {
                 if offer.sizes.count > 1 {
                     Picker("Size", selection: Binding(get: { size }, set: { self.size = $0 })) {
                         ForEach(offer.sizes, id: \.self) { size in
@@ -241,11 +248,10 @@ private struct PanelGalleryItem: View {
                 }
                 Button("Add") { add(size) }
             }
-            let rect = ProjectScreenGrid.rect(of: PanelLattice.Area(cell: .init(column: 0, row: 0), span: size.span))
-            ProjectPanelView(panel: offer.id, extensionPanel: extensionPanel, size: size, project: project, onLattice: true)
-                .allowsHitTesting(false)
-                .frame(width: rect.width, height: rect.height)
-                .accessibilityLabel(Text(verbatim: title))
+        }
+        .task(id: extensionPanel?.runID) {
+            guard let extensionPanel else { return }
+            await appState.extensionPanels.refresh(extensionPanel, in: project, store: appState.customPalettes)
         }
     }
 }

@@ -3512,22 +3512,6 @@
         }
       }
     },
-    "Every panel of this source is on the screen." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 항목의 모든 패널이 화면에 있습니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此来源的所有面板都已在屏幕上。"
-          }
-        }
-      }
-    },
     "Every time" : {
       "localizations" : {
         "ko" : {

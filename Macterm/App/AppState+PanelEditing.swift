@@ -6,6 +6,11 @@ private let logger = Logger(subsystem: appBundleID, category: "PanelEditing")
 /// Edit Panels (design 018 §3): one window edits the panels of its project
 /// screen. The edit is a draft of that window (`WindowState.panelEdit`).
 /// Its end writes `panels.yaml`, and then every window shows the change.
+///
+/// One window edits at a time. The draft is the whole arrangement, so a
+/// second draft would write over the first at its end. A start in another
+/// window, and a Remove Panel outside edit mode, therefore end the edit
+/// that goes on first, and start from what it wrote.
 extension AppState {
     /// The project whose panels `window` shows now: its project screen, or a
     /// project of the tree with no tabs. nil while the window shows a tab.
@@ -20,6 +25,7 @@ extension AppState {
     /// is not written over: the toast says so, and nothing starts.
     func beginEditingPanels(in window: WindowState) {
         guard window.panelEdit == nil, let project = projectWithPanels(in: window) else { return }
+        endEveryPanelEdit()
         panelLayout.reloadIfChanged()
         guard !panelLayout.isInvalid else {
             presentToast(
@@ -41,6 +47,14 @@ extension AppState {
         writePanels(draft.arrangement)
     }
 
+    /// Ends the edit of every window: before another edit or a write starts,
+    /// and at quit (`persistForTermination`).
+    func endEveryPanelEdit() {
+        for window in windowRegistry.windows where window.panelEdit != nil {
+            endEditingPanels(in: window)
+        }
+    }
+
     /// Applies `change` to the draft of `window`.
     func editPanels(in window: WindowState, _ change: (inout PanelArrangement) -> Void) {
         guard var draft = window.panelEdit else { return }
@@ -55,6 +69,7 @@ extension AppState {
             editPanels(in: window) { $0.removeFromScreen(id) }
             return
         }
+        endEveryPanelEdit()
         panelLayout.reloadIfChanged()
         guard !panelLayout.isInvalid else {
             presentToast(

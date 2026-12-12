@@ -46,8 +46,17 @@ enum PanelMoveDirection: CaseIterable {
 /// each panel draws in it (`PanelLattice.layout`). A narrow window draws some
 /// panels away from their stored cells, so the new place must be free there
 /// and in the stored arrangement. Then the panel overlaps nothing that the
-/// window shows now, and nothing in a wide window.
+/// window shows now, and nothing in a wide window. A panel wider than the
+/// window draws cut to its width, so its full width cannot be checked
+/// there: it does not move, and a size wider than the window is not
+/// offered (`canPlace`).
 extension PanelArrangement {
+    /// Whether a panel of `size` can get a new place in a window of
+    /// `columns` columns: its full width fits the window.
+    static func canPlace(_ size: PanelSize, columns: Int) -> Bool {
+        columns >= 2 && size.span.columns <= columns
+    }
+
     /// Takes a panel off the screen. It stays in `seen`, so it stays removed.
     mutating func removeFromScreen(_ id: String) {
         screen.removeAll { $0.panel == id }
@@ -85,7 +94,9 @@ extension PanelArrangement {
 
     /// Drops the panel `id` at the free place nearest to `target`.
     mutating func drop(_ id: String, at target: PanelLattice.Cell, columns: Int, drawn: [String: PanelLattice.Area]) {
-        guard let index = screen.firstIndex(where: { $0.panel == id }) else { return }
+        guard let index = screen.firstIndex(where: { $0.panel == id }),
+              Self.canPlace(screen[index].size, columns: columns)
+        else { return }
         screen[index].cell = nearestPlace(for: id, size: screen[index].size, to: target, columns: columns, drawn: drawn)
     }
 
@@ -98,7 +109,7 @@ extension PanelArrangement {
         columns: Int,
         drawn: [String: PanelLattice.Area]
     ) -> PanelLattice.Cell? {
-        guard let panel = screen.first(where: { $0.panel == id }) else { return nil }
+        guard let panel = screen.first(where: { $0.panel == id }), Self.canPlace(panel.size, columns: columns) else { return nil }
         let start = drawn[id]?.cell ?? panel.cell
         let occupied = occupied(besides: id, drawn: drawn)
         let bottom = occupied.map { $0.cell.row + $0.span.rows }.max() ?? 0
@@ -124,7 +135,9 @@ extension PanelArrangement {
     /// draws when the new size fits there, else it goes to the free place
     /// nearest to it.
     mutating func resize(_ id: String, to size: PanelSize, columns: Int, drawn: [String: PanelLattice.Area]) {
-        guard let index = screen.firstIndex(where: { $0.panel == id }), screen[index].size != size else { return }
+        guard let index = screen.firstIndex(where: { $0.panel == id }), screen[index].size != size,
+              Self.canPlace(size, columns: columns)
+        else { return }
         let start = drawn[id]?.cell ?? screen[index].cell
         screen[index].size = size
         screen[index].cell = nearestPlace(for: id, size: size, to: start, columns: columns, drawn: drawn)

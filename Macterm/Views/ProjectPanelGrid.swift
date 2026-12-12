@@ -21,9 +21,19 @@ struct ProjectPanelGrid: View {
     private var appState
     @Environment(WindowState.self)
     private var windowState
-    /// The panel that the user drags in edit mode, and how far.
-    @State
-    private var drag: (panel: String, translation: CGSize)?
+    /// The panel that the user drags in edit mode, and how far. A gesture
+    /// state, so a cancelled drag leaves nothing behind.
+    @GestureState
+    private var drag: PanelDrag?
+
+    private struct PanelDrag: Equatable {
+        let panel: String
+        let translation: CGSize
+    }
+
+    /// The space of the panels' area: a drag measures in it, not in the
+    /// panel that moves under the pointer.
+    private static let space = "ProjectPanelGrid"
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -44,6 +54,8 @@ struct ProjectPanelGrid: View {
                     project: project,
                     onLattice: layout.columns > 1
                 )
+                // `disabled` also stops VoiceOver and the keyboard.
+                .disabled(isEditing)
                 .allowsHitTesting(!isEditing)
                 .frame(width: frame.rect.width, height: frame.rect.height)
                 .modifier(PanelEditChrome(
@@ -53,7 +65,7 @@ struct ProjectPanelGrid: View {
                     remove: { remove(frame.panel) }
                 ))
                 .contentShape(.rect)
-                .gesture(dragGesture(for: frame), including: canDrag ? .all : .subviews)
+                .gesture(dragGesture(for: frame), including: canDrag(frame) ? .all : .subviews)
                 .contextMenu { menu(for: frame) }
                 .offset(
                     x: frame.rect.minX + (dragged ? drag?.translation.width ?? 0 : 0),
@@ -63,10 +75,14 @@ struct ProjectPanelGrid: View {
             }
         }
         .frame(width: layout.size.width, height: layout.size.height, alignment: .topLeading)
+        .coordinateSpace(.named(Self.space))
     }
 
-    /// A drag moves a panel only in edit mode, on the lattice.
-    private var canDrag: Bool { isEditing && layout.columns > 1 }
+    /// A drag moves a panel only in edit mode, and only a panel that the
+    /// window holds at its full width (`PanelArrangement.canPlace`).
+    private func canDrag(_ frame: ProjectScreenGrid.Frame) -> Bool {
+        isEditing && PanelArrangement.canPlace(frame.size, columns: layout.columns)
+    }
 
     /// Where each panel draws now, for the rules of an edit.
     private var drawn: [String: PanelLattice.Area] {
@@ -74,10 +90,9 @@ struct ProjectPanelGrid: View {
     }
 
     private func dragGesture(for frame: ProjectScreenGrid.Frame) -> some Gesture {
-        DragGesture(minimumDistance: 4)
-            .onChanged { value in drag = (frame.panel, value.translation) }
+        DragGesture(minimumDistance: 4, coordinateSpace: .named(Self.space))
+            .updating($drag) { value, drag, _ in drag = PanelDrag(panel: frame.panel, translation: value.translation) }
             .onEnded { value in
-                drag = nil
                 let target = ProjectScreenGrid.cell(nearest: CGPoint(
                     x: frame.rect.minX + value.translation.width,
                     y: frame.rect.minY + value.translation.height
@@ -108,7 +123,9 @@ struct ProjectPanelGrid: View {
     @ViewBuilder
     private func menu(for frame: ProjectScreenGrid.Frame) -> some View {
         if isEditing {
+            // A size wider than the window has no place to check (`canPlace`).
             let sizes = PanelNames.sizes(of: frame.panel, extensionPanel: extensionPanels[frame.panel])
+                .filter { $0 == frame.size || PanelArrangement.canPlace($0, columns: layout.columns) }
             if sizes.count > 1 {
                 Picker("Size", selection: Binding(
                     get: { frame.size },
