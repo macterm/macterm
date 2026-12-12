@@ -175,9 +175,7 @@ struct RemoteHostsTests {
     func a_roaming_link_whose_first_open_fails_opens_on_the_next_try() async throws {
         try await withSSHDHost { host in
             // The first try uses a key that the host does not know, so its
-            // handshake fails at the time limit. A short time limit was not a
-            // sure fault: the kernel rounds it up, and a fast runner's
-            // handshake finished in it.
+            // handshake fails at the time limit on any machine.
             let fixture = Fixture(host, roaming: true, wrongKey: { $0 == 0 })
             let pane = fixture.pane()
             let connect = Date()
