@@ -64,6 +64,16 @@ if ! key="$(plutil -extract key raw -o - "${manifest}" 2>/dev/null)" || [[ -z "$
   echo "error: ${manifest} is not there. Run 'mise run setup' to get it." >&2
   exit 1
 fi
+# The binary must be the build of the manifest. The app reads its keys from
+# the manifest (the file names below and `session-key`), not from the binary.
+# A binary that someone copied in by hand would give the app the keys of
+# another build, and the app would then mark the wrong sessions as older.
+binary_version="$("${destination}" version 2>/dev/null | awk '$1 == "zmx" { print $2 }')"
+if [[ "${binary_version}" != *"+thdxg.${key}" ]]; then
+  echo "error: ${server_source} is not the build of ${manifest} (key ${key}, binary ${binary_version:-unknown})." >&2
+  echo "       Run 'mise run setup' to install the server and its manifest together." >&2
+  exit 1
+fi
 server_dir="${resources}/server"
 rm -rf "${server_dir}"
 mkdir -p "${server_dir}"
