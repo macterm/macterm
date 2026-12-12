@@ -170,7 +170,7 @@ macOS attributes work that needs privacy permission (Local Network, TCC) to the 
 - **The Mac's server and its sessions run from a bundle outside the app** (`ServerBundle` in the app, research 0584 option A): `<Application Support>/server/<flavor>/<key>-<digest>/Server/Contents/MacOS/server`, next to an `Info.plist` with the app's identifier. An update deletes the old app bundle, not this file. So a session keeps its file, and tccd keeps the app's grants for its programs.
   - tccd takes the identifier from the `Info.plist` next to the file, then checks the signature in the Mach-O against the grant (identifier and certificate, not the cdhash). A file with no `Info.plist` is a path with no grant. No seal and no LaunchServices record are needed (measured on macOS 27.3, research 0584).
   - The server spawns each session from its own file (`selfExe`), so the session needs no change.
-  - The app removes a bundle only when no session and no server runs from it. A removal while a session runs from it is the bug again.
+  - The app removes a bundle only when no process runs from it. A removal while a session runs from it is the bug again.
   - Re-measure on each new macOS: the rule of tccd is not documented.
 - **An update removes the protected folders from each session that runs from a deleted file.** That is a session that started from the app bundle's own file, before the server bundle. The update deletes the old bundle, so the session process has no file. tccd then cannot read its path (`proc_pidpath` fails with `ENOENT`). It denies Documents, Desktop and Downloads to the session and its programs.
   - An exec in place does not help: a running shell keeps its identity.

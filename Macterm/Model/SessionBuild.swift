@@ -17,10 +17,10 @@ import Foundation
 /// and macOS attribution"). Only a restart gives the access back.
 ///
 /// A session now runs from the server's bundle outside the app
-/// (`ServerBundle`), and an update does not delete that file. So the key
-/// alone marks a session that started from such a bundle. The check of
-/// the deleted file stays for the sessions that started from the app's own
-/// file, before the bundle: the first update after it strands them.
+/// (`ServerBundle`). An update does not delete that file, so only the key
+/// marks such a session. The check of the deleted file is for a session
+/// that started from the app's own file, before the bundle. The first
+/// update after the bundle deletes that file.
 enum SessionBuild {
     /// Whether the session's build key is another than `appKey`.
     static func isOlder(_ sessionKey: String?, appKey: String?) -> Bool {

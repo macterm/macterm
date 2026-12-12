@@ -137,32 +137,26 @@ actor LocalSessions: ServerEndpoint {
         watch(connection)
         if !prunedBundles {
             prunedBundles = true
-            Task { await pruneBundles(connection) }
+            Task { await pruneBundles() }
         }
         return connection
     }
 
     /// Whether this launch removed the server bundles that nothing runs
-    /// from. Once for each launch: a bundle of an older key goes at the next
-    /// launch after its last session ended.
+    /// from. This occurs once for each launch. The app removes a bundle of an
+    /// older key at the first launch after its last session ended.
     private var prunedBundles = false
 
-    /// Removes the server bundles that no session and no server runs from
-    /// (`ServerBundle.removable`). The list is the server's, which knows each
-    /// session of the runtime folder, so it names each process that can run
-    /// from a bundle of this flavor. A failed list removes nothing.
-    private func pruneBundles(_ connection: ServerConnection) async {
-        guard let bundle = server?.bundle,
-              let sessions = try? await connection.call(MactermProtocol.SessionList.self, .init(), timeout: serverRequestTimeout)
-        else { return }
-        var runners = sessions.sessions.map(SessionInfo.init).map { session in
-            ServerBundle.Runner(key: session.buildKey, path: session.pid.flatMap(ProcessInspector.executablePath(pid:)))
-        }
-        runners.append(ServerBundle.Runner(
-            key: connection.serverHello.buildKey,
-            path: connection.serverPID.flatMap(ProcessInspector.executablePath(pid:))
-        ))
-        await Task.detached(priority: .utility) { bundle.prune(runners: runners) }.value
+    /// Removes the server bundles that no process runs from
+    /// (`ServerBundle.removable`). The kernel's list of processes is the
+    /// source, not the server's list of sessions: a session that is stopped
+    /// or slow is not in the server's list, but it runs from its bundle.
+    private func pruneBundles() async {
+        guard let bundle = server?.bundle else { return }
+        await Task.detached(priority: .utility) {
+            guard let running = ServerBundle.runningFiles() else { return }
+            bundle.prune(running: running)
+        }.value
     }
 
     private func drop(_ old: ServerConnection) {

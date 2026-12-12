@@ -45,8 +45,8 @@ struct ServerBundle: Equatable {
     static let executableName = "server"
     /// The name of the bundle folder in a key's folder.
     static let bundleName = "Server"
-    /// A folder younger than this stays: another app can have made it a
-    /// moment ago, and its server has not started yet.
+    /// A folder that was made or used less than this time ago is kept:
+    /// another app can start its server from it now.
     static let freshInterval: TimeInterval = 60
 
     /// The server's file in the bundle.
@@ -67,12 +67,15 @@ struct ServerBundle: Equatable {
         appSupport.appending(path: "server/\(flavor)", directoryHint: .isDirectory)
     }
 
-    /// The two keys of the bundle's `Info.plist`. tccd takes the identifier
-    /// from it. With no `Info.plist`, tccd treats the file as a path with no
-    /// grant (measured).
-    static func info(bundleID: String) -> [String: String] {
-        ["CFBundleIdentifier": bundleID, "CFBundleExecutable": executableName]
+    /// The keys of the bundle's `Info.plist`. tccd takes the identifier from
+    /// it. With no `Info.plist`, tccd treats the file as a path with no grant
+    /// (measured). `MactermSource` is the app's server file that the bundle
+    /// is a copy of (`source(ofServer:)`).
+    static func info(bundleID: String, source: String) -> [String: String] {
+        ["CFBundleIdentifier": bundleID, "CFBundleExecutable": executableName, sourceKey: source]
     }
+
+    static let sourceKey = "MactermSource"
 
     /// `<key>-<digest>`.
     static func folderName(key: String, digest: String) -> String {
@@ -94,23 +97,59 @@ struct ServerBundle: Equatable {
         return SHA256.hash(data: data).prefix(6).map { String(format: "%02x", $0) }.joined()
     }
 
+    /// The path with no symbolic link in it (`realpath`), or the path as it
+    /// is when it does not exist. `proc_pidpath` gives such a path.
+    static func canonical(_ path: String) -> String {
+        guard let resolved = realpath(path, nil) else { return path }
+        defer { free(resolved) }
+        return String(cString: resolved)
+    }
+
+    /// The app's server file that the bundle of the server file `path` was
+    /// copied from, or nil when `path` is not in a bundle.
+    static func source(ofServer path: String) -> String? {
+        let contents = URL(fileURLWithPath: path).deletingLastPathComponent().deletingLastPathComponent()
+        guard let data = try? Data(contentsOf: contents.appending(path: "Info.plist")),
+              let info = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+        else { return nil }
+        return info[sourceKey] as? String
+    }
+
+    /// True when the folder has the server and its `Info.plist`.
+    var isComplete: Bool {
+        let folder = root.appending(path: folder, directoryHint: .isDirectory)
+        return FileManager.default.isExecutableFile(atPath: Self.executable(in: folder).path)
+            && FileManager.default.fileExists(atPath: Self.infoPlist(in: folder).path)
+    }
+
+    /// Sets the folder's modification time to now, so that a prune of
+    /// another app keeps it for `freshInterval` (`prune`).
+    func markUsed() {
+        utimes(root.appending(path: folder, directoryHint: .isDirectory).path, nil)
+    }
+
     /// The bundle of `source`, made when it is not there. A bundle that is
     /// there is complete: the bundle is made in a temporary folder and then
-    /// renamed into place in one step. Throws when it cannot be made: the
-    /// app then starts the server from its own bundle, as before.
+    /// renamed into place in one step. The digest in the name is the digest
+    /// of the copy, so the name always tells the bytes. Throws when the
+    /// bundle cannot be made: the app then starts the server from its own
+    /// file, as before.
     static func install(source: URL, key: String, bundleID: String, root: URL) throws -> ServerBundle {
-        let source = source.resolvingSymlinksInPath()
-        let bundle = try ServerBundle(root: root, folder: folderName(key: key, digest: digest(of: source)))
-        let target = root.appending(path: bundle.folder, directoryHint: .isDirectory)
-        let files = FileManager.default
-        if files.isExecutableFile(atPath: bundle.executable.path), files.fileExists(atPath: infoPlist(in: target).path) {
+        let source = URL(fileURLWithPath: canonical(source.path))
+        if let bundle = try? ServerBundle(root: root, folder: folderName(key: key, digest: digest(of: source))),
+           bundle.isComplete
+        {
+            bundle.markUsed()
             return bundle
         }
+        let files = FileManager.default
         try files.createDirectory(at: root, withIntermediateDirectories: true)
         let staging = root.appending(path: ".install-\(UUID().uuidString)", directoryHint: .isDirectory)
         defer { try? files.removeItem(at: staging) }
         try files.createDirectory(at: executable(in: staging).deletingLastPathComponent(), withIntermediateDirectories: true)
-        let plist = try PropertyListSerialization.data(fromPropertyList: info(bundleID: bundleID), format: .xml, options: 0)
+        let plist = try PropertyListSerialization.data(
+            fromPropertyList: info(bundleID: bundleID, source: source.path), format: .xml, options: 0
+        )
         try plist.write(to: infoPlist(in: staging))
         guard copyfile(source.path, executable(in: staging).path, nil, copyfile_flags_t(COPYFILE_DATA | COPYFILE_STAT)) == 0 else {
             throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: source.path])
@@ -118,10 +157,11 @@ struct ServerBundle: Equatable {
         // `copyfile` puts a new quarantine mark on the copy of a file that
         // has one (measured), also with no `COPYFILE_XATTR`.
         removexattr(executable(in: staging).path, "com.apple.quarantine", 0)
+        let bundle = try ServerBundle(root: root, folder: folderName(key: key, digest: digest(of: executable(in: staging))))
         // Another app of the flavor can make the same folder at the same
-        // moment. Its folder is complete too, so this one goes.
-        if rename(staging.path, target.path) != 0, !files.isExecutableFile(atPath: bundle.executable.path) {
-            throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: target.path])
+        // moment. Its folder is complete too, so the app uses it.
+        if rename(staging.path, root.appending(path: bundle.folder).path) != 0, !bundle.isComplete {
+            throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: bundle.folder])
         }
         logger.info("installed the server bundle \(bundle.folder, privacy: .public)")
         return bundle
@@ -129,40 +169,36 @@ struct ServerBundle: Equatable {
 
     // MARK: - Removal
 
-    /// A process that runs from a bundle: a session or the server, with the
-    /// build key that it reports and the path of its file.
-    struct Runner: Equatable {
-        var key: String?
-        /// The file of the process, nil when the kernel gives none.
-        var path: String?
+    /// The file of each process that the kernel shows, or nil when the
+    /// kernel gives no list. A process of this user from a bundle is in it,
+    /// also a process that is stopped or that the server does not list.
+    static func runningFiles() -> [String]? {
+        let count = proc_listallpids(nil, 0)
+        guard count > 0 else { return nil }
+        var pids = [pid_t](repeating: 0, count: Int(count) + 64)
+        let listed = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size))
+        guard listed > 0 else { return nil }
+        return pids.prefix(Int(listed)).compactMap { ProcessInspector.executablePath(pid: $0) }
     }
 
-    /// The folders in `folders` that no process can run from. A folder
-    /// goes when no runner reports its key. A folder of a key that a runner
-    /// reports goes only when the file of each runner of that key is known
-    /// and is not in that folder.
-    ///
-    /// It fails closed: nothing goes while a runner has no key, the folder
-    /// of this app stays, and a name that is not `<key>-<digest>` stays.
-    func removable(folders: [String], runners: [Runner]) -> [String] {
-        guard runners.allSatisfy({ $0.key != nil }) else { return [] }
-        let rootPath = root.resolvingSymlinksInPath().path
+    /// The folders in `folders` that no process runs from. `running` is the
+    /// file of each process (`runningFiles`). The folder of this app, and a
+    /// name that is not `<key>-<digest>`, are always kept.
+    func removable(folders: [String], running: [String]) -> [String] {
+        let rootPath = Self.canonical(root.path)
+        let files = running.map(Self.canonical)
         return folders.filter { name in
-            guard name != folder, let key = Self.key(ofFolder: name) else { return false }
-            let ofKey = runners.filter { $0.key == key }
-            guard !ofKey.isEmpty else { return true }
+            guard name != folder, Self.key(ofFolder: name) != nil else { return false }
             let inside = "\(rootPath)/\(name)/"
-            return ofKey.allSatisfy { runner in
-                guard let path = runner.path else { return false }
-                return !URL(fileURLWithPath: path).resolvingSymlinksInPath().path.hasPrefix(inside)
-            }
+            return !files.contains { $0.hasPrefix(inside) }
         }
     }
 
-    /// Removes the folders that `removable` gives, except a folder younger
-    /// than `freshInterval`. Also removes an `.install-` folder that an app
-    /// left when it stopped during an install.
-    func prune(runners: [Runner], now: Date = Date()) {
+    /// Removes the folders that `removable` gives, and an `.install-` folder
+    /// that an app left when it stopped during an install. A folder that was
+    /// made or used less than `freshInterval` ago is kept: another app can
+    /// start its server from it now.
+    func prune(running: [String], now: Date = Date()) {
         let files = FileManager.default
         guard let names = try? files.contentsOfDirectory(atPath: root.path) else { return }
         func isFresh(_ name: String) -> Bool {
@@ -171,17 +207,15 @@ struct ServerBundle: Equatable {
             return now.timeIntervalSince(modified) < Self.freshInterval
         }
         let leftovers = names.filter { $0.hasPrefix(".install-") }
-        for name in removable(folders: names.filter { !$0.hasPrefix(".") }, runners: runners) + leftovers
+        for name in removable(folders: names.filter { !$0.hasPrefix(".") }, running: running) + leftovers
             where !isFresh(name)
         {
             do {
                 try files.removeItem(at: root.appending(path: name, directoryHint: .isDirectory))
                 logger.info("removed the server bundle \(name, privacy: .public)")
             } catch {
-                logger
-                    .warning(
-                        "cannot remove the server bundle \(name, privacy: .public): \(EnglishErrorText.describe(error), privacy: .public)"
-                    )
+                let reason = EnglishErrorText.describe(error)
+                logger.warning("cannot remove the server bundle \(name, privacy: .public): \(reason, privacy: .public)")
             }
         }
     }

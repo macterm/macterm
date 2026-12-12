@@ -34,10 +34,11 @@ struct ServerBundleTests {
     }
 
     @Test
-    func the_info_plist_has_the_apps_identifier_and_the_servers_file() {
-        #expect(ServerBundle.info(bundleID: "com.thdxg.macterm") == [
+    func the_info_plist_has_the_apps_identifier_the_servers_file_and_its_source() {
+        #expect(ServerBundle.info(bundleID: "com.thdxg.macterm", source: "/A.app/bin/macterm") == [
             "CFBundleIdentifier": "com.thdxg.macterm",
             "CFBundleExecutable": "server",
+            "MactermSource": "/A.app/bin/macterm",
         ])
     }
 
@@ -65,7 +66,8 @@ struct ServerBundleTests {
 
         let plist = try Data(contentsOf: ServerBundle.infoPlist(in: root.appending(path: bundle.folder)))
         let info = try PropertyListSerialization.propertyList(from: plist, format: nil) as? [String: String]
-        #expect(info == ServerBundle.info(bundleID: "com.thdxg.macterm"))
+        #expect(info == ServerBundle.info(bundleID: "com.thdxg.macterm", source: ServerBundle.canonical(source.path)))
+        #expect(ServerBundle.source(ofServer: bundle.executable.path) == ServerBundle.canonical(source.path))
         let leftovers = try FileManager.default.contentsOfDirectory(atPath: root.path)
         #expect(leftovers == [bundle.folder], "no staging folder stays")
     }
@@ -101,84 +103,139 @@ struct ServerBundleTests {
     }
 
     @Test
-    func a_folder_of_a_key_that_nothing_reports_goes() {
-        let folders = ["new-111111111111", "old-222222222222", "older-333333333333"]
-        let runners = [
-            ServerBundle.Runner(key: "new", path: path("new-111111111111")),
-            ServerBundle.Runner(key: "old", path: path("old-222222222222")),
-        ]
-        #expect(bundle.removable(folders: folders, runners: runners) == ["older-333333333333"])
+    func a_folder_that_no_process_runs_from_is_removable() {
+        let folders = ["new-111111111111", "old-222222222222", "new-444444444444", "older-333333333333"]
+        let running = [path("old-222222222222"), "/bin/zsh", "/Applications/Macterm.app/Contents/MacOS/Macterm"]
+        #expect(bundle.removable(folders: folders, running: running) == ["new-444444444444", "older-333333333333"])
     }
 
     @Test
-    func the_folder_of_this_app_and_a_name_that_is_not_a_bundle_stay() {
-        #expect(bundle.removable(folders: ["new-111111111111", "notes", ".DS_Store"], runners: []).isEmpty)
+    func the_folder_of_this_app_and_a_name_that_is_not_a_bundle_are_kept() {
+        #expect(bundle.removable(folders: ["new-111111111111", "notes", ".DS_Store"], running: []).isEmpty)
     }
 
     @Test
-    func nothing_goes_while_a_session_has_no_key() {
-        let runners = [ServerBundle.Runner(key: nil, path: "/Applications/Macterm.app/Contents/Resources/bin/macterm")]
-        #expect(bundle.removable(folders: ["old-222222222222"], runners: runners).isEmpty)
-    }
-
-    @Test
-    func a_folder_of_a_key_in_use_goes_only_when_no_runner_of_that_key_runs_from_it() {
-        let folders = ["new-111111111111", "new-444444444444", "old-222222222222"]
-        // A session of the key `new` runs from the other build's folder.
-        var runners = [ServerBundle.Runner(key: "new", path: path("new-444444444444"))]
-        #expect(bundle.removable(folders: folders, runners: runners) == ["old-222222222222"])
-
-        // The session runs from this app's folder: the other build's goes.
-        runners = [ServerBundle.Runner(key: "new", path: path("new-111111111111"))]
-        #expect(bundle.removable(folders: folders, runners: runners) == ["new-444444444444", "old-222222222222"])
-
-        // The kernel gives no file for a session of the key: its folders stay.
-        runners = [ServerBundle.Runner(key: "old", path: nil)]
-        #expect(bundle.removable(folders: folders, runners: runners) == ["new-444444444444"])
-    }
-
-    @Test
-    func prune_removes_an_old_unused_folder_and_keeps_a_fresh_one() throws {
+    func a_process_path_through_a_symbolic_link_keeps_its_folder() throws {
+        // `FileManager.temporaryDirectory` is under /var, a link to /private/var.
         let root = try Self.temporaryRoot()
         defer { try? FileManager.default.removeItem(at: root) }
         let live = ServerBundle(root: root, folder: "new-111111111111")
-        for name in ["new-111111111111", "old-222222222222", "fresh-333333333333", ".install-ABC"] {
+        for name in ["new-111111111111", "old-222222222222", "older-333333333333"] {
+            try FileManager.default.createDirectory(
+                at: ServerBundle.executable(in: root.appending(path: name)).deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            try Data().write(to: ServerBundle.executable(in: root.appending(path: name)))
+        }
+        let viaLink = ServerBundle.executable(in: root.appending(path: "old-222222222222")).path
+        let real = ServerBundle.canonical(viaLink)
+        #expect(live.removable(folders: ["old-222222222222", "older-333333333333"], running: [viaLink]) == ["older-333333333333"])
+        #expect(live.removable(folders: ["old-222222222222", "older-333333333333"], running: [real]) == ["older-333333333333"])
+    }
+
+    @Test
+    func prune_removes_an_old_unused_folder_and_keeps_a_fresh_or_running_one() throws {
+        let root = try Self.temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let live = ServerBundle(root: root, folder: "new-111111111111")
+        for name in ["new-111111111111", "old-222222222222", "fresh-333333333333", "busy-555555555555", ".install-ABC"] {
             try FileManager.default.createDirectory(at: root.appending(path: name), withIntermediateDirectories: true)
         }
         let old = Date(timeIntervalSinceNow: -3600)
-        for name in ["new-111111111111", "old-222222222222", ".install-ABC"] {
+        for name in ["new-111111111111", "old-222222222222", "busy-555555555555", ".install-ABC"] {
             try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: root.appending(path: name).path)
         }
 
-        live.prune(runners: [])
+        // A running file exists, so `realpath` resolves /var to /private/var.
+        let busy = ServerBundle.executable(in: root.appending(path: "busy-555555555555"))
+        try FileManager.default.createDirectory(at: busy.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data().write(to: busy)
+        try FileManager.default.setAttributes(
+            [.modificationDate: old], ofItemAtPath: root.appending(path: "busy-555555555555").path
+        )
+        live.prune(running: [busy.path])
         let left = try Set(FileManager.default.contentsOfDirectory(atPath: root.path))
-        #expect(left == ["new-111111111111", "fresh-333333333333"])
+        #expect(left == ["new-111111111111", "fresh-333333333333", "busy-555555555555"])
+    }
+
+    @Test
+    func a_used_bundle_is_fresh_again() throws {
+        let folder = try Self.temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let root = folder.appending(path: "server/macterm")
+        let made = try ServerBundle.install(source: Self.source(in: folder), key: "abc", bundleID: "com.thdxg.macterm", root: root)
+        let path = root.appending(path: made.folder).path
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -3600)], ofItemAtPath: path)
+        made.markUsed()
+        let modified = try FileManager.default.attributesOfItem(atPath: path)[.modificationDate] as? Date
+        #expect(try #require(modified).timeIntervalSinceNow > -ServerBundle.freshInterval)
+    }
+
+    @Test
+    func the_running_files_include_this_process() throws {
+        let files = try #require(ServerBundle.runningFiles())
+        let own = try #require(ProcessInspector.executablePath(pid: getpid()))
+        #expect(files.contains(own))
     }
 
     // MARK: - The server of a bundle
 
-    @Test
-    func a_server_in_any_bundle_of_the_flavor_is_this_apps_own() {
-        let root = URL(fileURLWithPath: "/support/server/macterm")
-        let server = LocalServer(
-            executable: ServerBundle(root: root, folder: "new-111111111111").executable,
+    private static let appFile = "/Applications/Macterm.app/Contents/Resources/bin/macterm"
+
+    private static func hello(key: String) -> MactermProtocol.Hello {
+        .init(level: MactermProtocol.level, minLevel: 1, build: "1.0.1", role: .server, epoch: 1, caps: [], buildKey: key)
+    }
+
+    private static func server(root: URL, appFile: String = appFile) -> LocalServer {
+        let bundle = ServerBundle(root: root, folder: "new-111111111111")
+        return LocalServer(
+            executable: bundle.executable,
             directory: URL(fileURLWithPath: "/tmp/run"),
             buildTag: "new",
-            bundle: ServerBundle(root: root, folder: "new-111111111111"),
-            appExecutable: URL(fileURLWithPath: "/Applications/Macterm.app/Contents/Resources/bin/macterm")
+            bundle: bundle,
+            appExecutable: URL(fileURLWithPath: appFile)
         )
-        let old = MactermProtocol.Hello(
-            level: MactermProtocol.level, minLevel: 1, build: "1.0.1", role: .server, epoch: 1, caps: [], buildKey: "old"
-        )
-        #expect(server.shouldReplace(old, executable: .path(path("old-222222222222"))))
+    }
+
+    @Test
+    func a_server_of_the_same_build_moves_from_the_apps_file_to_the_bundle() {
+        let server = Self.server(root: URL(fileURLWithPath: "/support/server/macterm"))
+        #expect(server.shouldReplace(Self.hello(key: "new"), executable: .path(Self.appFile)))
+        #expect(!server.shouldReplace(Self.hello(key: "new"), executable: .path(server.executable.path)))
+        #expect(server.shouldReplace(Self.hello(key: "old"), executable: .path(Self.appFile)))
+
+        var noBundle = server
+        noBundle.bundle = nil
+        noBundle.executable = URL(fileURLWithPath: Self.appFile)
+        #expect(!noBundle.shouldReplace(Self.hello(key: "new"), executable: .path(Self.appFile)))
+    }
+
+    @Test
+    func a_bundle_of_this_app_or_of_a_removed_app_is_this_apps_own_and_one_of_a_running_app_is_not() throws {
+        let folder = try Self.temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let root = folder.appending(path: "server/macterm")
+        let thisApp = try Self.source(in: folder.appending(path: "this"))
+        let otherApp = try Self.source(in: folder.appending(path: "other"), bytes: "another build")
+        let removedApp = try Self.source(in: folder.appending(path: "removed"), bytes: "a removed build")
+        let ofThis = try ServerBundle.install(source: thisApp, key: "old", bundleID: "com.thdxg.macterm", root: root)
+        let ofOther = try ServerBundle.install(source: otherApp, key: "other", bundleID: "com.thdxg.macterm", root: root)
+        let ofRemoved = try ServerBundle.install(source: removedApp, key: "gone", bundleID: "com.thdxg.macterm", root: root)
+        try FileManager.default.removeItem(at: removedApp)
+
+        let server = Self.server(root: root, appFile: thisApp.path)
+        #expect(server.shouldReplace(Self.hello(key: "old"), executable: .path(ofThis.executable.path)))
+        #expect(server.shouldReplace(Self.hello(key: "gone"), executable: .path(ofRemoved.executable.path)))
         #expect(
-            server.shouldReplace(old, executable: .path("/Applications/Macterm.app/Contents/Resources/bin/macterm")),
-            "a server from before the bundle"
+            !server.shouldReplace(Self.hello(key: "other"), executable: .path(ofOther.executable.path)),
+            "another app that runs keeps its server"
         )
         #expect(
-            !server.shouldReplace(old, executable: .path("/support/server/macterm-debug/old-2/Server/Contents/MacOS/server")),
+            !server.shouldReplace(
+                Self.hello(key: "old"),
+                executable: .path("/support/server/macterm-debug/old-2/Server/Contents/MacOS/server")
+            ),
             "the Debug app's bundle is not this app's"
         )
-        #expect(!server.shouldReplace(old, executable: .path("/support/server/macterm-other")))
     }
 }

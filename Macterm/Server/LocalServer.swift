@@ -175,26 +175,49 @@ struct LocalServer {
     }
 
     /// True when the server that answers is older than this app's
-    /// (`ServerReplacement`). The app owns a server that runs from its own
-    /// file, from any bundle of its flavor (`ServerBundle.root`: each build
-    /// key has its own), from the app's own file (a server from before the
-    /// bundle), or from a file that an update removed. A build that runs
-    /// from another app (a Debug build next to a Release build) stays.
+    /// (`ServerReplacement`), or runs from this app's own file while the app
+    /// has a server bundle (it moves to the bundle). The app owns a server
+    /// that runs from its own file, from a bundle that this app or a removed
+    /// app made (`ServerBundle.source(ofServer:)`), or from a file that an
+    /// update removed. A build of another app that runs (a Debug build next
+    /// to a Release build, a Debug build of another worktree) is kept.
     func shouldReplace(_ hello: MactermProtocol.Hello, executable: ServerExecutable) -> Bool {
-        let owns = switch executable {
-        case let .path(path): owns(path: path)
-        case .gone: true
-        case .unknown: false
+        var owns = false
+        var moves = false
+        switch executable {
+        case let .path(path):
+            let path = ServerBundle.canonical(path)
+            let app = appExecutable.map { ServerBundle.canonical($0.path) }
+            if path == ServerBundle.canonical(self.executable.path) {
+                owns = true
+            } else if path == app {
+                owns = true
+                moves = bundle != nil
+            } else if let root = bundle.map({ ServerBundle.canonical($0.root.path) }), path.hasPrefix(root + "/"),
+                      let source = ServerBundle.source(ofServer: path)
+            {
+                owns = ServerBundle.canonical(source) == app || !FileManager.default.fileExists(atPath: source)
+            }
+        case .gone: owns = true
+        case .unknown: break
         }
-        return ServerReplacement(key: buildTag, ownsServer: owns).replaces(hello)
+        return ServerReplacement(key: buildTag, ownsServer: owns, movesServer: moves).replaces(hello)
     }
 
-    private func owns(path: String) -> Bool {
-        let path = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
-        let files = [executable, appExecutable].compactMap { $0?.resolvingSymlinksInPath().path }
-        if files.contains(path) { return true }
-        guard let root = bundle?.root.resolvingSymlinksInPath().path else { return false }
-        return path.hasPrefix(root + "/")
+    /// The file that a start runs. The bundle is made again when a prune of
+    /// another app removed it, and the app's own file is the last choice.
+    private var startExecutable: URL {
+        guard let bundle else { return executable }
+        if bundle.isComplete {
+            bundle.markUsed()
+            return bundle.executable
+        }
+        if let appExecutable, let key = buildTag, let bundleID = Bundle.main.bundleIdentifier,
+           let made = try? ServerBundle.install(source: appExecutable, key: key, bundleID: bundleID, root: bundle.root)
+        {
+            return made.executable
+        }
+        return appExecutable ?? executable
     }
 
     /// Runs `<executable> _internal server`. It returns when the server listens, or at
@@ -210,7 +233,7 @@ struct LocalServer {
 
     private func runServerCommand() -> Result<Void, ServerClientError> {
         let process = Process()
-        process.executableURL = executable
+        process.executableURL = startExecutable
         process.arguments = ["_internal", "server"]
         var environment = ProcessInfo.processInfo.environment
         environment[Self.directoryVariable] = directory.path
