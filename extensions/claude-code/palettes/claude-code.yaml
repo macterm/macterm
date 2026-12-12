@@ -109,3 +109,37 @@ nodes:
     export: { SESSION: .id }
     action: { run: claude --resume "$SESSION" }
     alt: { title: Resume in a Split, run: claude --resume "$SESSION", in: split }
+
+  # The Sessions panel (extension.yaml). The 20 latest sessions of the
+  # project, with the git branch as the subtitle and the age as the detail
+  # (5m, 3h, 2d). A project with no session gives no rows, so no card. It
+  # only reads.
+  recent:
+    list: |
+      age() {
+        if [ "$1" -lt 3600 ]; then echo "$(($1 / 60))m"
+        elif [ "$1" -lt 86400 ]; then echo "$(($1 / 3600))h"
+        else echo "$(($1 / 86400))d"
+        fi
+      }
+      dir="$HOME/.claude/projects/$(printf %s "$PWD" | sed 's/[^A-Za-z0-9]/-/g')"
+      [ -d "$dir" ] || exit 0
+      now=$(date +%s)
+      ls -t "$dir" | grep '\.jsonl$' | head -n 20 | while IFS= read -r name; do
+        f="$dir/$name"
+        title=$(grep -h -e '"type":"custom-title"' -e '"type":"ai-title"' "$f" | jq -rs '
+          (map(select(.type == "custom-title")) | last | .customTitle)
+          // (map(select(.type == "ai-title")) | last | .aiTitle)
+          // "Untitled session"')
+        branch=$(grep -m 1 -o '"gitBranch":"[^"]*"' "$f" | sed 's/^"gitBranch":"\(.*\)"$/\1/')
+        jq -nc --arg id "${name%.jsonl}" --arg title "$title" --arg branch "$branch" --arg age "$(age $((now - $(stat -f %m "$f"))))" \
+          '{id: $id, title: $title, branch: $branch, age: $age}'
+      done
+    title: .title
+    subtitle: .branch
+    detail: .age
+    icon: arrow.uturn.backward
+    match: [.title, .branch, .id]
+    export: { SESSION: .id }
+    action: { run: claude --resume "$SESSION" }
+    alt: { title: Resume in a Split, run: claude --resume "$SESSION", in: split }

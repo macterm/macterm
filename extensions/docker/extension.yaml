@@ -3,3 +3,8 @@ name: Docker
 description: "Follow the logs of running containers and open shells in them"
 icon: icon.png
 authors: [thdxg]
+panels:
+  - name: Containers
+    palette: docker
+    node: running
+    size: large

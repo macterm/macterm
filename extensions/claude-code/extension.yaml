@@ -3,3 +3,7 @@ name: Claude Code
 description: Find and resume the Claude Code sessions of a project
 icon: icon.png
 authors: [thdxg]
+panels:
+  - name: Sessions
+    palette: claude-code
+    node: recent

@@ -7,6 +7,8 @@ Browse the branches and the worktrees of the project. The extension has two pale
 
 Each palette is muted outside a git repository.
 
+The extension also has a **Worktrees** panel for the project screen and Project Insights, with the rows of Git Worktrees. Click a row to open a tab in the worktree. ⌥-click opens it in a split. The panel refreshes every 60 seconds. A repository with no other worktree shows no card. The branches have no panel, because Project Insights already shows them.
+
 Needs `git`.
 
 ## Screenshots
