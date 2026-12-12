@@ -20,8 +20,19 @@ struct ExtensionPanel: Identifiable, Equatable {
     let interval: Duration
     let places: Set<PanelPlace>
     let size: PanelSize
+    let template: PanelTemplate
 
     var offer: PanelOffer { PanelOffer(id: id, places: places, size: size) }
+
+    /// What the card of this panel shows for `display`. A stats panel whose
+    /// rows have no number shows what an empty result shows, and the error
+    /// of its last run when it has one. A panel never hides (Ethan, UI
+    /// review 0927).
+    func shown(_ display: ExtensionPanelCard.Display) -> ExtensionPanelCard.Display {
+        guard template == .stats, case let .rows(rows, _, problem) = display, !rows.contains(where: { $0.detail != nil })
+        else { return display }
+        return problem.map { .problem($0) } ?? .empty
+    }
 
     /// The panels of the installed extensions, by the name of the
     /// extension, then in the order of its `panels:`. An extension whose
@@ -58,7 +69,10 @@ struct ExtensionPanel: Identifiable, Equatable {
                     guard let palette = palettes[panel.palette] else { return nil }
                     return ExtensionPanel(
                         id: "\(installed.id)/\(panel.name)",
-                        runID: "\(installed.id)/\(index)/\(panel.palette)/\(panel.node ?? "")/\(panel.name)/\(panel.interval)",
+                        runID: [
+                            installed.id, "\(index)", panel.palette, panel.node ?? "", panel.name, "\(panel.interval)",
+                            panel.panelTemplate.rawValue,
+                        ].joined(separator: "/"),
                         extensionName: installed.name,
                         icon: installed.icon,
                         name: panel.name,
@@ -66,7 +80,8 @@ struct ExtensionPanel: Identifiable, Equatable {
                         node: panel.node ?? palette.root,
                         interval: .seconds(panel.interval),
                         places: panel.places,
-                        size: panel.panelSize
+                        size: panel.panelSize,
+                        template: panel.panelTemplate
                     )
                 }
             }
@@ -124,6 +139,9 @@ struct ExtensionPanelCard: Equatable {
             problem = nil
             unavailable = nil
         case let .unavailable(reason):
+            // The rows are of a time when the panel applied: a later
+            // failure must not show them again.
+            rows = nil
             problem = nil
             unavailable = reason
         case let .failed(message):
@@ -139,7 +157,7 @@ struct ExtensionPanelCard: Equatable {
     }
 
     var display: Display {
-        // The rows of a panel that does not apply now are not shown.
+        // A panel that does not apply now shows why.
         if let unavailable { return .problem(unavailable) }
         if let rows, !rows.isEmpty {
             return .rows(Array(rows.prefix(Self.rowLimit)), more: max(0, rows.count - Self.rowLimit), problem: problem)
@@ -222,8 +240,8 @@ final class ExtensionPanelRuns {
         conditionRunner: @escaping CustomPaletteCommandRunner
     ) async -> ExtensionPanelCard.Outcome {
         // `panelProblem` refused a panel whose node has no list. A file
-        // that changed since gives an empty card.
-        guard let listing = palette.nodes[panel.node]?.listing else { return .rows([]) }
+        // that changed since shows the error of the validator (English).
+        guard let listing = palette.nodes[panel.node]?.listing else { return .failed("node \"\(panel.node)\" has no list:") }
         if let condition = palette.condition {
             let verdicts = await CustomPaletteConditions.evaluate(
                 [condition.command], environment: place.environment, currentDirectory: place.directory, runner: conditionRunner

@@ -20,8 +20,36 @@ The extension also has two panels, for the project screen and Project Insights. 
 - **Pull Requests**: Up to 20 open pull requests, with the author (and Draft) and the age. The dot shows the result of the checks: green when they pass, yellow while they run, red when one fails. A pull request with no checks has no dot.
 - **Issues**: Up to 50 open issues, with the author and the age.
 
-Click a row to open its screen in the palette. ⌥-click opens it in the browser. The panels refresh every 60 seconds. A panel with nothing open shows "Nothing to show". A folder with no GitHub repository shows "Not a GitHub repository".
+Click a row to open its screen in the palette. ⌥-click opens it in the browser. The panels refresh every 60 seconds. A panel with nothing open shows "Nothing to show". A folder that is not a git repository shows "Not a git repository on this Mac". A git repository with no GitHub remote shows "Not a GitHub repository".
 
 Each row shows the GitHub icon of its state. The icons are [Octicons](https://github.com/primer/octicons), under the MIT license in `icons/LICENSE`.
 
 Needs `gh`, the GitHub CLI, and a login. Run `gh auth login` in a terminal one time. When you are not logged in, the palette and the panels say so.
+
+## Screenshots
+
+The screenshots show the real pull requests and issues of macterm/macterm. The VM that took them has no git, so a small stand-in `git` told `gh` the repository.
+
+### GitHub Pull Requests
+
+![GitHub Pull Requests](screenshots/github-pull-requests.png)
+
+The search "demo in the VM" finds closed and merged pull requests.
+
+![GitHub Pull Requests, a search](screenshots/github-pull-requests-search.png)
+
+With a light terminal theme:
+
+![GitHub Pull Requests, light theme](screenshots/github-pull-requests-light.png)
+
+### Pull Request
+
+The actions of pull request #1151.
+
+![Pull Request](screenshots/pull-request.png)
+
+### GitHub Issues
+
+The search "insights" finds an issue closed as not planned and issues closed as completed.
+
+![GitHub Issues](screenshots/github-issues.png)

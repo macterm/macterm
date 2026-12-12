@@ -305,8 +305,9 @@ struct ExtensionManifest: Codable, Equatable {
     /// One entry of `panels:`. `palette` is the stem of a file in
     /// `palettes/`, `node` a node of it with a `list:` (the palette's root
     /// when absent), and `every` how often the rows run again. `place` is
-    /// where it can show (both places when absent), and `size` the size
-    /// that it gets on the project screen when Macterm adds it (design 018).
+    /// where it can show (both places when absent), `size` the size that
+    /// it gets on the project screen when Macterm adds it (design 018), and
+    /// `template` how it draws the rows (a list when absent).
     struct Panel: Codable, Equatable {
         var name: String
         var palette: String
@@ -314,8 +315,9 @@ struct ExtensionManifest: Codable, Equatable {
         var every: String?
         var place: String?
         var size: String?
+        var template: String?
 
-        static let keys: Set<String> = ["name", "palette", "node", "every", "place", "size"]
+        static let keys: Set<String> = ["name", "palette", "node", "every", "place", "size", "template"]
 
         /// `place:`: both places when absent. `parse` refused any other value.
         var places: Set<PanelPlace> {
@@ -325,6 +327,11 @@ struct ExtensionManifest: Codable, Equatable {
         /// `size:`: medium when absent. `parse` refused any other value.
         var panelSize: PanelSize {
             size.flatMap(PanelSize.init(rawValue:)) ?? .medium
+        }
+
+        /// `template:`: a list when absent. `parse` refused any other value.
+        var panelTemplate: PanelTemplate {
+            template.flatMap(PanelTemplate.init(rawValue:)) ?? .list
         }
 
         /// When a panel runs again with no `every:`, in seconds.
@@ -407,6 +414,9 @@ struct ExtensionManifest: Codable, Equatable {
             if let value = panel.size, PanelSize(rawValue: value).map(PanelSize.extensionSizes.contains) != true {
                 throw CustomPaletteError.invalid("\(place): size: must be small, medium or large")
             }
+            if let value = panel.template, PanelTemplate(rawValue: value) == nil {
+                throw CustomPaletteError.invalid("\(place): template: must be list or stats")
+            }
             if let every = panel.every {
                 guard let seconds = Panel.seconds(of: every) else {
                     throw CustomPaletteError.invalid("\(place): every: \(every) is not a time such as 60s or 5m")
@@ -420,7 +430,8 @@ struct ExtensionManifest: Codable, Equatable {
     }
 
     /// The first panel that does not point at a listing node of this
-    /// extension. `palettes` are its palettes by file stem. The callers ask
+    /// extension, or a stats panel whose node gives no number (no
+    /// `detail:`). `palettes` are its palettes by file stem. The callers ask
     /// only when every palette read, because a palette that did not read is
     /// the problem of its own file.
     func panelProblem(palettes: [String: CustomPalette]) -> String? {
@@ -433,7 +444,10 @@ struct ExtensionManifest: Codable, Equatable {
             guard let node = palette.nodes[name] else {
                 return "\(place): node \"\(name)\" is not in palette \"\(panel.palette)\""
             }
-            if node.listing == nil { return "\(place): node \"\(name)\" has no list:" }
+            guard let listing = node.listing else { return "\(place): node \"\(name)\" has no list:" }
+            if panel.panelTemplate == .stats, listing.detail == nil {
+                return "\(place): node \"\(name)\" has no detail: for the number of a stat"
+            }
         }
         return nil
     }

@@ -184,6 +184,17 @@ struct ExtensionPanelsTests {
         #expect(card.display == .rows([Self.row("web")], more: 0, problem: nil))
     }
 
+    /// The rows of a time when the panel applied do not come back with a
+    /// later failure.
+    @Test
+    func a_failure_after_a_failed_when_shows_no_old_rows() {
+        var card = ExtensionPanelCard()
+        card.apply(.rows([Self.row("api")]))
+        card.apply(.unavailable("Docker is not running"))
+        card.apply(.failed("daemon down"))
+        #expect(card.display == .problem("daemon down"))
+    }
+
     @Test
     func a_failure_keeps_the_old_rows_with_the_error() {
         var card = ExtensionPanelCard()
@@ -263,6 +274,25 @@ struct ExtensionPanelsTests {
         let palette = Self.docker.replacingOccurrences(of: "requires: [docker]", with: "when: { run: up-check }")
         #expect(try await run(fake, palette: palette) == .unavailable(CustomPaletteCondition.defaultReason))
         #expect(!fake.commands.contains("containers"))
+    }
+
+    /// A panel whose node lost its list since the store read it shows an
+    /// error, not an empty card.
+    @Test
+    func a_panel_whose_node_has_no_list_fails() async throws {
+        let store = try makeStore(manifest: Self.manifest, palettes: ["docker.yaml": Self.docker])
+        let read = try #require(ExtensionPanel.all(in: store).first)
+        let panel = ExtensionPanel(
+            id: read.id, runID: read.runID, extensionName: read.extensionName, icon: read.icon, name: read.name,
+            paletteID: read.paletteID, node: "gone", interval: read.interval, places: read.places, size: read.size,
+            template: read.template
+        )
+        let palette = try #require(store.palette(id: panel.paletteID))
+        let outcome = await ExtensionPanelRuns.run(
+            panel, palette: palette, in: (environment: [:], directory: "/tmp"), runner: FakeRunner().runner,
+            conditionRunner: FakeRunner().runner
+        )
+        #expect(outcome == .failed("node \"gone\" has no list:"))
     }
 
     @Test
