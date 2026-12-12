@@ -142,8 +142,8 @@ struct SidebarContent: View {
     private var presentation: SidebarPresentationState
     private let isInteractive: Bool
     /// True in the overlay sidebar (`SidebarOverlayPanel`). Its panel draws
-    /// the glass, so its SwiftUI footer bar has no background of its own
-    /// (`rowsEndAtFooter`).
+    /// the glass, so the SwiftUI footer bar paints no background there, and
+    /// the rows end at that bar (`rowsEndAtFooter`).
     private let isOverlay: Bool
 
     init(

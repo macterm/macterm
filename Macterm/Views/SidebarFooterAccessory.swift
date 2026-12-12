@@ -26,10 +26,11 @@ private let logger = Logger(subsystem: appBundleID, category: "SidebarFooterAcce
 /// row is under the footer, except for the line. So the accessory is hard
 /// while rows are under the footer, and soft while none are: AppKit's soft
 /// edge then hides the line in a key window and shows it in a window that
-/// is not key, as the `List` did. In the overlay sidebar, the scroll view
-/// draws no background, so the soft edge has nothing to cover the rows
-/// with, and they drew through the footer. The hard edge covers them with
-/// its bar (issue 0938).
+/// is not key, as the `List` did. The overlay sidebar has the same rule
+/// (issue 0938). Its scroll view draws no background, and the soft edge
+/// does not cover the rows under the footer. The bar of the hard edge
+/// covers them. Before macOS 26.1 AppKit has no style to set, so the
+/// accessory keeps AppKit's default.
 ///
 /// The probe goes in the background of the outline view. It finds the
 /// split view item that holds it: the window's sidebar item, or the item of
