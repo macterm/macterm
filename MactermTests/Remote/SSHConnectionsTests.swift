@@ -78,9 +78,16 @@ struct SSHConnectionsTests {
             var valid: Bool
         }
 
+        struct ConfigFile: Decodable {
+            var home: String
+            var accountHome: String?
+            var file: String?
+        }
+
         var ownName: [OwnName]
         var userPath: [UserPath]
         var destination: [Destination]
+        var configFile: [ConfigFile]
     }
 
     @Test
@@ -94,7 +101,11 @@ struct SSHConnectionsTests {
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         let f = try decoder.decode(ControlFixtures.self, from: Data(contentsOf: file))
         // An empty list would check nothing.
-        #expect(!f.ownName.isEmpty && !f.userPath.isEmpty && !f.destination.isEmpty)
+        #expect(!f.ownName.isEmpty && !f.userPath.isEmpty && !f.destination.isEmpty && !f.configFile.isEmpty)
+        for c in f.configFile {
+            let options = SSHConfigHosts.sshOptions(home: c.home, accountHome: c.accountHome)
+            #expect(options == (c.file.map { ["-F", $0] } ?? []), "\(c.home)")
+        }
         let directory = URL(fileURLWithPath: "/tmp/cm")
         for c in f.ownName {
             #expect(SSHControlPath.own(forConfig: c.config, in: directory) == "/tmp/cm/\(c.name)", "\(c.config)")

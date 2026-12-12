@@ -4,7 +4,7 @@
 host's server over one channel on the host's ssh master. The host is a
 user-space sshd on 127.0.0.1, as the runner's own user, with a home and a
 runtime folder of its own. The app connects to it through the instance's
-`ssh` (`MactermHarness.ssh_config`).
+ssh config (`MactermHarness.ssh_config`).
 
 The host gets this build's server before the app connects: the app's
 consent sheet needs a key press, and a CI runner cannot send one (no

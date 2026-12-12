@@ -4,20 +4,15 @@ import Foundation
 import SwiftUI
 import Testing
 
-/// The scroll cost of the real sidebar rows: the `List` against our outline
-/// view with hosted rows (design 016 §2, issue 0776). A measure, not a
-/// check, so it runs only on request:
-/// `TEST_RUNNER_MACTERM_SIDEBAR_BENCH=1 mise run test`. It prints one line
-/// for each sidebar, and adds it to the file `MACTERM_SIDEBAR_BENCH_OUT`.
+/// The scroll cost of the real sidebar rows: our outline view with hosted
+/// rows (design 016 §2, issue 0776). A measure, not a check, so it runs
+/// only on request: `TEST_RUNNER_MACTERM_SIDEBAR_BENCH=1 mise run test`.
+/// It prints one line, and adds it to the file `MACTERM_SIDEBAR_BENCH_OUT`.
 @MainActor
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["MACTERM_SIDEBAR_BENCH"] == "1"))
 struct SidebarOutlineScrollBench {
-    @Test(arguments: [false, true])
-    func scroll_200_steps(outline: Bool) async throws {
-        let prior = Preferences.defaults.object(forKey: Preferences.Keys.sidebarOutline.name)
-        defer { Preferences.defaults.set(prior, forKey: Preferences.Keys.sidebarOutline.name) }
-        Preferences.defaults.set(outline, forKey: Preferences.Keys.sidebarOutline.name)
-
+    @Test
+    func scroll_200_steps() async throws {
         let state = TestModel.appState()
         let store = TestModel.projectStore(state)
         let windowState = WindowState()
@@ -54,7 +49,7 @@ struct SidebarOutlineScrollBench {
         let table = try #require(found)
         let scroll = try #require(table.enclosingScrollView)
         let ms = Self.scroll(scroll, table)
-        let line = "\(outline ? "outline" : "list") rows=\(table.numberOfRows) scroll200=\(ms)ms\n"
+        let line = "outline rows=\(table.numberOfRows) scroll200=\(ms)ms\n"
         print(line)
         // xcbeautify hides the output of a test that passes; this file keeps it.
         if let path = ProcessInfo.processInfo.environment["MACTERM_SIDEBAR_BENCH_OUT"] {
