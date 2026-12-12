@@ -4,8 +4,8 @@ import Testing
 
 /// The panels of extensions (design 017): which panels an installed
 /// extension has, what a card shows after each run, one run, and when runs
-/// happen. No extension of the repository has `panels:` yet, so the tests
-/// use a test extension of their own.
+/// happen. Most tests use a test extension of their own. The tests of
+/// repository panels read the extensions of the repository.
 @MainActor
 struct ExtensionPanelsTests {
     // MARK: - Fixture
@@ -254,6 +254,31 @@ struct ExtensionPanelsTests {
         let palette = Self.docker.replacingOccurrences(of: "requires: [docker]", with: "when: { run: up-check }")
         #expect(try await run(fake, palette: palette) == .unavailable)
         #expect(!fake.commands.contains("containers"))
+    }
+
+    /// A repository panel whose program is not installed shows no card
+    /// (TASTE.md, Quiet): its palette's `when:` fails first, and its listing
+    /// never runs. Kubernetes shows "Needs kubectl" on purpose, so it is not
+    /// here.
+    @Test(arguments: ["claude-code/Sessions", "docker/Containers", "podman/Containers"])
+    func a_repository_panel_with_no_program_shows_no_card(id: String) async throws {
+        let extensions = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("extensions", isDirectory: true)
+        let store = CustomPaletteStore(extensionsURL: extensions, hotkeys: .isolated())
+        let panel = try #require(ExtensionPanel.all(in: store).first { $0.id == id })
+        let palette = try #require(store.palette(id: panel.paletteID))
+        let condition = try #require(palette.condition, "the palette has a when:")
+        let fake = FakeRunner()
+        fake.outputs = [condition.command: CustomPaletteCommandResult(stdout: "", stderr: "", status: 127)]
+        let outcome = await ExtensionPanelRuns.run(
+            panel, palette: palette, in: (environment: [:], directory: "/tmp"), runner: fake.runner, conditionRunner: fake.runner
+        )
+        #expect(outcome == .unavailable)
+        #expect(fake.commands == [condition.command], "only the when: ran")
+        var card = ExtensionPanelCard()
+        card.apply(outcome)
+        #expect(card.display == .none)
     }
 
     @Test

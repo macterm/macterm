@@ -5,6 +5,7 @@
 name: Claude Code
 description: Manage Claude Code sessions in this project
 requires: [claude, jq]
+when: { run: command -v claude, unavailable: Claude Code is not installed }
 root: menu
 nodes:
   # New Session and All Sessions, then the three most recent sessions.
