@@ -251,14 +251,23 @@ private struct ExtensionPanelView: View {
     var body: some View {
         let display = appState.extensionPanels.card(panel, in: project).display
         GroupBox {
-            VStack(alignment: .leading, spacing: 0) {
-                ExtensionPanelTitle(name: panel.name, icon: panel.icon, problem: display.problem, open: openNode)
+            VStack(alignment: .leading, spacing: ExtensionPanelMetrics.titleGap) {
+                ExtensionPanelTitle(name: panel.name, icon: panel.icon, problem: oldRowsProblem(display), open: openNode)
                 content(display)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
+            .padding(ExtensionPanelMetrics.padding)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: panel.name))
+    }
+
+    /// The error that the title's warning glyph shows: only a failed run
+    /// that kept old rows (Ethan, UI review 0940). With no old rows, the
+    /// error is the one line under the title, and the title has no glyph.
+    private func oldRowsProblem(_ display: ExtensionPanelCard.Display) -> String? {
+        if case let .rows(_, _, problem) = display { return problem }
+        return nil
     }
 
     @ViewBuilder
@@ -327,12 +336,23 @@ private struct ExtensionPanelView: View {
     }
 }
 
+/// The insets of an extension panel inside its `GroupBox` (Ethan, UI
+/// review 0940: the padding was not in proportion). With the box's own
+/// 5 pt, the content is 11 pt from each of the four edges, and the title
+/// and each row are 6 pt apart: a row has half the gap above and below it
+/// (`ExtensionPanelRow.insets`), so the bottom padding is less by that half.
+enum ExtensionPanelMetrics {
+    static let inset: CGFloat = 6
+    /// Half the gap: above and below a row, and under the title.
+    static let titleGap: CGFloat = inset / 2
+    static let padding = EdgeInsets(top: inset, leading: inset, bottom: inset - titleGap, trailing: inset)
+}
+
 /// The title line of an extension panel, inside its box: the extension's
-/// icon and the panel's name, as a button that opens the palette at the
-/// panel's node. After a failed run it has the warning glyph, with the
-/// error as its help text. It has the leading inset of a row, so the icon
-/// lines up with the rows' text, and no top inset: the box's own inset is
-/// above it, so that a medium panel still holds two rows with a subtitle.
+/// icon and the panel's name, muted and not bold (Ethan, UI review 0940),
+/// as a button that opens the palette at the panel's node. After a failed
+/// run that kept old rows, it has the warning glyph, with the error as its
+/// help text.
 struct ExtensionPanelTitle: View {
     let name: String
     let icon: PaletteIcon
@@ -344,25 +364,23 @@ struct ExtensionPanelTitle: View {
             Button(action: open) {
                 HStack(spacing: 6) {
                     PaletteIconImage(icon: icon)
-                        .foregroundStyle(.secondary)
                     Text(verbatim: name)
-                        .font(.headline)
                         .lineLimit(1)
                 }
+                .foregroundStyle(.secondary)
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
             Spacer(minLength: 0)
             if let problem {
                 // The glyph that a palette row with a problem has: the last
-                // run failed, with old rows under it or none.
+                // run failed, and the old rows are under it.
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(Color(nsColor: .systemRed))
                     .help(problem)
                     .accessibilityLabel(problem)
             }
         }
-        .padding(EdgeInsets(top: 0, leading: ExtensionPanelRow.insets.leading, bottom: 2, trailing: ExtensionPanelRow.insets.trailing))
     }
 }
 
@@ -404,11 +422,12 @@ struct ExtensionPanelRow: View {
         case titleOnly
     }
 
-    /// The insets of every row of a panel: the rows and the error
-    /// line. The same on the leading and the trailing edge; the rows touch,
-    /// so the gap between two rows is twice `vertical`.
-    static let insets = EdgeInsets(top: vertical, leading: 6, bottom: vertical, trailing: 6)
-    static let vertical: CGFloat = 4
+    /// The insets of every row of a panel: the rows and the error line.
+    /// The panel's padding has the leading and trailing inset
+    /// (`ExtensionPanelMetrics`); the rows touch, so the gap between two
+    /// rows is twice `vertical`, the gap under the title.
+    static let insets = EdgeInsets(top: vertical, leading: 0, bottom: vertical, trailing: 0)
+    static let vertical: CGFloat = ExtensionPanelMetrics.titleGap
 
     let item: PaletteItem
     let style: Style

@@ -29,8 +29,8 @@ struct ProjectPanelGridTests {
     }
 
     /// The size of the body of a list panel of `size`: the panel less the
-    /// group box's insets and the title line inside the box (the
-    /// extension's icon and the panel's name, Ethan, UI review 0935).
+    /// group box's insets, the panel's padding, and the title line inside
+    /// the box with the gap under it (Ethan, UI reviews 0935 and 0940).
     private static func body(_ size: PanelSize) -> CGSize {
         let inner: CGFloat = 40
         let box = NSHostingView(rootView: GroupBox {
@@ -42,9 +42,11 @@ struct ProjectPanelGridTests {
             problem: nil,
             open: {}
         )).fittingSize
+        let padding = ExtensionPanelMetrics.padding
         return CGSize(
-            width: ProjectScreenGrid.length(size.span.columns) - (box.width - inner),
-            height: ProjectScreenGrid.height(size.span.rows) - (box.height - inner) - title.height
+            width: ProjectScreenGrid.length(size.span.columns) - (box.width - inner) - padding.leading - padding.trailing,
+            height: ProjectScreenGrid.height(size.span.rows) - (box.height - inner) - padding.top - padding.bottom
+                - title.height - ExtensionPanelMetrics.titleGap
         )
     }
 
