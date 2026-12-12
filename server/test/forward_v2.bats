@@ -85,6 +85,17 @@ h.wait(lambda: want in h.call("session.history", id="s1")["text"], what=repr(wan
 PY
 }
 
+# Waits up to 10 s until `pane inspect` of s1 prints `needsConfirmQuit` as
+# `$1` (True or False).
+busy_is() {
+  local deadline=$((SECONDS + 10)) busy=
+  until [ "$busy" = "$1" ] || ((SECONDS > deadline)); do
+    sleep 0.2
+    busy=$("$ZMX" pane inspect --json --session s1 2>/dev/null | json_py 'r["inspect"]["needsConfirmQuit"]' 2>/dev/null) || true
+  done
+  [ "$busy" = "$1" ]
+}
+
 # Macterm's own master for the stub's config (`ssh_master.ownName`).
 own_master() {
   python3 -c '
@@ -119,6 +130,10 @@ print(sys.argv[1] + "/cm/" + hashlib.sha256(e.encode()).digest()[:8].hex())' "$M
     [ "$status" -eq 1 ]
     [[ "$output" == *"The host box is not connected."* ]]
   done
+  # The close check cannot read the pane, so it is busy (fail closed).
+  run "$ZMX" pane close --session s1
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"has a running program"* ]]
 }
 
 @test "forward: with HOME at the account's home, ssh -G gets no -F" {
@@ -247,6 +262,29 @@ PY
   run env MACTERM_RUNTIME_DIR="$HOST_RT" "$HOST_BIN" api call session.info --args '{"id": "s1"}'
   [ "$status" -eq 1 ]
   [[ "$output" == *"No session has this id."* ]]
+}
+
+@test "forward: with no app, pane close reads the host's session and gives the verdict of pane inspect" {
+  export STUB_CONTROLPATH="$T/user-cm"
+  touch "$STUB_CONTROLPATH"
+  cp "$ZMX" "$HOST_BIN"
+  env -u MACTERM_STATE_DIR HOME="$HOST_HOME" MACTERM_RUNTIME_DIR="$HOST_RT" "$HOST_BIN" _internal create-session s1 -- /bin/sh -i
+  start_local
+  # A program holds the pty: the two verbs say busy, and nothing closes.
+  "$ZMX" pane run --session s1 -- "sleep 60"
+  busy_is True
+  run "$ZMX" pane close --session s1
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"has a running program"* ]]
+  # The shell is in front again: the two verbs say idle, and the pane
+  # closes.
+  "$ZMX" pane key --session s1 ctrl+c
+  busy_is False
+  [[ "$("$ZMX" pane list --project Remote --json)" == *'"s1"'* ]]
+  run "$ZMX" pane close --session s1
+  [ "$status" -eq 0 ]
+  run "$ZMX" pane list --project Remote --json
+  [[ "$output" != *'"s1"'* ]]
 }
 
 @test "forward: Macterm's own master in the state folder carries the input when the config names none" {
