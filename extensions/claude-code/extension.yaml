@@ -7,3 +7,4 @@ panels:
   - name: Sessions
     palette: claude-code
     node: recent
+    size: large
