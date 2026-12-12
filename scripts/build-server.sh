@@ -84,19 +84,20 @@ key_from_tree() {
 }
 
 # The session key: the hash of only the sources of the session process
-# (`_internal session`), so that a change to the CLI, the server or the
-# schemas of `macterm mcp` is not a new session key. The app marks a running
-# session as older by this key (`SessionBuild`).
+# (`_internal session`). The app marks a running session as older by this key
+# (`SessionBuild`).
 #
-# The files come from the build, not from a list: the entry file (its
-# `main()` runs before it hands the process to `session.zig`), and every file
-# that `session.zig` imports, again and again (`@import` and `@embedFile` of
-# a path). A named import is a module of `build.zig`: `cross` is
-# `server/src/c.h`, `ghostty-vt` is the dependency in `build.zig.zon`,
-# `formats` is the two schemas, `build_options` is `build.zig` and this
-# script. The build files and this script are always in it. A named import
-# that this list does not know, or a path that is not in the tree, stops the
-# script, so a new module cannot leave the session key in silence.
+# The files come from the build, not from a list. The key has these files:
+#   - the entry file, not its imports (its `main()` runs before `session.zig`
+#     gets the process, and it imports the CLI);
+#   - each file that `session.zig` imports, directly or through other files
+#     (`@import` and `@embedFile` of a path);
+#   - the files of each named module that these files import (`cross` is
+#     `server/src/c.h`, `formats` is the two schemas);
+#   - the build files and this script (the dependency `ghostty-vt` is in
+#     `build.zig.zon`, `build_options` in `build.zig`).
+# An unknown named import stops the script. A path that is not in the tree
+# also stops it. So a new module cannot change the key in silence.
 SESSION_ENTRY=server/src/main.zig
 SESSION_ROOT=server/src/session.zig
 
@@ -119,22 +120,23 @@ def read(path):
     if out.returncode != 0:
         sys.exit(f"error: the session sources name {path}, which is not in the tree")
     return out.stdout.decode("utf-8", "replace")
-found = set(fixed) | {entry}
-queue = [start]
+found = set()
+queue = [start, entry] + fixed
 while queue:
     path = queue.pop()
     if path in found:
         continue
     found.add(path)
-    if not path.endswith(".zig"):
+    text = read(path)
+    if path in fixed or path == entry or not path.endswith(".zig"):
         continue
-    for kind, name in re.findall(r'@(import|embedFile)\("([^"]+)"\)', read(path)):
+    # A comment is not an import.
+    code = "\n".join(line.split("//", 1)[0] for line in text.splitlines())
+    for kind, name in re.findall(r'@(import|embedFile)\("([^"]+)"\)', code):
         if kind == "import" and not name.endswith((".zig", ".zon")):
             if name not in modules:
                 sys.exit(f"error: {path} imports the module {name}, which the session key does not know (scripts/build-server.sh)")
-            for extra in modules[name]:
-                read(extra)
-                found.add(extra)
+            queue.extend(modules[name])
             continue
         queue.append(posixpath.normpath(posixpath.join(posixpath.dirname(path), name)))
 for path in sorted(found):

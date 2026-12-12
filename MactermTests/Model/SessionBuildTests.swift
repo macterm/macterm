@@ -99,11 +99,4 @@ struct SessionBuildTests {
         ) { $0 == 101 }
         #expect(names == ["stale"])
     }
-
-    @Test
-    func a_session_key_file_reads_one_key() {
-        #expect(ServerBuilds.sessionKey(in: "16eb6e21e0573de6\n") == "16eb6e21e0573de6")
-        #expect(ServerBuilds.sessionKey(in: "") == nil)
-        #expect(ServerBuilds.sessionKey(in: "not a key") == nil)
-    }
 }

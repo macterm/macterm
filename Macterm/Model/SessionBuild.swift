@@ -8,9 +8,9 @@ import Foundation
 /// hash of only the sources of the session process
 /// (`scripts/build-server.sh session-key`). The app compares it with the
 /// session key of the bundled server (`ServerBuilds.bundledSessionKey`). Two
-/// keys that differ mean that the session runs other code. A change to the
-/// CLI, the server or the schemas of `macterm mcp` makes a new build key,
-/// but not a new session key, so it marks no session (Ethan, issue 0943).
+/// keys that differ mean that the session runs other code. A change to only
+/// the CLI makes a new build key and the same session key. So it marks no
+/// session (Ethan, issue 0943).
 ///
 /// When either side has no session key (a session of a build from before
 /// the session key), the build keys decide (`build_key`,
@@ -27,8 +27,7 @@ import Foundation
 /// A session now runs from the server's bundle outside the app
 /// (`ServerBundle`). An update does not delete that file, so only the keys
 /// mark such a session. The check of the deleted file is for a session
-/// that started from the app's own file, before the bundle, and for a
-/// bundle that something outside Macterm deleted. The bundle stays while a
+/// that started from the app's own file, before the bundle. The bundle stays while a
 /// session runs from it, whatever the keys say (the server's prune reads
 /// the build keys).
 enum SessionBuild {
