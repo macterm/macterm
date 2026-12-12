@@ -280,10 +280,10 @@ PY
   # closes.
   "$ZMX" pane key --session s1 ctrl+c
   busy_is False
-  [[ "$("$ZMX" pane list --project p1 --json)" == *'"s1"'* ]]
+  [[ "$("$ZMX" pane list --project Remote --json)" == *'"s1"'* ]]
   run "$ZMX" pane close --session s1
   [ "$status" -eq 0 ]
-  run "$ZMX" pane list --project p1 --json
+  run "$ZMX" pane list --project Remote --json
   [[ "$output" != *'"s1"'* ]]
 }
 
