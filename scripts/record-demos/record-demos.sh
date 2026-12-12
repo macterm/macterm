@@ -106,13 +106,14 @@ REPO="$(cd "$HERE/../.." && pwd)"
 # the small re-encodes the site actually serves.
 OUT="${MACTERM_DEMOS_OUT:-$HOME/Desktop/macterm-demos}"
 WORK="$OUT/.work"; RAW="$WORK/raw"
+PODMAN_MARK="$WORK/podman-machine-started"
 mkdir -p "$RAW"
 
 say() { printf '\033[1m==\033[0m %s\n' "$*"; }
 die() { printf '\033[31m!!\033[0m %s\n' "$*" >&2; exit 1; }
 trap 'printf "\033[31m!!\033[0m aborted at line %s\n" "$LINENO" >&2' ERR
 # however the run ends, a desktop demo 8 rearranged is put back
-trap '[ -f "$WORK/desktop-view.plist" ] && { desk_view restore; killall Finder 2>/dev/null; }; [ -f "$WORK/create-desktop.was" ] && desk_icons restore; [ "$(head -n 1 "$PAL_MANIFEST" 2>/dev/null)" = "$PAL_MARK" ] && rm -rf "$PAL_EXT"; [ -f "$ORBIT_MARK" ] && rm -rf "$ORBIT_DIR"; true' EXIT
+trap '[ -f "$WORK/desktop-view.plist" ] && { desk_view restore; killall Finder 2>/dev/null; }; [ -f "$WORK/create-desktop.was" ] && desk_icons restore; [ "$(head -n 1 "$PAL_MANIFEST" 2>/dev/null)" = "$PAL_MARK" ] && rm -rf "$PAL_EXT"; [ -f "$ORBIT_MARK" ] && rm -rf "$ORBIT_DIR"; podman_stop_if_started; true' EXIT
 
 # ------------------------------------------------------------------ helpers --
 osa() { osascript -e "$1"; }
@@ -583,6 +584,9 @@ remote_up() {  # remote_up [key|password] — how the pane's ssh logs in
   command -v podman >/dev/null || die "podman not found (brew install podman)"
   if ! podman info >/dev/null 2>&1; then
     say "starting the podman machine"
+    # The marker says that this script started the machine: only then does it
+    # stop the machine (podman_stop_if_started). A machine that ran before stays.
+    : >"$PODMAN_MARK"
     podman machine start >/dev/null 2>&1 || true
     local i=0
     until podman info >/dev/null 2>&1; do
@@ -669,6 +673,18 @@ block = re.compile(r"\n?# >>> %s \(record-demos\.sh\) >>>.*?# <<< %s \(record-de
                    % (re.escape(host), re.escape(host)), re.S)
 open(path, "w").write(block.sub("\n", text).lstrip("\n"))
 PY2
+}
+
+# Stop what this script started: the container, and the podman machine (its
+# krunkit process) when the script started it. It runs on every exit (the EXIT
+# trap), and `remote-down` runs it by hand. `remote-up` keeps the host up for
+# the person who runs it (KEEP_HOST=1). An error does not stop it.
+podman_stop_if_started() {
+  [ "${KEEP_HOST:-0}" = 1 ] && return 0
+  [ -f "$PODMAN_MARK" ] || return 0
+  podman rm -f "$CNAME" >/dev/null 2>&1 || true
+  podman machine stop >/dev/null 2>&1 || true
+  rm -f "$PODMAN_MARK"
 }
 
 remote_down() {
@@ -1738,8 +1754,8 @@ EOF
 write_lib
 case "${1:-all}" in
   check) preflight; exit 0 ;;
-  remote-up) remote_up "${2:-key}"; exit 0 ;;
-  remote-down) remote_down; exit 0 ;;
+  remote-up) KEEP_HOST=1; remote_up "${2:-key}"; exit 0 ;;
+  remote-down) remote_down; podman_stop_if_started; exit 0 ;;
   web) web_assets; exit 0 ;;
   quick-prefs) quick_prefs; exit 0 ;;
   anim-prefs) anim_prefs; exit 0 ;;

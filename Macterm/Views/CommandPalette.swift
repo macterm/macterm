@@ -251,9 +251,7 @@ struct CommandPalettePanel: View {
                 let indexByID = flatIndexByID
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        // The point that each new list scrolls to (see below). It
-                        // is above the top padding of the rows, so the padding
-                        // shows. Inside the padding, it hid the padding.
+                        // The point that each new list scrolls to (see below).
                         Color.clear.frame(height: 0).id(Self.listTop)
                         // Lazy: only the rows in view are built. The empty
                         // query lists every command, and an eager stack built
@@ -264,7 +262,7 @@ struct CommandPalettePanel: View {
                             // above the rows.
                             if let notice {
                                 PaletteNoticeView(notice: notice) { scope?.retry() }
-                                    .frame(maxWidth: .infinity, minHeight: sections.isEmpty ? noticeHeight : 0)
+                                    .frame(maxWidth: .infinity, minHeight: sections.isEmpty ? viewportHeight : 0)
                             }
                             ForEach(Array(sections.enumerated()), id: \.offset) { sectionIndex, section in
                                 if let header = section.header {
@@ -309,12 +307,9 @@ struct CommandPalettePanel: View {
                                 }
                             }
                         }
-                        // Match the rows' 6pt horizontal inset so the gap above
-                        // the first row and below the last equals the side spacing.
-                        .padding(.vertical, Self.listPadding)
                     }
                 }
-                .frame(maxHeight: Self.listHeight)
+                .frame(maxHeight: Self.listHeight - 2 * Self.listPadding)
                 .coordinateSpace(name: rowSpace)
                 .background(
                     GeometryReader { geo in
@@ -350,6 +345,10 @@ struct CommandPalettePanel: View {
                     proxy.scrollTo(Self.listTop, anchor: .top)
                 }
             }
+            // The padding is outside the scroll view, so the scroll view
+            // clips the rows 6 pt inside the panel. Padding inside the
+            // content shows only at the end of the list.
+            .padding(.vertical, Self.listPadding)
         }
         .onAppear {
             // The text, the screens and the row are what the last close
@@ -618,18 +617,19 @@ struct CommandPalettePanel: View {
         return .handled
     }
 
-    /// The most height of the results under the field. The scroll view
-    /// takes all the height that it gets, so the list has this height on
-    /// every screen and in every state. The panel therefore does not grow or
-    /// shrink while the user types. Do not size the list to its rows: an
-    /// input screen with one row has the height of the root palette. Only a
-    /// window that is too short makes the list shorter.
+    /// The most height of the results under the field, with `listPadding`
+    /// above and below the scroll view. The scroll view takes all the height
+    /// that it gets, so the list has this height on every screen and in every
+    /// state. The panel therefore does not grow or shrink while the user
+    /// types. Do not size the list to its rows: an input screen with one row
+    /// has the height of the root palette. Only a window that is too short
+    /// makes the list shorter.
     static let listHeight: CGFloat = 340
 
     /// The id of the zero-height view at the top of the results.
     private static let listTop = "list-top"
-    /// The list's padding above the first row and below the last: the rows'
-    /// side inset, so the gap above the first row equals the side gap.
+    /// The gap above and below the scroll view. It is the rows' side inset.
+    /// The scroll view clips the rows at this gap at each scroll position.
     private static let listPadding = PaletteRowInsets.highlight
 
     private var notice: PaletteNotice? {
@@ -640,13 +640,6 @@ struct CommandPalettePanel: View {
             isInput: inputScope != nil,
             queryIsEmpty: PaletteQuery(raw: query).isEmpty
         )
-    }
-
-    /// The height of a notice that fills a list with no rows: the viewport
-    /// less the list's padding. A notice of the full viewport height made the
-    /// list 12 pt taller than its view, so it scrolled and showed a scroll bar.
-    private var noticeHeight: CGFloat {
-        max(0, viewportHeight - 2 * Self.listPadding)
     }
 
     /// Leading/trailing breathing room kept between the selected row and the
@@ -807,11 +800,14 @@ private extension CommandPalettePanel {
 /// search's, and the panel's surface stays the panel's. The row is always
 /// laid out, empty on the root, so each pill — the first included — is an
 /// insertion into a row that is already there and blurs in where it lands.
-/// The current screen's pill is drawn in full and takes the width first; its
-/// ancestors are muted, shrink first (middle-truncated) and pop the stack
-/// back to themselves when clicked. The row never outgrows the panel: a
-/// current pill named by a long row title truncates in the middle rather
-/// than pushing the panel off its anchor.
+/// The current screen's pill is drawn in full. Its ancestors are muted, and
+/// a click on one pops the stack back to it. When the whole row does not fit
+/// the panel, each ancestor with an icon shows its icon alone, in a circle
+/// (Ethan, 0931).
+/// The current pill then takes the width first, and a title that is still
+/// too long truncates in the middle. An ancestor with no icon has nothing to
+/// collapse to, so it shrinks into the width that is left. The row never
+/// outgrows the panel (`PaletteBreadcrumbLayout`).
 struct PaletteBreadcrumb: View {
     /// The row's height — what the overlay lifts the panel's anchor by,
     /// with `gap`, so it must be exact.
@@ -838,13 +834,14 @@ struct PaletteBreadcrumb: View {
     }
 
     private var row: some View {
-        HStack(spacing: 6) {
+        PaletteBreadcrumbLayout(spacing: 6) {
             ForEach(Array(frames.enumerated()), id: \.element.id) { index, frame in
                 if index > 0 {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundStyle(.secondary)
                         .shadow(color: .black.opacity(0.5), radius: 2)
+                        .layoutValue(key: PaletteBreadcrumbLayout.Role.self, value: .fixed)
                         .transition(PaletteMotion.transition)
                 }
                 let isCurrent = index == frames.count - 1
@@ -855,11 +852,111 @@ struct PaletteBreadcrumb: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(isCurrent)
-                .layoutPriority(isCurrent ? 1 : 0)
+                .layoutValue(
+                    key: PaletteBreadcrumbLayout.Role.self,
+                    value: isCurrent ? .current : frame.pill.icon == nil ? .shrinking : .collapsing
+                )
                 // A frame pushed or popped comes and goes as the panel does.
                 .transition(PaletteMotion.transition)
             }
         }
+    }
+}
+
+/// The breadcrumb's row, left to right. When every view fits at its ideal
+/// width, each gets that width. When not, an ancestor with an icon gets the
+/// width of its smallest form, which is its icon alone in a circle
+/// (`PaletteScopePill`).
+/// The current pill gets its ideal width, or what is left. The ancestors
+/// with no icon then get what is left, from the left. A pill reads the
+/// width that it is offered, so the row needs no state.
+struct PaletteBreadcrumbLayout: Layout {
+    /// What a view of the row does when the row does not fit.
+    enum Role: LayoutValueKey {
+        static let defaultValue = Role.fixed
+        /// Keeps its ideal width: a chevron.
+        case fixed
+        /// Takes its smallest form: an ancestor with an icon.
+        case collapsing
+        /// Gets what is left after the current pill, truncated in the
+        /// middle: an ancestor with no icon.
+        case shrinking
+        /// Takes the width first, down to its smallest form.
+        case current
+    }
+
+    /// One view's widths: at its ideal size and at its smallest form.
+    struct Item: Equatable {
+        let role: Role
+        let ideal: CGFloat
+        let smallest: CGFloat
+    }
+
+    let spacing: CGFloat
+
+    /// What `placeSubviews` adds to each width that it offers.
+    static let slack: CGFloat = 0.5
+
+    /// The width of each item in a row of `width`.
+    static func widths(of items: [Item], in width: CGFloat, spacing: CGFloat) -> [CGFloat] {
+        let gaps = spacing * CGFloat(max(items.count - 1, 0))
+        let ideal = items.reduce(0) { $0 + $1.ideal } + gaps
+        guard ideal > width else { return items.map(\.ideal) }
+        var widths = items.map { item -> CGFloat in
+            switch item.role {
+            case .fixed: item.ideal
+            case .collapsing,
+                 .shrinking,
+                 .current: item.smallest
+            }
+        }
+        // The current pill first, then the shrinking ancestors from the left.
+        // Each takes what it needs from what is left, so a second pass with
+        // the width that the first gave gives the same widths.
+        var left = width - gaps - widths.reduce(0, +)
+        let order = items.indices.filter { items[$0].role == .current }
+            + items.indices.filter { items[$0].role == .shrinking }
+        for index in order where left > 0 {
+            let more = min(items[index].ideal - widths[index], left)
+            widths[index] += more
+            left -= more
+        }
+        return widths
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
+        let widths = widths(subviews: subviews, width: proposal.width)
+        let height = subviews.indices
+            .map { subviews[$0].sizeThatFits(ProposedViewSize(width: widths[$0], height: proposal.height)).height }
+            .max() ?? 0
+        let gaps = spacing * CGFloat(max(subviews.count - 1, 0))
+        return CGSize(width: widths.reduce(0, +) + gaps, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+        let widths = widths(subviews: subviews, width: bounds.width)
+        var x = bounds.minX
+        for index in subviews.indices {
+            subviews[index].place(
+                at: CGPoint(x: x, y: bounds.midY),
+                anchor: .leading,
+                // A little more than the width, so that a rounding error
+                // never makes a pill at its ideal width take its icon alone.
+                proposal: ProposedViewSize(width: widths[index] + Self.slack, height: bounds.height)
+            )
+            x += widths[index] + spacing
+        }
+    }
+
+    private func widths(subviews: Subviews, width: CGFloat?) -> [CGFloat] {
+        let items = subviews.map { subview in
+            Item(
+                role: subview[Role.self],
+                ideal: subview.sizeThatFits(.unspecified).width,
+                smallest: subview.sizeThatFits(ProposedViewSize(width: 0, height: nil)).width
+            )
+        }
+        return Self.widths(of: items, in: width ?? .infinity, spacing: spacing)
     }
 }
 
@@ -870,6 +967,10 @@ struct PaletteBreadcrumb: View {
 private struct PaletteScopePill: View {
     /// The pill's height, and the palette input row's.
     static let height: CGFloat = 22
+    /// The side of the icon.
+    static let iconSide: CGFloat = 14
+    /// The padding at each end of a pill that shows its title.
+    static let titleInset: CGFloat = 9
 
     let pill: PalettePill
     let isCurrent: Bool
@@ -877,22 +978,41 @@ private struct PaletteScopePill: View {
     var body: some View {
         Group {
             if let icon = pill.icon {
-                Label {
-                    Text(pill.title)
-                } icon: {
-                    PaletteIconImage(icon: icon, side: 14)
+                // The width that the row offers picks the form: the icon
+                // and the title, else, for an ancestor, the icon alone
+                // (`PaletteBreadcrumbLayout`). The current pill has one form,
+                // which truncates. The icon alone is a circle, as a pane pill
+                // at rest is (Ethan, 0931), and it keeps the title as its
+                // accessibility label.
+                ViewThatFits(in: .horizontal) {
+                    label(icon: icon)
+                        .padding(.horizontal, Self.titleInset)
+                    if !isCurrent {
+                        label(icon: icon)
+                            .labelStyle(.iconOnly)
+                            .frame(width: Self.height)
+                    }
                 }
             } else {
                 Text(pill.title)
+                    .padding(.horizontal, Self.titleInset)
             }
         }
         .font(.system(size: 12, weight: .medium))
         .foregroundStyle(isCurrent ? .primary : .secondary)
         .lineLimit(1)
         .truncationMode(.middle)
-        .padding(.horizontal, 9)
         .frame(height: Self.height)
         .modifier(PillBackground())
+        .help(isCurrent ? "" : pill.title)
+    }
+
+    private func label(icon: PaletteIcon) -> some View {
+        Label {
+            Text(pill.title)
+        } icon: {
+            PaletteIconImage(icon: icon, side: Self.iconSide)
+        }
     }
 
     private struct PillBackground: ViewModifier {

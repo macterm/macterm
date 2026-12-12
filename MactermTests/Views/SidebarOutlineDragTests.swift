@@ -501,6 +501,49 @@ struct SidebarOutlineDragTests {
         #expect(tabDrag.item.draggingFrame.height > 0)
     }
 
+    /// A pinned tab and a scratch tab that a drop takes into a project show
+    /// the tab of a project (issue 0933): the counterpart of the pin and
+    /// the scratch images. When the same drag goes on to a place where no
+    /// drop is, the row's own image comes back.
+    @Test
+    func a_pinned_or_scratch_tab_into_a_project_shows_the_project_tab_image() throws {
+        // The own place: the upper edge of P0, and the lower edge of X0 (the
+        // top of X0 is above the scratch zone, at the end of Next).
+        for (item, fromPinned, ownRow, ownEdge) in [
+            (SidebarItem.tab(projectID: pinned, tabID: p0), true, 0, CGFloat(0.1)),
+            (.tab(projectID: scratch, tabID: x0), false, 10, 0.9),
+        ] {
+            let log = Log()
+            let (coordinator, window) = makeOutline(log: log, topInset: 40)
+            defer { window.close() }
+            let outline = coordinator.outline
+            let scroll = try scrollView(of: coordinator)
+            let pasteboard = try pasteboard(with: #require(SidebarOutlineDrag.writer(for: item)))
+            defer { pasteboard.releaseGlobally() }
+            // The own place before the drag. The gap opens before D0 (row
+            // 6), so a row after it moves down by one row.
+            let ownRect = outline.rect(ofRow: ownRow)
+            let ownY = ownRect.minY + ownEdge * ownRect.height + (ownRow > 6 ? outline.rowHeight : 0)
+            // Over D0: before D0, in Deep.
+            let drag = drag(pasteboard, at: outline.rect(ofRow: 6).midY, in: outline, window: window)
+            _ = scroll.draggingEntered(drag)
+            let ownImage = drag.item.draggingFrame
+            #expect(!scroll.draggingUpdated(drag).isEmpty)
+            #expect(coordinator.shownDrop?.landing == .tabs(project: deep, before: d0))
+            #expect(coordinator.shownDrop?.conversion == .projectTab(fromPinned: fromPinned))
+            let projectImage = drag.item.draggingFrame
+            #expect(projectImage.height > outline.rowHeight)
+            // The same drag over its own place: no drop, and the row's own
+            // image: a new image with no words.
+            drag.location = outline.convert(NSPoint(x: 130, y: ownY), to: nil)
+            _ = scroll.draggingUpdated(drag)
+            #expect(coordinator.shownDrop == nil)
+            #expect(drag.item.draggingFrame.height < projectImage.height)
+            #expect(drag.item.draggingFrame.height != ownImage.height)
+            scroll.draggingExited(drag)
+        }
+    }
+
     /// A held drag opens AppKit's gap: the rows after the drop slot move
     /// down by a row. A change of the model in the hold waits, so no row
     /// changes while the gap is open (design 016 §1: AppKit raised, and in
@@ -572,6 +615,86 @@ struct SidebarOutlineDragTests {
             outline.draggingExited(drag)
             coordinator.dragEnded()
         }
+    }
+
+    /// The rows of a drop land at once, after a drag up and after a drag
+    /// down (issue 0934), with the model's rows before or after the end of
+    /// the drag. A refused drop, and a change with no drop, still slide.
+    @Test
+    func the_rows_of_a_drop_land_with_no_second_slide() throws {
+        let d2 = UUID()
+        func rows(_ tabs: [UUID]) -> [SidebarOutlineNode] {
+            let deepNode = SidebarOutlineNode(item: .project(deep), children: tabs.map { tab(deep, $0) })
+            let innerNode = SidebarOutlineNode(item: .project(inner), children: [tab(inner, i0), deepNode])
+            return [
+                tab(pinned, p0),
+                SidebarOutlineNode(item: .project(outer), children: [tab(outer, o0), innerNode]),
+                SidebarOutlineNode(item: .project(next), children: [tab(next, n0)]),
+                tab(scratch, x0),
+            ]
+        }
+        /// The rows whose view is not at its row: the rows that slide.
+        func sliding(_ outline: NSOutlineView) -> [Int] {
+            (0 ..< outline.numberOfRows).filter { row in
+                guard let view = outline.rowView(atRow: row, makeIfNecessary: false) else { return false }
+                return view.frame.minY != outline.rect(ofRow: row).minY
+            }
+        }
+        // Deep's tabs are rows 6, 7 and 8.
+        for (dragged, targetRow, landing, after) in [
+            (d2, 6, SidebarDropLanding.tabs(project: deep, before: d0), [d2, d0, d1]),
+            (d0, 8, .tabs(project: deep, before: d2), [d1, d0, d2]),
+        ] {
+            for modelFirst in [true, false] {
+                let log = Log()
+                let (coordinator, window) = makeOutline(log: log)
+                defer { window.close() }
+                coordinator.update(config(rows([d0, d1, d2]), log: log))
+                let outline = coordinator.outline
+                outline.layoutSubtreeIfNeeded()
+                let pasteboard = try pasteboard(with: #require(SidebarOutlineDrag.writer(for: .tab(projectID: deep, tabID: dragged))))
+                defer { pasteboard.releaseGlobally() }
+                coordinator.dragBegan()
+                let drag = FakeDrag(
+                    location: location(outline, row: targetRow, fraction: 0.3, x: 130),
+                    pasteboard: pasteboard,
+                    window: window
+                )
+                _ = outline.draggingEntered(drag)
+                _ = outline.draggingUpdated(drag)
+                #expect(coordinator.shownDrop?.landing == landing)
+                #expect(outline.prepareForDragOperation(drag))
+                #expect(outline.performDragOperation(drag))
+                outline.concludeDragOperation(drag)
+                if modelFirst { coordinator.update(config(rows(after), log: log)) }
+                coordinator.dragEnded()
+                if !modelFirst { coordinator.update(config(rows(after), log: log)) }
+                #expect(sliding(outline).isEmpty, "\(landing) model first \(modelFirst)")
+                // The next change of the model, with no drop, slides.
+                coordinator.update(config(rows([d0, d1, d2]), log: log))
+                #expect(!sliding(outline).isEmpty)
+            }
+        }
+        // A refused drop: the next change of the rows slides.
+        let log = Log()
+        log.refuses = true
+        let (coordinator, window) = makeOutline(log: log)
+        defer { window.close() }
+        coordinator.update(config(rows([d0, d1, d2]), log: log))
+        let outline = coordinator.outline
+        outline.layoutSubtreeIfNeeded()
+        let pasteboard = try pasteboard(with: #require(SidebarOutlineDrag.writer(for: .tab(projectID: deep, tabID: d2))))
+        defer { pasteboard.releaseGlobally() }
+        coordinator.dragBegan()
+        let drag = FakeDrag(location: location(outline, row: 6, fraction: 0.3, x: 130), pasteboard: pasteboard, window: window)
+        _ = outline.draggingEntered(drag)
+        _ = outline.draggingUpdated(drag)
+        #expect(outline.prepareForDragOperation(drag))
+        #expect(!outline.performDragOperation(drag))
+        outline.concludeDragOperation(drag)
+        coordinator.dragEnded()
+        coordinator.update(config(rows([d2, d0, d1]), log: log))
+        #expect(!sliding(outline).isEmpty)
     }
 
     /// The rows of the model wait while a drag is on: the outline view

@@ -566,10 +566,10 @@ final class CustomPaletteScope: PaletteScope {
         let icon = entry?.icon(row.icon)
         switch row.outcome {
         case let .enter(node):
-            // The pill shows the icon that the node or the row names, or none
-            // when that is an icon file with no good copy. With no name, it
-            // keeps the pill of this frame.
-            let named = palette(context)?.nodes[node]?.fixedIcon ?? row.icon
+            // The pill shows the icon that the row draws (a pull request's
+            // state), else the `icon:` of the node that it enters, else the
+            // pill of this frame. An icon file with no good copy gives no icon.
+            let named = row.icon ?? palette(context)?.nodes[node]?.fixedIcon
             let nextIcon = named == nil ? target.pill.icon : entry?.icon(named)
             let next = target.entering(node, pill: PalettePill(title: row.title, icon: nextIcon), adding: row.exports)
             var item = PaletteItem(

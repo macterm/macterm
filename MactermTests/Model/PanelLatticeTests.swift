@@ -16,11 +16,14 @@ struct PanelLatticeTests {
         Area(cell: Cell(column: column, row: row), span: span)
     }
 
+    /// The other tests use spans of whole cells. A size is in columns and
+    /// half rows: a 134 pt cell is 2 rows (UI review 0919).
     @Test
     func the_sizes_are_the_spans_of_the_design() {
-        #expect(PanelSize.small.span == Self.small)
-        #expect(PanelSize.medium.span == Self.medium)
-        #expect(PanelSize.large.span == Self.large)
+        #expect(PanelSize.small.span == DesktopWidgetSpan(columns: 1, rows: 2))
+        #expect(PanelSize.medium.span == DesktopWidgetSpan(columns: 2, rows: 2))
+        #expect(PanelSize.large.span == DesktopWidgetSpan(columns: 2, rows: 4))
+        #expect(PanelSize.wide.span == DesktopWidgetSpan(columns: 4, rows: 1))
     }
 
     @Test
@@ -107,6 +110,14 @@ struct PanelLatticeTests {
         #expect(laid[2] == stored[2])
         // The panel at column 4 takes the first free cell in reading order.
         #expect(laid[1] == Self.area(2, 0, Self.medium))
+    }
+
+    @Test
+    func the_panels_that_move_go_in_the_reading_order_of_their_cells() {
+        // The panel lower on the screen is first in the list.
+        let stored = [Self.area(5, 3, Self.small), Self.area(5, 0, Self.small)]
+        let laid = PanelLattice.layout(stored, columns: 2)
+        #expect(laid == [Self.area(1, 0, Self.small), Self.area(0, 0, Self.small)])
     }
 
     @Test

@@ -50,6 +50,43 @@ struct SidebarDropRuleTests {
         #expect(drop(.tab(n0), .project(deep), 2)?.landing == .tabs(project: deep, before: nil))
     }
 
+    /// A pinned tab or a scratch tab that goes into a project becomes a tab
+    /// of that project (issue 0933): the counterpart of the pin and the
+    /// scratch images. The drop is the same as for a tab of a project.
+    @Test
+    func a_pinned_or_scratch_tab_into_a_project_shows_the_project_tab() {
+        for (tab, fromPinned) in [(p0, true), (x0, false)] {
+            let conversion = SidebarDragConversion.projectTab(fromPinned: fromPinned)
+            // A slot among the tabs of a project.
+            #expect(drop(.tab(tab), .project(deep), 1) == SidebarDrop(
+                parent: .project(deep),
+                index: 1,
+                landing: .tabs(project: deep, before: d1),
+                pill: deep,
+                conversion: conversion
+            ))
+            // A project row.
+            #expect(drop(.tab(tab), .project(next), -1) == SidebarDrop(
+                parent: .project(next),
+                index: -1,
+                landing: .tabs(project: next, before: nil),
+                pill: next,
+                conversion: conversion
+            ))
+            // Below a project: the end of the last project.
+            #expect(drop(.tab(tab), nil, 3)?.conversion == conversion)
+        }
+        // The pinned rows and the scratch rows: the conversion of that place.
+        #expect(drop(.tab(x0), nil, 0)?.conversion == .pinned)
+        #expect(drop(.tab(p0), nil, 3, below: 2)?.conversion == .scratch)
+        // A move in its own place: no conversion.
+        #expect(drop(.tab(n0), .project(deep), 1)?.conversion == nil)
+        #expect(drop(.tab(n0), .project(outer), -1)?.conversion == nil)
+        // A pane is not a tab of another place.
+        #expect(drop(.pane(UUID(), canSeparate: true), .project(deep), 1)?.conversion == nil)
+        #expect(drop(.pane(UUID(), canSeparate: true), .project(next), -1)?.conversion == nil)
+    }
+
     @Test
     func a_tab_among_the_projects_inside_a_project_goes_after_its_tabs() {
         // Below Deep, at the indent of Deep's header: Inner, after I0.

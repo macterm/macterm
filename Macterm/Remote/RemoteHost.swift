@@ -653,13 +653,13 @@ final class RemoteHost {
                     try? await Task.sleep(for: RoamingLink.retryAfter)
                 }
                 // The host may have changed since the connect.
-                guard let timeout = self?.roamingTry(over: ssh, generation: generation, attempt: attempt) else { return }
+                guard let wrongKey = self?.roamingTry(over: ssh, generation: generation, attempt: attempt) else { return }
                 let outcome = await RoamingLink.open(
                     destination: destination,
                     over: ssh,
                     connections: connections,
                     enabled: enabled,
-                    handshakeTimeout: timeout,
+                    wrongKey: wrongKey,
                     events: events
                 )
                 switch outcome {
@@ -675,11 +675,12 @@ final class RemoteHost {
         }
     }
 
-    /// The handshake's time limit for this try of the roaming link, or nil
-    /// when the ssh link is no longer the host's link.
-    private func roamingTry(over ssh: RemoteServers.Link, generation: Int, attempt: Int) -> TimeInterval? {
+    /// Whether this try of the roaming link uses the test's wrong key
+    /// (`Configuration.roamingWrongKey`), or nil when the ssh link is no
+    /// longer the host's link.
+    private func roamingTry(over ssh: RemoteServers.Link, generation: Int, attempt: Int) -> Bool? {
         guard link === ssh, roamingGeneration == generation else { return nil }
-        return configuration.roamingHandshakeTimeout(attempt)
+        return configuration.roamingWrongKey(attempt)
     }
 
     private func adopt(_ opened: RoamingLink.Opened, over ssh: RemoteServers.Link, generation: Int) {

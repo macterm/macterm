@@ -2,14 +2,19 @@ import Foundation
 
 /// The lattice of the panels on the project screen (design 018, Decision):
 /// at most `maximumColumns` columns of `cell` with `gap`, and no row limit.
+/// A row is half a cell high (`row`), so that two rows and their gap are
+/// one cell: a 134 pt panel spans 2 rows, and a strip of one line spans 1.
 /// A panel has a stored cell (the top-left of its span) and stays there.
 /// Pure and in whole cells. The idea is
 /// `DesktopWidgetGrid`'s: spans on one lattice, never two on one cell, and
 /// the nearest free cell in rings of growing distance.
 enum PanelLattice {
     static let maximumColumns = 6
+    /// The width of a column.
     static let cell: CGFloat = 134
     static let gap: CGFloat = 12
+    /// The height of a row: half a cell less half a gap.
+    static let row: CGFloat = (cell - gap) / 2
 
     struct Cell: Hashable, CustomStringConvertible {
         var column: Int
@@ -81,11 +86,12 @@ enum PanelLattice {
         return firstFree(span, columns: columns, occupied: occupied)
     }
 
-    /// Where each panel draws in a window of `columns` columns. The stored
-    /// places never change for it: a panel that fits keeps its stored cell,
-    /// in the order of `stored` (the first of two that overlap keeps it),
-    /// and each other panel takes the first free cell in reading order, in
-    /// the same order. A span wider than the window is cut to its width.
+    /// Where each panel draws in a window of `columns` columns, in the order
+    /// of `stored`. The stored places never change for it. A panel that
+    /// fits keeps its stored cell (the first of two that overlap keeps it).
+    /// Each other panel takes the first free cell in reading order, and the
+    /// panels move in the reading order of their stored cells. A span wider
+    /// than the window is cut to its width.
     static func layout(_ stored: [Area], columns: Int) -> [Area] {
         let columns = max(1, columns)
         var placed: [Area?] = Array(repeating: nil, count: stored.count)
@@ -97,7 +103,12 @@ enum PanelLattice {
                 occupied.append(area)
             }
         }
-        for (index, area) in stored.enumerated() where placed[index] == nil {
+        let moving = stored.indices.filter { placed[$0] == nil }.sorted { first, second in
+            let (a, b) = (stored[first].cell, stored[second].cell)
+            return (a.row, a.column, first) < (b.row, b.column, second)
+        }
+        for index in moving {
+            let area = stored[index]
             let span = fitted(area.span, columns: columns)
             let moved = Area(cell: firstFree(span, columns: columns, occupied: occupied), span: span)
             placed[index] = moved

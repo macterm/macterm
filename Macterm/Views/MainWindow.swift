@@ -994,89 +994,36 @@ struct StandAsideNotice: View {
     }
 }
 
+/// The project screen (design 018): the panels of the arrangement on the
+/// lattice, centered while they fit, and scrolled when they are taller than
+/// the window. With no panel that draws, a native "No Panels".
 struct EmptyProjectView: View {
     let project: Project
 
-    @Environment(ProjectStore.self)
-    private var projectStore
     @Environment(AppState.self)
     private var appState
 
-    @State
-    private var preferences = Preferences.shared
-
-    /// See `WelcomeView.shortcutLabel` — same rebind-observability need.
-    private func shortcutLabel(for action: HotkeyAction) -> String {
-        _ = preferences.hotkeyVersion
-        return HotkeyRegistry.displayString(for: HotkeyRegistry.selectedShortcutString(for: action))
-    }
-
-    private var shortcuts: [(HotkeyAction, String)] {
-        [
-            (.newTab, String(localized: "New tab")),
-            (.openProject, String(localized: "New project")),
-            (.toggleCommandPalette, String(localized: "Command palette")),
-            (.toggleSidebar, String(localized: "Toggle sidebar")),
-        ]
-    }
-
     var body: some View {
-        // Centered while it fits; it scrolls when the panel cards make it
-        // taller than the window, so no card goes off the screen.
+        let screen = ProjectPanelGrid.screen(for: project, appState: appState)
         GeometryReader { geometry in
-            ScrollView {
-                content
-                    .padding(32)
-                    .frame(maxWidth: .infinity, minHeight: geometry.size.height)
-            }
-            .scrollBounceBehavior(.basedOnSize)
-        }
-        .extensionPanelRuns(for: project)
-    }
-
-    private var content: some View {
-        VStack(spacing: 20) {
-            VStack(spacing: 6) {
-                // The full path of names, with a dim separator, as the
-                // palette names the project.
-                ProjectPathText.text(SidebarTree.names(of: project, in: projectStore))
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(.primary)
-                // A project with no folder (Scratch Tabs) has no directory to
-                // show, as the window's subtitle has none.
-                Text(project.hasFolder ? project.path : "")
-                    .font(.system(size: 12, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
-            }
-
-            // Under the name and the folder (design 017). The panel cards
-            // take the place of the shortcut hints: while one card shows,
-            // the hints do not (Ethan, UI review 0883).
-            if ExtensionPanelCards.showsCards(project, appState: appState) {
-                ExtensionPanelCards(project: project)
-                    .frame(maxWidth: ExtensionPanelCards.maximumWidth)
-            } else {
-                hints
-            }
-        }
-    }
-
-    private var hints: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ForEach(shortcuts, id: \.0) { action, label in
-                HStack(spacing: 10) {
-                    Text(label)
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 160, alignment: .leading)
-                    Text(shortcutLabel(for: action))
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(.tertiary)
+            if screen.placed.isEmpty {
+                // A `GeometryReader` puts its content at the top left, so
+                // the view fills the screen to be in its center (UI review 0919).
+                ContentUnavailableView {
+                    Label("No Panels", systemImage: "square.grid.2x2")
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                let layout = ProjectScreenGrid.layout(screen.placed, width: geometry.size.width)
+                ScrollView {
+                    ProjectPanelGrid(project: project, layout: layout, extensionPanels: screen.extensionPanels)
+                        .padding(ProjectScreenGrid.padding)
+                        .frame(maxWidth: .infinity, minHeight: geometry.size.height)
+                }
+                .scrollBounceBehavior(.basedOnSize)
             }
         }
-        .padding(.top, 4)
+        .extensionPanelRuns(screen.running, for: project)
     }
 }
 

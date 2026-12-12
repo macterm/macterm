@@ -23,9 +23,9 @@ enum CustomPaletteRunner {
     struct TimedOut: Error {}
 
     /// The user's login shell (`getpwuid`), else `/bin/sh`. Commands start in
-    /// it as a login shell (`CustomPaletteLaunch.loginFlags`), by way of
-    /// `CustomPaletteScript.trampoline`: its rc files are the only place its
-    /// PATH lives.
+    /// it with `CustomPaletteLaunch.commandFlags` (interactive login for zsh
+    /// and bash, as an action), by way of `CustomPaletteScript.trampoline`:
+    /// its rc files are the only place its PATH lives.
     nonisolated static var loginShell: String {
         if let shell = getpwuid(getuid())?.pointee.pw_shell.map({ String(cString: $0) }), !shell.isEmpty {
             return shell
@@ -51,13 +51,25 @@ enum CustomPaletteRunner {
     /// open, so the screen sat on "Listing…" until they finished on their
     /// own. The pipes are read on threads of their own, not Swift's
     /// cooperative pool, and a timeout doesn't wait for them.
-    static func runner(timeout: Duration) -> CustomPaletteCommandRunner {
+    ///
+    /// stdin is `/dev/null`, so an interactive rc that asks a question reads
+    /// end of file and goes on.
+    static func runner(timeout: Duration, shell: String? = nil) -> CustomPaletteCommandRunner {
         { command, environment, currentDirectory in
-            let shell = loginShell
+            let shell = shell ?? loginShell
+            var environment = ProcessInfo.processInfo.environment.merging(environment) { _, override in override }
+            var line = command
+            let marker = CustomPaletteLaunch.marksOutput(forShell: shell) ? UUID().uuidString : nil
+            let directory = currentDirectory.flatMap { FileManager.default.fileExists(atPath: $0) ? $0 : nil }
+            if let marker {
+                environment[CustomPaletteOutputMarker.variable] = marker
+                environment[CustomPaletteOutputMarker.directoryVariable] = directory
+                line = CustomPaletteOutputMarker.line(around: command)
+            }
             let child = try SpawnedCommand(
-                argv: [shell] + CustomPaletteLaunch.loginFlags(forShell: shell) + [command],
-                environment: ProcessInfo.processInfo.environment.merging(environment) { _, override in override },
-                currentDirectory: currentDirectory.flatMap { FileManager.default.fileExists(atPath: $0) ? $0 : nil }
+                argv: [shell] + CustomPaletteLaunch.commandFlags(forShell: shell) + [line],
+                environment: environment,
+                currentDirectory: directory
             )
             let output = Task { await child.drain(child.stdout) }
             let errors = Task { await child.drain(child.stderr) }
@@ -83,7 +95,9 @@ enum CustomPaletteRunner {
             // timeout task throws, and then its exit status (143) comes
             // first. The timeout still wins.
             if child.didTimeOut { throw TimedOut() }
-            return await CustomPaletteCommandResult(stdout: output.value, stderr: errors.value, status: status)
+            let (stdout, stderr) = await (output.value, errors.value)
+            guard let marker else { return CustomPaletteCommandResult(stdout: stdout, stderr: stderr, status: status) }
+            return CustomPaletteOutputMarker.result(stdout: stdout, stderr: stderr, status: status, marker: marker)
         }
     }
 }
@@ -126,10 +140,12 @@ private final class SpawnedCommand: @unchecked Sendable {
         var attributes: posix_spawnattr_t?
         posix_spawnattr_init(&attributes)
         defer { posix_spawnattr_destroy(&attributes) }
-        // Its own process group (to signal as one), default dispositions for
+        // Its own session, so its own process group (to signal as one) with
+        // no controlling terminal: an interactive zsh in a background group
+        // of the app's terminal (a Debug app or the tests started from a
+        // shell) stops and never ends. Default dispositions for
         // what the app may ignore or handle (a pipeline's SIGPIPE must kill),
         // nothing blocked, and none of the app's other descriptors.
-        posix_spawnattr_setpgroup(&attributes, 0)
         var defaults = sigset_t()
         sigemptyset(&defaults)
         for signal in [SIGPIPE, SIGINT, SIGQUIT, SIGTERM, SIGHUP, SIGCHLD, SIGTTIN, SIGTTOU, SIGTSTP] {
@@ -141,7 +157,7 @@ private final class SpawnedCommand: @unchecked Sendable {
         posix_spawnattr_setsigmask(&attributes, &unblocked)
         posix_spawnattr_setflags(
             &attributes,
-            Int16(POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_CLOEXEC_DEFAULT)
+            Int16(POSIX_SPAWN_SETSID | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_CLOEXEC_DEFAULT)
         )
 
         var cargs: [UnsafeMutablePointer<CChar>?] = argv.map { strdup($0) }

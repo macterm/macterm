@@ -112,6 +112,11 @@ struct SidebarOutline: NSViewRepresentable {
             shownDrop?.pill
         }
 
+        /// True after an accepted drop, until the next change of the rows.
+        /// The rows of the drop can come before or after the end of the
+        /// drag. A drop that the rule accepts always changes the rows.
+        private var dropLands = false
+
         /// The conversion that the dragged tab's image shows
         /// (`showConversionImage`). Nil: the row's own image.
         private var shownConversion: SidebarDragConversion?
@@ -390,13 +395,15 @@ struct SidebarOutline: NSViewRepresentable {
 
         func outlineView(_: NSOutlineView, acceptDrop info: any NSDraggingInfo, item: Any?, childIndex index: Int) -> Bool {
             show(nil)
+            dropLands = false
             guard let drag = config?.drag,
                   let dropped = SidebarOutlineDrag.item(on: info.draggingPasteboard),
                   let drop = resolve(info, item: item, index: index)
             else { return false }
             // False when the model refused the move (the project or the row
             // went away in the hold): AppKit then slides the image back.
-            return drag.perform(dropped, drop.landing)
+            dropLands = drag.perform(dropped, drop.landing)
+            return dropLands
         }
 
         /// The drop for a proposal of AppKit (`SidebarDropRule`), from the
@@ -469,15 +476,16 @@ struct SidebarOutline: NSViewRepresentable {
             return last >= 0 ? outline.rect(ofRow: last).maxY : 0
         }
 
-        /// While a drop makes the dragged tab a pinned tab or a scratch tab,
-        /// the drag shows it: the tab's row with the pin or the scratch icon,
-        /// and the words under it (`SidebarRowDragImage`). Out of the zone,
-        /// the row's own image comes back. A destination can change the
-        /// dragged image in a validation
+        /// While a drop makes the dragged tab a pinned tab, a scratch tab or
+        /// a tab of a project, the drag shows it: the tab's row with the icon
+        /// of that place, and the words under it (`SidebarRowDragImage`).
+        /// Where the drop makes nothing new, the row's own image comes back.
+        /// A destination can change the dragged image in a validation
         /// (`NSDraggingInfo.enumerateDraggingItems`). AppKit keeps the
         /// change when the drag leaves the view, so the exit sets the row's
         /// own image again (`dropOver`). Both images are drawn here, so that
-        /// the change back does not need an image from AppKit. A pane keeps its image: it has no row to draw.
+        /// the change back does not need an image from AppKit. A pane keeps
+        /// its image: it has no row to draw.
         private func showConversionImage(_ conversion: SidebarDragConversion?, _ info: any NSDraggingInfo) {
             guard conversion != shownConversion,
                   let config,
@@ -526,6 +534,8 @@ struct SidebarOutline: NSViewRepresentable {
 
         /// Gives the outline view the new rows.
         private func apply(_ new: [SidebarOutlineNode]) {
+            let landsAtOnce = dropLands
+            dropLands = false
             let changes = SidebarOutlineDiff.changes(from: roots, to: new)
             setRows(new)
             guard let changes else {
@@ -533,6 +543,19 @@ struct SidebarOutline: NSViewRepresentable {
                 outline.reloadData()
                 return
             }
+            if landsAtOnce {
+                // AppKit slides the image into the gap, so the rows of a drop
+                // land with no animation (issue 0934).
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = 0
+                    applyChanges(changes)
+                }
+            } else {
+                applyChanges(changes)
+            }
+        }
+
+        private func applyChanges(_ changes: [SidebarOutlineChange]) {
             outline.beginUpdates()
             for change in changes {
                 switch change {
@@ -782,6 +805,14 @@ struct SidebarCellRoot: View {
     }
 }
 
+/// The icon of a tab row in a drag image (`SidebarRowDragImage`).
+enum SidebarDragIcon: Equatable {
+    /// The pin or the scratch icon.
+    case symbol(String)
+    /// The user's tab icon, the icon of a tab of a project.
+    case tabIcon
+}
+
 extension EnvironmentValues {
     /// True in a row of the sidebar's outline view (`SidebarCellRoot`). A
     /// row there draws the styles that the `List` gives a sidebar row by
@@ -791,15 +822,17 @@ extension EnvironmentValues {
     @Entry var isSidebarDragImage = false
     /// The icon that a tab row draws in a drag image in place of its own
     /// (`SidebarRowDragImage`). Nil: the row's own icon.
-    @Entry var sidebarDragIconSymbol: String?
+    @Entry var sidebarDragIcon: SidebarDragIcon?
 }
 
 /// The drag image of a tab row while it is over the outline view: the
 /// row's label at its own height, with no background. As a pinned tab
 /// (Ethan, issue 0732), the row has the pin icon, and "Pin Tab" is under
 /// it. As a scratch tab (issue 0731), the row has the scratch icon, and
-/// "Convert to a scratch tab" is under it. A drag has no tooltip, so the
-/// words are in the image.
+/// "Convert to a scratch tab" is under it. A pinned tab or a scratch tab
+/// that goes into a project (issue 0933) has the user's tab icon, and
+/// "Unpin Tab" or "Move Tab to Project" under it. A drag has no tooltip,
+/// so the words are in the image.
 @MainActor
 enum SidebarRowDragImage {
     static func image(
@@ -817,7 +850,7 @@ enum SidebarRowDragImage {
         let renderer = ImageRenderer(
             content: VStack(alignment: .leading, spacing: 2) {
                 SidebarCellRoot(content: row, state: state)
-                    .environment(\.sidebarDragIconSymbol, conversion.map(iconSymbol))
+                    .environment(\.sidebarDragIcon, conversion.map(icon))
                     .frame(width: width, alignment: .leading)
                 if let conversion {
                     words(conversion)
@@ -836,17 +869,22 @@ enum SidebarRowDragImage {
         return image
     }
 
-    private static func iconSymbol(_ conversion: SidebarDragConversion) -> String {
+    private static func icon(_ conversion: SidebarDragConversion) -> SidebarDragIcon {
         switch conversion {
-        case .pinned: PinnedTabs.iconSymbol
-        case .scratch: ScratchTabs.iconSymbol
+        case .pinned: .symbol(PinnedTabs.iconSymbol)
+        case .scratch: .symbol(ScratchTabs.iconSymbol)
+        case .projectTab: .tabIcon
         }
     }
 
+    /// The words of the command that does the same move, where there is
+    /// one: Pin Tab, Unpin Tab, Move Tab to Project.
     private static func words(_ conversion: SidebarDragConversion) -> Text {
         switch conversion {
         case .pinned: Text("Pin Tab")
         case .scratch: Text("Convert to a scratch tab", comment: "Sidebar: words under a dragged tab while a drop makes it a scratch tab")
+        case .projectTab(fromPinned: true): Text("Unpin Tab")
+        case .projectTab(fromPinned: false): Text("Move Tab to Project")
         }
     }
 }

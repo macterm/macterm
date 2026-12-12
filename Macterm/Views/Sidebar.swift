@@ -142,8 +142,9 @@ struct SidebarContent: View {
     private var presentation: SidebarPresentationState
     private let isInteractive: Bool
     /// True in the overlay sidebar (`SidebarOverlayPanel`). Its panel draws
-    /// the glass, so its footer has no background of its own, and the
-    /// footer's edge is always soft (`SidebarFooterAccessory.edgeStyle`).
+    /// the glass. The footer there is the SwiftUI bar with no background,
+    /// never the accessory, and the rows end at that bar
+    /// (`rowsEndAtFooter`).
     private let isOverlay: Bool
 
     init(
@@ -216,15 +217,14 @@ struct SidebarContent: View {
             }
     }
 
-    /// True while the footer is a SwiftUI bar with no background (the
-    /// overlay sidebar, while the footer is not in a split view item's
-    /// accessory): the rows end at the footer, so none draws through it.
-    /// With the accessory (`SidebarFooterAccessory`, in the overlay through
-    /// `SidebarPeekSplit`), AppKit's edge effect covers the rows under the footer. Before
-    /// macOS 26, and when the probe finds no item, the rows end at the bar
-    /// (fail closed).
+    /// True in the overlay sidebar while it shows the footer: the rows end
+    /// at the footer, so none draws through it, and the footer is on the
+    /// same glass as the rows, with no line and no bar (Ethan, issue
+    /// 0938). AppKit's hard edge draws an opaque bar on the glass, and its
+    /// soft edge does not cover rows that a scroll view with no background
+    /// draws.
     private var rowsEndAtFooter: Bool {
-        isOverlay && showNewProjectButton && !footerInAccessory
+        isOverlay && showNewProjectButton
     }
 
     /// The rows in our own outline view (design 016). The rows scroll under
@@ -286,8 +286,7 @@ struct SidebarContent: View {
                     footer: AnyView(SidebarFooter(padding: SidebarFooterAccessory.footerPadding) {
                         state.openCommandPalette(scope: .input(.newProject))
                     }),
-                    isOn: showNewProjectButton,
-                    followsRows: !isOverlay,
+                    isOn: showNewProjectButton && !isOverlay,
                     isInstalled: $footerInAccessory
                 )
             }
@@ -393,6 +392,10 @@ struct SidebarContent: View {
     // MARK: - Pinned rows
 
     /// The content of a pinned row.
+    /// The icon of a drag image (`SidebarRowDragImage`).
+    @Environment(\.sidebarDragIcon)
+    private var dragIcon
+
     private func pinnedRowLabel(record: PinnedTabRecord, index: Int) -> some View {
         Group {
             if let tab = appState.pinnedTabs.first(where: { $0.id == record.id }) {
@@ -412,18 +415,27 @@ struct SidebarContent: View {
             } else {
                 // Unloaded: the sessions ended (a close, or their own death).
                 // The row stays; selecting it restores from the layout.
-                Label {
-                    FadingText(record.displayTitle)
-                        .foregroundStyle(.secondary)
-                } icon: {
-                    // The pin stays as-is — the row is still pinned, it just
-                    // isn't running; the dimming is what says so. Swapping in
-                    // `pin.slash` read as "unpinned", which is the one thing
-                    // closing a pinned tab never does.
-                    Image(systemName: PinnedTabs.iconSymbol)
-                        .foregroundStyle(.tertiary)
+                if let dragIcon {
+                    // The drag image of an unloaded pinned row that goes
+                    // into a project (`SidebarRowDragImage`).
+                    SidebarDragIconLabel(icon: dragIcon, index: index + 1) {
+                        FadingText(record.displayTitle)
+                            .foregroundStyle(.secondary)
+                    }
+                } else {
+                    Label {
+                        FadingText(record.displayTitle)
+                            .foregroundStyle(.secondary)
+                    } icon: {
+                        // The pin stays as-is — the row is still pinned, it just
+                        // isn't running; the dimming is what says so. Swapping in
+                        // `pin.slash` read as "unpinned", which is the one thing
+                        // closing a pinned tab never does.
+                        Image(systemName: PinnedTabs.iconSymbol)
+                            .foregroundStyle(.tertiary)
+                    }
+                    .help("Not running. Select it to restore it from its saved layout.")
                 }
-                .help("Not running. Select it to restore it from its saved layout.")
             }
         }
         .padding(.trailing, rowTrailingInset)
@@ -1070,8 +1082,8 @@ private struct SidebarTabRow: View {
 
     /// The icon of a drag image (`SidebarRowDragImage`). It takes the
     /// place of the whole glyph: no agent logo and no badge.
-    @Environment(\.sidebarDragIconSymbol)
-    private var dragIconSymbol
+    @Environment(\.sidebarDragIcon)
+    private var dragIcon
 
     /// The effective icon symbol: the override wins over the preference.
     private var iconSymbol: String {
@@ -1099,13 +1111,8 @@ private struct SidebarTabRow: View {
 
     var body: some View {
         Group {
-            if let dragIconSymbol {
-                Label {
-                    titleContent
-                } icon: {
-                    Image(systemName: dragIconSymbol)
-                        .foregroundStyle(.secondary)
-                }
+            if let dragIcon {
+                SidebarDragIconLabel(icon: dragIcon, index: index) { titleContent }
             } else if iconSymbol == Preferences.noIcon {
                 Label {
                     titleContent
@@ -1209,6 +1216,40 @@ private struct TabRowTitle: View {
             }
         } else {
             FadingText(tab.sidebarRowTitle)
+        }
+    }
+}
+
+/// A tab row's label in a drag image (`SidebarRowDragImage`): the icon of
+/// the place that the drop makes, in place of the row's whole glyph, with no
+/// agent logo and no badge. The tab icon is drawn as a tab row draws it
+/// (`TabRowIcon`), so a number icon shows the row's number. The tab icon
+/// "None" gives no icon.
+struct SidebarDragIconLabel<Title: View>: View {
+    let icon: SidebarDragIcon
+    let index: Int
+    @ViewBuilder let title: Title
+    @AppStorage(Preferences.Keys.tabIconSymbol)
+    private var tabIconSymbol: String
+
+    var body: some View {
+        switch icon {
+        case let .symbol(symbol):
+            Label {
+                title
+            } icon: {
+                Image(systemName: symbol)
+                    .foregroundStyle(.secondary)
+            }
+        case .tabIcon where tabIconSymbol == Preferences.noIcon:
+            title
+        case .tabIcon:
+            Label {
+                title
+            } icon: {
+                TabRowIcon(symbol: tabIconSymbol, index: index)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 }

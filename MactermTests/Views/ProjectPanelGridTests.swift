@@ -1,0 +1,119 @@
+import AppKit
+@testable import Macterm
+import SwiftUI
+import Testing
+
+/// How many rows a list panel of each size shows (design 018 §1). The panel
+/// shows the longest list that fits its body (`ExtensionPanelRows`), with no
+/// "N More" row. The
+/// test measures each list that `ViewThatFits` can pick and takes the
+/// longest that fits, with rows that have every field. The counts depend on
+/// the system's metrics of a group box and a row.
+@MainActor
+struct ProjectPanelGridTests {
+    private static func items(_ count: Int, subtitle: Bool) -> [PaletteItem] {
+        (0 ..< count).map { index in
+            PaletteItem(
+                id: "row\(index)",
+                title: "api-server-\(index)",
+                subtitle: subtitle ? "Up 3 hours" : nil,
+                detail: "8080",
+                state: .ok,
+                action: {}
+            )
+        }
+    }
+
+    private static func height(_ view: some View) -> CGFloat {
+        NSHostingView(rootView: view).fittingSize.height
+    }
+
+    /// The size of the body of a list panel of `size`: the panel less the
+    /// group box's insets, the panel's padding, and the title line inside
+    /// the box with the gap under it (Ethan, UI reviews 0935 and 0940).
+    private static func body(_ size: PanelSize) -> CGSize {
+        let inner: CGFloat = 40
+        let box = NSHostingView(rootView: GroupBox {
+            Color.clear.frame(width: inner, height: inner)
+        }).fittingSize
+        let title = NSHostingView(rootView: ExtensionPanelTitle(
+            name: "Containers",
+            icon: .symbol("shippingbox"),
+            problem: nil,
+            open: {}
+        )).fittingSize
+        let padding = ExtensionPanelMetrics.padding
+        return CGSize(
+            width: ProjectScreenGrid.length(size.span.columns) - (box.width - inner) - padding.leading - padding.trailing,
+            height: ProjectScreenGrid.height(size.span.rows) - (box.height - inner) - padding.top - padding.bottom
+                - title.height - ExtensionPanelMetrics.titleGap
+        )
+    }
+
+    /// The rows that a panel of `size` shows of `total` rows. A run gives
+    /// at most `ExtensionPanelCard.rowLimit` rows (`limit`).
+    private static func shownRows(
+        _ size: PanelSize,
+        of total: Int,
+        subtitle: Bool = true,
+        limit: Int = ExtensionPanelCard.rowLimit
+    ) -> Int {
+        let body = body(size)
+        let style: ExtensionPanelRow.Style = size == .small ? .titleOnly : .full
+        let given = min(total, limit)
+        let rows = ExtensionPanelRows(items: items(given, subtitle: subtitle), style: style, run: { _ in })
+        return (0 ... given).reversed().first { count in
+            height(rows.list(count).frame(width: body.width)) <= body.height
+        } ?? 0
+    }
+
+    /// Rows of one line: a small panel 4 (title only), a medium 4, a large
+    /// 10. A panel has no "N More" row (Ethan, 2026-12-12).
+    @Test
+    func each_size_shows_its_rows_of_one_line() {
+        #expect(Self.shownRows(.small, of: 20, subtitle: false) == 3)
+        #expect(Self.shownRows(.medium, of: 20, subtitle: false) == 3)
+        #expect(Self.shownRows(.large, of: 20, subtitle: false) == 8)
+    }
+
+    /// A large panel holds every row that a run gives.
+    @Test
+    func a_run_gives_the_rows_that_a_large_panel_holds() {
+        #expect(Self.shownRows(.large, of: 20, subtitle: false, limit: 20) == ExtensionPanelCard.rowLimit)
+    }
+
+    /// Rows with a subtitle are two lines: a medium panel 2, a large 6. A
+    /// small panel shows the title only, so it still shows 4.
+    @Test
+    func rows_with_a_subtitle_take_more_height() {
+        #expect(Self.shownRows(.small, of: 20) == 3)
+        #expect(Self.shownRows(.medium, of: 20) == 2)
+        #expect(Self.shownRows(.large, of: 20) == 5)
+    }
+
+    @Test
+    func a_short_list_shows_all_its_rows() {
+        #expect(Self.shownRows(.large, of: 2) == 2)
+    }
+
+    // MARK: - Macterm's own panels
+
+    /// The size that a built-in panel needs: its content alone, because a
+    /// built-in panel has no box (Ethan, UI review 0935).
+    private static func fitting(_ content: some View) -> CGSize {
+        NSHostingView(rootView: content).fittingSize
+    }
+
+    /// The project panel and Shortcuts fit a wide strip (572 × 61 pt) with
+    /// no cut line (UI review 0919): two lines of text each. Measured on
+    /// macOS 27: the project panel 187 × 37 pt, Shortcuts 277 × 36 pt.
+    @Test
+    func the_built_in_panels_fit_a_wide_strip() {
+        let strip = CGSize(width: ProjectScreenGrid.length(4), height: ProjectScreenGrid.height(1))
+        let project = Self.fitting(ProjectNamePanel(names: ["Work", "api"], path: "admin@192.0.2.1:/srv/app"))
+        let shortcuts = Self.fitting(ShortcutsPanel())
+        #expect(project.height <= strip.height)
+        #expect(shortcuts.height <= strip.height)
+        #expect(shortcuts.width <= strip.width)
+    }
+}
