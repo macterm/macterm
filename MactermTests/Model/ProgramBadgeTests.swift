@@ -50,7 +50,6 @@ struct ProgramBadgeTests {
     }
 
     @Test
-    @MainActor
     func each_badge_has_its_system_color() {
         #expect(ProgramBadge.working.color == nil)
         #expect(ProgramBadge.done.color == .green)

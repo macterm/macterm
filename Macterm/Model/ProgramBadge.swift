@@ -137,10 +137,8 @@ enum ProgramBadge: Equatable {
         }
     }
 
-    /// The color of the symbol. nil for `working`: the spinner takes the
-    /// color of its row. A fixed system color, the same in every terminal
-    /// theme (Ethan, ui-review 0433: a palette index is not green or red in
-    /// every theme). New output has the system accent color.
+    /// The color of the symbol, a system color that no terminal theme
+    /// changes. nil for `working`: the spinner takes the color of its row.
     var color: Color? {
         switch self {
         case .working: nil

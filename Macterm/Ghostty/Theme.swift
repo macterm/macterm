@@ -25,47 +25,15 @@ enum MactermTheme {
     }
 
     @MainActor
-    static var fg: Color { Color(nsColor: nsFg) }
-    @MainActor
-    static var fgMuted: Color { fgAlpha(0.65) }
-    @MainActor
-    static var fgDim: Color { fgAlpha(0.4) }
-    @MainActor
-    static var surface: Color { fgAlpha(0.08) }
-    @MainActor
     static var border: Color { Color(nsColor: nsBorder) }
     @MainActor
     static var nsBorder: NSColor { nsFg.withAlphaComponent(0.12) }
-    @MainActor
-    static var hover: Color { fgAlpha(0.06) }
-    @MainActor
-    static var accent: Color { Color(nsColor: GhosttyApp.shared.accentColor) }
-    @MainActor
-    static var nsAccent: NSColor { GhosttyApp.shared.accentColor }
-    @MainActor
-    static var accentSoft: Color { Color(nsColor: GhosttyApp.shared.accentColor.withAlphaComponent(0.1)) }
-    @MainActor
-    static var terminalBg: Color { bg }
 
     @MainActor
     static var nsFg: NSColor {
         let preferred = GhosttyApp.shared.foregroundColor
         guard preferred.contrastRatio(with: nsBg) < 4.5 else { return preferred }
         return nsBg.contrastingMonochromeColor
-    }
-
-    /// Semantic status colors, mapped from the ghostty terminal palette so they
-    /// track the user's theme instead of the fixed system
-    /// `.red`/`.yellow`/`.green`. Palette indices follow the ANSI convention:
-    /// 1 = red, 2 = green, 3 = yellow.
-    @MainActor
-    static var warning: Color {
-        GhosttyApp.shared.paletteColor(at: 3).map { Color(nsColor: $0) } ?? .yellow
-    }
-
-    @MainActor
-    static var success: Color {
-        GhosttyApp.shared.paletteColor(at: 2).map { Color(nsColor: $0) } ?? .green
     }
 
     /// Scrollbar search-tick colors (NSColor: drawn by an AppKit overlay),
@@ -109,10 +77,5 @@ enum MactermTheme {
     @MainActor
     static var colorScheme: ColorScheme {
         GhosttyApp.shared.windowScheme == .dark ? .dark : .light
-    }
-
-    @MainActor
-    private static func fgAlpha(_ alpha: CGFloat) -> Color {
-        Color(nsColor: nsFg.withAlphaComponent(alpha))
     }
 }
