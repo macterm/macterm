@@ -144,7 +144,7 @@ nodes:
   listing that takes more than 30 seconds fails.
 - A listing that cannot list every item (an issue tracker, a search service) sets `query: true`. The
   listing then runs again with the typed text in `MACTERM_QUERY`, after a short pause in typing, and
-  its rows replace the first rows while the text is in the field. The first run gets an empty
+  its rows join the first rows. The first run gets an empty
   `MACTERM_QUERY`. Give the text to the program as a variable (`--search "$MACTERM_QUERY"`).
 - **Read exported values as variables** (`"$NAMESPACE"`). Do not paste them into another command.
   Macterm never puts the text of a row into a command. A value with spaces or quotes therefore cannot

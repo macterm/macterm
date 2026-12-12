@@ -752,8 +752,12 @@ struct CustomPaletteScopeTests {
             { [self] _, environment, _ in
                 let text = environment[CustomPaletteEnvironment.queryKey]
                 lock.withLock { _texts.append(text) }
+                // Held past a cancel, as a command that ends late: a sleep
+                // that a cancel does not cut short.
                 while lock.withLock({ _held.contains(text ?? "") }) {
-                    try? await Task.sleep(for: .milliseconds(10))
+                    await withCheckedContinuation { done in
+                        DispatchQueue.global().asyncAfter(deadline: .now() + 0.01) { done.resume() }
+                    }
                 }
                 return answers[text ?? ""] ?? CustomPaletteCommandResult(stdout: "", stderr: "no answer", status: 1)
             }
@@ -821,6 +825,19 @@ struct CustomPaletteScopeTests {
         #expect(scope.loading == nil)
     }
 
+    /// GitHub's search does not read an author as text, so its run finds
+    /// other items. The loaded issue of that author stays first.
+    @Test
+    func a_loaded_issue_stays_when_the_run_for_the_text_finds_others() async throws {
+        let other = Self.rows(##"{"number": 12, "url": "u5", "title": "#12 Mentions someone", "detail": "x · Closed"}"##)
+        let runner = QueryRunner(answers: ["": Self.githubRows, "ethan": other])
+        let (scope, context) = try githubIssues(runner)
+        await waitUntil { scope.loading == nil }
+        _ = titles(scope, "ethan", context)
+        await waitUntil { titles(scope, "ethan", context).count == 2 }
+        #expect(titles(scope, "ethan", context) == ["#1122 Make a collapsed pill round", "#12 Mentions someone"])
+    }
+
     /// The issues list of the GitHub extension, from the file in the
     /// repository, with the rows of `runner`. The `when:` check runs outside
     /// the scope's runner; these tests are about the search.
@@ -850,18 +867,61 @@ struct CustomPaletteScopeTests {
         ##"{"number": 7, "url": "u3", "title": "#7 First issue", "detail": "other · Closed"}"##
     )
 
-    /// The rows of a run for the text are shown in the command's order, and
-    /// an empty field shows the first run's rows again with no new run.
+    /// The rows of a run for the text join the first rows: the search reads
+    /// them all, a row that both runs give shows once, and the run's rows
+    /// that the search does not match follow in the command's order. An
+    /// empty field shows the first rows again with no new run.
     @Test
-    func a_run_for_the_text_shows_its_rows_in_order_and_an_empty_field_the_first_rows() async throws {
-        let runner = QueryRunner(answers: ["": Self.rows("alpha", "beta"), "x": Self.rows("zeta", "xenon")])
+    func a_run_for_the_text_adds_its_rows_and_an_empty_field_shows_the_first_rows() async throws {
+        let runner = QueryRunner(answers: [
+            "": Self.rows("alpha", "beta"),
+            "be": Self.rows("zeta", "beta", "gamma", "bell"),
+        ])
+        let (scope, context) = try queryScope(runner)
+        await waitUntil { scope.loading == nil }
+        #expect(titles(scope, "be", context) == ["beta"])
+        await waitUntil { titles(scope, "be", context).count == 4 }
+        let found = titles(scope, "be", context)
+        #expect(Set(found.prefix(2)) == ["beta", "bell"], "\(found)")
+        #expect(Array(found.suffix(2)) == ["zeta", "gamma"], "the rest in the command's order: \(found)")
+        #expect(titles(scope, "", context) == ["alpha", "beta"])
+        #expect(runner.texts == ["", "be"])
+    }
+
+    /// Back to the text of a finished run while a run for longer text
+    /// waits: the waiting run is cancelled, and its rows never show.
+    @Test
+    func going_back_to_earlier_text_cancels_the_run_for_the_longer_text() async throws {
+        let runner = QueryRunner(
+            answers: ["": Self.rows("base"), "f": Self.rows("fig"), "fo": Self.rows("fox food")],
+            held: ["fo"]
+        )
+        let (scope, context) = try queryScope(runner)
+        await waitUntil { scope.loading == nil }
+        _ = titles(scope, "f", context)
+        await waitUntil { titles(scope, "f", context) == ["fig"] }
+        _ = titles(scope, "fo", context)
+        await waitUntil { runner.texts.contains("fo") }
+        #expect(titles(scope, "f", context) == ["fig"])
+        runner.release("fo")
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(titles(scope, "f", context) == ["fig"], "the rows of fo must not show")
+        #expect(runner.texts == ["", "f", "fo"])
+    }
+
+    /// ⌘R runs the first listing and the run for the text again.
+    @Test
+    func a_retry_runs_the_first_listing_and_the_run_for_the_text_again() async throws {
+        let runner = QueryRunner(answers: ["": Self.rows("one"), "x": Self.rows("xray")])
         let (scope, context) = try queryScope(runner)
         await waitUntil { scope.loading == nil }
         _ = titles(scope, "x", context)
-        await waitUntil { titles(scope, "x", context) == ["zeta", "xenon"] }
-        #expect(titles(scope, "x", context) == ["zeta", "xenon"], "the command's order, though zeta has no x")
-        #expect(titles(scope, "", context) == ["alpha", "beta"])
-        #expect(runner.texts == ["", "x"])
+        await waitUntil { titles(scope, "x", context) == ["xray"] }
+        scope.retry()
+        await waitUntil { scope.loading == nil }
+        _ = titles(scope, "x", context)
+        await waitUntil { runner.texts.count == 4 }
+        #expect(runner.texts == ["", "x", "", "x"])
     }
 
     /// A run for older text that ends after newer text came never shows its

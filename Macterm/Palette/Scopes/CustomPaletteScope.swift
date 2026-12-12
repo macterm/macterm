@@ -32,13 +32,13 @@ struct CustomPaletteTarget: Hashable {
 ///
 /// A listing with `query: true` also runs again for the typed text
 /// (`MACTERM_QUERY`), `queryPause` after the last keystroke, so the search
-/// finds items that the first run did not list (Ethan, issue 0901). Until
-/// that run ends, the rows on screen are the last ones, searched here; a
-/// run for older text is cancelled and its rows never show. The run's rows
-/// are then the rows for that text, in the command's order. An empty field
-/// shows the first run's rows. A run shows `loading` only while it leaves
-/// no row on screen or takes longer than `slowQuery`, and a failed run is
-/// `failure`, run again by ⌘R or by the next text.
+/// finds items that the first run did not list (Ethan, issue 0901). The
+/// run's new rows join the first rows, and the search reads them all; the
+/// run's rows that this search does not match follow, in the command's
+/// order. A run for older text is cancelled, and its rows never show.
+/// While a run waits, the screen searches the rows it has. A run shows
+/// `loading` only while no row is on the screen or after `slowQuery`. A
+/// failed run is `failure`, run again by ⌘R or by other text.
 @MainActor
 final class CustomPaletteScope: PaletteScope {
     let target: CustomPaletteTarget
@@ -75,10 +75,22 @@ final class CustomPaletteScope: PaletteScope {
     /// Whether the last `sections` showed any row.
     private var showsRows = false
 
+    /// The first rows and the rows that a run for `text` added, searched
+    /// together. A row of the run that the first rows have is not added.
     private struct QueryRows {
         let text: String
         let rows: [CustomPaletteRow]
+        /// The indices in `rows` of the added rows, in the command's order.
+        let added: Range<Int>
         let search: SearchSession
+
+        init(text: String, first: [CustomPaletteRow], run: [CustomPaletteRow]) {
+            self.text = text
+            let added = run.filter { !first.contains($0) }
+            rows = first + added
+            self.added = first.count ..< rows.count
+            search = SearchSession(index: SearchIndex(rows.map(\.match)))
+        }
     }
 
     private struct PendingQuery {
@@ -238,6 +250,11 @@ final class CustomPaletteScope: PaletteScope {
         }
         guard task == nil, checks == nil else { return }
         listingFailure = nil
+        // The first rows change, so a run for the typed text runs again.
+        pendingQuery?.task.cancel()
+        pendingQuery = nil
+        queryRows = nil
+        queryFailure = nil
         itemVerdicts = [:]
         // The file may have been fixed since: read it again before deciding
         // what there is to check and list.
@@ -286,16 +303,17 @@ final class CustomPaletteScope: PaletteScope {
     /// other text is cancelled, and a task that ends after a newer text
     /// came drops its rows.
     private func followQuery(_ text: String, listing: CustomPalette.Listing) {
-        guard !text.isEmpty else {
-            pendingQuery?.task.cancel()
+        if let pending = pendingQuery, pending.text != text {
+            pending.task.cancel()
             pendingQuery = nil
+        }
+        guard !text.isEmpty else {
             queryRows = nil
             queryFailure = nil
             return
         }
         // Running for it, done for it, or failed for it (⌘R runs it again).
-        guard pendingQuery?.text != text, queryRows?.text != text, queryFailure?.text != text else { return }
-        pendingQuery?.task.cancel()
+        guard pendingQuery == nil, queryRows?.text != text, queryFailure?.text != text else { return }
         queryFailure = nil
         guard let context, let palette = palette(context) else { return }
         var (environment, cwd) = Self.commandContext(for: target, context: context)
@@ -318,7 +336,7 @@ final class CustomPaletteScope: PaletteScope {
             pendingQuery = nil
             switch outcome {
             case let .success(rows):
-                queryRows = QueryRows(text: text, rows: rows, search: SearchSession(index: SearchIndex(rows.map(\.match))))
+                queryRows = QueryRows(text: text, first: self.rows ?? [], run: rows)
             case let .failure(.listing(failure)):
                 queryFailure = (text, failure)
             case let .failure(.missing(programs)):
@@ -448,22 +466,15 @@ final class CustomPaletteScope: PaletteScope {
             guard let rows, let rowSearch else { return [] }
             let text = query.trimmed
             if listing.query { followQuery(text, listing: listing) }
-            // The rows of a run for exactly this text: in the command's
-            // order, which is the command's own search.
-            if listing.query, let queryRows, queryRows.text == text {
-                return queryRows.rows.enumerated().map { index, row in
-                    listedItem(row, at: index, listing: listing, nodeIcon: node.icon, context: context)
-                        .with(score: index, highlights: [])
-                }
-            }
-            // Else the last rows that a run gave, searched here.
-            let (shown, session) = listing.query && !text.isEmpty
-                ? queryRows.map { ($0.rows, $0.search) } ?? (rows, rowSearch)
-                : (rows, rowSearch)
+            // The rows that a run for this text, or for the start of it,
+            // added to the first rows; else the first rows.
+            let base = listing.query && !text.isEmpty
+                ? queryRows.flatMap { text.hasPrefix($0.text) ? $0 : nil } : nil
+            let (shown, session) = base.map { ($0.rows, $0.search) } ?? (rows, rowSearch)
             let found: [(index: Int, score: Int32)] = search.isEmpty
                 ? shown.indices.map { ($0, 0) }
                 : session.search(text).map { ($0.index, $0.score) }
-            return found.map { index, score in
+            let matched = found.map { index, score in
                 let row = shown[index]
                 // Highlights are offsets in the first field matched, which
                 // is the title unless the row's `match:` leads with another.
@@ -471,6 +482,15 @@ final class CustomPaletteScope: PaletteScope {
                     ? session.index.highlights(search, at: index) : []
                 return listedItem(row, at: index, listing: listing, nodeIcon: node.icon, context: context)
                     .with(score: -Int(score), highlights: highlights)
+            }
+            // The command found the rest of its rows by text that this
+            // search does not read (a body, a word form): after the
+            // matches, in the command's order.
+            guard let base, base.text == text else { return matched }
+            let matchedIndices = Set(found.map(\.index))
+            return matched + base.added.filter { !matchedIndices.contains($0) }.map { index in
+                listedItem(shown[index], at: index, listing: listing, nodeIcon: node.icon, context: context)
+                    .with(score: index, highlights: [])
             }
         } ?? []
         let items = written + listed
