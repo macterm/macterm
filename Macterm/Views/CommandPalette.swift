@@ -262,7 +262,7 @@ struct CommandPalettePanel: View {
                             // above the rows.
                             if let notice {
                                 PaletteNoticeView(notice: notice) { scope?.retry() }
-                                    .frame(maxWidth: .infinity, minHeight: sections.isEmpty ? noticeHeight : 0)
+                                    .frame(maxWidth: .infinity, minHeight: sections.isEmpty ? viewportHeight : 0)
                             }
                             ForEach(Array(sections.enumerated()), id: \.offset) { sectionIndex, section in
                                 if let header = section.header {
@@ -345,11 +345,9 @@ struct CommandPalettePanel: View {
                     proxy.scrollTo(Self.listTop, anchor: .top)
                 }
             }
-            // Outside the scroll view, so its clip is one inset inside the
-            // panel. Inside the scroll content, the padding showed only at the
-            // end of the list: a row that the viewport cut drew up to the
-            // divider and down to the rounded border, and the scroller ran into
-            // the corner.
+            // The padding is outside the scroll view, so the scroll view
+            // clips the rows 6 pt inside the panel. Padding inside the
+            // content shows only at the end of the list.
             .padding(.vertical, Self.listPadding)
         }
         .onAppear {
@@ -621,19 +619,17 @@ struct CommandPalettePanel: View {
 
     /// The most height of the results under the field, with `listPadding`
     /// above and below the scroll view. The scroll view takes all the height
-    /// that it gets, so the list has this height on
-    /// every screen and in every state. The panel therefore does not grow or
-    /// shrink while the user types. Do not size the list to its rows: an
-    /// input screen with one row has the height of the root palette. Only a
-    /// window that is too short makes the list shorter.
+    /// that it gets, so the list has this height on every screen and in every
+    /// state. The panel therefore does not grow or shrink while the user
+    /// types. Do not size the list to its rows: an input screen with one row
+    /// has the height of the root palette. Only a window that is too short
+    /// makes the list shorter.
     static let listHeight: CGFloat = 340
 
     /// The id of the zero-height view at the top of the results.
     private static let listTop = "list-top"
-    /// The gap between the scroll view and the divider above it, and between
-    /// the scroll view and the panel's bottom edge: the rows' side inset, so
-    /// the gap above the first row equals the side gap. The scroll view clips
-    /// the rows at this inset at each scroll position.
+    /// The gap above and below the scroll view. It is the rows' side inset.
+    /// The scroll view clips the rows at this gap at each scroll position.
     private static let listPadding = PaletteRowInsets.highlight
 
     private var notice: PaletteNotice? {
@@ -644,12 +640,6 @@ struct CommandPalettePanel: View {
             isInput: inputScope != nil,
             queryIsEmpty: PaletteQuery(raw: query).isEmpty
         )
-    }
-
-    /// The height of a notice that fills a list with no rows: the viewport.
-    /// A taller notice makes the list scroll and show a scroll bar.
-    private var noticeHeight: CGFloat {
-        viewportHeight
     }
 
     /// Leading/trailing breathing room kept between the selected row and the
