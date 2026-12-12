@@ -6,9 +6,9 @@ import SwiftUI
 
 private let logger = Logger(subsystem: appBundleID, category: "WhatsNewClipPlayer")
 
-/// The recording of one line of the What's New sheet (design/012 section 4).
+/// The recording of one page of the What's New sheet (design/012 section 4).
 /// A clip is `Macterm/Resources/whatsnew/<id>.mp4` in the source tree and
-/// `<id>.mp4` in the app's Resources. A line whose clip is not in the bundle
+/// `<id>.mp4` in the app's Resources. A page whose clip is not in the bundle
 /// shows its text only, so the sheet takes each clip when its recording
 /// issue lands. `scripts/check-whatsnew-clips.py` keeps the clips in the
 /// budget: 400 KB for one clip, 5 MB for all.

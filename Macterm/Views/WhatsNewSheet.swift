@@ -1,65 +1,83 @@
 import SwiftUI
 
 /// The What's New in Macterm 2 sheet (design/002 Decision, issue 0198): the
-/// new features since v1 (research/0764, as Ethan changed it), the changes
-/// that a v1 user meets, the box for the v1 sessions on hosts, and Continue.
-/// `AppState.presentWhatsNewIfPending` shows it once. A feature line shows
-/// its clip (`WhatsNewClip`) when the bundle has it.
+/// new features since v1 (research/0764, as Ethan changed it), one page for
+/// each, then the changes that a v1 user meets and the box for the v1
+/// sessions on hosts on the last page. `AppState.presentWhatsNewIfPending`
+/// shows it once.
+///
+/// The shape is Ethan's (review 0956, design/012 Decision): pages with no
+/// scrolling, a rounder sheet, and a large glass button across the bottom.
+/// Every piece is native: macOS has no page style of `TabView`, so the page
+/// is an index in state, and Continue goes to the next page with no
+/// animation. There are no page dots and no swipe, because macOS has no
+/// native control for them.
 struct WhatsNewSheet: View {
     let request: WhatsNewRequest
-    /// Continue, with the value of the box.
+    /// Continue on the last page, with the value of the box.
     let onContinue: (_ endHostSessions: Bool) -> Void
 
+    @State private var pageIndex = 0
     @State private var endHostSessions = true
 
+    private let pages = WhatsNewPage.pages()
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(spacing: 20) {
             Text("What's New in Macterm 2")
-                .font(.title2.bold())
-            ViewThatFits(in: .vertical) {
-                lines
-                ScrollView { lines }
-                    .frame(height: Self.scrollHeight)
-            }
-            if !request.hostSessions.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    line(String(localized: "The old sessions on your remote hosts continue to run."))
-                    Toggle("End old sessions on your hosts", isOn: $endHostSessions)
-                        .toggleStyle(.checkbox)
-                }
-            }
-            HStack {
-                Spacer()
-                Button("Continue") { onContinue(endHostSessions && !request.hostSessions.isEmpty) }
-                    .keyboardShortcut(.defaultAction)
-            }
+                .font(.largeTitle.bold())
+                .multilineTextAlignment(.center)
+            page(pages[pageIndex], isLast: pageIndex == pages.count - 1)
+                .id(pageIndex)
+                .frame(width: Self.contentWidth, height: Self.pageHeight, alignment: .top)
+            continueButton
         }
-        .padding(20)
-        .frame(width: Self.width)
+        .padding(Self.padding)
+        .frame(width: Self.contentWidth + 2 * Self.padding)
+        .presentationCornerRadius(Self.cornerRadius)
         .interactiveDismissDisabled()
     }
 
     /// 560 pt of content: a clip of 1120 px shows at its own size on a 2x
     /// screen (design/012 section 4).
-    private static let width: CGFloat = 600
-    /// The height of the lines when they do not fit, so that the sheet fits on
-    /// a small screen.
-    private static let scrollHeight: CGFloat = 520
+    private static let contentWidth: CGFloat = 560
+    private static let padding: CGFloat = 24
+    /// The tallest clip (1120 × 722 px, Project Insights) at the content
+    /// width, so that every clip fits with no change of the sheet's size.
+    private static let clipHeight: CGFloat = 361
+    /// One height for every page, so the sheet does not change size and never
+    /// scrolls: the clip and two lines of the feature.
+    private static let pageHeight: CGFloat = clipHeight + 80
+    /// Rounder than the system's sheet, as Ethan asked (review 0956).
+    private static let cornerRadius: CGFloat = 26
 
-    /// The new features, each with its clip when the bundle has it, a divider
-    /// and the changes. Every line has the full width, so the two blocks have
-    /// the same right edge.
-    private var lines: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            ForEach(newRows, id: \.text) { row in
-                VStack(alignment: .leading, spacing: 8) {
-                    line(row.text)
-                    if let url = row.clip?.url() { WhatsNewClipView(url: url) }
-                }
+    private func page(_ page: WhatsNewPage, isLast: Bool) -> some View {
+        VStack(spacing: 16) {
+            if let url = page.clip?.url() {
+                WhatsNewClipView(url: url)
+                    .frame(width: Self.contentWidth, height: Self.clipHeight)
             }
+            Text(page.text)
+                .font(.title3)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
+            if isLast { changes }
+        }
+        .frame(maxHeight: .infinity, alignment: page.clip == nil && !isLast ? .center : .top)
+    }
+
+    /// The changes and the box. They are not features, so they go on the last
+    /// page, under its feature.
+    private var changes: some View {
+        VStack(alignment: .leading, spacing: 8) {
             Divider()
-            VStack(alignment: .leading, spacing: 8) {
-                ForEach(changeRows, id: \.self) { line($0) }
+                .padding(.bottom, 4)
+            ForEach(WhatsNewPage.changes, id: \.self) { line($0) }
+            if !request.hostSessions.isEmpty {
+                line(String(localized: "The old sessions on your remote hosts continue to run."))
+                Toggle("End old sessions on your hosts", isOn: $endHostSessions)
+                    .toggleStyle(.checkbox)
             }
         }
     }
@@ -70,40 +88,69 @@ struct WhatsNewSheet: View {
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private struct NewRow {
-        let text: String
-        let clip: WhatsNewClip?
+    /// Continue: the next page, or on the last page, close the sheet. A large
+    /// button across the bottom: glass on macOS 26, bordered before.
+    @ViewBuilder
+    private var continueButton: some View {
+        let button = Button(action: advance) {
+            Text("Continue").frame(maxWidth: .infinity)
+        }
+        .controlSize(.extraLarge)
+        .keyboardShortcut(.defaultAction)
+        if #available(macOS 26.0, *), WindowAppearance.glassSupported {
+            button.buttonStyle(.glassProminent).buttonSizing(.flexible)
+        } else {
+            button.buttonStyle(.borderedProminent)
+        }
     }
 
-    private var newRows: [NewRow] {
-        var rows = [
-            NewRow(text: String(localized: "A project can contain tabs and other projects."), clip: .nestedProjects),
-            NewRow(
+    private func advance() {
+        if pageIndex < pages.count - 1 {
+            pageIndex += 1
+        } else {
+            onContinue(endHostSessions && !request.hostSessions.isEmpty)
+        }
+    }
+}
+
+/// One page of the What's New sheet: one new feature, with its clip when the
+/// feature has one.
+struct WhatsNewPage: Equatable {
+    let text: String
+    let clip: WhatsNewClip?
+
+    /// The pages in order. The Project Insights page shows only where Project
+    /// Insights can run.
+    static func pages(insightsSupported: Bool = ProjectMemory.isSupported) -> [WhatsNewPage] {
+        var pages = [
+            WhatsNewPage(text: String(localized: "A project can contain tabs and other projects."), clip: .nestedProjects),
+            WhatsNewPage(
                 text: String(localized: "A remote host needs no set-up, and all panes of a host use one login."),
                 clip: .remoteHost
             ),
-            NewRow(
+            WhatsNewPage(
                 text: String(localized: "Coding agents can use Macterm through its MCP server. It replaces the agent skills."),
                 clip: nil
             ),
         ]
-        if ProjectMemory.isSupported {
-            rows.append(NewRow(
+        if insightsSupported {
+            pages.append(WhatsNewPage(
                 text: String(localized: "Project Insights shows where you stopped in a project, its Git state and the next commands."),
                 clip: .projectInsights
             ))
         }
-        rows += [
-            NewRow(
+        pages += [
+            WhatsNewPage(
                 text: String(localized: "A tab and its pane show the status of a program, for example done, error or a question."),
                 clip: .programStatus
             ),
-            NewRow(text: String(localized: "Pinch a pane on the trackpad to zoom its text."), clip: nil),
+            WhatsNewPage(text: String(localized: "Pinch a pane on the trackpad to zoom its text."), clip: nil),
         ]
-        return rows
+        return pages
     }
 
-    private var changeRows: [String] {
+    /// The changes that a v1 user meets, on the last page.
+    static var changes: [String] {
         [
             String(localized: "Your windows and tabs opened again with new shells in the same folders."),
             String(localized: "The old sessions on this Mac stopped, and their scrollback is gone."),
