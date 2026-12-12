@@ -17,8 +17,7 @@ private let logger = Logger(subsystem: appBundleID, category: "SidebarFooterAcce
 /// The accessory also adds its height to the item's safe area, so the last
 /// row scrolls fully above the footer.
 ///
-/// The style follows the rows (ui-review 0809, `edgeStyle(hasRowsUnder:)`),
-/// in the window's sidebar and in the overlay sidebar (issue 0938).
+/// The style follows the rows (ui-review 0809, `edgeStyle(hasRowsUnder:)`).
 /// The old `List` showed its line only while rows were under the footer,
 /// in a key window, and always in a window that is not key. AppKit's hard
 /// style always draws the line, and its soft style blurs the rows under
@@ -26,16 +25,15 @@ private let logger = Logger(subsystem: appBundleID, category: "SidebarFooterAcce
 /// row is under the footer, except for the line. So the accessory is hard
 /// while rows are under the footer, and soft while none are: AppKit's soft
 /// edge then hides the line in a key window and shows it in a window that
-/// is not key, as the `List` did. The overlay sidebar has the same rule
-/// (issue 0938). Its scroll view draws no background, and the soft edge
-/// does not cover the rows under the footer. The bar of the hard edge
-/// covers them. Before macOS 26.1 AppKit has no style to set, so the
-/// accessory keeps AppKit's default.
+/// is not key, as the `List` did. Before macOS 26.1 AppKit has no style to
+/// set, so the accessory keeps AppKit's default.
+///
+/// The overlay sidebar has no accessory: its rows end at the SwiftUI bar
+/// (`SidebarContent.rowsEndAtFooter`, issue 0938).
 ///
 /// The probe goes in the background of the outline view. It finds the
-/// split view item that holds it: the window's sidebar item, or the item of
-/// the overlay sidebar's own split view (`SidebarPeekSplit`, design 016 §9).
-/// When it finds no item, `isInstalled` stays false and the sidebar draws
+/// split view item that holds it: the window's sidebar item. When it finds
+/// no item, `isInstalled` stays false and the sidebar draws
 /// the SwiftUI bar (fail closed).
 @available(macOS 26.0, *)
 struct SidebarFooterAccessory: NSViewRepresentable {
@@ -60,9 +58,8 @@ struct SidebarFooterAccessory: NSViewRepresentable {
         documentHeight > visibleBottom - bottomInset + 0.5
     }
 
-    /// The edge style of the footer: hard, with its line and bar, while
-    /// rows are under the footer, and soft while none are (ui-review 0809,
-    /// issue 0938).
+    /// The edge style of the footer: hard, with its line, while rows are
+    /// under the footer, and soft while none are (ui-review 0809).
     @available(macOS 26.1, *)
     static func edgeStyle(hasRowsUnder: Bool) -> NSScrollEdgeEffectStyle {
         hasRowsUnder ? .hard : .soft
@@ -227,8 +224,7 @@ struct SidebarFooterAccessory: NSViewRepresentable {
         }
 
         /// The item of the nearest split view controller above `view` that
-        /// holds `view`: the window's sidebar item, or the overlay
-        /// sidebar's own item. Nil when no such item holds it, or when the
+        /// holds `view`: the window's sidebar item. Nil when no such item holds it, or when the
         /// view is in no window.
         static func item(holding view: NSView) -> NSSplitViewItem? {
             guard view.window != nil else { return nil }

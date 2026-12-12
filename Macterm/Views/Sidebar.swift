@@ -142,8 +142,9 @@ struct SidebarContent: View {
     private var presentation: SidebarPresentationState
     private let isInteractive: Bool
     /// True in the overlay sidebar (`SidebarOverlayPanel`). Its panel draws
-    /// the glass, so the SwiftUI footer bar paints no background there, and
-    /// the rows end at that bar (`rowsEndAtFooter`).
+    /// the glass. The footer there is the SwiftUI bar with no background,
+    /// never the accessory, and the rows end at that bar
+    /// (`rowsEndAtFooter`).
     private let isOverlay: Bool
 
     init(
@@ -216,15 +217,14 @@ struct SidebarContent: View {
             }
     }
 
-    /// True while the footer is a SwiftUI bar with no background (the
-    /// overlay sidebar, while the footer is not in a split view item's
-    /// accessory): the rows end at the footer, so none draws through it.
-    /// With the accessory (`SidebarFooterAccessory`, in the overlay through
-    /// `SidebarPeekSplit`), AppKit's edge effect covers the rows under the footer. Before
-    /// macOS 26, and when the probe finds no item, the rows end at the bar
-    /// (fail closed).
+    /// True in the overlay sidebar while it shows the footer: the rows end
+    /// at the footer, so none draws through it, and the footer is on the
+    /// same glass as the rows, with no line and no bar (Ethan, issue
+    /// 0938). AppKit's hard edge draws an opaque bar on the glass, and its
+    /// soft edge does not cover rows that a scroll view with no background
+    /// draws.
     private var rowsEndAtFooter: Bool {
-        isOverlay && showNewProjectButton && !footerInAccessory
+        isOverlay && showNewProjectButton
     }
 
     /// The rows in our own outline view (design 016). The rows scroll under
@@ -286,7 +286,7 @@ struct SidebarContent: View {
                     footer: AnyView(SidebarFooter(padding: SidebarFooterAccessory.footerPadding) {
                         state.openCommandPalette(scope: .input(.newProject))
                     }),
-                    isOn: showNewProjectButton,
+                    isOn: showNewProjectButton && !isOverlay,
                     isInstalled: $footerInAccessory
                 )
             }

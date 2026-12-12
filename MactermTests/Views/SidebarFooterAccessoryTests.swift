@@ -36,8 +36,7 @@ struct SidebarFooterAccessoryTests {
     }
 
     /// The edge is hard while rows are under the footer, and soft while
-    /// none are, in the window's sidebar and in the overlay sidebar
-    /// (ui-review 0809, issue 0938).
+    /// none are (ui-review 0809).
     @Test
     @available(macOS 26.1, *)
     func the_footer_follows_the_rows() {
@@ -46,8 +45,7 @@ struct SidebarFooterAccessoryTests {
     }
 
     /// The probe finds the item of the nearest split view controller that
-    /// holds it: the overlay sidebar's own item (`SidebarPeekSplit`), as
-    /// the window's sidebar item (design 016 §9).
+    /// holds it, as the window's sidebar item.
     @Test
     @available(macOS 26.0, *)
     func the_probe_finds_the_item_of_the_split_view_that_holds_it() {
