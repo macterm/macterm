@@ -336,6 +336,19 @@ struct PaletteRegistryTests {
         #expect(message("{ name: W, palette: p, layout: grid }") == "extension.yaml: panels[0]: layout: no such key")
         #expect(message("{ name: ' ', palette: p }") == "extension.yaml: panels[0]: name: is empty")
         #expect(message("{ name: W }") != nil, "a panel names its palette")
+        #expect(message("{ name: W, palette: p, place: screen, size: small }") == nil)
+        #expect(message("{ name: W, palette: p, place: insights, size: large }") == nil)
+        #expect(message("{ name: W, palette: p, place: sidebar }") == "extension.yaml: panels[0]: place: must be screen or insights")
+        #expect(message("{ name: W, palette: p, size: huge }") == "extension.yaml: panels[0]: size: must be small, medium or large")
+        #expect(
+            message("{ name: W, palette: p }\n  - { name: W, palette: q }")
+                == "extension.yaml: panels[1]: name: W is also the name of panels[0]",
+            "the name is part of the panel's id"
+        )
+        let placed = try ExtensionManifest
+            .parse(yaml: "name: K\ndescription: D\npanels:\n  - { name: W, palette: p, place: insights, size: small }\n")
+        #expect(placed.panels[0].places == [.insights] && placed.panels[0].panelSize == .small)
+        #expect(manifest.panels[0].places == [.screen, .insights] && manifest.panels[0].panelSize == .medium, "both places, medium")
 
         // The old name has no alias: no release had it (issue 0886).
         #expect(throws: CustomPaletteError.self) {
