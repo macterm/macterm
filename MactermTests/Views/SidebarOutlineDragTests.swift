@@ -618,10 +618,8 @@ struct SidebarOutlineDragTests {
     }
 
     /// The rows of a drop land at once, after a drag up and after a drag
-    /// down (issue 0934). AppKit slides the image into the gap, so the
-    /// rows of the model must not slide again. The model's rows can come
-    /// before the end of the drag or after it. A change of the model with
-    /// no drop still slides the rows.
+    /// down (issue 0934), with the model's rows before or after the end of
+    /// the drag. A refused drop, and a change with no drop, still slide.
     @Test
     func the_rows_of_a_drop_land_with_no_second_slide() throws {
         let d2 = UUID()
@@ -677,6 +675,26 @@ struct SidebarOutlineDragTests {
                 #expect(!sliding(outline).isEmpty)
             }
         }
+        // A refused drop: the next change of the rows slides.
+        let log = Log()
+        log.refuses = true
+        let (coordinator, window) = makeOutline(log: log)
+        defer { window.close() }
+        coordinator.update(config(rows([d0, d1, d2]), log: log))
+        let outline = coordinator.outline
+        outline.layoutSubtreeIfNeeded()
+        let pasteboard = try pasteboard(with: #require(SidebarOutlineDrag.writer(for: .tab(projectID: deep, tabID: d2))))
+        defer { pasteboard.releaseGlobally() }
+        coordinator.dragBegan()
+        let drag = FakeDrag(location: location(outline, row: 6, fraction: 0.3, x: 130), pasteboard: pasteboard, window: window)
+        _ = outline.draggingEntered(drag)
+        _ = outline.draggingUpdated(drag)
+        #expect(outline.prepareForDragOperation(drag))
+        #expect(!outline.performDragOperation(drag))
+        outline.concludeDragOperation(drag)
+        coordinator.dragEnded()
+        coordinator.update(config(rows([d2, d0, d1]), log: log))
+        #expect(!sliding(outline).isEmpty)
     }
 
     /// The rows of the model wait while a drag is on: the outline view

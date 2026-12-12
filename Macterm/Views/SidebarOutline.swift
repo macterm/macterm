@@ -112,9 +112,9 @@ struct SidebarOutline: NSViewRepresentable {
             shownDrop?.pill
         }
 
-        /// True from a drop on the rows to the next change of the rows: the
-        /// rows of that drop. They can come before or after the end of the
-        /// drag (`apply`).
+        /// True after an accepted drop, until the next change of the rows.
+        /// The rows of the drop can come before or after the end of the
+        /// drag. A drop that the rule accepts always changes the rows.
         private var dropLands = false
 
         /// The conversion that the dragged tab's image shows
@@ -395,6 +395,7 @@ struct SidebarOutline: NSViewRepresentable {
 
         func outlineView(_: NSOutlineView, acceptDrop info: any NSDraggingInfo, item: Any?, childIndex index: Int) -> Bool {
             show(nil)
+            dropLands = false
             guard let drag = config?.drag,
                   let dropped = SidebarOutlineDrag.item(on: info.draggingPasteboard),
                   let drop = resolve(info, item: item, index: index)
@@ -533,6 +534,8 @@ struct SidebarOutline: NSViewRepresentable {
 
         /// Gives the outline view the new rows.
         private func apply(_ new: [SidebarOutlineNode]) {
+            let landsAtOnce = dropLands
+            dropLands = false
             let changes = SidebarOutlineDiff.changes(from: roots, to: new)
             setRows(new)
             guard let changes else {
@@ -540,17 +543,19 @@ struct SidebarOutline: NSViewRepresentable {
                 outline.reloadData()
                 return
             }
-            // The rows of a drop land with no animation. AppKit already
-            // slid the image into the gap, so a move here slid the rows a
-            // second time (issue 0934).
-            let landsAtOnce = dropLands
-            dropLands = false
-            NSAnimationContext.beginGrouping()
             if landsAtOnce {
-                NSAnimationContext.current.duration = 0
-                NSAnimationContext.current.allowsImplicitAnimation = false
+                // AppKit slides the image into the gap, so the rows of a drop
+                // land with no animation (issue 0934).
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = 0
+                    applyChanges(changes)
+                }
+            } else {
+                applyChanges(changes)
             }
-            defer { NSAnimationContext.endGrouping() }
+        }
+
+        private func applyChanges(_ changes: [SidebarOutlineChange]) {
             outline.beginUpdates()
             for change in changes {
                 switch change {
