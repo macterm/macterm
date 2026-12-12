@@ -43,7 +43,7 @@ nodes:
     list: |
       rows='
         def age:
-          (now - (.createdAt | fromdate)) as $s
+          ([now - (.createdAt | fromdate), 0] | max) as $s
           | if $s < 3600 then "\($s / 60 | floor)m"
             elif $s < 86400 then "\($s / 3600 | floor)h"
             else "\($s / 86400 | floor)d" end;
