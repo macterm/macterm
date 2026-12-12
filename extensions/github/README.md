@@ -28,28 +28,28 @@ Needs `gh`, the GitHub CLI, and a login. Run `gh auth login` in a terminal one t
 
 ## Screenshots
 
-The screenshots show the real pull requests and issues of macterm/macterm. They were taken in a macOS VM that has no git, so a small stand-in `git` gave the repository and its GitHub remote to `gh`.
+The screenshots show the real pull requests and issues of macterm/macterm. The VM that took them has no git, so a small stand-in `git` told `gh` the repository.
 
-### Pull Requests
+### GitHub Pull Requests
 
-![Pull Requests](screenshots/pull-requests.png)
+![GitHub Pull Requests](screenshots/github-pull-requests.png)
 
-### Search
+The search "demo in the VM" finds closed, open and merged pull requests.
 
-The search for "demo in the VM" finds closed, open and merged pull requests:
+![GitHub Pull Requests, a search](screenshots/github-pull-requests-search.png)
 
-![Search](screenshots/pull-requests-states.png)
+With a light terminal theme:
+
+![GitHub Pull Requests, light theme](screenshots/github-pull-requests-light.png)
 
 ### Pull Request
 
+The actions of pull request #1106.
+
 ![Pull Request](screenshots/pull-request.png)
 
-### Issues
+### GitHub Issues
 
-The search for "insights" finds an issue closed as not planned and issues closed as completed:
+The search "insights" finds an issue closed as not planned and issues closed as completed.
 
-![Issues](screenshots/issues.png)
-
-### Light Theme
-
-![Light Theme](screenshots/pull-requests-light.png)
+![GitHub Issues](screenshots/github-issues.png)
