@@ -4,7 +4,7 @@ Browse the running containers by name, image or status. Follow the logs of a con
 
 The palette is muted while Docker is not running.
 
-The extension also has a **Containers** panel for the project screen and Project Insights. It shows the running containers, with the image and the status. A yellow dot shows a container that restarts or is unhealthy. Click a row to open its screen in the palette, under the palette and the panel's list, so that you can go back to them. The panel refreshes every 60 seconds. With no container running, or while Docker is not running, the panel shows no card.
+The extension also has a **Containers** panel for the project screen and Project Insights. It shows the running containers, with the image and the status. A yellow dot shows a container that restarts or is unhealthy. Click a row to open its screen in the palette. Back goes to the list of the panel, then to the first screen of the palette. The panel refreshes every 60 seconds. With no container running, or while Docker is not running, the panel shows no card.
 
 Needs `docker`.
 

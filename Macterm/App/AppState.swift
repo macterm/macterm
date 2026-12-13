@@ -884,8 +884,8 @@ final class AppState {
     }
 
     /// Opens the palette on `path`, root first, with the breadcrumb of
-    /// each screen (`WindowState.showPalettePath`). The text and the
-    /// selection start from the last screen.
+    /// each screen (`WindowState.showPalettePath`). The text is the last
+    /// screen's own text, and no row is selected.
     func openCommandPalette(path: [PaletteScopeID]) {
         guard let window = keyOrFirstWindow, !path.isEmpty else { return }
         window.showPalettePath(path)

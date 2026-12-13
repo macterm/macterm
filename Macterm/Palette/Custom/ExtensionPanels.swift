@@ -40,12 +40,11 @@ struct ExtensionPanel: Identifiable, Equatable {
         CustomPaletteTarget(paletteID: paletteID, node: node, exports: [:], pill: PalettePill(title: name, icon: icon))
     }
 
-    /// The palette screens that a click on a row opens, root first, so the
-    /// breadcrumb has the path that a user has after they open the
-    /// palette, enter the panel's node and pick the row (Ethan, inbox 0969,
-    /// 2026-12-12): the palette's root, the panel's node when it is not the
-    /// root, then `screen`, the row's own screen. Back goes up through
-    /// them. With no palette in the store, only `screen`.
+    /// The palette screens that a click on a row opens, root first (Ethan,
+    /// inbox 0969). The screens are the palette's root, the panel's node
+    /// when it is not the root, and `screen`, the row's own screen. Back
+    /// goes up through them. With no palette in the store, the path is
+    /// `screen` only.
     @MainActor
     func rowPath(to screen: PaletteScopeID, in store: CustomPaletteStore) -> [PaletteScopeID] {
         guard let root = titleTarget(in: store) else { return [screen] }
