@@ -24,15 +24,30 @@ struct ExtensionPanel: Identifiable, Equatable {
 
     var offer: PanelOffer { PanelOffer(id: id, places: places, size: size) }
 
-    /// Whether a card with `display` draws. A stats panel whose rows have
-    /// no number draws nothing, as an empty result does.
-    func draws(_ display: ExtensionPanelCard.Display) -> Bool {
-        switch display {
-        case .none: false
-        case let .rows(rows, _, _): template == .list || rows.contains { $0.detail != nil }
-        case .loading,
-             .problem: true
-        }
+    /// Where the panel's title goes: the root screen of its palette, with
+    /// the palette's own pill (Ethan, inbox 0929, 2026-12-12). From there
+    /// the whole palette is one search, also for rows that the panel does
+    /// not show. nil when the store has no such palette.
+    @MainActor
+    func titleTarget(in store: CustomPaletteStore) -> CustomPaletteTarget? {
+        store.rootTarget(id: paletteID)
+    }
+
+    /// Where the panel's rows and stats go: the panel's node, with the
+    /// panel's name and icon in the pill. A row there does what it does in
+    /// the panel (design 017 §5).
+    var nodeTarget: CustomPaletteTarget {
+        CustomPaletteTarget(paletteID: paletteID, node: node, exports: [:], pill: PalettePill(title: name, icon: icon))
+    }
+
+    /// What the card of this panel shows for `display`. A stats panel whose
+    /// rows have no number shows what an empty result shows, and the error
+    /// of its last run when it has one. A panel never hides (Ethan, UI
+    /// review 0927).
+    func shown(_ display: ExtensionPanelCard.Display) -> ExtensionPanelCard.Display {
+        guard template == .stats, case let .rows(rows, _, problem) = display, !rows.contains(where: { $0.detail != nil })
+        else { return display }
+        return problem.map { .problem($0) } ?? .empty
     }
 
     /// The panels of the installed extensions, by the name of the
@@ -97,8 +112,8 @@ struct ExtensionPanelCard: Equatable {
     private(set) var rows: [CustomPaletteRow]?
     /// Why the last run gave no rows: the error, or the missing programs.
     private(set) var problem: String?
-    /// The palette's `when:` failed at the last run.
-    private(set) var unavailable = false
+    /// The reason of the palette's `when:`, when it failed at the last run.
+    private(set) var unavailable: String?
 
     /// A card shows at most this many rows: the rows of one line that a
     /// large panel holds (`ProjectPanelGridTests`). A panel has no "N More"
@@ -107,8 +122,8 @@ struct ExtensionPanelCard: Equatable {
 
     enum Outcome: Equatable {
         case rows([CustomPaletteRow])
-        /// The palette's `when:` failed.
-        case unavailable
+        /// The palette's `when:` failed, with its reason.
+        case unavailable(String)
         case failed(String)
         /// Programs of `requires:` that are not on the PATH.
         case needs([String])
@@ -120,40 +135,51 @@ struct ExtensionPanelCard: Equatable {
         /// The rows, the count of rows past `rowLimit`, and the problem of
         /// the last run, if it failed after an earlier run gave the rows.
         case rows([CustomPaletteRow], more: Int, problem: String?)
-        /// No rows to keep: the problem in one line.
+        /// No rows to keep: the problem in one line. Also the reason of a
+        /// failed `when:`. A panel is always drawn (Ethan, UI review 0927):
+        /// it never hides when it cannot run.
         case problem(String)
-        /// No card: an empty result, or the `when:` failed.
-        case none
+        /// The run gave no rows: one quiet line (`emptyText`).
+        case empty
     }
+
+    static let emptyText = String(
+        localized: "Nothing to show",
+        comment: "The one line of an extension panel whose command listed no rows"
+    )
 
     mutating func apply(_ outcome: Outcome) {
         switch outcome {
         case let .rows(rows):
             self.rows = rows
             problem = nil
-            unavailable = false
-        case .unavailable:
+            unavailable = nil
+        case let .unavailable(reason):
+            // The rows are of a time when the panel applied: a later
+            // failure must not show them again.
+            rows = nil
             problem = nil
-            unavailable = true
+            unavailable = reason
         case let .failed(message):
             problem = message
-            unavailable = false
+            unavailable = nil
         case let .needs(missing):
             problem = String(
                 localized: "Needs \(missing.joined(separator: ", "))",
                 comment: "A panel card whose programs are not installed. The value is a list of program names."
             )
-            unavailable = false
+            unavailable = nil
         }
     }
 
     var display: Display {
-        if unavailable { return .none }
+        // A panel that does not apply now shows why.
+        if let unavailable { return .problem(unavailable) }
         if let rows, !rows.isEmpty {
             return .rows(Array(rows.prefix(Self.rowLimit)), more: max(0, rows.count - Self.rowLimit), problem: problem)
         }
         if let problem { return .problem(problem) }
-        return rows == nil ? .loading : .none
+        return rows == nil ? .loading : .empty
     }
 }
 
@@ -163,8 +189,8 @@ extension ExtensionPanelCard.Display {
         switch self {
         case let .rows(_, _, problem): problem
         case let .problem(problem): problem
-        case .loading,
-             .none: nil
+        case .empty,
+             .loading: nil
         }
     }
 }
@@ -230,13 +256,13 @@ final class ExtensionPanelRuns {
         conditionRunner: @escaping CustomPaletteCommandRunner
     ) async -> ExtensionPanelCard.Outcome {
         // `panelProblem` refused a panel whose node has no list. A file
-        // that changed since shows no card.
-        guard let listing = palette.nodes[panel.node]?.listing else { return .rows([]) }
+        // that changed since shows the error of the validator (English).
+        guard let listing = palette.nodes[panel.node]?.listing else { return .failed("node \"\(panel.node)\" has no list:") }
         if let condition = palette.condition {
             let verdicts = await CustomPaletteConditions.evaluate(
                 [condition.command], environment: place.environment, currentDirectory: place.directory, runner: conditionRunner
             )
-            guard verdicts[condition.command] == true else { return .unavailable }
+            guard verdicts[condition.command] == true else { return .unavailable(condition.reason) }
         }
         switch await CustomPaletteScope.list(listing, requires: palette.requires, title: panel.name, in: place, runner: runner) {
         case let .success(rows): return .rows(rows)

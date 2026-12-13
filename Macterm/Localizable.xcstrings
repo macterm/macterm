@@ -7222,6 +7222,23 @@
         }
       }
     },
+    "Nothing to show" : {
+      "comment" : "The one line of an extension panel whose command listed no rows",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "표시할 항목 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有可显示的内容"
+          }
+        }
+      }
+    },
     "Number" : {
       "localizations" : {
         "ko" : {
@@ -7683,6 +7700,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "打开此本地目标可能会执行代码。"
+          }
+        }
+      }
+    },
+    "Opens the palette" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "팔레트를 엽니다"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开面板"
           }
         }
       }

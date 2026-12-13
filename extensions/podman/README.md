@@ -4,7 +4,7 @@ Browse the running containers by name, image or status. Follow the logs of a con
 
 The palette is muted while Podman is not running. On macOS, start the Podman machine first (`podman machine start`).
 
-The extension also has a **Containers** panel for the project screen and Project Insights. It shows the running containers, with the image and the status. A yellow dot shows a container that restarts or is unhealthy. Click a row to open its screen in the palette. The panel refreshes every 60 seconds. With no container running, or while Podman is not running, the panel shows no card.
+The extension also has a **Containers** panel for the project screen and Project Insights. It shows the running containers, with the image and the status. A yellow dot shows a container that restarts or is unhealthy. Click a row to open its screen in the palette. The panel refreshes every 60 seconds. With no container running, the panel shows "Nothing to show". While Podman is not running or not installed, it shows "Podman is not running".
 
 Needs `podman`.
 
