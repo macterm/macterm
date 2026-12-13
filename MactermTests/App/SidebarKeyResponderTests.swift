@@ -162,10 +162,11 @@ struct SidebarKeyResponderTests {
         press(51, "\u{7f}", .command, repeats: repeats, in: h)
     }
 
-    /// Move Project Up and Down of the sidebar's menu move a project one
-    /// place among its siblings, at the top level and inside a project, and
-    /// are off at the end of the level (issue 0980). The action goes
-    /// through AppKit's `sendAction`, as a click on the item does.
+    /// Move Project Up and Move Project Down of the sidebar's menu move a
+    /// project one place among its siblings (issue 0980). This applies at
+    /// the top level and inside a project. Each item is off at the end of
+    /// the level. The action goes through AppKit's `sendAction`, as a click
+    /// on the item does.
     @Test
     func move_project_up_and_down_in_the_menu_move_one_place_among_siblings() async throws {
         let h = try await makeHarness()

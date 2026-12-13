@@ -34,6 +34,8 @@ struct SidebarOutlineMenuTests {
         let item = SidebarOutlineMenu.item("Run") { runs += 1 }
         let action = try #require(item.action)
         #expect(NSStringFromSelector(action) == "runAction:")
+        // A name that NSObject has would crash the test run in sendAction.
+        try #require(!NSObject().responds(to: action), "NSObject does not have the action")
         #expect(NSApp.sendAction(action, to: item.target, from: item))
         #expect(runs == 1)
         #expect(!SidebarOutlineMenu.item("Off", isEnabled: false) {}.isEnabled)

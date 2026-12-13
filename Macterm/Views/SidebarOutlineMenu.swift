@@ -74,10 +74,10 @@ enum SidebarOutlineMenu {
         return colorItem
     }
 
-    /// The object that runs the action of one item. Its method has a name
-    /// that `NSObject` does not have: `#selector(perform(_:))` named
-    /// NSObject's `performSelector:`, so AppKit sent the item to it as a
-    /// selector and every item failed (issue 0980).
+    /// The object that runs the action of one item. Do not name its method
+    /// `perform(_:)`. Objective-C exports that name as `performSelector:`,
+    /// which `NSObject` already has. AppKit then called it with the menu
+    /// item as the selector, and every item failed (issue 0980).
     @MainActor
     final class Handler: NSObject {
         let action: @MainActor () -> Void
