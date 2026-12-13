@@ -1,6 +1,6 @@
 import Foundation
 
-/// The What's New in Macterm 2 sheet in one window: its v1 host sessions,
+/// The What's New in Macterm sheet in one window: its v1 host sessions,
 /// read when the sheet opens.
 struct WhatsNewRequest: Identifiable {
     let id = UUID()
@@ -26,7 +26,7 @@ struct WhatsNewFlag {
     )
 }
 
-/// The What's New in Macterm 2 sheet (design/002 Decision, issue 0198):
+/// The What's New in Macterm sheet (design/002 Decision, issue 0198):
 /// once, after the import of v1's files, never on a fresh install. Continue
 /// marks it done; a quit before it shows the sheet again at the next launch.
 /// Migration code: remove it with the v1 readers (design/010 §9).

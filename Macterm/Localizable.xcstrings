@@ -924,18 +924,18 @@
         }
       }
     },
-    "A remote host needs no set-up, and all panes of a host use one login." : {
+    "A remote host needs no set-up and only one login." : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "원격 호스트는 설정이 필요 없으며, 한 호스트의 모든 페인은 한 번의 로그인을 사용합니다."
+            "value" : "원격 호스트는 설정이 필요 없고 로그인은 한 번이면 됩니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "远程主机无需设置，一台主机的所有窗格使用一次登录。"
+            "value" : "远程主机无需设置，只需登录一次。"
           }
         }
       }
@@ -988,18 +988,18 @@
         }
       }
     },
-    "A tab and its pane show the status of a program, for example done, error or a question." : {
+    "A tab shows the status of its program." : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "탭과 페인에 프로그램의 상태(예: 완료, 오류, 질문)가 표시됩니다."
+            "value" : "탭에 프로그램의 상태가 표시됩니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "标签页及其窗格会显示程序的状态，例如完成、错误或提问。"
+            "value" : "标签页会显示其程序的状态。"
           }
         }
       }
@@ -8271,18 +8271,18 @@
         }
       }
     },
-    "Project Insights shows where you stopped in a project, its Git state and the next commands." : {
+    "Project Insights shows where you stopped in a project." : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "프로젝트 인사이트는 프로젝트에서 멈춘 곳, Git 상태, 다음 명령을 보여 줍니다."
+            "value" : "프로젝트 인사이트는 프로젝트에서 멈춘 곳을 보여 줍니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "项目洞察显示你在项目中停下的位置、Git 状态和接下来的命令。"
+            "value" : "项目洞察显示你在项目中停下的位置。"
           }
         }
       }
@@ -9585,18 +9585,18 @@
         }
       }
     },
-    "Scripts that send JSON to the control socket with nc -U must use macterm api call." : {
+    "Scripts must use macterm api call, not nc -U." : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "nc -U로 제어 소켓에 JSON을 보내는 스크립트는 macterm api call을 사용해야 합니다."
+            "value" : "스크립트는 nc -U 대신 macterm api call을 사용해야 합니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "使用 nc -U 向控制套接字发送 JSON 的脚本必须改用 macterm api call。"
+            "value" : "脚本必须改用 macterm api call，而不是 nc -U。"
           }
         }
       }
@@ -11502,34 +11502,34 @@
         }
       }
     },
-    "The old sessions on this Mac stopped, and their scrollback is gone." : {
+    "The old sessions on this Mac and their scrollback are gone." : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "이 Mac의 이전 세션은 종료되었고 스크롤백은 사라졌습니다."
+            "value" : "이 Mac의 이전 세션과 스크롤백은 사라졌습니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此 Mac 上的旧会话已停止，其回滚缓冲区已丢失。"
+            "value" : "此 Mac 上的旧会话及其回滚缓冲区已丢失。"
           }
         }
       }
     },
-    "The old sessions on your remote hosts continue to run." : {
+    "The old sessions on your remote hosts still run." : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "원격 호스트의 이전 세션은 계속 실행됩니다."
+            "value" : "원격 호스트의 이전 세션은 아직 실행 중입니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "远程主机上的旧会话会继续运行。"
+            "value" : "远程主机上的旧会话仍在运行。"
           }
         }
       }
@@ -13138,18 +13138,18 @@
         }
       }
     },
-    "What's New in Macterm 2" : {
+    "What's New in Macterm" : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Macterm 2의 새로운 기능"
+            "value" : "Macterm의 새로운 기능"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Macterm 2 的新功能"
+            "value" : "Macterm 的新功能"
           }
         }
       }
@@ -13437,18 +13437,18 @@
         }
       }
     },
-    "Your windows and tabs opened again with new shells in the same folders." : {
+    "Your windows and tabs opened again with new shells." : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "윈도우와 탭이 같은 폴더에서 새 셸로 다시 열렸습니다."
+            "value" : "윈도우와 탭이 새 셸로 다시 열렸습니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你的窗口和标签页已在相同的文件夹中以新的 shell 重新打开。"
+            "value" : "你的窗口和标签页已以新的 shell 重新打开。"
           }
         }
       }

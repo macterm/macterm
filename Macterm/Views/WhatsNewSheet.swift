@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The What's New in Macterm 2 sheet (design/002 Decision, issue 0198): the
+/// The What's New in Macterm sheet (design/002 Decision, issue 0198): the
 /// new features since v1 that have a demo (research/0764, as Ethan changed
 /// it, and review 0966: a feature with no demo is not on the sheet), one page
 /// for each, then the changes that a v1 user meets and the box for the v1
@@ -23,17 +23,23 @@ struct WhatsNewSheet: View {
 
     private let pages: [WhatsNewPage]
 
-    init(request: WhatsNewRequest, onContinue: @escaping (_ endHostSessions: Bool) -> Void) {
+    /// `pageIndex` is the first page that shows: 0, except in a test that
+    /// measures a page.
+    init(request: WhatsNewRequest, pageIndex: Int = 0, onContinue: @escaping (_ endHostSessions: Bool) -> Void) {
         self.request = request
         self.onContinue = onContinue
         let pages = WhatsNewPage.pages()
         self.pages = pages
-        _flow = State(initialValue: WhatsNewFlow(pageCount: pages.count, hasHostBox: !request.hostSessions.isEmpty))
+        _flow = State(initialValue: WhatsNewFlow(
+            pageCount: pages.count,
+            hasHostBox: !request.hostSessions.isEmpty,
+            pageIndex: min(pageIndex, pages.count - 1)
+        ))
     }
 
     var body: some View {
-        VStack(spacing: 20) {
-            Text("What's New in Macterm 2")
+        VStack(spacing: 16) {
+            Text("What's New in Macterm")
                 .font(.largeTitle.bold())
                 .multilineTextAlignment(.center)
             page(pages[flow.pageIndex], isLast: flow.isLastPage)
@@ -49,7 +55,7 @@ struct WhatsNewSheet: View {
     /// 560 pt of content: a clip of 1120 px shows at its own size on a 2x
     /// screen (design/012 section 4).
     private static let contentWidth: CGFloat = 560
-    private static let padding: CGFloat = 24
+    private static let padding: CGFloat = 20
     /// The tallest clip (1120 × 722 px, Project Insights) at the content
     /// width, so that every clip fits with no change of the sheet's size.
     private static let clipHeight: CGFloat = 361
@@ -60,9 +66,11 @@ struct WhatsNewSheet: View {
     /// hand.
     private static let cornerRadius: CGFloat = 40
 
-    /// One page: the clip, its line, and on the last page the changes. Every
-    /// page has the room of the changes, so all pages have one size, the
-    /// sheet does not change size, and nothing scrolls.
+    /// One page: the clip, its line, and on the last page the changes. The
+    /// sheet's height follows the page, so Continue is a normal distance
+    /// under the text of each page (review 0976). The first pages have one
+    /// size; the last page is taller by its changes, and the sheet still fits
+    /// above the Dock at 1440 × 900. Nothing scrolls.
     private func page(_ page: WhatsNewPage, isLast: Bool) -> some View {
         VStack(spacing: 16) {
             Group {
@@ -78,10 +86,7 @@ struct WhatsNewSheet: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity)
-            ZStack(alignment: .top) {
-                changes.hidden()
-                if isLast { changes }
-            }
+            if isLast { changes }
         }
         .frame(width: Self.contentWidth)
     }
@@ -89,12 +94,12 @@ struct WhatsNewSheet: View {
     /// The changes and the box. They are not features, so they go on the last
     /// page, under its feature.
     private var changes: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 4) {
             Divider()
                 .padding(.bottom, 4)
             ForEach(WhatsNewPage.changes, id: \.self) { line($0) }
             if !request.hostSessions.isEmpty {
-                line(String(localized: "The old sessions on your remote hosts continue to run."))
+                line(String(localized: "The old sessions on your remote hosts still run."))
                 Toggle("End old sessions on your hosts", isOn: $endHostSessions)
                     .toggleStyle(.checkbox)
             }
@@ -143,7 +148,13 @@ struct WhatsNewFlow: Equatable {
     let pageCount: Int
     /// The last page has the box for the v1 sessions on hosts.
     let hasHostBox: Bool
-    private(set) var pageIndex = 0
+    private(set) var pageIndex: Int
+
+    init(pageCount: Int, hasHostBox: Bool, pageIndex: Int = 0) {
+        self.pageCount = pageCount
+        self.hasHostBox = hasHostBox
+        self.pageIndex = pageIndex
+    }
 
     enum Step: Equatable {
         case nextPage
@@ -175,18 +186,18 @@ struct WhatsNewPage: Equatable {
         var pages = [
             WhatsNewPage(text: String(localized: "A project can contain tabs and other projects."), clip: .nestedProjects),
             WhatsNewPage(
-                text: String(localized: "A remote host needs no set-up, and all panes of a host use one login."),
+                text: String(localized: "A remote host needs no set-up and only one login."),
                 clip: .remoteHost
             ),
         ]
         if insightsSupported {
             pages.append(WhatsNewPage(
-                text: String(localized: "Project Insights shows where you stopped in a project, its Git state and the next commands."),
+                text: String(localized: "Project Insights shows where you stopped in a project."),
                 clip: .projectInsights
             ))
         }
         pages.append(WhatsNewPage(
-            text: String(localized: "A tab and its pane show the status of a program, for example done, error or a question."),
+            text: String(localized: "A tab shows the status of its program."),
             clip: .programStatus
         ))
         return pages
@@ -195,9 +206,9 @@ struct WhatsNewPage: Equatable {
     /// The changes that a v1 user meets, on the last page.
     static var changes: [String] {
         [
-            String(localized: "Your windows and tabs opened again with new shells in the same folders."),
-            String(localized: "The old sessions on this Mac stopped, and their scrollback is gone."),
-            String(localized: "Scripts that send JSON to the control socket with nc -U must use macterm api call."),
+            String(localized: "Your windows and tabs opened again with new shells."),
+            String(localized: "The old sessions on this Mac and their scrollback are gone."),
+            String(localized: "Scripts must use macterm api call, not nc -U."),
             String(localized: "The Background SSH connections setting is removed."),
         ]
     }

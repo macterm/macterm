@@ -1,4 +1,6 @@
+import AppKit
 @testable import Macterm
+import SwiftUI
 import Testing
 
 @MainActor
@@ -65,5 +67,35 @@ struct WhatsNewSheetTests {
             #expect(flow.advance() == .nextPage)
         }
         #expect(!flow.returnContinues)
+    }
+
+    /// The tallest sheet that fits above the Dock in a window that fills a
+    /// 1440 × 900 screen (review 0976): the screen less the menu bar (24 pt),
+    /// a Dock of the default size (about 75 pt), and the window's title bar
+    /// and toolbar (52 pt), where the sheet starts.
+    private static let tallestSheet: CGFloat = 900 - 24 - 75 - 52
+
+    private static func sheetHeight(pageIndex: Int, hostBox: Bool) -> CGFloat {
+        let hosts = hostBox ? [V1HostSessions.Host(destination: "dev@host", zmxPath: nil, names: ["macterm-1"])] : []
+        let sheet = WhatsNewSheet(request: WhatsNewRequest(hostSessions: hosts), pageIndex: pageIndex) { _ in }
+        return NSHostingView(rootView: sheet).fittingSize.height
+    }
+
+    @Test
+    func every_page_fits_above_the_dock_at_1440_by_900() {
+        let count = WhatsNewPage.pages().count
+        for index in 0 ..< count {
+            #expect(Self.sheetHeight(pageIndex: index, hostBox: true) <= Self.tallestSheet)
+        }
+    }
+
+    @Test
+    func the_pages_before_the_last_have_one_height_and_the_last_is_taller_by_its_changes() {
+        let count = WhatsNewPage.pages().count
+        let first = Self.sheetHeight(pageIndex: 0, hostBox: true)
+        for index in 1 ..< count - 1 {
+            #expect(Self.sheetHeight(pageIndex: index, hostBox: true) == first)
+        }
+        #expect(Self.sheetHeight(pageIndex: count - 1, hostBox: true) > first)
     }
 }
