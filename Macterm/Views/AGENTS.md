@@ -12,6 +12,16 @@ When you hold the Recent Tab chord, `TabSwitcherOverlay` shows one card for each
 - Hover never scrolls the rows (`HoverSelectionTracker`, shared with the palette).
 - Do not bring back a foreground copy-poll or a renderer that uses text as a stand-in. We removed both when we could sample panes that are off screen.
 
+## The sidebar tab preview (issue 0972)
+
+When the pointer rests on a tab row of the sidebar, an `NSPopover` beside the row shows the whole tab: the switcher's mosaic of its panes (`PaneMosaic`), from the same live sampling (`TabCycler.beginTabPreview`). `SidebarTabPreview` owns it, and `Preferences.showSidebarTabPreview` turns it off (Settings → Appearance → Sidebar, on by default).
+
+- The hover is a `RowHoverTracker` behind the row (`SidebarTabPreviewTracker`). Never `.onHover`.
+- The preview shows after `SidebarTabPreview.delay`. While one shows, a hover on another row shows that tab at once, and an exit removes it after `SidebarTabPreview.closeGrace`.
+- No preview for the tab that the window shows, for a row that is renamed, or for an unloaded pinned row. A press, a scroll, a key, a Recent Tab cycle and the app that goes to the back remove it. The delay timer is in the default run-loop mode, so no preview opens while a menu or a drag tracks.
+- **Every end goes through `SidebarTabPreview.dismiss`, which parks the renderers that the preview woke** (`TabCycler.endTabPreview`). A cycle owns the woken panes while it runs: a preview does not start during a cycle, and a cycle ends the preview.
+- The popover never takes the key. With Reduce Motion it does not animate. It is hidden from VoiceOver: the row already has the tab.
+
 ## The tab icon and its status badge (issue 0670)
 
 - **The icon always shows, and the status is a badge on it** (`TabGlyph`, `TabStatusGlyph`). The sidebar row and the switcher's card use the same view. The icon is the chosen tab icon, or the logo of a live agent. The badge (`TerminalTab.programBadge`, `ProgramBadge`) is in the bottom-trailing corner, in a clear ring that a clip shape cuts out of the icon (`View.tabStatusBadge`, `TabStatusBadge.Cutout`), as `app.badge.checkmark` draws. Never cut the ring with a `.destinationOut` mask. SF Symbols has badge variants for only a few symbols, and a logo is an image. Macterm therefore makes the ring at run time for every icon.

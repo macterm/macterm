@@ -432,6 +432,12 @@ final class Preferences {
         didSet { Keys.showNewProjectButton.write(showNewProjectButton, to: defaults) }
     }
 
+    /// Show a preview of a tab while the pointer rests on its sidebar row
+    /// (`SidebarTabPreview`, issue 0972). On by default.
+    var showSidebarTabPreview: Bool {
+        didSet { Keys.showSidebarTabPreview.write(showSidebarTabPreview, to: defaults) }
+    }
+
     /// Show a New Tab button while the pointer rests on a project row.
     var showProjectNewTabButton: Bool {
         didSet { Keys.showProjectNewTabButton.write(showProjectNewTabButton, to: defaults) }
@@ -1028,6 +1034,7 @@ final class Preferences {
         autoAssignProjectColors = Keys.autoAssignProjectColors.read(defaults)
         projectMemory = Keys.projectMemory.read(defaults)
         showNewProjectButton = Keys.showNewProjectButton.read(defaults)
+        showSidebarTabPreview = Keys.showSidebarTabPreview.read(defaults)
         showProjectNewTabButton = Keys.showProjectNewTabButton.read(defaults)
         reconnectRemotePanes = Keys.reconnectRemotePanes.read(defaults)
         textFilePlacement = Keys.textFilePlacement.read(defaults)
@@ -1219,6 +1226,7 @@ final class Preferences {
         static let projectMemory = PreferenceStorageKey("macterm.memory.enabled", default: false)
         static let legacyProjectMemoryPanelVisible = PreferenceStorageKey("macterm.memory.panelVisible", default: false)
         static let showNewProjectButton = PreferenceStorageKey("macterm.sidebar.showNewProjectButton", default: true)
+        static let showSidebarTabPreview = PreferenceStorageKey("macterm.sidebar.tabPreview", default: true)
         static let showProjectNewTabButton = PreferenceStorageKey("macterm.sidebar.showProjectNewTabButton", default: true)
         static let reconnectRemotePanes = PreferenceStorageKey("macterm.remote.reconnectDroppedPanes", default: true)
         static let textFilePlacement = PreferenceStorageKey("macterm.textFiles.placement", default: TextFilePlacement.split)

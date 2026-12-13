@@ -1261,6 +1261,7 @@ private struct AppearanceSettings: View {
     @State private var peekSidebarWhenHidden: Bool = Preferences.shared.peekSidebarWhenHidden
     @State private var showNewProjectButton: Bool = Preferences.shared.showNewProjectButton
     @State private var showProjectNewTabButton: Bool = Preferences.shared.showProjectNewTabButton
+    @State private var showSidebarTabPreview: Bool = Preferences.shared.showSidebarTabPreview
     @State private var showTabSwitcherOverlay: Bool = Preferences.shared.showTabSwitcherOverlay
     @State private var recentTabCandidates: Int = Preferences.shared.recentTabCandidates
     @State
@@ -1404,6 +1405,11 @@ private struct AppearanceSettings: View {
                 Toggle("Show new tab button on projects", isOn: $showProjectNewTabButton)
                     .onChange(of: showProjectNewTabButton) { _, v in
                         Preferences.shared.showProjectNewTabButton = v
+                    }
+
+                Toggle("Show tab preview on hover", isOn: $showSidebarTabPreview)
+                    .onChange(of: showSidebarTabPreview) { _, v in
+                        Preferences.shared.showSidebarTabPreview = v
                     }
             }
 

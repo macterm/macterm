@@ -1062,6 +1062,10 @@ final class AppState {
     /// The Recent Tab cycle and the switcher's previews (#344).
     let tabCycler = TabCycler()
 
+    /// The preview of a sidebar tab under the pointer (issue 0972).
+    @ObservationIgnored
+    lazy var sidebarTabPreview = SidebarTabPreview(tabCycler: tabCycler) { [weak self] in self }
+
     var isTabCycling: Bool { tabCycler.isCycling }
 
     /// The tab IDs the current cycle walks, most-recent-first, and where in
@@ -3048,6 +3052,7 @@ final class AppState {
             selectTab(current, projectID: projectID)
             return
         }
+        sidebarTabPreview.dismiss()
         tabCycler.startIfNeeded(recency: model.recencyOrder(of: projectID), tabs: model.tabs(of: projectID)) { [model] in
             Set(model.allTabs.flatMap { $0.tab.splitRoot.allPanes().map(\.id) })
         }

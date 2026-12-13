@@ -10308,6 +10308,22 @@
         }
       }
     },
+    "Show tab preview on hover" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "포인터를 올리면 탭 미리 보기 표시"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "悬停时显示标签页预览"
+          }
+        }
+      }
+    },
     "Show tab previews" : {
       "localizations" : {
         "ko" : {

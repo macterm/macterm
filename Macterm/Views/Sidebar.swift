@@ -412,6 +412,8 @@ struct SidebarContent: View {
                         appState.setTabTitle(tab, title: newName.isEmpty ? nil : newName)
                     }
                 )
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(SidebarTabPreviewTracker(tab: tab, presentation: presentation, isInteractive: isInteractive))
             } else {
                 // Unloaded: the sessions ended (a close, or their own death).
                 // The row stays; selecting it restores from the layout.
@@ -475,6 +477,7 @@ struct SidebarContent: View {
         // of covering the whole row.
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
+        .background(SidebarTabPreviewTracker(tab: tab, presentation: presentation, isInteractive: isInteractive))
     }
 
     /// The content of a project row.

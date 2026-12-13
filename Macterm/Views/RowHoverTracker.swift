@@ -19,6 +19,9 @@ struct RowHoverTracker: NSViewRepresentable {
     /// image.
     var isPressed: Binding<Bool>?
     var pressExcludesTrailing: CGFloat = 0
+    /// Called with the tracker's own view at each hover change, for a
+    /// caller that puts a popover at the row (`SidebarTabPreview`).
+    var onHoverView: ((Bool, NSView) -> Void)?
 
     func makeNSView(context _: Context) -> TrackerView {
         let view = TrackerView()
@@ -31,7 +34,10 @@ struct RowHoverTracker: NSViewRepresentable {
     }
 
     private func configure(_ view: TrackerView) {
-        view.onHoverChanged = { hovering in isHovered = hovering }
+        view.onHoverChanged = { [onHoverView, weak view] hovering in
+            isHovered = hovering
+            if let view { onHoverView?(hovering, view) }
+        }
         view.pressExcludesTrailing = pressExcludesTrailing
         view.onPressChanged = isPressed.map { binding in { binding.wrappedValue = $0 } }
     }

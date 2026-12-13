@@ -267,9 +267,7 @@ private struct TabSwitcherCard: View {
     /// and centering that surplus is what made the side padding drift away
     /// from the top padding as the window changed shape.
     private static let widthTarget: CGFloat = 116
-    /// Aspect assumed before anything has been measured. Only reachable for a
-    /// tab whose panes have never been on screen this run.
-    static let fallbackAspect: CGFloat = 16.0 / 10.0
+    static let fallbackAspect = PaneMosaic.fallbackAspect
     private static let cornerRadius: CGFloat = 8
     /// Halo left around the preview for the selection fill to show in. Zero
     /// would hide it: the thumbnail is opaque, so a highlight exactly the
@@ -371,9 +369,14 @@ private struct TabSwitcherCard: View {
 
 /// The tab's split tree, laid out at card scale with the branches' real
 /// ratios, so a 2x2 grid looks like a 2x2 grid. Each leaf renders its frozen
-/// preview with the pane's name over it.
-private struct PaneMosaic: View {
+/// preview with the pane's name over it. The sidebar's preview shows it too
+/// (`SidebarTabPreview`).
+struct PaneMosaic: View {
     let node: SplitNode
+
+    /// Aspect assumed before anything has been measured. Only reachable for a
+    /// tab whose panes have never been on screen this run.
+    static let fallbackAspect: CGFloat = 16.0 / 10.0
 
     /// Gap between panes — the miniature of the split divider. Enough to read
     /// as a division at this scale without eating the previews.

@@ -21,7 +21,8 @@ final class TabCycler {
     /// Last sampled preview per pane, keyed by pane ID — what the tab
     /// switcher renders.
     ///
-    /// Filled only while a cycle is showing the switcher: `beginLivePreviews`
+    /// Filled only while a cycle is showing the switcher, or the sidebar
+    /// shows a tab's preview (`beginTabPreview`): `beginLivePreviews`
     /// wakes the renderer of every offered pane (an off-screen renderer is
     /// parked and holds no frame, see `PanePreview`) and re-samples them all
     /// on a timer until the cycle commits, so a card pictures its tab as it
@@ -41,7 +42,8 @@ final class TabCycler {
     /// (`GhosttyTerminalNSView.rendersForPreview`), and the timer re-sampling
     /// them. Remembered as panes, not looked up from the cycle order: a tab
     /// that closes mid-gesture must still get its override cleared. Both are
-    /// empty whenever no cycle is showing the switcher.
+    /// empty whenever no cycle shows the switcher and no sidebar preview
+    /// shows.
     @ObservationIgnored
     private var livePreviewPanes: [Pane] = []
     @ObservationIgnored
@@ -49,8 +51,20 @@ final class TabCycler {
     /// Sampling cadence while the switcher is up. Fast enough to read as the
     /// terminal moving; the copy per pane is a downsample of one frame.
     static let livePreviewInterval: TimeInterval = 0.2
-    /// Whether a cycle is currently re-sampling its cards.
+    /// Whether a cycle or a sidebar preview is re-sampling its panes.
     var isLivePreviewing: Bool { livePreviewTimer != nil }
+
+    /// Wakes (true) or parks (false) the renderer of a pane. A seam, so a
+    /// test counts the calls without a surface.
+    @ObservationIgnored
+    var setRendersForPreview: (Pane, Bool) -> Void = { pane, on in
+        SurfaceRegistry.shared.view(of: pane)?.rendersForPreview = on
+    }
+
+    /// The tab that the sidebar preview shows (`SidebarTabPreview`, issue
+    /// 0972), nil while none shows. It uses the same live sampling as a
+    /// cycle, and a cycle ends it.
+    private(set) var previewedTabID: UUID?
 
     /// Start a cycle over `recency` (the project's tabs, most recent first)
     /// unless one is in flight. The limit bounds the cycle whether or not the
@@ -59,6 +73,7 @@ final class TabCycler {
     /// depend on a display preference.
     func startIfNeeded(recency: [UUID], tabs: [TerminalTab], livePaneIDs: () -> Set<UUID>) {
         guard order.isEmpty else { return }
+        endTabPreview()
         let candidateLimit = Preferences.shared.recentTabCandidates
         order = candidateLimit == Preferences.unlimitedRecentTabCandidates
             ? recency
@@ -123,11 +138,16 @@ final class TabCycler {
     /// asynchronously and are picked up by the first tick, under the overlay's
     /// fade-in. Undone by `endLivePreviews`.
     private func beginLivePreviews(tabs: [TerminalTab]) {
-        endLivePreviews()
         let cycleTabs = order.compactMap { id in tabs.first { $0.id == id } }
-        livePreviewPanes = cycleTabs.flatMap { $0.splitRoot.allPanes() }
+        beginLivePreviews(panes: cycleTabs.flatMap { $0.splitRoot.allPanes() })
+    }
+
+    /// Wake `panes` and sample them, now and on the timer.
+    private func beginLivePreviews(panes: [Pane]) {
+        endLivePreviews()
+        livePreviewPanes = panes
         for pane in livePreviewPanes {
-            SurfaceRegistry.shared.view(of: pane)?.rendersForPreview = true
+            setRendersForPreview(pane, true)
         }
         captureLivePreviews()
         let timer = Timer(timeInterval: Self.livePreviewInterval, repeats: true) { [weak self] _ in
@@ -151,9 +171,28 @@ final class TabCycler {
         livePreviewTimer?.invalidate()
         livePreviewTimer = nil
         for pane in livePreviewPanes {
-            SurfaceRegistry.shared.view(of: pane)?.rendersForPreview = false
+            setRendersForPreview(pane, false)
         }
         livePreviewPanes = []
+    }
+
+    /// Show `tab` in the sidebar preview: wake its panes and sample them
+    /// as a cycle does. Nothing while a cycle is in flight, because the
+    /// cycle owns the woken panes then. `aspect` shapes the preview, as the
+    /// visible tab shapes the cards.
+    func beginTabPreview(_ tab: TerminalTab, aspect: CGFloat?) {
+        guard !isCycling else { return }
+        if let aspect { paneContainerAspect = aspect }
+        previewedTabID = tab.id
+        beginLivePreviews(panes: tab.splitRoot.allPanes())
+    }
+
+    /// End the sidebar preview: park the panes that it woke. Every way a
+    /// preview ends goes through here.
+    func endTabPreview() {
+        guard previewedTabID != nil else { return }
+        previewedTabID = nil
+        endLivePreviews()
     }
 
     /// Keep the best preview we have: a sample that came back frameless must

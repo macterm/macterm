@@ -52,6 +52,18 @@ struct PreferencesTests {
     }
 
     @Test
+    func sidebar_tab_preview_defaults_on_and_round_trips() {
+        let prior = Preferences.shared.showSidebarTabPreview
+        defer { Preferences.shared.showSidebarTabPreview = prior }
+
+        // Fresh (wiped) test suite → the preview is on.
+        #expect(Preferences.shared.showSidebarTabPreview)
+
+        Preferences.shared.showSidebarTabPreview = false
+        #expect(Preferences.defaults.object(forKey: Preferences.Keys.showSidebarTabPreview.name) as? Bool == false)
+    }
+
+    @Test
     func project_insights_button_defaults_on_and_round_trips() {
         let prior = Preferences.shared.showProjectInsightsButton
         defer { Preferences.shared.showProjectInsightsButton = prior }
