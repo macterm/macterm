@@ -295,17 +295,21 @@ private struct ExtensionPanelView: View {
                 ExtensionPanelStats(rows: rows, size: statsSize, open: openNode)
             }
         case let .problem(problem):
+            // In the center of the body, as the palette's notice (Ethan,
+            // UI review 0967).
             Text(verbatim: problem)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .help(problem)
                 .padding(ExtensionPanelRow.insets)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .empty:
             Text(verbatim: ExtensionPanelCard.emptyText)
                 .foregroundStyle(.tertiary)
                 .lineLimit(1)
                 .padding(ExtensionPanelRow.insets)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .loading:
             // The spinner is in the body, under the title (Ethan, UI review
             // 0894). The panel has a fixed size, so the body does too.
