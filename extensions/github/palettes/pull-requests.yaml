@@ -4,7 +4,7 @@ description: Check out a pull request of the project, or show its diff, its chec
 requires: [gh]
 # A local check only. A git repository with no GitHub remote is not muted:
 # gh's own line says so. A remote project has no MACTERM_PROJECT_DIR.
-when: { run: '[ -n "$MACTERM_PROJECT_DIR" ] && git rev-parse --git-dir', unavailable: Not a git repository on this Mac }
+when: { run: '[ -n "$MACTERM_PROJECT_DIR" ] && git rev-parse --git-dir', unavailable: Not a git repository }
 root: pulls
 nodes:
   pulls:
@@ -67,7 +67,7 @@ nodes:
   # The Pull Requests panel (extension.yaml). Up to 20 open pull requests,
   # with the result of the checks as the dot (no dot with no checks) and
   # the age as the detail. It works alone: it uses no export of another node.
-  # A folder with no GitHub repository gives no rows, so no card (gh.sh).
+  # A folder with no GitHub repository shows its error in the card (gh.sh).
   open:
     list: |
       rows='

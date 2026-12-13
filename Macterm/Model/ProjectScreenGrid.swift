@@ -35,7 +35,6 @@ enum ProjectScreenGrid {
         /// The panels that draw, in stored order.
         let placed: [PanelArrangement.Placed]
         /// The ids of the extension panels that run while the screen shows.
-        /// A panel whose card shows nothing still runs, so it can come back.
         let running: [String]
     }
 
@@ -47,7 +46,9 @@ enum ProjectScreenGrid {
     ///   `PanelArrangement.resolve`.
     /// - `extensionPanels`: false for a remote project and a project with
     ///   no folder, which draw no extension panel (design 017 §4, option A).
-    /// - `drawing`: the extension panels whose card shows something now.
+    /// - `drawing`: the extension panels that draw. For a local project
+    ///   with a folder, that is every installed extension panel: a card
+    ///   that cannot run shows why (Ethan, UI review 0927).
     ///
     /// Macterm's own panels always draw. With a file, a panel that draws
     /// nothing keeps its cells. With no file,

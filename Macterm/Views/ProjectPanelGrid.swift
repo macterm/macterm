@@ -47,12 +47,17 @@ struct ProjectPanelGrid: View {
         let running: [ExtensionPanel]
     }
 
+    /// The extension panels that draw: each panel of a project that has
+    /// extension panels, whatever its card shows. A panel that cannot run
+    /// shows why, and never hides (Ethan, UI review 0927).
+    static func drawing(_ panels: [ExtensionPanel], eligible: Bool) -> Set<String> {
+        eligible ? Set(panels.map(\.id)) : []
+    }
+
     static func screen(for project: Project, appState: AppState) -> Screen {
         let read = ExtensionPanel.read(appState.customPalettes)
         let eligible = hasExtensionPanels(project)
-        let drawing = eligible
-            ? Set(read.panels.filter { $0.draws(appState.extensionPanels.card($0, in: project).display) }.map(\.id))
-            : []
+        let drawing = drawing(read.panels, eligible: eligible)
         let panels = ProjectScreenGrid.panels(
             stored: appState.panelLayout.stored,
             installed: (read.panels.map(\.offer), read.settled),
@@ -71,7 +76,7 @@ struct ProjectPanelGrid: View {
 extension View {
     /// Runs `panels` of `project` for as long as this view shows: one loop
     /// for each panel (`ExtensionPanelSchedule`). The project screen carries
-    /// it, not the grid, because a panel that shows nothing still runs.
+    /// it, not the grid.
     func extensionPanelRuns(_ panels: [ExtensionPanel], for project: Project) -> some View {
         modifier(ExtensionPanelRunsModifier(project: project, panels: panels))
     }
@@ -259,7 +264,7 @@ private struct ExtensionPanelView: View {
     private var projectStore
 
     var body: some View {
-        let display = appState.extensionPanels.card(panel, in: project).display
+        let display = panel.shown(appState.extensionPanels.card(panel, in: project).display)
         GroupBox {
             VStack(alignment: .leading, spacing: ExtensionPanelMetrics.titleGap) {
                 ExtensionPanelTitle(name: panel.name, icon: panel.icon, problem: oldRowsProblem(display), open: openPalette)
@@ -291,20 +296,27 @@ private struct ExtensionPanelView: View {
                 ExtensionPanelStats(rows: rows, size: statsSize, open: openNode)
             }
         case let .problem(problem):
+            // In the center of the body, as the palette's notice (Ethan,
+            // UI review 0967).
             Text(verbatim: problem)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .help(problem)
                 .padding(ExtensionPanelRow.insets)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .empty:
+            Text(verbatim: ExtensionPanelCard.emptyText)
+                .foregroundStyle(.tertiary)
+                .lineLimit(1)
+                .padding(ExtensionPanelRow.insets)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .loading:
             // The spinner is in the body, under the title (Ethan, UI review
             // 0894). The panel has a fixed size, so the body does too.
             ProgressView()
                 .controlSize(.small)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        case .none:
-            EmptyView()
         }
     }
 
