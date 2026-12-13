@@ -75,20 +75,17 @@ struct PanelScreenBar: View {
             switch buttons {
             case .customize:
                 Button("Customize", action: customize)
-                    .panelScreenButtonStyle(prominent: false)
             case .editing:
                 Button(action: add) {
                     Label("Add Panel", systemImage: "plus")
                         .labelStyle(.iconOnly)
                 }
                 .help(String(localized: "Add Panel"))
-                .panelScreenButtonStyle(prominent: false)
                 Button("Done", action: done)
                     .keyboardShortcut(escapeEnds ? .cancelAction : nil)
-                    .panelScreenButtonStyle(prominent: true)
             }
         }
-        .controlSize(.large)
+        .panelScreenButtonStyle()
         .padding(PanelScreenBar.inset)
         .frame(maxWidth: .infinity, alignment: .trailing)
     }
@@ -98,15 +95,22 @@ struct PanelScreenBar: View {
 }
 
 private extension View {
-    /// Glass where the window has glass (`WindowAppearance.glassSupported`),
-    /// else bordered.
-    @ViewBuilder
-    func panelScreenButtonStyle(prominent: Bool) -> some View {
-        if #available(macOS 26.0, *), WindowAppearance.glassSupported {
-            if prominent { buttonStyle(.glassProminent) } else { buttonStyle(.glass) }
-        } else {
-            if prominent { buttonStyle(.borderedProminent) } else { buttonStyle(.bordered) }
+    /// The look of the Done button of a desktop widget in edit mode
+    /// (`DesktopWidgetContentView.configureDoneButton`, Ethan, UI review
+    /// 0968): a capsule at the regular size, glass where the window has
+    /// glass (`WindowAppearance.glassSupported`), the title in the label
+    /// color. Before glass, the widget's button is the `.inline` bezel,
+    /// which SwiftUI does not have: a bordered capsule is the nearest.
+    func panelScreenButtonStyle() -> some View {
+        Group {
+            if #available(macOS 26.0, *), WindowAppearance.glassSupported {
+                buttonStyle(.glass)
+            } else {
+                buttonStyle(.bordered)
+            }
         }
+        .buttonBorderShape(.capsule)
+        .controlSize(.regular)
     }
 }
 
