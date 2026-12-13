@@ -92,7 +92,7 @@ When you hold the Recent Tab chord, `TabSwitcherOverlay` shows one card for each
   - In the first run, the spinner is in the panel's body, under the title (Ethan, UI review 0894).
   - **An extension panel always draws** (Ethan, UI review 0927). A failed `when:` or a failed listing shows its reason in one line. An empty result shows one quiet line (`ExtensionPanelCard.emptyText`, tertiary). Each line is in the center of the body, as the palette's notice (Ethan, UI review 0967).
   - After a failed run that kept old rows, the title has the warning glyph with the error as its help text (Ethan, UI review 0940). With no old rows, the error is one line in the center of the body, and the title has no glyph.
-  - The title opens the palette at the panel's node.
+  - **The title opens the root screen of the panel's palette** (`ExtensionPanel.titleTarget`, Ethan, inbox 0929), with the palette's own pill, so one search covers the whole palette. The rows and a stats body open the palette at the panel's node (`ExtensionPanel.nodeTarget`).
   - A row has no icon: the title has the extension's icon, and on each row it repeated (Ethan, UI review 0877). The title is muted (secondary) and not bold (Ethan, UI review 0940).
   - **The padding is even and loose** (`ExtensionPanelMetrics`, UI reviews 0940 and 0947): the content is 15 pt from each of the four edges of the box, the title and the rows are 10 pt apart, and a row's subtitle is 2 pt under its title. Every row has the same insets (`ExtensionPanelRow.insets`): the rows and the error line.
   - A row click is the palette's pick, in the palette's order: ⌥-click runs the `alt:`, a row that enters a node opens the palette there, else the action runs. The ⌥ comes from the click's own event.

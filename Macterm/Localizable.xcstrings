@@ -7540,6 +7540,22 @@
         }
       }
     },
+    "Opens the palette" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "팔레트를 엽니다"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开面板"
+          }
+        }
+      }
+    },
     "Orange" : {
       "comment" : "Project color tag",
       "localizations" : {

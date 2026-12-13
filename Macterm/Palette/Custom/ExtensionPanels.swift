@@ -24,6 +24,22 @@ struct ExtensionPanel: Identifiable, Equatable {
 
     var offer: PanelOffer { PanelOffer(id: id, places: places, size: size) }
 
+    /// Where the panel's title goes: the root screen of its palette, with
+    /// the palette's own pill (Ethan, inbox 0929, 2026-12-12). From there
+    /// the whole palette is one search, also for rows that the panel does
+    /// not show. nil when the store has no such palette.
+    @MainActor
+    func titleTarget(in store: CustomPaletteStore) -> CustomPaletteTarget? {
+        store.rootTarget(id: paletteID)
+    }
+
+    /// Where the panel's rows and stats go: the panel's node, with the
+    /// panel's name and icon in the pill. A row there does what it does in
+    /// the panel (design 017 §5).
+    var nodeTarget: CustomPaletteTarget {
+        CustomPaletteTarget(paletteID: paletteID, node: node, exports: [:], pill: PalettePill(title: name, icon: icon))
+    }
+
     /// What the card of this panel shows for `display`. A stats panel whose
     /// rows have no number shows what an empty result shows, and the error
     /// of its last run when it has one. A panel never hides (Ethan, UI

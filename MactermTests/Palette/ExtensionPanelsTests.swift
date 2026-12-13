@@ -132,6 +132,34 @@ struct ExtensionPanelsTests {
         #expect(other[0].runID == panels[0].runID)
     }
 
+    /// The title opens the root screen of the panel's palette, with the
+    /// palette's pill (Ethan, inbox 0929). The rows and the stats open the
+    /// panel's node, with the panel's pill. The palette's root is `start`,
+    /// and the `Images` panel names `images`, so the two targets differ.
+    @Test
+    func the_title_opens_the_palette_root_and_the_rows_open_the_node() throws {
+        let docker = Self.docker
+            .replacingOccurrences(of: "nodes:\n", with: "root: start\nnodes:\n")
+            .replacingOccurrences(of: "  root: {", with: "  start: {")
+        let store = try makeStore(manifest: Self.manifest, palettes: ["docker.yaml": docker])
+        let images = try #require(ExtensionPanel.all(in: store).first { $0.name == "Images" })
+
+        let title = try #require(images.titleTarget(in: store))
+        #expect(title.paletteID == "t/docker")
+        #expect(title.node == "start")
+        #expect(title.pill.title == "Docker")
+
+        #expect(images.nodeTarget.paletteID == "t/docker")
+        #expect(images.nodeTarget.node == "images")
+        #expect(images.nodeTarget.pill.title == "Images")
+        #expect(title != images.nodeTarget)
+
+        // A store that does not have the palette (the extension was removed)
+        // gives no target, and the title opens nothing.
+        let other = try makeStore(manifest: "name: Other\ndescription: None\n", palettes: [:])
+        #expect(images.titleTarget(in: other) == nil)
+    }
+
     @Test
     func a_panel_has_its_place_and_size() throws {
         let manifest = Self.manifest + "\n  - { name: Pods, palette: docker, place: insights, size: large }\n"
