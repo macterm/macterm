@@ -8,15 +8,16 @@ import SwiftUI
 ///
 /// - The row reports its hover through `RowHoverTracker`. The preview
 ///   shows after `delay`. While one shows, a hover on another row shows
-///   that row's tab at once. An exit removes it after `closeGrace`, so a
-///   move to the next row does not close and open it again.
-/// - A press, a scroll or a key removes it, and so does a cycle of Recent
-///   Tab or the app that goes to the back. A delay timer that is in the
-///   default run-loop mode does not fire while a menu or a drag tracks.
+///   that row's tab at once. An exit removes the preview after
+///   `closeGrace`, so a move to the next row does not close it.
+/// - A press, a scroll or a key removes the preview. A Recent Tab cycle,
+///   an inactive app, a closed window and a closed pane of the tab also
+///   remove it.
+/// - The delay timer is in the default run-loop mode. It does not fire
+///   during the tracking loop of a menu or a drag.
 /// - The row gives no hover for the tab that its window shows, and none
-///   while the row is renamed (`SidebarTabRow`).
-/// - It is an `NSPopover`, which never takes the key. With Reduce Motion,
-///   it does not animate.
+///   while the row is renamed (`SidebarTabPreviewTracker`).
+/// - It is an `NSPopover` that ignores the mouse and does not animate.
 ///
 /// Every way a preview ends goes through `dismiss`, which parks the
 /// renderers that it woke.
@@ -28,8 +29,9 @@ final class SidebarTabPreview {
     /// row in that time keeps the preview and shows that row's tab.
     var closeGrace: TimeInterval = 0.15
 
-    /// The width of the preview's mosaic, in points.
+    /// The largest width and height of the preview's mosaic, in points.
     static let previewWidth: CGFloat = 320
+    static let maxPreviewHeight: CGFloat = 320
 
     private let tabCycler: TabCycler
     /// Whether the user wants previews (`Preferences.showSidebarTabPreview`).
@@ -212,19 +214,16 @@ private final class SidebarTabPreviewPopover {
 
     func show(_ tab: TerminalTab, at anchor: NSView) {
         guard let appState = appState() else { return }
-        let content = SidebarTabPreviewContent(tab: tab).environment(appState)
-        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        if let popover, popover.isShown {
-            // Another row while a preview shows: the same popover moves to
-            // that row with no animation.
-            popover.animates = false
-            popover.close()
-        }
+        close()
         let popover = NSPopover()
         popover.behavior = .applicationDefined
-        popover.animates = !reduceMotion
-        popover.contentViewController = NSHostingController(rootView: AnyView(content))
+        popover.animates = false
+        popover.contentViewController = NSHostingController(
+            rootView: AnyView(SidebarTabPreviewContent(tab: tab).environment(appState))
+        )
         popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .maxX)
+        // The preview takes no click: a click goes to what is under it.
+        popover.contentViewController?.view.window?.ignoresMouseEvents = true
         self.popover = popover
     }
 
@@ -246,14 +245,13 @@ private struct SidebarTabPreviewContent: View {
     var body: some View {
         let aspect = max(appState.paneContainerAspect ?? PaneMosaic.fallbackAspect, 0.2)
         PaneMosaic(node: tab.splitRoot)
-            .aspectRatio(aspect, contentMode: .fit)
-            .frame(width: SidebarTabPreview.previewWidth)
-            .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
-                    .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1)
+            .frame(
+                width: min(SidebarTabPreview.previewWidth, SidebarTabPreview.maxPreviewHeight * aspect),
+                height: min(SidebarTabPreview.previewWidth / aspect, SidebarTabPreview.maxPreviewHeight)
             )
+            .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
             .padding(8)
+            // The row already has the tab's title.
             .accessibilityHidden(true)
     }
 }

@@ -18,9 +18,10 @@ When the pointer rests on a tab row of the sidebar, an `NSPopover` beside the ro
 
 - The hover is a `RowHoverTracker` behind the row (`SidebarTabPreviewTracker`). Never `.onHover`.
 - The preview shows after `SidebarTabPreview.delay`. While one shows, a hover on another row shows that tab at once, and an exit removes it after `SidebarTabPreview.closeGrace`.
-- No preview for the tab that the window shows, for a row that is renamed, or for an unloaded pinned row. A press, a scroll, a key, a Recent Tab cycle and the app that goes to the back remove it. The delay timer is in the default run-loop mode, so no preview opens while a menu or a drag tracks.
+- No preview for the tab that the window shows, for a row that is renamed, or for an unloaded pinned row.
+- A press, a scroll or a key removes the preview. A Recent Tab cycle, an inactive app, a closed window and a closed pane of the tab also remove it. The delay timer is in the default run-loop mode, so it does not fire during the tracking loop of a menu or a drag.
 - **Every end goes through `SidebarTabPreview.dismiss`, which parks the renderers that the preview woke** (`TabCycler.endTabPreview`). A cycle owns the woken panes while it runs: a preview does not start during a cycle, and a cycle ends the preview.
-- The popover never takes the key. With Reduce Motion it does not animate. It is hidden from VoiceOver: the row already has the tab.
+- The popover ignores the mouse, never takes the key and does not animate. VoiceOver does not read it.
 
 ## The tab icon and its status badge (issue 0670)
 

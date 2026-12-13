@@ -187,6 +187,16 @@ final class TabCycler {
         beginLivePreviews(panes: tab.splitRoot.allPanes())
     }
 
+    /// Drop the previews of `panes`, which left the model. True when the
+    /// sidebar preview shows one of them, so that its owner ends it.
+    func forgetPreviews(of panes: [Pane]) -> Bool {
+        let ids = Set(panes.map(\.id))
+        for id in ids {
+            panePreviews[id] = nil
+        }
+        return previewedTabID != nil && livePreviewPanes.contains { ids.contains($0.id) }
+    }
+
     /// End the sidebar preview: park the panes that it woke. Every way a
     /// preview ends goes through here.
     func endTabPreview() {

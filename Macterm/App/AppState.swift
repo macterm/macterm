@@ -303,6 +303,7 @@ final class AppState {
     /// window list, the adaptive tint, the sidebar-restore records — so a new
     /// table cannot be added without also being torn down here.
     func windowDidClose(_ nsWindow: NSWindow) {
+        sidebarTabPreview.dismiss()
         windowRegistry.state(for: nsWindow)?.forgetPalette()
         WindowAppearance.forgetSidebarWidthRestore(for: nsWindow)
         forgetWindowState(for: nsWindow)
@@ -1588,6 +1589,7 @@ final class AppState {
         for record in records where record.host != nil {
             gone[record.id]?.killPersistentSession(using: sessionClient)
         }
+        if tabCycler.forgetPreviews(of: panes) { sidebarTabPreview.dismiss() }
         for pane in panes {
             SurfaceRegistry.shared.destroySurfaces(of: pane)
         }

@@ -101,6 +101,33 @@ struct SidebarTabPreviewTests {
     }
 
     @Test
+    func an_exit_before_the_delay_shows_nothing_and_wakes_nothing() {
+        let (preview, cycler, renders, anchor, window, shown) = fixture(enabled: true)
+        defer { window.close() }
+        preview.delay = 60
+        let tab = tab()
+        preview.pointerEntered(tab, anchor: anchor, aspect: nil)
+        preview.pointerExited(tab.id)
+        #expect(shown().isEmpty)
+        #expect(cycler.previewedTabID == nil)
+        #expect(renders.woken.isEmpty)
+        preview.dismiss()
+    }
+
+    @Test
+    func a_closed_pane_of_the_previewed_tab_asks_to_end_the_preview() {
+        let (preview, cycler, _, anchor, window, _) = fixture(enabled: true)
+        defer { window.close() }
+        let tab = tab()
+        let other = self.tab()
+        preview.pointerEntered(tab, anchor: anchor, aspect: nil)
+        #expect(!cycler.forgetPreviews(of: other.splitRoot.allPanes()))
+        #expect(cycler.forgetPreviews(of: [tab.splitRoot.allPanes()[1]]))
+        preview.dismiss()
+        #expect(!cycler.forgetPreviews(of: tab.splitRoot.allPanes()))
+    }
+
+    @Test
     func a_cycle_of_recent_tab_ends_the_preview() {
         let (preview, cycler, renders, anchor, window, _) = fixture(enabled: true)
         defer { window.close() }
