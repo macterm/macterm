@@ -364,7 +364,8 @@ enum ExtensionPanelMetrics {
 
 /// The title line of an extension panel, inside its box: the extension's
 /// icon and the panel's name, muted and not bold (Ethan, UI review 0940),
-/// as a button that opens the palette at the panel's node. After a failed
+/// as a button that opens the root screen of the panel's palette (Ethan,
+/// inbox 0929). After a failed
 /// run that kept old rows, it has the warning glyph, with the error as its
 /// help text.
 struct ExtensionPanelTitle: View {
