@@ -1,8 +1,9 @@
 import SwiftUI
 
 /// The What's New in Macterm 2 sheet (design/002 Decision, issue 0198): the
-/// new features since v1 (research/0764, as Ethan changed it), one page for
-/// each, then the changes that a v1 user meets and the box for the v1
+/// new features since v1 that have a demo (research/0764, as Ethan changed
+/// it, and review 0966: a feature with no demo is not on the sheet), one page
+/// for each, then the changes that a v1 user meets and the box for the v1
 /// sessions on hosts on the last page. `AppState.presentWhatsNewIfPending`
 /// shows it once.
 ///
@@ -37,7 +38,6 @@ struct WhatsNewSheet: View {
                 .multilineTextAlignment(.center)
             page(pages[flow.pageIndex], isLast: flow.isLastPage)
                 .id(flow.pageIndex)
-                .frame(width: Self.contentWidth, height: Self.pageHeight, alignment: .top)
             continueButton
         }
         .padding(Self.padding)
@@ -53,27 +53,37 @@ struct WhatsNewSheet: View {
     /// The tallest clip (1120 × 722 px, Project Insights) at the content
     /// width, so that every clip fits with no change of the sheet's size.
     private static let clipHeight: CGFloat = 361
-    /// One height for every page, so the sheet does not change size and never
-    /// scrolls: the clip and two lines of the feature.
-    private static let pageHeight: CGFloat = clipHeight + 80
-    /// Rounder than the system's sheet, as Ethan asked (reviews 0956 and
-    /// 0959: 26 pt was rounder, and he asked for more).
+    /// Rounder than the system's sheet, as Ethan asked (review 0956). Review
+    /// 0959 saw 26 pt rounder than the default, and review 0966 saw 40 pt the
+    /// same as 26 pt: macOS limits the radius of a sheet. No other public API
+    /// sets the corner of a sheet's window, and the shape is never drawn by
+    /// hand.
     private static let cornerRadius: CGFloat = 40
 
+    /// One page: the clip, its line, and on the last page the changes. Every
+    /// page has the room of the changes, so all pages have one size, the
+    /// sheet does not change size, and nothing scrolls.
     private func page(_ page: WhatsNewPage, isLast: Bool) -> some View {
         VStack(spacing: 16) {
-            if let url = page.clip?.url() {
-                WhatsNewClipView(url: url)
-                    .frame(width: Self.contentWidth, height: Self.clipHeight)
+            Group {
+                if let url = page.clip.url() {
+                    WhatsNewClipView(url: url)
+                } else {
+                    Color.clear
+                }
             }
+            .frame(width: Self.contentWidth, height: Self.clipHeight)
             Text(page.text)
                 .font(.title3)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity)
-            if isLast { changes }
+            ZStack(alignment: .top) {
+                changes.hidden()
+                if isLast { changes }
+            }
         }
-        .frame(maxHeight: .infinity, alignment: page.clip == nil && !isLast ? .center : .top)
+        .frame(width: Self.contentWidth)
     }
 
     /// The changes and the box. They are not features, so they go on the last
@@ -153,11 +163,11 @@ struct WhatsNewFlow: Equatable {
     }
 }
 
-/// One page of the What's New sheet: one new feature, with its clip when the
-/// feature has one.
+/// One page of the What's New sheet: one new feature and its demo. A
+/// feature with no demo has no page (Ethan, review 0966).
 struct WhatsNewPage: Equatable {
     let text: String
-    let clip: WhatsNewClip?
+    let clip: WhatsNewClip
 
     /// The pages in order. The Project Insights page shows only where Project
     /// Insights can run.
@@ -168,10 +178,6 @@ struct WhatsNewPage: Equatable {
                 text: String(localized: "A remote host needs no set-up, and all panes of a host use one login."),
                 clip: .remoteHost
             ),
-            WhatsNewPage(
-                text: String(localized: "Coding agents can use Macterm through its MCP server. It replaces the agent skills."),
-                clip: nil
-            ),
         ]
         if insightsSupported {
             pages.append(WhatsNewPage(
@@ -179,13 +185,10 @@ struct WhatsNewPage: Equatable {
                 clip: .projectInsights
             ))
         }
-        pages += [
-            WhatsNewPage(
-                text: String(localized: "A tab and its pane show the status of a program, for example done, error or a question."),
-                clip: .programStatus
-            ),
-            WhatsNewPage(text: String(localized: "Pinch a pane on the trackpad to zoom its text."), clip: nil),
-        ]
+        pages.append(WhatsNewPage(
+            text: String(localized: "A tab and its pane show the status of a program, for example done, error or a question."),
+            clip: .programStatus
+        ))
         return pages
     }
 

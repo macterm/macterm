@@ -2714,22 +2714,6 @@
         }
       }
     },
-    "Coding agents can use Macterm through its MCP server. It replaces the agent skills." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "코딩 에이전트는 MCP 서버로 Macterm을 사용할 수 있습니다. MCP 서버가 에이전트 스킬을 대체합니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "编程智能体可以通过 Macterm 的 MCP 服务器使用 Macterm。它取代了智能体技能。"
-          }
-        }
-      }
-    },
     "Color" : {
       "localizations" : {
         "ko" : {
@@ -7974,22 +7958,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "固定标签页"
-          }
-        }
-      }
-    },
-    "Pinch a pane on the trackpad to zoom its text." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "트랙패드에서 페인을 핀치하면 텍스트가 확대됩니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在触控板上捏合窗格可缩放其文本。"
           }
         }
       }
