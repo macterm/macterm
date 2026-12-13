@@ -130,18 +130,17 @@ struct TerminalPane: View {
                         }
                         .transition(.opacity)
                     }
-                    // Outdated-session pill: the session runs from an older
-                    // Macterm version, or from a file that an update deleted
-                    // (then macOS denies it Documents and the other protected
-                    // folders). A click restarts it, and asks first when a
-                    // program runs.
+                    // Outdated-session pill: the session runs older session
+                    // code than the app, or runs from a file that an update
+                    // deleted (`SessionBuild`). A click restarts it, and asks
+                    // first when a program runs.
                     if let appState, appState.showsOutdatedSessionBadge(pane) {
                         ModePill(
                             title: String(localized: "Outdated"),
                             systemImage: "arrow.triangle.2.circlepath",
                             help: String(localized: """
                             This session is from an older version of Macterm. \
-                            It can lose access to folders. Click to restart it.
+                            Click to restart it.
                             """)
                         ) { [weak appState, weak pane] in
                             guard let appState, let pane else { return }
