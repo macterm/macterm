@@ -435,7 +435,8 @@ struct SidebarOutline: NSViewRepresentable {
                         y: point.y,
                         firstRowTop: outline.numberOfRows > 0 ? outline.rect(ofRow: 0).minY : 0,
                         pinnedRowsBottom: pinnedRowsBottom(pinnedProject: drag.pinnedProject)
-                    )
+                    ),
+                    belowRows: outline.numberOfRows > 0 && point.y >= outline.rect(ofRow: outline.numberOfRows - 1).maxY
                 ),
                 in: SidebarDropRule.Tree(roots: roots, expanded: config?.expanded ?? [], pinnedProject: drag.pinnedProject)
             )

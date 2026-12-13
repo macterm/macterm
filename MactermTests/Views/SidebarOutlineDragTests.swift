@@ -299,6 +299,37 @@ struct SidebarOutlineDragTests {
         outline.draggingExited(back)
     }
 
+    /// A project dropped in the empty space below the last row goes to the
+    /// end of the top level, with the gap there (issue 0979). AppKit
+    /// proposes the top level at the child index 0 below the rows, and the
+    /// gap and the drop went to the first project slot.
+    @Test
+    func a_project_below_the_last_row_goes_to_the_end_of_the_top_level() throws {
+        let log = Log()
+        let (coordinator, window) = makeOutline(log: log)
+        defer { window.close() }
+        coordinator.update(config(Array(roots().dropLast()), log: log))
+        let outline = coordinator.outline
+        let pasteboard = try pasteboard(with: #require(SidebarOutlineDrag.writer(for: .project(deep))))
+        defer { pasteboard.releaseGlobally() }
+        let last = outline.rect(ofRow: outline.numberOfRows - 1)
+        for rows: CGFloat in [0.2, 1, 3] {
+            for x: CGFloat in [10, 60, 130] {
+                let point = outline.convert(NSPoint(x: x, y: last.maxY + rows * last.height), to: nil)
+                let drag = FakeDrag(location: point, pasteboard: pasteboard, window: window)
+                _ = outline.draggingEntered(drag)
+                _ = outline.draggingUpdated(drag)
+                let place = "\(rows) rows below, x \(Int(x))"
+                #expect(coordinator.shownDrop?.landing == .projects(parent: nil, before: nil), "\(place)")
+                #expect(coordinator.shownDrop?.index == 3, "\(place): the gap after Next")
+                let count = log.drops.count
+                #expect(outline.prepareForDragOperation(drag) && outline.performDragOperation(drag), "\(place)")
+                outline.concludeDragOperation(drag)
+                #expect(log.drops.count == count + 1 && log.drops.last?.1 == .projects(parent: nil, before: nil), "\(place)")
+            }
+        }
+    }
+
     /// With no scratch tabs, the zone is the space below the last row, and
     /// the drop makes the scratch rows.
     @Test

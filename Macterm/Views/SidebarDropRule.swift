@@ -218,10 +218,19 @@ enum SidebarDropRule {
         var belowProjects: CGFloat = -1
         /// Where the pointer is for the pin zone (`SidebarPinZone.place`).
         var pinZone: SidebarPinZone.Place = .outside
+        /// True when the pointer is below the last row. AppKit then
+        /// proposes the top level at the child index 0, the first slot, and
+        /// a project went to the top of the projects (issue 0979). The rule
+        /// reads it as the empty space below the rows: the end.
+        var belowRows = false
     }
 
     /// The drop for AppKit's proposal.
     static func drop(_ payload: SidebarDragPayload, _ proposal: Proposal, in tree: Tree) -> SidebarDrop? {
+        var proposal = proposal
+        if proposal.belowRows, proposal.index >= 0 {
+            proposal = Proposal(parent: nil, index: -1, belowProjects: proposal.belowProjects, pinZone: proposal.pinZone)
+        }
         let parent = proposal.parent, index = proposal.index, upperHalf = proposal.upperHalf
         // AppKit's exit of a drag (design 015).
         guard index >= -1 else { return nil }

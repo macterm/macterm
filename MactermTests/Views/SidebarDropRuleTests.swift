@@ -42,6 +42,27 @@ struct SidebarDropRuleTests {
         SidebarDropRule.drop(payload, .init(parent: parent, index: index, upperHalf: upper, belowProjects: below), in: tree ?? self.tree)
     }
 
+    /// Below the last row, AppKit proposes the top level at the child index
+    /// 0. The rule reads it as the empty space below the rows (issue 0979):
+    /// a project goes to the end of the top level, not to the first slot.
+    @Test
+    func a_proposal_below_the_last_row_is_the_end_of_the_top_level() {
+        let below = SidebarDropRule.Proposal(parent: nil, index: 0, belowRows: true)
+        #expect(SidebarDropRule.drop(.project(deep), below, in: tree) == SidebarDrop(
+            parent: nil,
+            index: 3,
+            landing: .projects(parent: nil, before: nil),
+            pill: nil
+        ))
+        // The same proposal with the pointer on the rows is the first slot.
+        #expect(drop(.project(deep), nil, 0)?.landing == .projects(parent: nil, before: outer))
+        // A tab below the rows goes to the end of the scratch rows.
+        let deepBelow = SidebarDropRule.Proposal(parent: nil, index: 0, belowProjects: 3, belowRows: true)
+        #expect(SidebarDropRule.drop(.tab(d0), deepBelow, in: tree)?.landing == .scratch(before: nil))
+        // AppKit's exit of a drag stays no drop.
+        #expect(SidebarDropRule.drop(.project(deep), .init(parent: nil, index: -2, belowRows: true), in: tree) == nil)
+    }
+
     @Test
     func a_tab_goes_to_the_slot_among_the_tabs_and_its_project_shows_the_pill() {
         let result = drop(.tab(n0), .project(deep), 1)
