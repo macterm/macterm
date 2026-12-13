@@ -244,7 +244,8 @@ struct ShortcutsPanel: View {
 /// An extension panel: a title line inside the box (the extension's icon
 /// and the panel's name), then as many rows or stats as its size holds
 /// (design 017 §1, §3; design 018 §1; Ethan, UI review 0935). The title
-/// opens the palette at the panel's node.
+/// opens the root screen of the panel's palette (Ethan, inbox 0929). A row
+/// and the stats open the palette at the panel's node.
 private struct ExtensionPanelView: View {
     let panel: ExtensionPanel
     let project: Project
@@ -261,7 +262,7 @@ private struct ExtensionPanelView: View {
         let display = appState.extensionPanels.card(panel, in: project).display
         GroupBox {
             VStack(alignment: .leading, spacing: ExtensionPanelMetrics.titleGap) {
-                ExtensionPanelTitle(name: panel.name, icon: panel.icon, problem: oldRowsProblem(display), open: openNode)
+                ExtensionPanelTitle(name: panel.name, icon: panel.icon, problem: oldRowsProblem(display), open: openPalette)
                 content(display)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
@@ -311,28 +312,24 @@ private struct ExtensionPanelView: View {
         PaletteContext(appState: appState, projectStore: projectStore)
     }
 
-    private var target: CustomPaletteTarget {
-        CustomPaletteTarget(
-            paletteID: panel.paletteID,
-            node: panel.node,
-            exports: [:],
-            pill: PalettePill(title: panel.name, icon: panel.icon)
-        )
-    }
-
     /// The rows as the palette builds them, so a row here does what the
     /// same palette row does (design 017 §5).
     private func items(_ rows: [CustomPaletteRow]) -> [PaletteItem] {
         guard let node = appState.customPalettes.palette(id: panel.paletteID)?.nodes[panel.node],
               let listing = node.listing
         else { return [] }
-        let scope = CustomPaletteScope(target: target)
+        let scope = CustomPaletteScope(target: panel.nodeTarget)
         return rows.enumerated().map { index, row in
             scope.listedItem(row, at: index, listing: listing, nodeIcon: node.fixedIcon, context: context)
         }
     }
 
     private func openNode() {
+        appState.openCommandPalette(scope: .custom(panel.nodeTarget))
+    }
+
+    private func openPalette() {
+        guard let target = panel.titleTarget(in: appState.customPalettes) else { return }
         appState.openCommandPalette(scope: .custom(target))
     }
 
@@ -388,6 +385,7 @@ struct ExtensionPanelTitle: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
+            .accessibilityHint(Text("Opens the palette"))
             Spacer(minLength: 0)
             if let problem {
                 // The glyph that a palette row with a problem has: the last
