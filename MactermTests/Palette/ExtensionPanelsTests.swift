@@ -169,7 +169,8 @@ struct ExtensionPanelsTests {
         let docker = Self.docker
             .replacingOccurrences(
                 of: "images: { list: images, action: { copy: . } }",
-                with: "images: { list: images, export: { IMAGE: . }, enter: image }\n  image: { items: [{ title: Remove, action: { copy: x } }] }"
+                with: "images: { list: images, export: { IMAGE: . }, enter: image }\n"
+                    + "  image: { items: [{ title: Remove, action: { copy: x } }] }"
             )
         let store = try makeStore(manifest: Self.manifest, palettes: ["docker.yaml": docker])
         let panels = ExtensionPanel.all(in: store)
