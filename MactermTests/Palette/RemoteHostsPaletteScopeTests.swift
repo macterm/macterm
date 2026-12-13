@@ -169,20 +169,9 @@ struct RemoteHostsPaletteScopeTests {
     }
 
     @Test
-    func the_command_opens_the_host_list() {
-        #expect(AppCommand.newRemoteProject.paletteScope == .remoteHosts)
-        #expect(PaletteScopeID.remoteHosts.command == .newRemoteProject)
-        #expect(PaletteScopeID.remoteHosts.pill.title == AppCommand.newRemoteProject.title)
-        #expect(!PaletteScopeID.builtIn.contains(.remoteHosts), "a step of a Projects command, not a Palettes screen")
-
-        let (_, state, store) = makeContext()
-        let window = WindowState()
-        state.registerWindow(window)
-        state.noteKeyWindow(window)
-        let run = AppCommand.newRemoteProject.action(in: AppCommandContext(appState: state, projectStore: store))
-        run?()
-        #expect(window.isCommandPaletteVisible)
-        #expect(window.paletteScope == .remoteHosts)
+    func the_host_list_is_no_palettes_screen() {
+        #expect(!PaletteScopeID.builtIn.contains(.remoteHosts), "a step of New Project, not a Palettes screen")
+        #expect(!AppCommand.allCases.contains { $0.paletteScope == .remoteHosts })
     }
 
     @Test

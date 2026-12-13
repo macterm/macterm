@@ -22,8 +22,9 @@ enum PaletteScopeID: Hashable {
     case passwords
     case files
     /// New Remote Project, step 1: the hosts of the ssh config
-    /// (`RemoteHostsPaletteScope`). The step of a command of the Projects
-    /// category, so it is not in `builtIn`.
+    /// (`RemoteHostsPaletteScope`). A row of the New Project screen opens
+    /// it (Ethan, issue 0981), so it is not in `builtIn` and has no
+    /// command.
     case remoteHosts
     /// A screen of a custom palette (`CustomPaletteFile`): its file, node,
     /// the values exported above it and the pill naming it.
@@ -44,7 +45,7 @@ enum PaletteScopeID: Hashable {
         switch self {
         case .passwords: PalettePill(title: AppCommand.passwordManager.title, icon: "key.fill")
         case .files: PalettePill(title: AppCommand.files.title, icon: "doc.text.magnifyingglass")
-        case .remoteHosts: PalettePill(title: AppCommand.newRemoteProject.title, icon: RemoteHostsPaletteScope.icon)
+        case .remoteHosts: PalettePill(title: RemoteHostsPaletteScope.title)
         case let .custom(target): target.pill
         case let .input(input): input.pill
         case let .moveToProject(items): PalettePill(title: AppCommand.moveToProjectTitle(for: items), icon: "folder")
@@ -72,9 +73,9 @@ enum PaletteScopeID: Hashable {
         switch self {
         case .passwords: .passwordManager
         case .files: .files
-        case .remoteHosts: .newRemoteProject
         case .custom,
-             .input: nil
+             .input,
+             .remoteHosts: nil
         case let .moveToProject(items): Self.moveCommand(for: items)
         }
     }
