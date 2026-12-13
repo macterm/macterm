@@ -178,6 +178,13 @@ final class WindowState: Identifiable {
         }
     }
 
+    /// Shows `scopes`, root first, as if each was entered from the one
+    /// before it: a click on a row of an extension panel opens its path.
+    func showPalettePath(_ scopes: [PaletteScopeID]) {
+        resetPaletteStack()
+        paletteStack = scopes.map { PaletteFrame($0) }
+    }
+
     /// Back to the root.
     func resetPaletteStack() {
         let popped = paletteStack

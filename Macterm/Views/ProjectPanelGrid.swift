@@ -335,14 +335,14 @@ private struct ExtensionPanelView: View {
 
     /// A click on a row, in the palette's order: ⌥-click runs its `alt:`,
     /// a row that enters a node opens the palette there with the row's
-    /// exports, else its action. ⌥ comes from the click's own event.
+    /// exports and the path of its parents (`ExtensionPanel.rowPath`),
+    /// else its action. ⌥ comes from the click's own event.
     private func run(_ item: PaletteItem) {
-        if NSApp.currentEvent?.modifierFlags.contains(.option) == true, let alt = item.alt {
-            alt.action()
-        } else if let scope = item.opensScope {
-            appState.openCommandPalette(scope: scope)
-        } else {
-            item.action()
+        let option = NSApp.currentEvent?.modifierFlags.contains(.option) == true
+        switch panel.click(on: item, option: option, in: appState.customPalettes) {
+        case let .alt(alt): alt.action()
+        case let .open(path): appState.openCommandPalette(path: path)
+        case .action: item.action()
         }
     }
 }

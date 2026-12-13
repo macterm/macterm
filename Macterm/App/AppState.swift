@@ -883,6 +883,18 @@ final class AppState {
         window.isCommandPaletteVisible = true
     }
 
+    /// Opens the palette on `path`, root first, with the breadcrumb of
+    /// each screen (`WindowState.showPalettePath`). The text and the
+    /// selection start from the last screen.
+    func openCommandPalette(path: [PaletteScopeID]) {
+        guard let window = keyOrFirstWindow, !path.isEmpty else { return }
+        window.showPalettePath(path)
+        window.paletteQuery = window.paletteStack.last?.scope.initialQuery ?? ""
+        window.paletteSelection = nil
+        recordPaletteTarget(in: window)
+        window.isCommandPaletteVisible = true
+    }
+
     /// An extension's chord (`PaletteHotkeys`): toggles the palette on its
     /// root like a built-in screen's chord.
     func openCustomPalette(id: String) {

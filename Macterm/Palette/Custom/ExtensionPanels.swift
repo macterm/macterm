@@ -40,6 +40,36 @@ struct ExtensionPanel: Identifiable, Equatable {
         CustomPaletteTarget(paletteID: paletteID, node: node, exports: [:], pill: PalettePill(title: name, icon: icon))
     }
 
+    /// The palette screens that a click on a row opens, root first, so the
+    /// breadcrumb has the path that a user has after they open the
+    /// palette, enter the panel's node and pick the row (Ethan, inbox 0969,
+    /// 2026-12-12): the palette's root, the panel's node when it is not the
+    /// root, then `screen`, the row's own screen. Back goes up through
+    /// them. With no palette in the store, only `screen`.
+    @MainActor
+    func rowPath(to screen: PaletteScopeID, in store: CustomPaletteStore) -> [PaletteScopeID] {
+        guard let root = titleTarget(in: store) else { return [screen] }
+        var path: [PaletteScopeID] = [.custom(root)]
+        if node != root.node { path.append(.custom(nodeTarget)) }
+        return path + [screen]
+    }
+
+    /// What a click on a row does, in the palette's order (design 017 §5):
+    /// with ⌥, the row's `alt:`; a row that enters a node opens the palette
+    /// on `rowPath`; else the row's action runs.
+    enum RowClick {
+        case alt(PaletteAltAction)
+        case open([PaletteScopeID])
+        case action
+    }
+
+    @MainActor
+    func click(on item: PaletteItem, option: Bool, in store: CustomPaletteStore) -> RowClick {
+        if option, let alt = item.alt { return .alt(alt) }
+        if let screen = item.opensScope { return .open(rowPath(to: screen, in: store)) }
+        return .action
+    }
+
     /// Whether a card with `display` draws. A stats panel whose rows have
     /// no number draws nothing, as an empty result does.
     func draws(_ display: ExtensionPanelCard.Display) -> Bool {

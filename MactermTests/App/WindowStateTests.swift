@@ -1762,6 +1762,24 @@ struct PaletteScopeWindowTests {
         #expect(state.commandPaletteQuery.isEmpty)
     }
 
+    /// A path opens as if each screen was entered from the one before it:
+    /// every screen has its pill, and Back goes up one screen at a time.
+    @Test
+    func a_path_opens_each_screen_and_back_goes_up_through_them() {
+        let window = WindowState()
+        window.pushPaletteFrame(PaletteFrame(.passwords))
+        window.showPalettePath([.files, .remoteHosts, .files])
+        #expect(window.paletteStack.map(\.scopeID) == [.files, .remoteHosts, .files], "the path replaces what showed")
+        #expect(window.paletteScope == .files)
+
+        window.popPaletteFrame()
+        #expect(window.paletteScope == .remoteHosts)
+        window.popPaletteFrame()
+        #expect(window.paletteScope == .files)
+        window.popPaletteFrame()
+        #expect(window.paletteScope == nil)
+    }
+
     @Test
     func screens_stack_and_pop_back_through_their_frames() {
         let window = WindowState()
