@@ -300,9 +300,8 @@ struct SidebarOutlineDragTests {
     }
 
     /// A project dropped in the empty space below the last row goes to the
-    /// end of the top level, with the gap there (issue 0979). AppKit
-    /// proposes the top level at the child index 0 below the rows, and the
-    /// gap and the drop went to the first project slot.
+    /// end of the top level, with the gap there (issue 0979). Below the
+    /// rows, AppKit proposes the top level at the child index 0.
     @Test
     func a_project_below_the_last_row_goes_to_the_end_of_the_top_level() throws {
         let log = Log()

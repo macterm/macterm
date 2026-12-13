@@ -59,6 +59,9 @@ struct SidebarDropRuleTests {
         // A tab below the rows goes to the end of the scratch rows.
         let deepBelow = SidebarDropRule.Proposal(parent: nil, index: 0, belowProjects: 3, belowRows: true)
         #expect(SidebarDropRule.drop(.tab(d0), deepBelow, in: tree)?.landing == .scratch(before: nil))
+        // The gap after the last row of an open project stays in the project.
+        let inNext = SidebarDropRule.Proposal(parent: .project(next), index: 1, belowRows: true)
+        #expect(SidebarDropRule.drop(.project(deep), inNext, in: tree)?.landing == .projects(parent: next, before: nil))
         // AppKit's exit of a drag stays no drop.
         #expect(SidebarDropRule.drop(.project(deep), .init(parent: nil, index: -2, belowRows: true), in: tree) == nil)
     }

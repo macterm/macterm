@@ -209,8 +209,8 @@ enum SidebarDropRule {
     /// AppKit's proposal and the place of the pointer.
     struct Proposal {
         /// The item and the child index as `validateDrop` gets them.
-        let parent: SidebarItem?
-        let index: Int
+        var parent: SidebarItem?
+        var index: Int
         /// True when the pointer is on the upper half of the row of `parent`.
         var upperHalf = false
         /// How far the pointer is below the rows of the projects, in rows
@@ -218,18 +218,19 @@ enum SidebarDropRule {
         var belowProjects: CGFloat = -1
         /// Where the pointer is for the pin zone (`SidebarPinZone.place`).
         var pinZone: SidebarPinZone.Place = .outside
-        /// True when the pointer is below the last row. AppKit then
-        /// proposes the top level at the child index 0, the first slot, and
-        /// a project went to the top of the projects (issue 0979). The rule
-        /// reads it as the empty space below the rows: the end.
+        /// True when the pointer is below the last row. There, AppKit
+        /// proposes the top level at the child index 0, which is the first
+        /// slot (issue 0979). The rule reads that proposal as the empty space
+        /// below the rows, which is the end. A proposal in a project (the gap
+        /// after its last row) stays.
         var belowRows = false
     }
 
     /// The drop for AppKit's proposal.
     static func drop(_ payload: SidebarDragPayload, _ proposal: Proposal, in tree: Tree) -> SidebarDrop? {
         var proposal = proposal
-        if proposal.belowRows, proposal.index >= 0 {
-            proposal = Proposal(parent: nil, index: -1, belowProjects: proposal.belowProjects, pinZone: proposal.pinZone)
+        if proposal.belowRows, proposal.parent == nil, proposal.index >= 0 {
+            proposal.index = -1
         }
         let parent = proposal.parent, index = proposal.index, upperHalf = proposal.upperHalf
         // AppKit's exit of a drag (design 015).
