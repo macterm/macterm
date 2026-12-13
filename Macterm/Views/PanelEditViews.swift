@@ -40,7 +40,11 @@ struct PanelEditChrome: ViewModifier {
                         "Remove \(title)",
                         comment: "Accessibility label of the remove button of a panel; the argument is the panel's name"
                     ))
-                    .offset(x: -PanelEditMetrics.removeInset, y: -PanelEditMetrics.removeInset)
+                    // The button's center on the panel's corner, by
+                    // alignment and not by an offset, so the drawn circle
+                    // and its click target are one frame.
+                    .alignmentGuide(.leading) { $0[HorizontalAlignment.center] }
+                    .alignmentGuide(.top) { $0[VerticalAlignment.center] }
                 }
             }
     }
@@ -52,9 +56,6 @@ enum PanelEditMetrics {
     /// The size of the remove button's click target, a circle around its
     /// glyph (UI review 0961: the glyph alone was too small to hit).
     static let removeTarget: CGFloat = 32
-    /// How far the center of the remove button sits out of the panel's
-    /// corner, so the glyph sits on the corner of the outline.
-    static let removeInset: CGFloat = 16
 }
 
 /// The buttons at the bottom right of the project screen (Ethan, UI review

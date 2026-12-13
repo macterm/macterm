@@ -34,7 +34,11 @@ extension AppState {
             )
             return
         }
-        let editable = ProjectPanelGrid.screen(for: project, appState: self).editable
+        // The draft starts with the rows that the screen draws: a panel that
+        // draws nothing covers no row (`PanelArrangement.closeEmptyRows`).
+        let screen = ProjectPanelGrid.screen(for: project, appState: self)
+        var editable = screen.editable
+        editable.closeEmptyRows(counting: screen.shown)
         window.panelEdit = PanelEditDraft(projectID: project.id, arrangement: editable)
     }
 
@@ -66,7 +70,8 @@ extension AppState {
     /// `panels.yaml`, from the arrangement that the screen of `project` shows.
     func removePanel(_ id: String, of project: Project, in window: WindowState) {
         if window.panelEdit != nil {
-            editPanels(in: window) { $0.removeFromScreen(id) }
+            let shown = ProjectPanelGrid.screen(for: project, appState: self, window: window).shown
+            editPanels(in: window) { $0.removeFromScreen(id, shown: shown) }
             return
         }
         endEveryPanelEdit()
@@ -78,8 +83,9 @@ extension AppState {
             )
             return
         }
-        var arrangement = ProjectPanelGrid.screen(for: project, appState: self).editable
-        arrangement.removeFromScreen(id)
+        let screen = ProjectPanelGrid.screen(for: project, appState: self)
+        var arrangement = screen.editable
+        arrangement.removeFromScreen(id, shown: screen.shown)
         writePanels(arrangement)
     }
 

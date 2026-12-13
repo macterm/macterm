@@ -101,8 +101,11 @@ enum ProjectScreenGrid {
     }
 
     /// The layout of `placed` (the panels that draw, in stored order) in a
-    /// screen `width` points wide.
+    /// screen `width` points wide. A row that none of them covers does not
+    /// draw (`PanelArrangement.closingEmptyRows`): a panel that draws
+    /// nothing keeps its stored cell, and leaves no hole (UI review 0970).
     static func layout(_ placed: [PanelArrangement.Placed], width: CGFloat) -> Layout {
+        let placed = PanelArrangement.closingEmptyRows(placed)
         let columns = columns(forWidth: width)
         guard columns >= 2 else { return stack(placed, width: max(0, width - 2 * padding)) }
         let areas = PanelLattice.layout(placed.map(\.area), columns: columns)

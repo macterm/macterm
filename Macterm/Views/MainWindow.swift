@@ -1063,7 +1063,7 @@ struct EmptyProjectView: View {
                 installed: ProjectPanelGrid.hasExtensionPanels(project) ? screen.installed : [],
                 onScreen: Set(screen.editable.screen.map(\.panel))
             ) { offer, size in
-                appState.editPanels(in: windowState) { $0.addToScreen(offer, size: size) }
+                appState.editPanels(in: windowState) { $0.addToScreen(offer, size: size, shown: screen.shown) }
             }
         }
         // A switch to another project or tab ends the edit (`.id(project.id)`

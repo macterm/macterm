@@ -220,6 +220,78 @@ struct PanelEditingTests {
         #expect(arrangement.screen.map(\.cell) == [Cell(column: 0, row: 0), Cell(column: 3, row: 2), Cell(column: 5, row: 3)])
     }
 
+    // MARK: - A panel that draws nothing
+
+    /// The arrangement with a panel of an extension that is not installed
+    /// at rows 3 to 6, under the others: the screen does not draw it.
+    private static let withHidden: PanelArrangement = {
+        var arrangement = Self.arrangement
+        arrangement.screen.append(Self.placed("gone/Hidden", .large, 2, 3))
+        return arrangement
+    }()
+
+    private static let shown: Set<String> = ["macterm/project", "a/Medium", "a/Small"]
+
+    /// Where the drawn panels draw: the hidden panel has no area.
+    private static func drawnWithoutHidden(_ arrangement: PanelArrangement) -> [String: PanelLattice.Area] {
+        drawn(arrangement, columns: 6).filter { shown.contains($0.key) }
+    }
+
+    @Test
+    func a_panel_that_draws_nothing_covers_no_row() {
+        var arrangement = Self.withHidden
+        arrangement.screen.append(Self.placed("a/Low", .small, 0, 7))
+        let rows = PanelArrangement.closingEmptyRows(arrangement.screen, counting: Self.shown.union(["a/Low"]))
+        // Rows 3 to 6 have only the hidden panel, so they close.
+        #expect(rows.first { $0.panel == "a/Low" }?.cell == Cell(column: 0, row: 3))
+    }
+
+    @Test
+    func the_screen_draws_no_row_of_a_panel_that_draws_nothing() {
+        let placed = [Self.placed("macterm/project", .wide, 0, 0), Self.placed("a/Low", .small, 0, 7)]
+        let layout = ProjectScreenGrid.layout(placed, width: 2 * ProjectScreenGrid.padding + ProjectScreenGrid.length(6))
+        #expect(layout.frames.first { $0.panel == "a/Low" }?.area?.cell == Cell(column: 0, row: 1))
+    }
+
+    @Test
+    func an_added_panel_ignores_the_cells_of_a_panel_that_draws_nothing() {
+        // No panel draws ("No Panels"). Shortcuts goes to the top, not under
+        // the hidden panel.
+        var arrangement = PanelArrangement(screen: [Self.placed("gone/Hidden", .large, 0, 0)], insights: [], seen: [])
+        arrangement.addToScreen(PanelOffer.shortcuts, size: .wide, shown: [])
+        #expect(Self.cell(arrangement, PanelOffer.shortcuts.id) == Cell(column: 0, row: 0))
+    }
+
+    @Test
+    func a_move_down_in_the_bottom_row_is_off_above_a_panel_that_draws_nothing() {
+        // The bottom panel is alone at rows 3 and 4, beside the hidden panel
+        // at rows 3 to 6. A step down leaves row 3 with no drawn panel, so
+        // it closes again.
+        var arrangement = Self.withHidden
+        arrangement.screen.append(Self.placed("a/Bottom", .small, 5, 3))
+        var drawn = Self.drawn(arrangement, columns: 6)
+        drawn["gone/Hidden"] = nil
+        #expect(arrangement.place(of: "a/Bottom", moved: .down, columns: 6, drawn: drawn) == nil)
+    }
+
+    @Test
+    func a_drop_below_the_panels_ignores_a_panel_that_draws_nothing() {
+        var arrangement = Self.withHidden
+        let drawn = Self.drawnWithoutHidden(arrangement)
+        arrangement.drop("a/Small", at: Cell(column: 4, row: 8), columns: 6, drawn: drawn)
+        // The drawn panels end at row 3, so the small panel lands there.
+        #expect(Self.cell(arrangement, "a/Small") == Cell(column: 4, row: 3))
+    }
+
+    @Test
+    func a_remove_closes_rows_that_only_a_panel_that_draws_nothing_covers() {
+        var arrangement = Self.withHidden
+        arrangement.screen.append(Self.placed("a/Low", .small, 0, 7))
+        arrangement.removeFromScreen("a/Medium", shown: Self.shown.union(["a/Low"]))
+        // Rows 1 to 6 have no drawn panel but the small one at rows 1 and 2.
+        #expect(Self.cell(arrangement, "a/Low") == Cell(column: 0, row: 3))
+    }
+
     // MARK: - A window narrower than the panel
 
     @Test

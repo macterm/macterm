@@ -58,15 +58,19 @@ struct ProjectPanelGrid: View {
                 .disabled(isEditing)
                 .allowsHitTesting(!isEditing)
                 .frame(width: frame.rect.width, height: frame.rect.height)
+                // The panel's own shape, before the chrome: a content shape
+                // after it limits every hit to the panel's rect, and only the
+                // quarter of the remove button inside the panel took a click
+                // (UI review 0970).
+                .contentShape(.rect)
+                .gesture(dragGesture(for: frame), including: canDrag(frame) ? .all : .subviews)
+                .contextMenu { menu(for: frame) }
                 .modifier(PanelEditChrome(
                     isEditing: isEditing,
                     isBuiltIn: PanelOffer.owner(of: frame.panel) == PanelOffer.macterm,
                     title: PanelNames.title(of: frame.panel, extensionPanel: extensionPanels[frame.panel]),
                     remove: { remove(frame.panel) }
                 ))
-                .contentShape(.rect)
-                .gesture(dragGesture(for: frame), including: canDrag(frame) ? .all : .subviews)
-                .contextMenu { menu(for: frame) }
                 .offset(
                     x: frame.rect.minX + (dragged ? drag?.translation.width ?? 0 : 0),
                     y: frame.rect.minY + (dragged ? drag?.translation.height ?? 0 : 0)
@@ -174,6 +178,10 @@ struct ProjectPanelGrid: View {
         let installed: [ExtensionPanel]
         /// The arrangement that an edit starts from (`AppState.beginEditingPanels`).
         let editable: PanelArrangement
+
+        /// The ids of the panels that draw: the panels that the rules of an
+        /// edit count (`PanelArrangement`, UI review 0970).
+        var shown: Set<String> { Set(placed.map(\.panel)) }
     }
 
     /// The screen of `project` in `window`: while the window edits the
