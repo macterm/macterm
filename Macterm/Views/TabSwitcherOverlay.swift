@@ -378,6 +378,28 @@ struct PaneMosaic: View {
     /// tab whose panes have never been on screen this run.
     static let fallbackAspect: CGFloat = 16.0 / 10.0
 
+    /// The aspect of the tab's pane region, from the pictures of its panes
+    /// and the ratios of its splits. Nil when no pane has a picture.
+    static func aspect(of node: SplitNode, previews: [UUID: PanePreview]) -> CGFloat? {
+        switch node {
+        case let .pane(pane):
+            guard let preview = previews[pane.id], preview.image != nil,
+                  let aspect = preview.aspectRatio, aspect > 0
+            else { return nil }
+            return aspect
+        case let .split(branch):
+            let ratio = min(max(branch.ratio, 0.05), 0.95)
+            switch branch.direction {
+            case .horizontal:
+                if let first = aspect(of: branch.first, previews: previews) { return first / ratio }
+                return aspect(of: branch.second, previews: previews).map { $0 / (1 - ratio) }
+            case .vertical:
+                if let first = aspect(of: branch.first, previews: previews) { return first * ratio }
+                return aspect(of: branch.second, previews: previews).map { $0 * (1 - ratio) }
+            }
+        }
+    }
+
     /// Gap between panes — the miniature of the split divider. Enough to read
     /// as a division at this scale without eating the previews.
     private static let gap: CGFloat = 2

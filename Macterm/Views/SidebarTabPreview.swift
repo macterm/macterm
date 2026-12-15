@@ -6,10 +6,17 @@ import SwiftUI
 /// of its panes in their split layout (`PaneMosaic`), from the same live
 /// sampling (`TabCycler.beginTabPreview`).
 ///
-/// - The row reports its hover through `RowHoverTracker`. The preview
-///   shows after `delay`. While one shows, a hover on another row shows
-///   that row's tab at once. An exit removes the preview after
-///   `closeGrace`, so a move to the next row does not close it.
+/// - The row reports its hover through `RowHoverTracker`. The first
+///   preview shows after `delay`.
+/// - **One card follows the pointer** (Ethan, UI review 0978): while it
+///   shows, a hover on another row moves the same popover to that row and
+///   shows that row's tab at once. It does not close and open again.
+/// - The card changes to a tab only when each pane of that tab has a
+///   picture, or after `readyTimeout`. Until then it keeps the last
+///   pictures, so it never shows a blank card.
+/// - An exit removes the card after `closeGrace`, so the pointer can cross
+///   a row with no preview (the shown tab, a project row) and keep the
+///   card. A hover on a tab row in `warmWindow` after that shows at once.
 /// - A press, a scroll or a key removes the preview. A Recent Tab cycle,
 ///   an inactive app, a closed window and a closed pane of the tab also
 ///   remove it.
@@ -23,26 +30,48 @@ import SwiftUI
 /// renderers that it woke.
 @MainActor
 final class SidebarTabPreview {
-    /// The time that the pointer rests on a row before its preview shows.
+    /// The time that the pointer rests on a row before the first preview
+    /// shows.
     var delay: TimeInterval = 0.5
-    /// The time after an exit before the preview goes. A hover on another
-    /// row in that time keeps the preview and shows that row's tab.
-    var closeGrace: TimeInterval = 0.15
+    /// The time after an exit before the card goes. A hover on another tab
+    /// row in that time moves the card to that row.
+    var closeGrace: TimeInterval = 0.3
+    /// The time after an exit closed the card in which a hover on a tab row
+    /// shows its preview with no delay.
+    var warmWindow: TimeInterval = 1
+    /// The longest time that the card waits for the pictures of a tab.
+    var readyTimeout: TimeInterval = 0.6
+    private static let readyPoll: TimeInterval = 0.05
 
     /// The largest width and height of the preview's mosaic, in points.
-    static let previewWidth: CGFloat = 320
-    static let maxPreviewHeight: CGFloat = 320
+    static let maxPreviewWidth: CGFloat = 400
+    static let maxPreviewHeight: CGFloat = 300
 
     private let tabCycler: TabCycler
     /// Whether the user wants previews (`Preferences.showSidebarTabPreview`).
     var isEnabled: () -> Bool = { Preferences.shared.showSidebarTabPreview }
-    /// Shows the preview of `tab` at `anchor`. A seam for tests.
+    /// Whether each pane of `tab` has a picture. A seam for tests.
+    var isReady: (TerminalTab) -> Bool
+    /// Opens the card on `tab` at `anchor`. A seam for tests.
     var present: (TerminalTab, NSView) -> Void
-    /// Removes the preview that shows. A seam for tests.
+    /// Moves the open card to `anchor` and shows `tab`. A seam for tests.
+    var move: (TerminalTab, NSView) -> Void
+    /// Closes the card. A seam for tests.
     var close: () -> Void
+    /// The clock, for the warm window. A seam for tests.
+    var now: () -> Date = { Date() }
 
-    /// The tab that the preview shows, nil while none shows.
+    /// The tab that the card shows, nil while no card shows.
     private(set) var shownTabID: UUID?
+    /// The tab whose panes the preview woke. It is the shown tab, or the
+    /// next tab while the card waits for its pictures.
+    private var target: Target?
+    private struct Target {
+        let tab: TerminalTab
+        let anchor: NSView
+        let start: Date
+    }
+
     /// A hover that waits for `delay`.
     private struct Pending {
         let tab: TerminalTab
@@ -53,6 +82,8 @@ final class SidebarTabPreview {
     private var pending: Pending?
     private var delayTimer: Timer?
     private var closeTimer: Timer?
+    private var readyTimer: Timer?
+    private var lastExitClose: Date?
     private var eventMonitor: Any?
     private var resignObserver: NSObjectProtocol?
 
@@ -60,7 +91,11 @@ final class SidebarTabPreview {
         self.tabCycler = tabCycler
         let popover = SidebarTabPreviewPopover(appState: appState)
         present = { popover.show($0, at: $1) }
+        move = { popover.move($0, to: $1) }
         close = { popover.close() }
+        isReady = { [unowned tabCycler] tab in
+            tab.splitRoot.allPanes().allSatisfy { tabCycler.panePreviews[$0.id]?.image != nil }
+        }
         resignObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didResignActiveNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -79,7 +114,7 @@ final class SidebarTabPreview {
         }
         installEventMonitor()
         pending = Pending(tab: tab, anchor: anchor, aspect: aspect)
-        if shownTabID != nil || delay <= 0 {
+        if shownTabID != nil || delay <= 0 || isWarm {
             showPending()
             return
         }
@@ -87,7 +122,8 @@ final class SidebarTabPreview {
         let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.showPending() }
         }
-        // Default mode only: no preview opens while a menu or a drag tracks.
+        // Default mode only: no preview opens during the tracking loop of a
+        // menu or a drag.
         RunLoop.main.add(timer, forMode: .default)
         delayTimer = timer
     }
@@ -99,17 +135,22 @@ final class SidebarTabPreview {
             delayTimer = nil
             pending = nil
         }
-        guard shownTabID == tabID else {
-            if shownTabID == nil, pending == nil { dismiss() }
+        guard target?.tab.id == tabID || shownTabID == tabID else {
+            if target == nil, pending == nil { dismiss() }
             return
         }
-        guard closeGrace > 0 else {
-            dismiss()
+        guard shownTabID != nil, closeGrace > 0 else {
+            if shownTabID != nil { lastExitClose = now() }
+            dismiss(keepsWarm: true)
             return
         }
         closeTimer?.invalidate()
         let timer = Timer(timeInterval: closeGrace, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated { self?.dismiss() }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.lastExitClose = self.now()
+                self.dismiss(keepsWarm: true)
+            }
         }
         RunLoop.main.add(timer, forMode: .common)
         closeTimer = timer
@@ -117,11 +158,19 @@ final class SidebarTabPreview {
 
     /// Remove the preview, and park the renderers that it woke.
     func dismiss() {
+        dismiss(keepsWarm: false)
+    }
+
+    private func dismiss(keepsWarm: Bool) {
+        if !keepsWarm { lastExitClose = nil }
         delayTimer?.invalidate()
         delayTimer = nil
         closeTimer?.invalidate()
         closeTimer = nil
+        readyTimer?.invalidate()
+        readyTimer = nil
         pending = nil
+        target = nil
         if let eventMonitor { NSEvent.removeMonitor(eventMonitor) }
         eventMonitor = nil
         if shownTabID != nil {
@@ -129,6 +178,12 @@ final class SidebarTabPreview {
             close()
         }
         tabCycler.endTabPreview()
+    }
+
+    /// An exit closed the card a moment ago.
+    private var isWarm: Bool {
+        guard let lastExitClose else { return false }
+        return now().timeIntervalSince(lastExitClose) < warmWindow
     }
 
     private func showPending() {
@@ -141,11 +196,33 @@ final class SidebarTabPreview {
             dismiss()
             return
         }
-        guard shownTabID != tab.id else { return }
+        guard target?.tab.id != tab.id else { return }
         tabCycler.endTabPreview()
         tabCycler.beginTabPreview(tab, aspect: next.aspect)
-        shownTabID = tab.id
-        present(tab, next.anchor)
+        target = Target(tab: tab, anchor: next.anchor, start: now())
+        revealWhenReady()
+    }
+
+    /// Show the target tab when each of its panes has a picture, or at
+    /// `readyTimeout`. Until then the card keeps what it shows.
+    private func revealWhenReady() {
+        readyTimer?.invalidate()
+        readyTimer = nil
+        guard let target else { return }
+        guard isReady(target.tab) || now().timeIntervalSince(target.start) >= readyTimeout else {
+            let timer = Timer(timeInterval: Self.readyPoll, repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated { self?.revealWhenReady() }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            readyTimer = timer
+            return
+        }
+        if shownTabID == nil {
+            present(target.tab, target.anchor)
+        } else {
+            move(target.tab, target.anchor)
+        }
+        shownTabID = target.tab.id
     }
 
     /// A press, a scroll or a key ends the preview. The row's own press
@@ -201,12 +278,13 @@ struct SidebarTabPreviewTracker: View {
     }
 }
 
-/// The popover of the sidebar preview. One instance: one pointer shows one
-/// preview at a time.
+/// The popover of the sidebar preview. One popover: one pointer shows one
+/// preview at a time, and a move to another row re-anchors it.
 @MainActor
 private final class SidebarTabPreviewPopover {
     private let appState: () -> AppState?
     private var popover: NSPopover?
+    private let model = SidebarTabPreviewModel()
 
     init(appState: @escaping () -> AppState?) {
         self.appState = appState
@@ -215,16 +293,29 @@ private final class SidebarTabPreviewPopover {
     func show(_ tab: TerminalTab, at anchor: NSView) {
         guard let appState = appState() else { return }
         close()
+        model.tab = tab
+        let host = NSHostingController(
+            rootView: AnyView(SidebarTabPreviewContent(model: model).environment(appState))
+        )
+        host.sizingOptions = .preferredContentSize
         let popover = NSPopover()
         popover.behavior = .applicationDefined
         popover.animates = false
-        popover.contentViewController = NSHostingController(
-            rootView: AnyView(SidebarTabPreviewContent(tab: tab).environment(appState))
-        )
+        popover.contentViewController = host
         popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .maxX)
         // The preview takes no click: a click goes to what is under it.
         popover.contentViewController?.view.window?.ignoresMouseEvents = true
         self.popover = popover
+    }
+
+    /// Show `tab` in the open popover, beside `anchor`.
+    func move(_ tab: TerminalTab, to anchor: NSView) {
+        guard let popover, popover.isShown else {
+            show(tab, at: anchor)
+            return
+        }
+        model.tab = tab
+        popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .maxX)
     }
 
     func close() {
@@ -233,25 +324,43 @@ private final class SidebarTabPreviewPopover {
     }
 }
 
+/// The tab that the popover shows.
+@MainActor
+@Observable
+private final class SidebarTabPreviewModel {
+    var tab: TerminalTab?
+}
+
 /// The content of the preview: the tab's panes as the switcher's card shows
-/// them, at the pane region's aspect.
+/// them, at the tab's own aspect. The gaps between the panes and the edge
+/// have the separator color, so the panes show their edges also when the
+/// terminal and the popover have the same color.
 private struct SidebarTabPreviewContent: View {
-    let tab: TerminalTab
+    let model: SidebarTabPreviewModel
     @Environment(AppState.self)
     private var appState
 
     private static let cornerRadius: CGFloat = 6
 
     var body: some View {
-        let aspect = max(appState.paneContainerAspect ?? PaneMosaic.fallbackAspect, 0.2)
-        PaneMosaic(node: tab.splitRoot)
-            .frame(
-                width: min(SidebarTabPreview.previewWidth, SidebarTabPreview.maxPreviewHeight * aspect),
-                height: min(SidebarTabPreview.previewWidth / aspect, SidebarTabPreview.maxPreviewHeight)
+        if let tab = model.tab {
+            let aspect = max(
+                PaneMosaic.aspect(of: tab.splitRoot, previews: appState.panePreviews)
+                    ?? appState.paneContainerAspect ?? PaneMosaic.fallbackAspect,
+                0.2
             )
-            .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
-            .padding(8)
-            // The row already has the tab's title.
-            .accessibilityHidden(true)
+            let width = min(SidebarTabPreview.maxPreviewWidth, SidebarTabPreview.maxPreviewHeight * aspect)
+            PaneMosaic(node: tab.splitRoot)
+                .frame(width: width, height: width / aspect)
+                .background(Color(nsColor: .separatorColor))
+                .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
+                        .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1)
+                )
+                .padding(8)
+                // The row already has the tab's title.
+                .accessibilityHidden(true)
+        }
     }
 }
