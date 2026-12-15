@@ -4,8 +4,9 @@
 #
 # Runs as a project.yml post-compile build phase. The client attaches to the
 # v1 local panes that keep running after the update from 1.33.2 (research
-# 0983). It is not on the PATH of a pane (Contents/Resources/bin is), and its
-# name is not `zmx`, because `V1Sessions` finds the v1 daemons by that name.
+# 0983). It is not in Contents/Resources/bin, so it is not on the PATH of a
+# pane. Its name is not `zmx`, because `V1Sessions` finds v1 daemons by that
+# name.
 set -euo pipefail
 
 srcroot="${SRCROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
@@ -29,16 +30,15 @@ mkdir -p "${client_dir}"
 cp -cp "${client_source}" "${destination}" 2>/dev/null || cp -p "${client_source}" "${destination}"
 chmod +x "${destination}"
 
-# Sign the copy as the app, as embed-server.sh signs the server: the same
-# certificate and the app's bundle identifier. A v1 session that this client
-# starts has the client as its responsible process, and macOS then gives it
-# the app's name and grants, not those of a second app.
+# Sign the copy as embed-server.sh signs the server: with the certificate and
+# the bundle identifier of the app. If this client starts a v1 session, macOS
+# then gives that session the name and the grants of the app.
 signing_identity="${EXPANDED_CODE_SIGN_IDENTITY:-${CODE_SIGN_IDENTITY:--}}"
 codesign --force --sign "${signing_identity}" --identifier "${PRODUCT_BUNDLE_IDENTIFIER}" \
   --timestamp=none "${destination}"
 
 # The binary must be zmx 0.8.1, the build of v1.33.2.
-client_version="$("${destination}" version 2>/dev/null | awk '$1 == "zmx" { print $2 }')"
+client_version="$("${destination}" version 2>/dev/null | awk '$1 == "zmx" { print $2 }' || true)"
 if [[ "${client_version}" != "0.8.1" ]]; then
   echo "error: ${client_source} is not zmx 0.8.1 (it is ${client_version:-unknown}). Run 'mise run setup' to get it." >&2
   exit 1

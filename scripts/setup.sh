@@ -305,15 +305,11 @@ ensure_server() {
   install_server "$SERVER_DIST" "$key"
 }
 
-# The session client of v1.33.2 (zmx 0.8.1, the thdxg/zmx build that 1.33.2
-# bundled), for the v1 local panes that keep running after the update
-# (research 0983). Only a 0.8.1 client can attach to a v1 session; the server
-# of this tree has no v1 code. embed-server.sh embeds it at
-# Contents/Resources/v1/macterm-v1. Its name is not `zmx`, because
-# `V1Sessions` finds the v1 daemons by the name `zmx`. It is a frozen build:
-# the tarball and the binary are checked by SHA-256, and the hash of the
-# binary is the presence check, so a change of the pin refreshes it. The same
-# build is the v1 arm of the session benchmark (session-bench.yml).
+# The session client of v1.33.2: zmx 0.8.1, the thdxg/zmx build that 1.33.2
+# bundled. Only this client can attach to a v1 session (research 0983).
+# embed-v1-client.sh puts it in the app. The tarball and the binary have a
+# pinned SHA-256. The hash of the binary is the presence check, so a new pin
+# refreshes it. The session benchmark uses the same build (session-bench.yml).
 V1_CLIENT_URL="https://github.com/thdxg/zmx/releases/download/build-2026-10-14-5f6a1e8/zmx-universal-macos.tar.gz"
 V1_CLIENT_TARBALL_SHA256="e312b286ff3a2aa305235709104f0fff09072bfd549614367a88f4c7b394a8b1"
 V1_CLIENT_SHA256="26802d55493b67b83fdc011ac3e7e64a48fd1ea8487a338643d2d8bdbfc7be35"
@@ -328,18 +324,20 @@ ensure_v1_client() {
   if [[ -x "$V1_CLIENT" && "$(sha256_of "$V1_CLIENT")" == "$V1_CLIENT_SHA256" ]]; then
     return 0
   fi
-  local fetched
+  local fetched error=""
   fetched="$(mktemp -d "${TMPDIR:-/tmp}/macterm-v1-client.XXXXXX")"
-  curl -fsSL --retry 3 -o "$fetched/zmx.tar.gz" "$V1_CLIENT_URL"
-  if [[ "$(sha256_of "$fetched/zmx.tar.gz")" != "$V1_CLIENT_TARBALL_SHA256" ]]; then
-    rm -rf "$fetched"
-    echo "error: the v1 session client from $V1_CLIENT_URL does not have the pinned SHA-256." >&2
-    exit 1
+  if ! curl -fsSL -o "$fetched/zmx.tar.gz" "$V1_CLIENT_URL"; then
+    error="could not download the v1 session client from $V1_CLIENT_URL."
+  elif [[ "$(sha256_of "$fetched/zmx.tar.gz")" != "$V1_CLIENT_TARBALL_SHA256" ]]; then
+    error="the v1 session client from $V1_CLIENT_URL does not have the pinned SHA-256."
+  elif ! tar xzf "$fetched/zmx.tar.gz" -C "$fetched" zmx; then
+    error="could not extract zmx from $V1_CLIENT_URL."
+  elif [[ "$(sha256_of "$fetched/zmx")" != "$V1_CLIENT_SHA256" ]]; then
+    error="the zmx binary in $V1_CLIENT_URL does not have the pinned SHA-256."
   fi
-  tar xzf "$fetched/zmx.tar.gz" -C "$fetched" zmx
-  if [[ "$(sha256_of "$fetched/zmx")" != "$V1_CLIENT_SHA256" ]]; then
+  if [[ -n "$error" ]]; then
     rm -rf "$fetched"
-    echo "error: the zmx binary in $V1_CLIENT_URL does not have the pinned SHA-256." >&2
+    echo "error: $error" >&2
     exit 1
   fi
   rm -rf "$V1_CLIENT_DIR"
