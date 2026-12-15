@@ -1,4 +1,5 @@
 import Foundation
+import IOSurface
 
 /// The Recent Tab cycle (Ctrl+Tab) and the tab switcher's live previews
 /// (#344). It holds the order that a cycle walks and the cards' pictures. It
@@ -48,6 +49,11 @@ final class TabCycler {
     private var livePreviewPanes: [Pane] = []
     @ObservationIgnored
     private var livePreviewTimer: Timer?
+    /// The frame of each pane of the sidebar preview's tab when the preview
+    /// began (`hasFreshPictures`).
+    private var previewStartFrames: [UUID: IOSurfaceID?] = [:]
+    /// Called after each sample, for the sidebar preview.
+    @ObservationIgnored var onLiveSample: (() -> Void)?
     /// Sampling cadence while the switcher is up. Fast enough to read as the
     /// terminal moving; the copy per pane is a downsample of one frame.
     static let livePreviewInterval: TimeInterval = 0.2
@@ -164,6 +170,7 @@ final class TabCycler {
         for pane in livePreviewPanes {
             store(PanePreviewCapture.capture(pane, reusing: panePreviews[pane.id]), for: pane.id)
         }
+        onLiveSample?()
     }
 
     /// Park the renderers `beginLivePreviews` woke and stop sampling.
@@ -184,7 +191,20 @@ final class TabCycler {
         guard !isCycling else { return }
         if let aspect { paneContainerAspect = aspect }
         previewedTabID = tab.id
-        beginLivePreviews(panes: tab.splitRoot.allPanes())
+        let panes = tab.splitRoot.allPanes()
+        previewStartFrames = Dictionary(uniqueKeysWithValues: panes.map { ($0.id, panePreviews[$0.id]?.frameID) })
+        beginLivePreviews(panes: panes)
+    }
+
+    /// Whether each pane of `tab` has a picture of a frame that it drew
+    /// after `beginTabPreview`. An older picture can show a stale screen.
+    func hasFreshPictures(of tab: TerminalTab) -> Bool {
+        tab.splitRoot.allPanes().allSatisfy { pane in
+            guard let preview = panePreviews[pane.id], preview.image != nil,
+                  let start = previewStartFrames[pane.id]
+            else { return false }
+            return preview.frameID != start
+        }
     }
 
     /// Drop the previews of `panes`, which left the model. True when the

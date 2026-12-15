@@ -1601,7 +1601,7 @@ final class AppState {
         for record in records where record.host != nil {
             gone[record.id]?.killPersistentSession(using: sessionClient)
         }
-        if tabCycler.forgetPreviews(of: panes) { sidebarTabPreview.dismiss() }
+        if tabCycler.forgetPreviews(of: panes) || sidebarTabPreview.involves(panes) { sidebarTabPreview.dismiss() }
         for pane in panes {
             SurfaceRegistry.shared.destroySurfaces(of: pane)
         }

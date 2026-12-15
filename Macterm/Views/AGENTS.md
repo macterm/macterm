@@ -17,13 +17,13 @@ When you hold the Recent Tab chord, `TabSwitcherOverlay` shows one card for each
 When the pointer rests on a tab row of the sidebar, an `NSPopover` beside the row shows the whole tab: the switcher's mosaic of its panes (`PaneMosaic`), from the same live sampling (`TabCycler.beginTabPreview`). `SidebarTabPreview` owns it, and `Preferences.showSidebarTabPreview` turns it off (Settings → Appearance → Sidebar, on by default).
 
 - The hover is a `RowHoverTracker` behind the row (`SidebarTabPreviewTracker`). Never `.onHover`.
-- The first preview shows after `SidebarTabPreview.delay`.
-- **One card follows the pointer** (Ethan, UI review 0978). While it shows, a hover on another tab row moves the same popover to that row and shows that tab at once. Never close and open the popover between two rows.
-- The card changes to a tab when each pane of the tab has a picture, or at `SidebarTabPreview.readyTimeout`. Until then it keeps the last pictures: never a blank card.
-- An exit removes the card after `SidebarTabPreview.closeGrace`, so the pointer can cross the shown tab's row or a project row and keep the card. A hover on a tab row in `SidebarTabPreview.warmWindow` after that shows at once.
-- The card has the tab's own aspect (`PaneMosaic.aspect(of:previews:)`), so a tab with one pane fills it. The gaps between its panes and its edge have the separator color, so the panes show their edges when the terminal and the popover have the same color. The switcher's cards keep their gaps with no color.
+- The first card opens after `SidebarTabPreview.delay`, when the tab's pictures are ready.
+- **One card follows the pointer** (Ethan, UI review 0978). While it shows, a hover on another tab row moves the same popover to that row (`positioningRect` on the outline view). Never close and open the popover between two rows.
+- The card changes to a tab when each pane of the tab has a new picture (`TabCycler.hasFreshPictures`), or at `SidebarTabPreview.readyTimeout`. Until then the card shows the last tab. A move never shows a blank card.
+- On a row with no preview (the shown tab, a renamed row, a project row), the card stays at its last row. When the pointer leaves the rows, the card closes after `SidebarTabPreview.closeGrace`. In `SidebarTabPreview.warmWindow` after that close, a tab row opens its card with no delay.
+- The card has the tab's own aspect (`PaneMosaic.aspect(of:previews:)`), so a tab with one pane fills it. The separator color fills the gaps between the panes and a 1 pt edge around them. The panes then show their edges when the terminal and the popover have the same color. The switcher's cards keep gaps with no color.
 - No preview for the tab that the window shows, for a row that is renamed, or for an unloaded pinned row.
-- A press, a scroll or a key removes the preview. A Recent Tab cycle, an inactive app, a closed window and a closed pane of the tab also remove it. The delay timer is in the default run-loop mode, so it does not fire during the tracking loop of a menu or a drag.
+- A press, a scroll or a key removes the card. A Recent Tab cycle, an inactive app, a closed window and a closed pane of its tab also remove it (`SidebarTabPreview.involves`). The delay timer is in the default run-loop mode, so it does not fire during the tracking loop of a menu or a drag.
 - **Every end goes through `SidebarTabPreview.dismiss`, which parks the renderers that the preview woke** (`TabCycler.endTabPreview`). A cycle owns the woken panes while it runs: a preview does not start during a cycle, and a cycle ends the preview.
 - The popover ignores the mouse, never takes the key and does not animate. VoiceOver does not read it.
 

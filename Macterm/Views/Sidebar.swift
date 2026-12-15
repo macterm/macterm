@@ -803,6 +803,8 @@ enum SidebarProjectAction {
 /// invalidated the pinned section, every project, and every tab row.
 private struct SidebarProjectHeader: View {
     let project: Project
+    @Environment(AppState.self)
+    private var appState
     @Bindable
     var presentation: SidebarPresentationState
     let isInteractive: Bool
@@ -861,7 +863,11 @@ private struct SidebarProjectHeader: View {
             RowHoverTracker(
                 isHovered: $isHovered,
                 isPressed: $isPressed,
-                pressExcludesTrailing: projectActionRevealedInset
+                pressExcludesTrailing: projectActionRevealedInset,
+                onHoverView: { inside, _ in
+                    // A project row has no preview: the tab card stays.
+                    if isInteractive { appState.sidebarTabPreview.pointerOnRowWithoutPreview(inside) }
+                }
             )
         })
         // No animation when a press hides the action: the outline view

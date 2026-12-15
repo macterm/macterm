@@ -245,9 +245,50 @@ struct SidebarTabPreviewTests {
         let split = build(H(pane("l"), pane("r"))).tree
         let left = split.allPanes()[0]
         let right = split.allPanes()[1]
-        #expect(PaneMosaic.aspect(of: split, previews: [left.id: preview(0.8)]) == 1.6)
-        #expect(PaneMosaic.aspect(of: split, previews: [right.id: preview(0.8)]) == 1.6)
-        // A pane with no picture gives no aspect.
-        #expect(PaneMosaic.aspect(of: split, previews: [left.id: PanePreview(image: nil, background: .black, aspectRatio: 0.8)]) == nil)
+        #expect(PaneMosaic.aspect(of: split, previews: [left.id: preview(0.8), right.id: preview(0.8)]) == 1.6)
+        // A pane with no picture gives no aspect: no guess for half a split.
+        #expect(PaneMosaic.aspect(of: split, previews: [left.id: preview(0.8)]) == nil)
+        #expect(PaneMosaic.aspect(of: split, previews: [
+            left.id: PanePreview(image: nil, background: .black, aspectRatio: 0.8), right.id: preview(0.8),
+        ]) == nil)
+
+        // One over the other, the top at a quarter: the region is a quarter
+        // as wide, in proportion, as the top pane.
+        let stack = build(V(pane("t"), pane("b"), ratio: 0.25)).tree
+        let top = stack.allPanes()[0]
+        let bottom = stack.allPanes()[1]
+        #expect(PaneMosaic.aspect(of: stack, previews: [top.id: preview(8), bottom.id: preview(8.0 / 3)]) == 2)
+    }
+
+    @Test
+    func the_card_stays_while_the_pointer_is_on_a_row_with_no_preview() {
+        let (preview, _, _, anchor, window, card) = cardFixture(enabled: true)
+        defer { window.close() }
+        preview.closeGrace = 0.05
+        let tab = tab()
+        preview.pointerEntered(tab, anchor: anchor, aspect: nil)
+        preview.pointerExited(tab.id)
+        preview.pointerOnRowWithoutPreview(true)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        #expect(card.closes == 0)
+        #expect(preview.shownTabID == tab.id)
+
+        preview.pointerOnRowWithoutPreview(false)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        #expect(card.closes == 1)
+        #expect(preview.shownTabID == nil)
+    }
+
+    @Test
+    func a_closed_pane_of_the_shown_tab_is_one_that_the_card_involves() {
+        let (preview, _, _, anchor, window, _) = cardFixture(enabled: true)
+        defer { window.close() }
+        let tab = tab()
+        let other = self.tab()
+        preview.pointerEntered(tab, anchor: anchor, aspect: nil)
+        #expect(preview.involves([tab.splitRoot.allPanes()[2]]))
+        #expect(!preview.involves(other.splitRoot.allPanes()))
+        preview.dismiss()
+        #expect(!preview.involves(tab.splitRoot.allPanes()))
     }
 }
