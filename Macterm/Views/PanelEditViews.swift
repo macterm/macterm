@@ -26,23 +26,23 @@ struct PanelEditChrome: ViewModifier {
             }
             .overlay(alignment: .topLeading) {
                 if isEditing {
+                    // The style of the Add Panel button (Ethan, UI review
+                    // 0985): the same native button, so the bezel is the
+                    // click target, and the whole of it takes a click.
                     Button(action: remove) {
-                        Image(systemName: "minus.circle.fill")
-                            .font(.system(size: 20))
-                            .symbolRenderingMode(.hierarchical)
-                            .foregroundStyle(.secondary)
-                            .frame(width: PanelEditMetrics.removeTarget, height: PanelEditMetrics.removeTarget)
-                            .contentShape(.circle)
+                        PanelScreenGlyph(systemName: "minus")
                     }
-                    .buttonStyle(.plain)
+                    .panelScreenButtonStyle()
                     .help(String(localized: "Remove Panel"))
                     .accessibilityLabel(Text(
                         "Remove \(title)",
                         comment: "Accessibility label of the remove button of a panel; the argument is the panel's name"
                     ))
                     // The button's center on the panel's corner, by
-                    // alignment and not by an offset, so the drawn circle
-                    // and its click target are one frame.
+                    // alignment and not by an offset, so a part of it is
+                    // outside the box and it covers less of the content
+                    // (Ethan, UI review 0985). The grid's padding
+                    // (`ProjectScreenGrid.padding`) holds the outside part.
                     .alignmentGuide(.leading) { $0[HorizontalAlignment.center] }
                     .alignmentGuide(.top) { $0[VerticalAlignment.center] }
                 }
@@ -53,9 +53,18 @@ struct PanelEditChrome: ViewModifier {
 enum PanelEditMetrics {
     /// The corner of the outline: the corner of a `GroupBox`.
     static let cornerRadius: CGFloat = 8
-    /// The size of the remove button's click target, a circle around its
-    /// glyph (UI review 0961: the glyph alone was too small to hit).
-    static let removeTarget: CGFloat = 32
+}
+
+/// The label of a glyph button of the project screen, (+) and (−): the
+/// symbol in a line of text, so the button has the height of a button with
+/// a title, such as Done (Ethan, UI review 0985). An icon-only `Label` is
+/// as high as its glyph, which is less than a line of text.
+struct PanelScreenGlyph: View {
+    let systemName: String
+
+    var body: some View {
+        Text(Image(systemName: systemName))
+    }
 }
 
 /// The buttons at the bottom right of the project screen (Ethan, UI review
@@ -78,10 +87,10 @@ struct PanelScreenBar: View {
                 Button("Customize", action: customize)
             case .editing:
                 Button(action: add) {
-                    Label("Add Panel", systemImage: "plus")
-                        .labelStyle(.iconOnly)
+                    PanelScreenGlyph(systemName: "plus")
                 }
                 .help(String(localized: "Add Panel"))
+                .accessibilityLabel(Text("Add Panel"))
                 Button("Done", action: done)
                     .keyboardShortcut(escapeEnds ? .cancelAction : nil)
             }
@@ -95,13 +104,14 @@ struct PanelScreenBar: View {
     static let inset: CGFloat = 20
 }
 
-private extension View {
+extension View {
     /// The look of the Done button of a desktop widget in edit mode
     /// (`DesktopWidgetContentView.configureDoneButton`, Ethan, UI review
     /// 0968): a capsule at the regular size, glass where the window has
     /// glass (`WindowAppearance.glassSupported`), the title in the label
     /// color. Before glass, the widget's button is the `.inline` bezel,
-    /// which SwiftUI does not have: a bordered capsule is the nearest.
+    /// which SwiftUI does not have: a bordered capsule is the nearest. The
+    /// remove button (−) of a panel has the same look (UI review 0985).
     func panelScreenButtonStyle() -> some View {
         Group {
             if #available(macOS 26.0, *), WindowAppearance.glassSupported {
