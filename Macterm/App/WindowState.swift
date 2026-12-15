@@ -172,10 +172,14 @@ final class WindowState: Identifiable {
     /// Shows `scope` alone — a screen's own chord, from wherever the
     /// palette was — or the root for nil.
     func showPaletteScope(_ scope: PaletteScopeID?) {
+        showPalettePath(scope.map { [$0] } ?? [])
+    }
+
+    /// Shows `scopes`, root first, as if each was entered from the one
+    /// before it: a click on a row of an extension panel opens its path.
+    func showPalettePath(_ scopes: [PaletteScopeID]) {
         resetPaletteStack()
-        if let scope {
-            paletteStack = [PaletteFrame(scope)]
-        }
+        paletteStack = scopes.map { PaletteFrame($0) }
     }
 
     /// Back to the root.

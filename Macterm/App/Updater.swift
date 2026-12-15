@@ -428,11 +428,9 @@ struct UpdateToolbarButton: View {
     /// fits an icon, and is narrow for a title.
     static let textInset: CGFloat = 4
 
-    /// The install button's symbol. macOS 15 is the first release that has
-    /// it; macOS 14 shows the plain clockwise arrow.
-    static var installSymbol: String {
-        if #available(macOS 15.0, *) { "arrow.trianglehead.2.clockwise.rotate.90" } else { "arrow.clockwise" }
-    }
+    /// The install button's symbol, on every macOS version (Ethan, issue
+    /// 0973). macOS 14 has it.
+    static let installSymbol = "arrow.down.circle.fill"
 
     var body: some View {
         switch updater.status {

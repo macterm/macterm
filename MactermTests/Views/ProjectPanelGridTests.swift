@@ -150,10 +150,11 @@ struct ProjectPanelGridTests {
         #expect(ExtensionPanelStats.shown(rows, size: .medium).map(\.title) == ["Open pull requests 1", "Open pull requests 2"])
     }
 
-    /// A stats panel whose rows have no number draws no card, as an empty
-    /// result does. A list panel draws its rows.
+    /// A stats panel whose rows have no number shows what an empty result
+    /// shows, or the error of its last run. A list panel shows its rows. No
+    /// panel hides (Ethan, UI review 0927).
     @Test
-    func a_stats_panel_with_no_number_draws_no_card() {
+    func a_stats_panel_with_no_number_shows_the_empty_line() {
         func panel(_ template: PanelTemplate) -> ExtensionPanel {
             ExtensionPanel(
                 id: "github/Counts", runID: "r", extensionName: "GitHub", icon: .symbol("number"), name: "Counts",
@@ -162,11 +163,29 @@ struct ProjectPanelGridTests {
             )
         }
         let noNumber: ExtensionPanelCard.Display = .rows([Self.stat(0, detail: nil)], more: 0, problem: nil)
-        #expect(!panel(.stats).draws(noNumber))
-        #expect(panel(.list).draws(noNumber))
-        #expect(panel(.stats).draws(.rows([Self.stat(0)], more: 0, problem: nil)))
-        #expect(panel(.stats).draws(.loading) && panel(.stats).draws(.problem("Needs gh")))
-        #expect(!panel(.stats).draws(.none))
+        #expect(panel(.stats).shown(noNumber) == .empty)
+        let failed: ExtensionPanelCard.Display = .rows([Self.stat(0, detail: nil)], more: 0, problem: "gh failed")
+        #expect(panel(.stats).shown(failed) == .problem("gh failed"))
+        #expect(panel(.list).shown(noNumber) == noNumber)
+        let number: ExtensionPanelCard.Display = .rows([Self.stat(0)], more: 0, problem: nil)
+        #expect(panel(.stats).shown(number) == number)
+        for display in [ExtensionPanelCard.Display.loading, .problem("Needs gh"), .empty] {
+            #expect(panel(.stats).shown(display) == display)
+        }
+    }
+
+    /// Every extension panel of a project that has them draws, whatever its
+    /// card shows (Ethan, UI review 0927). A remote project draws none.
+    @Test
+    func every_extension_panel_of_a_local_project_draws() {
+        let panels = ["docker/Containers", "github/Pull Requests"].map { id in
+            ExtensionPanel(
+                id: id, runID: id, extensionName: "E", icon: .symbol("number"), name: id, paletteID: id, node: "n",
+                interval: .seconds(60), places: [.screen], size: .medium, template: .list
+            )
+        }
+        #expect(ProjectPanelGrid.drawing(panels, eligible: true) == ["docker/Containers", "github/Pull Requests"])
+        #expect(ProjectPanelGrid.drawing(panels, eligible: false).isEmpty)
     }
 
     // MARK: - Macterm's own panels

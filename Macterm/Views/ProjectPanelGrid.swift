@@ -47,12 +47,17 @@ struct ProjectPanelGrid: View {
         let running: [ExtensionPanel]
     }
 
+    /// The extension panels that draw: each panel of a project that has
+    /// extension panels, whatever its card shows. A panel that cannot run
+    /// shows why, and never hides (Ethan, UI review 0927).
+    static func drawing(_ panels: [ExtensionPanel], eligible: Bool) -> Set<String> {
+        eligible ? Set(panels.map(\.id)) : []
+    }
+
     static func screen(for project: Project, appState: AppState) -> Screen {
         let read = ExtensionPanel.read(appState.customPalettes)
         let eligible = hasExtensionPanels(project)
-        let drawing = eligible
-            ? Set(read.panels.filter { $0.draws(appState.extensionPanels.card($0, in: project).display) }.map(\.id))
-            : []
+        let drawing = drawing(read.panels, eligible: eligible)
         let panels = ProjectScreenGrid.panels(
             stored: appState.panelLayout.stored,
             installed: (read.panels.map(\.offer), read.settled),
@@ -71,7 +76,7 @@ struct ProjectPanelGrid: View {
 extension View {
     /// Runs `panels` of `project` for as long as this view shows: one loop
     /// for each panel (`ExtensionPanelSchedule`). The project screen carries
-    /// it, not the grid, because a panel that shows nothing still runs.
+    /// it, not the grid.
     func extensionPanelRuns(_ panels: [ExtensionPanel], for project: Project) -> some View {
         modifier(ExtensionPanelRunsModifier(project: project, panels: panels))
     }
@@ -244,7 +249,8 @@ struct ShortcutsPanel: View {
 /// An extension panel: a title line inside the box (the extension's icon
 /// and the panel's name), then as many rows or stats as its size holds
 /// (design 017 §1, §3; design 018 §1; Ethan, UI review 0935). The title
-/// opens the palette at the panel's node.
+/// opens the root screen of the panel's palette (Ethan, inbox 0929). A row
+/// and the stats open the palette at the panel's node.
 private struct ExtensionPanelView: View {
     let panel: ExtensionPanel
     let project: Project
@@ -258,10 +264,10 @@ private struct ExtensionPanelView: View {
     private var projectStore
 
     var body: some View {
-        let display = appState.extensionPanels.card(panel, in: project).display
+        let display = panel.shown(appState.extensionPanels.card(panel, in: project).display)
         GroupBox {
             VStack(alignment: .leading, spacing: ExtensionPanelMetrics.titleGap) {
-                ExtensionPanelTitle(name: panel.name, icon: panel.icon, problem: oldRowsProblem(display), open: openNode)
+                ExtensionPanelTitle(name: panel.name, icon: panel.icon, problem: oldRowsProblem(display), open: openPalette)
                 content(display)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
@@ -290,34 +296,32 @@ private struct ExtensionPanelView: View {
                 ExtensionPanelStats(rows: rows, size: statsSize, open: openNode)
             }
         case let .problem(problem):
+            // In the center of the body, as the palette's notice (Ethan,
+            // UI review 0967).
             Text(verbatim: problem)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .help(problem)
                 .padding(ExtensionPanelRow.insets)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .empty:
+            Text(verbatim: ExtensionPanelCard.emptyText)
+                .foregroundStyle(.tertiary)
+                .lineLimit(1)
+                .padding(ExtensionPanelRow.insets)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .loading:
             // The spinner is in the body, under the title (Ethan, UI review
             // 0894). The panel has a fixed size, so the body does too.
             ProgressView()
                 .controlSize(.small)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        case .none:
-            EmptyView()
         }
     }
 
     private var context: PaletteContext {
         PaletteContext(appState: appState, projectStore: projectStore)
-    }
-
-    private var target: CustomPaletteTarget {
-        CustomPaletteTarget(
-            paletteID: panel.paletteID,
-            node: panel.node,
-            exports: [:],
-            pill: PalettePill(title: panel.name, icon: panel.icon)
-        )
     }
 
     /// The rows as the palette builds them, so a row here does what the
@@ -326,26 +330,31 @@ private struct ExtensionPanelView: View {
         guard let node = appState.customPalettes.palette(id: panel.paletteID)?.nodes[panel.node],
               let listing = node.listing
         else { return [] }
-        let scope = CustomPaletteScope(target: target)
+        let scope = CustomPaletteScope(target: panel.nodeTarget)
         return rows.enumerated().map { index, row in
             scope.listedItem(row, at: index, listing: listing, nodeIcon: node.fixedIcon, context: context)
         }
     }
 
     private func openNode() {
+        appState.openCommandPalette(scope: .custom(panel.nodeTarget))
+    }
+
+    private func openPalette() {
+        guard let target = panel.titleTarget(in: appState.customPalettes) else { return }
         appState.openCommandPalette(scope: .custom(target))
     }
 
     /// A click on a row, in the palette's order: ⌥-click runs its `alt:`,
     /// a row that enters a node opens the palette there with the row's
-    /// exports, else its action. ⌥ comes from the click's own event.
+    /// exports and the path of its parents (`ExtensionPanel.rowPath`),
+    /// else its action. ⌥ comes from the click's own event.
     private func run(_ item: PaletteItem) {
-        if NSApp.currentEvent?.modifierFlags.contains(.option) == true, let alt = item.alt {
-            alt.action()
-        } else if let scope = item.opensScope {
-            appState.openCommandPalette(scope: scope)
-        } else {
-            item.action()
+        let option = NSApp.currentEvent?.modifierFlags.contains(.option) == true
+        switch panel.click(on: item, option: option, in: appState.customPalettes) {
+        case let .alt(alt): alt.action()
+        case let .open(path): appState.openCommandPalette(path: path)
+        case .action: item.action()
         }
     }
 }
@@ -367,7 +376,8 @@ enum ExtensionPanelMetrics {
 
 /// The title line of an extension panel, inside its box: the extension's
 /// icon and the panel's name, muted and not bold (Ethan, UI review 0940),
-/// as a button that opens the palette at the panel's node. After a failed
+/// as a button that opens the root screen of the panel's palette (Ethan,
+/// inbox 0929). After a failed
 /// run that kept old rows, it has the warning glyph, with the error as its
 /// help text.
 struct ExtensionPanelTitle: View {
@@ -388,6 +398,7 @@ struct ExtensionPanelTitle: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
+            .accessibilityHint(Text("Opens the palette"))
             Spacer(minLength: 0)
             if let problem {
                 // The glyph that a palette row with a problem has: the last
