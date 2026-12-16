@@ -422,7 +422,7 @@ final class Pane: Identifiable {
     /// path, the title gate, project memory and the widget recipe capture
     /// read it. A shell with no marks never sets it, and a v1 session does not:
     /// libghostty reports only the end of a command, so nothing would clear
-    /// it (`V1ForegroundFilter` drops the prompt hooks there).
+    /// the flag (`V1ForegroundFilter` drops the prompt hooks there).
     @ObservationIgnored
     private(set) var isShellAtPrompt = false
 

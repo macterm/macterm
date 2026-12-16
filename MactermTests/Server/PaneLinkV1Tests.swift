@@ -52,8 +52,25 @@ struct PaneLinkV1Tests {
             ) { _ in exited.mutate { $0 = true } }
             _ = try #require(shell)
             try await waitFor { exited.value }
-            #expect(await client.presence(of: "v1-race") == .gone)
+            var presence = await client.presence(of: "v1-race")
+            for _ in 0 ..< 100 where presence != .gone {
+                try await Task.sleep(for: .milliseconds(50))
+                presence = await client.presence(of: "v1-race")
+            }
+            #expect(presence == .gone)
         }
+    }
+
+    @Test
+    func a_list_that_fails_gives_the_pane_a_v2_session() async throws {
+        let endpoint = FakeEndpoint([FakeServerLink()])
+        let client = V1Client(executable: "/nonexistent/macterm-v1", directory: "/tmp")
+        let link = PaneLink(name: "v1-unknown", transport: .v1(client, endpoint))
+        let host = SurfaceChannelHost(view: nil)
+        _ = link.attach(host, launch: PaneSession.Launch(cwd: nil, argv: nil, env: []))
+        link.viewReady(host)
+        try await waitFor { !link.runsV1Session && !endpoint.connected.isEmpty }
+        link.detach(host)
     }
 
     // MARK: - A live session
@@ -97,6 +114,7 @@ struct PaneLinkV1Tests {
             // One surface of the pane hears libghostty's callbacks.
             #expect(!link.sendsFacts(to: first))
             #expect(link.sendsFacts(to: second))
+            #expect(!link.sendsFolder(to: first) && !link.sendsFolder(to: second))
 
             try await type(route, until: "31 91", in: out)
             route.sendSize(PaneGrid(cols: 77, rows: 22))
@@ -112,7 +130,7 @@ struct PaneLinkV1Tests {
             #expect(await client.presence(of: "v1-live") == presence)
             #expect(ends == 0)
 
-            // A control key of a client that does not lead is dropped.
+            // The daemon drops a Ctrl-D of a client that does not lead.
             route.claim(grid: first.paneGrid())
             route.sendInput(Data([0x04]))
             try await waitFor { ends > 0 }
@@ -135,9 +153,13 @@ struct PaneLinkV1Tests {
             let route = link.attach(host, launch: nil)
             link.viewReady(host)
             try await type(route, until: "30 90", in: out)
-            route.sendInput(Data([0x1C]))
-            host.setGrid(PaneGrid(cols: 70, rows: 20))
-            try await type(route, until: "20 70", in: out)
+            // Many times in a row: the pane must not end while the session
+            // lives.
+            for cols in UInt16(70) ... 74 {
+                host.setGrid(PaneGrid(cols: cols, rows: 20))
+                route.sendInput(Data([0x1C]))
+                try await type(route, until: "20 \(cols)", in: out)
+            }
             #expect(!link.hasEnded)
             link.detach(host)
         }

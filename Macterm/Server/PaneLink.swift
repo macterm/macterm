@@ -67,8 +67,8 @@ final class PaneLink {
         /// The route of a v1 pane. `session` is then its v2 channel, for a
         /// v1 session that is gone.
         let v1: V1ViewRoute?
-        /// The starts of the attach client in a row that ended early.
-        var v1Failures = 0
+        /// How many attach clients in a row ended early.
+        var v1EarlyExits = 0
         var v1Started = ContinuousClock.now
 
         init(host: SurfaceChannelHost, session: PaneSession) {
@@ -101,8 +101,8 @@ final class PaneLink {
     private static let createTries = 12
     private static let createWait: Duration = .milliseconds(500)
 
-    /// A `list` that fails, and an attach client that ends early while its
-    /// session lives, are tried again this many times.
+    /// How many times a `list` that fails runs before the pane gets a v2
+    /// session.
     private static let v1Tries = 3
     /// An attach client that ran this long did not end early.
     private static let v1SettledAfter: Duration = .seconds(5)
@@ -261,13 +261,19 @@ final class PaneLink {
     }
 
     /// Whether the session sends the facts of the output of `host` (marks,
-    /// folder, bell, title). Then libghostty's callbacks for them do nothing
+    /// bell, title). Then libghostty's callbacks for them do nothing
     /// there. A plain ssh shell and a v1 session send none. Each surface of a
     /// v1 pane gets the same output, so only the callbacks of the surface
     /// that the link reads act, and the pane hears each fact once.
     func sendsFacts(to host: SurfaceChannelHost) -> Bool {
         if runsV1Session { return !readsMessages(from: host) }
         return showsPlainShell(in: host) == nil
+    }
+
+    /// Whether the session sends the folder of `host`. Each surface keeps the
+    /// folder for itself, so each surface of a v1 pane takes libghostty's.
+    func sendsFolder(to host: SurfaceChannelHost) -> Bool {
+        !runsV1Session && sendsFacts(to: host)
     }
 
     private func view(of host: SurfaceChannelHost) -> View? {
@@ -341,7 +347,11 @@ final class PaneLink {
     private func foundV1Session(_ presence: V1Client.Presence, _ number: Int) {
         guard !hasEnded, case .running(number, _) = creation, case let .v1(_, endpoint) = transport else { return }
         guard case let .live(shellPID) = presence else {
-            logger.info("pane \(self.name, privacy: .public): no v1 session (\(String(describing: presence), privacy: .public))")
+            if presence == .unknown {
+                logger.error("pane \(self.name, privacy: .public): v1 list failed, so a v1 session can run on with no pane")
+            } else {
+                logger.info("pane \(self.name, privacy: .public): no v1 session")
+            }
             KeptV1Sessions.shared.remove(name)
             transport = .local(endpoint)
             creation = .none
@@ -373,17 +383,20 @@ final class PaneLink {
     }
 
     /// The attach client ended: the session ended, or only the client did
-    /// (its detach key). `list` tells which.
+    /// (its detach key). `list` tells which. The pane ends only when the
+    /// session is gone: otherwise its program would run on with no pane.
     private func v1ClientExited(of host: SurfaceChannelHost) {
         guard !hasEnded, case let .v1(client, _) = transport, let view = view(of: host) else { return }
         view.v1?.setClient(nil)
-        if view.v1Started.duration(to: .now) > Self.v1SettledAfter { view.v1Failures = 0 }
-        view.v1Failures += 1
+        if view.v1Started.duration(to: .now) > Self.v1SettledAfter { view.v1EarlyExits = 0 }
+        let wait = Self.createWait * min(view.v1EarlyExits, 10)
+        view.v1EarlyExits += 1
         let name = name
         Task { [weak self] in
             let presence = await client.presence(of: name)
-            guard let self, let view = self.view(of: host) else { return }
-            if presence == .gone || view.v1Failures > Self.v1Tries {
+            if presence != .gone { try? await Task.sleep(for: wait) }
+            guard let self, !hasEnded, let view = self.view(of: host) else { return }
+            if presence == .gone {
                 sessionEnded()
             } else {
                 startV1Client(of: view)
@@ -396,8 +409,9 @@ final class PaneLink {
         v1Watch = Task { [weak self] in
             var filter = V1ForegroundFilter()
             while !Task.isCancelled {
+                guard let self else { return }
                 if let report = filter.accept(ProcessInspector.foreground(ofShell: shellPID)) {
-                    self?.onEvent?(.foreground(report))
+                    onEvent?(.foreground(report))
                 }
                 try? await Task.sleep(for: Self.v1WatchInterval)
             }
