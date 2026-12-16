@@ -162,13 +162,13 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     }
 
     /// Whether the pane's session sends the facts of this surface's output
-    /// (marks, folder, bell). Then libghostty's callbacks for them do
+    /// (marks, folder, bell, title). Then libghostty's callbacks for them do
     /// nothing here: the pane hears the session once (`Pane.receiveLinkEvent`).
-    /// False with no session, and for a plain ssh shell: it has no session
-    /// and runs in one surface.
+    /// False with no session, and as `PaneLink.sendsFacts(to:)` says for a
+    /// plain ssh shell and a v1 session.
     var sessionSendsFacts: Bool {
         guard let host = channelRuntime?.host, let link = host.link else { return false }
-        return link.showsPlainShell(in: host) == nil
+        return link.sendsFacts(to: host)
     }
 
     /// Whether libghostty's OSC 9 and OSC 777 notification posts for the
@@ -197,10 +197,10 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     var onTitleChange: ((String) -> Void)?
 
     /// Deliver a title reported by libghostty (OSC 0/2 / `SET_TITLE`).
-    /// Called by `GhosttyCallbacks`. A surface that runs from a channel
-    /// takes the session's title, which the session coalesces.
+    /// Called by `GhosttyCallbacks`. A surface whose session sends its title
+    /// takes that one, which the session coalesces.
     func surfaceDidReportTitle(_ title: String) {
-        guard channelRuntime == nil else { return }
+        guard !sessionSendsFacts else { return }
         onTitleChange?(title)
     }
 
