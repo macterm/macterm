@@ -38,13 +38,13 @@ struct PanelEditChrome: ViewModifier {
                         "Remove \(title)",
                         comment: "Accessibility label of the remove button of a panel; the argument is the panel's name"
                     ))
-                    // The button's center on the panel's corner, by
-                    // alignment and not by an offset, so a part of it is
-                    // outside the box and it covers less of the content
-                    // (Ethan, UI review 0985). The grid's padding
-                    // (`ProjectScreenGrid.padding`) holds the outside part.
-                    .alignmentGuide(.leading) { $0[HorizontalAlignment.center] }
-                    .alignmentGuide(.top) { $0[VerticalAlignment.center] }
+                    // The button's center on the panel's corner, so a part
+                    // of it is outside the box and the panel's icon and
+                    // title stay free (Ethan, UI reviews 0985 and 0998).
+                    // Not an alignment guide: the overlay ignored it, and
+                    // the whole button was inside the panel. The grid's
+                    // padding holds the outside part.
+                    .position(.zero)
                 }
             }
     }
