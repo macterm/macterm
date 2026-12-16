@@ -12,8 +12,11 @@ import SwiftUI
 ///   card shows, a hover on another tab row moves the same popover to that
 ///   row. It does not close and open again.
 /// - The card changes to a tab when each pane of the tab has a new picture
-///   (`TabCycler.hasFreshPictures`), or at `readyTimeout`. Until then the
-///   card shows the last tab. It never shows a blank card for a move.
+///   (`TabCycler.hasFreshPictures`). After `readyTimeout`, the last picture
+///   of each pane is enough. A tab with no picture never gets the card: the
+///   card keeps the last tab, or does not open. So the card is never blank.
+/// - Only the exit of the row under the pointer counts (`row`). AppKit can
+///   report the exit of a row after the pointer came onto the next one.
 /// - On a row with no preview (the shown tab, a project row), the card
 ///   stays at its last row. When the pointer leaves the rows, the card
 ///   closes after `closeGrace`. In `warmWindow` after that close, a tab row
@@ -37,7 +40,8 @@ final class SidebarTabPreview {
     /// The time after a close in which a tab row opens its card with no
     /// delay.
     var warmWindow: TimeInterval = 1
-    /// The longest time that the card waits for new pictures of a tab.
+    /// The time that the card waits for new pictures of a tab. After it,
+    /// older pictures are enough.
     var readyTimeout: TimeInterval = 0.6
 
     /// The largest width and height of the preview's mosaic, in points.
@@ -49,6 +53,9 @@ final class SidebarTabPreview {
     var isEnabled: () -> Bool = { Preferences.shared.showSidebarTabPreview }
     /// Whether each pane of `tab` has a new picture. A seam for tests.
     var isReady: (TerminalTab) -> Bool
+    /// Whether each pane of `tab` has a picture, new or not. A seam for
+    /// tests.
+    var hasPictures: (TerminalTab) -> Bool
     /// Opens the card on `tab` at `anchor`. A seam for tests.
     var present: (TerminalTab, NSView) -> Void
     /// Moves the open card to `anchor` and shows `tab`. A seam for tests.
@@ -72,6 +79,9 @@ final class SidebarTabPreview {
 
     private var target: Target?
 
+    /// The row under the pointer, by its tracking view.
+    private weak var row: NSView?
+
     /// A hover that waits for `delay`.
     private struct Pending {
         let tab: TerminalTab
@@ -93,6 +103,7 @@ final class SidebarTabPreview {
         move = { popover.move($0, to: $1) }
         close = { popover.close() }
         isReady = { [unowned tabCycler] in tabCycler.hasFreshPictures(of: $0) }
+        hasPictures = { [unowned tabCycler] in tabCycler.hasPictures(of: $0) }
         resignObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didResignActiveNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -105,6 +116,8 @@ final class SidebarTabPreview {
     /// when the tab's pictures cannot.
     func pointerEntered(_ tab: TerminalTab, anchor: NSView, aspect: CGFloat?) {
         cancelClose()
+        row = anchor
+        cancelWait()
         guard isEnabled(), NSEvent.pressedMouseButtons == 0 else {
             dismiss()
             return
@@ -125,26 +138,33 @@ final class SidebarTabPreview {
         delayTimer = timer
     }
 
-    /// The pointer left the row of `tabID`.
-    func pointerExited(_ tabID: UUID) {
-        if pending?.tab.id == tabID {
-            delayTimer?.invalidate()
-            delayTimer = nil
-            pending = nil
-        }
-        if shownTab != nil {
-            if target?.tab.id == tabID || shownTab?.id == tabID { scheduleClose() }
-        } else if target?.tab.id == tabID {
-            dismiss()
-        }
+    /// The pointer came onto a row that has no preview: the tab that the
+    /// window shows, a renamed row or a project row. An open card stays at
+    /// its last row.
+    func pointerEnteredRowWithoutPreview(_ anchor: NSView) {
+        cancelClose()
+        row = anchor
+        cancelWait()
     }
 
-    /// The pointer came onto, or left, a row that has no preview: the tab
-    /// that the window shows, a renamed row or a project row. The card stays
-    /// at its last row while the pointer is on such a row.
-    func pointerOnRowWithoutPreview(_ inside: Bool) {
-        guard shownTab != nil else { return }
-        if inside { cancelClose() } else { scheduleClose() }
+    /// The pointer left the row of `anchor`. Nothing when the pointer is on
+    /// another row already.
+    func pointerExited(_ anchor: NSView) {
+        guard row === anchor else { return }
+        row = nil
+        cancelWait()
+        if shownTab != nil { scheduleClose() } else { end() }
+    }
+
+    /// Stop a hover that has no card yet, so that the card does not open at
+    /// or move to a row that the pointer left.
+    private func cancelWait() {
+        delayTimer?.invalidate()
+        delayTimer = nil
+        pending = nil
+        guard let target, target.tab.id != shownTab?.id else { return }
+        self.target = nil
+        tabCycler.endTabPreview()
     }
 
     /// Whether the card shows or waits for one of `panes`.
@@ -216,18 +236,21 @@ final class SidebarTabPreview {
             dismiss()
             return
         }
-        guard target?.tab.id != tab.id else { return }
+        // A change of the rows can move the row of the shown tab.
+        if shownTab?.id == tab.id { move(tab, next.anchor) }
+        guard target?.tab.id != tab.id || target?.anchor !== next.anchor else { return }
         tabCycler.endTabPreview()
         target = Target(tab: tab, anchor: next.anchor, start: now())
         tabCycler.beginTabPreview(tab, aspect: next.aspect)
         revealWhenReady()
     }
 
-    /// Show the target tab when each of its panes has a new picture, or at
-    /// `readyTimeout`. The sampler calls it at each sample.
+    /// Show the target tab when its pictures are ready. The sampler calls it
+    /// at each sample.
     private func revealWhenReady() {
         guard let target, shownTab?.id != target.tab.id else { return }
-        guard isReady(target.tab) || now().timeIntervalSince(target.start) >= readyTimeout else { return }
+        let waited = now().timeIntervalSince(target.start) >= readyTimeout
+        guard isReady(target.tab) || (waited && hasPictures(target.tab)) else { return }
         if shownTab == nil {
             present(target.tab, target.anchor)
         } else {
@@ -280,14 +303,13 @@ struct SidebarTabPreviewTracker: View {
 
     private func hoverChanged(_ inside: Bool, anchor: NSView) {
         let preview = appState.sidebarTabPreview
-        let shown = shownTab
-        guard shown?.id != tab.id, !presentation.isRenaming(.tab(tab.id)) else {
-            preview.pointerExited(tab.id)
-            preview.pointerOnRowWithoutPreview(inside)
+        guard inside else {
+            preview.pointerExited(anchor)
             return
         }
-        guard inside else {
-            preview.pointerExited(tab.id)
+        let shown = shownTab
+        guard shown?.id != tab.id, !presentation.isRenaming(.tab(tab.id)) else {
+            preview.pointerEnteredRowWithoutPreview(anchor)
             return
         }
         preview.pointerEntered(tab, anchor: anchor, aspect: shown.flatMap(PanePreviewCapture.containerAspect(of:)))
@@ -319,6 +341,9 @@ private final class SidebarTabPreviewPopover {
         let popover = NSPopover()
         popover.behavior = .applicationDefined
         popover.animates = false
+        // The content reaches the popover's outline, with its arrow. AppKit
+        // clips it.
+        popover.hasFullSizeContent = true
         popover.contentViewController = host
         let base = Self.positioningView(for: anchor)
         positioningView = base
@@ -362,15 +387,14 @@ private final class SidebarTabPreviewModel {
 }
 
 /// The content of the preview: the tab's panes as the switcher's card shows
-/// them, at the tab's own aspect. The separator color fills the gaps
-/// between the panes and a 1 pt edge around them. The panes then show their
-/// edges when the terminal and the popover have the same color.
+/// them, at the tab's own aspect. They fill the whole popover: the
+/// background of each pane and the gaps between the panes go on to its
+/// outline. The pictures stay in the safe area, so the round corners and the
+/// arrow cut no text. The separator color fills the gaps.
 private struct SidebarTabPreviewContent: View {
     let model: SidebarTabPreviewModel
     @Environment(AppState.self)
     private var appState
-
-    private static let cornerRadius: CGFloat = 6
 
     var body: some View {
         if let tab = model.tab {
@@ -380,12 +404,9 @@ private struct SidebarTabPreviewContent: View {
                 0.2
             )
             let width = min(SidebarTabPreview.maxPreviewWidth, SidebarTabPreview.maxPreviewHeight * aspect)
-            PaneMosaic(node: tab.splitRoot)
+            PaneMosaic(node: tab.splitRoot, fillsSafeArea: true)
                 .frame(width: width, height: width / aspect)
-                .padding(1)
                 .background(Color(nsColor: .separatorColor))
-                .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
-                .padding(8)
                 // The row already has the tab's title.
                 .accessibilityHidden(true)
         }

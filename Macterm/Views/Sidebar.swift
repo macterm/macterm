@@ -864,9 +864,11 @@ private struct SidebarProjectHeader: View {
                 isHovered: $isHovered,
                 isPressed: $isPressed,
                 pressExcludesTrailing: projectActionRevealedInset,
-                onHoverView: { inside, _ in
+                onHoverView: { inside, anchor in
                     // A project row has no preview: the tab card stays.
-                    if isInteractive { appState.sidebarTabPreview.pointerOnRowWithoutPreview(inside) }
+                    guard isInteractive else { return }
+                    let preview = appState.sidebarTabPreview
+                    if inside { preview.pointerEnteredRowWithoutPreview(anchor) } else { preview.pointerExited(anchor) }
                 }
             )
         })

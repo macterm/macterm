@@ -196,6 +196,11 @@ final class TabCycler {
         beginLivePreviews(panes: panes)
     }
 
+    /// Whether each pane of `tab` has a picture, new or not.
+    func hasPictures(of tab: TerminalTab) -> Bool {
+        tab.splitRoot.allPanes().allSatisfy { panePreviews[$0.id]?.image != nil }
+    }
+
     /// Whether each pane of `tab` has a picture of a frame that it drew
     /// after `beginTabPreview`. An older picture can show a stale screen.
     func hasFreshPictures(of tab: TerminalTab) -> Bool {

@@ -373,6 +373,9 @@ private struct TabSwitcherCard: View {
 /// (`SidebarTabPreview`).
 struct PaneMosaic: View {
     let node: SplitNode
+    /// Whether the background of a pane at the edge of the mosaic goes on
+    /// into the safe area (the sidebar's preview card).
+    var fillsSafeArea = false
 
     /// Aspect assumed before anything has been measured. Only reachable for a
     /// tab whose panes have never been on screen this run.
@@ -403,7 +406,7 @@ struct PaneMosaic: View {
     var body: some View {
         switch node {
         case let .pane(pane):
-            PaneMosaicLeaf(pane: pane)
+            PaneMosaicLeaf(pane: pane, fillsSafeArea: fillsSafeArea)
         case let .split(branch):
             GeometryReader { geo in
                 let ratio = min(max(branch.ratio, 0.05), 0.95)
@@ -411,16 +414,16 @@ struct PaneMosaic: View {
                 case .horizontal:
                     let first = max(0, (geo.size.width - Self.gap) * ratio)
                     HStack(spacing: Self.gap) {
-                        PaneMosaic(node: branch.first)
+                        PaneMosaic(node: branch.first, fillsSafeArea: fillsSafeArea)
                             .frame(width: first)
-                        PaneMosaic(node: branch.second)
+                        PaneMosaic(node: branch.second, fillsSafeArea: fillsSafeArea)
                     }
                 case .vertical:
                     let first = max(0, (geo.size.height - Self.gap) * ratio)
                     VStack(spacing: Self.gap) {
-                        PaneMosaic(node: branch.first)
+                        PaneMosaic(node: branch.first, fillsSafeArea: fillsSafeArea)
                             .frame(height: first)
-                        PaneMosaic(node: branch.second)
+                        PaneMosaic(node: branch.second, fillsSafeArea: fillsSafeArea)
                     }
                 }
             }
@@ -430,19 +433,21 @@ struct PaneMosaic: View {
 
 private struct PaneMosaicLeaf: View {
     let pane: Pane
+    let fillsSafeArea: Bool
 
     @Environment(AppState.self)
     private var appState
 
     var body: some View {
         let preview = appState.panePreviews[pane.id]
+        let background = Color(nsColor: preview?.background ?? MactermTheme.nsBg)
         // The pane's background is what defines this leaf's size. The preview
         // goes in an `overlay`, never in the layout: a `resizable` image sized
         // `.fill` reports its own (full-frame) dimensions, so as a ZStack child
         // it grew the leaf past its frame and carried the name chip out of the
         // clipped area with it — the chips were being drawn below the card.
         Rectangle()
-            .fill(Color(nsColor: preview?.background ?? MactermTheme.nsBg))
+            .fill(background)
             .overlay(alignment: .topLeading) {
                 if let image = preview?.image {
                     // `.fit`, never `.fill`: the leaf's box already has this
@@ -456,5 +461,6 @@ private struct PaneMosaicLeaf: View {
                 }
             }
             .clipped()
+            .background(fillsSafeArea ? background : .clear, ignoresSafeAreaEdges: fillsSafeArea ? .all : [])
     }
 }
