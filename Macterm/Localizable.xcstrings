@@ -9585,22 +9585,6 @@
         }
       }
     },
-    "Scripts must use macterm api call, not nc -U." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "스크립트는 nc -U 대신 macterm api call을 사용해야 합니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "脚本必须改用 macterm api call，而不是 nc -U。"
-          }
-        }
-      }
-    },
     "Scroll here with the wheel or the trackpad." : {
       "comment" : "Text in the scroll preview of Settings → Animations",
       "localizations" : {
@@ -11095,22 +11079,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "那不是磁盘上的文件夹。"
-          }
-        }
-      }
-    },
-    "The Background SSH connections setting is removed." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Background SSH connections 설정이 제거되었습니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Background SSH connections 设置已移除。"
           }
         }
       }
@@ -13437,18 +13405,18 @@
         }
       }
     },
-    "Your windows and tabs opened again with new shells." : {
+    "Your windows and tabs opened again with new shells in the same folders." : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "윈도우와 탭이 새 셸로 다시 열렸습니다."
+            "value" : "윈도우와 탭이 같은 폴더에서 새 셸로 다시 열렸습니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你的窗口和标签页已以新的 shell 重新打开。"
+            "value" : "你的窗口和标签页已在相同的文件夹中以新的 shell 重新打开。"
           }
         }
       }

@@ -99,16 +99,15 @@ struct WhatsNewClipView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var clip: WhatsNewClipPlayer?
 
-    /// The clip's width before its track loads (16:10, the VM's screen).
-    private static let defaultAspectRatio: CGFloat = 16.0 / 10.0
-
     var body: some View {
         Group {
-            if let clip {
+            // Nothing shows before the track gives the shape: a box of a
+            // guessed shape would show for a moment beside a narrow clip.
+            if let clip, let aspectRatio = clip.aspectRatio {
                 ClipPlayerView(player: clip.player) { clip.click() }
-                    .aspectRatio(clip.aspectRatio ?? Self.defaultAspectRatio, contentMode: .fit)
+                    .aspectRatio(aspectRatio, contentMode: .fit)
             } else {
-                Color.clear.aspectRatio(Self.defaultAspectRatio, contentMode: .fit)
+                Color.clear
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))

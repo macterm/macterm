@@ -25,8 +25,8 @@ struct WhatsNewSheetTests {
     }
 
     @Test
-    func there_are_four_changes() {
-        #expect(WhatsNewPage.changes.count == 4)
+    func there_are_two_changes() {
+        #expect(WhatsNewPage.changes.count == 2)
     }
 
     /// Presses Return until it no longer presses Continue, as a user who

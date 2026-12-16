@@ -53,11 +53,13 @@ struct WhatsNewSheet: View {
     }
 
     /// 560 pt of content: a clip of 1120 px shows at its own size on a 2x
-    /// screen (design/012 section 4).
+    /// screen (design/012 section 4). The Project Insights clip is 664 px
+    /// wide, because it shows the panel only (review 0996). It is centered at
+    /// its own size.
     private static let contentWidth: CGFloat = 560
     private static let padding: CGFloat = 20
-    /// The tallest clip (1120 × 722 px, Project Insights) at the content
-    /// width, so that every clip fits with no change of the sheet's size.
+    /// The tallest clip (722 px, Project Insights) at its own size on a 2x
+    /// screen, so that every clip fits with no change of the sheet's size.
     private static let clipHeight: CGFloat = 361
     /// Rounder than the system's sheet, as Ethan asked (review 0956). Review
     /// 0959 saw 26 pt rounder than the default, and review 0966 saw 40 pt the
@@ -203,13 +205,12 @@ struct WhatsNewPage: Equatable {
         return pages
     }
 
-    /// The changes that a v1 user meets, on the last page.
+    /// The changes that a v1 user meets, on the last page: only the two that
+    /// every user needs (Ethan, review 0996).
     static var changes: [String] {
         [
-            String(localized: "Your windows and tabs opened again with new shells."),
+            String(localized: "Your windows and tabs opened again with new shells in the same folders."),
             String(localized: "The old sessions on this Mac and their scrollback are gone."),
-            String(localized: "Scripts must use macterm api call, not nc -U."),
-            String(localized: "The Background SSH connections setting is removed."),
         ]
     }
 }
