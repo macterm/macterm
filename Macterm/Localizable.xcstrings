@@ -859,6 +859,22 @@
         }
       }
     },
+    "A project can contain tabs and other projects." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프로젝트에 탭과 다른 프로젝트를 넣을 수 있습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "项目可以包含标签页和其他项目。"
+          }
+        }
+      }
+    },
     "A project is a folder, on this Mac or on a remote machine. A layout is a file that says which tabs, splits and commands a project has." : {
       "localizations" : {
         "ko" : {
@@ -887,6 +903,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "项目名称不能包含“>”。"
+          }
+        }
+      }
+    },
+    "A remote host needs no set-up and only one login." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "원격 호스트는 설정이 필요 없고 로그인은 한 번이면 됩니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "远程主机无需设置，只需登录一次。"
           }
         }
       }
@@ -935,6 +967,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "一个快捷指令想在 %@ 中运行操作。它可以创建项目和标签页，也可以在你的终端中输入内容。"
+          }
+        }
+      }
+    },
+    "A tab shows the status of its program." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "탭에 프로그램의 상태가 표시됩니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "标签页会显示其程序的状态。"
           }
         }
       }
@@ -2892,6 +2940,22 @@
         }
       }
     },
+    "Continue" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "계속"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "继续"
+          }
+        }
+      }
+    },
     "Continue Without Server" : {
       "comment" : "The button that closes the server install sheet with no install.",
       "localizations" : {
@@ -3379,6 +3443,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "启用密码管理器"
+          }
+        }
+      }
+    },
+    "End old sessions on your hosts" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "호스트의 이전 세션 종료"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "结束主机上的旧会话"
           }
         }
       }
@@ -5196,6 +5276,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Macterm 无法编码图像。"
+          }
+        }
+      }
+    },
+    "Macterm could not end the old sessions on %@" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 %@의 이전 세션을 종료하지 못했습니다"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 无法结束 %@ 上的旧会话"
           }
         }
       }
@@ -8203,6 +8299,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "项目洞察需要 macOS 26 或更高版本。"
+          }
+        }
+      }
+    },
+    "Project Insights shows where you stopped in a project." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프로젝트 인사이트는 프로젝트에서 멈춘 곳을 보여 줍니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "项目洞察显示你在项目中停下的位置。"
           }
         }
       }
@@ -11390,6 +11502,38 @@
         }
       }
     },
+    "The old sessions on this Mac and their scrollback are gone." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac의 이전 세션과 스크롤백은 사라졌습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 Mac 上的旧会话及其回滚缓冲区已丢失。"
+          }
+        }
+      }
+    },
+    "The old sessions on your remote hosts still run." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "원격 호스트의 이전 세션은 아직 실행 중입니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "远程主机上的旧会话仍在运行。"
+          }
+        }
+      }
+    },
     "The pane has no frame yet. Try again." : {
       "localizations" : {
         "ko" : {
@@ -11890,6 +12034,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "这些功能需要 Apple 智能。Apple 的设备端模型完成所有工作，因此任何内容都不会离开这台 Mac。"
+          }
+        }
+      }
+    },
+    "They continue to run on the host." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "세션은 호스트에서 계속 실행됩니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这些会话会继续在主机上运行。"
           }
         }
       }
@@ -12978,6 +13138,22 @@
         }
       }
     },
+    "What's New in Macterm" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm의 새로운 기능"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 的新功能"
+          }
+        }
+      }
+    },
     "When multiple tabs" : {
       "localizations" : {
         "ko" : {
@@ -13257,6 +13433,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "你的主题没有可用于绘制图标的灰色。"
+          }
+        }
+      }
+    },
+    "Your windows and tabs opened again with new shells in the same folders." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "윈도우와 탭이 같은 폴더에서 새 셸로 다시 열렸습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的窗口和标签页已在相同的文件夹中以新的 shell 重新打开。"
           }
         }
       }

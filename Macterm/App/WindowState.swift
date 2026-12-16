@@ -229,6 +229,10 @@ final class WindowState: Identifiable {
     /// Manager adding an entry.
     var passwordEditor: PasswordEditorRequest?
 
+    /// The What's New in Macterm sheet up in this window
+    /// (`AppState.presentWhatsNewIfPending`).
+    var whatsNew: WhatsNewRequest?
+
     init(activeProjectID: UUID? = nil, sidebarWidth: Double? = nil) {
         self.activeProjectID = activeProjectID
         self.sidebarWidth = sidebarWidth ?? Preferences.shared.sidebarWidth

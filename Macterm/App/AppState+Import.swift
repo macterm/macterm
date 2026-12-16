@@ -11,6 +11,7 @@ private let logger = Logger(subsystem: appBundleID, category: "Import")
 /// readers, one major release after v2 (design/010 §9, step 7).
 extension AppState {
     func importV1Files() {
+        let foundV1Files = FileManager.default.fileExists(atPath: v1ProjectsURL.path) || v1TabsStore.fileExists
         let (rows, projectsFailed) = ProjectStore.readV1(fileURL: v1ProjectsURL)
         let loaded = v1TabsStore.load()
         guard !projectsFailed, !v1TabsStore.loadFailed else {
@@ -76,6 +77,7 @@ extension AppState {
             : "none"
         if writer.modelImport(data, source: source) {
             model.noteImported()
+            noteV1Import(foundV1Files: foundV1Files)
             logger.info("import: \(data.projects.count, privacy: .public) projects from \(source, privacy: .public)")
         }
     }
