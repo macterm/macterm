@@ -152,7 +152,43 @@ struct ScratchTabCloserTests {
         #expect(tabs(state) == [new])
     }
 
+    /// The same for the report of a pane.
+    @Test
+    func the_end_of_a_program_starts_an_evaluation() async throws {
+        let fake = Fake()
+        fake.lifetime = 3 * hour
+        let state = makeState(fake)
+        let ids = try seed(state)
+        try report("vim", idle: false, in: ids[0], state)
+        await wait { state.scratchTabCloser.use.unusedSince.isEmpty }
+        #expect(state.scratchTabCloser.use.unusedSince.isEmpty)
+        fake.now += hour
+        try report("zsh", idle: true, in: ids[0], state)
+        await wait { state.scratchTabCloser.use.unusedSince[ids[0]] == fake.now }
+        #expect(state.scratchTabCloser.use.unusedSince[ids[0]] == fake.now)
+    }
+
     // MARK: - Use
+
+    @Test
+    func a_new_title_and_a_split_start_the_time_again() throws {
+        let fake = Fake()
+        fake.lifetime = 24 * hour
+        let state = makeState(fake)
+        let ids = try seed(state)
+        let scratch = try #require(state.scratchProjectID)
+        pass(hour, fake, state)
+        #expect(state.scratchTabCloser.use.unusedSince[ids[0]] == fake.now - hour)
+        state.writer.tabSet(ids[0], title: "logs")
+        pass(0, fake, state)
+        #expect(state.scratchTabCloser.use.unusedSince[ids[0]] == fake.now)
+
+        pass(hour, fake, state)
+        let pane = try #require(state.model.tab(ids[0])?.focusedPaneID)
+        state.splitPane(pane, direction: .horizontal, projectID: scratch)
+        pass(0, fake, state)
+        #expect(state.scratchTabCloser.use.unusedSince[ids[0]] == fake.now)
+    }
 
     @Test
     func a_shown_tab_stays_and_starts_its_time_when_it_hides() throws {
@@ -239,13 +275,15 @@ struct ScratchTabCloserTests {
     }
 
     @Test
-    func text_from_the_cli_starts_the_time_again() throws {
+    func text_from_the_cli_starts_the_time_again() async throws {
         let fake = Fake()
         fake.lifetime = 3 * hour
         let state = makeState(fake)
         let ids = try seed(state, tabs: 2)
         pass(2 * hour, fake, state)
-        try state.scratchTabCloser.noteUse(of: #require(state.model.tab(ids[0])?.splitRoot.allPanes().first))
+        let actions = AppActions(appState: state, projectStore: TestModel.projectStore(state))
+        let session = try #require(state.model.tab(ids[0])?.splitRoot.allPanes().first?.sessionName)
+        _ = await actions.respond(to: MactermProtocol.Request(id: 1, method: MactermProtocol.PaneSurface.self, args: .init(id: session)))
         pass(2 * hour, fake, state)
         #expect(tabs(state) == [ids[0]])
     }
@@ -354,6 +392,26 @@ struct ScratchTabCloserTests {
         #expect(tabs(state).isEmpty)
     }
 
+    /// A connection can ask for a login, so nothing connects for a close.
+    @Test
+    func a_remote_tab_with_no_report_stays_and_connects_to_nothing() async throws {
+        let fake = Fake()
+        fake.lifetime = 3 * hour
+        let state = makeState(fake)
+        let ids = try seed(state)
+        let scratch = try #require(state.scratchProjectID)
+        let remote = TestModel.project(state, name: "box", path: "devbox:~/repo", select: false)
+        let tab = try #require(state.model.tabs(of: remote.id).first?.id)
+        #expect(state.writer.tabMove(tab, to: scratch, index: nil))
+        pass(0, fake, state)
+        fake.warmed = []
+        pass(4 * hour, fake, state)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(!tabs(state).contains(ids[0]))
+        #expect(tabs(state) == [tab])
+        #expect(fake.warmed.isEmpty)
+    }
+
     /// The server does not list a v1 session that runs on after the update.
     @Test
     func at_launch_a_kept_v1_session_holds_its_tab() async throws {
@@ -374,6 +432,7 @@ struct ScratchTabCloserTests {
     func at_launch_no_answer_of_the_server_closes_nothing() async throws {
         let fake = Fake()
         let (state, tab, _) = try relaunch(away: 4 * hour, fake) { _ in nil }
+        #expect(state.scratchTabCloser.use.expired(after: 3 * hour, now: fake.now) == [tab])
         try await Task.sleep(for: .milliseconds(100))
         #expect(tabs(state) == [tab])
         #expect(fake.warmed.isEmpty)

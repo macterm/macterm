@@ -4,8 +4,8 @@ import os
 private let logger = Logger(subsystem: appBundleID, category: "GUIStateStore")
 
 /// What only the GUI keeps (design/010 §2): the windows, the pinned records,
-/// the desktop widgets' geometry, the times of the unused scratch tabs. The server keeps the projects, the tabs
-/// and the panes in `model.json`. Each record meets the model by an id (a
+/// the desktop widgets' geometry and the times of the unused scratch tabs.
+/// The server keeps the projects, the tabs and the panes in `model.json`. Each record meets the model by an id (a
 /// tab id, a project id): no second name (design/010 §11, §3).
 struct GUIStateFile: Codable {
     var version: Int

@@ -164,7 +164,7 @@ final class ScratchTabCloser {
             let settles = newest.addingTimeInterval(Self.settleTime)
             if settles > now, newest <= now {
                 settled = min(settled ?? settles, settles)
-            } else if appState.confirmCloseSurface().judgesPaneState, panes.contains(where: appState.paneNeedsConfirmClose) {
+            } else if closeWouldAsk(panes) {
                 // The close confirmation would ask. Its reading of the
                 // surface is not observable, so the time starts again.
                 use.restart(value.id, now: now)
@@ -175,6 +175,12 @@ final class ScratchTabCloser {
         close(closing)
         if !silent.isEmpty { Task { await wakeSilentPanes(of: silent) } }
         return settled
+    }
+
+    /// The close confirmation would ask for one of `panes`.
+    private func closeWouldAsk(_ panes: [Pane]) -> Bool {
+        guard let appState, appState.confirmCloseSurface().judgesPaneState else { return false }
+        return panes.contains(where: appState.paneNeedsConfirmClose)
     }
 
     private func close(_ tabs: [UUID]) {
@@ -222,10 +228,11 @@ final class ScratchTabCloser {
         var closing: [UUID] = []
         var waking: [Pane] = []
         for value in tabs where ids.contains(value.id) && expired.contains(value.id) && value.activity == .unknown {
-            let silent = (appState.model.tab(value.id)?.splitRoot.allPanes() ?? []).filter { Self.activity(of: $0) == .unknown }
+            let panes = appState.model.tab(value.id)?.splitRoot.allPanes() ?? []
+            let silent = panes.filter { Self.activity(of: $0) == .unknown }
             let unattached = silent.filter { !$0.isRemote && SurfaceRegistry.shared.view(of: $0) == nil }
             let alive = unattached.filter { running.contains($0.sessionName) }
-            if unattached.count == silent.count, alive.isEmpty {
+            if unattached.count == silent.count, alive.isEmpty, !closeWouldAsk(panes) {
                 closing.append(value.id)
             } else {
                 waking += alive

@@ -5,8 +5,8 @@ import Foundation
 /// type which of them passed the time, and closes them.
 ///
 /// **A record is the time when a tab became unused.** A tab in use has none.
-/// A change that nobody saw (a crash, a quit while a program ran) can thus
-/// only start a tab's time later, never earlier.
+/// A change that nobody saw (a program that ended while the app was quit)
+/// can only start a tab's time later, never earlier.
 ///
 /// A tab is in use while a window shows it or a program runs in it. An
 /// action on a tab that no window shows (a new title, a split, a move in the
