@@ -374,7 +374,7 @@ pub const Model = struct {
             return error.DuplicateId;
         }
         switch (node.*) {
-            .pane => |p| if (p.session.len == 0) return error.BadRequest,
+            .pane => |p| if (!p.hasOneContent()) return error.BadRequest,
             .split => |s| {
                 if (!(s.ratio > 0 and s.ratio < 1)) return error.BadRequest;
                 try m.checkFreshIn(a, &s.first, seen, ignoring);
@@ -702,7 +702,7 @@ pub const Model = struct {
         const tab = m.findTab(tab_id) orelse return error.NotFound;
         if (!tree.contains(&tab.root, target)) return error.NotFound;
         if (new_pane.id.isEmpty() or split_id.isEmpty()) return error.BadRequest;
-        if (new_pane.session.len == 0) return error.BadRequest;
+        if (!new_pane.hasOneContent()) return error.BadRequest;
         if (std.mem.eql(u8, new_pane.id.text, split_id.text)) return error.DuplicateId;
         if (m.nodeIdInUse(new_pane.id.text) or m.nodeIdInUse(split_id.text)) return error.DuplicateId;
         const pane = try tree.clonePane(a, new_pane);
@@ -825,7 +825,7 @@ pub const Model = struct {
     pub fn replacePane(m: *Model, pane_id: PaneId, new_pane: Pane) Error!Pane {
         const a = m.alloc();
         const tab = m.findPaneTab(pane_id) orelse return error.NotFound;
-        if (new_pane.id.isEmpty() or new_pane.session.len == 0) return error.BadRequest;
+        if (new_pane.id.isEmpty() or !new_pane.hasOneContent()) return error.BadRequest;
         if (m.nodeIdInUse(new_pane.id.text)) return error.DuplicateId;
         const fresh = try tree.clonePane(a, new_pane);
         const slot = tree.findPaneMut(&tab.root, pane_id).?;
@@ -839,11 +839,16 @@ pub const Model = struct {
         return old;
     }
 
-    /// Sets the folders of a pane that are not null.
-    pub fn setPaneFolders(m: *Model, pane_id: PaneId, cwd: ?[]const u8, host_session_dir: ?[]const u8) Error!void {
+    /// Sets the fields of a pane that are not null. A terminal pane cannot
+    /// get a `markdown` (`BadRequest`): its session would have no pane.
+    pub fn setPane(m: *Model, pane_id: PaneId, cwd: ?[]const u8, host_session_dir: ?[]const u8, markdown: ?[]const u8) Error!void {
         const a = m.alloc();
         const tab = m.findPaneTab(pane_id) orelse return error.NotFound;
         const pane = tree.findPaneMut(&tab.root, pane_id).?;
+        if (markdown) |f| {
+            if (pane.markdown == null or !tree.isMarkdownFile(f)) return error.BadRequest;
+            pane.markdown = try a.dupe(u8, f);
+        }
         if (cwd) |c| pane.cwd = try a.dupe(u8, c);
         if (host_session_dir) |d| pane.host_session_dir = try a.dupe(u8, d);
     }
@@ -1171,6 +1176,8 @@ pub const Fault = struct {
 /// 3. A `single_tab` project holds at most one tab.
 /// 4. The selected project is not a project with `sidebar: none`.
 ///
+/// A pane has a session or a Markdown file (`Pane.hasOneContent`).
+///
 /// The requests keep these rules, and also: a project with children or
 /// that is not `removable` is not removed, and the capability fields never
 /// change. Returns the first fault, or null.
@@ -1234,7 +1241,10 @@ fn validateNode(
     switch (node.*) {
         .pane => |p| {
             if (p.id.isEmpty()) return Fault.make("{s}.id: empty", .{path});
-            if (p.session.len == 0) return Fault.make("{s}.session: empty", .{path});
+            if (p.markdown) |f| {
+                if (p.session.len > 0) return Fault.make("{s}: a session and a markdown", .{path});
+                if (!tree.isMarkdownFile(f)) return Fault.make("{s}.markdown: not an absolute path", .{path});
+            } else if (p.session.len == 0) return Fault.make("{s}.session: empty", .{path});
             if ((try seen.getOrPut(a, p.id.text)).found_existing) return Fault.make("{s}.id: duplicate", .{path});
         },
         .split => |s| {

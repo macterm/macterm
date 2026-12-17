@@ -440,12 +440,75 @@ test "set the folders of a pane" {
     var m = try newModel();
     defer m.deinit();
     try threePaneTab(&m, "t1", "a", "b", "c", "s1", "s2");
-    try m.setPaneFolders(.of("a"), "/x", null);
-    try m.setPaneFolders(.of("a"), null, "/host/dir");
+    try m.setPane(.of("a"), "/x", null, null);
+    try m.setPane(.of("a"), null, "/host/dir", null);
     const p = m.findPane(.of("a")).?;
     try testing.expectEqualStrings("/x", p.cwd.?);
     try testing.expectEqualStrings("/host/dir", p.host_session_dir.?);
-    try testing.expectError(error.NotFound, m.setPaneFolders(.of("zz"), "/x", null));
+    try testing.expectError(error.NotFound, m.setPane(.of("zz"), "/x", null, null));
+}
+
+fn mdPane(id: []const u8, path: []const u8) tree.Pane {
+    return .{ .id = .of(id), .session = "", .markdown = path };
+}
+
+test "a pane that shows a Markdown file has no session, and lives in the tree as a terminal pane does" {
+    var m = try newModel();
+    defer m.deinit();
+    try m.createTab(.of("p"), .of("t1"), null, .{ .pane = mdPane("a", "/p/README.md") }, null, true);
+    try m.splitPane(.of("t1"), .of("a"), mdPane("b", tree.whats_new), .of("s1"), .horizontal, .second, null, true, false);
+    try m.splitPane(.of("t1"), .of("a"), mkPane("c"), .of("s2"), .vertical, .second, null, true, false);
+    _ = try m.replacePane(.of("c"), mdPane("d", "/p/plan.md"));
+    try expectOrder(&m, "t1", &.{ "a", "d", "b" });
+    try expectValid(&m);
+    // The save and the compact keep the field.
+    try m.compact();
+    const text = try written(&m);
+    defer testing.allocator.free(text);
+    var fault: model.Fault = .{};
+    var back = try file.parse(testing.allocator, text, &fault);
+    defer back.deinit();
+    try testing.expectEqualStrings("/p/README.md", back.findPane(.of("a")).?.markdown.?);
+    try testing.expectEqualStrings("", back.findPane(.of("a")).?.session);
+    try testing.expectEqualStrings(tree.whats_new, back.findPane(.of("b")).?.markdown.?);
+}
+
+test "a pane has a session or a Markdown file, never both and never neither" {
+    var m = try newModel();
+    defer m.deinit();
+    try m.createTab(.of("p"), .of("t1"), null, pane("a"), null, true);
+    const bad = [_]tree.Pane{
+        .{ .id = .of("n"), .session = "macterm-n", .markdown = "/p/README.md" },
+        .{ .id = .of("n"), .session = "" },
+        mdPane("n", ""),
+        mdPane("n", "README.md"),
+        mdPane("n", "macterm:other"),
+    };
+    for (bad) |p| {
+        try testing.expectError(error.BadRequest, m.createTab(.of("p"), .of("t2"), null, .{ .pane = p }, null, true));
+        try testing.expectError(error.BadRequest, m.splitPane(.of("t1"), .of("a"), p, .of("s9"), .horizontal, .second, null, true, false));
+        try testing.expectError(error.BadRequest, m.replacePane(.of("a"), p));
+        try testing.expectError(error.BadRequest, m.setTabRoot(.of("t1"), .{ .pane = p }, null));
+    }
+    try expectOrder(&m, "t1", &.{"a"});
+    try expectValid(&m);
+}
+
+test "set the file of a pane: only for a pane that shows one, and all or nothing" {
+    var m = try newModel();
+    defer m.deinit();
+    try m.createTab(.of("p"), .of("t1"), null, .{ .pane = mdPane("a", "/p/README.md") }, null, true);
+    try m.splitPane(.of("t1"), .of("a"), mkPane("b"), .of("s1"), .horizontal, .second, null, true, false);
+    try m.setPane(.of("a"), null, null, "/p/docs/plan.md");
+    try testing.expectEqualStrings("/p/docs/plan.md", m.findPane(.of("a")).?.markdown.?);
+    try testing.expectError(error.BadRequest, m.setPane(.of("b"), "/x", null, "/p/README.md"));
+    try testing.expectEqual(null, m.findPane(.of("b")).?.markdown);
+    try testing.expectEqual(null, m.findPane(.of("b")).?.cwd);
+    try testing.expectError(error.BadRequest, m.setPane(.of("a"), "/x", null, "plan.md"));
+    try testing.expectError(error.BadRequest, m.setPane(.of("a"), null, null, ""));
+    try testing.expectEqualStrings("/p/docs/plan.md", m.findPane(.of("a")).?.markdown.?);
+    try testing.expectEqual(null, m.findPane(.of("a")).?.cwd);
+    try expectValid(&m);
 }
 
 test "a new tree for a tab keeps the panes that it names" {
@@ -940,6 +1003,8 @@ test "each fault names its place" {
         .{ .from = "\"focused\":\"a\"", .to = "\"focused\":\"zz\"", .want = "projects[0].tabs[0].focused: not in the tab" },
         .{ .from = "\"active_tab\":\"t1\"", .to = "\"active_tab\":\"zz\"", .want = "projects[0].active_tab: not in the project" },
         .{ .from = "\"session\":\"sb\"", .to = "\"session\":\"\"", .want = "projects[0].tabs[0].root.second.session: empty" },
+        .{ .from = "\"session\":\"sb\"", .to = "\"session\":\"sb\",\"markdown\":\"/p/a.md\"", .want = "projects[0].tabs[0].root.second: a session and a markdown" },
+        .{ .from = "\"session\":\"sb\"", .to = "\"session\":\"\",\"markdown\":\"a.md\"", .want = "projects[0].tabs[0].root.second.markdown: not an absolute path" },
         .{ .from = "\"active_project\":\"p\"", .to = "\"active_project\":\"zz\"", .want = "selection.active_project: no such project" },
         .{ .from = "\"active_project\":\"p\"", .to = "\"active_project\":\"w\"", .want = "selection.active_project: a project with sidebar none" },
         .{ .from = "\"id\":\"t1\"", .to = "\"id\":\"\"", .want = "projects[0].tabs[0].id: empty" },
