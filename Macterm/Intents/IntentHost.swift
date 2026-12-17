@@ -175,11 +175,12 @@ enum IntentTargets {
     /// Every live pane, for the entity queries and the lookup above.
     /// Deterministic order (project list order, then tab order, then tree
     /// order) so the Shortcuts picker doesn't reshuffle between openings.
+    /// A pane that shows a Markdown file is not in it: it has no session.
     static func allPanes(in ctx: AppCommandContext) -> [PaneLocation] {
         var result: [PaneLocation] = []
         for projectID in orderedProjectIDs(in: ctx) {
             for tab in ctx.appState.model.tabs(of: projectID) {
-                for pane in tab.splitRoot.allPanes() {
+                for pane in tab.splitRoot.allPanes() where pane.sessionName != nil {
                     result.append(PaneLocation(projectID: projectID, tab: tab, pane: pane))
                 }
             }

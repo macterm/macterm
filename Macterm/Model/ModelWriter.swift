@@ -77,12 +77,13 @@ final class ModelWriter {
         }
         return .init(
             id: w(pane.id),
-            session: pane.sessionName,
+            session: pane.sessionName ?? "",
             host: host,
             slug: pane.sessionSlug,
             originPath: pane.projectPath,
             cwd: nil,
-            hostSessionDir: pane.hostSessionDirectory
+            hostSessionDir: pane.hostSessionDirectory,
+            markdown: pane.markdownFile
         )
     }
 

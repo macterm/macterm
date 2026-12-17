@@ -333,7 +333,7 @@ extension AppState {
         var respawned = false
         if let alive {
             for widget in desktopWidgets where ids.contains(widget.id) {
-                guard let pane = widget.pane, !alive.contains(pane.sessionName),
+                guard let pane = widget.pane, let session = pane.sessionName, !alive.contains(session),
                       SurfaceRegistry.shared.view(of: pane) == nil
                 else { continue }
                 logger.info("desktop widget \(widget.id.uuidString, privacy: .public): session gone; respawning")

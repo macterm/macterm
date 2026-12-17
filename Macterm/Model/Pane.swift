@@ -4,9 +4,20 @@ import os
 
 private let logger = Logger(subsystem: appBundleID, category: "Pane")
 
-/// A pane is the leaf of the split tree — one terminal surface.
+/// A pane is the leaf of the split tree: one terminal, or one Markdown file.
 @MainActor @Observable
 final class Pane: Identifiable {
+    /// What a pane shows: one or the other, as the server's model has it
+    /// (design/019 §2). A pane never changes from one to the other.
+    enum Content: Equatable {
+        /// A session, by its name.
+        case terminal(session: String)
+        /// A Markdown file: an absolute path on the pane's host, or
+        /// `macterm:whats-new`. The pane has no session, no shell and no
+        /// terminal view.
+        case markdown(file: String)
+    }
+
     /// The pane's id. It is also its session id, and a restore keeps it.
     let id: UUID
     let projectPath: String
@@ -26,7 +37,18 @@ final class Pane: Identifiable {
     /// project path's basename (which is the project's name for every project
     /// added from a folder); callers with a better label (quick terminal)
     /// pass `sessionSlug` explicitly, and splits inherit the source pane's.
-    let sessionName: String
+    /// nil for a pane that shows a Markdown file: it has no session.
+    var sessionName: String? {
+        if case let .terminal(session) = content { session } else { nil }
+    }
+
+    /// The Markdown file that the pane shows, or nil for a terminal pane.
+    var markdownFile: String? {
+        if case let .markdown(file) = content { file } else { nil }
+    }
+
+    /// What the pane shows. Only the file can change (`showMarkdown`).
+    private(set) var content: Content
     /// The raw slug this pane's session was named under, so a split-off
     /// sibling groups under the same project in `zmx ls`.
     let sessionSlug: String
@@ -64,14 +86,14 @@ final class Pane: Identifiable {
     /// says `Connection Lost` (`TerminalPane`), so that it does not look
     /// live. Never persisted.
     var isRemoteLinkLost: Bool {
-        linkHost?.isLost(sessionName) ?? false
+        sessionName.flatMap { linkHost?.isLost($0) } ?? false
     }
 
     /// A try runs now for a lost pane, or a slow first connect runs for a
     /// pane that came back after a restart (`RemoteHost.firstConnectIsSlow`):
     /// its badge says `Reconnecting`. Never persisted.
     var isRemoteReconnecting: Bool {
-        linkHost?.isReconnecting(sessionName) ?? false
+        sessionName.flatMap { linkHost?.isReconnecting($0) } ?? false
     }
 
     /// The badge of a remote pane whose connection is lost or slow, or nil.
@@ -88,7 +110,7 @@ final class Pane: Identifiable {
     /// with no try when a packet comes. It is not `isDisconnected`: the
     /// sweep tries nothing for it. Never persisted.
     var isRemoteLinkQuiet: Bool {
-        linkHost?.isOnQuietLink(sessionName) ?? false
+        sessionName.flatMap { linkHost?.isOnQuietLink($0) } ?? false
     }
 
     /// The pane shows the signs of a lost connection: its link is lost, or
@@ -329,13 +351,13 @@ final class Pane: Identifiable {
     /// from a channel, and kept for the pane's life. It makes the session,
     /// runs a remote pane's driver, and gives the pane the session's
     /// messages and its end once (`receiveLinkEvent`), however many windows
-    /// show the pane.
+    /// show the pane. nil for a pane with no session.
     @ObservationIgnored
     private var link: PaneLink?
 
-    var sessionLink: PaneLink {
+    var sessionLink: PaneLink? {
         if let link { return link }
-        let made = PaneLink.make(for: self)
+        guard let made = PaneLink.make(for: self) else { return nil }
         made.onEvent = { [weak self] event in self?.receiveLinkEvent(event) }
         link = made
         return made
@@ -683,8 +705,10 @@ final class Pane: Identifiable {
     }
 
     /// What the tab/sidebar shows for this pane: a program-reported OSC title
-    /// when one is live (see `programTitle`), else the process name.
+    /// when one is live (see `programTitle`), else the process name. For a
+    /// Markdown file, its file name.
     var displayTitle: String {
+        if let markdownFile { return (markdownFile as NSString).lastPathComponent }
         if let title = programTitle, !title.isEmpty { return title }
         return processTitle
     }
@@ -714,6 +738,7 @@ final class Pane: Identifiable {
         id: UUID = UUID(),
         sessionSlug: String? = nil,
         sessionName persistedSessionName: String? = nil,
+        markdown: String? = nil,
         start: PaneStartCommand? = nil,
         shell: String? = nil,
         env: [String: String]? = nil
@@ -733,23 +758,34 @@ final class Pane: Identifiable {
             remoteHost = nil
             remoteSpec = nil
         }
-        if let persistedSessionName {
+        if let markdown {
+            // No session name is made: a pane has a session or a file.
+            content = .markdown(file: markdown)
+            self.sessionSlug = sessionSlug ?? (projectPath as NSString).lastPathComponent
+        } else if let persistedSessionName {
             // Restore path: the snapshot's name is authoritative and used
             // VERBATIM — the slug inside it reflects the project at creation,
             // and re-deriving after a project rename would target a session
             // that doesn't exist. The slug is recovered only so a split off
             // this pane groups with it.
-            sessionName = persistedSessionName
+            content = .terminal(session: persistedSessionName)
             self.sessionSlug = ZmxSessionName.slug(fromName: persistedSessionName)
                 ?? (projectPath as NSString).lastPathComponent
         } else {
             let slug = sessionSlug ?? (projectPath as NSString).lastPathComponent
             self.sessionSlug = slug
-            sessionName = ZmxSessionName.make(projectName: slug, paneSessionID: id)
+            content = .terminal(session: ZmxSessionName.make(projectName: slug, paneSessionID: id))
         }
         self.start = start
         self.shell = shell
         self.env = env
+    }
+
+    /// Shows another file in a pane that shows one (`pane.set`). No effect on
+    /// a terminal pane: the server refuses that.
+    func showMarkdown(_ file: String) {
+        guard case let .markdown(old) = content, old != file else { return }
+        content = .markdown(file: file)
     }
 
     /// Re-point this pane at a new project after its tab is moved between
@@ -772,8 +808,9 @@ final class Pane: Identifiable {
     /// it; `serverRequestTimeout` (local) and the host link's request
     /// timeout (remote) bound a stuck peer. The client is
     /// a parameter so AppState's injectable instance flows through in tests.
+    /// A pane with no session has nothing to end.
     func killPersistentSession(using sessionClient: SessionClient) {
-        let name = sessionName
+        guard let name = sessionName else { return }
         if let remote = remoteSpec {
             Task {
                 await sessionClient.killRemoteSession(remote, name)

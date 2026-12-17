@@ -1784,7 +1784,9 @@ final class AppState {
     /// Every incubated pane gets the rendered pane's exit classifier, whether
     /// warmed at project selection, pinned restore, or CLI creation. Read its
     /// project at exit time: a tab may have moved since it was warmed.
+    /// A pane with no session has no shell to start.
     private func warmPane(_ pane: Pane) {
+        guard pane.sessionName != nil else { return }
         incubatePane(pane)
         SurfaceRegistry.shared.surfaces(of: pane)[0].nsView?.onProcessExit = { [weak self, weak pane] in
             guard let self, let pane else { return }
@@ -1984,14 +1986,14 @@ final class AppState {
     /// pinned tabs, the quick terminal's and the widgets' panes included
     /// (design/010 §11). The orphan sweep spares these.
     private func claimedSessionNames() -> Set<String> {
-        Set(allLivePanes().map(\.sessionName))
+        Set(allLivePanes().compactMap(\.sessionName))
     }
 
     /// The claimed names of LOCAL sessions: `claimedSessionNames` without the
     /// panes of remote projects. A remote project whose host is this Mac
     /// runs its daemon here too, and `endV1SessionsOnce` must not end it.
     private func localSessionNames() -> Set<String> {
-        Set(allLivePanes().filter { !$0.isRemote }.map(\.sessionName))
+        Set(allLivePanes().filter { !$0.isRemote }.compactMap(\.sessionName))
     }
 
     /// Every pane attached to a session, across ALL projects (pinned
@@ -2038,7 +2040,8 @@ final class AppState {
         if let own = SurfaceRegistry.shared.existingSurface(for: pane, in: .window(windowID)), own.isLeader {
             return false
         }
-        return clients(of: pane.sessionName).contains {
+        guard let session = pane.sessionName else { return false }
+        return clients(of: session).contains {
             $0.windowID != nil && $0.windowID != windowID && $0.isLeader
         }
     }
@@ -2065,7 +2068,8 @@ final class AppState {
     func sessionAttachments() -> [String: [PaneSurface]] {
         var attachments: [String: [PaneSurface]] = [:]
         for surface in allClients() {
-            attachments[surface.pane.sessionName, default: []].append(surface)
+            guard let session = surface.pane.sessionName else { continue }
+            attachments[session, default: []].append(surface)
         }
         return attachments
     }
@@ -2086,13 +2090,13 @@ final class AppState {
     /// `isUserInput`), and `mouseDown` reports focus BEFORE it forwards the
     /// click, so the claim reaches the session ahead of the click.
     func claimSessionLeadership(_ surface: PaneSurface) {
-        guard surface.lead != true, !surface.claimSent else { return }
+        guard let session = surface.pane.sessionName, surface.lead != true, !surface.claimSent else { return }
         // Set first: an answer that comes before `sendClaim` returns clears it.
         surface.claimSent = true
         let delivered = sendClaim(surface)
         if !delivered { surface.claimSent = false }
         logger.debug(
-            "claim \(surface.pane.sessionName, privacy: .public) by \(surface.id, privacy: .public) delivered=\(delivered, privacy: .public)"
+            "claim \(session, privacy: .public) by \(surface.id, privacy: .public) delivered=\(delivered, privacy: .public)"
         )
     }
 

@@ -110,6 +110,24 @@ struct SplitTreeView: View {
     }
 }
 
+/// A pane that shows a Markdown file: its path, in place of a terminal. The
+/// view of the file comes later (design/019 §2, issue 1019): no action
+/// makes such a pane yet.
+private struct MarkdownPanePath: View {
+    let file: String
+    let onFocus: () -> Void
+
+    var body: some View {
+        Text(verbatim: file)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .padding()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: onFocus)
+    }
+}
+
 /// One leaf of the split tree: the terminal pane plus the grab handle that
 /// starts a pane drag and the leaf's own pane-drop capture, which reports
 /// into the shared tab area resolution (see `PaneDropContext`). Shared with
@@ -138,18 +156,27 @@ struct SplitLeafView: View {
         !isFocused && isSplit && SurfaceRegistry.shared.surface(for: pane, in: host).adaptiveBackgroundColor == nil
     }
 
+    @ViewBuilder
+    private var content: some View {
+        if let file = pane.markdownFile {
+            MarkdownPanePath(file: file, onFocus: onFocus)
+        } else {
+            TerminalPane(
+                pane: pane,
+                focused: isFocused,
+                isZoomed: isZoomed,
+                isNonLeaderMirror: isNonLeaderMirror,
+                onFocus: onFocus,
+                onProcessExit: onProcessExit,
+                onAdaptiveBackgroundChange: onAdaptiveBackgroundChange,
+                onSplitRequest: onSplitRequest,
+                onZoomRequest: onZoomRequest
+            )
+        }
+    }
+
     var body: some View {
-        TerminalPane(
-            pane: pane,
-            focused: isFocused,
-            isZoomed: isZoomed,
-            isNonLeaderMirror: isNonLeaderMirror,
-            onFocus: onFocus,
-            onProcessExit: onProcessExit,
-            onAdaptiveBackgroundChange: onAdaptiveBackgroundChange,
-            onSplitRequest: onSplitRequest,
-            onZoomRequest: onZoomRequest
-        )
+        content
         .overlay {
             if isNonLeaderMirror {
                 // A non-leader mirror (#345) is BLURRED, not dimmed. It is not

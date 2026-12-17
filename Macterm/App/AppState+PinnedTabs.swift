@@ -349,7 +349,10 @@ extension AppState {
                 let hasRemote = panes.contains(where: \.isRemote)
                 // ANY surviving pane keeps the whole tab — deliberately:
                 // rebuilding from the declaration would end the survivors.
-                let survived = hasRemote || aliveNames.map { alive in panes.contains { alive.contains($0.sessionName) } } ?? true
+                // A tab with no session (only Markdown files) has none to
+                // lose, so it stays.
+                let sessions = panes.compactMap(\.sessionName)
+                let survived = hasRemote || sessions.isEmpty || aliveNames.map { !$0.isDisjoint(with: sessions) } ?? true
                 if survived { continue }
                 logger.info("pinned tab \(record.id, privacy: .public): sessions died; respawning from layout")
                 if let planned = declaredPinnedTree(record, projectID: pinned) {

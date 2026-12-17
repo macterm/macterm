@@ -35,7 +35,7 @@ struct RemoteHostsTests {
         #expect(hosts.host(of: local) == nil)
         hosts.pane = { _ in local }
         let localView = RecordingPaneHost()
-        let localDriver = OneViewDriver(name: local.sessionName, surface: localView, hosts: hosts)
+        let localDriver = OneViewDriver(name: local.session, surface: localView, hosts: hosts)
         defer { localDriver.stop() }
         localDriver.start()
         try await localView.waitFor { $0.exit != nil }
@@ -118,7 +118,7 @@ struct RemoteHostsTests {
             host.sshd.dropConnections()
             try await first.host.waitFor { $0.linkLost > 0 }
             // No line goes into the pane: its badge shows the state.
-            fixture.host.lost(pane.sessionName, pane: pane)
+            fixture.host.lost(pane.session, pane: pane)
             #expect(pane.isRemoteLinkLost)
             #expect(pane.isDisconnected)
             #expect(fixture.lostHosts == ["box"])
@@ -278,7 +278,7 @@ struct RemoteHostsTests {
             let server = try host.serverPID()
             #expect(kill(server, SIGSTOP) == 0)
             defer { kill(server, SIGCONT) }
-            fixture.host.lost(pane.sessionName, pane: pane)
+            fixture.host.lost(pane.session, pane: pane)
             var deadline = Date().addingTimeInterval(20)
             while !fixture.hosts.quietDestinations.contains("box"), Date() < deadline {
                 try await Task.sleep(for: .milliseconds(200))
@@ -286,7 +286,7 @@ struct RemoteHostsTests {
             #expect(fixture.hosts.quietDestinations == ["box"])
 
             // A sweep's try while the host is down fails, and asks nothing.
-            let wait = Task { try await fixture.host.nextTry(for: pane.sessionName) }
+            let wait = Task { try await fixture.host.nextTry(for: pane.session) }
             try await fixture.untilWaiting(pane)
             fixture.hosts.reconnect(["box"])
             #expect(pane.isRemoteReconnecting)
@@ -338,7 +338,7 @@ struct RemoteHostsTests {
             let server = try host.serverPID()
             #expect(kill(server, SIGSTOP) == 0)
             defer { kill(server, SIGCONT) }
-            fixture.host.lost(pane.sessionName, pane: pane)
+            fixture.host.lost(pane.session, pane: pane)
             try await Task.sleep(for: .milliseconds(LinkTransport.answersAfter + 500))
             #expect(fixture.hosts.quietDestinations.isEmpty)
             #expect(pane.isRemoteLinkLost)
@@ -405,7 +405,7 @@ struct RemoteHostsTests {
             let before = Fixture(host)
             let restored = before.pane()
             before.hosts.pane = { _ in restored }
-            let first = RemotePaneDriver(name: restored.sessionName, hosts: before.hosts)
+            let first = RemotePaneDriver(name: restored.session, hosts: before.hosts)
             first.start(showing: [RecordingPaneHost()])
             let deadline = Date().addingTimeInterval(30)
             while restored.hostSessionDirectory == nil, Date() < deadline {
@@ -423,7 +423,7 @@ struct RemoteHostsTests {
             after.hosts.pane = { $0 == restored.sessionName ? restored : fresh }
             let views = [RecordingPaneHost(), RecordingPaneHost()]
             let drivers = [restored, fresh].map { pane in
-                RemotePaneDriver(name: pane.sessionName, hosts: after.hosts, slowConnectAfter: .seconds(1))
+                RemotePaneDriver(name: pane.session, hosts: after.hosts, slowConnectAfter: .seconds(1))
             }
             defer { drivers.forEach { $0.stop() } }
             for (driver, view) in zip(drivers, views) {
@@ -480,7 +480,7 @@ struct RemoteHostsTests {
             fixture.hosts.pane = { _ in pane }
             // The login fails after 4 s.
             try host.sshd.addToConfig("ProxyCommand /bin/sh -c 'sleep 4; exit 1'")
-            let driver = RemotePaneDriver(name: pane.sessionName, hosts: fixture.hosts, slowConnectAfter: .seconds(1))
+            let driver = RemotePaneDriver(name: pane.session, hosts: fixture.hosts, slowConnectAfter: .seconds(1))
             defer { driver.stop() }
             driver.start(showing: [RecordingPaneHost()])
             try await Task.sleep(for: .seconds(2))
@@ -519,7 +519,7 @@ struct RemoteHostsTests {
         let left = RecordingPaneHost()
         let right = RecordingPaneHost()
         // One driver for the pane, with a view for each window.
-        let driver = RemotePaneDriver(name: pane.sessionName, hosts: fixture.hosts)
+        let driver = RemotePaneDriver(name: pane.session, hosts: fixture.hosts)
         defer { driver.stop() }
         let routes = driver.start(showing: [left, right])
         try await left.waitFor { $0.resets > 0 }
@@ -609,7 +609,7 @@ struct RemoteHostsTests {
             try await first.host.waitFor { $0.linkLost > 0 }
             try await second.host.waitFor { $0.linkLost > 0 }
             for pane in [left, right] {
-                fixture.host.lost(pane.sessionName, pane: pane)
+                fixture.host.lost(pane.session, pane: pane)
                 #expect(pane.isRemoteLinkLost)
             }
             let rightWait = Task { try await fixture.host.nextTry(for: right.sessionName) }
@@ -719,7 +719,7 @@ struct RemoteHostsTests {
             // A lost connection drops the host, and the host stays plain.
             let lost = fixture.pane()
             _ = fixture.hosts.host(of: lost)
-            fixture.host.lost(lost.sessionName, pane: lost)
+            fixture.host.lost(lost.session, pane: lost)
             #expect(lost.isRemoteLinkLost)
             #expect(fixture.hosts.plainDestinations == ["box"])
             // A second decline from Settings keeps the host plain.
@@ -741,7 +741,7 @@ struct RemoteHostsTests {
             let left = RecordingPaneHost()
             let right = RecordingPaneHost()
             var owner: ObjectIdentifier?
-            let driver = RemotePaneDriver(name: pane.sessionName, hosts: fixture.hosts)
+            let driver = RemotePaneDriver(name: pane.session, hosts: fixture.hosts)
             driver.onPlainOwner = { host in owner = host.map(ObjectIdentifier.init) }
             defer { driver.stop() }
             let routes = driver.start(showing: [left, right])
@@ -919,7 +919,7 @@ struct RemoteHostsTests {
         /// cause.
         func ask(_ pane: Pane, prompts: Bool = true) async throws -> RemoteHost.Attachment {
             let host = try #require(hosts.host(of: pane))
-            return try await host.attachment(for: pane.sessionName, pane: pane, directory: directory, prompts: prompts)
+            return try await host.attachment(for: pane.session, pane: pane, directory: directory, prompts: prompts)
         }
 
         /// The link that the pane attaches over, and the folder when it
@@ -951,7 +951,7 @@ struct RemoteHostsTests {
         /// Waits until a view of the pane waits for its next try.
         func untilWaiting(_ pane: Pane) async throws {
             let deadline = Date().addingTimeInterval(20)
-            while host.waiterCount(for: pane.sessionName) == 0, Date() < deadline {
+            while host.waiterCount(for: pane.session) == 0, Date() < deadline {
                 try await Task.sleep(for: .milliseconds(25))
             }
         }
@@ -959,7 +959,7 @@ struct RemoteHostsTests {
         /// The sweep of the app, for a lost pane with no driver: the value
         /// that its view's wait gets.
         func sweep(_ pane: Pane, answered: Bool = false) async throws -> Bool {
-            let wait = Task { try await host.nextTry(for: pane.sessionName) }
+            let wait = Task { try await host.nextTry(for: pane.session) }
             try await untilWaiting(pane)
             hosts.reconnect(["box"], answered: answered)
             return try await wait.value
@@ -988,13 +988,13 @@ struct RemoteHostsTests {
             }
             let host = RecordingPaneHost()
             let session = PaneSession(
-                name: pane.sessionName, launch: launch, wantsForeground: true,
+                name: pane.session, launch: launch, wantsForeground: true,
                 host: host, endpoint: link
             )
             session.start()
             try await host.waitFor { $0.resets > 0 }
             // What the driver does at the session's first lead message.
-            self.host.sessionAttached(pane.sessionName, pane: pane)
+            self.host.sessionAttached(pane.session, pane: pane)
             return Running(session: session, host: host)
         }
 

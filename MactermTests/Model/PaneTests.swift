@@ -421,7 +421,7 @@ struct PaneTests {
     @Test
     func explicit_session_slug_wins_over_path_basename() {
         let p = Pane(projectPath: NSHomeDirectory(), projectID: UUID(), sessionSlug: ZmxSessionName.quickTerminalSlug)
-        #expect(p.sessionName.hasPrefix("macterm-quick-"))
+        #expect(p.session.hasPrefix("macterm-quick-"))
     }
 
     @Test
@@ -431,7 +431,7 @@ struct PaneTests {
         #expect(newPane.projectPath == "/somewhere/else")
         #expect(newPane.projectID == source.projectID)
         #expect(newPane.sessionSlug == "myproj")
-        #expect(newPane.sessionName.hasPrefix("macterm-myproj-"))
+        #expect(newPane.session.hasPrefix("macterm-myproj-"))
         #expect(newPane.sessionName != source.sessionName)
     }
 
