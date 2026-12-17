@@ -84,7 +84,9 @@ final class MarkdownViewers {
         panel.allowsMultipleSelection = true
         if let folder { panel.directoryURL = URL(filePath: folder, directoryHint: .isDirectory) }
         guard panel.runModal() == .OK else { return }
-        for url in panel.urls { open(url) }
+        for url in panel.urls {
+            open(url)
+        }
     }
 
     func add(_ url: URL) -> MarkdownViewer {
@@ -277,10 +279,14 @@ final class MarkdownViewer: NSObject {
         let new = Array(new.utf16)
         let shorter = min(old.count, new.count)
         var start = 0
-        while start < shorter, old[start] == new[start] { start += 1 }
+        while start < shorter, old[start] == new[start] {
+            start += 1
+        }
         if index < start { return index }
         var end = 0
-        while end < shorter - start, old[old.count - 1 - end] == new[new.count - 1 - end] { end += 1 }
+        while end < shorter - start, old[old.count - 1 - end] == new[new.count - 1 - end] {
+            end += 1
+        }
         if index >= old.count - end { return index + new.count - old.count }
         return min(index, max(0, new.count - end))
     }
@@ -310,7 +316,9 @@ final class MarkdownViewer: NSObject {
 
     private func scroll(toAnchor name: String) {
         guard !name.isEmpty else { return textView.scroll(toCharacter: 0) }
-        for key in outline?.sectionsOfAnchor[name] ?? [] where builder?.isOpen(key) == false { setSection(key, open: true) }
+        for key in outline?.sectionsOfAnchor[name] ?? [] where builder?.isOpen(key) == false {
+            setSection(key, open: true)
+        }
         guard let index = index(ofAnchor: name) else { return }
         textView.scroll(toCharacter: index)
     }

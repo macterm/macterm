@@ -34,7 +34,10 @@ enum MarkdownLink: Equatable {
             case "http",
                  "https",
                  "mailto": self = .web(url)
-            case "file" where url.host(percentEncoded: false)?.isEmpty ?? true: self = Self.local(url.standardizedFileURL, anchor: url.fragment)
+            case "file" where url.host(percentEncoded: false)?.isEmpty ?? true: self = Self.local(
+                    url.standardizedFileURL,
+                    anchor: url.fragment
+                )
             default: self = .none
             }
             return

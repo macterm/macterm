@@ -24,7 +24,13 @@ enum MarkdownFile {
         defer { try? handle.close() }
         // One byte more than the limit tells a larger file, with no read of
         // all of it.
-        guard let data = try? handle.read(upToCount: sizeLimit + 1) else { return .notText }
+        let data: Data
+        do {
+            // An empty file gives nil.
+            data = try handle.read(upToCount: sizeLimit + 1) ?? Data()
+        } catch {
+            return .missing
+        }
         guard data.count <= sizeLimit else { return .tooLarge }
         guard !data.contains(0), let text = String(bytes: data, encoding: .utf8) else { return .notText }
         return .text(text)

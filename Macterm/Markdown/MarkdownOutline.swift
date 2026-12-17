@@ -48,9 +48,13 @@ struct MarkdownOutline {
             anchors.append(anchor)
         }
         if !parents.isEmpty {
-            for anchor in anchors where sectionsOfAnchor[anchor] == nil { sectionsOfAnchor[anchor] = parents }
+            for anchor in anchors where sectionsOfAnchor[anchor] == nil {
+                sectionsOfAnchor[anchor] = parents
+            }
         }
-        for child in node.children { visit(child, inside: parents, slugs: &slugs, titles: &titles) }
+        for child in node.children {
+            visit(child, inside: parents, slugs: &slugs, titles: &titles)
+        }
     }
 
     private static func next(_ name: String, in counts: inout [String: Int]) -> Int {
@@ -92,13 +96,19 @@ struct MarkdownTableGrid {
         for (row, node) in rowNodes.enumerated() {
             var column = 0
             for cell in node.children where cell.tag == "td" || cell.tag == "th" {
-                while column < freeFrom.count, freeFrom[column] > row { column += 1 }
+                while column < freeFrom.count, freeFrom[column] > row {
+                    column += 1
+                }
                 guard column < Self.columnLimit else { break }
                 let columnSpan = min(max(Int(cell.attributes["colspan"] ?? "") ?? 1, 1), Self.columnLimit - column)
                 let rowSpan = min(max(Int(cell.attributes["rowspan"] ?? "") ?? 1, 1), rows - row)
                 cells.append(Cell(node: cell, row: row, column: column, rowSpan: rowSpan, columnSpan: columnSpan))
-                while freeFrom.count < column + columnSpan { freeFrom.append(0) }
-                for index in column ..< column + columnSpan { freeFrom[index] = row + rowSpan }
+                while freeFrom.count < column + columnSpan {
+                    freeFrom.append(0)
+                }
+                for index in column ..< column + columnSpan {
+                    freeFrom[index] = row + rowSpan
+                }
                 column += columnSpan
             }
         }

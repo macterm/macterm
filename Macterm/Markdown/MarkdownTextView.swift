@@ -48,8 +48,13 @@ final class MarkdownTextView: NSTextView {
     }
 
     /// Escape goes to the window, which closes the find bar and then itself.
-    override func cancelOperation(_ sender: Any?) {
-        window?.cancelOperation(sender)
+    /// A text view that nobody can edit makes no command from the key.
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 53, event.modifierFlags.isDisjoint(with: HotkeyRegistry.comparableModifierMask) {
+            window?.cancelOperation(nil)
+        } else {
+            super.keyDown(with: event)
+        }
     }
 
     // MARK: Places in the text
@@ -76,8 +81,15 @@ final class MarkdownTextView: NSTextView {
     }
 
     func scroll(toCharacter index: Int, offset: CGFloat = -12) {
-        let y = index == 0 && offset <= 0 ? 0 : top(ofCharacterAt: index) + offset
-        scroll(NSPoint(x: 0, y: max(0, y)))
+        let y = index == 0 && offset <= 0 ? 0 : max(0, top(ofCharacterAt: index) + offset)
+        if let layoutManager, let textContainer {
+            // The view is only as high as the text with a layout, so the text
+            // under the new place needs one too.
+            let screen = NSRect(x: 0, y: y - textContainerOrigin.y, width: frame.width, height: visibleRect.height * 2)
+            layoutManager.ensureLayout(forBoundingRect: screen, in: textContainer)
+            sizeToFit()
+        }
+        scroll(NSPoint(x: 0, y: y))
     }
 
     // MARK: Copy
@@ -153,18 +165,21 @@ extension MarkdownTextView: @preconcurrency NSAccessibilityCustomRotorItemSearch
     /// first or the last one.
     func heading(from current: NSRange?, forward: Bool, filter: String = "") -> NSRange? {
         guard let textStorage else { return nil }
-        var found: NSRange?
-        let all = NSRange(location: 0, length: textStorage.length)
-        textStorage.enumerateAttribute(.markdownHeading, in: all, options: forward ? [] : .reverse) { level, range, stop in
+        let string = textStorage.string as NSString
+        var headings: [NSRange] = []
+        textStorage.enumerateAttribute(.markdownHeading, in: NSRange(location: 0, length: string.length)) { level, range, _ in
             guard level != nil else { return }
-            if let current, current.location != NSNotFound {
-                guard forward ? range.location > current.location : range.location < current.location else { return }
+            // Headings of one level that follow each other are one range.
+            string.enumerateSubstrings(in: range, options: [.byParagraphs, .substringNotRequired]) { _, heading, _, _ in
+                headings.append(heading)
             }
-            let title = (textStorage.string as NSString).substring(with: range)
-            guard filter.isEmpty || title.localizedCaseInsensitiveContains(filter) else { return }
-            found = range
-            stop.pointee = true
         }
-        return found
+        let matches = headings.filter { range in
+            if let current, current.location != NSNotFound {
+                guard forward ? range.location > current.location : range.location < current.location else { return false }
+            }
+            return filter.isEmpty || string.substring(with: range).localizedCaseInsensitiveContains(filter)
+        }
+        return forward ? matches.first : matches.last
     }
 }

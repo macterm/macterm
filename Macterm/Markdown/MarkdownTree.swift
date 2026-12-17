@@ -23,6 +23,9 @@ final class MarkdownNode: Sendable {
     /// The text of the node and of all in it.
     var plain: String { tag == Self.textTag ? text : children.map(\.plain).joined() }
 
+    /// Whether the node is text with only spaces and line ends.
+    fileprivate var isBlank: Bool { tag == Self.textTag && text.allSatisfy(\.isWhitespace) }
+
     /// The first element with the tag, in document order.
     func first(_ tag: String) -> MarkdownNode? {
         children.lazy.compactMap { $0.tag == tag ? $0 : $0.first(tag) }.first
@@ -84,14 +87,30 @@ enum MarkdownParser {
                     result.append(MarkdownNode(tag: MarkdownNode.textTag, text: String(cString: content)))
                 }
             } else if node.type == XML_ELEMENT_NODE, let name = node.name {
-                result.append(MarkdownNode(
+                let element = MarkdownNode(
                     tag: String(cString: name).lowercased(),
                     attributes: attributes(of: node),
                     children: nodes(from: node.children)
-                ))
+                )
+                if element.tag == "p", let heading = emptyHeading(at: result) {
+                    result.removeSubrange(heading...)
+                    result.append(MarkdownNode(tag: "h1", attributes: element.attributes, children: element.children))
+                } else {
+                    result.append(element)
+                }
             }
         }
         return result
+    }
+
+    /// The place of an `<h1>` with nothing in it, when it is the last element.
+    /// libxml2 ends a heading at a `<p>` in it, but browsers do not, and some
+    /// READMEs have their title there (`<h1><p align="center">`).
+    private static func emptyHeading(at nodes: [MarkdownNode]) -> Int? {
+        guard let last = nodes.lastIndex(where: { $0.tag != MarkdownNode.textTag || !$0.isBlank }),
+              nodes[last].tag == "h1", nodes[last].children.allSatisfy(\.isBlank)
+        else { return nil }
+        return last
     }
 
     private static func attributes(of node: xmlNode) -> [String: String] {

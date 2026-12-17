@@ -107,9 +107,19 @@ final class MarkdownBuilder {
         var title = style
         title.weight = .medium
         let state = isOpen
-            ? String(localized: "markdown.section.open", defaultValue: "Open", comment: "State of a section in a Markdown document that can open and close")
-            : String(localized: "markdown.section.closed", defaultValue: "Closed", comment: "State of a section in a Markdown document that can open and close")
-        append(symbol(isOpen ? "chevron.down" : "chevron.right", .secondaryLabelColor, size: size(of: .body) * 0.8, label: state))
+            ? String(
+                localized: "markdown.section.open",
+                defaultValue: "Open",
+                comment: "State of a section in a Markdown document that can open and close"
+            )
+            : String(
+                localized: "markdown.section.closed",
+                defaultValue: "Closed",
+                comment: "State of a section in a Markdown document that can open and close"
+            )
+        let chevron = isOpen ? "chevron.down" : "chevron.right"
+        // One width for the two symbols, so that the title does not move.
+        append(symbol(chevron, .secondaryLabelColor, size: size(of: .body) * 0.8, label: state, width: size(of: .body) * 0.9))
         line.append(NSAttributedString(string: "\u{2002}", attributes: attributes(title)))
         if let summary = node.children.first(where: { $0.tag == "summary" }) {
             walk(summary.children, title)
@@ -195,7 +205,9 @@ final class MarkdownBuilder {
     }
 
     private func removeSpacesAtEnd() {
-        while line.string.hasSuffix(" ") { line.deleteCharacters(in: NSRange(location: line.length - 1, length: 1)) }
+        while line.string.hasSuffix(" ") {
+            line.deleteCharacters(in: NSRange(location: line.length - 1, length: 1))
+        }
     }
 
     /// Ends the open paragraph. With no text in it, it does nothing.
@@ -245,7 +257,14 @@ final class MarkdownBuilder {
         append(NSAttributedString(string: "\u{00A0}", attributes: attributes(style)))
     }
 
-    private func symbol(_ name: String, _ color: NSColor, size: CGFloat, label: String, isFilled: Bool = false) -> NSAttributedString {
+    private func symbol(
+        _ name: String,
+        _ color: NSColor,
+        size: CGFloat,
+        label: String,
+        isFilled: Bool = false,
+        width: CGFloat? = nil
+    ) -> NSAttributedString {
         let colors = isFilled ? NSImage.SymbolConfiguration(paletteColors: [.white, color]) : .init(hierarchicalColor: color)
         let configuration = NSImage.SymbolConfiguration(pointSize: size, weight: .regular).applying(colors)
         guard let image = NSImage(systemSymbolName: name, accessibilityDescription: label)?.withSymbolConfiguration(configuration) else {
@@ -254,7 +273,9 @@ final class MarkdownBuilder {
         let attachment = NSTextAttachment()
         attachment.image = image
         attachment.bounds = CGRect(x: 0, y: -size * 0.17, width: image.size.width, height: image.size.height)
-        return NSAttributedString(attachment: attachment)
+        let result = NSMutableAttributedString(attachment: attachment)
+        if let width { result.addAttribute(.kern, value: width - image.size.width, range: NSRange(location: 0, length: result.length)) }
+        return result
     }
 
     /// Sets the space after the last paragraph since `start`.
@@ -275,7 +296,9 @@ final class MarkdownBuilder {
     // MARK: Elements
 
     private func walk(_ nodes: [MarkdownNode], _ style: Style) {
-        for node in nodes { walk(node, style) }
+        for node in nodes {
+            walk(node, style)
+        }
     }
 
     /// The element as paragraphs of its own.
@@ -476,7 +499,9 @@ final class MarkdownBuilder {
         style.spacing = 0
         addBlock(.fill, to: &style)
         var text = node.plain
-        while text.hasSuffix("\n") { text.removeLast() }
+        while text.hasSuffix("\n") {
+            text.removeLast()
+        }
         add(text, style)
         endParagraph(style)
     }
@@ -509,15 +534,47 @@ final class MarkdownBuilder {
     private static func alert(_ name: Substring) -> Alert? {
         switch name.uppercased() {
         case "NOTE":
-            Alert(symbol: "info.circle.fill", color: .systemBlue, title: String(localized: "Note", comment: "Title of an alert in a Markdown document"))
+            Alert(
+                symbol: "info.circle.fill",
+                color: .systemBlue,
+                title: String(localized: "markdown.alert.note", defaultValue: "Note", comment: "Title of an alert in a Markdown document")
+            )
         case "TIP":
-            Alert(symbol: "lightbulb.fill", color: .systemGreen, title: String(localized: "Tip", comment: "Title of an alert in a Markdown document"))
+            Alert(
+                symbol: "lightbulb.fill",
+                color: .systemGreen,
+                title: String(localized: "markdown.alert.tip", defaultValue: "Tip", comment: "Title of an alert in a Markdown document")
+            )
         case "IMPORTANT":
-            Alert(symbol: "exclamationmark.bubble.fill", color: .systemPurple, title: String(localized: "Important", comment: "Title of an alert in a Markdown document"))
+            Alert(
+                symbol: "exclamationmark.bubble.fill",
+                color: .systemPurple,
+                title: String(
+                    localized: "markdown.alert.important",
+                    defaultValue: "Important",
+                    comment: "Title of an alert in a Markdown document"
+                )
+            )
         case "WARNING":
-            Alert(symbol: "exclamationmark.triangle.fill", color: .systemOrange, title: String(localized: "Warning", comment: "Title of an alert in a Markdown document"))
+            Alert(
+                symbol: "exclamationmark.triangle.fill",
+                color: .systemOrange,
+                title: String(
+                    localized: "markdown.alert.warning",
+                    defaultValue: "Warning",
+                    comment: "Title of an alert in a Markdown document"
+                )
+            )
         case "CAUTION":
-            Alert(symbol: "exclamationmark.octagon.fill", color: .systemRed, title: String(localized: "Caution", comment: "Title of an alert in a Markdown document"))
+            Alert(
+                symbol: "exclamationmark.octagon.fill",
+                color: .systemRed,
+                title: String(
+                    localized: "markdown.alert.caution",
+                    defaultValue: "Caution",
+                    comment: "Title of an alert in a Markdown document"
+                )
+            )
         default: nil
         }
     }
@@ -559,7 +616,9 @@ final class MarkdownBuilder {
     // MARK: Tables
 
     private func table(_ node: MarkdownNode, _ outer: Style) {
-        for caption in node.children where caption.tag == "caption" { walk(caption, outer) }
+        for caption in node.children where caption.tag == "caption" {
+            walk(caption, outer)
+        }
         let grid = MarkdownTableGrid(node)
         guard grid.columns > 0 else { return }
         let table = NSTextTable()
