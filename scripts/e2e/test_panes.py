@@ -1,6 +1,7 @@
 """Tab and split-tree semantics over the control plane: creation, splits,
 grids, focus, and the busy-close contract."""
 
+import os
 import time
 import uuid
 
@@ -125,15 +126,17 @@ def test_tab_move_places_tab_at_its_final_slot(app, fresh_tab):
     assert refused.stdout == ""  # safe-fail contract: stdout only on success
 
 
-def test_tab_close_follows_the_running_program_signal(app):
-    """`tab close` without --force succeeds iff `pane inspect` reports no
-    running program (needsConfirmQuit). Both read the app's verdict
+def test_tab_close_follows_the_running_program_signal(app, ghostty_config):
+    """Under `confirm-close-surface = true`, `tab close` without --force
+    succeeds iff `pane inspect` reports no running program
+    (needsConfirmQuit). Both read the app's verdict
     (`close.judge`), so the two cannot disagree.
     Which branch runs is environment-dependent BY DESIGN: where shell
     integration reaches the zmx session shell (dev machines) an idle pane
     reads false and closes freely; where it can't (CI's bash 3.2 login shell
     gets no integration through the zmx daemon) the signal is pessimistically
     always-true and even an idle tab demands --force."""
+    ghostty_config("confirm-close-surface = true\n")
     tab = app.cli_json("tab", "new")["tabs"][0]
     pane = wait_for(lambda: app.panes(tab=tab["id"]), message="the new tab's pane")[0]
     wait_for(lambda: app.pane_text(pane=pane["id"]), timeout=60, message="an idle prompt")
@@ -148,23 +151,36 @@ def test_tab_close_follows_the_running_program_signal(app):
     assert tab["id"] not in {t["id"] for t in app.cli_json("tab", "list")["tabs"]}
 
 
-def test_busy_tab_close_refused_then_forced(app, fresh_tab, live_pane):
-    """The typed `busy` error is API surface: headless callers get it instead
-    of the UI's confirmation dialog, and `--force` is the override. Sync via
+def _start_sleep(app, pane):
+    nonce = uuid.uuid4().hex[:12]
+    app.pane_run(
+        f'/bin/sh -c "printf started-%s {nonce}; echo; sleep 300"',
+        pane=pane["id"],
+    )
+    wait_for(
+        lambda: f"started-{nonce}" in (app.pane_text(pane=pane["id"], scrollback=True) or ""),
+        timeout=60,
+        message="the sleep to start",
+    )
+
+
+def test_busy_tab_close_needs_no_force_by_default(app, fresh_tab, live_pane):
+    """Macterm's default is `confirm-close-surface = false`."""
+    _start_sleep(app, live_pane)
+    app.cli("tab", "close", fresh_tab["id"])
+    assert fresh_tab["id"] not in {t["id"] for t in app.cli_json("tab", "list")["tabs"]}
+
+
+def test_busy_tab_close_refused_then_forced(app, ghostty_config, fresh_tab, live_pane):
+    """The typed `busy` error is API surface: under
+    `confirm-close-surface = true`, headless callers get it instead of the
+    UI's confirmation dialog, and `--force` is the override. Sync via
     an output marker (see test_terminal_io for why not needsConfirmQuit);
     the refusal itself holds in every environment — with shell integration
     ghostty knows a program is running, and without it the signal is
     pessimistically true anyway."""
-    nonce = uuid.uuid4().hex[:12]
-    app.pane_run(
-        f'/bin/sh -c "printf started-%s {nonce}; echo; sleep 300"',
-        pane=live_pane["id"],
-    )
-    wait_for(
-        lambda: f"started-{nonce}" in (app.pane_text(pane=live_pane["id"], scrollback=True) or ""),
-        timeout=60,
-        message="the sleep to start",
-    )
+    ghostty_config("confirm-close-surface = true\n")
+    _start_sleep(app, live_pane)
 
     refused = app.cli("tab", "close", fresh_tab["id"], check=False)
     assert refused.returncode == 1
@@ -194,12 +210,47 @@ def test_pane_list_reports_running_then_done(app, fresh_tab, live_pane):
     wait_for(lambda: state() == "done", timeout=60, message="pane list to report done")
 
 
-def _app_log(app):
-    try:
-        with open(app.log_stream_path) as f:
-            return f.read()
-    except OSError:
-        return ""
+def _run_marked(app, pane, seconds):
+    """Run a command of `seconds` with its own OSC 133 marks, and wait until
+    it ended. CI's login shell sends no marks, so the command prints them."""
+    nonce = uuid.uuid4().hex[:12]
+    script = os.path.join(app.home, f"marked-{nonce}.sh")
+    with open(script, "w") as f:
+        f.write(
+            "printf '\\033]133;C\\007'\n"
+            f"sleep {seconds}\n"
+            "printf '\\033]133;D;0\\007'\n"
+            f"echo ended-{nonce}\n"
+        )
+    app.pane_run(f"/bin/sh {script}", pane=pane["id"])
+    wait_for(
+        lambda: f"ended-{nonce}" in (app.pane_text(pane=pane["id"], scrollback=True) or ""),
+        timeout=60,
+        message=f"the command of {seconds} s to end",
+    )
+
+
+def test_a_finished_command_notifies_by_the_ghostty_keys(app, ghostty_config, fresh_tab, live_pane):
+    """The defaults post for a command of 5 s or more in a pane that is not
+    focused. `never` posts nothing."""
+    posted = f"pane {live_pane['id']} notification posted".lower()
+
+    def count():
+        return app.app_log().lower().count(posted)
+
+    app.cli_json("tab", "new")
+    _run_marked(app, live_pane, 1)
+    _run_marked(app, live_pane, 6)
+    wait_for(lambda: count() > 0, timeout=30, message="the notification of the long command")
+    assert count() == 1, "the short command posted too"
+
+    # The last command proves by its line that the log has caught up.
+    ghostty_config("notify-on-command-finish = never\n")
+    _run_marked(app, live_pane, 6)
+    ghostty_config("notify-on-command-finish-after = 1s\n")
+    _run_marked(app, live_pane, 2)
+    wait_for(lambda: count() > 1, timeout=30, message="the notification with a shorter time")
+    assert count() == 2, "never posted a notification"
 
 
 BAD_HOST = "e2e-badhost.invalid"
@@ -209,7 +260,7 @@ FAILED_CONNECT = f"remote host {BAD_HOST}:"
 def _failed_connects(app):
     """How many connects to the bad host failed. A failed connect writes no
     line into the pane (its badge shows it); the reason goes to the log."""
-    return _app_log(app).count(FAILED_CONNECT)
+    return app.app_log().count(FAILED_CONNECT)
 
 
 def _unreachable_remote_pane(app, name):

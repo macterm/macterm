@@ -486,7 +486,7 @@ final class GhosttyApp {
 
     /// Keys read only here. Keys a Macterm type interprets live on that
     /// type (`MacosHidden.key`, `ShortcutsAccess.key`, `WindowTheme.key`,
-    /// `ConfirmCloseSurface.key`).
+    /// `ConfirmCloseSurface.key`, `CommandFinishNotification.conditionKey`).
     private enum Keys {
         static let background = GhosttyConfigKey.color("background")
         static let foreground = GhosttyConfigKey.color("foreground")
@@ -503,6 +503,7 @@ final class GhosttyApp {
         static let tabInheritWorkingDirectory = GhosttyConfigKey.bool("tab-inherit-working-directory")
         static let splitInheritWorkingDirectory = GhosttyConfigKey.bool("split-inherit-working-directory")
         static let focusFollowsMouse = GhosttyConfigKey.bool("focus-follows-mouse")
+        static let desktopNotifications = GhosttyConfigKey.bool("desktop-notifications")
     }
 
     // MARK: - Bell & secure input config (read by GhosttyCallbacks)
@@ -589,6 +590,19 @@ final class GhosttyApp {
         read(Keys.focusFollowsMouse) ?? false
     }
 
+    /// `desktop-notifications`: whether a program can post a notification
+    /// (OSC 9, OSC 777). libghostty applies it to the notifications of a
+    /// surface only, and a pane's session sends its own (`Pane`).
+    var desktopNotifications: Bool {
+        read(Keys.desktopNotifications) ?? true
+    }
+
+    /// The `notify-on-command-finish` keys. Read live at the end of each
+    /// command, so a config reload takes effect at the next one.
+    var commandFinishNotification: CommandFinishNotification {
+        config.map(CommandFinishNotification.init(config:)) ?? CommandFinishNotification()
+    }
+
     /// `confirm-close-surface`: when a close or a quit asks first
     /// (`ConfirmCloseSurface`). Read live by every close guard, so a config
     /// reload takes effect at the next close.
@@ -645,11 +659,6 @@ final class GhosttyApp {
         return Loaded(config: cfg, disabledCursor: disabledCursor, result: result)
     }
 
-    /// The user's config files that `buildConfig` loads. A hermetic run loads none.
-    private var configSelection: GhosttyConfigSelection {
-        MactermConfig.isHermetic ? .disabled : Preferences.shared.ghosttyConfigSelection
-    }
-
     /// One finalized config from the layers. `last`: one more file, after
     /// every other layer.
     private func buildConfig(missingPaths: inout [String], last: String? = nil) -> ghostty_config_t? {
@@ -667,7 +676,7 @@ final class GhosttyApp {
         // libghostty merges last-wins, so this ordering produces:
         //   Macterm defaults < user's Ghostty config < Macterm overrides
         MactermConfig.shared.defaultsPath.withCString { ghostty_config_load_file(cfg, $0) }
-        let source = GhosttyConfigSource(selection: configSelection)
+        let source = GhosttyConfigSource(selection: MactermConfig.userConfigSelection)
         missingPaths = source.load(
             loadDefaultFiles: { ghostty_config_load_default_files(cfg) },
             loadCustomFile: { path in

@@ -9,7 +9,9 @@ ARGUMENTS:
 
 OPTIONS:
   --force                 Remove even if a pane of one of them has a running
-                          program.
+                          program. While the app runs, you need this only if
+                          confirm-close-surface is true or always in the Ghostty
+                          config.
   --socket <socket>       Server socket path. It overrides discovery.
   --json                  Print the raw JSON payload instead of a table.
   -h, --help              Show help information.

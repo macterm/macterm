@@ -8,7 +8,9 @@ OPTIONS:
   --tab <tab>             Tab scope (title, UUID, or index).
   --pane <pane>           Target pane by UUID, or index within the tab (pane:2).
   --session <session>     Target pane by zmx session name (restart-stable).
-  --force                 Close even if a program is running.
+  --force                 Close even if a program is running. While the app
+                          runs, you need this only if confirm-close-surface is
+                          true or always in the Ghostty config.
   --socket <socket>       Server socket path. It overrides discovery.
   --json                  Print the raw JSON payload instead of a table.
   -h, --help              Show help information.

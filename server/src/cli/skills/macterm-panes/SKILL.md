@@ -40,9 +40,13 @@ result. Drive programs that never write to a pipe.
 - **Wait for a sentinel, not for a fixed time.** Make the command create a file when it ends, or print a
   marker that you assemble at run time: `printf done-%s 4f1c` prints `done-4f1c`. The echoed command line
   never contains it. Use a new random token each time. Give each wait loop a deadline.
-- **`busy` means ask.** Closing a pane, a tab or a project answers `busy` while a program runs there.
-  `layout apply` answers `busy` each time that it would close a pane. Nothing changed at that point. Ask
-  the user before you try again with `--force`. That flag closes them anyway and kills the programs that
+- **Look before you close.** Closing a pane, a tab or a project kills the programs that run in it, and by
+  default Macterm does not refuse. First read `macterm pane inspect` for each pane: the foreground process
+  is the shell itself when nothing runs. If a program runs there that you did not start, ask the user.
+- **`busy` means ask.** Closing a pane, a tab or a project answers `busy` while a program runs there, if
+  the user set `confirm-close-surface = true` in the Ghostty config. `layout apply` answers `busy` each
+  time that it would close a pane. Nothing changed at that point. Ask the user before you try again with
+  `--force`. That flag closes them anyway and kills the programs that
   run in them.
 - **Results.** Exit 0 is success. Exit 1 means that Macterm refused the command (stderr says why). Exit 2
   means that no Macterm is reachable. Exit 64 means that the command line is malformed. stdout has output
@@ -120,8 +124,8 @@ your own tools, then type `/bin/sh /tmp/job-4f1c.sh`.
   the visible screen is not the newest output. Search `--scrollback` for sentinels.
 - `macterm pane inspect --session …` shows the grid size, the scrollback counts, and the process id and
   command line of the foreground process (the shell itself when nothing else runs). It also shows
-  `needs confirm quit`. This is true while a program runs, and it makes closing that pane answer
-  `busy`. The `alt-screen` value is only a guess. It reads true at a fresh shell prompt.
+  `needs confirm quit`. This is true when closing that pane would answer `busy`. It is usually false,
+  also while a program runs, so it does not tell you that the pane is idle. The `alt-screen` value is only a guess. It reads true at a fresh shell prompt.
 
 ## Drive an interactive program
 

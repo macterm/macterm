@@ -54,11 +54,20 @@ final class MactermConfig {
 
     /// True under unit tests and the benchmark and e2e harnesses. The user's
     /// config files are neither loaded nor read as text then, so a run is
-    /// reproducible on any Mac. To verify a user-config feature live, use a
+    /// reproducible on any Mac. A scripted run can name a config file of its
+    /// own (`BenchmarkControl.configPath`). To verify a user-config feature live, use a
     /// throwaway `HOME` with `MACTERM_BENCHMARK_DATA_DIR` and no
     /// `MACTERM_BENCHMARK`.
     static var isHermetic: Bool {
         Preferences.isTestRun || BenchmarkControl.isEnabled
+    }
+
+    /// The files of the user layer. A hermetic run has only the file that
+    /// the harness names, or none.
+    static var userConfigSelection: GhosttyConfigSelection {
+        guard isHermetic else { return Preferences.shared.ghosttyConfigSelection }
+        guard let path = BenchmarkControl.configPath else { return .disabled }
+        return GhosttyConfigSelection(loadsDefaultFiles: false, customPaths: [path])
     }
 
     var defaultsPath: String { defaultsURL.path }
@@ -180,21 +189,26 @@ final class MactermConfig {
     /// `macterm-defaults.conf` (`defaultsBody`, loaded first) and the
     /// commented template of `~/.config/macterm/config.ghostty`
     /// (`MactermConfigFile`), so the two can never drift. The user's Ghostty
-    /// config overrides any line here without needing to know it exists. Two
+    /// config overrides any line here without needing to know it exists. Three
     /// kinds of line live in it:
     ///
     /// - First-launch taste (theme, font size, padding).
     /// - **Macterm's default for a ghostty key Macterm itself applies**, where
     ///   that default departs from ghostty's. Macterm reads `macos-shortcuts`
-    ///   and `tab-inherit-working-directory` / `split-inherit-working-directory`
+    ///   `tab-inherit-working-directory` / `split-inherit-working-directory`,
+    ///   the notification keys and `confirm-close-surface`
     ///   for its own behavior and has no Settings UI for them; when its
     ///   behavior should differ from ghostty's by default, the difference is a
     ///   line here — never a fallback in `Preferences` — so the user changes
     ///   it the same way as any other key.
+    /// - Macterm's default for a key that libghostty applies, where it departs
+    ///   from ghostty's (the scrollback limit, the paste protection).
     ///
     /// Anything we'd set to ghostty's own default (e.g. `scrollbar = system`,
     /// `split-inherit-working-directory = true`) isn't listed — libghostty
-    /// already does the right thing. `MactermConfigTests` pins the departures.
+    /// already does the right thing. The one exception is
+    /// `desktop-notifications = true`: the template shows the notification
+    /// keys together. `MactermConfigTests` pins the departures.
     static let defaults: [Default] = [
         .init(
             line: "theme = eyesclosed",
@@ -238,6 +252,36 @@ final class MactermConfig {
         .init(
             line: "background-opacity-cells = true",
             note: "The backgrounds that a program paints follow the window opacity. Set false to paint them opaque, as Ghostty does."
+        ),
+        .init(
+            line: "desktop-notifications = true",
+            note: "A program in a pane can show a notification. Set false to stop these notifications."
+        ),
+        .init(
+            line: "notify-on-command-finish = unfocused",
+            note: "Macterm tells you when a command finishes in a pane that is not focused.\n"
+                + "Set never to stop this, as Ghostty does. Set always to include the focused pane.\n"
+                + "Macterm ignores a command that ran for less than 5 seconds. notify-on-command-finish-after sets this time."
+        ),
+        // The flags start from ghostty's defaults, which have `bell` on, so
+        // `notify` alone would also ring the bell.
+        .init(
+            line: "notify-on-command-finish-action = no-bell,notify",
+            note: "A finished command shows a notification and rings no bell. Set bell,notify to get both."
+        ),
+        .init(
+            line: "scrollback-limit-bytes = unlimited",
+            note: "A pane keeps all its output, so its memory grows with the output.\n"
+                + "Set a number of bytes to limit it. The default of Ghostty is 50000000."
+        ),
+        .init(
+            line: "clipboard-paste-protection = false",
+            note: "Macterm pastes text with no question, also text that can run a command."
+        ),
+        .init(
+            line: "confirm-close-surface = false",
+            note: "A close or a quit ends a running program with no question. Set true to ask first, as Ghostty does.\n"
+                + "With true, the macterm command also refuses to close a running program without --force."
         ),
     ]
 
@@ -345,14 +389,13 @@ final class MactermConfig {
 
     /// The user's Ghostty root-config text in load order, read for merging
     /// their `shell-integration-features` value into the overrides. nil when
-    /// loading is disabled or none of the selected files is readable.
+    /// no file is selected or none of the selected files is readable.
     ///
     /// Static so anything else that must consult the user's *stated* config
     /// reads it the same way — `RemoteTerminfo`'s gate deliberately reads this
     /// raw text rather than the effective post-override value.
     static func userGhosttyConfigText() -> String? {
-        guard !isHermetic else { return nil }
-        return GhosttyConfigSource(selection: Preferences.shared.ghosttyConfigSelection).mergedText()
+        GhosttyConfigSource(selection: userConfigSelection).mergedText()
     }
 
     private func userGhosttyConfigText() -> String? {

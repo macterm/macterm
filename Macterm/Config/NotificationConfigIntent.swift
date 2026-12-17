@@ -4,11 +4,12 @@ import Foundation
 ///
 /// This exists for one question the Settings pane needs to answer: is it worth
 /// telling this user that macOS is dropping Macterm's notifications? Everyone
-/// who has never granted the permission is technically affected — Macterm posts
-/// on a finished command whatever the config says — but a banner shown to every
+/// who has never granted the permission is technically affected — Macterm's own
+/// defaults post on a finished command (`MactermConfig.defaults`) — but a banner shown to every
 /// such user is nagware. Someone who wrote a notification key into their config
 /// has said they care, and is the person for whom silent notifications are a
-/// bug rather than a non-event.
+/// bug rather than a non-event. So this reads the user's own text, never the
+/// merged config, which always has Macterm's lines.
 ///
 /// So the predicate is "asked **for** notifications", not "mentioned
 /// notifications". `desktop-notifications = false` and

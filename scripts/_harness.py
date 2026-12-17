@@ -166,8 +166,12 @@ class MactermHarness:
         self.ssh_config = os.path.join(ssh_dir, "config")
         open(self.ssh_config, "w").close()
         os.chmod(self.ssh_config, 0o600)
+        # The user layer of the instance's ghostty config (`set_config`).
+        self.config_path = os.path.join(self.home, "config.ghostty")
+        open(self.config_path, "w").close()
         self.env = {
             "MACTERM_BENCHMARK": "1",
+            "MACTERM_BENCHMARK_CONFIG": self.config_path,
             "MACTERM_BENCHMARK_DATA_DIR": self.data_dir,
             "HOME": self.home,
             "MACTERM_RUNTIME_DIR": os.path.join(self.home, "run"),
@@ -396,6 +400,31 @@ class MactermHarness:
             return next((w for w in windows if w.get("focused")), None)
 
         return wait_for(focused, timeout=timeout, message="a key window").get("projectID")
+
+    def app_log(self):
+        """The app's log so far (`_start_log_stream`)."""
+        try:
+            with open(self.log_stream_path) as f:
+                return f.read()
+        except OSError:
+            return ""
+
+    def set_config(self, text):
+        """Make `text` the user layer of the ghostty config and wait until
+        the app has read it. One notification can be dropped, so it is posted
+        again at each poll."""
+        with open(self.config_path, "w") as f:
+            f.write(text)
+        marker = "bench config reloaded"
+        before = self.app_log().count(marker)
+
+        def reloaded():
+            if self.app_log().count(marker) > before:
+                return True
+            notify("reload-config")
+            return False
+
+        wait_for(reloaded, timeout=30, interval=1, message="the app to reload its config")
 
     def pane_type(self, text, pane):
         """Type `text` through the pane's surface, as the keyboard does
