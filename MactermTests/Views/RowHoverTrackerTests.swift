@@ -44,6 +44,23 @@ struct RowHoverTrackerTests {
         withExtendedLifetime(window) {}
     }
 
+    /// AppKit can lose the exit of a row whose tracking area changed under
+    /// the pointer. The next entry must still reach the preview.
+    @Test
+    func an_entry_after_a_lost_exit_is_reported_again() throws {
+        let (window, tracker) = trackerInWindow()
+        var reports: [Bool] = []
+        tracker.onHoverChanged = { reports.append($0) }
+        let event = try #require(NSEvent.enterExitEvent(
+            with: .mouseEntered, location: NSPoint(x: 50, y: 20), modifierFlags: [], timestamp: 0,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil
+        ))
+        tracker.mouseEntered(with: event)
+        tracker.mouseEntered(with: event)
+        #expect(reports == [true, true])
+        withExtendedLifetime(window) {}
+    }
+
     /// A press on the row reports a press until the button goes up. A press
     /// on the excluded trailing part (the row's action) does not, so that
     /// the action stays for its own click. A press in another place does not.
