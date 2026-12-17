@@ -13,6 +13,7 @@ This file is the map: the build, the architecture, the folders and the conventio
 | `Macterm/App/` | windows, hotkeys, tab names and activity, password prompts, pinned tabs, unused scratch tabs, desktop widgets, first-run seed, color tags, Finder services and text files, Dock menu |
 | `Macterm/Views/` | tab switcher previews, window frame and sidebar persistence, capture commands |
 | `Macterm/Views/Terminal/` | surface rules, copy mode, Explain Output, read-only panes, animations |
+| `Macterm/Markdown/` | the Markdown view |
 | `Macterm/Memory/` | Project Insights |
 | `Macterm/Search/` | the one search engine |
 | `Macterm/Server/` | the local server client, the session endpoints, local panes as v2 sessions |
@@ -107,6 +108,7 @@ A `Pane` is the record of one terminal: its identity, its session, and the state
 - `Macterm/Views/`: `MainWindow`, `Sidebar…`, `SplitTreeView`, `AnimatedSplitView` with `SplitLayout`, `TerminalPane`, `TerminalSurface`, `PaneDragDrop`, `CommandPalette`, `TabSwitcherOverlay`, `QuickTerminal`, `DesktopWidgetWindows`, `SurfaceIncubator`, `QuitConfirmation`, `RemoteServerConsent`, `Toast`, `PasswordBubble`, `WindowAppearance`. `Terminal/` has `GhosttyTerminalNSView`, `PaneSurface` with `SurfaceRegistry`, and what the pane view needs.
 - `Macterm/Ghostty/`: `GhosttyApp` (init, config, tick), `GhosttyCallbacks`, `ThemeResolver`, `Theme` (the colors of the terminal and the window frame), `AdaptiveTerminalBackground`, `AdaptiveTerminalChrome`.
 - `Macterm/Model/`: `ModelMirror` (with `TerminalTab` and `SplitBranch`), `ModelWriter`, `ModelConversion`, `SplitNode`, `Pane`, `Project`, `ProjectPath`, `PinnedTabs`, `ScratchTabs`, `ScratchTabUse`, `DesktopWidget`, `ForegroundSample`, `TerminalExecutionState`, `CopyMode`, `OutputExplanation`, `PasswordPrompt`, `FileLink`, `TextFileEditor`.
+- `Macterm/Markdown/`: the Markdown view.
 - `Macterm/Memory/`: Project Insights.
 - `Macterm/Persistence/`: `GUIStateStore`, `V1TabsFile` (v1's file, read by the import), `ProjectStore`, `LayoutFileService`, `ProjectFileStore`, the layout files, `PinnedLayoutStore`, `WidgetLayoutStore`, `PasswordStore`.
 - `Macterm/System/`: `ProcessInspector`, `SSHWrapper`, `OnDeviceModel`, `ProcessRunner` and other wrappers of system services.

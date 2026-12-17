@@ -57,6 +57,8 @@ FILE_TOKENS = {
 # Files in which the word is not about a project, with the reason. Each one
 # goes with the code that it names.
 ALLOWED_FILES = {
+    # The README of uv, which has workspaces of its own.
+    "MactermTests/Markdown/Fixtures/uv.md": "another project's text",
     # This check names the word.
     "scripts/check-words.py": "the check",
     # The glossary names the word not to use.
