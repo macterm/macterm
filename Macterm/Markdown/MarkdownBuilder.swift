@@ -117,10 +117,18 @@ final class MarkdownBuilder {
                 defaultValue: "Closed",
                 comment: "State of a section in a Markdown document that can open and close"
             )
-        let chevron = isOpen ? "chevron.down" : "chevron.right"
-        // One width for the two symbols, so that the title does not move.
-        append(symbol(chevron, .secondaryLabelColor, size: size(of: .body) * 0.8, label: state, width: size(of: .body) * 0.9))
-        line.append(NSAttributedString(string: "\u{2002}", attributes: attributes(title)))
+        let chevron = symbol(
+            isOpen ? "chevron.down" : "chevron.right",
+            .secondaryLabelColor,
+            size: size(of: .body) * 0.8,
+            label: state
+        )
+        append(chevron)
+        // The two symbols have different widths. The space after them makes up
+        // for it, so that the title does not move.
+        var space = attributes(title)
+        space[.kern] = size(of: .body) * 0.9 - chevron.size().width
+        line.append(NSAttributedString(string: "\u{2002}", attributes: space))
         if let summary = node.children.first(where: { $0.tag == "summary" }) {
             walk(summary.children, title)
         } else {
@@ -262,8 +270,7 @@ final class MarkdownBuilder {
         _ color: NSColor,
         size: CGFloat,
         label: String,
-        isFilled: Bool = false,
-        width: CGFloat? = nil
+        isFilled: Bool = false
     ) -> NSAttributedString {
         let colors = isFilled ? NSImage.SymbolConfiguration(paletteColors: [.white, color]) : .init(hierarchicalColor: color)
         let configuration = NSImage.SymbolConfiguration(pointSize: size, weight: .regular).applying(colors)
@@ -273,9 +280,7 @@ final class MarkdownBuilder {
         let attachment = NSTextAttachment()
         attachment.image = image
         attachment.bounds = CGRect(x: 0, y: -size * 0.17, width: image.size.width, height: image.size.height)
-        let result = NSMutableAttributedString(attachment: attachment)
-        if let width { result.addAttribute(.kern, value: width - image.size.width, range: NSRange(location: 0, length: result.length)) }
-        return result
+        return NSAttributedString(attachment: attachment)
     }
 
     /// Sets the space after the last paragraph since `start`.

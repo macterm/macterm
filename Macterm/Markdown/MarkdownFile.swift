@@ -11,8 +11,8 @@ enum MarkdownFileContent: Equatable {
 /// The Markdown files of the viewer: which files are Markdown, and how it
 /// reads one.
 enum MarkdownFile {
-    /// A document of this size has more than 100 times the text of a long
-    /// README. The layout of a larger one takes seconds.
+    /// An estimate (design 019): more than 100 times the text of a long
+    /// README.
     static let sizeLimit = 5_000_000
 
     static func isMarkdown(_ url: URL) -> Bool {
