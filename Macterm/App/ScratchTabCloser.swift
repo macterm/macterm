@@ -217,7 +217,8 @@ final class ScratchTabCloser {
         guard !AppTerminationState.isTerminating, case let .on(lifetime, tabs) = read() else { return }
         use.observe(tabs, now: now())
         let expired = use.expired(after: lifetime, now: now())
-        let running = Set(sessions.filter(\.isRunning).map(\.name))
+        // The server does not list a v1 session that runs on.
+        let running = Set(sessions.filter(\.isRunning).map(\.name)).union(KeptV1Sessions.shared.names)
         var closing: [UUID] = []
         var waking: [Pane] = []
         for value in tabs where ids.contains(value.id) && expired.contains(value.id) && value.activity == .unknown {

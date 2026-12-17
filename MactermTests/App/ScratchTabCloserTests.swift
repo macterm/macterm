@@ -354,6 +354,22 @@ struct ScratchTabCloserTests {
         #expect(tabs(state).isEmpty)
     }
 
+    /// The server does not list a v1 session that runs on after the update.
+    @Test
+    func at_launch_a_kept_v1_session_holds_its_tab() async throws {
+        let fake = Fake()
+        var kept = ""
+        let (state, tab, pane) = try relaunch(away: 4 * hour, fake) { name in
+            kept = name
+            KeptV1Sessions.shared.keep([name])
+            return []
+        }
+        defer { KeptV1Sessions.shared.remove(kept) }
+        await wait { fake.warmed == [pane] }
+        #expect(fake.warmed == [pane])
+        #expect(tabs(state) == [tab])
+    }
+
     @Test
     func at_launch_no_answer_of_the_server_closes_nothing() async throws {
         let fake = Fake()
