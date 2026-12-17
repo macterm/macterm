@@ -523,7 +523,9 @@ extension Pane {
         return ForegroundPolicy.needsConfirmClose(
             sample: foregroundSample,
             executionState: executionState,
-            isRemote: isRemote,
+            // The screen that a v1 client replays has no prompt marks, so
+            // the surface would read an idle shell as busy.
+            isRemote: isRemote || runsV1Session,
             confirmClose: GhosttyApp.shared.confirmCloseSurface,
             surfaceBusy: view.map { view in { view.needsConfirmQuit() } }
         )

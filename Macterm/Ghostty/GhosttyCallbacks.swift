@@ -14,8 +14,8 @@ final class GhosttyCallbacks: @unchecked Sendable {
     func action(target: ghostty_target_s, action: ghostty_action_s) -> Bool {
         switch action.tag {
         case GHOSTTY_ACTION_SET_TITLE:
-            // OSC 0/2, for a surface with no session. A surface on a channel
-            // takes the session's title (`SurfaceChannelHost.paneTitle`).
+            // OSC 0/2. A surface whose session sends the title takes the
+            // session's (`SurfaceChannelHost.paneTitle`).
             guard let view = surfaceView(from: target) else { return true }
             let title = String(cString: action.action.set_title.title)
             DispatchQueue.main.async { view.surfaceDidReportTitle(title) }
@@ -45,9 +45,10 @@ final class GhosttyCallbacks: @unchecked Sendable {
             guard let view = surfaceView(from: target) else { return true }
             let pwd = String(cString: action.action.pwd.pwd)
             // A surface whose session sends the folder takes the session's
-            // (`SurfaceChannelHost.paneCwd`). A plain ssh shell has none.
+            // (`SurfaceChannelHost.paneCwd`). A plain ssh shell and
+            // a v1 session send none.
             DispatchQueue.main.async {
-                guard !view.sessionSendsFacts else { return }
+                guard !view.sessionSendsFolder else { return }
                 view.currentPwd = pwd
             }
             return true
