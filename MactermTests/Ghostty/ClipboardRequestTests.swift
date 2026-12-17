@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import GhosttyKit
 @testable import Macterm
 import Testing
@@ -49,26 +49,38 @@ struct ClipboardRequestTests {
     func the_text_says_which_question_it_is() {
         let paste = ClipboardQuestion(kind: .paste, text: "ls")
         #expect(paste.title == "Paste this text?")
-        #expect(paste.message == "This text can run a command when you paste it:\n\nls")
+        #expect(paste.message == "This text can run a command when you paste it.")
         #expect([paste.allowTitle, paste.denyTitle] == ["Paste", "Cancel"])
 
         let read = ClipboardQuestion(kind: .read, text: "secret")
         #expect(read.title == "Allow clipboard read?")
-        #expect(read.message == "A terminal program wants to read your clipboard:\n\nsecret")
+        #expect(read.message == "A terminal program wants to read this text from your clipboard.")
         #expect([read.allowTitle, read.denyTitle] == ["Allow", "Deny"])
 
         let write = ClipboardQuestion(kind: .write, text: "new")
         #expect(write.title == "Allow clipboard write?")
-        #expect(write.message == "A terminal program wants to replace your clipboard with:\n\nnew")
+        #expect(write.message == "A terminal program wants to replace your clipboard with this text.")
     }
 
+    /// The end of a long text is in the dialog too: it can be the line that
+    /// does the harm.
     @Test
-    func the_preview_marks_line_breaks_and_is_short() {
-        #expect(ClipboardQuestion(kind: .paste, text: "a\nb\r\nc\rd").preview == "a ⏎ b ⏎ c ⏎ d")
-        #expect(ClipboardQuestion(kind: .paste, text: "ls\n").preview == "ls ⏎ ")
-        let full = String(repeating: "x", count: 200)
-        #expect(ClipboardQuestion(kind: .paste, text: full).preview == full)
-        #expect(ClipboardQuestion(kind: .paste, text: full + "y").preview == full + "…")
+    func the_dialog_shows_the_whole_text() throws {
+        let text = String(repeating: "echo hello\n", count: 500) + "rm -rf x\n"
+        let alert = ClipboardDialog.alert(for: .init(kind: .paste, text: text))
+        let box = try #require(alert.accessoryView as? NSScrollView)
+        #expect((box.documentView as? NSTextView)?.string == text)
+    }
+
+    /// Return is the first button. A program can ask while the user types.
+    @Test
+    func return_pastes_but_refuses_a_program() {
+        func buttons(_ kind: ClipboardQuestion.Kind) -> [String] {
+            ClipboardDialog.alert(for: .init(kind: kind, text: "x")).buttons.map(\.title)
+        }
+        #expect(buttons(.paste) == ["Paste", "Cancel"])
+        #expect(buttons(.read) == ["Deny", "Allow"])
+        #expect(buttons(.write) == ["Deny", "Allow"])
     }
 
     // MARK: - Answers

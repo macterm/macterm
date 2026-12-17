@@ -18,7 +18,7 @@ enum UntrustedURLAlert {
         } else {
             String(localized: "This link opens in the default application. Continue only if you know and trust the destination.")
         }
-        alert.accessoryView = targetView(displayString)
+        alert.accessoryView = textBox(displayString)
         alert.addButton(withTitle: String(localized: "Cancel"))
         alert.addButton(withTitle: String(localized: "Open Link"))
 
@@ -35,7 +35,7 @@ enum UntrustedURLAlert {
         alert.icon = NSImage(named: NSImage.cautionName)
         alert.messageText = String(localized: "\(appDisplayName) Blocked This Link")
         alert.informativeText = reason.message
-        alert.accessoryView = targetView(displayString)
+        alert.accessoryView = textBox(displayString)
         alert.addButton(withTitle: String(localized: "OK"))
         alert.addButton(withTitle: String(localized: "Copy Link"))
 
@@ -66,9 +66,9 @@ enum UntrustedURLAlert {
         }
     }
 
-    /// The target in a selectable, scrollable monospaced box, so a long URL
-    /// is shown whole rather than truncated where the deception could hide.
-    private static func targetView(_ target: String) -> NSView {
+    /// Untrusted text in a selectable, scrollable monospaced box, so a long
+    /// one is shown whole rather than truncated where the deception could hide.
+    static func textBox(_ text: String) -> NSScrollView {
         let scrollView = NSScrollView(frame: NSRect(x: 0, y: 0, width: 480, height: 96))
         scrollView.borderType = .bezelBorder
         scrollView.hasVerticalScroller = true
@@ -80,7 +80,7 @@ enum UntrustedURLAlert {
         textView.isRichText = false
         textView.font = .monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
         textView.textContainerInset = NSSize(width: 6, height: 6)
-        textView.string = target
+        textView.string = text
         textView.textContainer?.widthTracksTextView = true
         textView.textContainer?.containerSize = NSSize(
             width: scrollView.contentSize.width,

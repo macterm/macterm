@@ -40,26 +40,15 @@ struct ClipboardQuestion: Equatable {
 
     var message: String {
         switch kind {
-        case .paste:
-            String(localized: """
-            This text can run a command when you paste it:
-
-            \(preview)
-            """)
-        case .read:
-            String(localized: """
-            A terminal program wants to read your clipboard:
-
-            \(preview)
-            """)
-        case .write:
-            String(localized: """
-            A terminal program wants to replace your clipboard with:
-
-            \(preview)
-            """)
+        case .paste: String(localized: "This text can run a command when you paste it.")
+        case .read: String(localized: "A terminal program wants to read this text from your clipboard.")
+        case .write: String(localized: "A terminal program wants to replace your clipboard with this text.")
         }
     }
+
+    /// Whether Return says Yes. The user asked for the paste. A program asks
+    /// at any time, also while the user types, so there Return says No.
+    var allowsByDefault: Bool { kind == .paste }
 
     var allowTitle: String {
         kind == .paste
@@ -71,16 +60,6 @@ struct ClipboardQuestion: Equatable {
         kind == .paste
             ? String(localized: "Cancel")
             : String(localized: "Deny", comment: "Button of a permission alert")
-    }
-
-    /// The text on one line, with a mark for each line break, because a line
-    /// break is what runs a command. Cut short, so that a large text does not
-    /// fill the dialog.
-    var preview: String {
-        let limit = 200
-        let start = text.prefix(limit)
-        let line = start.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).joined(separator: " ⏎ ")
-        return start.endIndex == text.endIndex ? line : line + "…"
     }
 }
 
@@ -136,12 +115,22 @@ final class ClipboardDialog {
     }
 
     private static func runAlert(_ question: ClipboardQuestion) -> Bool {
+        let response = alert(for: question).runModal()
+        return response == (question.allowsByDefault ? .alertFirstButtonReturn : .alertSecondButtonReturn)
+    }
+
+    /// The whole text is in a box that scrolls: a cut text could hide the
+    /// line that does the harm.
+    static func alert(for question: ClipboardQuestion) -> NSAlert {
         let alert = NSAlert()
         alert.messageText = question.title
         alert.informativeText = question.message
-        alert.addButton(withTitle: question.allowTitle)
-        alert.addButton(withTitle: question.denyTitle)
-        return alert.runModal() == .alertFirstButtonReturn
+        alert.accessoryView = UntrustedURLAlert.textBox(question.text)
+        let titles = [question.allowTitle, question.denyTitle]
+        for title in question.allowsByDefault ? titles : titles.reversed() {
+            alert.addButton(withTitle: title)
+        }
+        return alert
     }
 }
 

@@ -868,8 +868,7 @@ final class GhosttyApp {
     ///
     /// `nonisolated`, and never a closure literal inside `init`: a closure
     /// made in a `@MainActor` context is inferred main-actor-isolated, and
-    /// libghostty calls the wakeup and the clipboard callbacks from its own
-    /// threads. That was a SIGTRAP in `dispatch_assert_queue` at the first
+    /// libghostty calls the wakeup callback from its own threads. That was a SIGTRAP in `dispatch_assert_queue` at the first
     /// wakeup, before any test ran.
     nonisolated private static func makeRuntimeConfig() -> ghostty_runtime_config_s {
         ghostty_runtime_config_s(

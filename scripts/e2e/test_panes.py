@@ -210,24 +210,25 @@ def test_pane_list_reports_running_then_done(app, fresh_tab, live_pane):
     wait_for(lambda: state() == "done", timeout=60, message="pane list to report done")
 
 
-def _run_marked(app, pane, seconds):
-    """Run a command of `seconds` with its own OSC 133 marks, and wait until
-    it ended. CI's login shell sends no marks, so the command prints them."""
+def _run_script(app, pane, text):
+    """Run the lines of `text` as a script in the pane, and wait until it
+    ended."""
     nonce = uuid.uuid4().hex[:12]
-    script = os.path.join(app.home, f"marked-{nonce}.sh")
+    script = os.path.join(app.home, f"script-{nonce}.sh")
     with open(script, "w") as f:
-        f.write(
-            "printf '\\033]133;C\\007'\n"
-            f"sleep {seconds}\n"
-            "printf '\\033]133;D;0\\007'\n"
-            f"echo ended-{nonce}\n"
-        )
+        f.write(f"{text}\necho ended-{nonce}\n")
     app.pane_run(f"/bin/sh {script}", pane=pane["id"])
     wait_for(
         lambda: f"ended-{nonce}" in (app.pane_text(pane=pane["id"], scrollback=True) or ""),
         timeout=60,
-        message=f"the command of {seconds} s to end",
+        message="the script to end",
     )
+
+
+def _run_marked(app, pane, seconds):
+    """Run a command of `seconds` with its own OSC 133 marks. CI's login
+    shell sends no marks, so the script prints them."""
+    _run_script(app, pane, f"printf '\\033]133;C\\007'\nsleep {seconds}\nprintf '\\033]133;D;0\\007'")
 
 
 def test_a_finished_command_notifies_by_the_ghostty_keys(app, ghostty_config, fresh_tab, live_pane):
@@ -251,6 +252,26 @@ def test_a_finished_command_notifies_by_the_ghostty_keys(app, ghostty_config, fr
     _run_marked(app, live_pane, 2)
     wait_for(lambda: count() > 1, timeout=30, message="the notification with a shorter time")
     assert count() == 2, "never posted a notification"
+
+
+def test_a_program_notifies_by_desktop_notifications(app, ghostty_config, fresh_tab, live_pane):
+    """OSC 9 from a pane that is not focused posts, and posts nothing under
+    `desktop-notifications = false`."""
+    posted = f"pane {live_pane['id']} notification posted".lower()
+
+    def count():
+        return app.app_log().lower().count(posted)
+
+    def notify():
+        _run_script(app, live_pane, "printf '\\033]9;hello\\007'")
+
+    app.cli_json("tab", "new")
+    ghostty_config("desktop-notifications = false\n")
+    notify()
+    ghostty_config("")
+    notify()
+    wait_for(lambda: count() > 0, timeout=30, message="the notification of the program")
+    assert count() == 1, "desktop-notifications = false posted a notification"
 
 
 BAD_HOST = "e2e-badhost.invalid"
