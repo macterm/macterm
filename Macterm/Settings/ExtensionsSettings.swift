@@ -45,8 +45,8 @@ struct ExtensionsSettings: View {
                     title: String(localized: "Extensions", comment: "Settings pane"),
                     caption: String(
                         localized: """
-                        An extension adds screens to the command palette, for example Git branches or Docker \
-                        containers. Install one from the list, or write your own.
+                        An extension adds screens to the command palette and panels to the project screen, for \
+                        example for Git or Docker. Install one from the list, or write your own.
                         """
                     ),
                     docs: .extensions
