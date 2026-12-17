@@ -46,6 +46,10 @@ packages:
   Yams:
     url: https://github.com/jpsim/Yams
     from: "5.0.0"
+  # The Markdown parser of the Markdown view (Macterm/Markdown).
+  swift-cmark:
+    url: https://github.com/swiftlang/swift-cmark
+    exactVersion: "0.9.0"
 
 targets:
   Macterm:
@@ -177,6 +181,10 @@ targets:
         product: Sparkle
       - package: Yams
         product: Yams
+      - package: swift-cmark
+        product: cmark-gfm
+      - package: swift-cmark
+        product: cmark-gfm-extensions
       - sdk: AppIntents.framework
       - sdk: AppKit.framework
       - sdk: Carbon.framework
@@ -189,6 +197,8 @@ targets:
       - sdk: MetalKit.framework
       - sdk: QuartzCore.framework
       - sdk: UserNotifications.framework
+      # The HTML parser of the Markdown view. It is in macOS.
+      - sdk: libxml2.tbd
     postCompileScripts:
       # Copy the session server (built from server/ or downloaded as its
       # prebuilt by setup.sh) into the app bundle at
@@ -280,6 +290,8 @@ targets:
         excludes:
           - AGENTS.md
           - CLAUDE.md
+          # The tests read these files in the checkout.
+          - "Markdown/Fixtures"
     dependencies:
       - target: Macterm
     settings:
