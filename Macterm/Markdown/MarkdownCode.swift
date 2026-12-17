@@ -106,7 +106,8 @@ actor MarkdownHighlighter {
     /// A block over one of these limits stays plain. Nothing can stop a
     /// pattern of Prism that runs, and the time of some grows with the square
     /// of the text: an odd block of 100,000 characters took minutes. At these
-    /// limits, the slowest of 5000 odd blocks took a few seconds.
+    /// limits, all but two of 4664 odd blocks took less than 3 seconds, and the
+    /// slowest (Zig) took 19.
     static let longestCode = 10000
     static let longestLine = 500
     /// Code in a README takes some milliseconds. After a block that takes
