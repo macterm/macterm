@@ -194,9 +194,11 @@ struct MactermPaneEntity: AppEntity {
         DisplayRepresentation(title: "\(title)", subtitle: project.map { "\($0)" })
     }
 
+    /// nil for a pane with no session: the entity's identity is the name.
     @MainActor
-    init(_ pane: Pane, projectID: UUID, in ctx: AppCommandContext) {
-        id = pane.sessionName
+    init?(_ pane: Pane, projectID: UUID, in ctx: AppCommandContext) {
+        guard let session = pane.sessionName else { return nil }
+        id = session
         title = pane.displayTitle
         project = IntentTargets.projectName(projectID, in: ctx)
         workingDirectory = SurfaceRegistry.shared.view(of: pane)?.currentPwd ?? pane.projectPath
@@ -223,7 +225,7 @@ extension MactermPaneEntity {
     @MainActor
     static func annotate(_ view: NSView, for pane: Pane, addressable: Bool) {
         guard #available(macOS 15.4, *) else { return }
-        view.appEntityIdentifier = addressable ? identifier(forSession: pane.sessionName) : nil
+        view.appEntityIdentifier = addressable ? pane.sessionName.map { identifier(forSession: $0) } : nil
     }
 }
 
@@ -231,7 +233,7 @@ struct MactermPaneQuery: EntityStringQuery, EnumerableEntityQuery {
     @MainActor
     private func all() async throws -> [MactermPaneEntity] {
         let ctx = try await MactermIntentHost.shared.context()
-        return IntentTargets.allPanes(in: ctx).map { MactermPaneEntity($0.pane, projectID: $0.projectID, in: ctx) }
+        return IntentTargets.allPanes(in: ctx).compactMap { MactermPaneEntity($0.pane, projectID: $0.projectID, in: ctx) }
     }
 
     @MainActor

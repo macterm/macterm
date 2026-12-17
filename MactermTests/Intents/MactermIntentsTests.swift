@@ -439,7 +439,7 @@ struct MactermIntentsTests {
         let pane = try #require(appState.liveTabs[project.id]?.tabs.first?.splitRoot.allPanes().first)
         let ctx = AppCommandContext(appState: appState, projectStore: projectStore)
 
-        let entity = MactermPaneEntity(pane, projectID: project.id, in: ctx)
+        let entity = try #require(MactermPaneEntity(pane, projectID: project.id, in: ctx))
 
         // NOT `pane.id`: pane UUIDs are fresh on every restore, so a shortcut
         // keyed on one would break silently at the first relaunch.
@@ -460,7 +460,7 @@ struct MactermIntentsTests {
         MactermPaneEntity.annotate(view, for: pane, addressable: true)
 
         let identifier = try #require(view.appEntityIdentifier)
-        #expect(identifier == MactermPaneEntity.identifier(forSession: pane.sessionName))
+        #expect(identifier == MactermPaneEntity.identifier(forSession: pane.session))
         // The identifier resolves through the same lookup as every pane intent.
         let ctx = AppCommandContext(appState: appState, projectStore: projectStore)
         #expect(try IntentTargets.pane(session: identifier.identifier, in: ctx).pane === pane)
@@ -502,7 +502,7 @@ struct MactermIntentsTests {
         let intent = RunCommandInMactermPaneIntent()
         intent.command = "ls"
         intent.submit = true
-        intent.pane = MactermPaneEntity(pane, projectID: project.id, in: ctx)
+        intent.pane = try #require(MactermPaneEntity(pane, projectID: project.id, in: ctx))
 
         await #expect(throws: MactermIntentError.self) { try await intent.perform() }
     }
@@ -517,11 +517,11 @@ struct MactermIntentsTests {
         let intent = RunCommandInMactermPaneIntent()
         intent.command = ""
         intent.submit = true
-        intent.pane = MactermPaneEntity(
+        intent.pane = try #require(MactermPaneEntity(
             pane,
             projectID: project.id,
             in: AppCommandContext(appState: appState, projectStore: projectStore)
-        )
+        ))
 
         await #expect(throws: MactermIntentError.self) { try await intent.perform() }
     }
@@ -535,11 +535,11 @@ struct MactermIntentsTests {
 
         let intent = SendKeyToMactermPaneIntent()
         intent.key = "ctrl+nonsense"
-        intent.pane = MactermPaneEntity(
+        intent.pane = try #require(MactermPaneEntity(
             pane,
             projectID: project.id,
             in: AppCommandContext(appState: appState, projectStore: projectStore)
-        )
+        ))
 
         await #expect(throws: MactermIntentError.self) { try await intent.perform() }
     }
@@ -580,11 +580,11 @@ struct MactermIntentsTests {
 
         let intent = GetMactermPaneContentsIntent()
         intent.scrollback = false
-        intent.pane = MactermPaneEntity(
+        intent.pane = try #require(MactermPaneEntity(
             pane,
             projectID: project.id,
             in: AppCommandContext(appState: appState, projectStore: projectStore)
-        )
+        ))
 
         await #expect(throws: MactermIntentError.self) { try await intent.perform() }
     }

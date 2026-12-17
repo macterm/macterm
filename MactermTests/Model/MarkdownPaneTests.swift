@@ -1,0 +1,254 @@
+import AppKit
+import Foundation
+@testable import Macterm
+import SwiftUI
+import Testing
+
+/// A pane that shows a Markdown file (design/019 §2): the app makes no
+/// session name, no shell and no view for it, and each place that takes a
+/// pane for a terminal leaves it out.
+@MainActor
+struct MarkdownPaneTests {
+    private static let file = "/src/api/docs/README.md"
+
+    private func document(_ projectID: UUID, path: String = "/tmp") -> Pane {
+        Pane(projectPath: path, projectID: projectID, markdown: Self.file)
+    }
+
+    /// A project whose first tab has a terminal and, next to it, a document.
+    /// The pane is the one of the mirror after the server's answer.
+    private func host() throws -> (state: AppState, project: Project, tab: TerminalTab, terminal: Pane, document: Pane) {
+        let state = TestModel.appState()
+        let project = TestModel.project(state, name: "p", path: "/tmp")
+        let tab = try #require(state.model.tabs(of: project.id).first)
+        let terminal = try #require(tab.splitRoot.allPanes().first)
+        let made = document(project.id)
+        _ = try #require(state.writer.paneSplit(tab: tab.id, target: terminal.id, new: made, direction: .horizontal))
+        return try (state, project, tab, terminal, #require(tab.splitRoot.findPane(id: made.id)))
+    }
+
+    // MARK: - The pane and the model
+
+    @Test
+    func a_document_has_a_file_name_for_a_title_and_no_session() {
+        let pane = document(UUID())
+        #expect(pane.content == .markdown(file: Self.file))
+        #expect(pane.sessionName == nil)
+        #expect(pane.markdownFile == Self.file)
+        #expect(pane.displayTitle == "README.md")
+        #expect(pane.sessionLink == nil)
+        #expect(Pane(projectPath: "/tmp", projectID: UUID()).markdownFile == nil)
+    }
+
+    @Test
+    func the_mirror_makes_no_session_name_and_follows_a_change_of_the_file() throws {
+        let mirror = ModelMirror()
+        func tab(_ file: String) -> MactermProtocol.Tab {
+            .init(id: "t1", root: .split(.init(
+                id: "s1",
+                dir: .horizontal,
+                ratio: 0.5,
+                first: .pane(.init(id: "a", session: "macterm-x-a")),
+                second: .pane(.init(id: "b", session: "", host: "me@box", slug: "api", originPath: "me@box:/src", markdown: file))
+            )))
+        }
+        mirror.install(.init(
+            epoch: 1,
+            seq: 1,
+            model: .init(projects: [.init(id: "p1", name: "One", path: "/a", tabs: [tab(Self.file)])]),
+            sessions: [],
+            client: 1
+        ))
+        let pane = try #require(mirror.pane(mirror.uuid("b")))
+        #expect(pane.content == .markdown(file: Self.file))
+        #expect(pane.isRemote)
+        #expect(pane.sessionSlug == "api")
+        #expect(mirror.pane(mirror.uuid("a"))?.sessionName == "macterm-x-a")
+
+        mirror.apply(.init(seq: 2, events: [.model(.tabChanged(.init(project: "p1", tab: tab("/src/plan.md"))))]))
+        #expect(mirror.pane(mirror.uuid("b")) === pane)
+        #expect(pane.markdownFile == "/src/plan.md")
+    }
+
+    @Test
+    func a_terminal_pane_never_takes_a_file() {
+        let pane = Pane(projectPath: "/tmp", projectID: UUID(), sessionName: "macterm-x-a")
+        pane.showMarkdown(Self.file)
+        #expect(pane.content == .terminal(session: "macterm-x-a"))
+    }
+
+    @Test
+    func the_server_keeps_a_document_that_the_app_makes() throws {
+        let (state, _, _, terminal, document) = try host()
+        let value = try #require(state.model.paneValue(document.id))
+        #expect(value.session.isEmpty)
+        #expect(value.markdown == Self.file)
+        #expect(state.model.paneValue(terminal.id)?.markdown == nil)
+        #expect(document.markdownFile == Self.file)
+    }
+
+    // MARK: - No shell and no view
+
+    @Test
+    func no_document_is_warmed() throws {
+        let (state, _, _, terminal, document) = try host()
+        var warmed: [UUID] = []
+        state.incubatePane = { warmed.append($0.id) }
+        state.warmStaggered([document])
+        #expect(warmed.isEmpty)
+        state.warmStaggered([terminal])
+        #expect(warmed == [terminal.id])
+    }
+
+    @Test
+    func a_leaf_of_a_document_makes_no_terminal_view() throws {
+        let (state, project, _, _, document) = try host()
+        let windowID = UUID()
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: SplitTreeView(
+            node: .pane(document),
+            focusedPaneID: nil,
+            isActiveProject: true,
+            projectID: project.id,
+            isSplit: true,
+            onFocusPane: { _ in },
+            onSplit: { _, _, _ in },
+            onClosePane: { _ in },
+            onAdaptiveBackgroundChange: { _, _ in }
+        ).environment(state).environment(\.paneHost, .window(windowID)))
+        window.contentView?.layoutSubtreeIfNeeded()
+        defer { window.contentView = nil }
+        // The dim of an unfocused split asks for the surface of this window,
+        // so the body ran.
+        #expect(SurfaceRegistry.shared.existingSurface(for: document, in: .window(windowID)) != nil)
+        #expect(SurfaceRegistry.shared.view(of: document) == nil)
+    }
+
+    // MARK: - Closing
+
+    @Test
+    func a_close_never_asks_and_ends_no_session() async throws {
+        let (state, project, tab, _, document) = try host()
+        state.confirmCloseSurface = { .always }
+        #expect(!document.needsConfirmClose)
+        #expect(await !state.judgeClose([document]))
+
+        let ended = LockedBox<[String]>([])
+        var client = SessionClient.noop
+        client.killSession = { name in ended.mutate { $0.append(name) } }
+        client.killRemoteSession = { _, name in ended.mutate { $0.append(name) } }
+        state.sessionClient = client
+        // The app itself ends the session of a remote pane that leaves the
+        // model. The terminal comes last, so the wait for it is enough.
+        let remote = [
+            self.document(project.id, path: "me@box:/src"),
+            Pane(projectPath: "me@box:/src", projectID: project.id, sessionName: "macterm-x-remote"),
+        ]
+        for pane in remote {
+            _ = try #require(state.writer.paneSplit(tab: tab.id, target: document.id, new: pane, direction: .vertical))
+        }
+        for id in [document.id] + remote.map(\.id) {
+            #expect(state.writer.paneClose(id))
+            #expect(tab.splitRoot.findPane(id: id) == nil)
+        }
+        let deadline = ContinuousClock.now + .seconds(5)
+        while ended.value.isEmpty, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(ended.value == ["macterm-x-remote"])
+    }
+
+    // MARK: - Sessions
+
+    @Test
+    func two_documents_are_not_clients_of_one_session() throws {
+        let (state, project, tab, terminal, document) = try host()
+        _ = try #require(state.writer.paneSplit(
+            tab: tab.id,
+            target: document.id,
+            new: self.document(project.id),
+            direction: .vertical
+        ))
+        #expect(Set(state.sessionAttachments().keys) == [terminal.sessionName])
+        var claims = 0
+        state.sendClaim = { _ in
+            claims += 1
+            return true
+        }
+        state.claimSessionLeadership(document)
+        #expect(claims == 0)
+        #expect(!state.isLedFromAnotherWindow(document, window: UUID()))
+        // The empty name of the wire is no session.
+        state.outdatedSessions = [""]
+        #expect(state.outdatedPanes(in: tab).isEmpty)
+        #expect(!state.showsOutdatedSessionBadge(document))
+        #expect(state.localPane(session: "") == nil)
+        #expect(state.remotePane(session: "") == nil)
+    }
+
+    @Test
+    func a_shortcut_never_names_a_document() throws {
+        let (state, project, _, terminal, document) = try host()
+        let ctx = AppCommandContext(appState: state, projectStore: TestModel.projectStore(state))
+        #expect(IntentTargets.allPanes(in: ctx).map(\.pane.id) == [terminal.id])
+        #expect(MactermPaneEntity(document, projectID: project.id, in: ctx) == nil)
+        #expect(throws: MactermIntentError.self) { try IntentTargets.pane(session: "", in: ctx) }
+    }
+
+    @Test
+    func copy_session_id_is_off_for_a_document() throws {
+        let (state, project, _, terminal, document) = try host()
+        let ctx = AppCommandContext(appState: state, projectStore: TestModel.projectStore(state))
+        state.focusPane(document.id, projectID: project.id)
+        #expect(AppCommand.copySessionID.action(in: ctx) == nil)
+        state.focusPane(terminal.id, projectID: project.id)
+        #expect(AppCommand.copySessionID.action(in: ctx) != nil)
+    }
+
+    // MARK: - Layouts and pinned tabs
+
+    @Test
+    func a_declared_terminal_does_not_reuse_a_document() throws {
+        let (_, project, tab, _, document) = try host()
+        let file = LayoutFile(tabs: [LayoutTab(name: nil, layout: .split(LayoutBranch(
+            direction: .horizontal,
+            ratio: 0.5,
+            first: .pane(LayoutPane(cwd: nil, run: nil)),
+            second: .pane(LayoutPane(cwd: nil, run: nil))
+        )))])
+        let plan = LayoutReconciler.plan(layout: file, tabs: [tab], projectRoot: "/tmp", projectID: project.id)
+        #expect(plan.panesToDestroy.contains { $0 === document })
+        #expect(plan.tabs[0].root.allPanes().allSatisfy { $0.sessionName != nil })
+    }
+
+    @Test
+    func a_pinned_tab_with_only_documents_stays_at_launch() async throws {
+        let dir = TestModel.folder("pinned-document")
+        let store = GUIStateStore(fileURL: dir.appending(path: "gui-state.json"))
+        let files = ProjectFileStore(directoryURL: dir.appending(path: "projects", directoryHint: .isDirectory))
+        let state = TestModel.appState(guiStateStore: store, projectFiles: files)
+        state.sessionClient = .noop
+        let project = TestModel.project(state, name: "p", path: "/tmp")
+        let tabID = try #require(state.createTab(projectID: project.id, projectPath: "/tmp"))
+        let terminal = try #require(state.model.tab(tabID)?.splitRoot.allPanes().first)
+        #expect(state.writer.paneReplace(terminal.id, with: document(project.id)))
+        state.pinTab(tabID, fromProject: project.id)
+
+        let relaunched = TestModel.relaunch(state, guiStateStore: store, projectFiles: files)
+        relaunched.incubatePane = { _ in }
+        var dead = SessionClient.noop
+        dead.isBundled = { true }
+        dead.listSessions = { [] }
+        relaunched.sessionClient = dead
+        await relaunched.restoreAtLaunch(projectStore: TestModel.projectStore(relaunched)).value
+
+        let panes = try #require(relaunched.model.tab(tabID)).splitRoot.allPanes()
+        #expect(panes.map(\.markdownFile) == [Self.file])
+    }
+}

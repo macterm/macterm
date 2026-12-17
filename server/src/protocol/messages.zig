@@ -899,7 +899,7 @@ pub const Zoom = struct {
 pub const RemovedPane = struct {
     pub const field_doc = .{
         .id = "The pane.",
-        .session = "The id of the session of the pane.",
+        .session = "The id of the session of the pane. Empty for a pane that showed a Markdown file.",
         .host = "The host of the session. Null for a pane of this Mac.",
     };
 
@@ -1453,10 +1453,11 @@ pub const PaneReplace = struct {
 };
 
 /// Changes the fields of a pane that are not null: the folders that a new
-/// session of the pane starts in.
+/// session of the pane starts in, and the file of a pane that shows a
+/// Markdown file (a link to another file).
 pub const PaneSet = struct {
     pub const name = "pane.set";
-    pub const doc = "Sets the working directory of a pane.";
+    pub const doc = "Sets the working directory of a pane, or the file of a pane that shows a Markdown file.";
     pub const since = 3;
     pub const senders: []const Trust = &.{.local};
 
@@ -1465,11 +1466,13 @@ pub const PaneSet = struct {
             .id = "The pane.",
             .cwd = "The working directory of the shell of the pane.",
             .host_session_dir = "For a remote pane, the folder of its shell on the host.",
+            .markdown = "The Markdown file to show: an absolute path on the host of the pane, or macterm:whats-new. A terminal pane refuses it.",
         };
 
         id: PaneId,
         cwd: ?[]const u8 = null,
         host_session_dir: ?[]const u8 = null,
+        markdown: ?[]const u8 = null,
     };
     pub const Result = struct {};
 };
@@ -3140,7 +3143,7 @@ pub const PaneRemoved = struct {
 
     pub const field_doc = .{
         .id = "The id of the pane.",
-        .session = "The id of the session of the pane.",
+        .session = "The id of the session of the pane. Empty for a pane that showed a Markdown file.",
         .host = "The host of the session. Null for a pane of this Mac.",
     };
 };

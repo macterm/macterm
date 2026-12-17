@@ -692,6 +692,7 @@ final class ModelMirror {
             let pane = panes[id] ?? registered[id] ?? makePane(value, id: id, projectID: projectID)
             panes[id] = pane
             if pane.projectID != projectID { pane.rebind(projectID: projectID) }
+            if let file = value.markdown { pane.showMarkdown(file) }
             seen.insert(id)
             return .pane(pane)
         case let .split(value):
@@ -710,13 +711,16 @@ final class ModelMirror {
 
     /// A pane that the model has and the app did not make in this run: a
     /// pane of a restore, or of another client. Its new session starts in
-    /// the folder that the model kept (`cwd`), else where it was made.
+    /// the folder that the model kept (`cwd`), else where it was made. A pane
+    /// that shows a Markdown file gets no session name.
     private func makePane(_ value: MactermProtocol.Pane, id: UUID, projectID: UUID) -> Pane {
         let pane = Pane(
             projectPath: value.cwd ?? value.originPath,
             projectID: projectID,
             id: id,
-            sessionName: value.session.isEmpty ? nil : value.session
+            sessionSlug: value.slug.isEmpty ? nil : value.slug,
+            sessionName: value.session.isEmpty ? nil : value.session,
+            markdown: value.markdown
         )
         if pane.isRemote { pane.hostSessionDirectory = value.hostSessionDir }
         return pane

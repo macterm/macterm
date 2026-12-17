@@ -59,7 +59,7 @@ struct RemoteHostTests {
 
             // Both panes wait. The host's backoff holds the sweep's try: the
             // two lost panes are one streak, not two.
-            let waits = [left, right].map { pane in Task { try await fake.host.nextTry(for: pane.sessionName) } }
+            let waits = [left, right].map { pane in Task { try await fake.host.nextTry(for: pane.session) } }
             try await until { fake.waiters(left) == 1 && fake.waiters(right) == 1 }
             fake.host.reconnect(answered: false, now: retryAt - 1)
             #expect(!left.isRemoteReconnecting && !right.isRemoteReconnecting)
@@ -82,7 +82,7 @@ struct RemoteHostTests {
             fake.fails = true
             let pane = fake.pane()
             await #expect(throws: RemoteHost.Failure.self) { try await fake.attachment(pane) }
-            let wait = Task { try await fake.host.nextTry(for: pane.sessionName) }
+            let wait = Task { try await fake.host.nextTry(for: pane.session) }
             try await until { fake.waiters(pane) == 1 }
             fake.host.reconnect(answered: false, now: Date())
             #expect(!pane.isRemoteReconnecting)
@@ -104,7 +104,7 @@ struct RemoteHostTests {
             for pane in [keyed, other] {
                 await #expect(throws: RemoteHost.Failure.self) { try await fake.attachment(pane) }
             }
-            let wait = Task { try await fake.host.nextTry(for: other.sessionName) }
+            let wait = Task { try await fake.host.nextTry(for: other.session) }
             try await until { fake.waiters(other) == 1 }
             #expect(fake.host.nextTryAt != nil)
             fake.host.reconnect(answered: false, now: Date())
@@ -129,9 +129,9 @@ struct RemoteHostTests {
             fake.fails = true
             let pane = fake.pane()
             await #expect(throws: RemoteHost.Failure.self) { try await fake.attachment(pane) }
-            let views = (0 ..< 2).map { _ in Task { try await fake.host.nextTry(for: pane.sessionName) } }
+            let views = (0 ..< 2).map { _ in Task { try await fake.host.nextTry(for: pane.session) } }
             try await until { fake.waiters(pane) == 2 }
-            fake.host.retry(pane.sessionName)
+            fake.host.retry(pane.session)
             #expect(pane.remoteLinkBadge == .reconnecting)
             for view in views {
                 #expect(try await view.value == true)
@@ -149,7 +149,7 @@ struct RemoteHostTests {
             ask.cancel()
             await #expect(throws: CancellationError.self) { try await ask.value }
 
-            let wait = Task { try await fake.host.nextTry(for: pane.sessionName) }
+            let wait = Task { try await fake.host.nextTry(for: pane.session) }
             try await until { fake.waiters(pane) == 1 }
             wait.cancel()
             await #expect(throws: CancellationError.self) { try await wait.value }
@@ -165,7 +165,7 @@ struct RemoteHostTests {
             let pane = fake.pane()
             let quiet = Task { try await fake.attachment(pane, prompts: false) }
             try await until { fake.connects == [false] }
-            fake.host.retry(pane.sessionName)
+            fake.host.retry(pane.session)
             try await until { fake.connects == [false, true] }
             fake.releaseConnect()
             guard case .channel = try await quiet.value else {
@@ -269,7 +269,7 @@ struct RemoteHostTests {
             defer { driver.stop() }
             driver.start()
             try await until { view.snapshot().exit != nil }
-            #expect(fake.host.sessions[pane.sessionName] == nil)
+            #expect(fake.host.sessions[pane.session] == nil)
         }
     }
 
@@ -365,7 +365,7 @@ struct RemoteHostTests {
         func pane() -> Pane {
             let pane = Pane(projectPath: "fake:\(directory)", projectID: UUID())
             let panes = panes
-            panes.mutate { $0[pane.sessionName] = pane }
+            panes.mutate { $0[pane.session] = pane }
             hosts.pane = { [panes] session in panes.value[session] }
             return pane
         }
@@ -373,16 +373,16 @@ struct RemoteHostTests {
         private let panes = LockedBox<[String: Pane]>([:])
 
         func waiters(_ pane: Pane) -> Int {
-            host.waiterCount(for: pane.sessionName)
+            host.waiterCount(for: pane.session)
         }
 
         func attachment(_ pane: Pane, prompts: Bool = true) async throws -> RemoteHost.Attachment {
             let host = try #require(hosts.host(of: pane))
-            return try await host.attachment(for: pane.sessionName, pane: pane, directory: directory, prompts: prompts)
+            return try await host.attachment(for: pane.session, pane: pane, directory: directory, prompts: prompts)
         }
 
         func driver(_ pane: Pane, _ view: RecordingPaneHost) -> OneViewDriver {
-            OneViewDriver(name: pane.sessionName, surface: view, hosts: hosts, slowConnectAfter: .seconds(60))
+            OneViewDriver(name: pane.session, surface: view, hosts: hosts, slowConnectAfter: .seconds(60))
         }
 
         /// Leaves no session and no server behind.

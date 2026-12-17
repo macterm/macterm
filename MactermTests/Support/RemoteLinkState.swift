@@ -12,9 +12,9 @@ extension Pane {
         let host = linkHost ?? testHosts.host(remoteDestination ?? "local")
         linkHost = host
         host.setLinkState(
-            of: sessionName,
-            lost: lost ?? host.isLost(sessionName),
-            reconnecting: reconnecting ?? host.isReconnecting(sessionName)
+            of: session,
+            lost: lost ?? host.isLost(session),
+            reconnecting: reconnecting ?? host.isReconnecting(session)
         )
     }
 }
