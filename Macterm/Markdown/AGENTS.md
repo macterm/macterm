@@ -19,9 +19,9 @@ This file loads when you work in `Macterm/Markdown/`. The root `AGENTS.md` has t
 
 ## The color of code
 
-- `MarkdownHighlighter` finds the tokens of a code block with Prism (`prism.js`) in JavaScriptCore, not on the main thread. Prism gets the code as text and gives back ranges. A language that Prism does not know, and a block over `longestCode`, stay plain.
-- **The colors are not in the text.** The builder puts a `MarkdownCodeBlock` on the text of each block, and `MarkdownLayoutManager` gives AppKit the colors of the part that it draws. To color all the text of a 5 MB file took 17 seconds on the main thread.
-- A new text of the same document takes the tokens of the blocks that it keeps (`MarkdownView.colorCode(known:)`), so code does not flash at each save.
+- `MarkdownHighlighter` finds the tokens of a code block with Prism (`prism.js`) in JavaScriptCore, not on the main thread. A language that Prism does not know and a block over a limit of the highlighter stay plain. After a slow block, the rest of the document stays plain. Do not raise the limits without a measurement of odd text: nothing can stop Prism in a block.
+- **The colors are not in the text.** The builder puts a `MarkdownCodeBlock` on the text of each block, and `MarkdownLayoutManager` gives AppKit the colors of the part that it draws. Do not put them in the text: that holds the main thread in a large file.
+- A new text of the same document takes the tokens of the blocks that it keeps (`MarkdownView.colorCode(known:)`).
 - `MarkdownCode.Kind` has the colors, and the token names of Prism for each. They are system colors.
 - `prism.js` is made by `scripts/bundle-prism.py`, which has the version, the hash and the languages. Do not edit it by hand.
 

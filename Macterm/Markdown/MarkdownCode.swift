@@ -65,8 +65,8 @@ struct MarkdownCode: Hashable {
     static func language(of pre: MarkdownNode) -> String? {
         let name = pre.first("code")?.attributes["class"]?
             .split(separator: " ").first { $0.hasPrefix("language-") }?.dropFirst("language-".count)
-        // rustdoc writes its options after a comma: `rust,ignore`.
-        let language = (name ?? pre.attributes["lang"]?[...])?.prefix { $0 != "," }.lowercased()
+        // Options can follow the name: `rust,ignore`, `js{1,3}`, `js:line-numbers`.
+        let language = (name ?? pre.attributes["lang"]?[...])?.prefix { !",{:".contains($0) }.lowercased()
         return language?.isEmpty == false ? language : nil
     }
 }
@@ -103,21 +103,38 @@ final class MarkdownCodeBlock: NSObject {
 actor MarkdownHighlighter {
     static let shared = MarkdownHighlighter()
 
-    /// A longer block stays plain. The time of some patterns of Prism grows
-    /// faster than the text, and nothing can stop a pattern that runs.
-    static let longestCode = 100_000
+    /// A block over one of these limits stays plain. Nothing can stop a
+    /// pattern of Prism that runs, and the time of some grows with the square
+    /// of the text: an odd block of 100,000 characters took minutes. At these
+    /// limits, the slowest of 5000 odd blocks took a few seconds.
+    static let longestCode = 10000
+    static let longestLine = 500
+    /// Code in a README takes some milliseconds. After a block that takes
+    /// longer than this, the rest of the document stays plain.
+    private let longestTime: Duration
+
+    init(longestTime: Duration = .seconds(1)) {
+        self.longestTime = longestTime
+    }
 
     /// Names in use for languages that Prism has under another name.
     private static let aliases = [
         "c#": "csharp",
         "c++": "cpp",
+        "cc": "cpp",
         "console": "shell-session",
         "golang": "go",
+        "h": "c",
+        "hpp": "cpp",
         "jsonc": "json5",
         "make": "makefile",
         "objective-c": "objectivec",
         "patch": "diff",
+        "pwsh": "powershell",
         "rs": "rust",
+        "terraform": "hcl",
+        "tf": "hcl",
+        "vue": "html",
         "zsh": "bash",
     ]
 
@@ -161,8 +178,6 @@ actor MarkdownHighlighter {
         context.exceptionHandler = { _, error in
             logger.error("Prism: \(error?.toString() ?? "", privacy: .public)")
         }
-        // With no page, Prism must not look for code to color by itself.
-        context.evaluateScript("var Prism = { manual: true, disableWorkerMessageHandler: true };")
         context.evaluateScript(prism)
         let kinds = MarkdownCode.Kind.allCases.flatMap { kind in
             kind.names.split(separator: " ").map { [String($0), kind.rawValue] as [Any] }
@@ -174,9 +189,11 @@ actor MarkdownHighlighter {
     }()
 
     /// The tokens that have a color, in the order of the text. Empty for a
-    /// language that Prism does not know.
+    /// block that stays plain.
     func tokens(in code: MarkdownCode) -> [MarkdownCode.Token] {
-        guard code.text.utf16.count <= Self.longestCode else { return [] }
+        guard code.text.utf16.count <= Self.longestCode,
+              code.text.split(whereSeparator: \.isNewline).allSatisfy({ $0.utf16.count <= Self.longestLine })
+        else { return [] }
         let language = Self.aliases[code.language] ?? code.language
         let numbers = function?.call(withArguments: [code.text, language])?.toArray() as? [Int] ?? []
         return stride(from: 0, to: numbers.count - 2, by: 3).compactMap { index in
@@ -186,14 +203,12 @@ actor MarkdownHighlighter {
         }
     }
 
-    /// The tokens of each block. It stops between two blocks when the task is
-    /// cancelled.
-    func tokens(in blocks: Set<MarkdownCode>) -> [MarkdownCode: [MarkdownCode.Token]] {
-        var result: [MarkdownCode: [MarkdownCode.Token]] = [:]
-        for block in blocks {
-            if Task.isCancelled { break }
-            result[block] = tokens(in: block)
-        }
-        return result
+    /// The tokens of a block, and whether Prism took too long for it.
+    func timedTokens(in code: MarkdownCode) -> (tokens: [MarkdownCode.Token], isSlow: Bool) {
+        // The first block also loads Prism. That is not its time.
+        _ = function
+        let start = ContinuousClock.now
+        let tokens = tokens(in: code)
+        return (tokens, ContinuousClock.now - start > longestTime)
     }
 }

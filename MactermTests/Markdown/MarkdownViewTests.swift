@@ -378,6 +378,30 @@ struct MarkdownViewTests {
         #expect(codeColor(of: "var", in: view) == .systemPurple)
     }
 
+    @Test
+    func aSectionThatOpensDuringTheColoringKeepsTheColors() async throws {
+        let view = try await view("<details><summary>S</summary>\n\n```swift\nlet a = 1\n```\n\n</details>\n\n```swift\nvar b = 2\n```")
+        defer { close() }
+        let key = try #require(view.textView.attributedString().attribute(.link, at: 0, effectiveRange: nil) as? String)
+        for _ in 0 ..< 3 {
+            view.follow(MarkdownLink(key, from: view.url))
+        }
+        await view.waitForColor()
+        #expect(codeColor(of: "let", in: view) == .systemPurple)
+        #expect(codeColor(of: "var", in: view) == .systemPurple)
+    }
+
+    @Test
+    func theRestStaysPlainAfterASlowBlock() async throws {
+        let view = try MarkdownView(url: write(code))
+        defer { close() }
+        view.highlighter = MarkdownHighlighter(longestTime: .zero)
+        await view.waitForLoad()
+        await view.waitForColor()
+        #expect(codeColor(of: "let", in: view) == .systemPurple)
+        #expect(codeColor(of: "var b = 2", in: view) == nil)
+    }
+
     /// AppKit asks the layout manager for the colors while it draws.
     @Test
     func theScreenHasTheColorsOfCode() async throws {

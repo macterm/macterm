@@ -81,6 +81,7 @@ final class MarkdownView: NSView {
     private var forward: [Visit] = []
     private var watcher: MarkdownFileWatcher?
     private var reading: Task<Void, Never>?
+    var highlighter = MarkdownHighlighter.shared
     private var coloring: Task<Void, Never>?
 
     init(url: URL) {
@@ -250,8 +251,9 @@ final class MarkdownView: NSView {
         guard let builder, let storage = textView.textStorage, let range = range(ofSection: key),
               let text = builder.setOpen(isOpen, section: key)
         else { return }
+        let oldBlocks = codeBlocks
         storage.replaceCharacters(in: range, with: text)
-        colorCode()
+        colorCode(known: oldBlocks)
     }
 
     private func range(ofSection key: String) -> NSRange? {
@@ -298,30 +300,40 @@ final class MarkdownView: NSView {
         return blocks
     }
 
-    /// Finds the tokens of the new code blocks, not on the main thread, so the
-    /// text does not wait for them. A block that the text before also had gets
-    /// its tokens at once, so it does not flash at each reload.
-    private func colorCode(known: [MarkdownCodeBlock] = []) {
+    /// Finds the tokens of the new code blocks in the order of the text, not
+    /// on the main thread, so the text does not wait for them. A block that the
+    /// text before also had gets its tokens at once, so it does not flash at
+    /// each reload.
+    private func colorCode(known: [MarkdownCodeBlock]) {
         coloring?.cancel()
-        var new = codeBlocks.filter { $0.tokens == nil }
-        if !known.isEmpty {
-            let pairs = known.compactMap { block in block.tokens.map { (block.code, $0) } }
-            let known = Dictionary(pairs, uniquingKeysWith: { first, _ in first })
-            for block in new {
-                block.tokens = known[block.code]
-            }
-            new.removeAll { $0.tokens != nil }
+        let pairs = known.compactMap { block in block.tokens.map { (block.code, $0) } }
+        var found = Dictionary(pairs, uniquingKeysWith: { first, _ in first })
+        let new = codeBlocks.filter { block in
+            if block.tokens == nil { block.tokens = found[block.code] }
+            return block.tokens == nil
         }
         guard !new.isEmpty else { return }
-        let codes = new.map(\.code)
+        let highlighter = highlighter
         coloring = Task { [weak self] in
-            let found = await MarkdownHighlighter.shared.tokens(in: Set(codes))
-            guard !Task.isCancelled, let self else { return }
             for block in new {
+                var isSlow = false
+                if found[block.code] == nil {
+                    (found[block.code], isSlow) = await highlighter.timedTokens(in: block.code)
+                }
+                // The tokens are right for the block also when it is no longer
+                // on screen, or when a new task runs.
                 block.tokens = found[block.code]
+                // The colors need no new layout (`MarkdownLayoutManager`).
+                self?.textView.needsDisplay = true
+                if isSlow {
+                    logger.info("a code block took too long to color, language \(block.code.language, privacy: .public)")
+                    for block in new where block.tokens == nil {
+                        block.tokens = []
+                    }
+                    return
+                }
+                if Task.isCancelled || self == nil { return }
             }
-            // The colors need no new layout (`MarkdownLayoutManager`).
-            textView.needsDisplay = true
         }
     }
 

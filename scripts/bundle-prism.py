@@ -64,7 +64,7 @@ def main():
     parts = [f"/* Prism {VERSION} (MIT, https://prismjs.com). Made by scripts/bundle-prism.py. Do not edit. */"]
     parts.append(read("components/prism-core.min.js"))
     parts += [read(f"components/prism-{name}.min.js") for name in order]
-    OUTPUT.write_text(";\n".join(parts).replace("*/;", "*/") + "\n")
+    OUTPUT.write_text(";\n".join(parts) + "\n")
     print(f"{OUTPUT.name}: {len(order)} languages, {OUTPUT.stat().st_size} bytes")
 
 

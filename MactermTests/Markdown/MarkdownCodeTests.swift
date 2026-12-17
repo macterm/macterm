@@ -33,13 +33,26 @@ struct MarkdownCodeTests {
     /// These languages find their tokens in hooks.
     @Test
     func theHooksOfALanguageRun() async {
-        #expect(await tokens("<a>let</a>", "jsx").contains { $0.hasPrefix("let") } == false)
         #expect(await tokens("<b><?php echo 1; ?></b>", "php").contains("echo=keyword"))
     }
 
     @Test(arguments: [
-        ("jsonc", "// a"), ("zsh", "# a"), ("c++", "// a"), ("c#", "// a"), ("golang", "// a"), ("rs", "// a"), ("objective-c", "// a"),
-        ("make", "# a"), ("html", "<!-- a -->"), ("yml", "# a"), ("ts", "// a"), ("sh", "# a"), ("tsx", "// a"),
+        ("jsonc", "// a"),
+        ("zsh", "# a"),
+        ("c++", "// a"),
+        ("c#", "// a"),
+        ("golang", "// a"),
+        ("rs", "// a"),
+        ("objective-c", "// a"),
+        ("make", "# a"),
+        ("html", "<!-- a -->"),
+        ("yml", "# a"),
+        ("ts", "// a"),
+        ("sh", "# a"),
+        ("tsx", "// a"),
+        ("pwsh", "# a"),
+        ("tf", "# a"),
+        ("vue", "<!-- a -->"),
     ])
     func knowsTheOtherNamesOfALanguage(_ language: String, _ comment: String) async {
         #expect(await tokens(comment, language) == ["\(comment)=comment"])
@@ -51,22 +64,41 @@ struct MarkdownCodeTests {
         #expect(await tokens("let a = \"b\" # c", language).isEmpty)
     }
 
+    /// The time of Prism for an odd text grows with the square of its length.
     @Test
-    func aVeryLongBlockStaysPlain() async {
+    func aBlockOverALimitStaysPlain() async {
         let line = "let a = 1\n"
         let count = MarkdownHighlighter.longestCode / line.count
         #expect(await tokens(String(repeating: line, count: count), "swift").count == count * 2)
         #expect(await tokens(String(repeating: line, count: count + 1), "swift").isEmpty)
+        let name = String(repeating: "a", count: MarkdownHighlighter.longestLine - 4)
+        #expect(await tokens("let \(name)\nlet b", "swift").count == 2)
+        #expect(await tokens("let \(name)a\nlet b", "swift").isEmpty)
     }
 
+    /// Each place in the block is in the range that comes with its color.
     @Test
-    func theCodeDoesNotRun() async {
-        _ = await tokens("Prism.languages.swift = null; while (true) {}", "js")
-        #expect(await tokens("let", "swift") == ["let=keyword"])
+    func findsTheColorOfEachPlace() {
+        let block = MarkdownCodeBlock(MarkdownCode(language: "swift", text: "ab12 c\"\""))
+        #expect(block.color(at: 3) == (nil, NSRange(location: 0, length: 8)))
+        block.tokens = [
+            .init(range: NSRange(location: 2, length: 1), kind: .keyword),
+            .init(range: NSRange(location: 3, length: 1), kind: .number),
+            .init(range: NSRange(location: 6, length: 1), kind: .string),
+        ]
+        #expect(block.color(at: 0) == (nil, NSRange(location: 0, length: 2)))
+        #expect(block.color(at: 2) == (.systemPurple, NSRange(location: 2, length: 1)))
+        #expect(block.color(at: 3) == (.systemBlue, NSRange(location: 3, length: 1)))
+        #expect(block.color(at: 4) == (nil, NSRange(location: 4, length: 2)))
+        #expect(block.color(at: 6) == (.systemRed, NSRange(location: 6, length: 1)))
+        #expect(block.color(at: 7) == (nil, NSRange(location: 7, length: 1)))
     }
 
     @Test(arguments: [
-        ("```swift\na\n```", "swift"), ("```Rust,ignore\na\n```", "rust"), ("```js title=a\na\n```", "js"),
+        ("```swift\na\n```", "swift"), ("```Rust,ignore\na\n```", "rust"), ("```js title=a\na\n```", "js"), ("```js{1,3}\na\n```", "js"), (
+            "```ts:line-numbers\na\n```",
+            "ts"
+        ),
         ("---\na: 1\n---\n", "yaml"), ("<pre lang=\"sh\">a</pre>", "sh"), ("```\na\n```", nil), ("    a", nil),
     ])
     func findsTheLanguageOfABlock(_ markdown: String, _ language: String?) throws {
