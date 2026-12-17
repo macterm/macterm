@@ -29,7 +29,50 @@ struct MarkdownFileTests {
         #expect(try MarkdownFile.read(write(Data([0x41, 0x00]))) == .notText)
         #expect(try MarkdownFile.read(write(Data("abcd".utf8)), sizeLimit: 3) == .tooLarge)
         #expect(try MarkdownFile.read(write(Data("abc".utf8)), sizeLimit: 3) == .text("abc"))
-        #expect(MarkdownFile.read(folder.appending(path: "none.md")) == .missing)
+        #expect(MarkdownFile.read(folder.appending(path: "none.md")) == .unreadable)
+        #expect(MarkdownFile.read(folder) == .unreadable)
+    }
+}
+
+@MainActor
+struct MarkdownFileWatcherTests {
+    private let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+
+    @Test
+    func tellsOfEachChangeOfTheFileOnly() async throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appending(path: "a.md")
+        try Data("1".utf8).write(to: url)
+        var changes = 0
+        let watcher = MarkdownFileWatcher(url: url) { changes += 1 }
+        func wait(for count: Int) async {
+            for _ in 0 ..< 100 where changes < count {
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+        }
+        // A folder that changes more often than the wait of the watcher.
+        let noise = Task { @MainActor in
+            for number in 0 ..< 1000 where !Task.isCancelled {
+                try? Data().write(to: folder.appending(path: "\(number).log"))
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+        }
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(changes == 0)
+        // An editor that writes a second file and renames it, two times.
+        try Data("22".utf8).write(to: url, options: .atomic)
+        await wait(for: 1)
+        #expect(changes == 1)
+        try Data("333".utf8).write(to: url, options: .atomic)
+        await wait(for: 2)
+        #expect(changes == 2)
+        noise.cancel()
+        // A write in the new file.
+        try Data("4444".utf8).write(to: url)
+        await wait(for: 3)
+        #expect(changes == 3)
+        withExtendedLifetime(watcher) {}
     }
 }
 

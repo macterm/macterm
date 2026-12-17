@@ -7,12 +7,17 @@ import Testing
 @MainActor
 struct MarkdownViewTests {
     private let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
-    private let window = NSWindow(
-        contentRect: NSRect(x: 0, y: 0, width: 820, height: 800),
-        styleMask: [.titled],
-        backing: .buffered,
-        defer: true
-    )
+    private let window: NSWindow = {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 820, height: 800),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: true
+        )
+        window.isReleasedWhenClosed = false
+        return window
+    }()
+
     private let neighbor = NSTextView(frame: NSRect(x: 0, y: 0, width: 100, height: 100))
 
     private func write(_ text: String, _ name: String = "a.md") throws -> URL {
@@ -23,7 +28,6 @@ struct MarkdownViewTests {
     }
 
     private func view(_ url: URL) async throws -> MarkdownView {
-        window.isReleasedWhenClosed = false
         let view = MarkdownView(url: url)
         let content = try #require(window.contentView)
         view.frame = content.bounds
@@ -72,6 +76,7 @@ struct MarkdownViewTests {
         let view = try await view("# A")
         defer { close() }
         #expect(view.textView.textLayoutManager == nil)
+        #expect(!view.textView.drawsBackground && view.textView.enclosingScrollView?.drawsBackground == false)
         #expect(window.firstResponder === view.textView)
     }
 
@@ -110,6 +115,43 @@ struct MarkdownViewTests {
     }
 
     @Test
+    func aFileThatIsGoneKeepsItsText() async throws {
+        let view = try await view("# A")
+        defer { close() }
+        try FileManager.default.removeItem(at: view.url)
+        try await Task.sleep(for: .milliseconds(400))
+        await view.waitForLoad()
+        #expect(view.textView.string == "A\n")
+        try Data("# B".utf8).write(to: view.url)
+        await wait { view.textView.string == "B\n" }
+        #expect(view.textView.string == "B\n")
+    }
+
+    @Test
+    func aSectionThatTheUserOpensDuringAReloadStaysOpen() async throws {
+        let section = "<details><summary>More</summary>\n\ninside\n\n</details>"
+        let view = try await view(section)
+        defer { close() }
+        _ = try write("first\n\n" + section)
+        view.reload()
+        view.follow(.section("0#More"))
+        await view.waitForLoad()
+        #expect(view.textView.string.hasPrefix("first"))
+        #expect(view.textView.string.contains("inside"))
+    }
+
+    @Test
+    func aChangeDuringTheFirstReadShows() async throws {
+        let url = try write("# Old")
+        let view = MarkdownView(url: url)
+        defer { close() }
+        _ = try write("# New")
+        view.reload()
+        await view.waitForLoad()
+        #expect(view.textView.string == "New\n")
+    }
+
+    @Test
     func textSizeKeepsThePlace() async throws {
         let view = try await view(long)
         defer { close() }
@@ -134,30 +176,65 @@ struct MarkdownViewTests {
 
     @Test
     func aLinkIntoAClosedSectionOpensIt() async throws {
-        let view = try await view("<details><summary>More</summary>\n\n## Deep\n\n</details>\n")
+        let view = try await view("<details><summary>More</summary>\n\n\(long)\n\n## Deep\n\n\(long)</details>\n")
         defer { close() }
-        view.follow(.anchor("deep"))
+        // As a click on the link does it.
+        #expect(view.textView(view.textView, clickedOnLink: "#deep", at: 0))
         #expect(view.textView.string.contains("Deep"))
+        #expect(view.textView.visibleRect.contains(NSPoint(x: 10, y: view.textView.top(
+            ofCharacterAt: (view.textView.string as NSString).range(of: "Deep").location
+        ) + 1)))
     }
 
     @Test
-    func backGoesToThePlaceInTheFileBefore() async throws {
-        let other = try write("# Other", "b.md")
+    func backAndForwardGoToThePlaceInTheOtherFile() async throws {
+        let other = try write(long, "b.md")
         let view = try await view(long)
         defer { close() }
-        var changes = 0
-        view.onFileChange = { changes += 1 }
+        let first = view.url
+        var visited: [URL] = []
+        view.onNavigate = { visited.append(view.url) }
+        #expect(!view.canGoBack)
         scroll(view, to: "Paragraph 200.")
         view.follow(.document(other, anchor: nil))
         await view.waitForLoad()
-        #expect(view.url == other)
-        #expect(changes == 1)
-        #expect(view.textView.string == "Other\n")
-        #expect(try window.performKeyEquivalent(with: key("[", code: 33, .command)))
+        #expect(screenText(view) == "Paragraph 0.\n")
+        scroll(view, to: "Paragraph 100.")
+        view.goBack()
         await view.waitForLoad()
-        #expect(view.url.lastPathComponent == "a.md")
-        #expect(changes == 2)
         #expect(screenText(view) == "Paragraph 200.\n")
+        #expect(!view.canGoBack)
+        view.goForward()
+        await view.waitForLoad()
+        #expect(screenText(view) == "Paragraph 100.\n")
+        #expect(visited == [other, first, other])
+        view.goBack()
+        view.follow(.document(other, anchor: nil))
+        #expect(!view.canGoForward, "a new link ends the way forward")
+    }
+
+    @Test
+    func theKeysOfTheTerminalStayFree() async throws {
+        _ = try await view("# A")
+        defer { close() }
+        #expect(try !window.performKeyEquivalent(with: key("[", code: 33, .command)))
+        #expect(try !window.performKeyEquivalent(with: key("r", code: 15, .command)))
+    }
+
+    @Test
+    func spaceAndTheArrowsScroll() async throws {
+        let view = try await view(long)
+        defer { close() }
+        let clip = try #require(view.textView.enclosingScrollView?.contentView)
+        try view.textView.keyDown(with: key("\u{F701}", code: 125, [.function, .numericPad]))
+        let line = clip.bounds.minY
+        #expect(line > 0)
+        try view.textView.keyDown(with: key(" ", code: 49, []))
+        await wait { clip.bounds.minY > line + 300 }
+        #expect(clip.bounds.minY > line + 300)
+        try view.textView.keyDown(with: key(" ", code: 49, .shift))
+        await wait { clip.bounds.minY < line + 100 }
+        #expect(clip.bounds.minY < line + 100)
     }
 
     @Test

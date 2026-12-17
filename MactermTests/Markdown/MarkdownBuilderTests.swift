@@ -89,6 +89,40 @@ struct MarkdownBuilderTests {
         #expect(try attributes(of: "text", in: text)[.markdownHeading] == nil)
     }
 
+    @Test(arguments: ["#\n\ntext", "<h2></h2>\n<p>text</p>"])
+    func aParagraphAfterAnEmptyHeadingIsNoHeading(_ source: String) throws {
+        #expect(try attributes(of: "text", in: build(source))[.markdownHeading] == nil)
+    }
+
+    @Test
+    func aLevelTwoHeadingKeepsItsParagraphToo() throws {
+        let found = try attributes(of: "Title", in: build("<h2 id=\"x\"><p align=\"center\">Title</p></h2>"))
+        #expect(found[.markdownHeading] as? Int == 2)
+        #expect((found[.paragraphStyle] as? NSParagraphStyle)?.alignment == .center)
+        #expect((found[.markdownAnchors] as? MarkdownNames)?.names.contains("x") == true)
+    }
+
+    @Test
+    func aKeyIsMonospaced() throws {
+        #expect(try (attributes(of: "Esc", in: build("<kbd>Esc</kbd>"))[.font] as? NSFont)?.isFixedPitch == true)
+    }
+
+    @Test
+    func aStartNumberInAFileCannotBeTooLarge() {
+        #expect(text("<ol start=\"9223372036854775807\"><li>a</li><li>b</li></ol>").contains("b"))
+    }
+
+    @Test(arguments: ["- a\n- <details><summary>More</summary>in</details>", "> <details><summary>More</summary>in</details>"])
+    func aSectionKeepsTheSpaceAfterIt(_ source: String) throws {
+        let builder = MarkdownBuilder(outline: MarkdownOutline(MarkdownParser.parse(source)))
+        func space(_ text: NSAttributedString) -> CGFloat? {
+            (text.attribute(.paragraphStyle, at: text.length - 1, effectiveRange: nil) as? NSParagraphStyle)?.paragraphSpacing
+        }
+        let before = space(builder.build())
+        #expect(try space(#require(builder.setOpen(true, section: "0#More"))) == before)
+        #expect(try space(#require(builder.setOpen(false, section: "0#More"))) == before)
+    }
+
     @Test
     func inlineCodeAndKeysHaveABackground() throws {
         let text = build("`code` <kbd>K</kbd>")
@@ -113,9 +147,9 @@ struct MarkdownBuilderTests {
     func headingsHaveLevelsAndAnchors() throws {
         let text = build("# One\n\n## It's *two*!\n\n## It's two\n\n<a name=\"here\"></a>\n\nend")
         #expect(try attributes(of: "One", in: text)[.markdownHeading] as? Int == 1)
-        #expect(try attributes(of: "One", in: text)[.markdownAnchors] as? [String] == ["one"])
-        #expect(try attributes(of: "It's", in: text)[.markdownAnchors] as? [String] == ["its-two"])
-        #expect(try attributes(of: "end", in: text)[.markdownAnchors] as? [String] == ["here"])
+        #expect(try (attributes(of: "One", in: text)[.markdownAnchors] as? MarkdownNames)?.names == ["one"])
+        #expect(try (attributes(of: "It's", in: text)[.markdownAnchors] as? MarkdownNames)?.names == ["its-two"])
+        #expect(try (attributes(of: "end", in: text)[.markdownAnchors] as? MarkdownNames)?.names == ["here"])
         let anchors = MarkdownOutline(MarkdownParser.parse("## a\n\n## a\n\n## a")).headingAnchors.values.sorted()
         #expect(anchors == ["a", "a-1", "a-2"])
     }
@@ -124,7 +158,7 @@ struct MarkdownBuilderTests {
     func footnotesLinkToTheirText() throws {
         let text = build("a[^1]\n\n[^1]: The note.")
         #expect(try attributes(of: "1", in: text)[.link] as? String == "#fn-1")
-        #expect(try attributes(of: "The note", in: text)[.markdownAnchors] as? [String] == ["fn-1"])
+        #expect(try (attributes(of: "The note", in: text)[.markdownAnchors] as? MarkdownNames)?.names == ["fn-1"])
         #expect(!text.string.contains("↩"))
     }
 

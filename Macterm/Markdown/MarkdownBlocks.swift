@@ -1,16 +1,33 @@
 import AppKit
 
 extension NSAttributedString.Key {
-    /// The names that a link in the document can go to (`[String]`), on the
+    /// The names that a link in the document can go to (`MarkdownNames`), on the
     /// first character of their place.
     static let markdownAnchors = NSAttributedString.Key("macterm.markdown.anchors")
     /// The level of a heading (`Int`), for the headings rotor of VoiceOver.
     static let markdownHeading = NSAttributedString.Key("macterm.markdown.heading")
-    /// The `<details>` sections that a paragraph is in (`[String]`, the outer
-    /// one first), so that a section finds its own text.
+    /// The `<details>` sections that a paragraph is in (`MarkdownNames`, the
+    /// outer one first), so that a section finds its own text.
     static let markdownSections = NSAttributedString.Key("macterm.markdown.sections")
     /// The background of inline code or of a key has a thin edge.
     static let markdownKeyCap = NSAttributedString.Key("macterm.markdown.keyCap")
+}
+
+/// Names as the value of a text attribute. An array is not a good value: its
+/// hash is its count, and AppKit keeps the attributes of a text in a hash
+/// table, so a document with thousands of headings took minutes.
+final class MarkdownNames: NSObject {
+    let names: [String]
+
+    init(_ names: [String]) {
+        self.names = names
+    }
+
+    override var hash: Int { names.hashValue }
+
+    override func isEqual(_ object: Any?) -> Bool {
+        (object as? MarkdownNames)?.names == names
+    }
 }
 
 /// A block of text with a drawing behind it: a fill (code, alerts), a bar

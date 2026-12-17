@@ -59,8 +59,17 @@ enum MarkdownParser {
         defer { cmark_node_free(document) }
         guard let rendered = cmark_render_html(document, options, cmark_parser_get_syntax_extensions(parser)) else { return nil }
         defer { free(rendered) }
-        return "<html><body>" + String(cString: rendered) + "</body></html>"
+        return "<html><body>" + markParagraphsInHeadings(String(cString: rendered)) + "</body></html>"
     }
+
+    /// libxml2 ends a heading at a `<p>` in it, but browsers do not, and some
+    /// READMEs have their title there (`<h1><p align="center">`). The mark
+    /// tells such a paragraph from one that comes after an empty heading.
+    private static func markParagraphsInHeadings(_ html: String) -> String {
+        html.replacing(/(<[hH][1-6](?:\s[^>]*)?>\s*<[pP])(?=[\s>])/) { "\($0.1) \(headingMark)=\"\"" }
+    }
+
+    private static let headingMark = "data-macterm-in-heading"
 
     private static func tree(_ html: String) -> MarkdownNode {
         let options = HTML_PARSE_RECOVER.rawValue | HTML_PARSE_NOERROR.rawValue
@@ -92,25 +101,20 @@ enum MarkdownParser {
                     attributes: attributes(of: node),
                     children: nodes(from: node.children)
                 )
-                if element.tag == "p", let heading = emptyHeading(at: result) {
-                    result.removeSubrange(heading...)
-                    result.append(MarkdownNode(tag: "h1", attributes: element.attributes, children: element.children))
+                if element.attributes[headingMark] != nil, let index = result.lastIndex(where: { $0.tag != MarkdownNode.textTag }) {
+                    let heading = result[index]
+                    result.removeSubrange(index...)
+                    result.append(MarkdownNode(
+                        tag: heading.tag,
+                        attributes: element.attributes.merging(heading.attributes) { $1 },
+                        children: element.children
+                    ))
                 } else {
                     result.append(element)
                 }
             }
         }
         return result
-    }
-
-    /// The place of an `<h1>` with nothing in it, when it is the last element.
-    /// libxml2 ends a heading at a `<p>` in it, but browsers do not, and some
-    /// READMEs have their title there (`<h1><p align="center">`).
-    private static func emptyHeading(at nodes: [MarkdownNode]) -> Int? {
-        guard let last = nodes.lastIndex(where: { $0.tag != MarkdownNode.textTag || !$0.isBlank }),
-              nodes[last].tag == "h1", nodes[last].children.allSatisfy(\.isBlank)
-        else { return nil }
-        return last
     }
 
     private static func attributes(of node: xmlNode) -> [String: String] {

@@ -50,6 +50,9 @@ final class MarkdownBuilder {
     private(set) var openSections: [String: Bool]
 
     private var sections: [String: Section] = [:]
+    /// The space after a section that ends a list or a quote. The element
+    /// around it set it, so a new text of the section needs it again.
+    private var spacingAfterSections: [String: CGFloat] = [:]
     private var output = NSMutableAttributedString()
     /// The open paragraph.
     private var line = NSMutableAttributedString()
@@ -87,6 +90,7 @@ final class MarkdownBuilder {
         return collect {
             if let anchor = section.node.attributes["id"] { pendingAnchors.append(anchor) }
             details(section.node, key: key, section.style)
+            if let spacing = spacingAfterSections[key] { setLastSpacing(spacing, from: 0, in: section.style) }
         }
     }
 
@@ -186,17 +190,22 @@ final class MarkdownBuilder {
         let piece = NSMutableAttributedString(string: text, attributes: attributes(style))
         if style.isInlineCode || style.isKey {
             // Room for the round background, with no spaces in copied text.
-            piece.addAttribute(.kern, value: 3, range: NSRange(location: piece.length - 1, length: 1))
-            if line.length > 0 { line.addAttribute(.kern, value: 3, range: NSRange(location: line.length - 1, length: 1)) }
+            Self.addSpaceAfterLastCharacter(of: piece)
+            Self.addSpaceAfterLastCharacter(of: line)
         }
         append(piece)
+    }
+
+    private static func addSpaceAfterLastCharacter(of text: NSMutableAttributedString) {
+        guard text.length > 0 else { return }
+        text.addAttribute(.kern, value: 3, range: (text.string as NSString).rangeOfComposedCharacterSequence(at: text.length - 1))
     }
 
     private func append(_ piece: NSAttributedString) {
         let start = line.length
         line.append(piece)
         guard piece.length > 0, !pendingAnchors.isEmpty else { return }
-        line.addAttribute(.markdownAnchors, value: pendingAnchors, range: NSRange(location: start, length: 1))
+        line.addAttribute(.markdownAnchors, value: MarkdownNames(pendingAnchors), range: NSRange(location: start, length: 1))
         pendingAnchors = []
     }
 
@@ -247,7 +256,7 @@ final class MarkdownBuilder {
         let all = NSRange(location: 0, length: line.length)
         line.addAttribute(.paragraphStyle, value: paragraph, range: all)
         if let heading = style.heading { line.addAttribute(.markdownHeading, value: heading, range: all) }
-        if !style.sections.isEmpty { line.addAttribute(.markdownSections, value: style.sections, range: all) }
+        if !style.sections.isEmpty { line.addAttribute(.markdownSections, value: MarkdownNames(style.sections), range: all) }
         output.append(line)
         line = NSMutableAttributedString()
     }
@@ -283,19 +292,20 @@ final class MarkdownBuilder {
         return NSAttributedString(attachment: attachment)
     }
 
-    /// Sets the space after the last paragraph since `start`.
-    private func setLastSpacing(_ spacing: CGFloat, from start: Int) {
+    /// Sets the space after the last paragraph since `start`, at the end of an
+    /// element with the style `outer` around it.
+    private func setLastSpacing(_ spacing: CGFloat, from start: Int, in outer: Style) {
         guard output.length > start else { return }
-        Self.setLastSpacing(spacing * scale, in: output)
-    }
-
-    static func setLastSpacing(_ spacing: CGFloat, in text: NSMutableAttributedString) {
-        let last = (text.string as NSString).paragraphRange(for: NSRange(location: text.length - 1, length: 0))
-        guard let current = text.attribute(.paragraphStyle, at: last.location, effectiveRange: nil) as? NSParagraphStyle,
+        let last = (output.string as NSString).paragraphRange(for: NSRange(location: output.length - 1, length: 0))
+        guard let current = output.attribute(.paragraphStyle, at: last.location, effectiveRange: nil) as? NSParagraphStyle,
               let changed = current.mutableCopy() as? NSMutableParagraphStyle
         else { return }
-        changed.paragraphSpacing = spacing
-        text.addAttribute(.paragraphStyle, value: changed, range: last)
+        changed.paragraphSpacing = spacing * scale
+        output.addAttribute(.paragraphStyle, value: changed, range: last)
+        let keys = (output.attribute(.markdownSections, at: last.location, effectiveRange: nil) as? MarkdownNames)?.names ?? []
+        for key in keys where !outer.sections.contains(key) {
+            spacingAfterSections[key] = spacing
+        }
     }
 
     // MARK: Elements
@@ -384,7 +394,7 @@ final class MarkdownBuilder {
             style.isInlineCode = !style.isPreformatted
         case "kbd":
             style.isKey = true
-            style.size *= 0.9
+            style.isMonospaced = true
         case "sup":
             style.baseline += style.size * 0.35
             style.size *= 0.75
@@ -437,7 +447,8 @@ final class MarkdownBuilder {
         let isOrdered = node.tag == "ol"
         let format: NSTextList.MarkerFormat = isOrdered ? .decimal : (style.lists.count.isMultiple(of: 2) ? .disc : .circle)
         let list = NSTextList(markerFormat: format, options: 0)
-        list.startingItemNumber = Int(node.attributes["start"] ?? "") ?? 1
+        // The limit is the one of Markdown: nine digits.
+        list.startingItemNumber = Int(node.attributes["start"] ?? "").map { min(max($0, -999_999_999), 999_999_999) } ?? 1
         style.lists.append(list)
         style.indent += 24 * scale
         style.spacing = 3
@@ -463,7 +474,7 @@ final class MarkdownBuilder {
             marker = nil
             number += 1
         }
-        if style.lists.count == 1 { setLastSpacing(outer.spacing + 2, from: start) }
+        if style.lists.count == 1 { setLastSpacing(outer.spacing + 2, from: start, in: outer) }
     }
 
     /// The check box of a task: a symbol in place of the item's bullet, as in
@@ -615,7 +626,7 @@ final class MarkdownBuilder {
         }
         endParagraph(style)
         // The last paragraph has no space after it in the block.
-        setLastSpacing(0, from: start)
+        setLastSpacing(0, from: start, in: outer)
     }
 
     // MARK: Tables

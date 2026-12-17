@@ -5,7 +5,8 @@ enum MarkdownFileContent: Equatable {
     case text(String)
     case tooLarge
     case notText
-    case missing
+    /// Gone, not a file, or with no permission to read it.
+    case unreadable
 }
 
 /// The Markdown files of the view: which files are Markdown, and how it
@@ -20,7 +21,9 @@ enum MarkdownFile {
     }
 
     static func read(_ url: URL, sizeLimit: Int = sizeLimit) -> MarkdownFileContent {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return .missing }
+        // A pipe would block the read.
+        let values = try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey])
+        guard values?.isRegularFile == true, let handle = try? FileHandle(forReadingFrom: url) else { return .unreadable }
         defer { try? handle.close() }
         // One byte more than the limit tells a larger file, with no read of
         // all of it.
@@ -29,7 +32,7 @@ enum MarkdownFile {
             // An empty file gives nil.
             data = try handle.read(upToCount: sizeLimit + 1) ?? Data()
         } catch {
-            return .missing
+            return .unreadable
         }
         guard data.count <= sizeLimit else { return .tooLarge }
         guard !data.contains(0), let text = String(bytes: data, encoding: .utf8) else { return .notText }
@@ -37,15 +40,29 @@ enum MarkdownFile {
     }
 }
 
-/// Tells the view that its file may have changed.
+/// Tells the view that its file changed.
 ///
 /// It watches the file for a write in place, and the folder for a new file
 /// under the same name, because most editors write a second file and rename
-/// it. The calls are a hint, and they come for other files of the folder too:
-/// the owner compares what it reads.
+/// it.
 @MainActor
 final class MarkdownFileWatcher {
+    /// What tells one state of the file from the next, with no read of it.
+    private struct Stamp: Equatable {
+        let number: Int?
+        let size: Int?
+        let date: Date?
+
+        init(_ url: URL) {
+            let attributes = try? FileManager.default.attributesOfItem(atPath: url.path(percentEncoded: false))
+            number = attributes?[.systemFileNumber] as? Int
+            size = attributes?[.size] as? Int
+            date = attributes?[.modificationDate] as? Date
+        }
+    }
+
     private let url: URL
+    private var stamp: Stamp
     private let onChange: @MainActor () -> Void
     private var folder: DispatchSourceFileSystemObject?
     private var file: DispatchSourceFileSystemObject?
@@ -53,6 +70,7 @@ final class MarkdownFileWatcher {
 
     init(url: URL, onChange: @escaping @MainActor () -> Void) {
         self.url = url.resolvingSymlinksInPath()
+        stamp = Stamp(self.url)
         self.onChange = onChange
         folder = source(for: self.url.deletingLastPathComponent(), [.write])
         watchFile()
@@ -79,12 +97,17 @@ final class MarkdownFileWatcher {
         return source
     }
 
-    /// One save can give some events. The wait puts them together.
+    /// One save can give some events. The wait puts them together. A new event
+    /// does not start the wait again, because a folder can change all the time.
     private func changed() {
-        pending?.cancel()
+        guard pending == nil else { return }
         pending = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(100))
             guard !Task.isCancelled, let self else { return }
+            pending = nil
+            let stamp = Stamp(url)
+            guard stamp != self.stamp else { return }
+            self.stamp = stamp
             // The name can be a new file now.
             watchFile()
             onChange()

@@ -31,8 +31,8 @@ final class MarkdownTextView: NSTextView {
         view.usesFindBar = true
         view.isIncrementalSearchingEnabled = true
         view.displaysLinkToolTips = true
-        view.drawsBackground = true
-        view.backgroundColor = .textBackgroundColor
+        // The background of the host shows through.
+        view.drawsBackground = false
         // The builder sets the color of a link.
         view.linkTextAttributes = [.cursor: NSCursor.pointingHand]
         view.autoresizingMask = [.width]
@@ -48,12 +48,14 @@ final class MarkdownTextView: NSTextView {
     }
 
     /// Escape goes to the document view, which closes the find bar.
-    /// A text view that nobody can edit makes no command from the key.
+    /// Space is Page Down, as in a web page. A text view that nobody can edit
+    /// makes no command from these keys.
     override func keyDown(with event: NSEvent) {
-        if event.keyCode == 53, event.modifierFlags.isDisjoint(with: HotkeyRegistry.comparableModifierMask) {
-            nextResponder?.tryToPerform(#selector(cancelOperation(_:)), with: nil)
-        } else {
-            super.keyDown(with: event)
+        switch (event.keyCode, event.modifierFlags.intersection(HotkeyRegistry.comparableModifierMask)) {
+        case (53, []): nextResponder?.tryToPerform(#selector(cancelOperation(_:)), with: nil)
+        case (49, []): pageDown(nil)
+        case (49, .shift): pageUp(nil)
+        default: super.keyDown(with: event)
         }
     }
 
@@ -77,7 +79,10 @@ final class MarkdownTextView: NSTextView {
         let point = NSPoint(x: 0, y: visibleRect.minY - textContainerOrigin.y)
         let glyph = layoutManager.glyphIndex(for: point, in: textContainer)
         let index = layoutManager.characterIndexForGlyph(at: glyph)
-        return (index, visibleRect.minY - top(ofCharacterAt: index))
+        // The line as it is on screen. `top(ofCharacterAt:)` would make the
+        // layout above it, which can move it.
+        let line = layoutManager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: textContainer)
+        return (index, point.y - line.minY)
     }
 
     func scroll(toCharacter index: Int, offset: CGFloat = -12) {
@@ -105,19 +110,19 @@ final class MarkdownTextView: NSTextView {
     static func plainText(of text: NSAttributedString) -> String {
         let string = text.string as NSString
         var result = ""
-        var lastRow: (table: ObjectIdentifier, row: Int)?
+        var lastCell: NSTextTableBlock?
         var start = 0
         while start < string.length {
             let range = string.paragraphRange(for: NSRange(location: start, length: 0))
             start = NSMaxRange(range)
             let style = text.attribute(.paragraphStyle, at: range.location, effectiveRange: nil) as? NSParagraphStyle
             let cell = style?.textBlocks.lazy.compactMap { $0 as? NSTextTableBlock }.last
-            let row = cell.map { (table: ObjectIdentifier($0.table), row: $0.startingRow) }
             if !result.isEmpty {
-                let isSameRow = row != nil && row?.table == lastRow?.table && row?.row == lastRow?.row
-                result += isSameRow ? "\t" : "\n"
+                let isSameRow = cell != nil && cell?.table === lastCell?.table && cell?.startingRow == lastCell?.startingRow
+                // The paragraphs of one cell stay in it.
+                result += cell != nil && cell === lastCell ? " " : isSameRow ? "\t" : "\n"
             }
-            lastRow = row
+            lastCell = cell
             result += plainLine(string.substring(with: range), isListItem: !(style?.textLists.isEmpty ?? true))
         }
         return string.hasSuffix("\n") ? result + "\n" : result

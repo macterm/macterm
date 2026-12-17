@@ -3209,7 +3209,7 @@
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "세부사항"
+            "value" : "세부 정보"
           }
         },
         "zh-Hans" : {
@@ -3613,22 +3613,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "失败，退出代码 %lld"
-          }
-        }
-      }
-    },
-    "File Not Found" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "파일을 찾을 수 없음"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "找不到文件"
           }
         }
       }
@@ -5524,6 +5508,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Macterm 从提示符中存储密钥密码短语。请在提示符处输入一次并存储。"
+          }
+        }
+      }
+    },
+    "Macterm shows Markdown files in UTF-8 only." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm은 UTF-8 Markdown 파일만 보여 줍니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 仅显示 UTF-8 编码的 Markdown 文件。"
+          }
+        }
+      }
+    },
+    "Macterm shows Markdown files of 5 MB or less." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm은 5MB 이하의 Markdown 파일을 보여 줍니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 可显示不超过 5 MB 的 Markdown 文件。"
           }
         }
       }
@@ -11100,38 +11116,6 @@
         }
       }
     },
-    "The Markdown preview shows files in UTF-8 only." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Markdown 미리보기는 UTF-8 파일만 표시합니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Markdown 预览仅显示 UTF-8 文件。"
-          }
-        }
-      }
-    },
-    "The Markdown preview shows files of 5 MB or less." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Markdown 미리보기는 5MB 이하의 파일을 표시합니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Markdown 预览显示不超过 5 MB 的文件。"
-          }
-        }
-      }
-    },
     "The answer is incorrect." : {
       "localizations" : {
         "ko" : {
@@ -11272,22 +11256,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "文件目标指向另一台电脑，或包含查询或片段。"
-          }
-        }
-      }
-    },
-    "The file was moved or deleted." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "파일이 이동되었거나 삭제되었습니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "文件已被移动或删除。"
           }
         }
       }
@@ -11987,6 +11955,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "这些功能需要 Apple 智能。Apple 的设备端模型完成所有工作，因此任何内容都不会离开这台 Mac。"
+          }
+        }
+      }
+    },
+    "This File Cannot Be Opened" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 파일을 열 수 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法打开此文件"
           }
         }
       }
@@ -13571,7 +13555,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "小心"
+            "value" : "当心"
           }
         }
       }
@@ -13619,7 +13603,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "注意"
+            "value" : "备注"
           }
         }
       }
