@@ -3,8 +3,8 @@ import AppKit
 import SwiftUI
 import Testing
 
-/// Where the remove button (−) of Edit Panels is (Ethan, UI reviews 0985 and
-/// 0998): its center is on the panel's top-left corner, and the part outside
+/// The place and the shape of the remove button (−) of Edit Panels (Ethan, UI
+/// reviews 0985, 0998 and 1005): it is a circle, its center is on the panel's top-left corner, and the part outside
 /// the panel draws and takes a click. The real project screen runs in a
 /// window that is not shown, because both are facts of the laid-out view.
 @MainActor
@@ -106,19 +106,26 @@ struct PanelEditChromeTests {
         return !h.isOnScreen
     }
 
-    /// The button's center, and points of its capsule (about 38 × 24 pt) on
+    /// The button's center, and points of its circle (about 24 pt wide) on
     /// each side of the corner.
     @Test(arguments: [
         CGSize.zero,
-        CGSize(width: -10, height: -6), CGSize(width: 10, height: -6),
-        CGSize(width: -10, height: 6), CGSize(width: 10, height: 6),
+        CGSize(width: -6, height: -6), CGSize(width: 6, height: -6),
+        CGSize(width: -6, height: 6), CGSize(width: 6, height: 6),
     ])
     func a_click_on_each_part_of_the_button_removes_the_panel(offset: CGSize) async throws {
         #expect(try await removes(at: offset), "\(offset)")
     }
 
+    /// The button is as wide as it is high: the ends of a capsule, 15 pt to
+    /// each side of the corner, are not part of it.
+    @Test(arguments: [CGFloat(-15), 15])
+    func a_click_beside_the_circle_removes_nothing(x: CGFloat) async throws {
+        #expect(try await !removes(at: CGSize(width: x, height: 0)), "\(x)")
+    }
+
     /// The panel's own content is not the button: its title and its icon
-    /// start under the capsule.
+    /// start under the circle.
     @Test
     func a_click_inside_the_panel_removes_nothing() async throws {
         #expect(try await !removes(at: CGSize(width: 15, height: 18)))

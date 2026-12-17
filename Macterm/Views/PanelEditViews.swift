@@ -27,12 +27,13 @@ struct PanelEditChrome: ViewModifier {
             .overlay(alignment: .topLeading) {
                 if isEditing {
                     // The style of the Add Panel button (Ethan, UI review
-                    // 0985): the same native button, so the bezel is the
-                    // click target, and the whole of it takes a click.
+                    // 0985), as a circle (UI review 1005): the same native
+                    // button, so the bezel is the click target, and the
+                    // whole of it takes a click.
                     Button(action: remove) {
                         PanelScreenGlyph(systemName: "minus")
                     }
-                    .panelScreenButtonStyle()
+                    .panelScreenButtonStyle(shape: .circle)
                     .help(String(localized: "Remove Panel"))
                     .accessibilityLabel(Text(
                         "Remove \(title)",
@@ -111,8 +112,9 @@ extension View {
     /// glass (`WindowAppearance.glassSupported`), the title in the label
     /// color. Before glass, the widget's button is the `.inline` bezel,
     /// which SwiftUI does not have: a bordered capsule is the nearest. The
-    /// remove button (−) of a panel has the same look (UI review 0985).
-    func panelScreenButtonStyle() -> some View {
+    /// remove button (−) of a panel has the same look (UI review 0985) with
+    /// the native circle as its `shape` (UI review 1005).
+    func panelScreenButtonStyle(shape: ButtonBorderShape = .capsule) -> some View {
         Group {
             if #available(macOS 26.0, *), WindowAppearance.glassSupported {
                 buttonStyle(.glass)
@@ -120,7 +122,7 @@ extension View {
                 buttonStyle(.bordered)
             }
         }
-        .buttonBorderShape(.capsule)
+        .buttonBorderShape(shape)
         .controlSize(.regular)
     }
 }
