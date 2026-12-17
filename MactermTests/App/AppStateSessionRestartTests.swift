@@ -20,7 +20,7 @@ struct AppStateSessionRestartTests {
         #expect(!state.tabRunsOlderSession(tab))
         state.outdatedSessions = ["another-session"]
         #expect(!state.tabRunsOlderSession(tab))
-        state.outdatedSessions = try [#require(tab.splitRoot.allPanes().first).sessionName]
+        state.outdatedSessions = try [#require(tab.splitRoot.allPanes().first).session]
         #expect(state.tabRunsOlderSession(tab))
     }
 
@@ -30,7 +30,7 @@ struct AppStateSessionRestartTests {
         let project = TestModel.project(state, name: "p")
         #expect(command(state) == nil)
         let pane = try #require(state.liveTabs[project.id]?.activeTab?.splitRoot.allPanes().first)
-        state.outdatedSessions = [pane.sessionName]
+        state.outdatedSessions = [pane.session]
         #expect(command(state) != nil)
     }
 
@@ -45,7 +45,7 @@ struct AppStateSessionRestartTests {
         #expect(panes.count == 2)
         let old = panes[0], kept = panes[1]
         state.writer.paneFocus(old.id)
-        state.outdatedSessions = [old.sessionName]
+        state.outdatedSessions = [old.session]
 
         state.requestRestartSessions(tabID: tab.id, projectID: project.id)
 
@@ -69,7 +69,7 @@ struct AppStateSessionRestartTests {
         let project = TestModel.project(state, name: "p")
         let tab = try #require(state.liveTabs[project.id]?.activeTab)
         let old = try #require(tab.splitRoot.allPanes().first)
-        state.outdatedSessions = [old.sessionName]
+        state.outdatedSessions = [old.session]
 
         state.requestRestartSessions(tabID: tab.id, projectID: project.id)
 
@@ -87,7 +87,7 @@ struct AppStateSessionRestartTests {
         let tab = try #require(state.liveTabs[project.id]?.activeTab)
         let pane = try #require(tab.splitRoot.allPanes().first)
         #expect(!state.showsOutdatedSessionBadge(pane))
-        state.outdatedSessions = [pane.sessionName]
+        state.outdatedSessions = [pane.session]
         #expect(state.showsOutdatedSessionBadge(pane))
         state.outdatedSessions = []
         #expect(!state.showsOutdatedSessionBadge(pane))
@@ -106,7 +106,7 @@ struct AppStateSessionRestartTests {
         #expect(!state.showsOutdatedSessionBadge(quickPane))
         #expect(!state.showsOutdatedSessionBadge(widgetPane))
 
-        state.outdatedSessions = [quickPane.sessionName, widgetPane.sessionName]
+        state.outdatedSessions = [quickPane.session, widgetPane.session]
 
         #expect(state.showsOutdatedSessionBadge(quickPane))
         #expect(state.showsOutdatedSessionBadge(widgetPane))
@@ -120,7 +120,7 @@ struct AppStateSessionRestartTests {
         state.splitPane(direction: .horizontal, projectID: project.id, projects: [project])
         let tab = try #require(state.liveTabs[project.id]?.activeTab)
         let panes = tab.splitRoot.allPanes()
-        state.outdatedSessions = Set(panes.map(\.sessionName))
+        state.outdatedSessions = Set(panes.map(\.session))
 
         state.requestRestartSession(of: panes[0])
 

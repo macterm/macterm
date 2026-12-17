@@ -612,7 +612,7 @@ struct RemoteHostsTests {
                 fixture.host.lost(pane.session, pane: pane)
                 #expect(pane.isRemoteLinkLost)
             }
-            let rightWait = Task { try await fixture.host.nextTry(for: right.sessionName) }
+            let rightWait = Task { try await fixture.host.nextTry(for: right.session) }
             try await fixture.untilWaiting(right)
 
             // A key in the left pane logs in again. The link that came back
@@ -622,7 +622,7 @@ struct RemoteHostsTests {
             let again = try await fixture.start(left)
             defer { again.stop() }
             #expect(fixture.connected.dropFirst(logins) == ["box"])
-            #expect(fixture.host.waiterCount(for: right.sessionName) == 1)
+            #expect(fixture.host.waiterCount(for: right.session) == 1)
             fixture.hosts.reconnect(["box"])
             #expect(try await rightWait.value == false)
             let rightAgain = try await fixture.start(right, prompts: false)

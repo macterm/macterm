@@ -103,7 +103,12 @@ struct MarkdownPaneTests {
     @Test
     func a_leaf_of_a_document_makes_no_terminal_view() throws {
         let (state, project, _, _, document) = try host()
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: SplitTreeView(
             node: .pane(document),

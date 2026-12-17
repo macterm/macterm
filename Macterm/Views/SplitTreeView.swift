@@ -156,27 +156,24 @@ struct SplitLeafView: View {
         !isFocused && isSplit && SurfaceRegistry.shared.surface(for: pane, in: host).adaptiveBackgroundColor == nil
     }
 
-    @ViewBuilder
-    private var content: some View {
-        if let file = pane.markdownFile {
-            MarkdownPanePath(file: file, onFocus: onFocus)
-        } else {
-            TerminalPane(
-                pane: pane,
-                focused: isFocused,
-                isZoomed: isZoomed,
-                isNonLeaderMirror: isNonLeaderMirror,
-                onFocus: onFocus,
-                onProcessExit: onProcessExit,
-                onAdaptiveBackgroundChange: onAdaptiveBackgroundChange,
-                onSplitRequest: onSplitRequest,
-                onZoomRequest: onZoomRequest
-            )
-        }
-    }
-
     var body: some View {
-        content
+        Group {
+            if let file = pane.markdownFile {
+                MarkdownPanePath(file: file, onFocus: onFocus)
+            } else {
+                TerminalPane(
+                    pane: pane,
+                    focused: isFocused,
+                    isZoomed: isZoomed,
+                    isNonLeaderMirror: isNonLeaderMirror,
+                    onFocus: onFocus,
+                    onProcessExit: onProcessExit,
+                    onAdaptiveBackgroundChange: onAdaptiveBackgroundChange,
+                    onSplitRequest: onSplitRequest,
+                    onZoomRequest: onZoomRequest
+                )
+            }
+        }
         .overlay {
             if isNonLeaderMirror {
                 // A non-leader mirror (#345) is BLURRED, not dimmed. It is not
