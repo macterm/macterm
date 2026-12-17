@@ -160,7 +160,9 @@ final class ScratchTabCloser {
                 if lookedUp.insert(value.id).inserted { silent.append(value.id) }
                 continue
             }
-            let newest = panes.compactMap(\.foregroundSample?.sampledAt).max() ?? now
+            // Only a tab with no terminal has no report, and it has none to
+            // wait for.
+            let newest = panes.compactMap(\.foregroundSample?.sampledAt).max() ?? .distantPast
             let settles = newest.addingTimeInterval(Self.settleTime)
             if settles > now, newest <= now {
                 settled = min(settled ?? settles, settles)
@@ -231,7 +233,7 @@ final class ScratchTabCloser {
             let panes = appState.model.tab(value.id)?.splitRoot.allPanes() ?? []
             let silent = panes.filter { Self.activity(of: $0) == .unknown }
             let unattached = silent.filter { !$0.isRemote && SurfaceRegistry.shared.view(of: $0) == nil }
-            let alive = unattached.filter { running.contains($0.sessionName) }
+            let alive = unattached.filter { $0.sessionName.map(running.contains) == true }
             if unattached.count == silent.count, alive.isEmpty, !closeWouldAsk(panes) {
                 closing.append(value.id)
             } else {
@@ -251,8 +253,10 @@ final class ScratchTabCloser {
     }
 
     /// The session's own word. It does not read `confirm-close-surface`:
-    /// with `false`, the close confirmation calls every pane idle.
+    /// with `false`, the close confirmation calls every pane idle. Nothing
+    /// runs in a pane that shows a Markdown file.
     private static func activity(of pane: Pane) -> ScratchTabUse.Activity {
+        guard pane.sessionName != nil else { return .idle }
         // The last report of a lost connection can be old.
         if pane.looksRemoteLinkLost { return .unknown }
         if pane.executionState == .running { return .running }
