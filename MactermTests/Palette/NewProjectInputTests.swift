@@ -35,16 +35,46 @@ struct NewProjectInputTests {
     }
 
     @Test
-    func an_empty_field_shows_select_in_finder_and_cancel_and_the_pill_has_no_icon() throws {
+    func an_empty_field_shows_select_in_finder_new_remote_project_and_cancel_and_the_pill_has_no_icon() throws {
         let scope = InputPaletteScope(input: .newProject)
         let (context, _) = makeContext()
         #expect(PaletteInput.newProject.pill == PalettePill(title: "New Project"))
 
         let empty = rows(scope, "", context)
-        #expect(empty.map(\.title) == ["Select in Finder", "Cancel"], "main's Cancel row comes last")
+        #expect(empty.map(\.title) == ["Select in Finder", "New Remote Project", "Cancel"], "main's Cancel row comes last")
         let finder = try #require(empty.first)
         #expect(scope.isAction(finder))
         #expect(finder.icon == nil, "no glyph, so that its title lines up with the rows below")
+        #expect(scope.restingItemID == finder.id, "the selection rests on Select in Finder")
+    }
+
+    /// New Remote Project is a row of this screen, not of the palette root
+    /// (Ethan, issue 0981). It has no icon, and it opens the host list.
+    @Test
+    func new_remote_project_is_a_row_with_no_icon_that_opens_the_host_list() throws {
+        let scope = InputPaletteScope(input: .newProject)
+        let (context, _) = makeContext()
+        let remote = try #require(rows(scope, "", context).first { $0.title == "New Remote Project" })
+        #expect(remote.icon == nil)
+        #expect(remote.opensScope == .remoteHosts)
+        #expect(scope.press(remote) == .opens(.remoteHosts))
+        #expect(scope.completion(for: remote) == nil, "Tab puts nothing in the field")
+        #expect(PaletteScopeID.remoteHosts.pill == PalettePill(title: "New Remote Project"), "the pill has no icon")
+        for text in ["r", "remote", "~", "devbox:~/api"] {
+            #expect(!rows(scope, text, context).contains { $0.id == remote.id }, "\(text)")
+        }
+    }
+
+    /// The palette root has no New Remote Project row, also for a search.
+    @Test
+    func the_palette_root_has_no_new_remote_project_row() {
+        let (context, _) = makeContext()
+        #expect(!(CommandSource().emptyItems(context: context) ?? []).contains { $0.title == "New Remote Project" })
+        for query in ["remote", "New Remote Project"] {
+            let titles = CommandSource().items(query: query, context: context).map(\.title)
+            #expect(!titles.contains("New Remote Project"), "\(query)")
+        }
+        #expect(PaletteScopeID.remoteHosts.command == nil)
     }
 
     @Test

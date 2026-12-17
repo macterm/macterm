@@ -346,6 +346,12 @@ final class Pane: Identifiable {
         link?.runsPlainShell ?? false
     }
 
+    /// The pane shows a v1 session that runs on after the update
+    /// (`KeptV1Sessions`).
+    var runsV1Session: Bool {
+        link?.runsV1Session ?? false
+    }
+
     /// `needsConfirmClose` for a pane that runs a plain shell, after its
     /// host answered (0494, `ForegroundPolicy.plainShellNeedsConfirmClose`).
     /// nil when the pane runs none.
@@ -414,7 +420,9 @@ final class Pane: Identifiable {
     /// was the end of a command (133;D), with no new command (133;C) since.
     /// A foreground seen then is a prompt hook, not a command. The naming
     /// path, the title gate, project memory and the widget recipe capture
-    /// read it. A shell with no marks never sets it.
+    /// read it. A shell with no marks never sets it, and a v1 session does not:
+    /// libghostty reports only the end of a command, so nothing would clear
+    /// the flag (`V1ForegroundFilter` drops the prompt hooks there).
     @ObservationIgnored
     private(set) var isShellAtPrompt = false
 
@@ -422,7 +430,7 @@ final class Pane: Identifiable {
     func receiveSessionMark(_ mark: MactermProtocol.Mark) {
         switch mark.kind {
         case .end:
-            isShellAtPrompt = true
+            isShellAtPrompt = !runsV1Session
             // The shell owns the prompt again, so the program's title goes
             // now. Agents don't emit OSC 133; the shell around them does.
             programTitle = nil

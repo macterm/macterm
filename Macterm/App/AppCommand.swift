@@ -60,7 +60,6 @@ enum AppCommand: String, CaseIterable, Identifiable {
     case autofillPassword
     // Projects
     case newProject
-    case newRemoteProject
     case renameProject
     case removeProject
     case changeProjectDirectory
@@ -76,6 +75,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
     // Window
     case toggleSidebar
     case toggleProjectMemory
+    case editPanels
     case toggleToolbar
     case newWindow
     case newDesktopWidget
@@ -180,7 +180,6 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .autofillPassword: "Autofill Password"
         case .passwordManager: "Password Manager"
         case .newProject: "New Project"
-        case .newRemoteProject: "New Remote Project"
         case .renameProject: "Rename Project"
         case .removeProject: "Remove Project"
         case .changeProjectDirectory: "Change Project Directory"
@@ -197,6 +196,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .moveOutOfProject: "Move Out of Project"
         case .toggleSidebar: "Toggle Sidebar"
         case .toggleProjectMemory: "Toggle Project Insights"
+        case .editPanels: "Edit Panels"
         case .toggleToolbar: "Toggle Toolbar"
         case .newWindow: "New Window"
         case .newDesktopWidget: "New Desktop Widget"
@@ -260,7 +260,6 @@ enum AppCommand: String, CaseIterable, Identifiable {
              .explainOutput,
              .autofillPassword: .panes
         case .newProject,
-             .newRemoteProject,
              .renameProject,
              .removeProject,
              .changeProjectDirectory,
@@ -275,6 +274,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
              .moveOutOfProject: .projects
         case .toggleSidebar,
              .toggleProjectMemory,
+             .editPanels,
              .toggleToolbar,
              .newWindow,
              .newDesktopWidget,
@@ -330,6 +330,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .previousProject: .previousProject
         case .toggleSidebar: .toggleSidebar
         case .toggleProjectMemory: .toggleProjectMemory
+        case .editPanels: .editPanels
         case .toggleToolbar: .toggleToolbar
         case .newWindow: .newWindow
         case .closeWindow: .closeWindow
@@ -361,8 +362,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .moveProjectToProject: .moveProjectToProject
         case .moveOutOfProject: .moveOutOfProject
         case .removeProject: .removeProject
-        case .newRemoteProject,
-             .newDesktopWidget,
+        case .newDesktopWidget,
              .checkForUpdate: nil
         }
     }
@@ -374,7 +374,6 @@ enum AppCommand: String, CaseIterable, Identifiable {
         switch self {
         case .passwordManager: .passwords
         case .files: .files
-        case .newRemoteProject: .remoteHosts
         case .newProject: .input(.newProject)
         default: nil
         }

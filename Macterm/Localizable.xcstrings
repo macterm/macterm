@@ -1068,6 +1068,22 @@
         }
       }
     },
+    "Add Panel" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "패널 추가"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加面板"
+          }
+        }
+      }
+    },
     "Add Password" : {
       "localizations" : {
         "ko" : {
@@ -1940,6 +1956,22 @@
         }
       }
     },
+    "Cannot edit the panels" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "패널을 편집할 수 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法编辑面板"
+          }
+        }
+      }
+    },
     "Cannot install %@: %@" : {
       "localizations" : {
         "en" : {
@@ -2026,6 +2058,22 @@
         }
       }
     },
+    "Cannot remove the panel" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "패널을 제거할 수 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法移除面板"
+          }
+        }
+      }
+    },
     "Cannot rename project" : {
       "localizations" : {
         "ko" : {
@@ -2054,6 +2102,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法存储布局"
+          }
+        }
+      }
+    },
+    "Cannot save the panels" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "패널을 저장할 수 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法存储面板"
           }
         }
       }
@@ -3008,6 +3072,22 @@
         }
       }
     },
+    "Correct the errors in %@ first." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "먼저 %@의 오류를 수정하십시오."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请先更正 %@ 中的错误。"
+          }
+        }
+      }
+    },
     "Create Another Project" : {
       "localizations" : {
         "ko" : {
@@ -3120,6 +3200,22 @@
         }
       }
     },
+    "Customize" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사용자화"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自定义"
+          }
+        }
+      }
+    },
     "Cyan" : {
       "comment" : "Project color tag",
       "localizations" : {
@@ -3188,6 +3284,23 @@
       }
     },
     "Detail" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "세부 정보"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "详细信息"
+          }
+        }
+      }
+    },
+    "Details" : {
+      "comment" : "Title of a section in a Markdown document that has no title",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -3315,6 +3428,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "动态"
+          }
+        }
+      }
+    },
+    "Edit Panels" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "패널 편집"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "编辑面板"
           }
         }
       }
@@ -5495,6 +5624,38 @@
         }
       }
     },
+    "Macterm shows Markdown files in UTF-8 only." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm은 UTF-8 Markdown 파일만 보여 줍니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 仅显示 UTF-8 编码的 Markdown 文件。"
+          }
+        }
+      }
+    },
+    "Macterm shows Markdown files of 5 MB or less." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm은 5MB 이하의 Markdown 파일을 보여 줍니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 可显示不超过 5 MB 的 Markdown 文件。"
+          }
+        }
+      }
+    },
     "Macterm tries again at the next start." : {
       "localizations" : {
         "ko" : {
@@ -5769,6 +5930,7 @@
       }
     },
     "Move Down" : {
+      "comment" : "Context menu item that moves a panel",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -5780,6 +5942,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "下移"
+          }
+        }
+      }
+    },
+    "Move Left" : {
+      "comment" : "Context menu item that moves a panel",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "왼쪽으로 이동"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "左移"
           }
         }
       }
@@ -5896,6 +6075,23 @@
         }
       }
     },
+    "Move Right" : {
+      "comment" : "Context menu item that moves a panel",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "오른쪽으로 이동"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "右移"
+          }
+        }
+      }
+    },
     "Move Tab Down" : {
       "localizations" : {
         "ko" : {
@@ -5945,6 +6141,7 @@
       }
     },
     "Move Up" : {
+      "comment" : "Context menu item that moves a panel",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -6476,6 +6673,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无面板"
+          }
+        }
+      }
+    },
+    "No Panels to Add" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "추가할 패널 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有可添加的面板"
           }
         }
       }
@@ -7408,6 +7621,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "打开位置"
+          }
+        }
+      }
+    },
+    "Open in Editor" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "편집기에서 열기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在编辑器中打开"
           }
         }
       }
@@ -8697,6 +8926,23 @@
         }
       }
     },
+    "Remove %@" : {
+      "comment" : "Accessibility label of the remove button of a panel; the argument is the panel's name",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 제거"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除 %@"
+          }
+        }
+      }
+    },
     "Remove %lld Items" : {
       "localizations" : {
         "ko" : {
@@ -8757,6 +9003,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "要移除 %lld 个项目吗？"
+          }
+        }
+      }
+    },
+    "Remove Panel" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "패널 제거"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除面板"
           }
         }
       }
@@ -10133,6 +10395,23 @@
       }
     },
     "Shortcut" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "단축키"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "快捷键"
+          }
+        }
+      }
+    },
+    "Shortcuts" : {
+      "comment" : "Name of the shortcuts panel of the project screen",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -11910,6 +12189,54 @@
         }
       }
     },
+    "This File Cannot Be Opened" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 파일을 열 수 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法打开此文件"
+          }
+        }
+      }
+    },
+    "This File Is Not Text" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "텍스트 파일이 아님"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此文件不是文本"
+          }
+        }
+      }
+    },
+    "This File Is Too Large" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "파일이 너무 큼"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此文件太大"
+          }
+        }
+      }
+    },
     "This command had a secret. Macterm cannot run it again." : {
       "localizations" : {
         "ko" : {
@@ -13058,6 +13385,23 @@
         }
       }
     },
+    "Wide" : {
+      "comment" : "Size of a panel",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "넓게"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "宽"
+          }
+        }
+      }
+    },
     "Widget %lld" : {
       "comment" : "Settings → Widgets: the name of a widget that has no name",
       "localizations" : {
@@ -13435,6 +13779,222 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "当终端命令读取“文稿”“下载”或其他受保护的位置时，macOS 会针对每个文件夹询问。授予一次完全磁盘访问权限即可涵盖所有位置。"
+          }
+        }
+      }
+    },
+    "markdown.alert.caution" : {
+      "comment" : "Title of an alert in a Markdown document",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Caution"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "주의"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当心"
+          }
+        }
+      }
+    },
+    "markdown.alert.important" : {
+      "comment" : "Title of an alert in a Markdown document",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Important"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "중요"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重要"
+          }
+        }
+      }
+    },
+    "markdown.alert.note" : {
+      "comment" : "Title of an alert in a Markdown document",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Note"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "참고"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "备注"
+          }
+        }
+      }
+    },
+    "markdown.alert.tip" : {
+      "comment" : "Title of an alert in a Markdown document",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Tip"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "팁"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提示"
+          }
+        }
+      }
+    },
+    "markdown.alert.warning" : {
+      "comment" : "Title of an alert in a Markdown document",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Warning"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "경고"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "警告"
+          }
+        }
+      }
+    },
+    "markdown.section.closed" : {
+      "comment" : "State of a section in a Markdown document that can open and close",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Closed"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "닫힘"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已收起"
+          }
+        }
+      }
+    },
+    "markdown.section.open" : {
+      "comment" : "State of a section in a Markdown document that can open and close",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Open"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "열림"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已展开"
+          }
+        }
+      }
+    },
+    "markdown.task.done" : {
+      "comment" : "State of a task in a Markdown document",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Done"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "완료"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已完成"
+          }
+        }
+      }
+    },
+    "markdown.task.open" : {
+      "comment" : "State of a task in a Markdown document",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Not Done"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "미완료"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未完成"
           }
         }
       }

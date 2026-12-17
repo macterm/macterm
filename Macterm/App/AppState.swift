@@ -304,6 +304,8 @@ final class AppState {
     /// table cannot be added without also being torn down here.
     func windowDidClose(_ nsWindow: NSWindow) {
         sidebarTabPreview.dismiss()
+        // A window that closes during Edit Panels keeps its edits.
+        if let window = windowRegistry.state(for: nsWindow) { endEditingPanels(in: window) }
         windowRegistry.state(for: nsWindow)?.forgetPalette()
         WindowAppearance.forgetSidebarWidthRestore(for: nsWindow)
         forgetWindowState(for: nsWindow)

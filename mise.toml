@@ -43,7 +43,7 @@ usage = 'flag "-v --verbose" help="Stream raw output instead of the spinner"'
 # `auto` tracks a hash of the task definition instead. Inputs are everything
 # that reaches the archive: Swift sources, the xcodegen spec, the Info.plist /
 # entitlements / icon that project.yml references, and the build + embed
-# scripts. GhosttyKit and Macterm/Resources/{ghostty,terminfo,server} are
+# scripts. GhosttyKit and Macterm/Resources/{ghostty,terminfo,server,v1} are
 # gitignored artifacts of setup.sh, so setup.sh, not this check, finds them
 # missing or stale.
 sources = [
@@ -55,6 +55,7 @@ sources = [
   "scripts/build.sh",
   "scripts/setup.sh",
   "scripts/embed-server.sh",
+  "scripts/embed-v1-client.sh",
   "scripts/build-server.sh",
   "scripts/_lib.sh",
   "server/**/*",

@@ -1,0 +1,422 @@
+import AppKit
+import os
+import SwiftUI
+
+private let logger = Logger(subsystem: appBundleID, category: "MarkdownView")
+
+/// A Markdown document as one view: its file, its text, its find bar and its
+/// history. It knows nothing of the place that it is in. Its host gives it a
+/// size, the keys (`focus()`) and the three actions below.
+@MainActor
+final class MarkdownView: NSView {
+    /// The keys that act only in the document. The view answers them only
+    /// while it has the keys, because AppKit asks every view of the window.
+    enum Key: CaseIterable {
+        case openInEditor
+        case zoomIn
+        case zoomOut
+        case actualSize
+        case find
+        case findNext
+        case findPrevious
+
+        var shortcuts: [String] {
+            switch self {
+            case .openInEditor: ["cmd+e"]
+            case .zoomIn: ["cmd+=", "cmd+shift+="]
+            case .zoomOut: ["cmd+-"]
+            case .actualSize: ["cmd+0"]
+            case .find: ["cmd+f"]
+            case .findNext: ["cmd+g"]
+            case .findPrevious: ["cmd+shift+g"]
+            }
+        }
+
+        init?(_ event: NSEvent) {
+            let match = Self.allCases.first { key in
+                key.shortcuts.contains { HotkeyRegistry.parseShortcut($0)?.matches(event) == true }
+            }
+            guard let match else { return nil }
+            self = match
+        }
+    }
+
+    private static let scales: [CGFloat] = [0.5, 0.67, 0.75, 0.85, 1, 1.15, 1.3, 1.5, 1.75, 2, 2.5, 3]
+
+    /// A link, Back or Forward put another file in the view.
+    var onNavigate: () -> Void = {}
+    /// Open in Editor: the key, and the button of an empty state.
+    var openInEditor: (URL) -> Void = { _ in }
+    /// Escape while no find bar is open.
+    var onEscape: () -> Void = {}
+
+    /// A document that the user went away from, for Back and Forward.
+    private struct Visit {
+        let url: URL
+        let position: Position
+        let openSections: [String: Bool]
+    }
+
+    /// Where the view shows a document after its next load.
+    private enum Position {
+        case character(Int, offset: CGFloat)
+        case anchor(String)
+
+        static let top = Position.character(0, offset: 0)
+    }
+
+    private(set) var url: URL
+    let textView = MarkdownTextView.make()
+    private let scrollView = NSScrollView()
+
+    /// The state of the file on screen. Nil until the first read ends.
+    private(set) var content: MarkdownFileContent?
+    /// Where the read that runs now shows the document. Nil keeps the place
+    /// and the sections of the text on screen.
+    private var target: (position: Position?, openSections: [String: Bool]) = (.top, [:])
+    private var builder: MarkdownBuilder?
+    private var outline: MarkdownOutline?
+    private(set) var scale: CGFloat = 1
+    private var back: [Visit] = []
+    private var forward: [Visit] = []
+    private var watcher: MarkdownFileWatcher?
+    private var reading: Task<Void, Never>?
+
+    init(url: URL) {
+        self.url = url
+        super.init(frame: NSRect(x: 0, y: 0, width: 820, height: 800))
+        scrollView.hasVerticalScroller = true
+        scrollView.drawsBackground = false
+        scrollView.documentView = textView
+        textView.delegate = self
+        show(scrollView)
+        textView.frame = NSRect(origin: .zero, size: scrollView.contentSize)
+        load(url, at: .top)
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("init(coder:) is not used")
+    }
+
+    // MARK: Focus and keys
+
+    /// Gives the keys to the document.
+    func focus() {
+        window?.makeFirstResponder(scrollView.superview == nil ? self : textView)
+    }
+
+    private var hasFocus: Bool {
+        (window?.firstResponder as? NSView)?.isDescendant(of: self) == true
+    }
+
+    /// An empty state has no text to take the keys.
+    override var acceptsFirstResponder: Bool { scrollView.superview == nil }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.type == .keyDown, hasFocus, let key = Key(event), perform(key) { return true }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 53 { cancelOperation(nil) } else { super.keyDown(with: event) }
+    }
+
+    /// Escape closes the find bar. With none, the host decides.
+    override func cancelOperation(_: Any?) {
+        if scrollView.isFindBarVisible {
+            _ = find(.hideFindInterface)
+            focus()
+        } else {
+            onEscape()
+        }
+    }
+
+    /// Puts the text or an empty state in the view. The keys stay in it.
+    private func show(_ view: NSView) {
+        guard view.superview !== self else { return }
+        let hadFocus = hasFocus
+        subviews.forEach { $0.removeFromSuperview() }
+        view.frame = bounds
+        view.autoresizingMask = [.width, .height]
+        addSubview(view)
+        if hadFocus { focus() }
+    }
+
+    // MARK: Documents
+
+    private func load(_ url: URL, at position: Position, openSections: [String: Bool] = [:]) {
+        self.url = url
+        content = nil
+        target = (position, openSections)
+        watcher = MarkdownFileWatcher(url: url) { [weak self] in self?.reload() }
+        read()
+    }
+
+    /// Reads the file again and keeps the place. A change during the first
+    /// read starts that read again, for the same place.
+    func reload() {
+        if content != nil { target = (nil, [:]) }
+        read()
+    }
+
+    /// Reads and parses the file, not on the main thread, then shows it.
+    private func read() {
+        reading?.cancel()
+        let url = url
+        let shown = content
+        reading = Task { [weak self] in
+            let (content, outline) = await Task.detached(priority: .userInitiated) {
+                let content = MarkdownFile.read(url)
+                guard content != shown, case let .text(text) = content else { return (content, MarkdownOutline?.none) }
+                return (content, MarkdownOutline(MarkdownParser.parse(text)))
+            }.value
+            guard !Task.isCancelled, let self, content != shown else { return }
+            // The text of a file that is gone stays: an editor can remove the
+            // file for a moment.
+            if content == .unreadable, shown != nil { return }
+            self.content = content
+            show(content, outline: outline)
+        }
+    }
+
+    /// Waits for the read of the file that runs now.
+    func waitForLoad() async {
+        await reading?.value
+    }
+
+    private func show(_ content: MarkdownFileContent, outline: MarkdownOutline?) {
+        self.outline = outline
+        guard let outline else {
+            logger.info("cannot show the file: \(String(describing: content), privacy: .public)")
+            builder = nil
+            let view = NSHostingView(rootView: MarkdownProblemView(content: content, url: url) { [weak self] in
+                guard let self else { return }
+                openInEditor(url)
+            })
+            view.sizingOptions = []
+            show(view)
+            return
+        }
+        show(scrollView)
+        build(outline, openSections: target.position == nil ? builder?.openSections ?? [:] : target.openSections, at: target.position)
+    }
+
+    /// Makes the text. With no position, the text on screen stays on screen.
+    private func build(_ outline: MarkdownOutline, openSections: [String: Bool], at position: Position?) {
+        let place = textView.firstVisible
+        let old = textView.string
+        let builder = MarkdownBuilder(outline: outline, scale: scale, openSections: openSections)
+        self.builder = builder
+        textView.scale = scale
+        let text = builder.build()
+        // Over an old text, AppKit moves all its attributes for each new one,
+        // which takes minutes at 5 MB.
+        textView.textStorage?.setAttributedString(NSAttributedString())
+        textView.textStorage?.setAttributedString(text)
+        switch position {
+        case nil: textView.scroll(toCharacter: Self.index(place.index, from: old, to: textView.string), offset: place.offset)
+        case let .character(index, offset): textView.scroll(toCharacter: index, offset: offset)
+        case let .anchor(name): scroll(toAnchor: name)
+        }
+    }
+
+    /// The place of a character after a change of the text. The text before
+    /// the change and the text after it keep their places.
+    static func index(_ index: Int, from old: String, to new: String) -> Int {
+        let old = Array(old.utf16)
+        let new = Array(new.utf16)
+        let shorter = min(old.count, new.count)
+        var start = 0
+        while start < shorter, old[start] == new[start] {
+            start += 1
+        }
+        if index < start { return index }
+        var end = 0
+        while end < shorter - start, old[old.count - 1 - end] == new[new.count - 1 - end] {
+            end += 1
+        }
+        if index >= old.count - end { return index + new.count - old.count }
+        return min(index, max(0, new.count - end))
+    }
+
+    // MARK: Sections and anchors
+
+    /// Opens or closes a section. Only its own text changes.
+    private func setSection(_ key: String, open isOpen: Bool) {
+        guard let builder, let storage = textView.textStorage, let range = range(ofSection: key),
+              let text = builder.setOpen(isOpen, section: key)
+        else { return }
+        storage.replaceCharacters(in: range, with: text)
+    }
+
+    private func range(ofSection key: String) -> NSRange? {
+        guard let storage = textView.textStorage else { return nil }
+        var found: NSRange?
+        storage.enumerateAttribute(.markdownSections, in: NSRange(location: 0, length: storage.length)) { value, range, stop in
+            if (value as? MarkdownNames)?.names.contains(key) == true {
+                found = found.map { NSUnionRange($0, range) } ?? range
+            } else if found != nil {
+                stop.pointee = true
+            }
+        }
+        return found
+    }
+
+    private func scroll(toAnchor name: String) {
+        guard !name.isEmpty else { return textView.scroll(toCharacter: 0) }
+        for key in outline?.sectionsOfAnchor[name] ?? [] where builder?.isOpen(key) == false {
+            setSection(key, open: true)
+        }
+        guard let index = index(ofAnchor: name) else { return }
+        textView.scroll(toCharacter: index)
+    }
+
+    private func index(ofAnchor name: String) -> Int? {
+        guard let storage = textView.textStorage else { return nil }
+        var found: Int?
+        storage.enumerateAttribute(.markdownAnchors, in: NSRange(location: 0, length: storage.length)) { value, range, stop in
+            guard (value as? MarkdownNames)?.names.contains(name) == true else { return }
+            found = range.location
+            stop.pointee = true
+        }
+        return found
+    }
+
+    // MARK: Actions
+
+    func follow(_ link: MarkdownLink) {
+        switch link {
+        case let .section(key):
+            setSection(key, open: builder?.isOpen(key) == false)
+        case let .anchor(name):
+            scroll(toAnchor: name)
+        case let .web(url):
+            NSWorkspace.shared.open(url)
+        case let .document(url, anchor):
+            guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { return NSSound.beep() }
+            back.append(visit)
+            forward = []
+            load(url, at: anchor.map(Position.anchor) ?? .top)
+            onNavigate()
+        case let .file(url):
+            guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { return NSSound.beep() }
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        case .none:
+            NSSound.beep()
+        }
+    }
+
+    var canGoBack: Bool { !back.isEmpty }
+    var canGoForward: Bool { !forward.isEmpty }
+
+    func goBack() {
+        guard let last = back.popLast() else { return }
+        forward.append(visit)
+        go(to: last)
+    }
+
+    func goForward() {
+        guard let next = forward.popLast() else { return }
+        back.append(visit)
+        go(to: next)
+    }
+
+    private func go(to visit: Visit) {
+        load(visit.url, at: visit.position, openSections: visit.openSections)
+        onNavigate()
+    }
+
+    /// The document on screen, as a place to come back to. While its first
+    /// read runs, that is the place that the read goes to.
+    private var visit: Visit {
+        guard content != nil else {
+            return Visit(url: url, position: target.position ?? .top, openSections: target.openSections)
+        }
+        let place = textView.firstVisible
+        return Visit(
+            url: url,
+            position: .character(place.index, offset: place.offset),
+            openSections: builder?.openSections ?? [:]
+        )
+    }
+
+    /// Answers a key of the document. False hands the key on.
+    func perform(_ key: Key) -> Bool {
+        switch key {
+        case .openInEditor: openInEditor(url)
+        case .zoomIn: setScale(Self.scales.first { $0 > scale } ?? scale)
+        case .zoomOut: setScale(Self.scales.last { $0 < scale } ?? scale)
+        case .actualSize: setScale(1)
+        case .find: return find(.showFindInterface)
+        case .findNext: return find(.nextMatch)
+        case .findPrevious: return find(.previousMatch)
+        }
+        return true
+    }
+
+    private func find(_ action: NSTextFinder.Action) -> Bool {
+        guard outline != nil else { return false }
+        let sender = NSMenuItem()
+        sender.tag = action.rawValue
+        textView.performTextFinderAction(sender)
+        return true
+    }
+
+    private func setScale(_ scale: CGFloat) {
+        guard scale != self.scale else { return }
+        self.scale = scale
+        if let outline { build(outline, openSections: builder?.openSections ?? [:], at: nil) }
+    }
+}
+
+extension MarkdownView: NSTextViewDelegate {
+    func textView(_: NSTextView, clickedOnLink link: Any, at _: Int) -> Bool {
+        let link = (link as? URL)?.absoluteString ?? link as? String ?? ""
+        follow(MarkdownLink(link, from: url))
+        return true
+    }
+
+    /// The link of a section is not an address, so it has no tooltip.
+    func textView(_ textView: NSTextView, willDisplayToolTip tooltip: String, forCharacterAt _: Int) -> String? {
+        tooltip.hasPrefix(MarkdownBuilder.sectionScheme) ? nil : tooltip
+    }
+}
+
+/// The view when there is no text to show.
+struct MarkdownProblemView: View {
+    let content: MarkdownFileContent
+    let url: URL
+    let openInEditor: () -> Void
+
+    var body: some View {
+        ContentUnavailableView {
+            Label(title, systemImage: "doc.text")
+        } description: {
+            Text(verbatim: detail)
+        } actions: {
+            if content != .unreadable {
+                Button("Open in Editor", action: openInEditor)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var title: String {
+        switch content {
+        case .tooLarge: String(localized: "This File Is Too Large")
+        case .notText: String(localized: "This File Is Not Text")
+        case .unreadable,
+             .text: String(localized: "This File Cannot Be Opened")
+        }
+    }
+
+    private var detail: String {
+        switch content {
+        case .tooLarge: String(localized: "Macterm shows Markdown files of 5 MB or less.")
+        case .notText: String(localized: "Macterm shows Markdown files in UTF-8 only.")
+        case .unreadable,
+             .text: (url.path(percentEncoded: false) as NSString).abbreviatingWithTildeInPath
+        }
+    }
+}

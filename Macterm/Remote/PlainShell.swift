@@ -9,6 +9,9 @@ private let logger = Logger(subsystem: appBundleID, category: "PlainShell")
 /// runs the ssh itself: its output feeds the surface, and the surface's
 /// input goes to its pty. There is no session: the shell stops when the
 /// connection stops.
+///
+/// A v1 pane uses the same pty for its attach client (`V1Client`). The exit of
+/// that client does not end the v1 session.
 final class PlainShell: PaneInputRoute, @unchecked Sendable {
     private let primary: Int32
     private let pid: pid_t
@@ -28,7 +31,13 @@ final class PlainShell: PaneInputRoute, @unchecked Sendable {
 
     /// Starts `/usr/bin/ssh` (or the first argument, when it is a path)
     /// with `arguments` on a new pty of size `grid`. nil when it cannot.
-    init?(arguments: [String], grid: PaneGrid, host: any PaneSessionHost, onExit: @escaping @Sendable (Int32) -> Void) {
+    init?(
+        arguments: [String],
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        grid: PaneGrid,
+        host: any PaneSessionHost,
+        onExit: @escaping @Sendable (Int32) -> Void
+    ) {
         var size = winsize(
             ws_row: grid.rows,
             ws_col: grid.cols,
@@ -44,14 +53,17 @@ final class PlainShell: PaneInputRoute, @unchecked Sendable {
             close(secondaryFD)
             return nil
         }
-        close(secondaryFD)
+        // Open until the child has the pty: a pty whose last secondary closes
+        // forgets its size.
+        defer { close(secondaryFD) }
         _ = fcntl(primaryFD, F_SETFD, FD_CLOEXEC)
 
         var actions: posix_spawn_file_actions_t?
         posix_spawn_file_actions_init(&actions)
         defer { posix_spawn_file_actions_destroy(&actions) }
-        // The session leader opens the slave with no O_NOCTTY, so it becomes
-        // the controlling tty (ssh -t needs one).
+        // An open by `posix_spawn` does not make the pty the controlling tty
+        // of the new session, so the kernel sends the child no SIGWINCH:
+        // `sendSize` does.
         for descriptor in 0 ... 2 {
             posix_spawn_file_actions_addopen(&actions, Int32(descriptor), secondaryName, O_RDWR, 0)
         }
@@ -60,7 +72,7 @@ final class PlainShell: PaneInputRoute, @unchecked Sendable {
         defer { posix_spawnattr_destroy(&attributes) }
         posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_SETSID | POSIX_SPAWN_CLOEXEC_DEFAULT))
 
-        var environment = ProcessInfo.processInfo.environment
+        var environment = environment
         environment["TERM"] = "xterm-256color"
         environment["COLORTERM"] = "truecolor"
         let envp = environment.map { strdup("\($0.key)=\($0.value)") } + [nil]
@@ -131,6 +143,7 @@ final class PlainShell: PaneInputRoute, @unchecked Sendable {
     func sendSize(_ grid: PaneGrid?) {
         guard let grid else { return }
         let primary = primary
+        let pid = pid
         io.async {
             guard !self.closed else { return }
             var size = winsize(
@@ -140,6 +153,7 @@ final class PlainShell: PaneInputRoute, @unchecked Sendable {
                 ws_ypixel: UInt16(clamping: grid.heightPx)
             )
             _ = ioctl(primary, TIOCSWINSZ, &size)
+            kill(pid, SIGWINCH)
         }
     }
 

@@ -7,6 +7,9 @@ import Foundation
 ///   the folder panel and always makes a new project
 ///   (`AppState.newProjectFromFolderPanel`). Any typed character takes it
 ///   away (Ethan, 0586).
+/// - With an empty field, the row under it is New Remote Project, with no
+///   icon. It opens the host list (`RemoteHostsPaletteScope`). The palette
+///   root has no row for it (Ethan, issue 0981).
 /// - For a typed path, the rows are the folder rows of the root palette's
 ///   path mode (`DirectorySource`). The typed folder comes first. The
 ///   folders under it, or the folders that complete it, come next.
@@ -34,6 +37,7 @@ enum NewProjectInput {
     /// The folder rows of the root palette's path mode for the typed path.
     @MainActor
     static func choices(_ text: String, context: PaletteContext) -> [PaletteInputChoice] {
+        if text.isEmpty { return [remoteChoice] }
         let typed = text.trimmingCharacters(in: .whitespaces)
         guard !typed.isEmpty else { return [] }
         return DirectorySource().items(query: typed, context: context).map { item in
@@ -43,6 +47,22 @@ enum NewProjectInput {
                     .flatMap { ProjectPath.isRemote($0) ? nil : PathCompleter.fieldText(for: $0, typed: typed) }
             )
         }
+    }
+
+    /// The row that opens New Remote Project. It has no value, so Tab does
+    /// not fill the field.
+    @MainActor
+    static var remoteChoice: PaletteInputChoice {
+        PaletteInputChoice(
+            item: PaletteItem(
+                id: "new-project:remote",
+                title: RemoteHostsPaletteScope.title,
+                subtitle: PaletteScopeID.remoteHosts.summary,
+                score: 0,
+                opensScope: .remoteHosts
+            ) {},
+            value: nil
+        )
     }
 
     @MainActor

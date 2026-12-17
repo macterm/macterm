@@ -224,8 +224,8 @@ enum ZmxSocketBudget {
 
     /// v1's zmx socket dir: `ZMX_DIR`, then `XDG_RUNTIME_DIR`/zmx, then
     /// `TMPDIR`/zmx-<uid>, then `/tmp/zmx-<uid>`, as v1's zmx resolves it.
-    /// Only the first v2 launch uses it, to end v1's sessions. Migration
-    /// code: it goes with `V1Sessions`.
+    /// For the end of v1's sessions at the first v2 launch, and `V1Client`.
+    /// Migration code: it goes with `V1Sessions`.
     static func v1SocketDir(env: [String: String] = ProcessInfo.processInfo.environment) -> String {
         if let custom = env["ZMX_DIR"], !custom.isEmpty { return custom }
         let uid = getuid()

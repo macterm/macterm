@@ -305,6 +305,49 @@ ensure_server() {
   install_server "$SERVER_DIST" "$key"
 }
 
+# The session client of v1.33.2: zmx 0.8.1, the thdxg/zmx build that 1.33.2
+# bundled. Only this client can attach to a v1 session (research 0983).
+# embed-v1-client.sh puts it in the app. The tarball and the binary have a
+# pinned SHA-256. The hash of the binary is the presence check, so a new pin
+# refreshes it. The session benchmark uses the same build (session-bench.yml).
+V1_CLIENT_URL="https://github.com/thdxg/zmx/releases/download/build-2026-10-14-5f6a1e8/zmx-universal-macos.tar.gz"
+V1_CLIENT_TARBALL_SHA256="e312b286ff3a2aa305235709104f0fff09072bfd549614367a88f4c7b394a8b1"
+V1_CLIENT_SHA256="26802d55493b67b83fdc011ac3e7e64a48fd1ea8487a338643d2d8bdbfc7be35"
+V1_CLIENT_DIR="Macterm/Resources/v1"
+V1_CLIENT="$V1_CLIENT_DIR/macterm-v1"
+
+sha256_of() {
+  shasum -a 256 "$1" | awk '{ print $1 }'
+}
+
+ensure_v1_client() {
+  if [[ -x "$V1_CLIENT" && "$(sha256_of "$V1_CLIENT")" == "$V1_CLIENT_SHA256" ]]; then
+    return 0
+  fi
+  local fetched error=""
+  fetched="$(mktemp -d "${TMPDIR:-/tmp}/macterm-v1-client.XXXXXX")"
+  if ! curl -fsSL -o "$fetched/zmx.tar.gz" "$V1_CLIENT_URL"; then
+    error="could not download the v1 session client from $V1_CLIENT_URL."
+  elif [[ "$(sha256_of "$fetched/zmx.tar.gz")" != "$V1_CLIENT_TARBALL_SHA256" ]]; then
+    error="the v1 session client from $V1_CLIENT_URL does not have the pinned SHA-256."
+  elif ! tar xzf "$fetched/zmx.tar.gz" -C "$fetched" zmx; then
+    error="could not extract zmx from $V1_CLIENT_URL."
+  elif [[ "$(sha256_of "$fetched/zmx")" != "$V1_CLIENT_SHA256" ]]; then
+    error="the zmx binary in $V1_CLIENT_URL does not have the pinned SHA-256."
+  fi
+  if [[ -n "$error" ]]; then
+    rm -rf "$fetched"
+    echo "error: $error" >&2
+    exit 1
+  fi
+  rm -rf "$V1_CLIENT_DIR"
+  mkdir -p "$V1_CLIENT_DIR"
+  mv "$fetched/zmx" "$V1_CLIENT"
+  chmod +x "$V1_CLIENT"
+  rm -rf "$fetched"
+  echo "Installed the v1 session client (zmx 0.8.1)"
+}
+
 if [[ "$GHOSTTYKIT_TAG" == "latest" ]]; then
   GHOSTTY_TAG=$(gh release list --repo "$FORK_REPO" --limit 1 --json tagName -q ".[0].tagName")
   if [[ -z "$GHOSTTY_TAG" ]]; then
@@ -366,6 +409,7 @@ if [[ -d "$RESOURCES_MARKER" ]] && ! $tag_changed; then
   need_resources=false
 fi
 ensure_server
+ensure_v1_client
 
 if ! $need_xcframework && ! $need_resources; then
   echo "GhosttyKit and resources are already present"

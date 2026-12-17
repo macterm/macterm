@@ -169,18 +169,20 @@ struct RemoteHostsPaletteScopeTests {
     }
 
     @Test
-    func the_command_opens_the_host_list() {
-        #expect(AppCommand.newRemoteProject.paletteScope == .remoteHosts)
-        #expect(PaletteScopeID.remoteHosts.command == .newRemoteProject)
-        #expect(PaletteScopeID.remoteHosts.pill.title == AppCommand.newRemoteProject.title)
-        #expect(!PaletteScopeID.builtIn.contains(.remoteHosts), "a step of a Projects command, not a Palettes screen")
+    func the_host_list_is_no_palettes_screen() {
+        #expect(!PaletteScopeID.builtIn.contains(.remoteHosts), "a step of New Project, not a Palettes screen")
+        #expect(!AppCommand.allCases.contains { $0.paletteScope == .remoteHosts })
+    }
 
-        let (_, state, store) = makeContext()
+    /// The sidebar's Remote Machine… item and Settings → Projects open the
+    /// host list directly, with no command.
+    @Test
+    func the_sidebar_and_settings_open_the_host_list() {
+        let (_, state, _) = makeContext()
         let window = WindowState()
         state.registerWindow(window)
         state.noteKeyWindow(window)
-        let run = AppCommand.newRemoteProject.action(in: AppCommandContext(appState: state, projectStore: store))
-        run?()
+        state.openCommandPalette(scope: .remoteHosts)
         #expect(window.isCommandPaletteVisible)
         #expect(window.paletteScope == .remoteHosts)
     }
