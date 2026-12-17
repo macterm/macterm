@@ -34,7 +34,8 @@ struct SidebarTabPreviewTests {
         var closes = 0
     }
 
-    /// A preview with no delay and no grace, and seams that count.
+    /// A preview with no delay and no grace, a pointer that is on each row
+    /// that reports it, and seams that count.
     private func fixture(enabled: Bool) -> (SidebarTabPreview, TabCycler, Renders, NSView, NSWindow, () -> [UUID]) {
         let (preview, cycler, renders, anchor, window, _) = cardFixture(enabled: enabled)
         var shown: [UUID] = []
@@ -53,7 +54,8 @@ struct SidebarTabPreviewTests {
         preview.delay = 0
         preview.closeGrace = 0
         preview.isEnabled = { enabled }
-        preview.isReady = { _ in true }
+        preview.liveDelay = 0
+        preview.isUnderPointer = { _ in true }
         preview.hasPictures = { _ in true }
         let card = Card()
         preview.present = { tab, _ in card.opened.append(tab.id) }
@@ -197,26 +199,21 @@ struct SidebarTabPreviewTests {
 
     @Test
     func the_card_keeps_its_tab_until_the_next_tab_has_pictures() {
-        let (preview, _, _, _, window, card) = cardFixture(enabled: true)
+        let (preview, cycler, _, anchor, window, card) = cardFixture(enabled: true)
         defer { window.close() }
         preview.closeGrace = 60
         let first = tab()
-        let firstRow = row(in: window)
         let second = tab()
-        let secondRow = row(in: window)
-        preview.pointerEntered(first, anchor: firstRow, aspect: nil)
-        preview.isReady = { _ in false }
-        preview.pointerEntered(second, anchor: secondRow, aspect: nil)
+        preview.pointerEntered(first, anchor: anchor, aspect: nil)
+        preview.hasPictures = { _ in false }
+        preview.pointerEntered(second, anchor: row(in: window), aspect: nil)
         #expect(preview.shownTabID == first.id)
         #expect(card.moved.isEmpty)
         #expect(card.closes == 0)
 
-        // After the grace, older pictures are enough.
-        preview.closeGrace = 0
-        let third = tab()
-        let thirdRow = row(in: window)
-        preview.pointerEntered(third, anchor: thirdRow, aspect: nil)
-        #expect(card.moved == [third.id])
+        preview.hasPictures = { _ in true }
+        cycler.onLiveSample?()
+        #expect(card.moved == [second.id])
         preview.dismiss()
         #expect(card.closes == 1)
     }
@@ -279,6 +276,12 @@ struct SidebarTabPreviewTests {
         #expect(PaneMosaic.aspect(of: stack, previews: [top.id: preview(8), bottom.id: preview(8.0 / 3)]) == 2)
     }
 
+    private func waitUntil(_ isDone: () -> Bool) async throws {
+        for _ in 0 ..< 250 where !isDone() {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+    }
+
     /// Let the timers of a preview with a `closeGrace` of 0.05 s fire.
     private func waitForGrace() async throws {
         try await Task.sleep(for: .milliseconds(300))
@@ -322,20 +325,38 @@ struct SidebarTabPreviewTests {
         #expect(!preview.watchesInput)
     }
 
+    /// UI review 1015: a roam at 0.3 s a row woke the renderers of each tab
+    /// that it crossed.
     @Test
-    func after_the_grace_the_card_moves_to_a_tab_that_has_only_older_pictures() async throws {
-        let (preview, _, _, anchor, window, card) = cardFixture(enabled: true)
+    func a_roam_moves_the_card_at_once_and_wakes_only_the_tab_where_the_pointer_rests() async throws {
+        let (preview, cycler, renders, anchor, window, card) = cardFixture(enabled: true)
         defer { window.close() }
-        preview.closeGrace = 0.05
-        let second = tab()
-        preview.isReady = { $0.id != second.id }
-        preview.pointerEntered(tab(), anchor: anchor, aspect: nil)
-        preview.pointerEntered(second, anchor: row(in: window), aspect: nil)
-        #expect(card.moved.isEmpty)
-        try await waitForGrace()
-        #expect(card.moved == [second.id])
-        #expect(card.closes == 0)
+        preview.closeGrace = 60
+        let first = tab()
+        preview.pointerEntered(first, anchor: anchor, aspect: nil)
+        #expect(first.splitRoot.allPanes().allSatisfy { renders.woken[$0.id] == 1 })
+        preview.liveDelay = 0.2
+        var crossed: [TerminalTab] = []
+        var last = anchor
+        for _ in 0 ..< 4 {
+            let next = tab()
+            let nextRow = row(in: window)
+            preview.pointerExited(last)
+            preview.pointerEntered(next, anchor: nextRow, aspect: nil)
+            #expect(preview.shownTabID == next.id)
+            #expect(cycler.previewedTabID == nil)
+            crossed.append(next)
+            last = nextRow
+        }
+        #expect(card.moved == crossed.map(\.id))
+        #expect(renders.woken.count == first.splitRoot.allPanes().count)
+
+        try await waitUntil { cycler.previewedTabID != nil }
+        #expect(cycler.previewedTabID == crossed[3].id)
+        #expect(crossed[3].splitRoot.allPanes().allSatisfy { renders.woken[$0.id] == 1 })
+        #expect(renders.woken.count == 2 * first.splitRoot.allPanes().count)
         preview.dismiss()
+        #expect(renders.parked == renders.woken)
     }
 
     /// UI review 1004: the card stayed at its last row for seconds while the
@@ -348,7 +369,6 @@ struct SidebarTabPreviewTests {
         let first = tab()
         let blank = tab()
         let blankRow = row(in: window)
-        preview.isReady = { $0.id != blank.id }
         preview.hasPictures = { $0.id != blank.id }
         preview.pointerEntered(first, anchor: anchor, aspect: nil)
         preview.pointerEntered(blank, anchor: blankRow, aspect: nil)
@@ -361,7 +381,7 @@ struct SidebarTabPreviewTests {
 
         // The tab still waits, and its first picture opens the card.
         #expect(cycler.previewedTabID == blank.id)
-        preview.isReady = { _ in true }
+        preview.hasPictures = { _ in true }
         cycler.onLiveSample?()
         #expect(card.opened == [first.id, blank.id])
         preview.dismiss()
@@ -374,7 +394,6 @@ struct SidebarTabPreviewTests {
         defer { window.close() }
         preview.closeGrace = 0.5
         let first = tab()
-        preview.isReady = { $0.id == first.id }
         preview.hasPictures = { $0.id == first.id }
         preview.pointerEntered(first, anchor: anchor, aspect: nil)
         var last = anchor
@@ -401,7 +420,6 @@ struct SidebarTabPreviewTests {
         let first = tab()
         let blanks = [tab(), tab(), tab()]
         let blankIDs = Set(blanks.map(\.id))
-        preview.isReady = { !blankIDs.contains($0.id) }
         preview.hasPictures = { !blankIDs.contains($0.id) }
         preview.pointerEntered(first, anchor: anchor, aspect: nil)
         preview.delay = 60
@@ -443,7 +461,6 @@ struct SidebarTabPreviewTests {
         defer { window.close() }
         let blank = tab()
         let blankRow = row(in: window)
-        preview.isReady = { $0.id != blank.id }
         preview.hasPictures = { $0.id != blank.id }
 
         // With no card, none opens.
@@ -462,7 +479,7 @@ struct SidebarTabPreviewTests {
         cycler.onLiveSample?()
         #expect(preview.shownTabID == first.id)
         #expect(card.moved.isEmpty)
-        preview.isReady = { _ in true }
+        preview.hasPictures = { _ in true }
         cycler.onLiveSample?()
         #expect(card.moved == [blank.id])
         #expect(card.closes == 0)
@@ -478,16 +495,241 @@ struct SidebarTabPreviewTests {
         let second = tab()
         let secondRow = row(in: window)
         preview.pointerEntered(first, anchor: row(in: window), aspect: nil)
-        preview.isReady = { _ in false }
+        preview.hasPictures = { _ in false }
         preview.pointerEntered(second, anchor: secondRow, aspect: nil)
         preview.pointerExited(secondRow)
         #expect(second.splitRoot.allPanes().allSatisfy { renders.parked[$0.id] == 1 })
 
         // The pictures come while the card waits to close.
-        preview.isReady = { _ in true }
+        preview.hasPictures = { _ in true }
         cycler.onLiveSample?()
         #expect(card.moved.isEmpty)
         #expect(preview.shownTabID == first.id)
+        preview.dismiss()
+    }
+
+    /// UI review 1015: a busy app gets the hover events of the rows late. The
+    /// row is off screen, so the real pointer is not on it.
+    @Test
+    func a_late_hover_event_of_a_row_that_the_pointer_left_opens_no_card() {
+        let (preview, cycler, renders, anchor, window, card) = cardFixture(enabled: true)
+        defer { window.close() }
+        preview.isUnderPointer = { $0.containsPointer }
+        preview.pointerEntered(tab(), anchor: anchor, aspect: nil)
+        cycler.onLiveSample?()
+        #expect(card.opened.isEmpty)
+        #expect(renders.woken.isEmpty)
+        preview.dismiss()
+    }
+
+    /// UI review 1015: the card walked over the rows behind the pointer. The
+    /// events of three rows come after the pointer is on the last one.
+    @Test
+    func late_events_move_the_card_only_to_the_row_under_the_pointer() {
+        let (preview, _, renders, anchor, window, card) = cardFixture(enabled: true)
+        defer { window.close() }
+        preview.closeGrace = 60
+        let first = tab()
+        preview.pointerEntered(first, anchor: anchor, aspect: nil)
+        let tabs = [tab(), tab(), tab()]
+        let rows = tabs.map { _ in row(in: window) }
+        preview.isUnderPointer = { $0 === rows[2] }
+        preview.pointerExited(anchor)
+        for (tab, tabRow) in zip(tabs, rows) {
+            preview.pointerEntered(tab, anchor: tabRow, aspect: nil)
+            if tabRow !== rows[2] { preview.pointerExited(tabRow) }
+        }
+        #expect(card.moved == [tabs[2].id])
+        #expect(card.closes == 0)
+        #expect(tabs[0].splitRoot.allPanes().allSatisfy { renders.woken[$0.id] == nil })
+        #expect(tabs[1].splitRoot.allPanes().allSatisfy { renders.woken[$0.id] == nil })
+        preview.dismiss()
+    }
+
+    /// UI review 1015: the picture of a tab is ready after the pointer left
+    /// its row, and the exit did not come yet.
+    @Test
+    func a_picture_that_is_ready_late_shows_only_while_the_pointer_is_on_its_row() {
+        let (preview, cycler, renders, anchor, window, card) = cardFixture(enabled: true)
+        defer { window.close() }
+        let slow = tab()
+        preview.hasPictures = { _ in false }
+        preview.pointerEntered(slow, anchor: anchor, aspect: nil)
+        #expect(cycler.previewedTabID == slow.id)
+
+        preview.isUnderPointer = { _ in false }
+        preview.hasPictures = { _ in true }
+        cycler.onLiveSample?()
+        #expect(card.opened.isEmpty)
+        #expect(cycler.previewedTabID == nil)
+        #expect(slow.splitRoot.allPanes().allSatisfy { renders.parked[$0.id] == 1 })
+        // The late exit changes nothing.
+        preview.pointerExited(anchor)
+        #expect(card.opened.isEmpty)
+
+        // The pointer comes back, and the picture shows.
+        preview.isUnderPointer = { _ in true }
+        preview.pointerEntered(slow, anchor: anchor, aspect: nil)
+        #expect(card.opened == [slow.id])
+        preview.dismiss()
+    }
+
+    /// AppKit lost the exit of each row, and no other row reports an entry.
+    @Test
+    func a_lost_exit_ends_the_hover_on_a_tab_row_and_on_a_project_row() async throws {
+        let (preview, cycler, renders, anchor, window, card) = cardFixture(enabled: true)
+        defer { window.close() }
+        let first = tab()
+        // The card is not live yet, so no sample can find the pointer gone.
+        preview.delay = 0.02
+        preview.liveDelay = 60
+        preview.pointerEntered(first, anchor: anchor, aspect: nil)
+        try await waitUntil { preview.shownTabID != nil }
+        preview.pointerEntered(tab(), anchor: row(in: window), aspect: nil)
+        #expect(cycler.previewedTabID == nil)
+        preview.isUnderPointer = { _ in false }
+        try await waitUntil { card.closes == 1 }
+        #expect(card.closes == 1)
+        #expect(!preview.watchesInput)
+        #expect(renders.parked == renders.woken)
+
+        // A project row, within the time with no delay.
+        preview.isUnderPointer = { _ in true }
+        preview.pointerEnteredRowWithoutPreview(row(in: window))
+        #expect(preview.watchesInput)
+        preview.isUnderPointer = { _ in false }
+        try await waitUntil { !preview.watchesInput }
+        #expect(!preview.watchesInput)
+    }
+
+    @Test
+    func a_pointer_that_left_before_the_delay_ended_opens_no_card() async throws {
+        let (preview, _, renders, anchor, window, card) = cardFixture(enabled: true)
+        defer { window.close() }
+        preview.delay = 0.05
+        preview.watchInterval = 60
+        preview.pointerEntered(tab(), anchor: anchor, aspect: nil)
+        preview.isUnderPointer = { _ in false }
+        try await waitUntil { !preview.watchesInput }
+        #expect(card.opened.isEmpty)
+        #expect(renders.woken.isEmpty)
+        #expect(!preview.watchesInput)
+    }
+
+    @Test
+    func a_late_event_does_not_end_the_hover_of_the_row_under_the_pointer() {
+        let (preview, cycler, _, anchor, window, card) = cardFixture(enabled: true)
+        defer { window.close() }
+        let first = tab()
+        preview.isUnderPointer = { $0 === anchor }
+        preview.pointerEntered(first, anchor: anchor, aspect: nil)
+        let lateRow = row(in: window)
+        preview.pointerEntered(tab(), anchor: lateRow, aspect: nil)
+        preview.pointerExited(lateRow)
+        preview.pointerEnteredRowWithoutPreview(row(in: window))
+        #expect(preview.shownTabID == first.id)
+        #expect(cycler.previewedTabID == first.id)
+        #expect(card.closes == 0)
+        preview.dismiss()
+    }
+
+    /// The router consumes a keybind, and the preview must see it first.
+    @Test
+    func a_key_that_a_responder_consumes_ends_the_preview() throws {
+        final class Consumer: KeyResponder {
+            func handle(_: NSEvent) -> KeyDisposition {
+                .handled
+            }
+        }
+        let (preview, _, _, anchor, window, card) = cardFixture(enabled: true)
+        defer { window.close() }
+        let router = KeyRouter()
+        let consumer = Consumer()
+        router.register(consumer)
+        router.registerKeyObserver { preview.inputBegan() }
+        router.install()
+        defer { router.uninstall() }
+        preview.pointerEntered(tab(), anchor: anchor, aspect: nil)
+        let key = try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+            context: nil, characters: "x", charactersIgnoringModifiers: "x", isARepeat: false, keyCode: 7
+        ))
+        NSApp.sendEvent(key)
+        #expect(card.closes == 1)
+    }
+
+    @Test
+    func a_picture_on_an_old_background_does_not_count() {
+        let cycler = TabCycler()
+        let tab = tab()
+        let image = NSImage(size: NSSize(width: 4, height: 4))
+        func store(_ background: NSColor) {
+            for pane in tab.splitRoot.allPanes() {
+                cycler.store(PanePreview(image: image, background: background, aspectRatio: 1), for: pane.id)
+            }
+        }
+        #expect(!cycler.hasPictures(of: tab))
+        store(MactermTheme.nsBg)
+        #expect(cycler.hasPictures(of: tab))
+        store(.systemPink)
+        #expect(!cycler.hasPictures(of: tab))
+        for pane in tab.splitRoot.allPanes() {
+            SurfaceRegistry.shared.destroySurfaces(of: pane)
+        }
+    }
+
+    @Test
+    func a_card_whose_row_lost_its_exit_closes_at_the_next_sample() {
+        let (preview, cycler, _, anchor, window, card) = cardFixture(enabled: true)
+        defer { window.close() }
+        preview.pointerEntered(tab(), anchor: anchor, aspect: nil)
+        cycler.onLiveSample?()
+        #expect(card.closes == 0)
+        preview.isUnderPointer = { _ in false }
+        cycler.onLiveSample?()
+        #expect(card.closes == 1)
+        #expect(cycler.previewedTabID == nil)
+    }
+
+    @Test
+    func after_a_key_the_same_hover_opens_no_card_until_the_pointer_leaves_the_row() {
+        let (preview, cycler, _, anchor, window, card) = cardFixture(enabled: true)
+        defer { window.close() }
+        var pointer = NSPoint(x: 10, y: 10)
+        preview.pointerLocation = { pointer }
+        let first = tab()
+        preview.pointerEntered(first, anchor: anchor, aspect: nil)
+        preview.inputBegan()
+        #expect(card.closes == 1)
+        #expect(cycler.previewedTabID == nil)
+
+        // The rows change under the pointer: the same view reports the hover
+        // again, then a new view of the row.
+        preview.pointerEntered(first, anchor: anchor, aspect: nil)
+        preview.pointerExited(anchor)
+        let newRow = row(in: window)
+        preview.pointerEntered(first, anchor: newRow, aspect: nil)
+        pointer.x += 5
+        preview.pointerEntered(first, anchor: newRow, aspect: nil)
+        #expect(card.opened == [first.id])
+
+        // The pointer leaves the row and comes back.
+        preview.pointerExited(newRow)
+        preview.pointerEntered(first, anchor: newRow, aspect: nil)
+        #expect(card.opened == [first.id, first.id])
+        preview.dismiss()
+    }
+
+    @Test
+    func a_report_of_the_same_hover_does_not_start_it_again() {
+        let (preview, _, renders, anchor, window, card) = cardFixture(enabled: true)
+        defer { window.close() }
+        let first = tab()
+        preview.pointerEntered(first, anchor: anchor, aspect: nil)
+        preview.pointerEntered(first, anchor: anchor, aspect: nil)
+        #expect(card.opened == [first.id])
+        #expect(card.moved.isEmpty)
+        #expect(first.splitRoot.allPanes().allSatisfy { renders.woken[$0.id] == 1 })
         preview.dismiss()
     }
 
@@ -501,12 +743,12 @@ struct SidebarTabPreviewTests {
         let second = tab()
         preview.pointerEntered(first, anchor: firstRow, aspect: nil)
         // The card still shows the first tab when its row reports the exit.
-        preview.isReady = { _ in false }
+        preview.hasPictures = { _ in false }
         preview.pointerEntered(second, anchor: row(in: window), aspect: nil)
         preview.pointerExited(firstRow)
         #expect(card.closes == 0)
 
-        preview.isReady = { _ in true }
+        preview.hasPictures = { _ in true }
         cycler.onLiveSample?()
         #expect(card.moved == [second.id])
         #expect(card.closes == 0)
@@ -519,7 +761,7 @@ struct SidebarTabPreviewTests {
         defer { window.close() }
         let first = tab()
         let firstRow = row(in: window)
-        preview.isReady = { _ in false }
+        preview.hasPictures = { _ in false }
         preview.closeGrace = 60
         preview.pointerEntered(first, anchor: firstRow, aspect: nil)
         preview.delay = 60
@@ -527,7 +769,7 @@ struct SidebarTabPreviewTests {
         preview.pointerExited(firstRow)
         #expect(first.splitRoot.allPanes().allSatisfy { renders.parked[$0.id] == 1 })
 
-        preview.isReady = { _ in true }
+        preview.hasPictures = { _ in true }
         cycler.onLiveSample?()
         #expect(card.opened.isEmpty)
         preview.dismiss()

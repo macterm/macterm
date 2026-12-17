@@ -7,43 +7,57 @@ import SwiftUI
 /// sampling (`TabCycler.beginTabPreview`).
 ///
 /// - The row reports its hover through `RowHoverTracker`. The first card
-///   opens after `delay`, when the tab's pictures are ready.
+///   opens after `delay`.
+/// - **The pointer's real position decides, not the hover event** (UI
+///   review 1015, `isUnderPointer`). A busy app gets the events late, and
+///   the pointer can be some rows away then. A late event opens no card and
+///   wakes no renderer. `watchInterval` checks the position again, so an
+///   exit that never came also removes the card.
 /// - **One card follows the pointer** (Ethan, UI review 0978). While the
 ///   card shows, a hover on another tab row moves the same popover to that
 ///   row. It does not close and open again.
-/// - The card changes to a tab when each pane of the tab has a new picture
-///   (`TabCycler.hasFreshPictures`). After `closeGrace`, the last picture
-///   of each pane is enough. A tab with no picture never gets the card, so
-///   the card is never blank. A hover never starts the shells of a
+/// - **The card shows a tab's last pictures until new ones come.** During a
+///   roam, the renderers wake only when the pointer rests on a row
+///   (`liveDelay`).
+/// - A tab with no picture has no card until its woken renderers draw. The
+///   card is therefore never blank. A hover never starts the shells of a
 ///   project that no window opened, so its tabs have no picture.
 /// - **The card stays at a row that the pointer left for `closeGrace` at
-///   most** (UI review 1004), wherever the pointer went: a tab that waits
-///   for its pictures, a row with no preview (the shown tab, a project row),
-///   or out of the rows. It then moves or closes.
+///   most** (UI review 1004), wherever the pointer went: a tab with no
+///   picture, a row with no preview (the shown tab, a project row), or out
+///   of the rows.
 /// - Only the exit of the row under the pointer counts (`row`). AppKit can
 ///   report the exit of a row after the pointer came onto the next one.
 /// - After a card, the next tab row shows its card with no delay while the
 ///   pointer stays on the rows, and for `warmWindow` after it leaves them.
-/// - A press, a scroll or a key removes the card. A Recent Tab cycle, an
-///   inactive app, a closed window and a closed pane of its tab also
-///   remove it.
-/// - The delay timer is in the default run-loop mode. It does not fire
+/// - A press, a scroll or a key removes the card (`inputBegan`), and no new
+///   one opens until the pointer goes to another row. A
+///   Recent Tab cycle, an inactive app, a closed window and a closed pane of
+///   its tab also remove it.
+/// - The delay timers are in the default run-loop mode. They do not fire
 ///   during the tracking loop of a menu or a drag.
 /// - It is an `NSPopover` that ignores the mouse and does not animate.
 ///
-/// Every way a preview ends goes through `dismiss`, which parks the
-/// renderers that it woke.
+/// Only the tab of the row under the pointer has its renderers awake. Every
+/// way that a hover ends goes through `stopWaiting`, which parks them.
 @MainActor
 final class SidebarTabPreview {
     /// The time that the pointer rests on a row before the first card
     /// opens.
     var delay: TimeInterval = 0.5
-    /// The longest time that the card stays at a row that the pointer left,
-    /// and that it waits for new pictures of a tab that has older ones.
+    /// The time that the pointer rests on a row before a card that came with
+    /// no delay goes live. A wake builds the renderer's GPU resources again,
+    /// and a roam does not need it.
+    var liveDelay: TimeInterval = 0.4
+    /// The longest time that the card stays after the pointer left its row.
     var closeGrace: TimeInterval = 0.3
     /// The time after the pointer leaves the rows in which a tab row opens
     /// its card with no delay.
     var warmWindow: TimeInterval = 1
+
+    /// The time between two checks of the pointer's position. It finds an
+    /// exit that AppKit lost, on every row.
+    var watchInterval: TimeInterval = 0.1
 
     /// The largest width and height of the preview's mosaic, in points.
     static let maxPreviewWidth: CGFloat = 400
@@ -52,11 +66,13 @@ final class SidebarTabPreview {
     private let tabCycler: TabCycler
     /// Whether the user wants previews (`Preferences.showSidebarTabPreview`).
     var isEnabled: () -> Bool = { Preferences.shared.showSidebarTabPreview }
-    /// Whether each pane of `tab` has a new picture. A seam for tests.
-    var isReady: (TerminalTab) -> Bool
-    /// Whether each pane of `tab` has a picture, new or not. A seam for
-    /// tests.
+    /// Whether each pane of `tab` has a picture. A seam for tests.
     var hasPictures: (TerminalTab) -> Bool
+    /// Whether the pointer is on the row of a tracking view now, whatever
+    /// the last hover event said. A seam for tests.
+    var isUnderPointer: (NSView) -> Bool = { $0.containsPointer }
+    /// The pointer's place on the screen. A seam for tests.
+    var pointerLocation: () -> NSPoint = { NSEvent.mouseLocation }
     /// Opens the card on `tab` at `anchor`. A seam for tests.
     var present: (TerminalTab, NSView) -> Void
     /// Moves the open card to `anchor` and shows `tab`. A seam for tests.
@@ -70,34 +86,33 @@ final class SidebarTabPreview {
     private var shownTab: TerminalTab?
     var shownTabID: UUID? { shownTab?.id }
 
-    /// The tab whose panes the preview woke: the shown tab, or the next tab
-    /// while the card waits for its pictures.
-    private struct Target {
-        let tab: TerminalTab
-        let anchor: NSView
-        let start: Date
-    }
-
-    private var target: Target?
-
     /// The row under the pointer, by its tracking view.
     private weak var row: NSView?
 
-    /// A hover that waits for `delay`.
-    private struct Pending {
+    /// The tab of the row under the pointer.
+    private struct Hover {
         let tab: TerminalTab
         let anchor: NSView
         let aspect: CGFloat?
     }
 
-    private var pending: Pending?
-    private var delayTimer: Timer?
+    /// The hover under the pointer, from its start to its end. Nil on a row
+    /// with no preview.
+    private var hover: Hover?
+    /// Runs while `hover` waits for `delay` or for `liveDelay`.
+    private var waitTimer: Timer?
     private var closeTimer: Timer?
     /// Whether a card showed and the pointer then stayed on the rows, or
     /// left them for less than `warmWindow`. A tab row needs no delay then.
     private var isRoaming = false
     private var leftRowsAt: Date?
+    /// The row and the place of the pointer at the last press, scroll or
+    /// key. A change of the rows can report the same hover again, also from
+    /// a new tracking view.
+    private weak var quietRow: NSView?
+    private var quietLocation: NSPoint?
     private var eventMonitor: Any?
+    private var watchTimer: Timer?
     /// Whether a press, a scroll or a key ends the preview now. For tests.
     var watchesInput: Bool { eventMonitor != nil }
     private var resignObserver: NSObjectProtocol?
@@ -108,44 +123,44 @@ final class SidebarTabPreview {
         present = { popover.show($0, at: $1) }
         move = { popover.move($0, to: $1) }
         close = { popover.close() }
-        isReady = { [unowned tabCycler] in tabCycler.hasFreshPictures(of: $0) }
         hasPictures = { [unowned tabCycler] in tabCycler.hasPictures(of: $0) }
         resignObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didResignActiveNotification, object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.dismiss() }
         }
-        tabCycler.onLiveSample = { [weak self] in self?.revealWhenReady() }
+        tabCycler.onLiveSample = { [weak self] in self?.sampled() }
     }
 
     /// The pointer came onto the row of `tab`. `aspect` shapes the mosaic
-    /// when the tab's pictures cannot.
+    /// when the tab's pictures cannot. A row can report the same hover again.
     func pointerEntered(_ tab: TerminalTab, anchor: NSView, aspect: CGFloat?) {
+        if row === anchor, hover?.tab.id == tab.id { return }
+        // A late event must not end the hover of the row under the pointer.
+        guard isUnderPointer(anchor) else { return }
         enterRow(anchor)
         guard isEnabled(), NSEvent.pressedMouseButtons == 0 else {
             dismiss()
             return
         }
-        installEventMonitor()
-        pending = Pending(tab: tab, anchor: anchor, aspect: aspect)
-        if shownTab != nil || delay <= 0 || isRoaming {
-            showPending()
+        guard !isQuiet(anchor) else { return }
+        startWatching()
+        let next = Hover(tab: tab, anchor: anchor, aspect: aspect)
+        hover = next
+        if shownTab != nil || isRoaming {
+            open(next, hasRested: false)
             if shownTab?.id != tab.id { scheduleClose() }
-            return
+        } else {
+            wait(delay) { $0.open(next, hasRested: true) }
         }
-        let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated { self?.showPending() }
-        }
-        // Default mode only: no card opens during the tracking loop of a
-        // menu or a drag.
-        RunLoop.main.add(timer, forMode: .default)
-        delayTimer = timer
     }
 
     /// The pointer came onto a row that has no preview: the tab that the
     /// window shows, a renamed row or a project row.
     func pointerEnteredRowWithoutPreview(_ anchor: NSView) {
+        guard isUnderPointer(anchor) else { return }
         enterRow(anchor)
+        if isRoaming { startWatching() }
         scheduleClose()
     }
 
@@ -153,10 +168,7 @@ final class SidebarTabPreview {
     /// another row already.
     func pointerExited(_ anchor: NSView) {
         guard row === anchor else { return }
-        row = nil
-        leftRowsAt = now()
-        cancelWait()
-        if shownTab != nil { scheduleClose() } else { end() }
+        leaveRow()
     }
 
     private func enterRow(_ anchor: NSView) {
@@ -164,27 +176,70 @@ final class SidebarTabPreview {
             let away = leftRowsAt.map { now().timeIntervalSince($0) } ?? .infinity
             if away >= warmWindow { isRoaming = false }
         }
+        if row !== anchor, quietRow !== anchor { quietRow = nil }
         row = anchor
-        cancelWait()
+        stopWaiting()
     }
 
-    /// Stop a hover that has no card yet, so that the card does not open at
-    /// or move to a row that the pointer left.
-    private func cancelWait() {
-        delayTimer?.invalidate()
-        delayTimer = nil
-        pending = nil
-        guard let target, target.tab.id != shownTab?.id else { return }
-        self.target = nil
+    private func leaveRow() {
+        row = nil
+        quietRow = nil
+        leftRowsAt = now()
+        stopWaiting()
+        if shownTab != nil { scheduleClose() } else { end() }
+    }
+
+    /// Whether a press, a scroll or a key ended the preview, and since then
+    /// the pointer did not move, or it did not leave this row.
+    private func isQuiet(_ anchor: NSView) -> Bool {
+        if quietLocation == pointerLocation() { quietRow = anchor } else { quietLocation = nil }
+        return quietRow === anchor
+    }
+
+    /// End the hover, so that no card opens at a row that the pointer left,
+    /// and park the renderers that it woke.
+    private func stopWaiting() {
+        waitTimer?.invalidate()
+        waitTimer = nil
+        hover = nil
         tabCycler.endTabPreview()
+    }
+
+    /// Run `action` after the pointer rested for `time`.
+    private func wait(_ time: TimeInterval, then action: @escaping @MainActor (SidebarTabPreview) -> Void) {
+        guard time > 0 else {
+            action(self)
+            return
+        }
+        let timer = Timer(timeInterval: time, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.waitTimer = nil
+                action(self)
+            }
+        }
+        // Default mode only: no card opens during the tracking loop of a
+        // menu or a drag.
+        RunLoop.main.add(timer, forMode: .default)
+        waitTimer = timer
     }
 
     /// Whether the card shows or waits for one of `panes`.
     func involves(_ panes: [Pane]) -> Bool {
         let ids = Set(panes.map(\.id))
-        return [shownTab, target?.tab].contains { tab in
+        return [shownTab, hover?.tab].contains { tab in
             tab?.splitRoot.allPanes().contains { ids.contains($0.id) } ?? false
         }
+    }
+
+    /// A press, a scroll or a key. The row's own press (a selection, a drag,
+    /// a menu, a rename) starts with one of them. The keys come from
+    /// `KeyRouter`, which consumes a keybind before a later monitor sees it.
+    func inputBegan() {
+        guard watchesInput else { return }
+        quietRow = row
+        quietLocation = pointerLocation()
+        dismiss()
     }
 
     /// Remove the card, and park the renderers that it woke.
@@ -194,18 +249,13 @@ final class SidebarTabPreview {
     }
 
     private func end() {
-        delayTimer?.invalidate()
-        delayTimer = nil
-        cancelClose()
-        pending = nil
-        target = nil
-        if let eventMonitor { NSEvent.removeMonitor(eventMonitor) }
-        eventMonitor = nil
+        stopWaiting()
+        stopWatching()
         closeCard()
-        tabCycler.endTabPreview()
     }
 
     private func closeCard() {
+        cancelClose()
         guard shownTab != nil else { return }
         shownTab = nil
         close()
@@ -231,75 +281,87 @@ final class SidebarTabPreview {
         closeTimer = nil
     }
 
-    /// Move the card to the tab that waits, if it has pictures, or close it.
-    /// A tab with no picture goes on waiting: its first one opens the card.
+    /// Close the card. On a row, the hover goes on: the first picture of its
+    /// tab opens the card, and a press, a scroll or a key still ends the
+    /// roam.
     private func graceEnded() {
-        cancelClose()
-        if let target, target.tab.id != shownTab?.id {
-            if hasPictures(target.tab) { reveal(target) } else { closeCard() }
-        } else if row == nil {
-            end()
-        } else {
-            // The pointer is on a row with no preview. The event monitor
-            // stays, so that a press, a scroll or a key ends the roam.
-            closeCard()
-            target = nil
-            tabCycler.endTabPreview()
-        }
+        if row == nil { end() } else { closeCard() }
     }
 
-    private func showPending() {
-        delayTimer?.invalidate()
-        delayTimer = nil
-        guard let next = pending else { return }
-        pending = nil
-        let tab = next.tab
+    /// Give the hover its card when its tab has pictures, and make it live.
+    /// `hasRested` is true when the pointer already waited `delay`.
+    private func open(_ next: Hover, hasRested: Bool) {
         guard isEnabled(), next.anchor.window != nil, !tabCycler.isCycling else {
             dismiss()
             return
         }
-        // A change of the rows can move the row of the shown tab.
-        if shownTab?.id == tab.id {
-            cancelClose()
-            move(tab, next.anchor)
+        guard isUnderPointer(next.anchor) else {
+            leaveRow()
+            return
         }
-        guard target?.tab.id != tab.id || target?.anchor !== next.anchor else { return }
-        tabCycler.endTabPreview()
-        target = Target(tab: tab, anchor: next.anchor, start: now())
-        tabCycler.beginTabPreview(tab, aspect: next.aspect)
-        revealWhenReady()
+        guard hasPictures(next.tab) else {
+            tabCycler.beginTabPreview(next.tab, aspect: next.aspect)
+            return
+        }
+        reveal(next)
+        wait(hasRested ? 0 : liveDelay) { $0.goLive(next) }
     }
 
-    /// Show the target tab when its pictures are ready. The sampler calls it
-    /// at each sample.
-    private func revealWhenReady() {
-        guard let target, shownTab?.id != target.tab.id else { return }
-        let waited = now().timeIntervalSince(target.start) >= closeGrace
-        guard isReady(target.tab) || (waited && hasPictures(target.tab)) else { return }
-        reveal(target)
+    private func goLive(_ next: Hover) {
+        guard isUnderPointer(next.anchor) else {
+            leaveRow()
+            return
+        }
+        guard !tabCycler.isCycling else { return }
+        tabCycler.beginTabPreview(next.tab, aspect: next.aspect)
     }
 
-    private func reveal(_ target: Target) {
+    /// The sampler took new pictures of the tab under the pointer.
+    private func sampled() {
+        guard let hover, tabCycler.previewedTabID == hover.tab.id else { return }
+        guard isUnderPointer(hover.anchor) else {
+            leaveRow()
+            return
+        }
+        if shownTab?.id != hover.tab.id, hasPictures(hover.tab) { reveal(hover) }
+    }
+
+    private func reveal(_ next: Hover) {
         cancelClose()
         isRoaming = true
         if shownTab == nil {
-            present(target.tab, target.anchor)
+            present(next.tab, next.anchor)
         } else {
-            move(target.tab, target.anchor)
+            move(next.tab, next.anchor)
         }
-        shownTab = target.tab
+        shownTab = next.tab
     }
 
-    /// A press, a scroll or a key ends the card. The row's own press (a
-    /// selection, a drag, a menu, a rename) starts with one of them.
-    private func installEventMonitor() {
+    /// Watch the presses, the scrolls and the pointer's position, from the
+    /// first hover to `end`.
+    private func startWatching() {
         guard eventMonitor == nil else { return }
+        let timer = Timer(timeInterval: watchInterval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let row = self.row, !self.isUnderPointer(row) else { return }
+                self.leaveRow()
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        watchTimer = timer
         eventMonitor = NSEvent.addLocalMonitorForEvents(
-            matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel, .keyDown]
+            matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel]
         ) { [weak self] event in
-            self?.dismiss()
+            self?.inputBegan()
             return event
         }
+    }
+
+    private func stopWatching() {
+        watchTimer?.invalidate()
+        watchTimer = nil
+        if let eventMonitor { NSEvent.removeMonitor(eventMonitor) }
+        eventMonitor = nil
     }
 }
 

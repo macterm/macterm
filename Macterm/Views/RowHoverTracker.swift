@@ -20,7 +20,8 @@ struct RowHoverTracker: NSViewRepresentable {
     var isPressed: Binding<Bool>?
     var pressExcludesTrailing: CGFloat = 0
     /// Called with the tracker's own view at each hover change, for a
-    /// caller that puts a popover at the row (`SidebarTabPreview`).
+    /// caller that puts a popover at the row (`SidebarTabPreview`). An entry
+    /// can come two times in a row (`TrackerView.mouseEntered`).
     var onHoverView: ((Bool, NSView) -> Void)?
 
     func makeNSView(context _: Context) -> TrackerView {
@@ -100,7 +101,7 @@ struct RowHoverTracker: NSViewRepresentable {
             // AppKit's layout, and the report writes SwiftUI state.
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                report(pointerIsInside)
+                report(containsPointer)
             }
         }
 
@@ -145,23 +146,16 @@ struct RowHoverTracker: NSViewRepresentable {
             onPressChanged?(pressed)
         }
 
+        /// An entry while the pointer counts as inside means that its exit
+        /// was lost: a tracking area that changed under the pointer gets no
+        /// exit. The entry is then reported again, so that the caller does
+        /// not miss it.
         override func mouseEntered(with _: NSEvent) {
-            report(true)
+            if isInside { onHoverChanged?(true) } else { report(true) }
         }
 
         override func mouseExited(with _: NSEvent) {
             report(false)
-        }
-
-        /// Where the pointer actually is, asked of the window rather than
-        /// inferred from the last event we happened to receive.
-        private var pointerIsInside: Bool {
-            guard let window, NSApp.isActive else { return false }
-            return contains(windowPoint: window.mouseLocationOutsideOfEventStream)
-        }
-
-        func contains(windowPoint: NSPoint) -> Bool {
-            visibleRect.contains(convert(windowPoint, from: nil))
         }
 
         private func report(_ inside: Bool) {
@@ -172,5 +166,19 @@ struct RowHoverTracker: NSViewRepresentable {
             isInside = inside
             onHoverChanged?(inside)
         }
+    }
+}
+
+extension NSView {
+    /// Whether the pointer is on the visible part of this view of the active
+    /// app. This is where the pointer is now, asked of the window, not where
+    /// the last event put it.
+    var containsPointer: Bool {
+        guard let window, NSApp.isActive else { return false }
+        return contains(windowPoint: window.mouseLocationOutsideOfEventStream)
+    }
+
+    func contains(windowPoint: NSPoint) -> Bool {
+        visibleRect.contains(convert(windowPoint, from: nil))
     }
 }

@@ -49,17 +49,14 @@ final class TabCycler {
     private var livePreviewPanes: [Pane] = []
     @ObservationIgnored
     private var livePreviewTimer: Timer?
-    /// The frame of each pane of the sidebar preview's tab when the preview
-    /// began (`hasFreshPictures`).
-    private var previewStartFrames: [UUID: IOSurfaceID?] = [:]
     /// Called after each sample, for the sidebar preview.
     @ObservationIgnored var onLiveSample: (() -> Void)?
     /// Sampling cadence while the switcher is up. Fast enough to read as the
     /// terminal moving; the copy per pane is a downsample of one frame.
     static let livePreviewInterval: TimeInterval = 0.2
     /// The first sample after the wake of the sidebar preview's panes. A
-    /// woken renderer draws at once, and the card waits for that frame
-    /// before it follows the pointer.
+    /// woken renderer draws at once, and a tab with no picture waits for that
+    /// frame.
     static let firstTabPreviewSample: TimeInterval = 0.05
     /// Whether a cycle or a sidebar preview is re-sampling its panes.
     var isLivePreviewing: Bool { livePreviewTimer != nil }
@@ -160,7 +157,6 @@ final class TabCycler {
         for pane in livePreviewPanes {
             setRendersForPreview(pane, true)
         }
-        captureLivePreviews()
         let timer = Timer(
             fire: Date(timeIntervalSinceNow: firstSample),
             interval: Self.livePreviewInterval,
@@ -170,6 +166,8 @@ final class TabCycler {
         }
         RunLoop.main.add(timer, forMode: .common)
         livePreviewTimer = timer
+        // After the timer: the caller of the sample can end the previews.
+        captureLivePreviews()
     }
 
     /// One sampling tick. Each pane's last preview is handed back in so a
@@ -201,23 +199,16 @@ final class TabCycler {
         if let aspect { paneContainerAspect = aspect }
         previewedTabID = tab.id
         let panes = tab.splitRoot.allPanes()
-        previewStartFrames = Dictionary(uniqueKeysWithValues: panes.map { ($0.id, panePreviews[$0.id]?.frameID) })
         beginLivePreviews(panes: panes, firstSample: Self.firstTabPreviewSample)
     }
 
-    /// Whether each pane of `tab` has a picture, new or not.
+    /// Whether each pane of `tab` has a picture on the background that the
+    /// pane has now. A picture from before a change of the theme does not
+    /// count.
     func hasPictures(of tab: TerminalTab) -> Bool {
-        tab.splitRoot.allPanes().allSatisfy { panePreviews[$0.id]?.image != nil }
-    }
-
-    /// Whether each pane of `tab` has a picture of a frame that it drew
-    /// after `beginTabPreview`. An older picture can show a stale screen.
-    func hasFreshPictures(of tab: TerminalTab) -> Bool {
         tab.splitRoot.allPanes().allSatisfy { pane in
-            guard let preview = panePreviews[pane.id], preview.image != nil,
-                  let start = previewStartFrames[pane.id]
-            else { return false }
-            return preview.frameID != start
+            guard let preview = panePreviews[pane.id], preview.image != nil else { return false }
+            return preview.background == PanePreviewCapture.background(of: SurfaceRegistry.shared.preferredSurface(of: pane))
         }
     }
 
@@ -242,8 +233,12 @@ final class TabCycler {
     /// Keep the best preview we have: a sample that came back frameless must
     /// not erase a frame already collected, so a pane whose woken renderer has
     /// not drawn yet keeps showing its last picture rather than blanking.
-    private func store(_ preview: PanePreview, for paneID: UUID) {
-        if preview.image == nil, panePreviews[paneID]?.image != nil { return }
+    /// Not private, for tests.
+    func store(_ preview: PanePreview, for paneID: UUID) {
+        let last = panePreviews[paneID]
+        if preview.image == nil, last?.image != nil { return }
+        // A write draws the cards again, so none for a pane at rest.
+        if let last, last.image === preview.image, last.background == preview.background { return }
         panePreviews[paneID] = preview
     }
 }
