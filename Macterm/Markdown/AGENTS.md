@@ -7,7 +7,7 @@ This file loads when you work in `Macterm/Markdown/`. The root `AGENTS.md` has t
 ## The text
 
 - **The path is Markdown → HTML → tree → attributed string.** swift-cmark makes the HTML, the HTML parser of libxml2 makes the tree (`MarkdownParser`), and one builder makes the text (`MarkdownBuilder`). Markdown and the HTML in it thus have one path. Do not add a second one for a tag.
-- **There is no web view and no script.** The HTML of a file is data. `MarkdownBuilder` has a list of the tags that show nothing, and any other unknown tag goes away while its text stays.
+- **There is no web view, and no script of a file runs.** The HTML of a file is data. `MarkdownBuilder` has a list of the tags that show nothing, and any other unknown tag goes away while its text stays.
 - **The look is native, not GitHub's** (Ethan): system text styles, system colors and SF Symbols. Colors, fonts and `style` in a file have no effect.
 - **The view is on TextKit 1 on purpose** (`MarkdownTextView.make`). TextKit 2 draws no `NSTextTable` and no `NSTextBlock`. Use nothing that asks for `textLayoutManager`.
 - **Only the text on screen has a layout** (`allowsNonContiguousLayout`). Code that needs the place of a character asks `MarkdownTextView.top(ofCharacterAt:)`, which makes the layout above it first. `scroll(toCharacter:offset:)` makes the layout below it too, because the view is only as high as its laid-out text.
@@ -15,7 +15,15 @@ This file loads when you work in `Macterm/Markdown/`. The root `AGENTS.md` has t
 - A closed or open `<details>` section replaces only its own text (`MarkdownBuilder.setOpen`, found by the attribute `markdownSections`).
 - Find does not reach the text of a closed section, for the same reason.
 - An image shows its alt text, and a video its file name. `MarkdownBuilder` has one function for each.
-- The emoji names are in `emoji.txt` (gemoji). `MarkdownLicenses.txt` has the licenses of gemoji and swift-cmark, and the app bundle must include it.
+- The emoji names are in `emoji.txt` (gemoji). `MarkdownLicenses.txt` has the licenses of gemoji, swift-cmark and Prism, and the app bundle must include it.
+
+## The color of code
+
+- `MarkdownHighlighter` finds the tokens of a code block with Prism (`prism.js`) in JavaScriptCore, not on the main thread. Prism gets the code as text and gives back ranges. A language that Prism does not know, and a block over `longestCode`, stay plain.
+- **The colors are not in the text.** The builder puts a `MarkdownCodeBlock` on the text of each block, and `MarkdownLayoutManager` gives AppKit the colors of the part that it draws. To color all the text of a 5 MB file took 17 seconds on the main thread.
+- A new text of the same document takes the tokens of the blocks that it keeps (`MarkdownView.colorCode(known:)`), so code does not flash at each save.
+- `MarkdownCode.Kind` has the colors, and the token names of Prism for each. They are system colors.
+- `prism.js` is made by `scripts/bundle-prism.py`, which has the version, the hash and the languages. Do not edit it by hand.
 
 ## The view and its host
 

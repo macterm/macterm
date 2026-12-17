@@ -81,6 +81,7 @@ final class MarkdownView: NSView {
     private var forward: [Visit] = []
     private var watcher: MarkdownFileWatcher?
     private var reading: Task<Void, Never>?
+    private var coloring: Task<Void, Never>?
 
     init(url: URL) {
         self.url = url
@@ -206,6 +207,7 @@ final class MarkdownView: NSView {
     private func build(_ outline: MarkdownOutline, openSections: [String: Bool], at position: Position?) {
         let place = textView.firstVisible
         let old = textView.string
+        let oldBlocks = codeBlocks
         let builder = MarkdownBuilder(outline: outline, scale: scale, openSections: openSections)
         self.builder = builder
         textView.scale = scale
@@ -214,6 +216,7 @@ final class MarkdownView: NSView {
         // which takes minutes at 5 MB.
         textView.textStorage?.setAttributedString(NSAttributedString())
         textView.textStorage?.setAttributedString(text)
+        colorCode(known: oldBlocks)
         switch position {
         case nil: textView.scroll(toCharacter: Self.index(place.index, from: old, to: textView.string), offset: place.offset)
         case let .character(index, offset): textView.scroll(toCharacter: index, offset: offset)
@@ -248,6 +251,7 @@ final class MarkdownView: NSView {
               let text = builder.setOpen(isOpen, section: key)
         else { return }
         storage.replaceCharacters(in: range, with: text)
+        colorCode()
     }
 
     private func range(ofSection key: String) -> NSRange? {
@@ -281,6 +285,49 @@ final class MarkdownView: NSView {
             stop.pointee = true
         }
         return found
+    }
+
+    // MARK: Code color
+
+    private var codeBlocks: [MarkdownCodeBlock] {
+        guard let storage = textView.textStorage else { return [] }
+        var blocks: [MarkdownCodeBlock] = []
+        storage.enumerateAttribute(.markdownCode, in: NSRange(location: 0, length: storage.length)) { value, _, _ in
+            if let block = value as? MarkdownCodeBlock { blocks.append(block) }
+        }
+        return blocks
+    }
+
+    /// Finds the tokens of the new code blocks, not on the main thread, so the
+    /// text does not wait for them. A block that the text before also had gets
+    /// its tokens at once, so it does not flash at each reload.
+    private func colorCode(known: [MarkdownCodeBlock] = []) {
+        coloring?.cancel()
+        var new = codeBlocks.filter { $0.tokens == nil }
+        if !known.isEmpty {
+            let pairs = known.compactMap { block in block.tokens.map { (block.code, $0) } }
+            let known = Dictionary(pairs, uniquingKeysWith: { first, _ in first })
+            for block in new {
+                block.tokens = known[block.code]
+            }
+            new.removeAll { $0.tokens != nil }
+        }
+        guard !new.isEmpty else { return }
+        let codes = new.map(\.code)
+        coloring = Task { [weak self] in
+            let found = await MarkdownHighlighter.shared.tokens(in: Set(codes))
+            guard !Task.isCancelled, let self else { return }
+            for block in new {
+                block.tokens = found[block.code]
+            }
+            // The colors need no new layout (`MarkdownLayoutManager`).
+            textView.needsDisplay = true
+        }
+    }
+
+    /// Waits for the colors that a task finds now.
+    func waitForColor() async {
+        await coloring?.value
     }
 
     // MARK: Actions

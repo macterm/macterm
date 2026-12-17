@@ -322,4 +322,80 @@ struct MarkdownViewTests {
     func anIndexFollowsTheText(_ old: String, _ new: String, _ index: Int, _ expected: Int) {
         #expect(MarkdownView.index(index, from: old, to: new) == expected)
     }
+
+    // MARK: Code color
+
+    /// The color that a text draws with, when it is not its own color.
+    private func codeColor(of text: String, in view: MarkdownView) -> NSColor? {
+        let range = (view.textView.string as NSString).range(of: text)
+        guard let layoutManager = view.textView.layoutManager as? MarkdownLayoutManager else { return nil }
+        var effective = NSRange(location: 0, length: (view.textView.string as NSString).length)
+        let attributes = layoutManager.layoutManager(
+            layoutManager, shouldUseTemporaryAttributes: [:], forDrawingToScreen: true, atCharacterIndex: range.location,
+            effectiveRange: &effective
+        )
+        #expect(effective == range)
+        return attributes?[.foregroundColor] as? NSColor
+    }
+
+    private let code = "```swift\nlet a = 1\n```\n\n```swift\nvar b = 2\n```\n\n```nu\nlet c = 3\n```"
+
+    @Test
+    func codeGetsItsColorsWithNoNewText() async throws {
+        let view = try await view(code)
+        defer { close() }
+        let text = NSAttributedString(attributedString: view.textView.attributedString())
+        await view.waitForColor()
+        #expect(codeColor(of: "let", in: view) == .systemPurple)
+        #expect(codeColor(of: "1", in: view) == .systemBlue)
+        #expect(codeColor(of: "var", in: view) == .systemPurple)
+        #expect(codeColor(of: "let c = 3", in: view) == nil)
+        #expect(view.textView.attributedString() == text)
+    }
+
+    @Test
+    func knownCodeHasItsColorsAtOnceInANewText() async throws {
+        let view = try await view(code)
+        defer { close() }
+        await view.waitForColor()
+        #expect(view.perform(.zoomIn))
+        #expect(codeColor(of: "let", in: view) == .systemPurple)
+        _ = try write("New.\n\n" + code.replacingOccurrences(of: "var b", with: "func b"))
+        await wait { view.textView.string.hasPrefix("New.") }
+        #expect(codeColor(of: "let", in: view) == .systemPurple)
+        await view.waitForColor()
+        #expect(codeColor(of: "func", in: view) == .systemPurple)
+    }
+
+    @Test
+    func codeInASectionGetsItsColorsWhenItOpens() async throws {
+        let view = try await view("<details><summary>S</summary>\n\n```swift\nlet a = 1\n```\n\n</details>\n\n```swift\nvar b = 2\n```")
+        defer { close() }
+        let key = try #require(view.textView.attributedString().attribute(.link, at: 0, effectiveRange: nil) as? String)
+        view.follow(MarkdownLink(key, from: view.url))
+        await view.waitForColor()
+        #expect(codeColor(of: "let", in: view) == .systemPurple)
+        #expect(codeColor(of: "var", in: view) == .systemPurple)
+    }
+
+    /// AppKit asks the layout manager for the colors while it draws.
+    @Test
+    func theScreenHasTheColorsOfCode() async throws {
+        func hasColor(_ text: String) async throws -> Bool {
+            let view = try await view(text)
+            defer { view.removeFromSuperview() }
+            await view.waitForColor()
+            let image = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            view.cacheDisplay(in: view.bounds, to: image)
+            for x in 0 ..< image.pixelsWide {
+                for y in 0 ..< min(200, image.pixelsHigh) {
+                    if let color = image.colorAt(x: x, y: y), color.alphaComponent > 0.5, color.saturationComponent > 0.3 { return true }
+                }
+            }
+            return false
+        }
+        defer { close() }
+        #expect(try await hasColor("```swift\nlet let let\n```"))
+        #expect(try await !hasColor("```\nlet let let\n```"))
+    }
 }
