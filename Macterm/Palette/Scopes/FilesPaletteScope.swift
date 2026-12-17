@@ -280,7 +280,8 @@ enum FileIndex {
 /// the project has none) — a directory as a shell in it, a text file in the
 /// terminal editor (`TextFileEditor`, as a ⌘-clicked path opens). Any other
 /// file opens with its default app. ⌥↩ opens a directory or a text file with
-/// its default app instead.
+/// its default app instead, and a Markdown file in the viewer
+/// (`MarkdownViewers`), whose File menu has the default app.
 @MainActor
 final class FilesPaletteScope: PaletteScope {
     /// Rows shown at once: the palette draws every row it is given, and a
@@ -405,16 +406,20 @@ final class FilesPaletteScope: PaletteScope {
             subtitle: entry.parent.isEmpty ? nil : entry.parent,
             score: -Int(match.score),
             icon: entry.isDirectory ? "folder" : "doc",
-            // Return already opens such a file with its default app.
-            alt: FilesPaletteActions.opensWithDefaultApp(url, isDirectory: entry.isDirectory) ? nil : defaultAppAlt(url),
+            alt: alt(url, isDirectory: entry.isDirectory),
             highlights: match.highlights
         ) {
             FilesPaletteActions.open(url, isDirectory: entry.isDirectory, project: project, appState: appState, projects: projects)
         }
     }
 
-    private func defaultAppAlt(_ url: URL) -> PaletteAltAction {
-        PaletteAltAction(title: String(localized: "Open with Default App")) {
+    private func alt(_ url: URL, isDirectory: Bool) -> PaletteAltAction? {
+        if !isDirectory, MarkdownFile.isMarkdown(url) {
+            return PaletteAltAction(title: String(localized: "Preview Markdown")) { MarkdownViewers.shared.open(url) }
+        }
+        // Return already opens such a file with its default app.
+        guard !FilesPaletteActions.opensWithDefaultApp(url, isDirectory: isDirectory) else { return nil }
+        return PaletteAltAction(title: String(localized: "Open with Default App")) {
             NSWorkspace.shared.open(url)
         }
     }

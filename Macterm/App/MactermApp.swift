@@ -120,6 +120,12 @@ struct MactermApp: App {
                 Divider()
                 AppCommandMenuItem(command: .newTab, appState: appState, projectStore: projectStore, titleOverride: "New Tab")
                 AppCommandMenuItem(command: .newProject, appState: appState, projectStore: projectStore, titleOverride: "New Project…")
+                AppCommandMenuItem(
+                    command: .previewMarkdownFile,
+                    appState: appState,
+                    projectStore: projectStore,
+                    titleOverride: "Preview Markdown File…"
+                )
             }
             CommandGroup(replacing: .toolbar) {
                 ToolbarVisibilityMenuItem(appState: appState, projectStore: projectStore)
@@ -136,6 +142,7 @@ struct MactermApp: App {
                 AppCommandMenuItem(command: .settings, appState: appState, projectStore: projectStore, titleOverride: "Settings…")
             }
             CommandGroup(replacing: .saveItem) {
+                MarkdownViewerMenuItems()
                 AppCommandMenuItem(
                     command: .copySessionID,
                     appState: appState,
@@ -432,7 +439,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // SwiftUI's own window management (it can recreate the window,
                 // nilling the responder's weak `mainWindow` and breaking the
                 // key-window gate that guards every hotkey).
-                if self.mainWindow == nil { self.mainWindow = window }
+                // A viewer window that macOS restored at launch can become
+                // main before the terminal window exists.
+                if self.mainWindow == nil, !(window is MarkdownViewerWindow) { self.mainWindow = window }
                 self.mainAppResponder?.mainWindow = self.mainWindow
             }
         }
@@ -465,6 +474,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Registering here is what lets a Services-menu pick launch the app:
         // AppKit delivers the pending request as soon as the provider exists.
         NSApp.servicesProvider = finderServices
+        MarkdownViewers.shared.openInEditor = { [finderServices] in
+            finderServices.openTextFiles([$0.path(percentEncoded: false)])
+        }
         UNUserNotificationCenter.current().delegate = NotificationHandler.shared
         NotificationHandler.shared.registerCategories()
         if BenchmarkControl.isEnabled {
@@ -727,12 +739,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// order in (a blank black rectangle) and cache as `mainWindow`, killing
     /// every key-window-gated hotkey for the rest of the run.
     ///
+    /// The Markdown viewer's window has a class of its own for the same reason.
+    ///
     /// Still a heuristic, not an identity: the Settings window is also a plain
     /// `NSWindow` and still matches. Identity remains the pointer
     /// `didBecomeMain` cached; this only narrows the fallback used before that
     /// pointer exists.
     static func isTerminalWindowCandidate(_ window: NSWindow) -> Bool {
-        !(window is NSPanel) && !(window is SurfaceIncubatorWindow)
+        !(window is NSPanel) && !(window is SurfaceIncubatorWindow) && !(window is MarkdownViewerWindow)
     }
 
     /// Any window of ours that could be the terminal window.

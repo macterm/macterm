@@ -441,6 +441,13 @@ extension AppCommand {
                 }
                 ctx.appState.appDelegate?.finderServices.openTextFiles([url.path])
             }
+        case .previewMarkdownFile:
+            // The panel starts in the folder of the focused pane, when that
+            // folder is on this Mac.
+            return {
+                let pane = current.flatMap { ctx.appState.focusedPane(for: $0.id) }
+                MarkdownViewers.shared.openFromPanel(folder: pane?.liveLocalWorkingDirectory())
+            }
         case .toggleQuickTerminal:
             return { QuickTerminalService.shared.toggle() }
         case .autofillPassword:
