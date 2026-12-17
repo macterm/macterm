@@ -119,7 +119,10 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     /// The pane's session name. The surface's shell runs in the server's
     /// session of this name, so it survives app quit and the same name
     /// attaches again on relaunch. For a remote pane the same name names the
-    /// session on the host's server. Empty for a pane with no session: the view then makes no surface.
+    /// session on the host's server.
+    ///
+    /// Empty for a pane that shows a Markdown file. No caller makes a view
+    /// for one; if one does, the view makes no surface (`createSurface`).
     let sessionName: String
     /// Stable identity for view-lifetime coordination. Unlike an object address,
     /// this cannot be reused when a surface is destroyed and recreated.

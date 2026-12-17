@@ -840,7 +840,7 @@ pub const Model = struct {
     }
 
     /// Sets the fields of a pane that are not null. A terminal pane cannot
-    /// get a `markdown` (`BadRequest`): its session would have no pane.
+    /// get a `markdown` (`BadRequest`): it would have a session and a file.
     pub fn setPane(m: *Model, pane_id: PaneId, cwd: ?[]const u8, host_session_dir: ?[]const u8, markdown: ?[]const u8) Error!void {
         const a = m.alloc();
         const tab = m.findPaneTab(pane_id) orelse return error.NotFound;

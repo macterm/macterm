@@ -18,7 +18,8 @@ final class Pane: Identifiable {
         case markdown(file: String)
     }
 
-    /// The pane's id. It is also its session id, and a restore keeps it.
+    /// The pane's id. For a terminal pane, it is also the session id. A
+    /// restore keeps it.
     let id: UUID
     let projectPath: String
     /// The project this pane currently belongs to — the ROUTING identity used

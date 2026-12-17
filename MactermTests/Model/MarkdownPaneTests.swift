@@ -103,6 +103,7 @@ struct MarkdownPaneTests {
     @Test
     func a_leaf_of_a_document_makes_no_terminal_view() throws {
         let (state, project, _, _, document) = try host()
+        let windowID = UUID()
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
             styleMask: .borderless,
@@ -112,16 +113,20 @@ struct MarkdownPaneTests {
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: SplitTreeView(
             node: .pane(document),
-            focusedPaneID: document.id,
+            focusedPaneID: nil,
             isActiveProject: true,
             projectID: project.id,
+            isSplit: true,
             onFocusPane: { _ in },
             onSplit: { _, _, _ in },
             onClosePane: { _ in },
             onAdaptiveBackgroundChange: { _, _ in }
-        ).environment(state))
+        ).environment(state).environment(\.paneHost, .window(windowID)))
         window.contentView?.layoutSubtreeIfNeeded()
         defer { window.contentView = nil }
+        // The dim of an unfocused split asks for the surface of this window,
+        // so the body ran.
+        #expect(SurfaceRegistry.shared.existingSurface(for: document, in: .window(windowID)) != nil)
         #expect(SurfaceRegistry.shared.view(of: document) == nil)
     }
 
@@ -138,13 +143,25 @@ struct MarkdownPaneTests {
         var client = SessionClient.noop
         client.killSession = { name in ended.mutate { $0.append(name) } }
         client.killRemoteSession = { _, name in ended.mutate { $0.append(name) } }
-        let remote = self.document(project.id, path: "me@box:/src")
-        remote.killPersistentSession(using: client)
-        document.killPersistentSession(using: client)
-        #expect(state.writer.paneClose(document.id))
-        #expect(tab.splitRoot.findPane(id: document.id) == nil)
-        try await Task.sleep(for: .milliseconds(50))
-        #expect(ended.value.isEmpty)
+        state.sessionClient = client
+        // The app itself ends the session of a remote pane that leaves the
+        // model. The terminal comes last, so the wait for it is enough.
+        let remote = [
+            self.document(project.id, path: "me@box:/src"),
+            Pane(projectPath: "me@box:/src", projectID: project.id, sessionName: "macterm-x-remote"),
+        ]
+        for pane in remote {
+            _ = try #require(state.writer.paneSplit(tab: tab.id, target: document.id, new: pane, direction: .vertical))
+        }
+        for id in [document.id] + remote.map(\.id) {
+            #expect(state.writer.paneClose(id))
+            #expect(tab.splitRoot.findPane(id: id) == nil)
+        }
+        let deadline = ContinuousClock.now + .seconds(5)
+        while ended.value.isEmpty, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(ended.value == ["macterm-x-remote"])
     }
 
     // MARK: - Sessions

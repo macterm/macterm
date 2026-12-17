@@ -53,8 +53,8 @@ struct RemoteHostsTests {
             for pane in panes {
                 let session = try await fixture.start(pane)
                 running.append(session)
-                session.type("printf 'ready-%s\\n' \(pane.sessionName)\n")
-                try await session.host.waitFor { $0.screen.contains("ready-\(pane.sessionName)") }
+                session.type("printf 'ready-%s\\n' \(pane.session)\n")
+                try await session.host.waitFor { $0.screen.contains("ready-\(pane.session)") }
                 #expect(pane.hostSessionDirectory == fixture.directory)
             }
             #expect(host.sshd.acceptedLogins() == 1)
