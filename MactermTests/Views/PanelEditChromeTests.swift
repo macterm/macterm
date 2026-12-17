@@ -53,13 +53,35 @@ struct PanelEditChromeTests {
         let screen = ProjectPanelGrid.screen(for: project, appState: state, window: windowState)
         let layout = ProjectScreenGrid.layout(screen.placed, width: size.width)
         let frame = try #require(layout.frames.first { $0.panel == PanelOffer.project.id })
+        let top = ProjectScreenGrid.padding + frame.rect.minY
+        let left = try Self.firstInk(in: #require(window.contentView), y: top + frame.rect.height / 2)
         return Harness(
             state: state, windowState: windowState, window: window,
-            corner: CGPoint(
-                x: (size.width - layout.size.width) / 2 + frame.rect.minX,
-                y: ProjectScreenGrid.padding + frame.rect.minY
-            )
+            corner: CGPoint(x: left, y: top)
         )
+    }
+
+    private static func capture(_ view: NSView) throws -> (rep: NSBitmapImageRep, scale: CGFloat) {
+        let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: rep)
+        return (rep, CGFloat(rep.pixelsWide) / view.bounds.width)
+    }
+
+    /// The left edge of the panel's outline, in the row of pixels at `y`:
+    /// the first pixel that is not the background. The grid is centered, and
+    /// a Mac with no trackpad (CI) has a scroller that takes width from it,
+    /// so the edge is measured and not calculated.
+    private static func firstInk(in view: NSView, y: CGFloat) throws -> CGFloat {
+        let (rep, scale) = try capture(view)
+        func channels(_ x: Int) -> [CGFloat] {
+            guard let color = rep.colorAt(x: x, y: Int(y * scale))?.usingColorSpace(.sRGB) else { return [] }
+            return [color.redComponent, color.greenComponent, color.blueComponent, color.alphaComponent]
+        }
+        let background = channels(0)
+        let first = (0 ..< rep.pixelsWide).first { x in
+            zip(channels(x), background).contains { abs($0 - $1) > 0.2 }
+        }
+        return try CGFloat(#require(first, "the panel has an outline")) / scale
     }
 
     /// Click at `offset` from the corner, and say whether the panel went.
@@ -109,10 +131,7 @@ struct PanelEditChromeTests {
     func the_glyph_draws_across_the_corner() async throws {
         let h = try await makeHarness()
         defer { h.window.close() }
-        let view = try #require(h.window.contentView)
-        let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
-        view.cacheDisplay(in: view.bounds, to: rep)
-        let scale = CGFloat(rep.pixelsWide) / view.bounds.width
+        let (rep, scale) = try Self.capture(#require(h.window.contentView))
         /// Whether black ink is at `x` from the corner, 2 pt up or down.
         func hasInk(_ x: CGFloat) -> Bool {
             stride(from: CGFloat(-2), through: 2, by: 0.5).contains { y in
