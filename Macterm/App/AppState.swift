@@ -1950,7 +1950,7 @@ final class AppState {
         guard !v1SessionsEnded.read(), !v1ImportFailed else { return nil }
         let names = localSessionNames()
         let busy = sessionClient.v1SessionsToKeep(names)
-        if !busy.isEmpty { logger.info("Keeping \(busy.count, privacy: .public) v1 session(s) with a running program") }
+        if !busy.isEmpty { logger.info("Keeping \(busy.count, privacy: .public) v1 session(s)") }
         KeptV1Sessions.shared.keep(busy)
         return V1SessionsAtLaunch(names: names, busy: busy)
     }
@@ -1975,7 +1975,7 @@ final class AppState {
 
     /// The local sessions that run, or nil when the server did not say. A v1
     /// session that this launch keeps runs too, and the server does not know
-    /// it. None with no bundled server: nothing survived the quit.
+    /// it. Empty with no bundled server: nothing survived the quit.
     func runningSessionNames() async -> Set<String>? {
         guard sessionClient.isBundled() else { return [] }
         guard let sessions = await sessionClient.listSessions() else { return nil }

@@ -305,6 +305,44 @@ struct AppStateDesktopWidgetsTests {
         #expect(await ended.names.contains(widgetSession))
     }
 
+    /// A widget with a kept v1 session keeps its pane, though the server does
+    /// not list the session. When `widgets.yaml` removed the widget, its
+    /// session ends: no pane would show it.
+    @Test
+    func a_widget_keeps_its_busy_v1_session_until_the_file_removes_it() async throws {
+        let (writer, storeURL, dir) = try makeFixture()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        writer.restoreSelection(projects: [])
+        let listed = writer.createDesktopWidget(name: "a")
+        let removed = writer.createDesktopWidget(name: "b")
+        let sessions = try [#require(listed.pane?.sessionName), #require(removed.pane?.sessionName)]
+        defer { sessions.forEach(KeptV1Sessions.shared.remove) }
+        try writeLayout("widgets:\n  - name: a\n    size: 2x2\n", in: dir)
+
+        let state = makeState(storeURL: storeURL, dir: dir, relaunching: writer)
+        let ended = LockedBox<[String]?>(nil)
+        var sessionClient = recordingClient(into: WidgetKills())
+        sessionClient.v1SessionsToKeep = { $0.intersection(sessions) }
+        sessionClient.endV1Sessions = { names in
+            ended.mutate { $0 = names }
+            return true
+        }
+        state.sessionClient = sessionClient
+        let flag = LockedBox(false)
+        state.v1SessionsEnded = .init(read: { false }, write: { flag.mutate { $0 = true } })
+        state.restoreSelection(projects: [])
+
+        let deadline = Date().addingTimeInterval(5)
+        while ended.value == nil, Date() < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        // The quick terminal's idle session is in the list too.
+        #expect(try #require(ended.value).filter(sessions.contains) == [sessions[1]])
+        await state.materializeRestoredDesktopWidgets([listed.id])
+        #expect(state.desktopWidget(id: listed.id)?.pane?.sessionName == sessions[0])
+        #expect(!flag.value)
+    }
+
     // MARK: - Seen
 
     /// A widget's tab is not in `projects`. The pane of the widget that the

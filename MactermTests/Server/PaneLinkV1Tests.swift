@@ -167,41 +167,44 @@ struct PaneLinkV1Tests {
 
     // MARK: - The launch triage
 
-    /// The scan of the launch against real daemons: the session with a
-    /// program stays, and the one at its prompt ends.
+    /// The scan of the launch against real daemons: a session with a program
+    /// or with a loop of the shell itself stays, and the one at its prompt
+    /// ends.
     @Test
-    func the_launch_keeps_the_busy_session_and_ends_the_idle_one() async throws {
+    func the_launch_keeps_the_busy_sessions_and_ends_the_idle_one() async throws {
         try await withClient { bundled in
             // The daemon of v1.33.2 has the name `zmx`.
             var client = bundled
             client.executable = bundled.directory + "/zmx"
             try FileManager.default.copyItem(atPath: bundled.executable, toPath: client.executable)
             let id = UUID().uuidString.prefix(8)
-            let idle = "v1-idle-\(id)", busy = "v1-busy-\(id)"
-            let names: Set<String> = [idle, busy]
+            let idle = "v1-idle-\(id)", busy = "v1-busy-\(id)", loop = "v1-busy-loop-\(id)"
+            let names: Set<String> = [idle, busy, loop]
             // The path of the shell only: a shell with a script is busy.
-            let hosts = [RecordingPaneHost(), RecordingPaneHost()]
-            for (name, host) in zip([idle, busy], hosts) {
+            for (name, command) in [(idle, ""), (busy, "; sleep 300"), (loop, "; while :; do :; done")] {
+                let host = RecordingPaneHost()
                 let shell = try #require(PlainShell(
                     arguments: [client.executable, "attach", name, "/bin/sh"],
                     environment: client.environment, grid: host.paneGrid(), host: host
                 ) { _ in })
                 try await host.waitFor { !$0.screen.isEmpty }
                 // The output shows that the shell took the line.
-                shell.sendInput(Data("echo at-$((40 + 2))\(name == busy ? "; sleep 300" : "")\n".utf8))
+                shell.sendInput(Data("echo at-$((40 + 2))\(command)\n".utf8))
                 try await host.waitFor { $0.screen.contains("at-42") }
                 shell.terminate()
             }
-            try await waitFor { V1Sessions.sessionsToKeep(names: names, socketDir: client.directory) == [busy] }
+            try await waitFor { V1Sessions.sessionsToKeep(names: names, socketDir: client.directory) == [busy, loop] }
             #expect(V1Sessions.sessionsToKeep(names: [busy], socketDir: "/nonexistent").isEmpty, "no client can attach to it")
 
             #expect(await V1Sessions.end(names: [idle], socketDir: client.directory))
             #expect(await client.presence(of: idle) == .gone)
-            guard case .live = await client.presence(of: busy) else {
-                Issue.record("the busy session ended")
-                return
+            for name in [busy, loop] {
+                guard case .live = await client.presence(of: name) else {
+                    Issue.record("\(name) ended")
+                    continue
+                }
             }
-            #expect(await V1Sessions.end(names: [busy], socketDir: client.directory))
+            #expect(await V1Sessions.end(names: [busy, loop], socketDir: client.directory))
         }
     }
 

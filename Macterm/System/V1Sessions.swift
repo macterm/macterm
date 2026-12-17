@@ -14,9 +14,10 @@ private let logger = Logger(subsystem: appBundleID, category: "V1Sessions")
 /// it and the programs of its pane. A v2 session is `zmx _internal session <id>`,
 /// so it never matches.
 ///
-/// Migration code, with `ZmxSocketBudget.v1SocketDir`. Remove both one
-/// stable release after the first v2 stable release. That release ends each
-/// v1 session that is left.
+/// Migration code, with `ZmxSocketBudget.v1SocketDir`. One stable release
+/// after the first v2 stable release, stop the keeping and remove the v1
+/// client: that release ends each v1 session that is left. Remove this code
+/// in the release after it.
 enum V1Sessions {
     /// One process of the user, from the kernel's process table.
     struct Process: Equatable {
@@ -60,16 +61,21 @@ enum V1Sessions {
     /// The v1 sessions of `names` that have a program in front, so the user
     /// wants them to run on. The pane's own shell that waits at its prompt is
     /// not one (`isIdleShell`, for a pid). The same shell with a script or a
-    /// command to run is, and so is a shell that the user started in it, or
-    /// a subshell. A name that has a v2 session too is not one: an earlier
-    /// launch gave the pane a v2 shell, which the user works in now.
+    /// loop to run is, and so is a shell that the user started in it, or a
+    /// subshell. A session whose terminal does not say what is in front is
+    /// busy: to keep it is safe. A name that has a v2 session too is not
+    /// busy: an earlier launch gave the pane a v2 shell, which the user
+    /// works in now.
     static func busy(in processes: [Process], names: Set<String>, isIdleShell: (pid_t) -> Bool) -> Set<String> {
         let replaced = Set(processes.compactMap { v2Session(argv: $0.argv) })
         var busy: Set<String> = []
         for daemon in processes {
             guard let name = daemonSession(argv: daemon.argv), names.contains(name), !replaced.contains(name) else { continue }
             // The daemon's child is the pane's shell, or the `login` of it.
-            guard let child = processes.first(where: { $0.ppid == daemon.pid && $0.foregroundGroup > 0 }) else { continue }
+            guard let child = processes.first(where: { $0.ppid == daemon.pid && $0.foregroundGroup > 0 }) else {
+                busy.insert(name)
+                continue
+            }
             let front = child.foregroundGroup
             let isOwnShell = child.name == "login"
                 ? processes.contains { $0.pid == front && $0.ppid == child.pid }
@@ -77,6 +83,15 @@ enum V1Sessions {
             if !isOwnShell || !isIdleShell(front) { busy.insert(name) }
         }
         return busy
+    }
+
+    /// A shell waits at its prompt when its line editor reads keys, with the
+    /// terminal out of line mode. A shell that runs a loop, a function or a
+    /// builtin (`while …`, `wait`) put line mode back. Its argv alone does
+    /// not show that.
+    static func isShellAtPrompt(pid: pid_t) -> Bool {
+        ProcessInspector.isIdleShellProcess(pid: pid)
+            && ProcessInspector.terminalIsNonCanonical(ttyPath: ProcessInspector.controllingTTYPath(pid: pid))
     }
 
     /// The v1 sessions of `names` that this launch must not end: the busy
@@ -90,7 +105,7 @@ enum V1Sessions {
             logger.error("The process scan failed; keeping each v1 session")
             return names
         }
-        return busy(in: processes, names: names, isIdleShell: ProcessInspector.isIdleShellProcess)
+        return busy(in: processes, names: names, isIdleShell: isShellAtPrompt)
             .filter { access("\(socketDir)/\($0)", F_OK) == 0 }
     }
 

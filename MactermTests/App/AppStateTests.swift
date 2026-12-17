@@ -3070,8 +3070,11 @@ struct AppStateTests {
             calls.mutate { $0 += 1 }
             return true
         }
-        let relaunched = TestModel.relaunch(state, guiStateStore: gui)
-        relaunched.v1ImportFailed = true
+        let broken = TestModel.folder("state").appending(path: "workspaces_v3.json")
+        try "{ broken".write(to: broken, atomically: true, encoding: .utf8)
+        let relaunched = TestModel.relaunch(state, guiStateStore: gui, v1TabsStore: V1TabsStore(fileURL: broken))
+        relaunched.importV1Files()
+        #expect(relaunched.v1ImportFailed)
         relaunched.sessionClient = sessionClient
         relaunched.v1SessionsEnded = .init(read: { endedFlag.value }, write: { endedFlag.mutate { $0 = true } })
         relaunched.restoreSelection(projects: [])

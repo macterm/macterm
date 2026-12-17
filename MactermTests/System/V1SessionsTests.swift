@@ -79,6 +79,16 @@ struct V1SessionsTests {
         #expect(V1Sessions.busy(in: processes, names: ["idle", "busy"]) { $0 == 11 } == ["busy"])
     }
 
+    @Test
+    func a_session_whose_terminal_says_nothing_is_busy() {
+        let daemons = [
+            Proc(pid: 10, ppid: 1, sid: 10, argv: ["zmx", "__daemon", "no-shell"]),
+            Proc(pid: 20, ppid: 1, sid: 20, argv: ["zmx", "__daemon", "no-tty"]),
+            Proc(pid: 21, ppid: 20, sid: 21, foregroundGroup: 0, argv: []),
+        ]
+        #expect(V1Sessions.busy(in: daemons, names: ["no-shell", "no-tty"]) { _ in true } == ["no-shell", "no-tty"])
+    }
+
     /// An earlier launch that could not end the v1 session gave its pane a
     /// v2 shell, which an attach to the v1 session would hide.
     @Test
