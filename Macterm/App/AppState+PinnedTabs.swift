@@ -331,17 +331,7 @@ extension AppState {
     func materializeRestoredPinnedTabs() async {
         guard !hasStartedPinnedTabs, !pinnedRecords.isEmpty else { return }
         hasStartedPinnedTabs = true
-        var aliveNames: Set<String>?
-        if pinnedTabs.isEmpty {
-            aliveNames = []
-        } else if sessionClient.isBundled() {
-            if let sessions = await sessionClient.listSessions() {
-                aliveNames = Set(sessions.filter(\.isRunning).map(\.name))
-            }
-        } else {
-            // No persistence layer: nothing survived the quit.
-            aliveNames = []
-        }
+        let aliveNames: Set<String>? = pinnedTabs.isEmpty ? [] : await runningSessionNames()
         guard let pinned = ensurePinnedProject() else { return }
         for record in pinnedRecords {
             if let tab = model.tab(record.id), model.projectID(ofTab: record.id) == pinned {

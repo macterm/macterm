@@ -39,6 +39,54 @@ struct V1SessionsTests {
         #expect(targets.programs == [11, 12, 13, 14])
     }
 
+    // MARK: - The sessions to keep
+
+    /// A daemon with a `login`, its shell (pid + 2), and `front` in front.
+    private func pane(_ name: String, daemon: pid_t, front: pid_t) -> [Proc] {
+        [
+            Proc(pid: daemon, ppid: 1, sid: daemon, name: "zmx", argv: ["/A/zmx", "__daemon", name]),
+            Proc(pid: daemon + 1, ppid: daemon, sid: daemon + 1, foregroundGroup: front, name: "login", argv: []),
+            Proc(pid: daemon + 2, ppid: daemon + 1, sid: daemon + 1, foregroundGroup: front, name: "nu", argv: []),
+            Proc(pid: daemon + 3, ppid: daemon + 2, sid: daemon + 1, foregroundGroup: front, argv: []),
+        ]
+    }
+
+    @Test
+    func a_session_with_a_program_in_front_is_busy_and_one_at_its_prompt_is_not() {
+        let processes = pane("idle", daemon: 10, front: 12) + pane("ssh", daemon: 20, front: 23) + pane("other", daemon: 30, front: 33)
+        let busy = V1Sessions.busy(in: processes, names: ["idle", "ssh", "gone"]) { [12].contains($0) }
+        #expect(busy == ["ssh"], "a busy session that no pane names is not in it")
+    }
+
+    /// `(make; make test)` runs in a fork of the shell, which has the argv of
+    /// an idle shell. A shell with a script has the pid of the pane's shell.
+    @Test
+    func a_subshell_and_a_shell_with_a_script_are_busy() {
+        let processes = pane("subshell", daemon: 10, front: 13) + pane("script", daemon: 20, front: 22)
+        #expect(V1Sessions.busy(in: processes, names: ["subshell", "script"]) { $0 == 13 } == ["subshell", "script"])
+    }
+
+    @Test
+    func a_shell_with_no_login_is_judged_by_its_own_group() {
+        func shell(_ name: String, daemon: pid_t, front: pid_t) -> [Proc] {
+            [
+                Proc(pid: daemon, ppid: 1, sid: daemon, argv: ["zmx", "__daemon", name]),
+                Proc(pid: daemon + 1, ppid: daemon, sid: daemon + 1, foregroundGroup: front, name: "zsh", argv: []),
+            ]
+        }
+        // The leader of the group in front can be gone (`true | less`).
+        let processes = shell("idle", daemon: 10, front: 11) + shell("busy", daemon: 20, front: 29)
+        #expect(V1Sessions.busy(in: processes, names: ["idle", "busy"]) { $0 == 11 } == ["busy"])
+    }
+
+    /// An earlier launch that could not end the v1 session gave its pane a
+    /// v2 shell, which an attach to the v1 session would hide.
+    @Test
+    func a_session_whose_pane_has_a_v2_session_is_not_kept() {
+        let v2 = Proc(pid: 40, ppid: 1, sid: 40, name: "server", argv: ["/A/server", "_internal", "session", "ssh"])
+        #expect(V1Sessions.busy(in: pane("ssh", daemon: 10, front: 13) + [v2], names: ["ssh"]) { _ in false }.isEmpty)
+    }
+
     @Test
     func no_named_daemon_gives_no_targets() {
         let processes = [

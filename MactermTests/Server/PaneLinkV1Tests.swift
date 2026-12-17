@@ -165,6 +165,46 @@ struct PaneLinkV1Tests {
         }
     }
 
+    // MARK: - The launch triage
+
+    /// The scan of the launch against real daemons: the session with a
+    /// program stays, and the one at its prompt ends.
+    @Test
+    func the_launch_keeps_the_busy_session_and_ends_the_idle_one() async throws {
+        try await withClient { bundled in
+            // The daemon of v1.33.2 has the name `zmx`.
+            var client = bundled
+            client.executable = bundled.directory + "/zmx"
+            try FileManager.default.copyItem(atPath: bundled.executable, toPath: client.executable)
+            let id = UUID().uuidString.prefix(8)
+            let idle = "v1-idle-\(id)", busy = "v1-busy-\(id)"
+            let names: Set<String> = [idle, busy]
+            // The path of the shell only: a shell with a script is busy.
+            let hosts = [RecordingPaneHost(), RecordingPaneHost()]
+            for (name, host) in zip([idle, busy], hosts) {
+                let shell = try #require(PlainShell(
+                    arguments: [client.executable, "attach", name, "/bin/sh"],
+                    environment: client.environment, grid: host.paneGrid(), host: host
+                ) { _ in })
+                try await host.waitFor { !$0.screen.isEmpty }
+                // The output shows that the shell took the line.
+                shell.sendInput(Data("echo at-$((40 + 2))\(name == busy ? "; sleep 300" : "")\n".utf8))
+                try await host.waitFor { $0.screen.contains("at-42") }
+                shell.terminate()
+            }
+            try await waitFor { V1Sessions.sessionsToKeep(names: names, socketDir: client.directory) == [busy] }
+            #expect(V1Sessions.sessionsToKeep(names: [busy], socketDir: "/nonexistent").isEmpty, "no client can attach to it")
+
+            #expect(await V1Sessions.end(names: [idle], socketDir: client.directory))
+            #expect(await client.presence(of: idle) == .gone)
+            guard case .live = await client.presence(of: busy) else {
+                Issue.record("the busy session ended")
+                return
+            }
+            #expect(await V1Sessions.end(names: [busy], socketDir: client.directory))
+        }
+    }
+
     /// The bytes that libghostty reads a title, a folder and the marks from.
     @Test
     func the_client_draws_the_screen_and_passes_the_osc_codes() async throws {
@@ -249,6 +289,12 @@ struct PaneLinkV1Tests {
     }
 
     private static func cleanUp(_ client: V1Client) async {
+        // The daemons of the triage test, when it failed before it ended them.
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: client.directory)) ?? []
+        _ = await V1Sessions.end(
+            names: Set(files.filter { $0.hasPrefix("v1-idle-") || $0.hasPrefix("v1-busy-") }),
+            socketDir: client.directory
+        )
         for name in ["v1-gone", "v1-race", "v1-live", "v1-detach", "v1-osc"] {
             guard case .live = await client.presence(of: name) else { continue }
             _ = await ProcessRunner.run(client.executable, ["kill", name], environment: client.environment, timeout: .seconds(5))

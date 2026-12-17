@@ -496,8 +496,8 @@ final class Preferences {
         set { defaults.set(newValue, forKey: Keys.hasSeededFirstRun) }
     }
 
-    /// Set once the first v2 launch ended the v1 local zmx sessions that its
-    /// restored panes name (`AppState.endV1SessionsOnce`). A read-through,
+    /// Set at the first v2 launch that leaves no v1 local zmx session of a
+    /// restored pane (`AppState.endIdleV1Sessions`). A read-through,
     /// as `hasSeededFirstRun`.
     var endedV1Sessions: Bool {
         get { defaults.bool(forKey: Keys.endedV1Sessions) }

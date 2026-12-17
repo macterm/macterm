@@ -665,6 +665,34 @@ struct PinnedTabsTests {
         #expect(restoredPane.sessionName == sessionName)
     }
 
+    /// The server does not list a kept v1 session. Its pinned tab keeps its
+    /// pane, so the program in it runs on.
+    @Test
+    func materialize_keeps_the_pane_of_a_kept_v1_session() async throws {
+        let fx = makeFixture()
+        // The GUI state is written only after the launch restore.
+        fx.state.restoreSelection(projects: [])
+        let p = seedProject(fx.state)
+        let tab = try #require(fx.state.liveTabs[p.id]?.activeTab)
+        let sessionName = try #require(tab.splitRoot.allPanes().first?.sessionName)
+        fx.state.pinTab(tab.id, fromProject: p.id)
+        fx.state.persistState()
+        KeptV1Sessions.shared.keep([sessionName])
+        defer { KeptV1Sessions.shared.remove(sessionName) }
+
+        let state2 = fx.relaunch()
+        var server = SessionClient.noop
+        server.isBundled = { true }
+        server.listSessions = { [] }
+        state2.sessionClient = server
+        state2.incubatePane = { _ in }
+        state2.restorePinnedState(fx.savedRecords)
+
+        await state2.materializeRestoredPinnedTabs()
+
+        #expect(state2.pinnedTabs.first?.splitRoot.allPanes().map(\.sessionName) == [sessionName])
+    }
+
     @Test
     func materialize_failed_listing_reattaches_conservatively() async throws {
         let fx = makeFixture()
