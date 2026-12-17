@@ -67,12 +67,15 @@ final class MarkdownFileWatcher {
     private var folder: DispatchSourceFileSystemObject?
     private var file: DispatchSourceFileSystemObject?
     private var pending: Task<Void, Never>?
+    /// The file itself had an event. The stamp does not decide then: on some
+    /// disks, two saves in one second have the same date.
+    private var fileHadEvent = false
 
     init(url: URL, onChange: @escaping @MainActor () -> Void) {
         self.url = url.resolvingSymlinksInPath()
         stamp = Stamp(self.url)
         self.onChange = onChange
-        folder = source(for: self.url.deletingLastPathComponent(), [.write])
+        folder = source(for: self.url.deletingLastPathComponent(), [.write]) { $0.changed() }
         watchFile()
     }
 
@@ -84,14 +87,21 @@ final class MarkdownFileWatcher {
 
     private func watchFile() {
         file?.cancel()
-        file = source(for: url, [.write, .extend, .delete, .rename])
+        file = source(for: url, [.write, .extend, .delete, .rename]) {
+            $0.fileHadEvent = true
+            $0.changed()
+        }
     }
 
-    private func source(for url: URL, _ events: DispatchSource.FileSystemEvent) -> DispatchSourceFileSystemObject? {
+    private func source(
+        for url: URL,
+        _ events: DispatchSource.FileSystemEvent,
+        _ handler: @escaping @MainActor (MarkdownFileWatcher) -> Void
+    ) -> DispatchSourceFileSystemObject? {
         let descriptor = open(url.path(percentEncoded: false), O_EVTONLY)
         guard descriptor >= 0 else { return nil }
         let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: descriptor, eventMask: events, queue: .main)
-        source.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.changed() } }
+        source.setEventHandler { [weak self] in MainActor.assumeIsolated { self.map(handler) } }
         source.setCancelHandler { close(descriptor) }
         source.resume()
         return source
@@ -106,7 +116,8 @@ final class MarkdownFileWatcher {
             guard !Task.isCancelled, let self else { return }
             pending = nil
             let stamp = Stamp(url)
-            guard stamp != self.stamp else { return }
+            guard fileHadEvent || stamp != self.stamp else { return }
+            fileHadEvent = false
             self.stamp = stamp
             // The name can be a new file now.
             watchFile()

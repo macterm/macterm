@@ -101,7 +101,9 @@ enum MarkdownParser {
                     attributes: attributes(of: node),
                     children: nodes(from: node.children)
                 )
-                if element.attributes[headingMark] != nil, let index = result.lastIndex(where: { $0.tag != MarkdownNode.textTag }) {
+                if element.attributes[headingMark] != nil, let index = result.lastIndex(where: { $0.tag != MarkdownNode.textTag }),
+                   result[index].tag.wholeMatch(of: /h[1-6]/) != nil
+                {
                     let heading = result[index]
                     result.removeSubrange(index...)
                     result.append(MarkdownNode(

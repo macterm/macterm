@@ -95,9 +95,14 @@ struct MarkdownBuilderTests {
     }
 
     @Test
-    func aLevelTwoHeadingKeepsItsParagraphToo() throws {
-        let found = try attributes(of: "Title", in: build("<h2 id=\"x\"><p align=\"center\">Title</p></h2>"))
-        #expect(found[.markdownHeading] as? Int == 2)
+    func theMarkOfAParagraphInAHeadingDoesNothingElsewhere() {
+        #expect(text("<div>x</div><p data-macterm-in-heading=\"\">y</p>") == "x\ny")
+    }
+
+    @Test(arguments: 1 ... 6)
+    func eachHeadingKeepsItsParagraph(_ level: Int) throws {
+        let found = try attributes(of: "Title", in: build("<h\(level) id=\"x\"><p align=\"center\">Title</p></h\(level)>"))
+        #expect(found[.markdownHeading] as? Int == level)
         #expect((found[.paragraphStyle] as? NSParagraphStyle)?.alignment == .center)
         #expect((found[.markdownAnchors] as? MarkdownNames)?.names.contains("x") == true)
     }

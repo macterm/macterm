@@ -72,6 +72,13 @@ struct MarkdownFileWatcherTests {
         try Data("4444".utf8).write(to: url)
         await wait(for: 3)
         #expect(changes == 3)
+        // The same size, number and date, as on a disk with a coarse clock.
+        let path = url.path(percentEncoded: false)
+        let date = try #require(FileManager.default.attributesOfItem(atPath: path)[.modificationDate] as? Date)
+        try Data("5555".utf8).write(to: url)
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: path)
+        await wait(for: 4)
+        #expect(changes == 4)
         withExtendedLifetime(watcher) {}
     }
 }

@@ -119,9 +119,10 @@ struct MarkdownViewTests {
         let view = try await view("# A")
         defer { close() }
         try FileManager.default.removeItem(at: view.url)
-        try await Task.sleep(for: .milliseconds(400))
+        view.reload()
         await view.waitForLoad()
         #expect(view.textView.string == "A\n")
+        #expect(view.content == .text("# A"))
         try Data("# B".utf8).write(to: view.url)
         await wait { view.textView.string == "B\n" }
         #expect(view.textView.string == "B\n")
@@ -142,12 +143,14 @@ struct MarkdownViewTests {
 
     @Test
     func aChangeDuringTheFirstReadShows() async throws {
-        let url = try write("# Old")
+        // The parse of this file takes longer than the wait below.
+        let url = try write(String(repeating: "Some *old* text.\n\n", count: 30000))
         let view = MarkdownView(url: url)
         defer { close() }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(view.content == nil)
         _ = try write("# New")
-        view.reload()
-        await view.waitForLoad()
+        await wait { view.textView.string == "New\n" }
         #expect(view.textView.string == "New\n")
     }
 
@@ -306,6 +309,13 @@ struct MarkdownViewTests {
         defer { pasteboard.releaseGlobally() }
         #expect(view.textView.writeSelection(to: pasteboard, type: .string))
         #expect(pasteboard.string(forType: .string) == "a\tb\nc\td\n\ndone\nNote\ntext\n")
+    }
+
+    @Test
+    func theParagraphsOfACellStayInItInACopy() {
+        let source = "<table><tr><td><p>a</p><p>b</p></td><td>c</td></tr></table>"
+        let text = MarkdownBuilder(outline: MarkdownOutline(MarkdownParser.parse(source))).build()
+        #expect(MarkdownTextView.plainText(of: text).hasPrefix("a b\tc\n"))
     }
 
     @Test(arguments: [("abcd", "abXcd", 1, 1), ("abcd", "abXcd", 3, 4), ("abcd", "abcd", 2, 2), ("abcdef", "af", 3, 1), ("ab", "", 1, 0)])
