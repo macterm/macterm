@@ -523,7 +523,8 @@ final class GhosttyCallbacks: @unchecked Sendable {
     /// `text/plain` (apprt/embedded.zig normalizes text-like Kitty mimes to it
     /// too). The Zig side frees the request state unless STARTED is returned,
     /// and a STARTED request must be completed — here that happens
-    /// synchronously via `completeClipboardRequest`.
+    /// synchronously via `completeClipboardRequest`. libghostty then calls
+    /// `confirmReadClipboard` in that same call when the user must answer.
     ///
     /// The C callback's `location` is not taken: macOS has no X11-style
     /// selection/primary clipboard, so every location reads the general
@@ -567,7 +568,12 @@ final class GhosttyCallbacks: @unchecked Sendable {
             // next. Moving it after the completion call, or making it
             // synchronous, breaks that.
             let recorded = text ?? ""
-            DispatchQueue.main.async { view.surfaceDidPasteText(recorded) }
+            // A paste that waits for the user is recorded at the Yes
+            // (`GhosttyTerminalNSView.askAboutClipboard`).
+            DispatchQueue.main.async {
+                guard view.clipboardRequest == nil else { return }
+                view.surfaceDidPasteText(recorded)
+            }
         }
 
         // Nothing to serve and no listing requested: the read has nothing to
@@ -594,8 +600,7 @@ final class GhosttyCallbacks: @unchecked Sendable {
         _ surface: ghostty_surface_t,
         text: String?,
         listsTextPlain: Bool,
-        state: UnsafeMutableRawPointer,
-        confirmed: Bool = false
+        state: UnsafeMutableRawPointer
     ) {
         "text/plain".withCString { mimePtr in
             func finish(_ contents: UnsafePointer<ghostty_clipboard_content_s>?, _ count: Int) {
@@ -606,7 +611,7 @@ final class GhosttyCallbacks: @unchecked Sendable {
                         contents_len: count,
                         available: listsTextPlain ? availableBase : nil,
                         available_len: listsTextPlain ? 1 : 0,
-                        confirmed: confirmed,
+                        confirmed: false,
                         remember: false
                     )
                     ghostty_surface_complete_clipboard_request(surface, &complete, state)
@@ -739,34 +744,29 @@ final class GhosttyCallbacks: @unchecked Sendable {
         }
     }
 
-    /// A clipboard READ that libghostty's policy says needs user confirmation
-    /// (e.g. OSC 52 with `clipboard-read = ask`). Macterm's long-standing
-    /// behavior is to approve reads without a prompt (only WRITES prompt — see
-    /// `confirmAndWriteClipboard`), so complete with the confirm payload's own
-    /// contents verbatim. Synchronous, so the borrowed C memory stays valid
-    /// for the duration; a payload we can't honor is denied rather than
-    /// dropped, because the Zig side keeps the request state alive waiting
-    /// for one of the two calls.
+    /// A paste or a clipboard read that libghostty's config says needs the
+    /// user (`clipboard-paste-protection`, `clipboard-read = ask`), or a write
+    /// of the kitty clipboard protocol under `clipboard-write = ask`. The
+    /// request waits on the view, so that a closed pane answers it
+    /// (`GhosttyTerminalNSView.destroySurface`). On the main thread:
+    /// libghostty reads the clipboard only from a key, a binding action or a
+    /// tick.
     func confirmReadClipboard(
         ud: UnsafeMutableRawPointer?,
         confirm: UnsafePointer<ghostty_clipboard_confirm_s>?,
-        state: UnsafeMutableRawPointer
+        state: UnsafeMutableRawPointer,
+        request: ghostty_clipboard_request_e
     ) {
-        guard let surface = surface(from: ud) else { return }
-        guard let confirm else {
+        guard let view = surfaceView(from: ud), let surface = view.surface else { return }
+        guard let confirm, let kind = ClipboardQuestion.Kind(request) else {
             ghostty_surface_deny_clipboard_request(surface, state)
             return
         }
-        let c = confirm.pointee
-        var complete = ghostty_clipboard_complete_s(
-            contents: c.contents,
-            contents_len: c.contents_len,
-            available: c.available,
-            available_len: c.available_len,
-            confirmed: true,
-            remember: false
-        )
-        ghostty_surface_complete_clipboard_request(surface, &complete, state)
+        let contents = ClipboardContents(confirm.pointee)
+        nonisolated(unsafe) let state = state
+        MainActor.assumeIsolated {
+            view.askAboutClipboard(.init(kind: kind, text: contents.summary), contents: contents, state: state)
+        }
     }
 
     func writeClipboard(
@@ -806,52 +806,14 @@ final class GhosttyCallbacks: @unchecked Sendable {
         NSPasteboard.general.setString(string, forType: .string)
     }
 
-    /// Guards against a program spamming OSC 52 to stack unbounded modal
-    /// alerts: while one confirm dialog is up, further confirm-required writes
-    /// are dropped rather than queued. `@MainActor`-isolated (accessed only on
-    /// the main queue) so it's concurrency-safe under Swift 6.
-    @MainActor
-    private static var clipboardConfirmInFlight = false
-
-    /// Prompt before applying a confirm-required OSC 52 clipboard write, so a
-    /// remote/TUI program can't silently overwrite the user's clipboard.
+    /// Ask before an OSC 52 write under `clipboard-write = ask`, so that a
+    /// program cannot replace the clipboard with no sign of it.
     private func confirmAndWriteClipboard(_ string: String) {
         DispatchQueue.main.async {
-            // We're on the main queue (the dispatch above), so it's safe to
-            // touch the @MainActor-isolated guard and present the alert.
-            MainActor.assumeIsolated {
-                // A looping TUI could emit OSC 52 repeatedly; only ever show
-                // one prompt at a time, and drop the rest instead of stacking
-                // modal dialogs (each `runModal` blocks the main loop).
-                guard !Self.clipboardConfirmInFlight else { return }
-                Self.clipboardConfirmInFlight = true
-                defer { Self.clipboardConfirmInFlight = false }
-                let alert = NSAlert()
-                alert.messageText = String(localized: "Allow clipboard write?")
-                alert.informativeText = String(localized: """
-                A terminal program wants to replace your clipboard with:
-
-                \(Self.clipboardPreview(string))
-                """)
-                alert.addButton(withTitle: String(localized: "Allow", comment: "Button of a permission alert"))
-                alert.addButton(withTitle: String(localized: "Deny", comment: "Button of a permission alert"))
-                if alert.runModal() == .alertFirstButtonReturn {
-                    Self.setPasteboardString(string)
-                }
-            }
+            ClipboardDialog.shared.ask(ClipboardRequest(.init(kind: .write, text: string)) { allowed in
+                if allowed { Self.setPasteboardString(string) }
+            })
         }
-    }
-
-    /// A short, single-line-ish preview of what would be written, so the user
-    /// can judge the prompt instead of allowing blind. Truncated and with
-    /// newlines flattened so a huge or multi-line payload can't blow up the
-    /// alert.
-    private static func clipboardPreview(_ string: String) -> String {
-        let flattened = string
-            .replacingOccurrences(of: "\n", with: " ")
-            .replacingOccurrences(of: "\r", with: " ")
-        let limit = 200
-        return flattened.count > limit ? String(flattened.prefix(limit)) + "…" : flattened
     }
 
     func closeSurface(ud: UnsafeMutableRawPointer?) {

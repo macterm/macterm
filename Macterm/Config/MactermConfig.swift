@@ -277,7 +277,7 @@ final class MactermConfig {
         ),
         .init(
             line: "clipboard-paste-protection = false",
-            note: "Macterm pastes text with no question, also text that can run a command."
+            note: "Macterm pastes text with no question, also text that can run a command. Set true to ask first."
         ),
         .init(
             line: "confirm-close-surface = false",

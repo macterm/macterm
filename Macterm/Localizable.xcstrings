@@ -939,6 +939,22 @@
         }
       }
     },
+    "A terminal program wants to read your clipboard:\n\n%@" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "터미널 프로그램이 클립보드를 읽으려고 합니다:\n\n%@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一个终端程序想读取剪贴板：\n\n%@"
+          }
+        }
+      }
+    },
     "A terminal program wants to replace your clipboard with:\n\n%@" : {
       "localizations" : {
         "ko" : {
@@ -1354,6 +1370,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "要允许快捷指令控制 %@ 吗？"
+          }
+        }
+      }
+    },
+    "Allow clipboard read?" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "클립보드 읽기를 허용하시겠습니까?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要允许读取剪贴板吗？"
           }
         }
       }
@@ -8047,6 +8079,22 @@
         }
       }
     },
+    "Paste this text?" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 텍스트를 붙여넣으시겠습니까?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要粘贴此文本吗？"
+          }
+        }
+      }
+    },
     "Path" : {
       "localizations" : {
         "ko" : {
@@ -12530,6 +12578,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此会话来自旧版 Macterm。点按以重新启动。"
+          }
+        }
+      }
+    },
+    "This text can run a command when you paste it:\n\n%@" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 텍스트를 붙여넣으면 명령이 실행될 수 있습니다:\n\n%@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "粘贴此文本可能会运行命令：\n\n%@"
           }
         }
       }

@@ -882,8 +882,8 @@ final class GhosttyApp {
                     ud: ud, state: state, mimes: mimes, mimesLen: mimesLen, list: list
                 )
             },
-            confirm_read_clipboard_cb: { ud, confirm, state, _ in
-                GhosttyApp.sharedCallbacks.confirmReadClipboard(ud: ud, confirm: confirm, state: state)
+            confirm_read_clipboard_cb: { ud, confirm, state, request in
+                GhosttyApp.sharedCallbacks.confirmReadClipboard(ud: ud, confirm: confirm, state: state, request: request)
             },
             write_clipboard_cb: { _, loc, content, len, confirm in
                 GhosttyApp.sharedCallbacks.writeClipboard(

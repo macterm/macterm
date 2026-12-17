@@ -6,6 +6,15 @@ This file loads when you work in `Macterm/Ghostty/`. The root `AGENTS.md` has th
 - A pinned tag is **not immutable**. The fork has uploaded assets again under the same tag. If a build behaves differently from an identical commit, compare the sizes of `GhosttyKit.xcframework/*/Headers/ghostty.h` before you suspect your own change. For the same reason, the DerivedData caches of CI have a key that includes the hash of that header. Do not merge the restore step and the save step in `test.yml`. Do not add a `restore-keys` fallback that does not depend on the framework.
 - Setup needs the `GHOSTTY_ACTION_OUTPUT_ACTIVITY` ABI (the output heartbeat of the adaptive chrome and the password monitor). To bisect to a commit from before that requirement, install a GhosttyKit of the same time by hand. Do not run setup.
 
+## Clipboard requests
+
+ghostty's config decides which clipboard request asks the user. Macterm has no rule of its own.
+
+- `GhosttyCallbacks.confirmReadClipboard` shows a dialog (`ClipboardDialog`) for each request that libghostty gives it: an unsafe paste (`clipboard-paste-protection`, which Macterm's default turns off), a read by a program (`clipboard-read`, ghostty's default is `ask`), and a write of the kitty clipboard protocol under `clipboard-write = ask`. An OSC 52 write under `ask` uses the same dialog (`writeClipboard`).
+- **Each request gets one answer** (`ClipboardRequest`), because libghostty keeps its memory until then. The answer is No when a dialog is already up, and when the pane closes (`GhosttyTerminalNSView.destroySurface`, before the surface is freed).
+- A Yes gives libghostty the contents that the dialog showed (`ClipboardContents`, a copy), not the clipboard of that moment.
+- ⌘V and **Paste** in the context menu are both ghostty's `paste_from_clipboard`. A file drop, `GhosttyTerminalNSView.sendText` and a saved password are typed text and never ask, as in Ghostty.
+
 ## Bundled ghostty resources
 
 The bundle mirrors Ghostty.app. `Contents/Resources/ghostty/{themes,shell-integration}` is there, with the compiled terminfo at the **sibling** `Contents/Resources/terminfo/`.
