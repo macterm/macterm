@@ -325,13 +325,8 @@ extension AppState {
     /// reattach, never toward respawning over sessions that may be alive.
     func materializeRestoredDesktopWidgets(_ ids: Set<UUID>) async {
         guard !ids.isEmpty else { return }
-        let alive: Set<String>? = if sessionClient.isBundled() {
-            await sessionClient.listSessions().map { Set($0.filter(\.isRunning).map(\.name)) }
-        } else {
-            []
-        }
         var respawned = false
-        if let alive {
+        if let alive = await runningSessionNames() {
             for widget in desktopWidgets where ids.contains(widget.id) {
                 guard let pane = widget.pane, !alive.contains(pane.sessionName),
                       SurfaceRegistry.shared.view(of: pane) == nil
