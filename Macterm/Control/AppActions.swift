@@ -96,6 +96,11 @@ final class AppActions {
             return reply(request, Proto.LayoutSave.self, .init())
         case Proto.PaneSurface.name:
             let args = try decode(request, Proto.PaneSurface.self)
+            // The server asks this before the CLI types into a pane or
+            // inspects it, also for a pane on a host.
+            if let used = appState.localPane(session: args.id) ?? appState.remotePane(session: args.id) {
+                appState.scratchTabCloser.noteUse(of: used)
+            }
             guard let pane = appState.localPane(session: args.id) else {
                 throw Failure(code: "not_found", message: "No pane of the app shows this session.")
             }
