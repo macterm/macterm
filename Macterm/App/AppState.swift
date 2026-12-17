@@ -147,6 +147,10 @@ final class AppState {
     /// sidebar state is known. `WindowAppearance`'s restore waits for it.
     private(set) var hasRestoredWindows = false
 
+    /// Every window of the last run is open, or will not open: what the
+    /// windows show is known.
+    var showsRestoredWindows: Bool { hasRestoredWindows && pendingWindowRestores.isEmpty }
+
     /// Work parked by `performWhenRestored` until the launch restore is done.
     /// Ignored for observation: appending here is bookkeeping, not state a
     /// view renders.
@@ -180,6 +184,7 @@ final class AppState {
             settleWindowSelections()
             hasRestoredWindows = true
             runDeferredUntilRestored()
+            scratchTabCloser.start()
         }
         let saved = savedWindowSnapshots
         savedWindowSnapshots = []
@@ -936,7 +941,7 @@ final class AppState {
     /// which runs on every project switch — each save is a synchronous JSON
     /// encode and atomic file write on the main thread. Quit does not depend
     /// on this: `persistForTermination` saves synchronously.
-    private func persistWindows() {
+    func persistWindows() {
         guard hasRestoredSelection else { return }
         windowPersistTask?.cancel()
         windowPersistTask = Task { @MainActor [weak self] in
@@ -1080,6 +1085,10 @@ final class AppState {
     /// The preview of a sidebar tab under the pointer (issue 0972).
     @ObservationIgnored
     lazy var sidebarTabPreview = SidebarTabPreview(tabCycler: tabCycler) { [weak self] in self }
+
+    /// Closes the scratch tabs that nobody used (Settings → General).
+    @ObservationIgnored
+    private(set) lazy var scratchTabCloser = ScratchTabCloser(appState: self)
 
     var isTabCycling: Bool { tabCycler.isCycling }
 
@@ -1433,8 +1442,13 @@ final class AppState {
             // timer whose fire date passed during sleep also fires once on
             // wake; `noteEvent` coalescing absorbs the double tick.
             (systemCenter, systemCenter.addObserver(
-                forName: NSWorkspace.didWakeNotification, object: nil, queue: .main, using: onEvent
-            )),
+                forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.notePollEvent()
+                    self?.scratchTabCloser.evaluate()
+                }
+            }),
             (center, center.addObserver(
                 forName: .zmxSessionsChanged, object: nil, queue: .main
             ) { [weak self] _ in
@@ -1638,6 +1652,7 @@ final class AppState {
         // AppState+PinnedTabs). Tabs whose sessions died rebuild from their
         // declaration, async, after the server says which sessions survived.
         restorePinnedState(gui?.pinned ?? [])
+        scratchTabCloser.restore(gui?.scratchTabsUnusedSince)
         reconcilePinnedLayoutAtLaunch(projects: projects)
         // The quick terminal is a hidden project of the model.
         restoreQuickTerminal()
@@ -1708,7 +1723,8 @@ final class AppState {
             version: GUIStateStore.currentVersion,
             windows: snapshots,
             pinned: pinnedRecords.map { PinnedRecordState(id: $0.id, declaration: $0.declaration, originProjectID: $0.originProjectID) },
-            desktopWidgets: desktopWidgetStates()
+            desktopWidgets: desktopWidgetStates(),
+            scratchTabsUnusedSince: scratchTabCloser.saved
         ))
     }
 
@@ -1833,7 +1849,7 @@ final class AppState {
     }
 
     /// Whether a window draws `tab` now.
-    private func isShown(_ tab: TerminalTab, in projectID: UUID) -> Bool {
+    func isShown(_ tab: TerminalTab, in projectID: UUID) -> Bool {
         renderingWindows.contains {
             $0.activeProjectID == projectID && selectedTab(for: projectID, in: $0)?.id == tab.id
         }

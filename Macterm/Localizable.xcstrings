@@ -540,6 +540,23 @@
         }
       }
     },
+    "%lld hours" : {
+      "comment" : "Close unused tabs: after this number of hours (3, 6, 12 or 24)",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld시간"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 小时"
+          }
+        }
+      }
+    },
     "%lld panes" : {
       "comment" : "Sidebar title of a tab with four or more panes",
       "localizations" : {
@@ -2693,6 +2710,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "要关闭正在运行的进程吗？"
+          }
+        }
+      }
+    },
+    "Close unused tabs" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사용하지 않는 탭 닫기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭未使用的标签页"
+          }
+        }
+      }
+    },
+    "Closes a scratch tab that you do not use for this time. A tab with a running program stays open." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 시간 동안 사용하지 않은 스크래치 탭을 닫습니다. 프로그램이 실행 중인 탭은 닫지 않습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭在此时间内未使用的草稿标签页。有程序正在运行的标签页会保持打开。"
           }
         }
       }
@@ -7384,6 +7433,23 @@
         }
       }
     },
+    "Off" : {
+      "comment" : "Close unused tabs: scratch tabs never close by themselves",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "끔"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭"
+          }
+        }
+      }
+    },
     "Off leaves the text at the shell prompt and does not run it." : {
       "localizations" : {
         "ko" : {
@@ -9725,6 +9791,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "说出你在项目中进行到哪里：项目洞察摘要，或最后一条命令与尚未修复的失败。"
+          }
+        }
+      }
+    },
+    "Scratch Tabs" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "스크래치 탭"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "草稿标签页"
           }
         }
       }

@@ -206,6 +206,29 @@ enum QuickTerminalAdjustMode: String, CaseIterable, Identifiable {
     }
 }
 
+/// How long a scratch tab can be unused before it closes
+/// (`ScratchTabCloser`). The raw value is the number of hours; 0 is Off.
+enum ScratchTabLifetime: Int, CaseIterable, Identifiable {
+    case off = 0
+    case threeHours = 3
+    case sixHours = 6
+    case twelveHours = 12
+    case twentyFourHours = 24
+
+    var id: Int { rawValue }
+
+    /// nil for Off.
+    var duration: TimeInterval? {
+        self == .off ? nil : TimeInterval(rawValue) * 3600
+    }
+
+    var displayName: String {
+        self == .off
+            ? String(localized: "Off", comment: "Close unused tabs: scratch tabs never close by themselves")
+            : String(localized: "\(rawValue) hours", comment: "Close unused tabs: after this number of hours (3, 6, 12 or 24)")
+    }
+}
+
 enum TabSwitcherPosition: String, CaseIterable, Identifiable {
     case leading
     case trailing
@@ -364,6 +387,13 @@ final class Preferences {
     /// always the native split-view column.
     var sidebarPeekStyle: SidebarPeekStyle {
         didSet { Keys.sidebarPeekStyle.write(sidebarPeekStyle, to: defaults) }
+    }
+
+    // MARK: - Scratch Tabs
+
+    /// Close a scratch tab that nobody used for this time. Off by default.
+    var scratchTabLifetime: ScratchTabLifetime {
+        didSet { Keys.scratchTabLifetime.write(scratchTabLifetime, to: defaults) }
     }
 
     // MARK: - Sidebar icons
@@ -1029,6 +1059,7 @@ final class Preferences {
         activeProjectID = Keys.activeProjectID.readStored(defaults).flatMap(UUID.init)
         tabIconSymbol = Keys.tabIconSymbol.read(defaults)
         sidebarIconSize = Keys.sidebarIconSize.read(defaults)
+        scratchTabLifetime = Keys.scratchTabLifetime.read(defaults)
         showTabSwitcherOverlay = Keys.showTabSwitcherOverlay.read(defaults)
         recentTabCandidates = Keys.recentTabCandidates.read(defaults)
         autoAssignProjectColors = Keys.autoAssignProjectColors.read(defaults)
@@ -1217,6 +1248,7 @@ final class Preferences {
         /// Stored as the UUID string; absent means no selection.
         static let activeProjectID = PreferenceStorageKey("macterm.activeProjectID", default: "")
         static let tabIconSymbol = PreferenceStorageKey("macterm.sidebar.tabIcon", default: "terminal")
+        static let scratchTabLifetime = PreferenceStorageKey("macterm.scratchTabs.closeAfterHours", default: ScratchTabLifetime.off)
         static let sidebarIconSize = PreferenceStorageKey("macterm.sidebar.iconSize", default: SidebarIconSize.medium)
         static let showTabSwitcherOverlay = PreferenceStorageKey("macterm.tabSwitcher.overlay", default: true)
         static let recentTabCandidates = PreferenceStorageKey(
@@ -1277,6 +1309,7 @@ final class Preferences {
 extension SidebarPeekStyle: PreferenceValue {}
 extension WindowGlassStyle: PreferenceValue {}
 extension QuickTerminalAdjustMode: PreferenceValue {}
+extension ScratchTabLifetime: PreferenceValue {}
 extension SidebarIconSize: PreferenceValue {}
 extension UpdateChannel: PreferenceValue {}
 extension PasswordAutofillAuthentication: PreferenceValue {}
