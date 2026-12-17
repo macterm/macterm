@@ -519,6 +519,10 @@ final class MarkdownBuilder {
             text.removeLast()
         }
         add(text, style)
+        if let language = MarkdownCode.language(of: node) {
+            let block = MarkdownCodeBlock(MarkdownCode(language: language, text: line.string))
+            line.addAttribute(.markdownCode, value: block, range: NSRange(location: 0, length: line.length))
+        }
         endParagraph(style)
     }
 

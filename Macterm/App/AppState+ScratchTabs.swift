@@ -16,6 +16,8 @@ private let logger = Logger(subsystem: appBundleID, category: "ScratchTabs")
 ///   scratch tab outside the model, and a dead one leaves no row.
 /// - A move into it is a plain `moveTab`. A move out of it, to a project or
 ///   to the pinned project, is the same move or a pin.
+/// - A tab that nobody used for the time of the user's setting closes
+///   (`ScratchTabCloser`).
 extension AppState {
     // MARK: - Queries
 
