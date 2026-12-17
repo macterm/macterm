@@ -1,16 +1,16 @@
 import AppKit
 import os
 import SwiftUI
-import UniformTypeIdentifiers
 
-private let logger = Logger(subsystem: appBundleID, category: "MarkdownViewer")
+private let logger = Logger(subsystem: appBundleID, category: "MarkdownView")
 
-/// The window of a Markdown document. A class of its own, so that the rules
-/// of the terminal windows leave it out by its type
-/// (`AppDelegate.isTerminalWindowCandidate`).
-final class MarkdownViewerWindow: NSWindow {
-    /// The keys that act only in the viewer. The window gets them before the
-    /// menu bar, where ⌘[ and others are commands of the terminal.
+/// A Markdown document as one view: its file, its text, its find bar and its
+/// history. It knows nothing of the place that it is in. Its host gives it a
+/// size, the keys (`focus()`) and the three actions below.
+@MainActor
+final class MarkdownView: NSView {
+    /// The keys that act only in the document. The view answers them only
+    /// while it has the keys, because AppKit asks every view of the window.
     enum Key: CaseIterable {
         case back
         case openInEditor
@@ -43,78 +43,14 @@ final class MarkdownViewerWindow: NSWindow {
         }
     }
 
-    var viewer: MarkdownViewer? { delegate as? MarkdownViewer }
-
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if event.type == .keyDown, let key = Key(event), let viewer, viewer.perform(key) { return true }
-        return super.performKeyEquivalent(with: event)
-    }
-
-    override func cancelOperation(_: Any?) {
-        viewer?.escape()
-    }
-}
-
-/// The open viewer windows.
-@MainActor @Observable
-final class MarkdownViewers {
-    static let shared = MarkdownViewers()
-
-    private(set) var viewers: [MarkdownViewer] = []
-    /// The viewer whose window has the keys, for its items in the File menu.
-    fileprivate(set) var key: MarkdownViewer?
-
-    /// Opens a file in the terminal editor. `AppDelegate` sets it.
-    @ObservationIgnored
-    var openInEditor: (URL) -> Void = { _ in }
-
-    /// The viewer of the file, in front: the one that shows the file now, or
-    /// a new one.
-    @discardableResult
-    func open(_ url: URL) -> MarkdownViewer {
-        let viewer = viewers.first { Self.isSameFile($0.url, url) } ?? add(url)
-        viewer.window.makeKeyAndOrderFront(nil)
-        return viewer
-    }
-
-    /// Asks for a file and opens it. The panel starts in `folder`.
-    func openFromPanel(folder: String?) {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = ["md", "markdown"].compactMap { UTType(filenameExtension: $0) }
-        panel.allowsMultipleSelection = true
-        if let folder { panel.directoryURL = URL(filePath: folder, directoryHint: .isDirectory) }
-        guard panel.runModal() == .OK else { return }
-        for url in panel.urls {
-            open(url)
-        }
-    }
-
-    func add(_ url: URL) -> MarkdownViewer {
-        let viewer = MarkdownViewer(url: url, owner: self)
-        let last = viewers.last?.window
-        viewers.append(viewer)
-        viewer.place(after: last)
-        return viewer
-    }
-
-    fileprivate func remove(_ viewer: MarkdownViewer) {
-        viewers.removeAll { $0 === viewer }
-        if key === viewer { key = nil }
-    }
-
-    private static func isSameFile(_ first: URL, _ second: URL) -> Bool {
-        first.resolvingSymlinksInPath().standardizedFileURL.path == second.resolvingSymlinksInPath().standardizedFileURL.path
-    }
-}
-
-/// One viewer window: its file, its text and its history.
-@MainActor
-final class MarkdownViewer: NSObject {
-    static let restorationIdentifier = NSUserInterfaceItemIdentifier("macterm.markdown-viewer")
-    private static let frameName = "MarkdownViewer"
-    private static let urlKey = "macterm.markdown.url"
-    private static let scaleKey = "macterm.markdown.scale"
     private static let scales: [CGFloat] = [0.5, 0.67, 0.75, 0.85, 1, 1.15, 1.3, 1.5, 1.75, 2, 2.5, 3]
+
+    /// A link or Back put another file in the view.
+    var onFileChange: () -> Void = {}
+    /// Open in Editor: the key, and the button of an empty state.
+    var openInEditor: (URL) -> Void = { _ in }
+    /// Escape while no find bar is open.
+    var onEscape: () -> Void = {}
 
     /// A document that the user went away from, for Back.
     private struct Visit {
@@ -123,7 +59,7 @@ final class MarkdownViewer: NSObject {
         let openSections: [String: Bool]
     }
 
-    /// Where the window shows a document after its next load.
+    /// Where the view shows a document after its next load.
     private enum Position {
         case character(Int, offset: CGFloat)
         case anchor(String)
@@ -132,129 +68,138 @@ final class MarkdownViewer: NSObject {
     }
 
     private(set) var url: URL
-    let window: MarkdownViewerWindow
     let textView = MarkdownTextView.make()
     private let scrollView = NSScrollView()
-    private weak var owner: MarkdownViewers?
 
+    /// The state of the file on screen. Nil until the first read ends.
     private(set) var content: MarkdownFileContent?
+    /// Where the read that runs now shows the document. Nil keeps the place.
+    private var target: (position: Position?, openSections: [String: Bool]) = (.top, [:])
     private var builder: MarkdownBuilder?
     private var outline: MarkdownOutline?
     private(set) var scale: CGFloat = 1
     private var history: [Visit] = []
     private var watcher: MarkdownFileWatcher?
-    private var load: Task<Void, Never>?
+    private var reading: Task<Void, Never>?
 
-    fileprivate init(url: URL, owner: MarkdownViewers) {
+    init(url: URL) {
         self.url = url
-        self.owner = owner
-        window = MarkdownViewerWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 820, height: 800),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable],
-            backing: .buffered,
-            defer: true
-        )
-        super.init()
-        window.isReleasedWhenClosed = false
-        window.minSize = NSSize(width: 320, height: 240)
-        window.tabbingMode = .disallowed
-        window.identifier = Self.restorationIdentifier
-        window.isRestorable = true
-        window.restorationClass = MarkdownViewer.self
-        window.delegate = self
+        super.init(frame: NSRect(x: 0, y: 0, width: 820, height: 800))
         scrollView.hasVerticalScroller = true
         scrollView.drawsBackground = false
         scrollView.documentView = textView
-        textView.frame = NSRect(origin: .zero, size: scrollView.contentSize)
         textView.delegate = self
-        window.contentView = scrollView
-        window.initialFirstResponder = textView
-        followWindowScheme()
-        show(url, at: .top)
+        show(scrollView)
+        textView.frame = NSRect(origin: .zero, size: scrollView.contentSize)
+        load(url, at: .top)
     }
 
-    /// The first window opens at the place of the last one. Each other window
-    /// opens a little below the one before it.
-    fileprivate func place(after last: NSWindow?) {
-        window.center()
-        guard let last else {
-            window.setFrameAutosaveName(Self.frameName)
-            return
-        }
-        window.setFrame(last.frame, display: false)
-        let topLeft = last.cascadeTopLeft(from: .zero)
-        window.setFrameTopLeftPoint(window.cascadeTopLeft(from: topLeft))
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("init(coder:) is not used")
     }
 
-    /// The light or dark look of the app's windows, which follows the Ghostty
-    /// config (`window-theme`), as Settings does.
-    private func followWindowScheme() {
-        withObservationTracking {
-            _ = GhosttyApp.shared.configVersion
-            window.appearance = NSAppearance(named: MactermTheme.colorScheme == .dark ? .darkAqua : .aqua)
-        } onChange: { [weak self] in
-            Task { @MainActor in self?.followWindowScheme() }
+    // MARK: Focus and keys
+
+    /// Gives the keys to the document.
+    func focus() {
+        window?.makeFirstResponder(scrollView.superview == nil ? self : textView)
+    }
+
+    private var hasFocus: Bool {
+        (window?.firstResponder as? NSView)?.isDescendant(of: self) == true
+    }
+
+    /// An empty state has no text to take the keys.
+    override var acceptsFirstResponder: Bool { scrollView.superview == nil }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.type == .keyDown, hasFocus, let key = Key(event), perform(key) { return true }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 53 { cancelOperation(nil) } else { super.keyDown(with: event) }
+    }
+
+    /// Escape closes the find bar. With none, the host decides.
+    override func cancelOperation(_: Any?) {
+        if scrollView.isFindBarVisible {
+            _ = find(.hideFindInterface)
+            focus()
+        } else {
+            onEscape()
         }
+    }
+
+    /// Puts the text or an empty state in the view. The keys stay in it.
+    private func show(_ view: NSView) {
+        guard view.superview !== self else { return }
+        let hadFocus = hasFocus
+        subviews.forEach { $0.removeFromSuperview() }
+        view.frame = bounds
+        view.autoresizingMask = [.width, .height]
+        addSubview(view)
+        if hadFocus { focus() }
     }
 
     // MARK: Documents
 
-    private func show(_ url: URL, at position: Position, openSections: [String: Bool] = [:]) {
+    private func load(_ url: URL, at position: Position, openSections: [String: Bool] = [:]) {
         self.url = url
         content = nil
-        window.title = url.lastPathComponent
-        window.representedURL = url
-        window.invalidateRestorableState()
+        target = (position, openSections)
         watcher = MarkdownFileWatcher(url: url) { [weak self] in self?.reload() }
-        read(at: position, openSections: openSections)
+        read()
     }
 
-    /// Reads the file again and keeps the place. When the file is not there,
-    /// the text stays: an editor can remove the file for a moment.
+    /// Reads the file again and keeps the place. A change during the first
+    /// read starts that read again, for the same place.
     private func reload() {
-        guard content != nil else { return }
-        read(at: nil, openSections: builder?.openSections ?? [:])
+        if content != nil { target = (nil, builder?.openSections ?? [:]) }
+        read()
     }
 
     /// Reads and parses the file, not on the main thread, then shows it.
-    private func read(at position: Position?, openSections: [String: Bool]) {
-        load?.cancel()
+    private func read() {
+        reading?.cancel()
         let url = url
         let shown = content
-        load = Task { [weak self] in
+        reading = Task { [weak self] in
             let (content, outline) = await Task.detached(priority: .userInitiated) {
                 let content = MarkdownFile.read(url)
                 guard content != shown, case let .text(text) = content else { return (content, MarkdownOutline?.none) }
                 return (content, MarkdownOutline(MarkdownParser.parse(text)))
             }.value
-            guard !Task.isCancelled, let self else { return }
-            if content == shown { return }
+            guard !Task.isCancelled, let self, content != shown else { return }
+            // The text of a file that is gone stays: an editor can remove the
+            // file for a moment.
             if content == .missing, shown != nil { return }
             self.content = content
-            show(content, outline: outline, at: position, openSections: openSections)
+            show(content, outline: outline)
         }
     }
 
     /// Waits for the read of the file that runs now.
     func waitForLoad() async {
-        await load?.value
+        await reading?.value
     }
 
-    private func show(_ content: MarkdownFileContent, outline: MarkdownOutline?, at position: Position?, openSections: [String: Bool]) {
+    private func show(_ content: MarkdownFileContent, outline: MarkdownOutline?) {
         self.outline = outline
         guard let outline else {
             logger.info("cannot show the file: \(String(describing: content), privacy: .public)")
             builder = nil
-            let view = NSHostingView(rootView: MarkdownProblemView(content: content) { [weak self] in self?.openInEditor() })
+            let view = NSHostingView(rootView: MarkdownProblemView(content: content) { [weak self] in
+                guard let self else { return }
+                openInEditor(url)
+            })
             view.sizingOptions = []
-            window.contentView = view
+            show(view)
             return
         }
-        if window.contentView !== scrollView {
-            window.contentView = scrollView
-            window.makeFirstResponder(textView)
-        }
-        build(outline, openSections: openSections, at: position)
+        show(scrollView)
+        build(outline, openSections: target.openSections, at: target.position)
     }
 
     /// Makes the text. With no position, the text on screen stays on screen.
@@ -352,7 +297,8 @@ final class MarkdownViewer: NSObject {
                 position: .character(place.index, offset: place.offset),
                 openSections: builder?.openSections ?? [:]
             ))
-            show(url, at: anchor.map(Position.anchor) ?? .top)
+            load(url, at: anchor.map(Position.anchor) ?? .top)
+            onFileChange()
         case let .file(url):
             guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { return NSSound.beep() }
             NSWorkspace.shared.activateFileViewerSelecting([url])
@@ -363,22 +309,15 @@ final class MarkdownViewer: NSObject {
 
     func goBack() {
         guard let visit = history.popLast() else { return NSSound.beep() }
-        show(visit.url, at: visit.position, openSections: visit.openSections)
+        load(visit.url, at: visit.position, openSections: visit.openSections)
+        onFileChange()
     }
 
-    func openInEditor() {
-        owner?.openInEditor(url)
-    }
-
-    func openWithDefaultApp() {
-        NSWorkspace.shared.open(url)
-    }
-
-    /// Answers a key of the viewer. False hands the key on.
-    func perform(_ key: MarkdownViewerWindow.Key) -> Bool {
+    /// Answers a key of the document. False hands the key on.
+    func perform(_ key: Key) -> Bool {
         switch key {
         case .back: goBack()
-        case .openInEditor: openInEditor()
+        case .openInEditor: openInEditor(url)
         case .zoomIn: setScale(Self.scales.first { $0 > scale } ?? scale)
         case .zoomOut: setScale(Self.scales.last { $0 < scale } ?? scale)
         case .actualSize: setScale(1)
@@ -400,22 +339,11 @@ final class MarkdownViewer: NSObject {
     private func setScale(_ scale: CGFloat) {
         guard scale != self.scale else { return }
         self.scale = scale
-        window.invalidateRestorableState()
         if let outline { build(outline, openSections: builder?.openSections ?? [:], at: nil) }
-    }
-
-    /// Escape closes the find bar, then the window.
-    func escape() {
-        if scrollView.isFindBarVisible {
-            _ = find(.hideFindInterface)
-            window.makeFirstResponder(textView)
-        } else {
-            window.performClose(nil)
-        }
     }
 }
 
-extension MarkdownViewer: NSTextViewDelegate {
+extension MarkdownView: NSTextViewDelegate {
     func textView(_: NSTextView, clickedOnLink link: Any, at _: Int) -> Bool {
         let link = (link as? URL)?.absoluteString ?? link as? String ?? ""
         follow(MarkdownLink(link, from: url))
@@ -428,46 +356,7 @@ extension MarkdownViewer: NSTextViewDelegate {
     }
 }
 
-extension MarkdownViewer: NSWindowDelegate {
-    func windowDidBecomeKey(_: Notification) {
-        owner?.key = self
-    }
-
-    func windowDidResignKey(_: Notification) {
-        if owner?.key === self { owner?.key = nil }
-    }
-
-    func windowWillClose(_: Notification) {
-        load?.cancel()
-        watcher = nil
-        owner?.remove(self)
-    }
-
-    func window(_: NSWindow, willEncodeRestorableState state: NSCoder) {
-        state.encode(url as NSURL, forKey: Self.urlKey)
-        state.encode(Double(scale), forKey: Self.scaleKey)
-    }
-}
-
-/// The system opens the windows again after a quit, when the user's macOS
-/// setting says so.
-extension MarkdownViewer: NSWindowRestoration {
-    static func restoreWindow(
-        withIdentifier _: NSUserInterfaceItemIdentifier,
-        state: NSCoder,
-        completionHandler: @escaping (NSWindow?, (any Error)?) -> Void
-    ) {
-        guard let url = state.decodeObject(of: NSURL.self, forKey: urlKey) as URL?,
-              FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
-        else { return completionHandler(nil, CocoaError(.fileNoSuchFile)) }
-        let viewer = MarkdownViewers.shared.add(url)
-        let scale = state.decodeDouble(forKey: scaleKey)
-        if scales.contains(where: { abs($0 - scale) < 0.001 }) { viewer.setScale(scale) }
-        completionHandler(viewer.window, nil)
-    }
-}
-
-/// The window when there is no text to show.
+/// The view when there is no text to show.
 struct MarkdownProblemView: View {
     let content: MarkdownFileContent
     let openInEditor: () -> Void
@@ -500,20 +389,6 @@ struct MarkdownProblemView: View {
         case .notText: String(localized: "The Markdown preview shows files in UTF-8 only.")
         case .missing,
              .text: String(localized: "The file was moved or deleted.")
-        }
-    }
-}
-
-/// The items of the File menu for the viewer in front. With no viewer in
-/// front, they are not there: they have no meaning for a terminal window, and
-/// ⌘E there is a key of Ghostty.
-struct MarkdownViewerMenuItems: View {
-    var body: some View {
-        if let viewer = MarkdownViewers.shared.key {
-            Button("Open in Editor") { viewer.openInEditor() }
-                .keyboardShortcut("e")
-            Button("Open with Default App") { viewer.openWithDefaultApp() }
-            Divider()
         }
     }
 }

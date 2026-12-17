@@ -8031,54 +8031,6 @@
         }
       }
     },
-    "Preview Markdown" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Markdown 미리보기"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "预览 Markdown"
-          }
-        }
-      }
-    },
-    "Preview Markdown File" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Markdown 파일 미리보기"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "预览 Markdown 文件"
-          }
-        }
-      }
-    },
-    "Preview Markdown File…" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Markdown 파일 미리보기…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "预览 Markdown 文件…"
-          }
-        }
-      }
-    },
     "Previous Pane" : {
       "localizations" : {
         "ko" : {

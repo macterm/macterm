@@ -1,0 +1,238 @@
+import AppKit
+@testable import Macterm
+import Testing
+
+/// The view in a window that the test does not show, next to another view
+/// that can take the keys.
+@MainActor
+struct MarkdownViewTests {
+    private let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    private let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 820, height: 800),
+        styleMask: [.titled],
+        backing: .buffered,
+        defer: true
+    )
+    private let neighbor = NSTextView(frame: NSRect(x: 0, y: 0, width: 100, height: 100))
+
+    private func write(_ text: String, _ name: String = "a.md") throws -> URL {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appending(path: name)
+        try Data(text.utf8).write(to: url)
+        return url
+    }
+
+    private func view(_ url: URL) async throws -> MarkdownView {
+        window.isReleasedWhenClosed = false
+        let view = MarkdownView(url: url)
+        let content = try #require(window.contentView)
+        view.frame = content.bounds
+        content.addSubview(view)
+        content.addSubview(neighbor)
+        view.focus()
+        await view.waitForLoad()
+        return view
+    }
+
+    private func view(_ text: String) async throws -> MarkdownView {
+        try await view(write(text))
+    }
+
+    private func close() {
+        window.close()
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    private func wait(until condition: () -> Bool) async {
+        for _ in 0 ..< 100 where !condition() {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+    }
+
+    private func key(_ characters: String, code: UInt16, _ flags: NSEvent.ModifierFlags) throws -> NSEvent {
+        try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: window.windowNumber,
+            context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code
+        ))
+    }
+
+    private var long: String { (0 ..< 300).map { "Paragraph \($0)." }.joined(separator: "\n\n") }
+
+    private func screenText(_ view: MarkdownView) -> String {
+        let string = view.textView.string as NSString
+        return string.substring(with: string.paragraphRange(for: NSRange(location: view.textView.firstVisible.index, length: 0)))
+    }
+
+    private func scroll(_ view: MarkdownView, to text: String) {
+        view.textView.scroll(toCharacter: (view.textView.string as NSString).range(of: text).location, offset: 0)
+    }
+
+    @Test
+    func theTextIsOnTextKit1AndHasTheKeys() async throws {
+        let view = try await view("# A")
+        defer { close() }
+        #expect(view.textView.textLayoutManager == nil)
+        #expect(window.firstResponder === view.textView)
+    }
+
+    @Test
+    func theViewGoesAwayWithItsHost() async throws {
+        defer { close() }
+        weak var view: MarkdownView?
+        do {
+            let held = try await self.view("# A")
+            view = held
+            held.removeFromSuperview()
+            window.makeFirstResponder(nil)
+        }
+        await wait { view == nil }
+        #expect(view == nil)
+    }
+
+    @Test
+    func theKeysActOnlyInTheDocument() async throws {
+        let view = try await view("# A")
+        defer { close() }
+        window.makeFirstResponder(neighbor)
+        #expect(try !window.performKeyEquivalent(with: key("=", code: 24, .command)))
+        #expect(view.scale == 1)
+    }
+
+    @Test
+    func reloadsAndKeepsThePlace() async throws {
+        let view = try await view(long)
+        defer { close() }
+        scroll(view, to: "Paragraph 200.")
+        #expect(screenText(view) == "Paragraph 200.\n")
+        _ = try write("New text.\n\n" + long)
+        await wait { view.textView.string.hasPrefix("New text.") }
+        #expect(screenText(view) == "Paragraph 200.\n")
+    }
+
+    @Test
+    func textSizeKeepsThePlace() async throws {
+        let view = try await view(long)
+        defer { close() }
+        scroll(view, to: "Paragraph 200.")
+        #expect(try window.performKeyEquivalent(with: key("=", code: 24, .command)))
+        #expect(view.scale > 1)
+        #expect(screenText(view) == "Paragraph 200.\n")
+        #expect(try window.performKeyEquivalent(with: key("0", code: 29, .command)))
+        #expect(view.scale == 1)
+    }
+
+    @Test
+    func aSectionChangesOnlyItsOwnText() async throws {
+        let view = try await view("before\n\n<details><summary>More</summary>\n\ninside\n\n</details>\n\nafter")
+        defer { close() }
+        let before = view.textView.string
+        view.follow(.section("0#More"))
+        #expect(view.textView.string == before.replacing("More\n", with: "More\ninside\n"))
+        view.follow(.section("0#More"))
+        #expect(view.textView.string == before)
+    }
+
+    @Test
+    func aLinkIntoAClosedSectionOpensIt() async throws {
+        let view = try await view("<details><summary>More</summary>\n\n## Deep\n\n</details>\n")
+        defer { close() }
+        view.follow(.anchor("deep"))
+        #expect(view.textView.string.contains("Deep"))
+    }
+
+    @Test
+    func backGoesToThePlaceInTheFileBefore() async throws {
+        let other = try write("# Other", "b.md")
+        let view = try await view(long)
+        defer { close() }
+        var changes = 0
+        view.onFileChange = { changes += 1 }
+        scroll(view, to: "Paragraph 200.")
+        view.follow(.document(other, anchor: nil))
+        await view.waitForLoad()
+        #expect(view.url == other)
+        #expect(changes == 1)
+        #expect(view.textView.string == "Other\n")
+        #expect(try window.performKeyEquivalent(with: key("[", code: 33, .command)))
+        await view.waitForLoad()
+        #expect(view.url.lastPathComponent == "a.md")
+        #expect(changes == 2)
+        #expect(screenText(view) == "Paragraph 200.\n")
+    }
+
+    @Test
+    func openInEditorUsesTheFile() async throws {
+        let view = try await view("# A")
+        defer { close() }
+        var opened: URL?
+        view.openInEditor = { opened = $0 }
+        #expect(try window.performKeyEquivalent(with: key("e", code: 14, .command)))
+        #expect(opened == view.url)
+    }
+
+    @Test
+    func escapeClosesTheFindBarThenAsksTheHost() async throws {
+        let view = try await view("# A")
+        defer { close() }
+        var escapes = 0
+        view.onEscape = { escapes += 1 }
+        let scrollView = try #require(view.textView.enclosingScrollView)
+        #expect(try window.performKeyEquivalent(with: key("f", code: 3, .command)))
+        #expect(scrollView.isFindBarVisible)
+        try view.textView.keyDown(with: key("\u{1B}", code: 53, []))
+        #expect(!scrollView.isFindBarVisible)
+        #expect(escapes == 0)
+        try view.textView.keyDown(with: key("\u{1B}", code: 53, []))
+        #expect(escapes == 1)
+    }
+
+    @Test
+    func aFileThatIsNotTextShowsTheEmptyState() async throws {
+        _ = try write("")
+        let url = folder.appending(path: "b.md")
+        try Data([0xFF, 0x00]).write(to: url)
+        let view = try await view(url)
+        defer { close() }
+        #expect(view.content == .notText)
+        #expect(view.textView.window == nil)
+        #expect(window.firstResponder === view)
+        try Data("# Text".utf8).write(to: url)
+        await wait { view.textView.window != nil }
+        #expect(view.textView.string == "Text\n")
+        #expect(window.firstResponder === view.textView)
+    }
+
+    @Test
+    func theRotorFindsTheHeadings() async throws {
+        let view = try await view("# One\n\ntext\n\n## Two\n\n## Three")
+        defer { close() }
+        let text = view.textView
+        func title(_ range: NSRange?) -> String? {
+            range.map { (text.string as NSString).substring(with: $0) }
+        }
+        let first = text.heading(from: nil, forward: true)
+        #expect(title(first) == "One")
+        let second = text.heading(from: first, forward: true)
+        #expect(title(second) == "Two")
+        #expect(title(text.heading(from: second, forward: true)) == "Three")
+        #expect(title(text.heading(from: second, forward: false)) == "One")
+        #expect(title(text.heading(from: nil, forward: true, filter: "thr")) == "Three")
+        #expect(text.accessibilityCustomRotors().contains { $0.type == .heading })
+    }
+
+    @Test
+    func copyPutsTabsBetweenCellsAndLeavesOutSymbols() async throws {
+        let view = try await view("| a | b |\n| --- | --- |\n| c | d |\n\n- [x] done\n\n> [!NOTE]\n> text")
+        defer { close() }
+        view.textView.selectAll(nil)
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        #expect(view.textView.writeSelection(to: pasteboard, type: .string))
+        #expect(pasteboard.string(forType: .string) == "a\tb\nc\td\n\ndone\nNote\ntext\n")
+    }
+
+    @Test(arguments: [("abcd", "abXcd", 1, 1), ("abcd", "abXcd", 3, 4), ("abcd", "abcd", 2, 2), ("abcdef", "af", 3, 1), ("ab", "", 1, 0)])
+    func anIndexFollowsTheText(_ old: String, _ new: String, _ index: Int, _ expected: Int) {
+        #expect(MarkdownView.index(index, from: old, to: new) == expected)
+    }
+}

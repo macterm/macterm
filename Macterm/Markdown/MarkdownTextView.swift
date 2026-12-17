@@ -1,6 +1,6 @@
 import AppKit
 
-/// The document: text in the middle of the window, with a limit on its width.
+/// The text of the document, in the middle of the view, with a limit on its width.
 ///
 /// It is on TextKit 1 on purpose. TextKit 2 draws no text tables and no text
 /// blocks, so AppKit would go back to TextKit 1 at the first one.
@@ -47,11 +47,11 @@ final class MarkdownTextView: NSTextView {
         super.setFrameSize(size)
     }
 
-    /// Escape goes to the window, which closes the find bar and then itself.
+    /// Escape goes to the document view, which closes the find bar.
     /// A text view that nobody can edit makes no command from the key.
     override func keyDown(with event: NSEvent) {
         if event.keyCode == 53, event.modifierFlags.isDisjoint(with: HotkeyRegistry.comparableModifierMask) {
-            window?.cancelOperation(nil)
+            nextResponder?.tryToPerform(#selector(cancelOperation(_:)), with: nil)
         } else {
             super.keyDown(with: event)
         }

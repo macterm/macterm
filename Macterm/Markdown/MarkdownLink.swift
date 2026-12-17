@@ -9,7 +9,7 @@ enum MarkdownLink: Equatable {
     case anchor(String)
     /// A page or an address, in the default app for it.
     case web(URL)
-    /// Another Markdown file, in the same window.
+    /// Another Markdown file, in the same view.
     case document(URL, anchor: String?)
     /// Any other local file or folder, shown in Finder.
     case file(URL)

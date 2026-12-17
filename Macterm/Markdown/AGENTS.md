@@ -1,8 +1,8 @@
-# Markdown viewer
+# Markdown view
 
 This file loads when you work in `Macterm/Markdown/`. The root `AGENTS.md` has the build, the architecture and the conventions. The design is 019 of the pm folder.
 
-The viewer shows a `.md` or `.markdown` file in a window of its own. It opens from Files (⌥↩ or ⌥-click), from the command Preview Markdown File (⌘⇧M), and from a link in another Markdown file. It is not a general file viewer: do not add other file types.
+`MarkdownView` shows a `.md` or `.markdown` file. It is one `NSView` that any host can hold. No part of the app holds it yet: its host is a pane, and the third pass of the design defines that pane. It is not a general file viewer: do not add other file types.
 
 ## The text
 
@@ -16,15 +16,13 @@ The viewer shows a `.md` or `.markdown` file in a window of its own. It opens fr
 - An image shows its alt text, and a video its file name. `MarkdownBuilder` has one function for each.
 - The emoji names are in `emoji.txt` (gemoji). `MarkdownLicenses.txt` has the licenses of gemoji and swift-cmark, and the app bundle must include it.
 
-## The window
+## The view and its host
 
-- **`MarkdownViewerWindow` is a class of its own**, so that `AppDelegate.isTerminalWindowCandidate` leaves it out by its type. It is never the cached `mainWindow`.
-- `MarkdownViewers` has one viewer for each file. The same file again brings its window to the front.
-- The system restores the windows after a quit (`NSWindowRestoration`), when the macOS setting of the user says so. Macterm saves nothing for it.
-- **The keys of the viewer are in `MarkdownViewerWindow.Key`.** The window answers them before the menu bar, where ⌘[ and others are commands of the terminal. They are fixed and are not `AppCommand`s.
-- The File menu has Open in Editor and Open with Default App only while a viewer is the key window (`MarkdownViewerMenuItems`).
-- **A link never runs a file** (`MarkdownLink`). Web and mail addresses go to their default app, Markdown files open in the same window, and any other local file shows in Finder. All other schemes do nothing.
-- The file reloads at each change (`MarkdownFileWatcher`), and the text on screen stays on screen (`MarkdownViewer.index(_:from:to:)`). A file that is gone keeps its last text, because an editor can replace the file.
+- **The view knows nothing of its place.** The host makes it with a URL, gives it a size and the keys (`focus()`), and sets three actions: `onFileChange` (a link or Back put another file in the view), `openInEditor` and `onEscape`. The light or dark look is the appearance of the host.
+- **The keys of the view are in `MarkdownView.Key`.** AppKit asks every view of a window for a key equivalent, so the view answers only while it has the keys. They are fixed and are not `AppCommand`s. In a terminal window, `KeyRouter` sees each key first, so the host must let these keys through.
+- Escape closes the find bar. With none, it goes to the host.
+- **A link never runs a file** (`MarkdownLink`). Web and mail addresses go to their default app, Markdown files open in the same view, and any other local file shows in Finder. All other schemes do nothing.
+- The file reloads at each change (`MarkdownFileWatcher`), and the text on screen stays on screen (`MarkdownView.index(_:from:to:)`). A file that is gone keeps its last text, because an editor can replace the file.
 
 ## Tests
 

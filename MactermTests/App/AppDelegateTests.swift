@@ -171,8 +171,7 @@ struct AppDelegateTests {
         #expect(requests == 1)
     }
 
-    /// The exclusion is the incubator and the Markdown viewer only
-    /// (`MarkdownViewerTests` has the viewer) — the heuristic still has to accept
+    /// The exclusion is the incubator only — the heuristic still has to accept
     /// an ordinary hidden window, or the #241 repair would fire on an app that
     /// already has one and open a second.
     @Test

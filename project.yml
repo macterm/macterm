@@ -46,7 +46,7 @@ packages:
   Yams:
     url: https://github.com/jpsim/Yams
     from: "5.0.0"
-  # The Markdown parser of the Markdown viewer (Macterm/Markdown).
+  # The Markdown parser of the Markdown view (Macterm/Markdown).
   swift-cmark:
     url: https://github.com/swiftlang/swift-cmark
     exactVersion: "0.9.0"
@@ -197,7 +197,7 @@ targets:
       - sdk: MetalKit.framework
       - sdk: QuartzCore.framework
       - sdk: UserNotifications.framework
-      # The HTML parser of the Markdown viewer. It is in macOS.
+      # The HTML parser of the Markdown view. It is in macOS.
       - sdk: libxml2.tbd
     postCompileScripts:
       # Copy the session server (built from server/ or downloaded as its

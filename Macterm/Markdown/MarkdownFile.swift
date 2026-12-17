@@ -1,6 +1,6 @@
 import Foundation
 
-/// What the viewer read from a file.
+/// What the view read from a file.
 enum MarkdownFileContent: Equatable {
     case text(String)
     case tooLarge
@@ -8,7 +8,7 @@ enum MarkdownFileContent: Equatable {
     case missing
 }
 
-/// The Markdown files of the viewer: which files are Markdown, and how it
+/// The Markdown files of the view: which files are Markdown, and how it
 /// reads one.
 enum MarkdownFile {
     /// An estimate (design 019): more than 100 times the text of a long
@@ -37,7 +37,7 @@ enum MarkdownFile {
     }
 }
 
-/// Tells the viewer that its file may have changed.
+/// Tells the view that its file may have changed.
 ///
 /// It watches the file for a write in place, and the folder for a new file
 /// under the same name, because most editors write a second file and rename
