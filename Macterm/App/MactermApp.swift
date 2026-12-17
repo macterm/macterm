@@ -163,6 +163,7 @@ struct MactermApp: App {
             CommandGroup(replacing: .sidebar) {
                 AppCommandMenuItem(command: .toggleSidebar, appState: appState, projectStore: projectStore, titleOverride: "Toggle Sidebar")
                 ProjectInsightsMenuItem(appState: appState, projectStore: projectStore)
+                AppCommandMenuItem(command: .editPanels, appState: appState, projectStore: projectStore)
                 AppCommandMenuItem(
                     command: .toggleCommandPalette,
                     appState: appState,

@@ -108,16 +108,17 @@ struct ProjectScreenGridTests {
         #expect(wide.frames.map(\.rect.origin) == [
             .zero,
             CGPoint(x: 584, y: 0),
-            CGPoint(x: 730, y: 438),
+            // Rows 4 and 5 have no panel, so they close (UI review 0970).
+            CGPoint(x: 730, y: 292),
         ])
-        #expect(wide.size.height == 572)
+        #expect(wide.size.height == 426)
     }
 
     @Test
-    func gaps_stay_on_a_wide_window() {
+    func a_column_stays_free_and_an_empty_row_closes() {
         let layout = ProjectScreenGrid.layout([Self.placed("docker/Images", .small, 3, 4)], width: 1200)
-        #expect(layout.frames.map(\.rect) == [CGRect(x: 438, y: 292, width: 134, height: 134)])
-        #expect(layout.size == CGSize(width: 864, height: 426))
+        #expect(layout.frames.map(\.rect) == [CGRect(x: 438, y: 0, width: 134, height: 134)])
+        #expect(layout.size == CGSize(width: 864, height: 134))
     }
 
     @Test

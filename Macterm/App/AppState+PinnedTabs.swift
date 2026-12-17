@@ -464,6 +464,8 @@ extension AppState {
     /// (the moment the recipe is about to matter), persist the snapshot, and
     /// rewrite the file.
     func persistForTermination() {
+        // A quit during Edit Panels keeps the edits.
+        endEveryPanelEdit()
         refreshPinnedDeclarationsFromLiveTabs()
         refreshDesktopWidgetRecipes()
         persistState()
