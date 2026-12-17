@@ -272,7 +272,8 @@ final class MactermConfig {
         .init(
             line: "scrollback-limit-bytes = unlimited",
             note: "A pane keeps all its output, so its memory grows with the output.\n"
-                + "Set a number of bytes to limit it. The default of Ghostty is 50000000."
+                + "Set a number of bytes to limit it. The default of Ghostty is 50000000.\n"
+                + "After a restart of Macterm, a pane has its last 10000 lines."
         ),
         .init(
             line: "clipboard-paste-protection = false",
@@ -280,7 +281,7 @@ final class MactermConfig {
         ),
         .init(
             line: "confirm-close-surface = false",
-            note: "A close or a quit ends a running program with no question. Set true to ask first, as Ghostty does.\n"
+            note: "A close ends a running program with no question. Set true to ask first, as Ghostty does.\n"
                 + "With true, the macterm command also refuses to close a running program without --force."
         ),
     ]
