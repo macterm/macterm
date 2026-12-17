@@ -199,7 +199,7 @@ struct SidebarTabPreviewTests {
     func the_card_keeps_its_tab_until_the_next_tab_has_pictures() {
         let (preview, _, _, _, window, card) = cardFixture(enabled: true)
         defer { window.close() }
-        preview.readyTimeout = 60
+        preview.closeGrace = 60
         let first = tab()
         let firstRow = row(in: window)
         let second = tab()
@@ -211,8 +211,8 @@ struct SidebarTabPreviewTests {
         #expect(card.moved.isEmpty)
         #expect(card.closes == 0)
 
-        // After the timeout, older pictures are enough.
-        preview.readyTimeout = 0
+        // After the grace, older pictures are enough.
+        preview.closeGrace = 0
         let third = tab()
         let thirdRow = row(in: window)
         preview.pointerEntered(third, anchor: thirdRow, aspect: nil)
@@ -279,24 +279,149 @@ struct SidebarTabPreviewTests {
         #expect(PaneMosaic.aspect(of: stack, previews: [top.id: preview(8), bottom.id: preview(8.0 / 3)]) == 2)
     }
 
+    /// Let the timers of a preview with a `closeGrace` of 0.05 s fire.
+    private func waitForGrace() async throws {
+        try await Task.sleep(for: .milliseconds(300))
+    }
+
     @Test
-    func the_card_stays_while_the_pointer_is_on_a_row_with_no_preview() {
+    func the_card_crosses_a_row_with_no_preview_and_closes_when_the_pointer_rests_there() async throws {
+        let (preview, cycler, renders, anchor, window, card) = cardFixture(enabled: true)
+        defer { window.close() }
+        preview.closeGrace = 60
+        let first = tab()
+        let second = tab()
+        let secondRow = row(in: window)
+        let projectRow = row(in: window)
+        preview.pointerEntered(first, anchor: anchor, aspect: nil)
+        preview.pointerExited(anchor)
+        preview.pointerEnteredRowWithoutPreview(projectRow)
+        preview.pointerExited(projectRow)
+        preview.pointerEntered(second, anchor: secondRow, aspect: nil)
+        #expect(card.moved == [second.id])
+        #expect(card.closes == 0)
+
+        preview.closeGrace = 0.05
+        preview.pointerExited(secondRow)
+        preview.pointerEnteredRowWithoutPreview(projectRow)
+        try await waitForGrace()
+        #expect(card.closes == 1)
+        #expect(preview.shownTabID == nil)
+        #expect(cycler.previewedTabID == nil)
+        #expect(second.splitRoot.allPanes().allSatisfy { renders.parked[$0.id] == 1 })
+
+        // The pointer is still on the rows: the next tab row needs no delay,
+        // and a key can still end that.
+        #expect(preview.watchesInput)
+        preview.delay = 60
+        preview.pointerExited(projectRow)
+        preview.pointerEntered(first, anchor: anchor, aspect: nil)
+        #expect(card.opened == [first.id, first.id])
+        preview.pointerExited(anchor)
+        try await waitForGrace()
+        #expect(!preview.watchesInput)
+    }
+
+    @Test
+    func after_the_grace_the_card_moves_to_a_tab_that_has_only_older_pictures() async throws {
         let (preview, _, _, anchor, window, card) = cardFixture(enabled: true)
         defer { window.close() }
         preview.closeGrace = 0.05
-        let tab = tab()
-        preview.pointerEntered(tab, anchor: anchor, aspect: nil)
-        preview.pointerExited(anchor)
-        let projectRow = row(in: window)
-        preview.pointerEnteredRowWithoutPreview(projectRow)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        let second = tab()
+        preview.isReady = { $0.id != second.id }
+        preview.pointerEntered(tab(), anchor: anchor, aspect: nil)
+        preview.pointerEntered(second, anchor: row(in: window), aspect: nil)
+        #expect(card.moved.isEmpty)
+        try await waitForGrace()
+        #expect(card.moved == [second.id])
         #expect(card.closes == 0)
-        #expect(preview.shownTabID == tab.id)
+        preview.dismiss()
+    }
 
-        preview.pointerExited(projectRow)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+    /// UI review 1004: the card stayed at its last row for seconds while the
+    /// pointer was on tabs that no window had opened.
+    @Test
+    func the_card_closes_when_the_pointer_rests_on_a_tab_with_no_picture() async throws {
+        let (preview, cycler, renders, anchor, window, card) = cardFixture(enabled: true)
+        defer { window.close() }
+        preview.closeGrace = 0.05
+        let first = tab()
+        let blank = tab()
+        let blankRow = row(in: window)
+        preview.isReady = { $0.id != blank.id }
+        preview.hasPictures = { $0.id != blank.id }
+        preview.pointerEntered(first, anchor: anchor, aspect: nil)
+        preview.pointerEntered(blank, anchor: blankRow, aspect: nil)
+        preview.pointerExited(anchor)
+        #expect(card.closes == 0)
+        try await waitForGrace()
         #expect(card.closes == 1)
+        #expect(card.moved.isEmpty)
         #expect(preview.shownTabID == nil)
+
+        // The tab still waits, and its first picture opens the card.
+        #expect(cycler.previewedTabID == blank.id)
+        preview.isReady = { _ in true }
+        cycler.onLiveSample?()
+        #expect(card.opened == [first.id, blank.id])
+        preview.dismiss()
+        #expect(blank.splitRoot.allPanes().allSatisfy { renders.parked[$0.id] == 1 })
+    }
+
+    @Test
+    func a_roam_over_tabs_with_no_picture_does_not_hold_the_card() async throws {
+        let (preview, _, _, anchor, window, card) = cardFixture(enabled: true)
+        defer { window.close() }
+        preview.closeGrace = 0.5
+        let first = tab()
+        preview.isReady = { $0.id == first.id }
+        preview.hasPictures = { $0.id == first.id }
+        preview.pointerEntered(first, anchor: anchor, aspect: nil)
+        var last = anchor
+        // Each row gets less than the grace; all of them get more.
+        for _ in 0 ..< 10 where card.closes == 0 {
+            let next = row(in: window)
+            preview.pointerExited(last)
+            preview.pointerEntered(tab(), anchor: next, aspect: nil)
+            last = next
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        #expect(card.closes == 1)
+        preview.dismiss()
+    }
+
+    /// UI review 1004: after a roam over tabs with no picture, no card came
+    /// back at the rows that had one before.
+    @Test
+    func the_card_comes_back_at_once_after_a_roam_over_tabs_with_no_picture() {
+        let (preview, cycler, _, anchor, window, card) = cardFixture(enabled: true)
+        defer { window.close() }
+        var clock = Date(timeIntervalSince1970: 0)
+        preview.now = { clock }
+        let first = tab()
+        let blanks = [tab(), tab(), tab()]
+        let blankIDs = Set(blanks.map(\.id))
+        preview.isReady = { !blankIDs.contains($0.id) }
+        preview.hasPictures = { !blankIDs.contains($0.id) }
+        preview.pointerEntered(first, anchor: anchor, aspect: nil)
+        preview.delay = 60
+        preview.pointerExited(anchor)
+        for blank in blanks {
+            let blankRow = row(in: window)
+            preview.pointerEntered(blank, anchor: blankRow, aspect: nil)
+            clock += 3
+            preview.pointerExited(blankRow)
+        }
+        #expect(card.closes == 1)
+        #expect(cycler.previewedTabID == nil)
+        preview.pointerEntered(first, anchor: anchor, aspect: nil)
+        #expect(card.opened == [first.id, first.id])
+
+        // A key ends the roam: the next row waits the delay again.
+        preview.dismiss()
+        preview.pointerEntered(tab(), anchor: row(in: window), aspect: nil)
+        #expect(card.opened.count == 2)
+        preview.dismiss()
     }
 
     @Test
@@ -316,7 +441,6 @@ struct SidebarTabPreviewTests {
     func a_tab_with_no_picture_never_gets_the_card() {
         let (preview, cycler, _, _, window, card) = cardFixture(enabled: true)
         defer { window.close() }
-        preview.readyTimeout = 0
         let blank = tab()
         let blankRow = row(in: window)
         preview.isReady = { $0.id != blank.id }
@@ -329,20 +453,19 @@ struct SidebarTabPreviewTests {
         preview.pointerExited(blankRow)
         #expect(cycler.previewedTabID == nil)
 
-        // With a card, it keeps the last tab.
+        // With a card, it does not move there, and the first picture moves
+        // it.
+        preview.closeGrace = 60
         let first = tab()
-        let firstRow = row(in: window)
-        preview.pointerEntered(first, anchor: firstRow, aspect: nil)
+        preview.pointerEntered(first, anchor: row(in: window), aspect: nil)
         preview.pointerEntered(blank, anchor: blankRow, aspect: nil)
         cycler.onLiveSample?()
         #expect(preview.shownTabID == first.id)
         #expect(card.moved.isEmpty)
-        #expect(card.closes == 0)
-
-        // The first picture brings the card.
-        preview.hasPictures = { _ in true }
+        preview.isReady = { _ in true }
         cycler.onLiveSample?()
         #expect(card.moved == [blank.id])
+        #expect(card.closes == 0)
         preview.dismiss()
     }
 
@@ -372,6 +495,7 @@ struct SidebarTabPreviewTests {
     func a_late_exit_of_the_previous_row_does_not_close_the_card() {
         let (preview, cycler, _, _, window, card) = cardFixture(enabled: true)
         defer { window.close() }
+        preview.closeGrace = 60
         let first = tab()
         let firstRow = row(in: window)
         let second = tab()
@@ -396,7 +520,7 @@ struct SidebarTabPreviewTests {
         let first = tab()
         let firstRow = row(in: window)
         preview.isReady = { _ in false }
-        preview.readyTimeout = 60
+        preview.closeGrace = 60
         preview.pointerEntered(first, anchor: firstRow, aspect: nil)
         preview.delay = 60
         preview.pointerEntered(tab(), anchor: row(in: window), aspect: nil)

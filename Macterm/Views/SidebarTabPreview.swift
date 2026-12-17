@@ -12,15 +12,18 @@ import SwiftUI
 ///   card shows, a hover on another tab row moves the same popover to that
 ///   row. It does not close and open again.
 /// - The card changes to a tab when each pane of the tab has a new picture
-///   (`TabCycler.hasFreshPictures`). After `readyTimeout`, the last picture
-///   of each pane is enough. A tab with no picture never gets the card: the
-///   card keeps the last tab, or does not open. So the card is never blank.
+///   (`TabCycler.hasFreshPictures`). After `closeGrace`, the last picture
+///   of each pane is enough. A tab with no picture never gets the card, so
+///   the card is never blank. A hover never starts the shells of a
+///   project that no window opened, so its tabs have no picture.
+/// - **The card stays at a row that the pointer left for `closeGrace` at
+///   most** (UI review 1004), wherever the pointer went: a tab that waits
+///   for its pictures, a row with no preview (the shown tab, a project row),
+///   or out of the rows. It then moves or closes.
 /// - Only the exit of the row under the pointer counts (`row`). AppKit can
 ///   report the exit of a row after the pointer came onto the next one.
-/// - On a row with no preview (the shown tab, a project row), the card
-///   stays at its last row. When the pointer leaves the rows, the card
-///   closes after `closeGrace`. In `warmWindow` after that close, a tab row
-///   shows its card with no delay.
+/// - After a card, the next tab row shows its card with no delay while the
+///   pointer stays on the rows, and for `warmWindow` after it leaves them.
 /// - A press, a scroll or a key removes the card. A Recent Tab cycle, an
 ///   inactive app, a closed window and a closed pane of its tab also
 ///   remove it.
@@ -35,14 +38,12 @@ final class SidebarTabPreview {
     /// The time that the pointer rests on a row before the first card
     /// opens.
     var delay: TimeInterval = 0.5
-    /// The time after the pointer leaves the rows before the card closes.
+    /// The longest time that the card stays at a row that the pointer left,
+    /// and that it waits for new pictures of a tab that has older ones.
     var closeGrace: TimeInterval = 0.3
-    /// The time after a close in which a tab row opens its card with no
-    /// delay.
+    /// The time after the pointer leaves the rows in which a tab row opens
+    /// its card with no delay.
     var warmWindow: TimeInterval = 1
-    /// The time that the card waits for new pictures of a tab. After it,
-    /// older pictures are enough.
-    var readyTimeout: TimeInterval = 0.6
 
     /// The largest width and height of the preview's mosaic, in points.
     static let maxPreviewWidth: CGFloat = 400
@@ -92,8 +93,13 @@ final class SidebarTabPreview {
     private var pending: Pending?
     private var delayTimer: Timer?
     private var closeTimer: Timer?
-    private var lastClose: Date?
+    /// Whether a card showed and the pointer then stayed on the rows, or
+    /// left them for less than `warmWindow`. A tab row needs no delay then.
+    private var isRoaming = false
+    private var leftRowsAt: Date?
     private var eventMonitor: Any?
+    /// Whether a press, a scroll or a key ends the preview now. For tests.
+    var watchesInput: Bool { eventMonitor != nil }
     private var resignObserver: NSObjectProtocol?
 
     init(tabCycler: TabCycler, appState: @escaping () -> AppState?) {
@@ -115,20 +121,18 @@ final class SidebarTabPreview {
     /// The pointer came onto the row of `tab`. `aspect` shapes the mosaic
     /// when the tab's pictures cannot.
     func pointerEntered(_ tab: TerminalTab, anchor: NSView, aspect: CGFloat?) {
-        cancelClose()
-        row = anchor
-        cancelWait()
+        enterRow(anchor)
         guard isEnabled(), NSEvent.pressedMouseButtons == 0 else {
             dismiss()
             return
         }
         installEventMonitor()
         pending = Pending(tab: tab, anchor: anchor, aspect: aspect)
-        if shownTab != nil || delay <= 0 || isWarm {
+        if shownTab != nil || delay <= 0 || isRoaming {
             showPending()
+            if shownTab?.id != tab.id { scheduleClose() }
             return
         }
-        delayTimer?.invalidate()
         let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.showPending() }
         }
@@ -139,12 +143,10 @@ final class SidebarTabPreview {
     }
 
     /// The pointer came onto a row that has no preview: the tab that the
-    /// window shows, a renamed row or a project row. An open card stays at
-    /// its last row.
+    /// window shows, a renamed row or a project row.
     func pointerEnteredRowWithoutPreview(_ anchor: NSView) {
-        cancelClose()
-        row = anchor
-        cancelWait()
+        enterRow(anchor)
+        scheduleClose()
     }
 
     /// The pointer left the row of `anchor`. Nothing when the pointer is on
@@ -152,8 +154,18 @@ final class SidebarTabPreview {
     func pointerExited(_ anchor: NSView) {
         guard row === anchor else { return }
         row = nil
+        leftRowsAt = now()
         cancelWait()
         if shownTab != nil { scheduleClose() } else { end() }
+    }
+
+    private func enterRow(_ anchor: NSView) {
+        if row == nil {
+            let away = leftRowsAt.map { now().timeIntervalSince($0) } ?? .infinity
+            if away >= warmWindow { isRoaming = false }
+        }
+        row = anchor
+        cancelWait()
     }
 
     /// Stop a hover that has no card yet, so that the card does not open at
@@ -177,7 +189,7 @@ final class SidebarTabPreview {
 
     /// Remove the card, and park the renderers that it woke.
     func dismiss() {
-        lastClose = nil
+        isRoaming = false
         end()
     }
 
@@ -189,21 +201,26 @@ final class SidebarTabPreview {
         target = nil
         if let eventMonitor { NSEvent.removeMonitor(eventMonitor) }
         eventMonitor = nil
-        if shownTab != nil {
-            shownTab = nil
-            close()
-        }
+        closeCard()
         tabCycler.endTabPreview()
     }
 
+    private func closeCard() {
+        guard shownTab != nil else { return }
+        shownTab = nil
+        close()
+    }
+
+    /// The pointer left the row of the card. The time runs from the first
+    /// such call, so a roam over rows that get no card does not hold it.
     private func scheduleClose() {
-        cancelClose()
+        guard shownTab != nil, closeTimer == nil else { return }
         guard closeGrace > 0 else {
-            closeAfterExit()
+            graceEnded()
             return
         }
         let timer = Timer(timeInterval: closeGrace, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated { self?.closeAfterExit() }
+            MainActor.assumeIsolated { self?.graceEnded() }
         }
         RunLoop.main.add(timer, forMode: .common)
         closeTimer = timer
@@ -214,16 +231,21 @@ final class SidebarTabPreview {
         closeTimer = nil
     }
 
-    /// The pointer left the rows: close the card, and open the next card in
-    /// `warmWindow` with no delay.
-    private func closeAfterExit() {
-        lastClose = now()
-        end()
-    }
-
-    private var isWarm: Bool {
-        guard let lastClose else { return false }
-        return now().timeIntervalSince(lastClose) < warmWindow
+    /// Move the card to the tab that waits, if it has pictures, or close it.
+    /// A tab with no picture goes on waiting: its first one opens the card.
+    private func graceEnded() {
+        cancelClose()
+        if let target, target.tab.id != shownTab?.id {
+            if hasPictures(target.tab) { reveal(target) } else { closeCard() }
+        } else if row == nil {
+            end()
+        } else {
+            // The pointer is on a row with no preview. The event monitor
+            // stays, so that a press, a scroll or a key ends the roam.
+            closeCard()
+            target = nil
+            tabCycler.endTabPreview()
+        }
     }
 
     private func showPending() {
@@ -237,7 +259,10 @@ final class SidebarTabPreview {
             return
         }
         // A change of the rows can move the row of the shown tab.
-        if shownTab?.id == tab.id { move(tab, next.anchor) }
+        if shownTab?.id == tab.id {
+            cancelClose()
+            move(tab, next.anchor)
+        }
         guard target?.tab.id != tab.id || target?.anchor !== next.anchor else { return }
         tabCycler.endTabPreview()
         target = Target(tab: tab, anchor: next.anchor, start: now())
@@ -249,8 +274,14 @@ final class SidebarTabPreview {
     /// at each sample.
     private func revealWhenReady() {
         guard let target, shownTab?.id != target.tab.id else { return }
-        let waited = now().timeIntervalSince(target.start) >= readyTimeout
+        let waited = now().timeIntervalSince(target.start) >= closeGrace
         guard isReady(target.tab) || (waited && hasPictures(target.tab)) else { return }
+        reveal(target)
+    }
+
+    private func reveal(_ target: Target) {
+        cancelClose()
+        isRoaming = true
         if shownTab == nil {
             present(target.tab, target.anchor)
         } else {

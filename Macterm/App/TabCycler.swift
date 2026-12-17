@@ -57,6 +57,10 @@ final class TabCycler {
     /// Sampling cadence while the switcher is up. Fast enough to read as the
     /// terminal moving; the copy per pane is a downsample of one frame.
     static let livePreviewInterval: TimeInterval = 0.2
+    /// The first sample after the wake of the sidebar preview's panes. A
+    /// woken renderer draws at once, and the card waits for that frame
+    /// before it follows the pointer.
+    static let firstTabPreviewSample: TimeInterval = 0.05
     /// Whether a cycle or a sidebar preview is re-sampling its panes.
     var isLivePreviewing: Bool { livePreviewTimer != nil }
 
@@ -148,15 +152,20 @@ final class TabCycler {
         beginLivePreviews(panes: cycleTabs.flatMap { $0.splitRoot.allPanes() })
     }
 
-    /// Wake `panes` and sample them, now and on the timer.
-    private func beginLivePreviews(panes: [Pane]) {
+    /// Wake `panes` and sample them, now and on the timer, which fires for
+    /// the first time after `firstSample`.
+    private func beginLivePreviews(panes: [Pane], firstSample: TimeInterval = livePreviewInterval) {
         endLivePreviews()
         livePreviewPanes = panes
         for pane in livePreviewPanes {
             setRendersForPreview(pane, true)
         }
         captureLivePreviews()
-        let timer = Timer(timeInterval: Self.livePreviewInterval, repeats: true) { [weak self] _ in
+        let timer = Timer(
+            fire: Date(timeIntervalSinceNow: firstSample),
+            interval: Self.livePreviewInterval,
+            repeats: true
+        ) { [weak self] _ in
             MainActor.assumeIsolated { self?.captureLivePreviews() }
         }
         RunLoop.main.add(timer, forMode: .common)
@@ -193,7 +202,7 @@ final class TabCycler {
         previewedTabID = tab.id
         let panes = tab.splitRoot.allPanes()
         previewStartFrames = Dictionary(uniqueKeysWithValues: panes.map { ($0.id, panePreviews[$0.id]?.frameID) })
-        beginLivePreviews(panes: panes)
+        beginLivePreviews(panes: panes, firstSample: Self.firstTabPreviewSample)
     }
 
     /// Whether each pane of `tab` has a picture, new or not.
