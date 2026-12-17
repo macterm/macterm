@@ -162,6 +162,66 @@ struct SidebarKeyResponderTests {
         press(51, "\u{7f}", .command, repeats: repeats, in: h)
     }
 
+    /// Move Project Up and Move Project Down of the sidebar's menu move a
+    /// project one place among its siblings (issue 0980). This applies at
+    /// the top level and inside a project. Each item is off at the end of
+    /// the level. The action goes through AppKit's `sendAction`, as a click
+    /// on the item does.
+    @Test
+    func move_project_up_and_down_in_the_menu_move_one_place_among_siblings() async throws {
+        let h = try await makeHarness()
+        defer { h.close() }
+        let bravo = try #require(h.store.create(name: "bravo", path: "/tmp"))
+        let group = try #require(h.store.create(name: "group", path: "/tmp"))
+        var inner: [String: UUID] = [:]
+        for name in ["one", "two", "three"] {
+            let project = try #require(h.store.create(name: name, path: "/tmp", parent: group.id))
+            inner[name] = project.id
+        }
+        h.windowState.expandedRows.insert(group.id)
+        await settle { h.outline.numberOfRows >= 8 }
+
+        /// The menu of `id`'s row, as a right click with no other selection
+        /// builds it; then the item `title` runs, when it is on.
+        func run(_ title: String, on id: UUID) async throws -> Bool {
+            h.windowState.sidebar.selection = [.project(id)]
+            await settle {
+                h.outline.selectedRowIndexes.count == 1
+                    && (h.outline.item(atRow: h.outline.selectedRow) as? SidebarOutline.Entry)?.item == .project(id)
+            }
+            let menu = try #require(h.outline.menu)
+            menu.delegate?.menuNeedsUpdate?(menu)
+            let item = try #require(menu.items.first { $0.title == title }, "\(title) is in the menu")
+            guard item.isEnabled else { return false }
+            #expect(try NSApp.sendAction(#require(item.action), to: item.target, from: item))
+            return true
+        }
+        func names(_ parent: UUID?) -> [String] {
+            h.store.children(of: parent).map(\.name)
+        }
+
+        // The top level: admin, bravo, group.
+        #expect(try await run("Move Project Up", on: bravo.id))
+        await settle { names(nil) == ["bravo", "admin", "group"] }
+        #expect(names(nil) == ["bravo", "admin", "group"])
+        #expect(try await !run("Move Project Up", on: bravo.id), "off for the first project")
+        #expect(try await !run("Move Project Down", on: group.id), "off for the last project")
+        #expect(try await run("Move Project Down", on: bravo.id))
+        await settle { names(nil) == ["admin", "bravo", "group"] }
+        #expect(names(nil) == ["admin", "bravo", "group"])
+
+        // Inside group: one, two, three.
+        let one = try #require(inner["one"]), three = try #require(inner["three"])
+        #expect(try await run("Move Project Down", on: one))
+        await settle { names(group.id) == ["two", "one", "three"] }
+        #expect(names(group.id) == ["two", "one", "three"])
+        #expect(try await run("Move Project Up", on: three))
+        await settle { names(group.id) == ["two", "three", "one"] }
+        #expect(names(group.id) == ["two", "three", "one"])
+        #expect(try await !run("Move Project Down", on: one), "off for the last project inside")
+        #expect(names(nil) == ["admin", "bravo", "group"], "a move inside does not change the top level")
+    }
+
     @Test
     func cmd_delete_on_a_clicked_project_row_removes_the_project() async throws {
         let h = try await makeHarness()

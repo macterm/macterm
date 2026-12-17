@@ -161,6 +161,22 @@ struct PaneTests {
         #expect(!p.isShellAtPrompt)
     }
 
+    /// libghostty gives the end of a command and not its start. The end then
+    /// must not hide each program that comes after it.
+    @Test
+    func a_v1_pane_names_the_program_after_an_end_mark() {
+        let name = "macterm-v1-\(UUID().uuidString)"
+        KeptV1Sessions.shared.keep([name])
+        defer { KeptV1Sessions.shared.remove(name) }
+        let p = Pane(projectPath: "/", projectID: UUID(), sessionName: name)
+        _ = p.sessionLink
+        #expect(p.runsV1Session)
+        p.receiveSessionMark(MactermProtocol.Mark(kind: .end))
+        #expect(!p.isShellAtPrompt)
+        report(p, "vim")
+        #expect(p.foregroundProcessName == "vim")
+    }
+
     @Test
     func attention_comesFromTheSession() {
         let p = Pane(projectPath: "/", projectID: UUID())

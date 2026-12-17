@@ -17,7 +17,7 @@ enum SidebarOutlineMenu {
     /// An item that runs `action` when the user picks it.
     static func item(_ title: String, isEnabled: Bool = true, action: @escaping @MainActor () -> Void) -> NSMenuItem {
         let handler = Handler(action)
-        let item = NSMenuItem(title: title, action: #selector(Handler.perform(_:)), keyEquivalent: "")
+        let item = NSMenuItem(title: title, action: #selector(Handler.runAction(_:)), keyEquivalent: "")
         // The item keeps its handler: `target` is weak.
         item.representedObject = handler
         item.target = handler
@@ -74,7 +74,10 @@ enum SidebarOutlineMenu {
         return colorItem
     }
 
-    /// The object that runs the action of one item.
+    /// The object that runs the action of one item. Do not name its method
+    /// `perform(_:)`. Objective-C exports that name as `performSelector:`,
+    /// which `NSObject` already has. AppKit then called it with the menu
+    /// item as the selector, and every item failed (issue 0980).
     @MainActor
     final class Handler: NSObject {
         let action: @MainActor () -> Void
@@ -84,7 +87,7 @@ enum SidebarOutlineMenu {
         }
 
         @objc
-        func perform(_: NSMenuItem) {
+        func runAction(_: NSMenuItem) {
             action()
         }
     }

@@ -33,14 +33,41 @@ enum ProcessInspector {
     /// the caller's own controlling terminal. Not `proc_pidinfo` either: the
     /// leader is root's `/usr/bin/login`, which it refuses across uids.
     static func foregroundGroup(ofLeader leaderPID: pid_t) -> pid_t? {
-        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, leaderPID]
+        guard let group = kernelInfo(of: leaderPID)?.kp_eproc.e_tpgid, group > 0 else { return nil }
+        return group
+    }
+
+    private static func kernelInfo(of pid: pid_t) -> kinfo_proc? {
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
         var info = kinfo_proc()
         var size = MemoryLayout<kinfo_proc>.size
         guard sysctl(&mib, 4, &info, &size, nil, 0) == 0, size > 0 else { return nil }
         // A reaped pid gives a zeroed struct, not an error.
-        guard info.kp_proc.p_pid == leaderPID else { return nil }
-        let group = info.kp_eproc.e_tpgid
-        return group > 0 ? group : nil
+        return info.kp_proc.p_pid == pid ? info : nil
+    }
+
+    /// The device path of the terminal that controls `pid`, or nil.
+    static func controllingTTYPath(pid: pid_t) -> String? {
+        guard let info = kernelInfo(of: pid) else { return nil }
+        let device = info.kp_eproc.e_tdev
+        guard device != -1, let name = devname(device, S_IFCHR) else { return nil }
+        return "/dev/" + String(cString: name)
+    }
+
+    /// What is in front on the terminal of a local shell, in the form of a
+    /// session's report. For a v1 session, which sends none. `shellPID` is
+    /// the shell, or the `login` that started it. nil when the process
+    /// group's leader is gone.
+    static func foreground(ofShell shellPID: pid_t) -> SessionForeground? {
+        guard let pid = foregroundGroup(ofLeader: shellPID), let name = execPath(pid: pid) ?? comm(pid: pid) else { return nil }
+        let isShell = isShellProcess(pid: pid)
+        let isLoginShell = isShell && comm(pid: shellPID) == "login" && parentPID(of: pid) == shellPID
+        return SessionForeground(
+            comm: name,
+            isIdle: pid == shellPID || isLoginShell,
+            isShell: isShell,
+            command: argv(pid: pid)?.joined(separator: " ")
+        )
     }
 
     /// The command running in the pane's foreground, or nil if the pane is idle

@@ -142,6 +142,25 @@ struct BundledResourcesTests {
         #expect(text.contains("Eric Bower"))
     }
 
+    /// The session client of v1.33.2 (zmx 0.8.1) ships at `v1/macterm-v1`
+    /// for the v1 local panes that keep running after the update (research
+    /// 0983, `scripts/embed-v1-client.sh`). It is signed as the app, as the
+    /// server is, and its zmx licence notice is beside it. Read from the test
+    /// host's own bundle, which is the built app.
+    @Test
+    func the_v1_client_ships_signed_as_the_app_with_its_licence() throws {
+        let resources = try #require(Bundle.main.resourceURL)
+        let client = resources.appendingPathComponent("v1/macterm-v1")
+        #expect(FileManager.default.isExecutableFile(atPath: client.path), "v1/macterm-v1 missing — run `mise run setup`")
+        let appID = try #require(Bundle.main.bundleIdentifier)
+        let signature = try Self.run("/usr/bin/codesign", ["--display", "--verbose", client.path])
+        #expect(signature.output.contains("Identifier=\(appID)\n"), "v1/macterm-v1 is not signed as \(appID):\n\(signature.output)")
+        let version = try Self.run(client.path, ["version"])
+        #expect(version.output.hasPrefix("zmx\t\t0.8.1\n"), "v1/macterm-v1 is not zmx 0.8.1:\n\(version.output)")
+        let license = try String(contentsOf: resources.appendingPathComponent("v1/LICENSE"), encoding: .utf8)
+        #expect(license.contains("Eric Bower"))
+    }
+
     /// The app carries a gzip server build for every host target, named for
     /// the bundled build key, for an install on a host with no download. The
     /// macOS one is the bundled server itself, so it has the signature that

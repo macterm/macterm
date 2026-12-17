@@ -75,7 +75,9 @@ struct PaletteScopeTests {
             #expect(frame.pill == id.pill)
             #expect(id.pill.icon != nil, "only an input screen's pill has no icon")
         }
-        #expect(PaletteScopeID.remoteHosts.pill.icon != nil)
+        // New Remote Project is a step of New Project, whose pill has no
+        // icon, and it has no icon of its own (Ethan, issue 0981).
+        #expect(PaletteScopeID.remoteHosts.pill.icon == nil)
         // Passwords reads live state, so activating it loads nothing; Files
         // indexes, and with no local project says so.
         let passwords = PaletteFrame(.passwords)

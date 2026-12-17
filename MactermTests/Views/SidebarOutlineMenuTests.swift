@@ -25,13 +25,18 @@ struct SidebarOutlineMenuTests {
         #expect(SidebarOutlineMenu.targets(clicked: nil, selection: [a, b]).isEmpty)
     }
 
+    /// AppKit sends the item's action to its target by the selector, as a
+    /// click on the item does (issue 0980). A call from Swift does not
+    /// test the selector.
     @Test
     func an_item_runs_its_action_and_a_disabled_item_stays_disabled() throws {
         var runs = 0
         let item = SidebarOutlineMenu.item("Run") { runs += 1 }
-        let handler = try #require(item.target as? SidebarOutlineMenu.Handler)
-        #expect(item.action == #selector(SidebarOutlineMenu.Handler.perform(_:)))
-        handler.perform(item)
+        let action = try #require(item.action)
+        #expect(NSStringFromSelector(action) == "runAction:")
+        // A name that NSObject has would crash the test run in sendAction.
+        try #require(!NSObject().responds(to: action), "NSObject does not have the action")
+        #expect(NSApp.sendAction(action, to: item.target, from: item))
         #expect(runs == 1)
         #expect(!SidebarOutlineMenu.item("Off", isEnabled: false) {}.isEnabled)
     }

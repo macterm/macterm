@@ -40,6 +40,35 @@ struct ExtensionPanel: Identifiable, Equatable {
         CustomPaletteTarget(paletteID: paletteID, node: node, exports: [:], pill: PalettePill(title: name, icon: icon))
     }
 
+    /// The palette screens that a click on a row opens, root first (Ethan,
+    /// inbox 0969). The screens are the palette's root, the panel's node
+    /// when it is not the root, and `screen`, the row's own screen. Back
+    /// goes up through them. With no palette in the store, the path is
+    /// `screen` only.
+    @MainActor
+    func rowPath(to screen: PaletteScopeID, in store: CustomPaletteStore) -> [PaletteScopeID] {
+        guard let root = titleTarget(in: store) else { return [screen] }
+        var path: [PaletteScopeID] = [.custom(root)]
+        if node != root.node { path.append(.custom(nodeTarget)) }
+        return path + [screen]
+    }
+
+    /// What a click on a row does, in the palette's order (design 017 §5):
+    /// with ⌥, the row's `alt:`; a row that enters a node opens the palette
+    /// on `rowPath`; else the row's action runs.
+    enum RowClick {
+        case alt(PaletteAltAction)
+        case open([PaletteScopeID])
+        case action
+    }
+
+    @MainActor
+    func click(on item: PaletteItem, option: Bool, in store: CustomPaletteStore) -> RowClick {
+        if option, let alt = item.alt { return .alt(alt) }
+        if let screen = item.opensScope { return .open(rowPath(to: screen, in: store)) }
+        return .action
+    }
+
     /// What the card of this panel shows for `display`. A stats panel whose
     /// rows have no number shows what an empty result shows, and the error
     /// of its last run when it has one. A panel never hides (Ethan, UI

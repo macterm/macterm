@@ -12,7 +12,16 @@ private let logger = Logger(subsystem: appBundleID, category: "RemoteHostsPalett
 /// reads the file again. A missing file shows only the typed row.
 @MainActor
 final class RemoteHostsPaletteScope: PaletteScope {
+    /// The icon of a host row. The row of the New Project screen that
+    /// opens this screen, and the screen's pill, have none (Ethan, issue
+    /// 0981).
     nonisolated static let icon: PaletteIcon = "network"
+
+    /// The name of the flow: the row of the New Project screen and the
+    /// pill of this screen.
+    nonisolated static var title: String {
+        String(localized: "New Remote Project")
+    }
 
     let placeholder = String(localized: "Search hosts or type user@host...")
     private let readHosts: () -> [SSHConfigHost]

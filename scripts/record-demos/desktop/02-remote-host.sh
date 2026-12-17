@@ -99,7 +99,7 @@ host_down() {
 }
 
 # The key codes of the keys that the take presses.
-K_P=35 K_RETURN=36
+K_O=31 K_RETURN=36 K_DOWN=125
 # `pane dump` does not read a remote pane in this build (it looks for a local
 # zmx session: no zmx session named "macterm-demobox-..."), so the wait is on
 # `pane list`: the shell has reported its title (the host and the folder) and
@@ -132,9 +132,9 @@ desk_preflight
 
 # Off camera: the palette on its first screen.
 if [ -n "${TRIAL:-}" ]; then
-  desk_key $K_P command
+  desk_key $K_O command # New Project
   sleep 0.6
-  desk_type "New Remote Project"
+  desk_key $K_DOWN # its New Remote Project row, under Select in Finder
   sleep 0.6
   desk_key $K_RETURN
   sleep 0.8
@@ -164,9 +164,9 @@ START=$(perl -e 'printf "%.2f", $ARGV[0] - $ARGV[1]' "$(take_now)" "$TAKE_REC_MA
 # The palette has no CLI view, so its steps take short beats. The zoom goes to
 # the sheets while ssh connects, so that it has arrived when a sheet shows.
 take_focus full
-desk_key $K_P command
-sleep 0.5 # the palette opens
-desk_type "New Remote Project"
+desk_key $K_O command # New Project: the palette opens on its screen
+sleep 0.5
+desk_key $K_DOWN # its New Remote Project row, under Select in Finder
 sleep 0.5
 desk_key $K_RETURN
 sleep 0.7

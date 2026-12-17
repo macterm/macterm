@@ -46,6 +46,10 @@ packages:
   Yams:
     url: https://github.com/jpsim/Yams
     from: "5.0.0"
+  # The Markdown parser of the Markdown view (Macterm/Markdown).
+  swift-cmark:
+    url: https://github.com/swiftlang/swift-cmark
+    exactVersion: "0.9.0"
 
 targets:
   Macterm:
@@ -59,6 +63,8 @@ targets:
           - "Resources/ghostty"
           - "Resources/terminfo"
           - "Resources/server"
+          # The v1 session client, embedded by embed-v1-client.sh.
+          - "Resources/v1"
           # The folder of the server before the CLI swap (issue 0236), in a
           # checkout where setup did not run again.
           - "Resources/zmx"
@@ -175,6 +181,10 @@ targets:
         product: Sparkle
       - package: Yams
         product: Yams
+      - package: swift-cmark
+        product: cmark-gfm
+      - package: swift-cmark
+        product: cmark-gfm-extensions
       - sdk: AppIntents.framework
       - sdk: AppKit.framework
       - sdk: Carbon.framework
@@ -187,6 +197,8 @@ targets:
       - sdk: MetalKit.framework
       - sdk: QuartzCore.framework
       - sdk: UserNotifications.framework
+      # The HTML parser of the Markdown view. It is in macOS.
+      - sdk: libxml2.tbd
     postCompileScripts:
       # Copy the session server (built from server/ or downloaded as its
       # prebuilt by setup.sh) into the app bundle at
@@ -197,6 +209,12 @@ targets:
       # Runs after compile so the bundle's Resources dir exists.
       - script: "${SRCROOT}/scripts/embed-server.sh"
         name: "Embed server"
+        basedOnDependencyAnalysis: false
+      # Copy the session client of v1.33.2 (zmx 0.8.1) into the bundle at
+      # Contents/Resources/v1/macterm-v1, for the v1 local panes that keep
+      # running after the update (research 0983).
+      - script: "${SRCROOT}/scripts/embed-v1-client.sh"
+        name: "Embed v1 client"
         basedOnDependencyAnalysis: false
     postBuildScripts:
       # Bundle the `ghostty` shim at Contents/Resources/ssh-bridge/
@@ -272,6 +290,8 @@ targets:
         excludes:
           - AGENTS.md
           - CLAUDE.md
+          # The tests read these files in the checkout.
+          - "Markdown/Fixtures"
     dependencies:
       - target: Macterm
     settings:

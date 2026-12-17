@@ -131,6 +131,28 @@ if ! cmp -s "$PROJECT_ROOT/server/LICENSE" "$APP_BUNDLE/Contents/Resources/serve
   echo "ERROR: $APP_BUNDLE has no copy of server/LICENSE at Contents/Resources/server/LICENSE" >&2
   exit 1
 fi
+# The session client of v1.33.2 (scripts/embed-v1-client.sh), for the v1
+# local panes that keep running after the update. It is signed as the app for
+# the same reason as the server, and it carries the zmx licence notice.
+V1_CLIENT="$APP_BUNDLE/Contents/Resources/v1/macterm-v1"
+V1_CLIENT_SIGNATURE="$(codesign --display --verbose "$V1_CLIENT" 2>&1 || true)"
+if [[ -n "$CODESIGN_IDENTITY" ]] && grep -q "Signature=adhoc" <<<"$V1_CLIENT_SIGNATURE"; then
+  echo "ERROR: $V1_CLIENT has an ad-hoc signature, but MACTERM_CODESIGN_IDENTITY is set" >&2
+  exit 1
+fi
+if ! grep -q "^Identifier=com.thdxg.macterm$" <<<"$V1_CLIENT_SIGNATURE"; then
+  echo "ERROR: $V1_CLIENT is missing or is not signed as com.thdxg.macterm" >&2
+  exit 1
+fi
+V1_CLIENT_VERSION="$("$V1_CLIENT" version 2>&1 || true)"
+if ! grep -qE '^zmx[[:space:]]+0\.8\.1$' <<<"$V1_CLIENT_VERSION"; then
+  echo "ERROR: $V1_CLIENT is not zmx 0.8.1. Run scripts/setup.sh" >&2
+  exit 1
+fi
+if ! cmp -s "$PROJECT_ROOT/server/LICENSE" "$APP_BUNDLE/Contents/Resources/v1/LICENSE"; then
+  echo "ERROR: $APP_BUNDLE has no copy of server/LICENSE at Contents/Resources/v1/LICENSE" >&2
+  exit 1
+fi
 # The folder of the server before the CLI swap (issue 0236) must not ship.
 if [[ -e "$APP_BUNDLE/Contents/Resources/zmx" ]]; then
   echo "ERROR: $APP_BUNDLE has the old server folder Contents/Resources/zmx" >&2

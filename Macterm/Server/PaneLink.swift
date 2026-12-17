@@ -38,8 +38,9 @@ enum PaneLinkEvent {
 /// size and claims out, with its own lead.
 ///
 /// The transport is the seam where a pane reaches its session: `local` (the
-/// local server, through `connect`) or `remote` (the host's server or a plain
-/// ssh shell, through `RemotePaneDriver`).
+/// local server, through `connect`), `remote` (the host's server or a plain
+/// ssh shell, through `RemotePaneDriver`) or `v1` (a v1 daemon that runs on
+/// after the update, through `V1Client`).
 @MainActor
 final class PaneLink {
     enum Transport {
@@ -47,6 +48,10 @@ final class PaneLink {
         case local(any ServerEndpoint)
         /// A host. The driver asks `hosts` what to do.
         case remote(RemoteHosts)
+        /// A v1 session that this launch keeps (`KeptV1Sessions`). Each
+        /// surface has its own attach client, as in v1. When `list` says that
+        /// the session is gone, the link becomes `local` on the endpoint.
+        case v1(V1Client, any ServerEndpoint)
     }
 
     /// One surface's view of the session.
@@ -59,12 +64,27 @@ final class PaneLink {
         /// session is made.
         let session: PaneSession?
         let remote: RemotePaneDriver.View?
+        /// The route of a v1 pane. `session` is then its v2 channel, for a
+        /// v1 session that is gone.
+        let v1: V1ViewRoute?
+        /// How many attach clients in a row ended early.
+        var v1EarlyExits = 0
+        var v1Started = ContinuousClock.now
 
         init(host: SurfaceChannelHost, session: PaneSession) {
             self.host = host
             route = session
             self.session = session
             remote = nil
+            v1 = nil
+        }
+
+        init(host: SurfaceChannelHost, v1: V1ViewRoute, session: PaneSession) {
+            self.host = host
+            route = v1
+            self.session = session
+            remote = nil
+            self.v1 = v1
         }
 
         init(host: SurfaceChannelHost, remote: RemotePaneDriver.View) {
@@ -72,6 +92,7 @@ final class PaneLink {
             route = remote
             session = nil
             self.remote = remote
+            v1 = nil
         }
     }
 
@@ -79,6 +100,15 @@ final class PaneLink {
     /// as a channel is. Then the pane ends.
     private static let createTries = 12
     private static let createWait: Duration = .milliseconds(500)
+
+    /// How many times a `list` that fails runs before the pane gets a v2
+    /// session.
+    private static let v1Tries = 3
+    /// An attach client that ran this long did not end early.
+    private static let v1SettledAfter: Duration = .seconds(5)
+    /// The time between two reads of a v1 shell's foreground, as a session's
+    /// own (`foreground.zig`).
+    private static let v1WatchInterval: Duration = .milliseconds(500)
 
     private enum Creation {
         case none
@@ -88,7 +118,7 @@ final class PaneLink {
     }
 
     let name: String
-    private let transport: Transport
+    private var transport: Transport
     /// The pane's handler of the session's messages and its end.
     var onEvent: ((PaneLinkEvent) -> Void)?
     private var views: [View] = []
@@ -97,6 +127,8 @@ final class PaneLink {
     /// The launch of the first surface: what a new session runs.
     private var launch: PaneSession.Launch?
     private var driver: RemotePaneDriver?
+    /// Reads the foreground of a v1 session's shell while a surface shows it.
+    private var v1Watch: Task<Void, Never>?
     /// The session ended. Each view knows; the pane heard it once.
     private(set) var hasEnded = false
 
@@ -105,12 +137,26 @@ final class PaneLink {
         self.transport = transport
     }
 
-    /// The link of a pane: local, or remote for a remote pane.
-    static func make(for pane: Pane) -> PaneLink {
-        let transport: Transport = pane.isRemote
-            ? .remote(.shared)
-            : .local(LocalSessions.shared)
+    /// The link of a pane: remote for a remote pane, v1 for a local pane
+    /// whose v1 session this launch keeps, else local.
+    static func make(
+        for pane: Pane,
+        keptV1: Set<String> = KeptV1Sessions.shared.names,
+        v1Client: V1Client? = .bundled
+    ) -> PaneLink {
+        let transport: Transport = if pane.isRemote {
+            .remote(.shared)
+        } else if keptV1.contains(pane.sessionName), let v1Client {
+            .v1(v1Client, LocalSessions.shared)
+        } else {
+            .local(LocalSessions.shared)
+        }
         return PaneLink(name: pane.sessionName, transport: transport)
+    }
+
+    /// The pane shows a v1 session.
+    var runsV1Session: Bool {
+        if case .v1 = transport { true } else { false }
     }
 
     // MARK: - Views
@@ -129,6 +175,11 @@ final class PaneLink {
                 name: name, launch: nil, wantsForeground: true, wantsTty: true, host: host, endpoint: endpoint
             )
             view = View(host: host, session: session)
+        case let .v1(_, endpoint):
+            let session = PaneSession(
+                name: name, launch: nil, wantsForeground: true, wantsTty: true, host: host, endpoint: endpoint
+            )
+            view = View(host: host, v1: V1ViewRoute(session: session), session: session)
         case let .remote(hosts):
             let driver = driver ?? makeDriver(hosts)
             self.driver = driver
@@ -170,6 +221,12 @@ final class PaneLink {
             case .running: break
             case .none: create()
             }
+        case .v1:
+            switch creation {
+            case .made: startV1Client(of: view)
+            case .running: break
+            case .none: findV1Session()
+            }
         case .remote:
             driver?.start()
             view.remote?.start()
@@ -182,7 +239,9 @@ final class PaneLink {
         let view = views.remove(at: index)
         view.session?.stop()
         view.remote?.stop()
+        view.v1?.stop()
         if views.isEmpty {
+            stopV1Watch()
             // No surface shows the pane: the next one starts again.
             driver?.stop()
             driver = nil
@@ -190,6 +249,8 @@ final class PaneLink {
                 task.cancel()
                 creation = .none
             }
+            // The v1 session can end while no surface shows the pane.
+            if runsV1Session { creation = .none }
         }
     }
 
@@ -197,6 +258,22 @@ final class PaneLink {
     /// the pane runs no plain shell.
     func showsPlainShell(in host: SurfaceChannelHost) -> Bool? {
         driver?.showsPlainShell(in: host)
+    }
+
+    /// Whether the session sends the facts of the output of `host` (marks,
+    /// bell, title). Then libghostty's callbacks for them do nothing
+    /// there. A plain ssh shell and a v1 session send none. Each surface of a
+    /// v1 pane gets the same output, so only the callbacks of the surface
+    /// that the link reads act, and the pane hears each fact once.
+    func sendsFacts(to host: SurfaceChannelHost) -> Bool {
+        if runsV1Session { return !readsMessages(from: host) }
+        return showsPlainShell(in: host) == nil
+    }
+
+    /// Whether the session sends the folder of `host`. Each surface keeps the
+    /// folder for itself, so each surface of a v1 pane takes libghostty's.
+    func sendsFolder(to host: SurfaceChannelHost) -> Bool {
+        !runsV1Session && sendsFacts(to: host)
     }
 
     private func view(of host: SurfaceChannelHost) -> View? {
@@ -246,6 +323,106 @@ final class PaneLink {
         }
     }
 
+    // MARK: - The v1 session
+
+    /// Asks `list` for the session before any attach, then attaches each
+    /// ready view. When the session is gone, or `list` does not work, the
+    /// pane gets a v2 session.
+    private func findV1Session() {
+        guard case let .v1(client, _) = transport else { return }
+        let name = name
+        creations += 1
+        let number = creations
+        creation = .running(number, Task { [weak self] in
+            var presence = await client.presence(of: name)
+            for _ in 1 ..< Self.v1Tries where presence == .unknown {
+                try? await Task.sleep(for: Self.createWait)
+                guard !Task.isCancelled else { return }
+                presence = await client.presence(of: name)
+            }
+            self?.foundV1Session(presence, number)
+        })
+    }
+
+    private func foundV1Session(_ presence: V1Client.Presence, _ number: Int) {
+        guard !hasEnded, case .running(number, _) = creation, case let .v1(_, endpoint) = transport else { return }
+        guard case let .live(shellPID) = presence else {
+            if presence == .unknown {
+                logger.error("pane \(self.name, privacy: .public): v1 list failed, so a v1 session can run on with no pane")
+            } else {
+                logger.info("pane \(self.name, privacy: .public): no v1 session")
+            }
+            KeptV1Sessions.shared.remove(name)
+            transport = .local(endpoint)
+            creation = .none
+            create()
+            return
+        }
+        logger.info("pane \(self.name, privacy: .public): attaching to the v1 session")
+        creation = .made
+        let tty = ProcessInspector.controllingTTYPath(pid: shellPID) ?? ""
+        onEvent?(.state(MactermProtocol.State(pid: 0, shellPid: Int64(shellPID), pty: ProtocolBin(Data(tty.utf8)), cols: 0, rows: 0)))
+        watchV1Foreground(shellPID: shellPID)
+        for view in views where view.ready {
+            startV1Client(of: view)
+        }
+    }
+
+    private func startV1Client(of view: View) {
+        guard case let .v1(client, _) = transport, let route = view.v1 else { return }
+        let host = view.host
+        host.paneFeed(PaneSession.resetScreen)
+        view.v1Started = .now
+        let shell = PlainShell(
+            arguments: client.attachArguments(name), environment: client.environment, grid: host.paneGrid(), host: host
+        ) { [weak self] _ in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.v1ClientExited(of: host) } }
+        }
+        route.setClient(shell)
+        if shell == nil { v1ClientExited(of: host) }
+    }
+
+    /// The attach client ended: the session ended, or only the client did
+    /// (its detach key). `list` tells which. The pane ends only when the
+    /// session is gone: otherwise its program would run on with no pane.
+    private func v1ClientExited(of host: SurfaceChannelHost) {
+        guard !hasEnded, case let .v1(client, _) = transport, let view = view(of: host) else { return }
+        view.v1?.setClient(nil)
+        if view.v1Started.duration(to: .now) > Self.v1SettledAfter { view.v1EarlyExits = 0 }
+        let wait = Self.createWait * min(view.v1EarlyExits, 10)
+        view.v1EarlyExits += 1
+        let name = name
+        Task { [weak self] in
+            let presence = await client.presence(of: name)
+            if presence != .gone { try? await Task.sleep(for: wait) }
+            guard let self, !hasEnded, let view = self.view(of: host) else { return }
+            if presence == .gone {
+                sessionEnded()
+            } else {
+                startV1Client(of: view)
+            }
+        }
+    }
+
+    private func watchV1Foreground(shellPID: pid_t) {
+        v1Watch?.cancel()
+        v1Watch = Task { [weak self] in
+            var filter = V1ForegroundFilter()
+            while !Task.isCancelled {
+                guard let self else { return }
+                if let report = filter.accept(ProcessInspector.foreground(ofShell: shellPID)) {
+                    onEvent?(.foreground(report))
+                }
+                try? await Task.sleep(for: Self.v1WatchInterval)
+            }
+        }
+    }
+
+    private func stopV1Watch() {
+        v1Watch?.cancel()
+        v1Watch = nil
+    }
+
     // MARK: - The session's messages
 
     /// A message of the session, from the channel of `host`. The link reads
@@ -292,7 +469,10 @@ final class PaneLink {
         for view in views {
             view.host.markEnded()
             view.session?.stop()
+            view.v1?.stop()
         }
+        stopV1Watch()
+        if runsV1Session { KeptV1Sessions.shared.remove(name) }
         driver?.stop()
         driver = nil
         onEvent?(.ended)

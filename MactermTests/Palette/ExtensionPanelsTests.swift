@@ -160,6 +160,95 @@ struct ExtensionPanelsTests {
         #expect(images.titleTarget(in: other) == nil)
     }
 
+    /// A click on a row that enters a node opens the palette on a path
+    /// (Ethan, inbox 0969): the root, the panel's node, then the row's
+    /// screen with the row's exports. A panel on the root has no middle
+    /// screen. The row is built as the panel builds it.
+    @Test
+    func a_row_click_opens_the_row_screen_under_its_parents() throws {
+        let docker = Self.docker
+            .replacingOccurrences(
+                of: "images: { list: images, action: { copy: . } }",
+                with: "images: { list: images, export: { IMAGE: . }, enter: image }\n"
+                    + "  image: { items: [{ title: Remove, action: { copy: x } }] }"
+            )
+        let store = try makeStore(manifest: Self.manifest, palettes: ["docker.yaml": docker])
+        let panels = ExtensionPanel.all(in: store)
+        let images = try #require(panels.first { $0.name == "Images" })
+        let containers = try #require(panels.first { $0.name == "Containers" })
+        let root = try #require(images.titleTarget(in: store))
+        let listing = try #require(store.palette(id: "t/docker")?.nodes["images"]?.listing)
+
+        let state = TestModel.appState()
+        let context = PaletteContext(appState: state, projectStore: TestModel.projectStore(state))
+        let row = CustomPaletteRow(
+            title: "nginx",
+            subtitle: nil,
+            icon: nil,
+            match: ["nginx"],
+            exports: ["IMAGE": "nginx"],
+            operand: "nginx"
+        )
+        let item = CustomPaletteScope(target: images.nodeTarget)
+            .listedItem(row, at: 0, listing: listing, nodeIcon: nil, context: context)
+        guard case let .open(path) = images.click(on: item, option: false, in: store),
+              case let .custom(screen) = path.last
+        else {
+            Issue.record("a row that enters a node opens the palette")
+            return
+        }
+        #expect(path.dropLast() == [.custom(root), .custom(images.nodeTarget)])
+        #expect(path.map(\.pill.title) == ["Docker", "Images", "nginx"])
+        #expect(screen.node == "image")
+        #expect(screen.exports["IMAGE"] == "nginx")
+
+        guard case let .open(rootPath) = containers.click(on: item, option: false, in: store) else {
+            Issue.record("a row that enters a node opens the palette")
+            return
+        }
+        #expect(rootPath == [.custom(root), .custom(screen)])
+
+        // ⌥ on a row with no alt: opens the path, as a plain click does.
+        guard case let .open(optionPath) = images.click(on: item, option: true, in: store) else {
+            Issue.record("⌥ on a row with no alt: opens the palette")
+            return
+        }
+        #expect(optionPath == path)
+
+        // A store with no such palette still opens the row's screen.
+        let other = try makeStore(manifest: "name: Other\ndescription: None\n", palettes: [:])
+        #expect(images.rowPath(to: .custom(screen), in: other) == [.custom(screen)])
+    }
+
+    /// A row with only an action runs it, and ⌥ runs a row's `alt:` before
+    /// any screen opens, as in the palette.
+    @Test
+    func a_row_click_runs_an_action_or_the_alt() throws {
+        let store = try makeStore(manifest: Self.manifest, palettes: ["docker.yaml": Self.docker])
+        let images = try #require(ExtensionPanel.all(in: store).first { $0.name == "Images" })
+        let action = PaletteItem(id: "row", title: "nginx", subtitle: nil, action: {})
+        guard case .action = images.click(on: action, option: false, in: store) else {
+            Issue.record("a row with only an action runs it")
+            return
+        }
+        guard case .action = images.click(on: action, option: true, in: store) else {
+            Issue.record("⌥ on a row with no alt: runs its action")
+            return
+        }
+
+        let screen = PaletteScopeID.custom(images.nodeTarget.entering(
+            "image", pill: PalettePill(title: "nginx", icon: nil), adding: [:]
+        ))
+        let both = PaletteItem(
+            id: "row", title: "nginx", subtitle: nil, opensScope: screen,
+            alt: PaletteAltAction(title: "Copy") {}, action: {}
+        )
+        guard case .alt = images.click(on: both, option: true, in: store) else {
+            Issue.record("⌥ runs the alt: of a row")
+            return
+        }
+    }
+
     @Test
     func a_panel_has_its_place_and_size() throws {
         let manifest = Self.manifest + "\n  - { name: Pods, palette: docker, place: insights, size: large }\n"

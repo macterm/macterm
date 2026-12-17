@@ -354,8 +354,6 @@ extension AppCommand {
         case .moveOutOfProject:
             guard let current, current.parent != nil else { return nil }
             return { ctx.projectStore.moveOut(current.id) }
-        case .newRemoteProject:
-            return { ctx.appState.openCommandPalette(scope: .remoteHosts) }
         case .removeProject:
             // The projects of the target: the project on its project
             // screen or of the shown tab, or the projects of a sidebar
