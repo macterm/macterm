@@ -168,6 +168,8 @@ final class NotificationHandler: NSObject, UNUserNotificationCenterDelegate {
         )
         UNUserNotificationCenter.current().add(request)
         panesWithNotifications.insert(pane.id)
+        // The e2e suite counts these lines (test_panes.py).
+        logger.info("pane \(pane.id, privacy: .public) notification posted")
     }
 
     /// The routing-critical `userInfo` contract, read back by `didReceive`.

@@ -79,7 +79,7 @@ extension Pane {
     /// gate and the title expiry (`receiveSessionMark(_:)`), the command's
     /// start, and at its end Project Insights and the Command Finished
     /// notification. A command whose start came before the channel attached
-    /// has no duration and gets no notification, as in Ghostty.
+    /// has no duration and tells the user nothing, as in Ghostty.
     func receiveCommandMark(_ mark: MactermProtocol.Mark) {
         receiveSessionMark(mark)
         switch mark.kind {
@@ -114,8 +114,10 @@ extension Pane {
     }
 
     /// A desktop notification that a program asked for (OSC 9, OSC 777).
+    /// libghostty applies `desktop-notifications` to its own surface only,
+    /// so the session's notifications are checked here.
     func postDesktopNotification(title: String, body: String) {
-        guard !isFocusedInKeyWindow else { return }
+        guard GhosttyApp.shared.desktopNotifications, !isFocusedInKeyWindow else { return }
         NotificationHandler.shared.post(pane: self, title: title, body: body)
     }
 
@@ -125,9 +127,15 @@ extension Pane {
         GhosttyCallbacks.ringBell()
     }
 
-    /// The Command Finished notification. `exitCode` nil: not known.
+    /// Tells the user that a command finished, as ghostty's
+    /// `notify-on-command-finish` keys say (`CommandFinishNotification`).
+    /// The `bell` action makes the sound of a bell but marks no tab: the end
+    /// of a command already marks the pane Done. `exitCode` nil: not known.
     private func notifyCommandFinished(exitCode: Int?, duration: TimeInterval) {
-        guard !isFocusedInKeyWindow else { return }
+        let actions = GhosttyApp.shared.commandFinishNotification
+            .actions(duration: .seconds(duration), isFocused: isFocusedInKeyWindow)
+        if actions.contains(.bell) { ringBell() }
+        guard actions.contains(.notify) else { return }
         let formatted = Self.formatDuration(duration)
         let body = if let exitCode {
             String(localized: "Exited with code \(exitCode) (\(formatted))")
