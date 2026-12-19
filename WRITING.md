@@ -49,7 +49,7 @@ Define a term only when it is Macterm-specific or when it is ambiguous. Do not d
 | **desktop widget** | A terminal that Macterm draws on the desktop. Compare **system widget**: a widget from macOS. "Widget" means only these two. Do not use it for a panel. |
 | **palette** | The command palette, opened with <kbd>⌘P</kbd>. |
 | **screen** | One list inside the palette. Do not use "screen" for a monitor. Write "display". |
-| **extension** | A folder that you install. It adds one or more palettes. |
+| **extension** | A folder that you install. It adds one or more palettes, and it can add panels. |
 | **panel** | An extension's view of a palette listing: a card with the rows of one list, on the project screen and in Project Insights. The `panels:` key of `extension.yaml` names them. Do not write "widget" for it. |
 | **palette file** | A YAML file that defines one palette. |
 | **mirror** | The copy of a tab in a second window. Its panes follow the real panes. |

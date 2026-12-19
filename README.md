@@ -45,7 +45,7 @@
 - **Remote projects**: open a folder on another machine over SSH. Its shells keep running on that machine.
 - **Pinned tabs**: keep a tab above your projects. It starts with Macterm.
 - **Command palette**: press <kbd>⌘P</kbd> for every command, with its keybind on the row.
-- **Extensions**: add palettes for Git, Docker, Kubernetes, SSH and Claude Code, or write your own in YAML.
+- **Extensions**: add palettes for Git, Docker, Kubernetes, SSH and Claude Code, and panels on the project screen, or write your own in YAML.
 - **Save and restore layouts**: the tabs, splits and commands of a project in one YAML file.
 - **Control CLI**: scripts and coding agents control Macterm with the `macterm` command.
 - **Tab switcher**: hold the recent-tab keybind to pick a tab from live previews.
@@ -93,7 +93,7 @@ Macterm has its own settings for window opacity, sidebar behavior, quick termina
 
 ## Extensions
 
-An extension streamlines your workflows for Git, Docker, Kubernetes, SSH, coding agents and more. Currently, it adds screens to the command palette ([example](extensions/git/README.md)). More capabilities are planned on the roadmap.
+An extension streamlines your workflows for Git, Docker, Kubernetes, SSH, coding agents and more. Currently, it adds screens to the command palette and panels to the project screen ([example](extensions/git/README.md)). More capabilities are planned on the roadmap.
 
 **To install:** open **Settings → Extensions**, find the extension and click **Install**. Its palettes appear at once in the **Palettes** section of the command palette (<kbd>⌘P</kbd>).
 

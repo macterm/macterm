@@ -4,12 +4,13 @@ import Yams
 
 /// An extension: what a user installs. A folder named by its id, holding
 /// `extension.yaml` (its name, description and authors — `ExtensionManifest`),
-/// a `README.md`, and its capabilities — for now palettes, any number of
-/// them, each a YAML file in `palettes/` with its own name and description.
+/// a `README.md`, and its capabilities: palettes, any number of them, each a
+/// YAML file in `palettes/` with its own name and description, and panels,
+/// the listings of those palettes that `panels:` of `extension.yaml` names.
 /// Installed whole into `~/.config/macterm/extensions/<id>/`
 /// (`PaletteRegistry`); its commands reach the folder's other files through
 /// `MACTERM_EXTENSION_DIR`. A later capability is another folder beside
-/// `palettes/`.
+/// `palettes/`, or another key of `extension.yaml`.
 enum MactermExtension {
     static let manifestName = "extension.yaml"
     /// The record of where an installed extension came from
