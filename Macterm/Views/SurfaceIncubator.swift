@@ -38,8 +38,9 @@ final class SurfaceIncubator {
     /// yet. Idempotent: a no-op once the surface exists. The pane's scroll view is
     /// parked in the incubator window only long enough for `createSurface()` to
     /// succeed; `TerminalSurface.makeNSView` pulls it back out when the tab is
-    /// viewed.
+    /// viewed. A pane with no session has no shell, so it gets no view.
     func warm(_ pane: Pane) {
+        guard pane.sessionName != nil else { return }
         guard SurfaceRegistry.shared.view(of: pane)?.surface == nil else { return }
         let scroll = SurfaceRegistry.shared.ensureScrollView(of: pane)
         guard let content = window.contentView else { return }

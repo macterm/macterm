@@ -6,7 +6,8 @@
 //! gives, and the caller passes an arena (`Model` does). A removed split is
 //! not freed one by one; the arena frees it.
 //!
-//! Ids are typed (`ids.zig`). A pane id is its session id (design/004).
+//! Ids are typed (`ids.zig`). The id of a terminal pane is its session id
+//! (design/004).
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -51,6 +52,12 @@ pub const ModelAttention = enum { none, done, failed };
 pub const min_ratio: f64 = 0.15;
 pub const max_ratio: f64 = 0.85;
 
+/// The `markdown` of the pane that shows What's New: a name, not a path,
+/// because the app can move and its language can change (design/019 §6).
+pub const whats_new = "macterm:whats-new";
+
+/// A pane is a terminal (`session`) or shows a Markdown file (`markdown`):
+/// one of the two, never both and never neither (`hasOneContent`).
 pub const Pane = struct {
     id: PaneId,
     session: []const u8,
@@ -60,18 +67,31 @@ pub const Pane = struct {
     cwd: ?[]const u8 = null,
     host_session_dir: ?[]const u8 = null,
     attention: ModelAttention = .none,
+    markdown: ?[]const u8 = null,
 
     pub const field_doc = .{
-        .id = "The id of the pane. It is the id of its session.",
-        .session = "The name of the session of the pane, as the session has it. It never changes.",
+        .id = "The id of the pane. For a terminal pane, it is also the id of its session.",
+        .session = "The name of the session of the pane, as the session has it. It never changes. Empty for a pane that shows a Markdown file.",
         .host = "The ssh destination of a remote pane. Null for a pane on this Mac.",
         .slug = "The slug part of the session name.",
         .origin_path = "The path of the project when the pane was made.",
         .cwd = "The working directory that a client last gave for the pane.",
         .host_session_dir = "For a remote pane, the folder of its shell on the host after its session started there.",
         .attention = "A mark of the pane: none, done or failed. Nothing sets it yet: the session of the pane holds its marks (pane.attention).",
+        .markdown = "The Markdown file that the pane shows in place of a terminal: an absolute path on the host of the pane, or macterm:whats-new. Null for a terminal pane. A pane has a session or a file, never both and never neither.",
     };
+
+    pub fn hasOneContent(p: Pane) bool {
+        const file = p.markdown orelse return p.session.len > 0;
+        return p.session.len == 0 and isMarkdownFile(file);
+    }
 };
+
+/// Whether `file` can be the `markdown` of a pane. A relative path names no
+/// file: the server and the app have no folder for it.
+pub fn isMarkdownFile(file: []const u8) bool {
+    return std.mem.startsWith(u8, file, "/") or std.mem.eql(u8, file, whats_new);
+}
 
 pub const Split = struct {
     id: SplitId,
@@ -210,6 +230,7 @@ pub fn clonePane(a: Allocator, p: Pane) Error!Pane {
         .cwd = if (p.cwd) |c| try a.dupe(u8, c) else null,
         .host_session_dir = if (p.host_session_dir) |c| try a.dupe(u8, c) else null,
         .attention = p.attention,
+        .markdown = if (p.markdown) |f| try a.dupe(u8, f) else null,
     };
 }
 

@@ -1135,6 +1135,8 @@ pub fn fixtures(arena: std.mem.Allocator) ![]const Fixture {
         .{ .e = m.TabChanged.name, .a = .{ .bytes = try msgpack.encodeAlloc(arena, m.TabChanged{ .project = project_id, .tab = tab, .zoomed = right.id }) } },
         .{ .e = m.TabOrder.name, .a = .{ .bytes = try msgpack.encodeAlloc(arena, m.TabOrder{ .project = project_id, .ids = &.{tab_id}, .active_tab = tab_id }) } },
     } }, true));
+    try m.encodeRequest(&buf.writer, 14, m.PaneReplace, .{ .id = right.id, .new = .{ .id = .of("pane-3"), .session = "", .markdown = "/src/api/README.md" } });
+    try list.append(arena, try control(arena, "pane.replace request", Raw{ .bytes = try buf.toOwnedSlice() }, true));
     try m.encodeRequest(&buf.writer, 12, m.ModelImport, .{ .model = model_data, .source = "workspaces_v3.json" });
     try list.append(arena, try control(arena, "model.import request", Raw{ .bytes = try buf.toOwnedSlice() }, true));
 

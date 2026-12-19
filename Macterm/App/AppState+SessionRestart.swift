@@ -11,7 +11,9 @@ private let logger = Logger(subsystem: appBundleID, category: "AppState+SessionR
 extension AppState {
     /// The panes of `tab` whose session runs an older build.
     func outdatedPanes(in tab: TerminalTab) -> [Pane] {
-        tab.splitRoot.allPanes().filter { !$0.isRemote && outdatedSessions.contains($0.sessionName) }
+        tab.splitRoot.allPanes().filter { pane in
+            !pane.isRemote && pane.sessionName.map(outdatedSessions.contains) == true
+        }
     }
 
     /// Whether a session of `tab` runs an older build.
@@ -25,7 +27,8 @@ extension AppState {
     /// project tab does (Ethan, feedback 2026-11-23).
     func showsOutdatedSessionBadge(_ pane: Pane) -> Bool {
         guard !pane.isRemote,
-              outdatedSessions.contains(pane.sessionName),
+              let session = pane.sessionName,
+              outdatedSessions.contains(session),
               let tab = model.locate(pane: pane.id)?.tab
         else { return false }
         return !outdatedPanes(in: tab).isEmpty
@@ -80,7 +83,7 @@ extension AppState {
                 sessionSlug: old.sessionSlug
             )
             guard writer.paneReplace(old.id, with: pane) else { continue }
-            outdatedSessions.remove(old.sessionName)
+            if let session = old.sessionName { outdatedSessions.remove(session) }
             fresh.append(pane)
         }
         for pane in fresh {

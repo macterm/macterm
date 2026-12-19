@@ -586,7 +586,7 @@
       ],
       "args": "PaneSet.Args",
       "result": "PaneSet.Result",
-      "doc": "Sets the working directory of a pane.",
+      "doc": "Sets the working directory of a pane, or the file of a pane that shows a Markdown file.",
       "debug_only": false
     },
     {
@@ -3088,14 +3088,14 @@
           "type": "str",
           "optional": false,
           "since": 3,
-          "doc": "The id of the pane. It is the id of its session."
+          "doc": "The id of the pane. For a terminal pane, it is also the id of its session."
         },
         {
           "name": "session",
           "type": "str",
           "optional": false,
           "since": 3,
-          "doc": "The name of the session of the pane, as the session has it. It never changes."
+          "doc": "The name of the session of the pane, as the session has it. It never changes. Empty for a pane that shows a Markdown file."
         },
         {
           "name": "host",
@@ -3141,6 +3141,13 @@
           "default": "none",
           "since": 3,
           "doc": "A mark of the pane: none, done or failed. Nothing sets it yet: the session of the pane holds its marks (pane.attention)."
+        },
+        {
+          "name": "markdown",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The Markdown file that the pane shows in place of a terminal: an absolute path on the host of the pane, or macterm:whats-new. Null for a terminal pane. A pane has a session or a file, never both and never neither."
         }
       ],
       "cases": [],
@@ -3464,7 +3471,7 @@
           "type": "str",
           "optional": false,
           "since": 3,
-          "doc": "The id of the session of the pane."
+          "doc": "The id of the session of the pane. Empty for a pane that showed a Markdown file."
         },
         {
           "name": "host",
@@ -4311,6 +4318,13 @@
           "optional": true,
           "since": 3,
           "doc": "For a remote pane, the folder of its shell on the host."
+        },
+        {
+          "name": "markdown",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The Markdown file to show: an absolute path on the host of the pane, or macterm:whats-new. A terminal pane refuses it."
         }
       ],
       "cases": [],
@@ -7050,7 +7064,7 @@
           "type": "str",
           "optional": false,
           "since": 3,
-          "doc": "The id of the session of the pane."
+          "doc": "The id of the session of the pane. Empty for a pane that showed a Markdown file."
         },
         {
           "name": "host",

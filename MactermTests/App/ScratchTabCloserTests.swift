@@ -258,6 +258,25 @@ struct ScratchTabCloserTests {
     }
 
     @Test
+    func a_tab_with_only_a_Markdown_file_closes_and_a_running_program_beside_one_stays() throws {
+        let fake = Fake()
+        fake.lifetime = hour
+        let state = makeState(fake)
+        let ids = try seed(state, tabs: 2)
+        let panes = try ids.map { try #require(state.model.tab($0)?.splitRoot.allPanes().first) }
+        let alone = Pane(projectPath: "/tmp", projectID: panes[0].projectID, markdown: "/tmp/README.md")
+        #expect(state.writer.paneReplace(panes[0].id, with: alone))
+        let beside = Pane(projectPath: "/tmp", projectID: panes[1].projectID, markdown: "/tmp/README.md")
+        _ = try #require(state.writer.paneSplit(tab: ids[1], target: panes[1].id, new: beside, direction: .horizontal))
+        try report("btop", idle: false, in: ids[1], state)
+        state.scratchTabCloser.evaluate()
+
+        pass(hour + 1, fake, state)
+        #expect(tabs(state) == [ids[1]])
+        #expect(Set(fake.warmed).isDisjoint(with: [alone.id, beside.id]))
+    }
+
+    @Test
     func a_tab_that_the_close_question_would_hold_starts_its_time_again() throws {
         let fake = Fake()
         fake.lifetime = 3 * hour
@@ -351,7 +370,7 @@ struct ScratchTabCloserTests {
         fake.now += away
         // The first run started the shell of the new tab.
         fake.warmed = []
-        let second = makeState(fake, sessions: sessions(pane.sessionName), store: store, relaunching: first)
+        let second = makeState(fake, sessions: sessions(pane.session), store: store, relaunching: first)
         open(second, on: second.model.treeProjects.first?.id)
         return (second, tab, pane.id)
     }
