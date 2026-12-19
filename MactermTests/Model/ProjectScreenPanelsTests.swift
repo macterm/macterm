@@ -36,8 +36,8 @@ struct ProjectScreenPanelsTests {
         let result = Self.panels(drawing: ["docker/Containers", "docker/Images"])
         #expect(result.placed == [
             Self.placed("macterm/project", .wide, 0, 0),
-            Self.placed("docker/Containers", .large, 4, 0),
-            Self.placed("docker/Images", .small, 0, 1),
+            Self.placed("docker/Containers", .large, 0, 1),
+            Self.placed("docker/Images", .small, 2, 1),
         ])
         #expect(result.running == ["docker/Containers", "docker/Images"])
     }
@@ -47,7 +47,7 @@ struct ProjectScreenPanelsTests {
         let result = Self.panels(drawing: ["docker/Images"])
         #expect(result.placed == [
             Self.placed("macterm/project", .wide, 0, 0),
-            Self.placed("docker/Images", .small, 4, 0),
+            Self.placed("docker/Images", .small, 0, 1),
         ])
         #expect(result.running == ["docker/Containers", "docker/Images"], "a panel that shows nothing still runs")
     }

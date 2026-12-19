@@ -19,15 +19,16 @@ struct ProjectScreenGridTests {
     }
 
     @Test
-    func the_columns_follow_the_width_up_to_six() {
+    func the_columns_follow_the_width_up_to_four() {
         #expect(ProjectScreenGrid.columns(forWidth: 0) == 0)
         #expect(ProjectScreenGrid.columns(forWidth: 343) == 1)
         #expect(ProjectScreenGrid.columns(forWidth: 344) == 2)
         #expect(ProjectScreenGrid.columns(forWidth: Self.width(columns: 3)) == 3)
         #expect(ProjectScreenGrid.columns(forWidth: Self.width(columns: 3) - 1) == 2)
-        #expect(ProjectScreenGrid.columns(forWidth: 928) == 6)
-        #expect(ProjectScreenGrid.columns(forWidth: 4000) == 6)
-        #expect(ProjectScreenGrid.length(6) == 864)
+        #expect(ProjectScreenGrid.columns(forWidth: Self.width(columns: 4) - 1) == 3)
+        #expect(ProjectScreenGrid.columns(forWidth: Self.width(columns: 4)) == 4)
+        #expect(ProjectScreenGrid.columns(forWidth: 4000) == 4)
+        #expect(ProjectScreenGrid.length(4) == 572)
     }
 
     @Test
@@ -52,13 +53,13 @@ struct ProjectScreenGridTests {
     func the_default_has_the_two_strips_one_under_the_other() {
         let derived = PanelArrangement.derived(extensionOffers: [])
         let layout = ProjectScreenGrid.layout(derived.screen, width: 1200)
-        #expect(layout.columns == 6)
+        #expect(layout.columns == 4)
         #expect(layout.frames.map(\.panel) == ["macterm/project", "macterm/shortcuts"])
         #expect(layout.frames.map(\.rect) == [
             CGRect(x: 0, y: 0, width: 572, height: 61),
             CGRect(x: 0, y: 73, width: 572, height: 61),
         ])
-        #expect(layout.size == CGSize(width: 864, height: 134))
+        #expect(layout.size == CGSize(width: 572, height: 134))
     }
 
     @Test
@@ -92,6 +93,31 @@ struct ProjectScreenGridTests {
     @Test
     func a_wide_window_again_shows_the_stored_layout() {
         let stored = [
+            Self.placed("docker/Containers", .large, 2, 0),
+            Self.placed("docker/Images", .small, 0, 0),
+            Self.placed("docker/Volumes", .small, 1, 6),
+        ]
+        let narrow = ProjectScreenGrid.layout(stored, width: Self.width(columns: 2))
+        #expect(narrow.frames.map(\.rect.origin) != ProjectScreenGrid.layout(stored, width: 4000).frames.map(\.rect.origin))
+        for width in [Self.width(columns: 4), 4000] {
+            let wide = ProjectScreenGrid.layout(stored, width: width)
+            #expect(wide.frames.map(\.panel) == ["docker/Images", "docker/Containers", "docker/Volumes"])
+            #expect(wide.frames.map(\.rect.origin) == [
+                .zero,
+                CGPoint(x: 292, y: 0),
+                // Rows 4 and 5 have no panel, so they close (UI review 0970).
+                CGPoint(x: 146, y: 292),
+            ])
+            #expect(wide.size == CGSize(width: 572, height: 426))
+        }
+    }
+
+    /// A file of the 6-column lattice (before issue 0982) can name columns
+    /// 4 and 5. Even the widest window has 4 columns now, so such a panel
+    /// draws at the first free cell, as in a narrow window.
+    @Test
+    func a_cell_past_the_maximum_draws_at_the_first_free_cell() {
+        let stored = [
             Self.placed("docker/Containers", .large, 4, 0),
             Self.placed("docker/Images", .small, 0, 0),
             Self.placed("docker/Volumes", .small, 5, 6),
@@ -103,22 +129,22 @@ struct ProjectScreenGridTests {
             CGPoint(x: 146, y: 0),
             CGPoint(x: 0, y: 146),
         ])
-        let wide = ProjectScreenGrid.layout(stored, width: Self.width(columns: 6))
+        let wide = ProjectScreenGrid.layout(stored, width: 4000)
+        #expect(wide.columns == 4)
         #expect(wide.frames.map(\.panel) == ["docker/Images", "docker/Containers", "docker/Volumes"])
         #expect(wide.frames.map(\.rect.origin) == [
             .zero,
-            CGPoint(x: 584, y: 0),
-            // Rows 4 and 5 have no panel, so they close (UI review 0970).
-            CGPoint(x: 730, y: 292),
+            CGPoint(x: 146, y: 0),
+            CGPoint(x: 438, y: 0),
         ])
-        #expect(wide.size.height == 426)
+        #expect(wide.size == CGSize(width: 572, height: 280))
     }
 
     @Test
     func a_column_stays_free_and_an_empty_row_closes() {
         let layout = ProjectScreenGrid.layout([Self.placed("docker/Images", .small, 3, 4)], width: 1200)
         #expect(layout.frames.map(\.rect) == [CGRect(x: 438, y: 0, width: 134, height: 134)])
-        #expect(layout.size == CGSize(width: 864, height: 134))
+        #expect(layout.size == CGSize(width: 572, height: 134))
     }
 
     @Test

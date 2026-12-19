@@ -8,7 +8,7 @@
   "properties": {
     "screen": {
       "type": "array",
-      "description": "The panels of the project screen, each at a cell of the grid. The grid has at most 6 columns of 134pt with a 12pt gap. A row is 61pt high, half a column, so two rows and their gap are 134pt. A row number is at most 999. A window with fewer columns moves a panel that does not fit, but does not change its place in this file.",
+      "description": "The panels of the project screen, each at a cell of the grid. The grid has at most 4 columns of 134pt with a 12pt gap, in the center of the screen. A column of 4 or 5 is from an earlier version: such a panel draws at the first free cell. A row is 61pt high, half a column, so two rows and their gap are 134pt. A row number is at most 999. A window with fewer columns moves a panel that does not fit, but does not change its place in this file.",
       "items": { "$ref": "#/$defs/screenPanel" }
     },
     "insights": {
@@ -43,7 +43,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 5,
-          "description": "The column of the top-left cell of the panel, from 0 at the left."
+          "description": "The column of the top-left cell of the panel, from 0 at the left. Macterm writes 0 to 3."
         },
         "row": {
           "type": "integer",

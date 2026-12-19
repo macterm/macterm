@@ -64,8 +64,8 @@ struct PanelEditingTests {
         var arrangement = Self.arrangement
         arrangement.removeFromScreen("a/Small")
         arrangement.addToScreen(Self.images, size: .small)
-        // Row 0 has the strip at columns 0 to 3: columns 4 and 5 are free.
-        #expect(Self.cell(arrangement, Self.images.id) == Cell(column: 4, row: 0))
+        // Row 0 has the strip at all 4 columns, so it goes to row 1.
+        #expect(Self.cell(arrangement, Self.images.id) == Cell(column: 2, row: 1))
         #expect(arrangement.seen.last == Self.images.id)
         #expect(!Self.overlaps(arrangement))
     }
