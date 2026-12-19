@@ -429,7 +429,7 @@ final class SurfaceRegistry {
         let view = GhosttyTerminalNSView(
             paneID: pane.id,
             workingDirectory: pane.projectPath,
-            sessionName: pane.sessionName,
+            sessionName: pane.sessionName ?? "",
             start: hasBuilt ? nil : pane.start,
             shell: pane.shell,
             env: mergedEnv,
@@ -517,8 +517,10 @@ extension Pane {
     /// The verdict itself is `ForegroundPolicy.needsConfirmClose` — a pure
     /// function over the pane's sample, so the local/remote asymmetry lives
     /// in exactly one tested place. This wrapper just feeds it the live
-    /// surface signal.
+    /// surface signal. Nothing runs in a pane with no session, so it never
+    /// asks, also for `always`.
     var needsConfirmClose: Bool {
+        guard sessionName != nil else { return false }
         let view = SurfaceRegistry.shared.view(of: self)
         return ForegroundPolicy.needsConfirmClose(
             sample: foregroundSample,

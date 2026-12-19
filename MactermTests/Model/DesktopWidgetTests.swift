@@ -57,7 +57,7 @@ struct DesktopWidgetTests {
         let widget = DesktopWidget(span: DesktopWidgetSpan.small, topLeft: .zero)
         let pane = widget.freshPane()
         #expect(pane.projectID == widget.id)
-        #expect(pane.sessionName.hasPrefix("macterm-widget-"))
+        #expect(pane.session.hasPrefix("macterm-widget-"))
         #expect(pane.projectPath == NSHomeDirectory())
         #expect(widget.tab == nil, "no model: no tab")
 

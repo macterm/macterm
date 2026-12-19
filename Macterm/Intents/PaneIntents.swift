@@ -60,7 +60,7 @@ struct RunCommandInMactermPaneIntent: AppIntent {
         else {
             throw MactermIntentError.noSurface
         }
-        logger.info("intent: ran a command in \(target.pane.sessionName, privacy: .public)")
+        logger.info("intent: ran a command in \(pane.id, privacy: .public)")
         return .result()
     }
 }
@@ -117,7 +117,7 @@ struct SendKeyToMactermPaneIntent: AppIntent {
         else {
             throw MactermIntentError.noSurface
         }
-        logger.info("intent: sent \(key, privacy: .public) to \(target.pane.sessionName, privacy: .public)")
+        logger.info("intent: sent \(key, privacy: .public) to \(pane.id, privacy: .public)")
         return .result()
     }
 }

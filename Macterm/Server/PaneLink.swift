@@ -138,20 +138,22 @@ final class PaneLink {
     }
 
     /// The link of a pane: remote for a remote pane, v1 for a local pane
-    /// whose v1 session this launch keeps, else local.
+    /// whose v1 session this launch keeps, else local. nil for a pane with no
+    /// session: no shell starts for it.
     static func make(
         for pane: Pane,
         keptV1: Set<String> = KeptV1Sessions.shared.names,
         v1Client: V1Client? = .bundled
-    ) -> PaneLink {
+    ) -> PaneLink? {
+        guard let name = pane.sessionName else { return nil }
         let transport: Transport = if pane.isRemote {
             .remote(.shared)
-        } else if keptV1.contains(pane.sessionName), let v1Client {
+        } else if keptV1.contains(name), let v1Client {
             .v1(v1Client, LocalSessions.shared)
         } else {
             .local(LocalSessions.shared)
         }
-        return PaneLink(name: pane.sessionName, transport: transport)
+        return PaneLink(name: name, transport: transport)
     }
 
     /// The pane shows a v1 session.

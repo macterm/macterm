@@ -80,7 +80,7 @@ struct AppStateTests {
         let pane = try #require(projectTabs.activeTab?.focusedPane)
         #expect(pane.projectPath == "/project-feature")
         #expect(pane.sessionSlug == "project")
-        #expect(pane.sessionName.hasPrefix("macterm-project-"))
+        #expect(pane.session.hasPrefix("macterm-project-"))
     }
 
     @Test
@@ -205,7 +205,7 @@ struct AppStateTests {
         let session = FakeSessionLeads(state)
         let two = try paneInTwoWindows(state, session)
 
-        #expect(state.clients(of: two.pane.sessionName).count > 1)
+        #expect(state.clients(of: two.pane.session).count > 1)
         #expect(two.forB.isLeader)
         #expect(!state.isLeader(two.pane), "the reference surface is the first window's")
         #expect(state.nonLeaderPaneIDs(in: two.tab, window: two.a.id) == [two.pane.id])
