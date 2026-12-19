@@ -129,7 +129,9 @@ PY
   fake_session s1 9 9 9
   run "$ZMX" _internal connect s1 </dev/null
   [ "$status" -eq 1 ]
-  [[ "$output" == *'session "s1" needs protocol level 9 or later, and this build speaks level 3'* ]]
+  local level
+  level=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["level"])' "$BATS_TEST_DIRNAME/../schema/protocol.json")
+  [[ "$output" == *"session \"s1\" needs protocol level 9 or later, and this build speaks level $level"* ]]
 }
 
 @test "connect: a session of a level under ours is refused with a message" {
