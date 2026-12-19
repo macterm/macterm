@@ -1,5 +1,5 @@
 {
-  "level": 3,
+  "level": 4,
   "min_level": 1,
   "trust": [
     "local",
@@ -239,6 +239,18 @@
       "args": "CommandRun.Args",
       "result": "CommandRun.Result",
       "doc": "Runs a command on the machine of the server to its end, and gives its stdout.",
+      "debug_only": false
+    },
+    {
+      "name": "file.read",
+      "type": "FileRead",
+      "since": 4,
+      "senders": [
+        "local"
+      ],
+      "args": "FileRead.Args",
+      "result": "FileRead.Result",
+      "doc": "Reads a part of a regular file on the machine of the server.",
       "debug_only": false
     },
     {
@@ -2648,6 +2660,67 @@
           "optional": true,
           "since": 1,
           "doc": "The signal number, when a signal ended the command."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "FileRead.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "path",
+          "type": "bin",
+          "optional": false,
+          "since": 4,
+          "doc": "The file, an absolute path. A symbolic link is followed."
+        },
+        {
+          "name": "offset",
+          "type": "u64",
+          "optional": false,
+          "default": "0",
+          "since": 4,
+          "doc": "The first byte to read. Past the end of the file, the result has no data."
+        },
+        {
+          "name": "length",
+          "type": "u32",
+          "optional": false,
+          "default": "1048576",
+          "since": 4,
+          "doc": "The most bytes to read. 0 reads no data and gives only the size and the time.",
+          "maximum": 1048576
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "FileRead.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "data",
+          "type": "bin",
+          "optional": false,
+          "since": 4,
+          "doc": "The bytes from offset. Fewer than length only at the end of the file."
+        },
+        {
+          "name": "size",
+          "type": "u64",
+          "optional": false,
+          "since": 4,
+          "doc": "The size of the file in bytes."
+        },
+        {
+          "name": "modified_ns",
+          "type": "i64",
+          "optional": false,
+          "since": 4,
+          "doc": "The time of the last change of the file, in nanoseconds since 1970-01-01 UTC."
         }
       ],
       "cases": [],
