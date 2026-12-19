@@ -102,6 +102,23 @@ struct PanelEditingTests {
         #expect(!Self.overlaps(arrangement))
     }
 
+    /// Customize never puts a panel past the grid's maximum (issue 0982):
+    /// even the widest window has `PanelLattice.maximumColumns` columns.
+    @Test
+    func no_edit_in_the_widest_window_goes_past_the_maximum() {
+        let columns = ProjectScreenGrid.columns(forWidth: 4000)
+        #expect(columns == PanelLattice.maximumColumns)
+        var arrangement = Self.arrangement
+        arrangement.drop("a/Medium", at: Cell(column: 9, row: 3), columns: columns, drawn: Self.drawn(arrangement, columns: columns))
+        #expect(Self.cell(arrangement, "a/Medium") == Cell(column: 2, row: 3))
+        arrangement.move("a/Medium", .right, columns: columns, drawn: Self.drawn(arrangement, columns: columns))
+        arrangement.resize("a/Medium", to: .large, columns: columns, drawn: Self.drawn(arrangement, columns: columns))
+        // a/Small keeps its stored column 4 of the fixture, which it did not edit.
+        for panel in arrangement.screen where panel.panel != "a/Small" {
+            #expect(panel.cell.column + panel.size.span.columns <= columns, "\(panel.panel)")
+        }
+    }
+
     @Test
     func a_drop_past_the_right_edge_stays_in_the_window() {
         var arrangement = Self.arrangement

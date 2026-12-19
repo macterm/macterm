@@ -43,7 +43,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 5,
-          "description": "The column of the top-left cell of the panel, from 0 at the left. Macterm writes 0 to 3."
+          "description": "The column of the top-left cell of the panel, from 0 at the left. Macterm writes 0 to 3 for a panel that you place or add."
         },
         "row": {
           "type": "integer",

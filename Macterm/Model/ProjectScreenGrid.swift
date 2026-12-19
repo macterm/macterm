@@ -4,7 +4,7 @@ import CoreGraphics
 /// free positions). Pure, so the rules have unit tests.
 ///
 /// - A window of 2 or more columns draws the lattice (`PanelLattice.layout`):
-///   at most 6 columns of `PanelLattice.cell`, rows of `PanelLattice.row`,
+///   at most `PanelLattice.maximumColumns` (4) columns of `PanelLattice.cell`, rows of `PanelLattice.row`,
 ///   and `PanelLattice.gap` between them. A
 ///   panel that fits keeps its stored cell, and each other takes the first
 ///   free cell in reading order. The stored cells never change, so a wide
