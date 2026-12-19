@@ -6,6 +6,7 @@ const protocol = @import("protocol/protocol.zig");
 const m = protocol.messages;
 const server = @import("server.zig");
 const peers = @import("peers.zig");
+const lib_posix = @import("posix.zig");
 const Server = server.Server;
 const Peer = peers.Peer;
 
@@ -16,17 +17,15 @@ pub fn read(s: *Server, p: *Peer, re: u64, args: m.FileRead.Args) void {
     if (args.length > m.read_max)
         return peers.replyError(s, p.id, re, .invalid_args, "A read is at most 1 MiB.");
 
-    // The kind first: the open of a FIFO waits for a writer, and the server
-    // has one thread.
-    const before = std.Io.Dir.cwd().statFile(s.io, path, .{}) catch |err| return replyOpenError(s, p, re, err);
-    if (before.kind != .file) return peers.replyError(s, p.id, re, .invalid_args, "The path is not a regular file.");
-    const file = std.Io.Dir.openFileAbsolute(s.io, path, .{ .allow_directory = false }) catch |err|
+    // One open with O_NONBLOCK, then the kind of what it opened: the open of
+    // a FIFO with no writer waits, and the server has one thread. A check of
+    // the path before the open would race with a change of the path.
+    const fd = lib_posix.open(path, .{ .ACCMODE = .RDONLY, .NONBLOCK = true, .CLOEXEC = true }, 0) catch |err|
         return replyOpenError(s, p, re, err);
+    const file: std.Io.File = .{ .handle = fd, .flags = .{ .nonblocking = true } };
     defer file.close(s.io);
-    // The path can name another file after the first check.
     const stat = file.stat(s.io) catch return peers.replyError(s, p.id, re, .unavailable, "The server cannot read the file.");
     if (stat.kind != .file) return peers.replyError(s, p.id, re, .invalid_args, "The path is not a regular file.");
-
     const left = if (args.offset < stat.size) stat.size - args.offset else 0;
     const length: usize = @intCast(@min(args.length, left));
     const buffer = s.gpa.alloc(u8, length) catch return peers.replyError(s, p.id, re, .unavailable, "The server has no memory for the read.");
@@ -43,7 +42,7 @@ pub fn read(s: *Server, p: *Peer, re: u64, args: m.FileRead.Args) void {
 
 fn replyOpenError(s: *Server, p: *Peer, re: u64, err: anyerror) void {
     switch (err) {
-        error.FileNotFound, error.NotDir => peers.replyError(s, p.id, re, .not_found, "The file does not exist."),
+        error.FileNotFound, error.NotDir, error.SymLinkLoop, error.NameTooLong => peers.replyError(s, p.id, re, .not_found, "The file does not exist."),
         error.AccessDenied, error.PermissionDenied => peers.replyError(s, p.id, re, .forbidden, "The user of the server may not read the file."),
         error.IsDir => peers.replyError(s, p.id, re, .invalid_args, "The path is not a regular file."),
         else => {

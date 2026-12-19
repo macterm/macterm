@@ -816,14 +816,19 @@ pub const CommandRun = struct {
     };
 };
 
-/// The most bytes that one `file.read` returns.
+/// The most bytes that one `file.read` returns. A full reply is a little
+/// over `server.frame_max`: the server and the app do not limit a reply to
+/// it, but `forward.zig` does, so a forward of `file.read` needs a smaller
+/// read.
 pub const read_max = 1024 * 1024;
 
 /// Reads a part of a file on the machine of the server: the Markdown view of
 /// a remote project reads its file and the images and videos of the file
 /// with it (design/019 §5). A client that may run a command may read a file
-/// with `cat`, so this gives no new access. It reads only a regular file, so
-/// a FIFO or a device cannot stop the server.
+/// with `command.run` and `cat`, so this gives no new access. It reads only
+/// a regular file: it opens with `O_NONBLOCK` and checks the kind of what it
+/// opened, so a FIFO cannot stop the server. A file on a mount that does not
+/// answer still stops it.
 pub const FileRead = struct {
     pub const name = "file.read";
     pub const doc = "Reads a part of a regular file on the machine of the server.";

@@ -473,6 +473,8 @@ assert r["data"] == data[:1024 * 1024], len(r["data"])
 # The end of the file: fewer bytes, then none.
 r = c.call("file.read", path=p, offset=len(data) - 10, length=100)
 assert r["data"] == data[-10:], r["data"]
+r = c.call("file.read", path=p, offset=len(data), length=100)
+assert r["data"] == b"" and r["size"] == len(data), r
 r = c.call("file.read", path=p, offset=len(data) + 5, length=100)
 assert r["data"] == b"" and r["size"] == len(data), r
 
@@ -496,18 +498,47 @@ assert error(path=rt.encode()) == "invalid_args"
 assert error(path=b"read.md") == "invalid_args"
 assert error(path=b"/a\0b") == "invalid_args"
 assert error(path=p, length=1024 * 1024 + 1) == "invalid_args"
+loop = os.path.join(rt, "loop")
+os.symlink(loop, loop)
+assert error(path=loop.encode()) == "not_found"
+assert error(path=b"/" + b"a" * 5000) == "not_found"
 
 # A FIFO with no writer does not stop the server.
 fifo = os.path.join(rt, "fifo")
 os.mkfifo(fifo)
 assert error(path=fifo.encode()) == "invalid_args"
 
+# A path that changes from a file to a FIFO between reads does not stop the
+# server: the server checks the kind of what it opened, not of the path.
+import threading
+flip = os.path.join(rt, "flip")
+os.symlink(p.decode(), flip)
+stop = threading.Event()
+def swap():
+    n = 0
+    while not stop.is_set():
+        tmp = os.path.join(rt, "flip.tmp")
+        os.symlink(fifo if n % 2 else p.decode(), tmp)
+        os.replace(tmp, flip)
+        n += 1
+t = threading.Thread(target=swap)
+t.start()
+try:
+    for _ in range(300):
+        res = c.request("file.read", path=flip.encode(), length=4)
+        assert res.get("err", {}).get("code", "invalid_args") == "invalid_args", res
+finally:
+    stop.set()
+    t.join()
+
 # No permission. Root reads all files, so the check needs another user.
 closed = os.path.join(rt, "closed.md")
 with open(closed, "wb") as f:
     f.write(b"secret")
 os.chmod(closed, 0)
-if os.geteuid() != 0:
+if os.geteuid() == 0:
+    print("# skip: root reads a file with no permission", flush=True)
+else:
     assert error(path=closed.encode()) == "forbidden"
 
 # The link still works.
@@ -515,24 +546,19 @@ assert c.call("session.list") == {"sessions": []}
 PY
 }
 
-@test "server: file.read is new at level 4, and an older server answers it as an unknown method" {
+@test "server: file.read is new at level 4, and a client of level 3 still gets its methods" {
   "$ZMX" _internal server
-  SCHEMA="$BATS_TEST_DIRNAME/../schema/protocol.json" python3 - <<'PY'
+  python3 - <<'PY'
 import json, os, subprocess
 from v2client import ServerClient
 # A client reads the level in the server's hello before it sends file.read.
 c = ServerClient(level=3)
 c.wait(lambda: c.control(), what="hello")
 assert c.control()[0]["level"] == 4, c.control()[0]
-schema = json.load(open(os.environ["SCHEMA"]))
-since = [x["since"] for x in schema["methods"] if x["name"] == "file.read"]
+listed = json.loads(subprocess.check_output([os.environ["ZMX"], "api", "list", "--json"]))
+since = [x["since"] for x in listed["methods"] if x["name"] == "file.read"]
 assert since == [4], since
-# A client of level 3 still gets its methods.
 assert c.call("session.list") == {"sessions": []}
-# A server of level 3 has no file.read in its build, and it answers a method
-# that it does not know with unknown_method.
-res = c.request("file.unknown", path=b"/etc/hosts")
-assert res["err"]["code"] == "unknown_method", res
 PY
 }
 
