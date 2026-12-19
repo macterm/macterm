@@ -864,7 +864,11 @@ fn swiftDefault(wire: []const u8, text: []const u8) std.fmt.Alt([2][]const u8, f
 fn formatDefault(pair: [2][]const u8, w: *std.Io.Writer) std.Io.Writer.Error!void {
     const wire = pair[0];
     const text = pair[1];
-    const plain = [_][]const u8{ "bool", "str", "u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "f64" };
+    const integers = [_][]const u8{ "u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64" };
+    for (integers) |p| {
+        if (std.mem.eql(u8, p, wire)) return formatInteger(text, w);
+    }
+    const plain = [_][]const u8{ "bool", "str", "f64" };
     for (plain) |p| {
         if (std.mem.eql(u8, p, wire)) return w.writeAll(text);
     }
@@ -873,6 +877,20 @@ fn formatDefault(pair: [2][]const u8, w: *std.Io.Writer) std.Io.Writer.Error!voi
     // An enum tag.
     try w.writeByte('.');
     try formatName(text, w);
+}
+
+/// An integer as SwiftFormat writes it (`--decimalgrouping 3,6`): a number
+/// of 6 digits or more in groups of 3, so that `mise run format` does not
+/// change the generated file.
+fn formatInteger(text: []const u8, w: *std.Io.Writer) std.Io.Writer.Error!void {
+    const sign: usize = if (text.len > 0 and text[0] == '-') 1 else 0;
+    const digits = text[sign..];
+    if (digits.len < 6) return w.writeAll(text);
+    try w.writeAll(text[0..sign]);
+    for (digits, 0..) |c, i| {
+        if (i > 0 and (digits.len - i) % 3 == 0) try w.writeByte('_');
+        try w.writeByte(c);
+    }
 }
 
 fn swiftSenders(senders: []const []const u8) std.fmt.Alt([]const []const u8, formatSenders) {
@@ -1473,6 +1491,10 @@ test "Swift names: camel case and keywords" {
     try testing.expectEqualStrings("`default`", try std.fmt.bufPrint(&buf, "{f}", .{swiftCamel("default")}));
     try testing.expectEqualStrings("[MactermProtocol.Event]", try std.fmt.bufPrint(&buf, "{f}", .{swiftType("[Event]")}));
     try testing.expectEqualStrings(".gui", try std.fmt.bufPrint(&buf, "{f}", .{swiftDefault("Role", "gui")}));
+    try testing.expectEqualStrings("5000", try std.fmt.bufPrint(&buf, "{f}", .{swiftDefault("u32", "5000")}));
+    try testing.expectEqualStrings("10000", try std.fmt.bufPrint(&buf, "{f}", .{swiftDefault("u32", "10000")}));
+    try testing.expectEqualStrings("1_048_576", try std.fmt.bufPrint(&buf, "{f}", .{swiftDefault("u32", "1048576")}));
+    try testing.expectEqualStrings("-123_456", try std.fmt.bufPrint(&buf, "{f}", .{swiftDefault("i64", "-123456")}));
 }
 
 test "the check refuses a changed sender" {

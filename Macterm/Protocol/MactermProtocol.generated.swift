@@ -2446,7 +2446,7 @@ extension MactermProtocol.FileRead {
     struct Args: Equatable {
         var path: ProtocolBin
         var offset: UInt64 = 0
-        var length: UInt32 = 1048576
+        var length: UInt32 = 1_048_576
     }
 }
 
@@ -2466,7 +2466,7 @@ extension MactermProtocol.FileRead.Args: ProtocolValue {
         }
         self.path = try MessagePackReader.required(path, "path")
         self.offset = offset ?? 0
-        self.length = length ?? 1048576
+        self.length = length ?? 1_048_576
     }
 
     func encode(to writer: inout MessagePackWriter) {
