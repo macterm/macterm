@@ -130,4 +130,89 @@ struct AppStateSessionRestartTests {
         #expect(state.model.pane(panes[0].id) == nil)
         #expect(state.outdatedSessions == [panes[1].sessionName])
     }
+
+    // MARK: - A kept v1 session
+
+    /// A state with a kept set of its own, and a client that records each
+    /// v1 session that it ends.
+    private func makeV1State() -> (AppState, LockedBox<[[String]]>) {
+        let state = makeState()
+        state.keptV1Sessions = KeptV1Sessions()
+        let ended = LockedBox<[[String]]>([])
+        var client = SessionClient.noop
+        client.endV1Sessions = { names in
+            ended.mutate { $0.append(names) }
+            return true
+        }
+        state.sessionClient = client
+        return (state, ended)
+    }
+
+    @Test
+    func a_pane_of_a_kept_v1_session_shows_the_badge_and_the_v1_help() throws {
+        let (state, _) = makeV1State()
+        let project = TestModel.project(state, name: "p")
+        let tab = try #require(state.liveTabs[project.id]?.activeTab)
+        let pane = try #require(tab.splitRoot.allPanes().first)
+        #expect(!state.showsOutdatedSessionBadge(pane))
+        #expect(command(state) == nil)
+
+        state.keptV1Sessions.keep([pane.sessionName])
+
+        #expect(state.showsOutdatedSessionBadge(pane))
+        #expect(state.runsKeptV1Session(pane))
+        #expect(state.tabRunsOlderSession(tab))
+        #expect(command(state) != nil)
+        // A v2 session of an older server is not a v1 session.
+        state.keptV1Sessions.remove(pane.sessionName)
+        state.outdatedSessions = [pane.sessionName]
+        #expect(state.showsOutdatedSessionBadge(pane))
+        #expect(!state.runsKeptV1Session(pane))
+    }
+
+    /// The server does not know a v1 session, so its end after the replace
+    /// is the app's. Only the v1 session ends: a v2 session of an older
+    /// server is the server's.
+    @Test
+    func a_restart_of_a_kept_v1_pane_ends_the_v1_session_after_the_replace() async throws {
+        let (state, ended) = makeV1State()
+        state.paneNeedsConfirmClose = { _ in false }
+        let project = TestModel.project(state, name: "p")
+        state.splitPane(direction: .horizontal, projectID: project.id, projects: [project])
+        let tab = try #require(state.liveTabs[project.id]?.activeTab)
+        let panes = tab.splitRoot.allPanes()
+        let v1 = panes[0], older = panes[1]
+        state.keptV1Sessions.keep([v1.sessionName])
+        state.outdatedSessions = [older.sessionName]
+
+        state.requestRestartSessions(tabID: tab.id, projectID: project.id)
+
+        let after = tab.splitRoot.allPanes()
+        #expect(after.count == 2)
+        #expect(!after.contains { $0.id == v1.id || $0.id == older.id })
+        #expect(state.keptV1Sessions.names.isEmpty)
+        #expect(!after.contains(where: state.showsOutdatedSessionBadge))
+        let deadline = Date().addingTimeInterval(5)
+        while ended.value.isEmpty, Date() < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(ended.value == [[v1.sessionName]])
+    }
+
+    @Test
+    func a_kept_v1_pane_that_runs_a_program_asks_before_the_restart() throws {
+        let (state, ended) = makeV1State()
+        state.paneNeedsConfirmClose = { _ in true }
+        let project = TestModel.project(state, name: "p")
+        let tab = try #require(state.liveTabs[project.id]?.activeTab)
+        let pane = try #require(tab.splitRoot.allPanes().first)
+        state.keptV1Sessions.keep([pane.sessionName])
+
+        state.requestRestartSession(of: pane)
+
+        #expect(state.pendingDialog != nil)
+        #expect(tab.splitRoot.allPanes().first?.id == pane.id)
+        #expect(state.keptV1Sessions.names == [pane.sessionName])
+        #expect(ended.value.isEmpty)
+    }
 }

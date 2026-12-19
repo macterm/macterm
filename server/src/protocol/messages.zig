@@ -2597,6 +2597,7 @@ pub const PaneView = struct {
         .failed = "True with done: the session's run that ended failed (attention.failed). It clears with done.",
         .mirror = "True when another window of the app also shows the session of the pane.",
         .leader = "True when this pane sets the size of the pty of its session.",
+        .outdated = "True when the session of the pane is from an older version of Macterm, so the pane shows the Outdated pill and Restart Session gives it a new shell.",
     };
 
     id: []const u8,
@@ -2606,6 +2607,7 @@ pub const PaneView = struct {
     failed: bool = false,
     mirror: bool,
     leader: bool,
+    outdated: bool = false,
 };
 
 /// What the app shows of the tabs and panes of a project, and the server's

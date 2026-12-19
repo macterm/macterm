@@ -12304,6 +12304,22 @@
         }
       }
     },
+    "This session is from Macterm 1. The programs in it cannot open your Documents, Desktop and Downloads folders. Click to restart it in a new shell that can open them." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 세션은 Macterm 1에서 시작되었습니다. 이 세션의 프로그램은 문서, 데스크탑 및 다운로드 폴더를 열 수 없습니다. 클릭하여 이 폴더를 열 수 있는 새 셸에서 다시 시작하십시오."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此会话来自 Macterm 1。其中的程序无法打开你的“文稿”“桌面”和“下载”文件夹。点按以在可以打开这些文件夹的新 shell 中重新启动。"
+          }
+        }
+      }
+    },
     "This session is from an older version of Macterm. Click to restart it." : {
       "localizations" : {
         "ko" : {

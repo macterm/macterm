@@ -876,6 +876,7 @@ pub const PaneRow = struct {
     state: ?[]const u8 = null,
     mirror: ?bool = null,
     leader: ?bool = null,
+    outdated: ?bool = null,
 };
 
 pub fn rowOf(a: std.mem.Allocator, f: panes.Found, view: ?m.ProjectView.Result) error{OutOfMemory}!PaneRow {
@@ -890,6 +891,7 @@ pub fn rowOf(a: std.mem.Allocator, f: panes.Found, view: ?m.ProjectView.Result) 
         .state = if (shown) |p| stateName(p) else null,
         .mirror = if (shown) |p| p.mirror else null,
         .leader = if (shown) |p| p.leader else null,
+        .outdated = if (shown) |p| p.outdated else null,
         .index = f.pane_index,
         .id = try a.dupe(u8, f.pane.id.text),
         .session = try a.dupe(u8, f.pane.session),
@@ -916,6 +918,7 @@ pub fn addView(row: *PaneRow, view: m.ProjectView.Result) void {
         row.state = stateName(p);
         row.mirror = p.mirror;
         row.leader = p.leader;
+        row.outdated = p.outdated;
         return;
     };
 }
@@ -941,7 +944,10 @@ pub fn writePanes(ctx: Context, rows: []const PaneRow, json: bool) error{ OutOfM
         row.session,
         row.process orelse "-",
         row.cwd orelse "-",
-        row.state orelse "-",
+        if (row.outdated == true)
+            try std.fmt.allocPrint(ctx.arena, "{s} outdated", .{row.state orelse "-"})
+        else
+            row.state orelse "-",
     });
     try output.writeColumns(ctx.arena, ctx.out, table);
 }
@@ -2986,6 +2992,27 @@ test "pane run sends session.send to --session, or to MACTERM_SESSION, and print
         \\}
         \\
     , j.out);
+}
+
+test "a pane whose session is outdated says so in its row" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const view: m.ProjectView.Result = .{
+        .tabs = &.{ .{ .id = "T1", .title = "top" }, .{ .id = "T2", .title = "cargo" } },
+        .panes = &.{
+            .{ .id = "A1", .title = "top", .process = "top", .state = .running, .mirror = false, .leader = true, .outdated = true },
+            .{ .id = "B1", .title = "cargo", .process = "cargo", .state = .idle, .mirror = false, .leader = true },
+        },
+    };
+    var stub = try withState(a, try okStub(a, m.SessionSend, .{}), try testModel(a), &.{});
+    stub.view = try msgpack.encodeAlloc(a, view);
+    const r = try runStub(a, stub, &.{ "pane", "run", "--session", "macterm-x", "ls" }, &.{});
+    try testing.expectEqualStrings("tab:1  pane:1  *  macterm-x  top  /tmp/api  running outdated\n", r.out);
+    const j = try runStub(a, stub, &.{ "pane", "run", "--session", "macterm-x", "--json", "ls" }, &.{});
+    try testing.expect(std.mem.indexOf(u8, j.out, "\"outdated\" : true") != null);
+    const other = try runStub(a, stub, &.{ "pane", "run", "--tab", "2", "--json", "ls" }, &.{});
+    try testing.expect(std.mem.indexOf(u8, other.out, "\"outdated\" : false") != null);
 }
 
 test "with an app, pane run prints the app's fields of the row, and --tab matches the title that a program set" {

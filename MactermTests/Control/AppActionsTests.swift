@@ -298,6 +298,24 @@ struct AppActionsTests {
         #expect(view.panes.first?.process == pane.foregroundProcessName)
     }
 
+    /// `pane list` shows the Outdated pill's state.
+    @Test
+    func project_view_says_which_panes_are_outdated() async throws {
+        let appState = TestModel.appState()
+        appState.keptV1Sessions = KeptV1Sessions()
+        let project = TestModel.project(appState)
+        appState.splitPane(direction: .horizontal, projectID: project.id, projects: [project])
+        let panes = try #require(appState.model.tabs(of: project.id).first).splitRoot.allPanes()
+        appState.keptV1Sessions.keep([panes[0].sessionName])
+        let view = try await makeActions(appState).respond(to: Proto.Request(
+            id: 8,
+            method: Proto.ProjectView.self,
+            args: .init(project: project.id.uuidString)
+        )).result(of: Proto.ProjectView.self)
+        let outdated = Dictionary(uniqueKeysWithValues: view.panes.map { ($0.id, $0.outdated) })
+        #expect(outdated == [panes[0].id.uuidString: true, panes[1].id.uuidString: false])
+    }
+
     @Test
     func project_view_names_each_run_state_as_the_tab_row_does() {
         #expect(AppActions.runState(.idle) == .idle)
