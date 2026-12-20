@@ -63,8 +63,9 @@ final class FinderServiceProvider: NSObject {
     private weak var projectStore: ProjectStore?
     /// Directories requested before `attach` ran.
     private var pending: [String] = []
-    /// Text files requested before `attach` ran.
-    private var pendingFiles: [String] = []
+    /// Text files requested before `attach` ran, with `openedWithMacterm`
+    /// of their request: a cold launch from Finder comes through here.
+    private var pendingFiles: [(path: String, openedWithMacterm: Bool)] = []
 
     /// Hand the provider its targets once they exist (from
     /// `AppDelegate.installResponders`), flushing anything requested earlier.
@@ -76,7 +77,11 @@ final class FinderServiceProvider: NSObject {
         if !queued.isEmpty { open(paths: queued) }
         let queuedFiles = pendingFiles
         pendingFiles = []
-        if !queuedFiles.isEmpty { openTextFiles(queuedFiles) }
+        for (openedWithMacterm, files) in Dictionary(grouping: queuedFiles, by: \.openedWithMacterm)
+            .sorted(by: { !$0.key && $1.key })
+        {
+            openTextFiles(files.map(\.path), openedWithMacterm: openedWithMacterm)
+        }
     }
 
     /// "New Macterm Project Here": a project per selected folder, the last one
@@ -126,7 +131,7 @@ final class FinderServiceProvider: NSObject {
     /// applies to it (`AppState.openFileOpenedWithMacterm`).
     func openTextFiles(_ files: [String], line: Int? = nil, openedWithMacterm: Bool = false) {
         guard let appState, let projectStore else {
-            pendingFiles.append(contentsOf: files)
+            pendingFiles.append(contentsOf: files.map { ($0, openedWithMacterm) })
             return
         }
         appState.performWhenRestored { [weak appState, weak projectStore] in

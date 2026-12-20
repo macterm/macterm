@@ -6,7 +6,9 @@ private let logger = Logger(subsystem: appBundleID, category: "TextFiles")
 /// Opening a text file in the user's terminal editor (`$VISUAL`, else
 /// `$EDITOR`; Settings → General → Opening Text Files picks a split or a tab) — a
 /// ⌘-click on a path in a pane, or a file opened WITH Macterm from Finder,
-/// the Dock or `open -a` (`FinderServiceProvider`).
+/// the Dock or `open -a` (`FinderServiceProvider`). With Preview Markdown
+/// files on, a Markdown file of the second kind shows in a Markdown pane
+/// (`openFileOpenedWithMacterm`).
 ///
 /// Macterm is the file's editor only where the user made it so: `Info.plist`
 /// declares text files at `Alternate` rank, so it is never anyone's default
@@ -84,7 +86,9 @@ extension AppState {
     func openFileOpenedWithMacterm(_ path: String, inProject projectID: UUID, projects: [Project]) -> UUID? {
         if previewsMarkdownFiles(), Self.isMarkdown(URL(fileURLWithPath: path)) {
             logger.info("open: \(path, privacy: .public) in a Markdown pane")
-            return openMarkdown(path, projectID: projectID)
+            if let pane = openMarkdown(path, projectID: projectID) { return pane }
+            // The server refused the pane: the file still opens.
+            logger.info("open: no Markdown pane for \(path, privacy: .public), the editor opens it")
         }
         return openTextFile(path, line: nil, inProject: projectID, projects: projects)
     }

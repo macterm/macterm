@@ -1236,13 +1236,17 @@ struct ModePill: View {
     let title: String
     let systemImage: String
     let help: String
+    /// See `PanePill.showsTitle`.
+    var showsTitle = false
     /// See `PanePill.peeksOnChange`.
     var peeksOnChange = false
     let action: () -> Void
 
     var body: some View {
-        PanePill(title: title, peeksOnChange: peeksOnChange, action: action) { Image(systemName: systemImage) }
-            .help(help)
+        PanePill(title: title, showsTitle: showsTitle, peeksOnChange: peeksOnChange, action: action) {
+            Image(systemName: systemImage)
+        }
+        .help(help)
     }
 }
 
