@@ -5217,7 +5217,7 @@
           "type": "bool",
           "optional": false,
           "default": "false",
-          "since": 3,
+          "since": 4,
           "doc": "True when the session of the pane is from an older version of Macterm."
         }
       ],

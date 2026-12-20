@@ -2638,6 +2638,7 @@ pub const PaneRunState = enum { idle, running, done };
 /// What the app shows of one pane.
 pub const PaneView = struct {
     pub const since = 3;
+    pub const field_since = .{ .outdated = 4 };
     pub const field_doc = .{
         .id = "The id of the pane.",
         .title = "The title of the pane: the title that its program set, else the name of its process.",
