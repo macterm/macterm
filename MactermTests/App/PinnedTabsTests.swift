@@ -594,6 +594,33 @@ struct PinnedTabsTests {
     }
 
     @Test
+    func a_pinned_tab_whose_shell_died_comes_back_with_its_markdown_file() async throws {
+        let fx = makeFixture()
+        fx.state.restoreSelection(projects: [])
+        let p = seedProject(fx.state)
+        let tab = try #require(fx.state.liveTabs[p.id]?.activeTab)
+        let shell = try #require(tab.focusedPane)
+        try #require(fx.state.openMarkdown("/tmp/plan.md", projectID: p.id, beside: shell.id) != nil)
+        fx.state.pinTab(tab.id, fromProject: p.id)
+        fx.state.persistState()
+        #expect(fx.savedRecords.first?.declaration.layout.markdownFiles == ["/tmp/plan.md"])
+
+        let state2 = fx.relaunch()
+        var dead = SessionClient.noop
+        dead.isBundled = { true }
+        dead.listSessions = { [] }
+        state2.sessionClient = dead
+        state2.incubatePane = { _ in }
+        state2.restorePinnedState(fx.savedRecords)
+
+        await state2.materializeRestoredPinnedTabs()
+
+        let panes = try #require(state2.pinnedTabs.first).splitRoot.allPanes()
+        #expect(panes.map(\.markdownFile) == [nil, "/tmp/plan.md"])
+        #expect(panes[0].sessionName != shell.sessionName)
+    }
+
+    @Test
     func materialize_eager_loads_declaration_only_records_and_warms_them() async throws {
         let fx = makeFixture()
         let recordID = UUID()

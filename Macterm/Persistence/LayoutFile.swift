@@ -9,7 +9,7 @@ import Foundation
 /// (`ProjectFile`, `~/.config/macterm/projects/*.yaml`), reached through
 /// `ProjectFile.layoutFile`. Each tab is itself a node (no `layout:` wrapper)
 /// with an optional `name:`: a leaf carries the pane fields
-/// (`cwd`/`run`/`shell`) directly, and a split carries
+/// (`cwd`/`run`/`shell`, or `markdown`) directly, and a split carries
 /// `{ split: { direction: <dir>, ratio: <0..1>, first: <node>, second: <node> } }`.
 /// See `LayoutNode` for the node wire form and an example.
 struct LayoutFile: Codable, Equatable {
@@ -21,6 +21,16 @@ struct LayoutFile: Codable, Equatable {
     /// here. Drift after a project rename is expected and harmless.
     var name: String?
     var tabs: [LayoutTab]
+
+    /// The first `markdown` of the tabs that has no full path on the host of
+    /// `projectRoot` (`LayoutBuilder.isFullMarkdownPath`), or nil. The server
+    /// refuses such a pane.
+    @MainActor
+    static func unresolvedMarkdown(in tabs: [LayoutTab], projectRoot: String) -> String? {
+        tabs.lazy.flatMap(\.layout.markdownFiles).first { file in
+            !LayoutBuilder.isFullMarkdownPath(LayoutBuilder.resolveMarkdown(file, projectRoot: projectRoot).file)
+        }
+    }
 }
 
 /// A tab: a layout node plus an optional `name:` (the tab's title, matched
@@ -70,6 +80,14 @@ extension LayoutTab: Codable {
 indirect enum LayoutNode: Equatable {
     case pane(LayoutPane)
     case split(LayoutBranch)
+
+    /// The `markdown` of each leaf, in tree order.
+    var markdownFiles: [String] {
+        switch self {
+        case let .pane(pane): pane.markdown.map { [$0] } ?? []
+        case let .split(branch): branch.first.markdownFiles + branch.second.markdownFiles
+        }
+    }
 }
 
 /// The nested `split:` mapping of a split node.
@@ -91,6 +109,7 @@ struct LayoutNodeDTO: Codable, Equatable {
     var cwd: String?
     var run: String?
     var shell: String?
+    var markdown: String?
     /// Split field (nested mapping).
     var split: LayoutSplitDTO?
 }
@@ -137,7 +156,11 @@ extension LayoutNode: Codable {
         } else {
             // Leaf node: the pane fields apply directly (a bare `{}` is a plain
             // shell).
-            self = .pane(LayoutPane(cwd: dto.cwd, run: dto.run, shell: dto.shell))
+            let pane = LayoutPane(cwd: dto.cwd, run: dto.run, shell: dto.shell, markdown: dto.markdown)
+            if let problem = pane.markdownProblem {
+                throw DecodingError.dataCorrupted(.init(codingPath: codingPath, debugDescription: problem))
+            }
+            self = .pane(pane)
         }
     }
 
@@ -149,7 +172,7 @@ extension LayoutNode: Codable {
     func dto(name: String?) -> LayoutNodeDTO {
         switch self {
         case let .pane(p):
-            LayoutNodeDTO(name: name, cwd: p.cwd, run: p.run, shell: p.shell)
+            LayoutNodeDTO(name: name, cwd: p.cwd, run: p.run, shell: p.shell, markdown: p.markdown)
         case let .split(b):
             LayoutNodeDTO(name: name, split: LayoutSplitDTO(
                 direction: b.direction,
@@ -169,6 +192,24 @@ struct LayoutPane: Codable, Equatable {
     var run: String?
     /// Per-pane shell override. nil → file default, else ghostty-config shell.
     var shell: String?
+    /// A Markdown file that the pane shows in place of a shell, relative to
+    /// the project as `cwd` is, or `Pane.whatsNewFile` (design 019 §2). Such
+    /// a pane has no `cwd`, `run` or `shell`.
+    var markdown: String?
+
+    /// Why a leaf with `markdown` is not valid, or nil. An older build
+    /// ignores the key and reads the leaf as a shell.
+    var markdownProblem: String? {
+        guard let markdown else { return nil }
+        if cwd != nil || run != nil || shell != nil {
+            return "A pane with `markdown` cannot have `cwd`, `run` or `shell`."
+        }
+        if markdown == Pane.whatsNewFile { return nil }
+        guard AppState.isMarkdown(URL(fileURLWithPath: markdown)) else {
+            return "`markdown` must name a .md or .markdown file."
+        }
+        return nil
+    }
 }
 
 /// In-memory split branch. Not directly Codable — `LayoutNode` encodes/decodes
@@ -197,6 +238,9 @@ enum LayoutFileError: Error, LocalizedError, EnglishDescribedError {
     /// The project has no folder (`Project.hasFolder`). A layout file
     /// matches a project by its folder.
     case noFolder
+    /// A `markdown` file that has no full path on the project's host: a
+    /// relative path in a remote project whose folder starts with `~`.
+    case markdownPath(String)
     /// A delete was asked for a file outside the projects directory — a guard
     /// against a stale URL ever reaching `removeItem`.
     case outsideProjectsDirectory(filename: String)
@@ -209,6 +253,7 @@ enum LayoutFileError: Error, LocalizedError, EnglishDescribedError {
         case let .noProjectFile(projectPath): "No layout file declares \(projectPath). Use “Save Layout” to create one."
         case .noTabs: "The layout file declares no tabs, so there is no layout to apply."
         case .noFolder: "This project has no folder, so it has no layout file."
+        case let .markdownPath(file): "Macterm cannot find the full path of “\(file)” on the host. Write an absolute path."
         case let .outsideProjectsDirectory(filename): "“\(filename)” is not in the projects directory."
         }
     }

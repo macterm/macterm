@@ -70,15 +70,42 @@ enum LayoutBuilder {
         return URL(fileURLWithPath: path).standardizedFileURL.path
     }
 
+    /// Where a declared `markdown` file is: the pane's `projectPath` (its
+    /// host) and the file's path on that host. The file resolves as a `cwd`
+    /// does. Under the pinned pseudo-root, a `[user@]host:path` spec names a
+    /// file on that host, and the pane's folder is the file's folder.
+    static func resolveMarkdown(_ file: String, projectRoot: String) -> (projectPath: String, file: String) {
+        if file == Pane.whatsNewFile {
+            return (projectRoot == PinnedTabs.pathMarker ? ProjectPath.currentHome : projectRoot, file)
+        }
+        let resolved = resolveCwd(file, projectRoot: projectRoot)
+        let folder = projectRoot == PinnedTabs.pathMarker ? nil : projectRoot
+        guard case let .remote(user, host, path)? = ProjectPath.parse(resolved) else {
+            return (folder ?? (resolved as NSString).deletingLastPathComponent, resolved)
+        }
+        let userPrefix = user.map { "\($0)@" } ?? ""
+        return (folder ?? "\(userPrefix)\(host):\((path as NSString).deletingLastPathComponent)", path)
+    }
+
+    /// Whether a resolved `markdown` file is one that the server takes: an
+    /// absolute path, or `Pane.whatsNewFile` (`tree.isMarkdownFile`).
+    static func isFullMarkdownPath(_ file: String) -> Bool {
+        file.hasPrefix("/") || file == Pane.whatsNewFile
+    }
+
     /// Construct a `Pane` for a declared leaf, resolving cwd. The pane's `shell`
     /// is used as-is; when nil, `Pane`/libghostty resolves the ghostty-config /
-    /// login shell.
+    /// login shell. A leaf with `markdown` makes a pane that shows the file.
     static func makePane(
         _ pane: LayoutPane,
         projectRoot: String,
         projectID: UUID
     ) -> Pane {
-        Pane(
+        if let markdown = pane.markdown {
+            let place = resolveMarkdown(markdown, projectRoot: projectRoot)
+            return Pane(projectPath: place.projectPath, projectID: projectID, markdown: place.file)
+        }
+        return Pane(
             projectPath: resolveCwd(pane.cwd, projectRoot: projectRoot),
             projectID: projectID,
             start: pane.run.flatMap { $0.isEmpty ? nil : .typed($0) },

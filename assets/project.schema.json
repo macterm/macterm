@@ -19,7 +19,8 @@
             "second": { "cwd": "web", "run": "npm test -- --watch" }
           }
         },
-        { "name": "shell" }
+        { "name": "shell" },
+        { "name": "plan", "markdown": "docs/plan.md" }
       ]
     }
   ],
@@ -53,7 +54,7 @@
       ]
     },
     "node": {
-      "description": "A node in the split tree. It is a leaf pane (cwd, run and shell) or a split (a `split` mapping). A bare {} is a plain shell pane.",
+      "description": "A node in the split tree. It is a leaf pane (cwd, run and shell, or markdown) or a split (a `split` mapping). A bare {} is a plain shell pane.",
       "type": "object",
       "oneOf": [
         { "$ref": "#/$defs/pane" },
@@ -76,18 +77,27 @@
       "shell": {
         "type": "string",
         "description": "The shell binary to start for this pane (for example \"/bin/zsh\"). Leave it out to use the shell from your Ghostty config (if none, your login shell)."
+      },
+      "markdown": {
+        "type": "string",
+        "pattern": "\\.([mM][dD]|[mM][aA][rR][kK][dD][oO][wW][nN])$|^macterm:whats-new$",
+        "description": "A Markdown file (.md or .markdown) that the pane shows in place of a shell. The path is relative to the project root, as cwd is. Macterm expands '~', and absolute paths pass through unchanged. For a remote project, the file is on the remote host. In the pinned-tabs layout (path: <pinned>), the path is complete in itself, as cwd is. A pane with markdown cannot have cwd, run or shell. When you apply the layout, a pane that shows the same file stays open."
       }
     },
     "pane": {
       "title": "Pane (leaf)",
-      "description": "A terminal pane. With no fields ({}), it is a plain shell.",
+      "description": "A terminal pane, or with markdown, a pane that shows a Markdown file. With no fields ({}), it is a plain shell.",
       "type": "object",
       "additionalProperties": false,
       "not": { "required": ["split"] },
+      "dependentSchemas": {
+        "markdown": { "not": { "anyOf": [{ "required": ["cwd"] }, { "required": ["run"] }, { "required": ["shell"] }] } }
+      },
       "properties": {
         "cwd": { "$ref": "#/$defs/paneProperties/cwd" },
         "run": { "$ref": "#/$defs/paneProperties/run" },
-        "shell": { "$ref": "#/$defs/paneProperties/shell" }
+        "shell": { "$ref": "#/$defs/paneProperties/shell" },
+        "markdown": { "$ref": "#/$defs/paneProperties/markdown" }
       }
     },
     "paneTab": {
@@ -96,11 +106,15 @@
       "type": "object",
       "additionalProperties": false,
       "not": { "required": ["split"] },
+      "dependentSchemas": {
+        "markdown": { "not": { "anyOf": [{ "required": ["cwd"] }, { "required": ["run"] }, { "required": ["shell"] }] } }
+      },
       "properties": {
         "name": { "$ref": "#/$defs/name" },
         "cwd": { "$ref": "#/$defs/paneProperties/cwd" },
         "run": { "$ref": "#/$defs/paneProperties/run" },
-        "shell": { "$ref": "#/$defs/paneProperties/shell" }
+        "shell": { "$ref": "#/$defs/paneProperties/shell" },
+        "markdown": { "$ref": "#/$defs/paneProperties/markdown" }
       }
     },
     "splitBody": {

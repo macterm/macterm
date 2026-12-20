@@ -254,4 +254,13 @@ struct PinnedLayoutStoreTests {
         #expect(matching.pairs[1].record == nil)
         #expect(matching.removed.map(\.id) == [gone.id])
     }
+
+    @Test
+    func a_markdown_leaf_never_takes_the_run_of_a_shell() {
+        let fresh = LayoutNode.pane(LayoutPane(markdown: "~/plan.md"))
+        let old = LayoutNode.pane(LayoutPane(cwd: "/tmp", run: "btop"))
+        #expect(fresh.preservingRuns(from: old) == fresh)
+        let shell = LayoutNode.pane(LayoutPane(cwd: "/tmp"))
+        #expect(shell.preservingRuns(from: .pane(LayoutPane(markdown: "~/plan.md"))) == shell)
+    }
 }

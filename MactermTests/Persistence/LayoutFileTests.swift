@@ -157,4 +157,33 @@ struct LayoutFileTests {
         #expect(yaml.hasPrefix("# yaml-language-server: $schema="))
         #expect(try ProjectFile.parse(yaml: yaml) == original)
     }
+
+    // MARK: - A pane that shows a Markdown file
+
+    @Test
+    func a_markdown_leaf_reads_and_writes_its_file() throws {
+        let file = try LayoutFixture.parse("""
+        tabs:
+          - name: plan
+            markdown: docs/plan.md
+          - markdown: macterm:whats-new
+        """)
+        #expect(file.tabs[0].layout == .pane(LayoutPane(markdown: "docs/plan.md")))
+        #expect(file.tabs[1].layout == .pane(LayoutPane(markdown: Pane.whatsNewFile)))
+        let project = ProjectFile(name: "proj", path: "/proj", tabs: file.tabs)
+        #expect(try ProjectFile.parse(yaml: project.yaml()) == project)
+    }
+
+    @Test(arguments: [
+        "{ markdown: docs/plan.md, run: btop }",
+        "{ markdown: docs/plan.md, shell: /bin/zsh }",
+        "{ markdown: docs/plan.md, cwd: docs }",
+        "{ markdown: docs/notes.txt }",
+        "{ markdown: \"\" }",
+    ])
+    func a_markdown_leaf_with_a_shell_field_or_another_file_type_is_an_error(_ leaf: String) {
+        #expect(throws: LayoutFileError.self) {
+            try ProjectFile.parse(yaml: "path: /proj\ntabs:\n  - \(leaf)\n")
+        }
+    }
 }

@@ -3552,6 +3552,10 @@ final class AppState {
             logger.error("applyLayout failed to load: \(error, privacy: .public)")
             return error
         }
+        if let markdown = LayoutFile.unresolvedMarkdown(in: layout.tabs, projectRoot: project.path) {
+            logger.error("applyLayout: no full path for \(markdown, privacy: .public)")
+            return LayoutFileError.markdownPath(markdown)
+        }
         let plan = LayoutReconciler.plan(
             layout: layout,
             tabs: model.tabs(of: project.id),
