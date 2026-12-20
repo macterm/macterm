@@ -446,6 +446,122 @@ assert c.call("session.list") == {"sessions": []}
 PY
 }
 
+@test "server: file.read gives a part of a regular file, its size and its time" {
+  "$ZMX" _internal server
+  python3 - <<'PY'
+import os, stat
+from v2client import ServerClient
+c = ServerClient()
+rt = os.environ["RT"]
+path = os.path.join(rt, "read.md")
+data = bytes(range(256)) * 5000
+with open(path, "wb") as f:
+    f.write(data)
+os.utime(path, ns=(1_700_000_000_123_456_789, 1_700_000_000_123_456_789))
+p = path.encode()
+
+# A range in the middle.
+r = c.call("file.read", path=p, offset=1000, length=300)
+assert r["data"] == data[1000:1300], len(r["data"])
+assert r["size"] == len(data), r["size"]
+assert r["modified_ns"] == 1_700_000_000_123_456_789, r["modified_ns"]
+
+# No offset and no length: the first MiB.
+r = c.call("file.read", path=p)
+assert r["data"] == data[:1024 * 1024], len(r["data"])
+
+# The end of the file: fewer bytes, then none.
+r = c.call("file.read", path=p, offset=len(data) - 10, length=100)
+assert r["data"] == data[-10:], r["data"]
+r = c.call("file.read", path=p, offset=len(data), length=100)
+assert r["data"] == b"" and r["size"] == len(data), r
+r = c.call("file.read", path=p, offset=len(data) + 5, length=100)
+assert r["data"] == b"" and r["size"] == len(data), r
+
+# Length 0: only the size and the time.
+r = c.call("file.read", path=p, length=0)
+assert r["data"] == b"" and r["size"] == len(data), r
+
+# A symbolic link is followed.
+os.symlink(path, os.path.join(rt, "link.md"))
+r = c.call("file.read", path=os.path.join(rt, "link.md").encode(), length=4)
+assert r["data"] == data[:4], r
+
+def error(**args):
+    res = c.request("file.read", **args)
+    assert "err" in res, (args, res)
+    return res["err"]["code"]
+
+assert error(path=os.path.join(rt, "gone.md").encode()) == "not_found"
+assert error(path=(path + "/below").encode()) == "not_found"
+assert error(path=rt.encode()) == "invalid_args"
+assert error(path=b"read.md") == "invalid_args"
+assert error(path=b"/a\0b") == "invalid_args"
+assert error(path=p, length=1024 * 1024 + 1) == "invalid_args"
+loop = os.path.join(rt, "loop")
+os.symlink(loop, loop)
+assert error(path=loop.encode()) == "not_found"
+assert error(path=b"/" + b"a" * 5000) == "not_found"
+
+# A FIFO with no writer does not stop the server.
+fifo = os.path.join(rt, "fifo")
+os.mkfifo(fifo)
+assert error(path=fifo.encode()) == "invalid_args"
+
+# A path that changes from a file to a FIFO between reads does not stop the
+# server: the server checks the kind of what it opened, not of the path.
+import threading
+flip = os.path.join(rt, "flip")
+os.symlink(p.decode(), flip)
+stop = threading.Event()
+def swap():
+    n = 0
+    while not stop.is_set():
+        tmp = os.path.join(rt, "flip.tmp")
+        os.symlink(fifo if n % 2 else p.decode(), tmp)
+        os.replace(tmp, flip)
+        n += 1
+t = threading.Thread(target=swap)
+t.start()
+try:
+    for _ in range(300):
+        res = c.request("file.read", path=flip.encode(), length=4)
+        assert res.get("err", {}).get("code", "invalid_args") == "invalid_args", res
+finally:
+    stop.set()
+    t.join()
+
+# No permission. Root reads all files, so the check needs another user.
+closed = os.path.join(rt, "closed.md")
+with open(closed, "wb") as f:
+    f.write(b"secret")
+os.chmod(closed, 0)
+if os.geteuid() == 0:
+    print("# skip: root reads a file with no permission", flush=True)
+else:
+    assert error(path=closed.encode()) == "forbidden"
+
+# The link still works.
+assert c.call("session.list") == {"sessions": []}
+PY
+}
+
+@test "server: file.read is new at level 4, and a client of level 3 still gets its methods" {
+  "$ZMX" _internal server
+  python3 - <<'PY'
+import json, os, subprocess
+from v2client import ServerClient
+# A client reads the level in the server's hello before it sends file.read.
+c = ServerClient(level=3)
+c.wait(lambda: c.control(), what="hello")
+assert c.control()[0]["level"] == 4, c.control()[0]
+listed = json.loads(subprocess.check_output([os.environ["ZMX"], "api", "list", "--json"]))
+since = [x["since"] for x in listed["methods"] if x["name"] == "file.read"]
+assert since == [4], since
+assert c.call("session.list") == {"sessions": []}
+PY
+}
+
 @test "server: attention flags survive a server restart, and pane.seen clears them with an event to a second client" {
   "$ZMX" _internal server
   python3 - <<'PY'

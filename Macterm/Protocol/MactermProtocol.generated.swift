@@ -4,7 +4,7 @@ import Foundation
 /// Do not edit. Run `mise run protocol` after a change to the Zig schema.
 enum MactermProtocol {
     /// The level that this build speaks. It counts additions to the protocol.
-    static let level: UInt32 = 3
+    static let level: UInt32 = 4
     /// The lowest level that this build accepts from a peer.
     static let minLevel: UInt32 = 1
 
@@ -148,6 +148,14 @@ extension MactermProtocol {
     enum CommandRun: ProtocolMethod {
         static let name = "command.run"
         static let since: UInt32 = 1
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum FileRead: ProtocolMethod {
+        static let name = "file.read"
+        static let since: UInt32 = 4
         static let senders: [MactermProtocol.Trust] = [.local]
     }
 }
@@ -2431,6 +2439,82 @@ extension MactermProtocol.CommandRun.Result: ProtocolValue {
             writer.writeString("signal")
             signal.encode(to: &writer)
         }
+    }
+}
+
+extension MactermProtocol.FileRead {
+    struct Args: Equatable {
+        var path: ProtocolBin
+        var offset: UInt64 = 0
+        var length: UInt32 = 1_048_576
+    }
+}
+
+extension MactermProtocol.FileRead.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var path: ProtocolBin?
+        var offset: UInt64?
+        var length: UInt32?
+        try reader.readMap { key, reader in
+            switch key {
+            case "path": path = try ProtocolBin(from: &reader)
+            case "offset": offset = try UInt64(from: &reader)
+            case "length": length = try UInt32(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.path = try MessagePackReader.required(path, "path")
+        self.offset = offset ?? 0
+        self.length = length ?? 1_048_576
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(3)
+        writer.writeString("path")
+        path.encode(to: &writer)
+        writer.writeString("offset")
+        offset.encode(to: &writer)
+        writer.writeString("length")
+        length.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.FileRead {
+    struct Result: Equatable {
+        var data: ProtocolBin
+        var size: UInt64
+        var modifiedNs: Int64
+    }
+}
+
+extension MactermProtocol.FileRead.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var data: ProtocolBin?
+        var size: UInt64?
+        var modifiedNs: Int64?
+        try reader.readMap { key, reader in
+            switch key {
+            case "data": data = try ProtocolBin(from: &reader)
+            case "size": size = try UInt64(from: &reader)
+            case "modified_ns": modifiedNs = try Int64(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.data = try MessagePackReader.required(data, "data")
+        self.size = try MessagePackReader.required(size, "size")
+        self.modifiedNs = try MessagePackReader.required(modifiedNs, "modified_ns")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(3)
+        writer.writeString("data")
+        data.encode(to: &writer)
+        writer.writeString("size")
+        size.encode(to: &writer)
+        writer.writeString("modified_ns")
+        modifiedNs.encode(to: &writer)
     }
 }
 
