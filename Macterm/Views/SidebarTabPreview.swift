@@ -37,9 +37,9 @@ import SwiftUI
 /// - The delay timers are in the default run-loop mode. They do not fire
 ///   during the tracking loop of a menu or a drag.
 /// - It is an `NSPopover` that ignores the mouse. It has the popover's own
-///   animation (Ethan, issue 1045): it fades in and out, slides to the next
-///   row, and eases a change of size. With Reduce Motion, it does not
-///   animate.
+///   animation (Ethan, issue 1045, `NSPopover.animates`) for the show, the
+///   close, a move to the next row and a change of size. AppKit decides
+///   which of these animate. With Reduce Motion, it does not animate.
 ///
 /// Only the tab of the row under the pointer has its renderers awake. Every
 /// way that a hover ends goes through `stopWaiting`, which parks them.
@@ -420,7 +420,9 @@ private final class SidebarTabPreviewPopover {
     private var popover: NSPopover?
     /// The view that the open popover is shown relative to.
     private weak var positioningView: NSView?
-    private let model = SidebarTabPreviewModel()
+    /// The tab of the open popover. Each popover has its own model, so a
+    /// popover that fades out keeps its tab while the next one shows.
+    private var model = SidebarTabPreviewModel()
 
     init(appState: @escaping () -> AppState?) {
         self.appState = appState
@@ -429,7 +431,9 @@ private final class SidebarTabPreviewPopover {
     func show(_ tab: TerminalTab, at anchor: NSView) {
         guard let appState = appState() else { return }
         close()
+        let model = SidebarTabPreviewModel()
         model.tab = tab
+        self.model = model
         let host = NSHostingController(
             rootView: AnyView(SidebarTabPreviewContent(model: model).environment(appState))
         )
