@@ -1114,7 +1114,10 @@ final class AppState {
     /// A `.retry` sweep is planned (`scheduleReconnectRetry`).
     @ObservationIgnored
     private var reconnectRetryPlanned = false
-    /// See `endV1SessionsOnce`.
+    /// This launch could not import the v1 files (`importV1Files`).
+    @ObservationIgnored
+    var v1ImportFailed = false
+    /// See `endIdleV1Sessions`.
     @ObservationIgnored
     var v1SessionsEnded = OnceFlag.preferences
     private var autoTileObserver: Any?
@@ -1633,6 +1636,7 @@ final class AppState {
     func restoreSelection(projects: [Project]) {
         logger.info("restoreSelection: \(projects.count, privacy: .public) projects")
         hasRestoredSelection = true
+        let v1 = keepBusyV1Sessions()
         let gui = guiStateStore.load()
         // The retired value is read (and removed) only when a window can
         // take it.
@@ -1669,7 +1673,7 @@ final class AppState {
         // A model that did not read gives no names: nothing is ended (an
         // empty claim set would mark every live session an orphan).
         guard !snapshotLoadFailed else { return }
-        endV1SessionsOnce(names: localSessionNames())
+        if let v1 { endIdleV1Sessions(v1) }
         sweepLocalOrphans()
     }
 
@@ -1947,21 +1951,55 @@ final class AppState {
 
     // MARK: - The v1 sessions
 
-    /// Ends the v1 local zmx sessions that the restored panes name, at the
-    /// first v2 launch (design/008 §4, Q3 A). v2 cannot attach to them: each
-    /// pane opened a new v2 session of the same name, with a new shell in
-    /// its saved folder, so a v1 session left running would be a hidden
-    /// shell until a reboot. Only these names: a v1 session that no pane
-    /// names is not ours to judge. Remote sessions stay: `localSessionNames`
-    /// leaves them out. The flag is set only when every one of them is gone;
-    /// otherwise the next launch tries again.
-    private func endV1SessionsOnce(names: Set<String>) {
-        guard !v1SessionsEnded.read() else { return }
+    /// The v1 local zmx sessions at a launch, by the names of the panes.
+    private struct V1SessionsAtLaunch {
+        /// Each local session name that the model had before the restore.
+        var names: Set<String>
+        /// The ones with a program in front.
+        var busy: Set<String>
+    }
+
+    /// Keeps the v1 sessions that have a program in front (an ssh, a build,
+    /// an agent), so that the update does not stop the program: their panes
+    /// attach to them (`PaneLink.Transport.v1`). Before anything in the
+    /// restore, because a pane picks its link with its first surface, and
+    /// the pinned tabs and the widgets ask which sessions run. nil when no v1
+    /// session is left (`v1SessionsEnded`), and when the v1 files were not
+    /// imported: then the model does not have the panes of the v1 sessions.
+    private func keepBusyV1Sessions() -> V1SessionsAtLaunch? {
+        guard !v1SessionsEnded.read(), !v1ImportFailed else { return nil }
+        let names = localSessionNames()
+        let busy = sessionClient.v1SessionsToKeep(names)
+        if !busy.isEmpty { logger.info("Keeping \(busy.count, privacy: .public) v1 session(s)") }
+        KeptV1Sessions.shared.keep(busy)
+        return V1SessionsAtLaunch(names: names, busy: busy)
+    }
+
+    /// Ends the other v1 local zmx sessions that the panes name (design/008
+    /// §4, Q3 A). Each of these panes opens a new v2 session of the same
+    /// name, with a new shell in its saved folder, so a v1 session left
+    /// running would be a hidden shell until a reboot. A busy one whose pane
+    /// the restore removed ends too. Only these names: a v1 session that no
+    /// pane names is not ours to judge. Remote sessions stay:
+    /// `localSessionNames` leaves them out. The flag is set only when none of
+    /// them is left. Otherwise the next launch does this again, and ends a
+    /// kept session whose program ended.
+    private func endIdleV1Sessions(_ v1: V1SessionsAtLaunch) {
+        let kept = v1.busy.intersection(localSessionNames())
         let flag = v1SessionsEnded
         Task { [sessionClient] in
-            guard await sessionClient.endV1Sessions(names.sorted()) else { return }
+            guard await sessionClient.endV1Sessions(v1.names.subtracting(kept).sorted()), kept.isEmpty else { return }
             await MainActor.run { flag.write() }
         }
+    }
+
+    /// The local sessions that run, or nil when the server did not say. A v1
+    /// session that this launch keeps runs too, and the server does not know
+    /// it. Empty with no bundled server: nothing survived the quit.
+    func runningSessionNames() async -> Set<String>? {
+        guard sessionClient.isBundled() else { return [] }
+        guard let sessions = await sessionClient.listSessions() else { return nil }
+        return Set(sessions.filter(\.isRunning).map(\.name)).union(KeptV1Sessions.shared.names)
     }
 
     /// Ends the local sessions that no pane claims and no client shows, once
@@ -1982,7 +2020,7 @@ final class AppState {
         }
     }
 
-    /// The once-flag of `endV1SessionsOnce`: `Preferences.endedV1Sessions`.
+    /// The once-flag of `endIdleV1Sessions`: `Preferences.endedV1Sessions`.
     /// Tests hand in their own, so that two tests never share it.
     struct OnceFlag {
         var read: @MainActor () -> Bool
@@ -2009,7 +2047,7 @@ final class AppState {
 
     /// The claimed names of LOCAL sessions: `claimedSessionNames` without the
     /// panes of remote projects. A remote project whose host is this Mac
-    /// runs its daemon here too, and `endV1SessionsOnce` must not end it.
+    /// runs its daemon here too, and `endIdleV1Sessions` must not end it.
     private func localSessionNames() -> Set<String> {
         Set(allLivePanes().filter { !$0.isRemote }.compactMap(\.sessionName))
     }

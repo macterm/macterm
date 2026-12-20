@@ -16,6 +16,7 @@ extension AppState {
         guard !projectsFailed, !v1TabsStore.loadFailed else {
             // Nothing is written over a file that did not read. The flag
             // stays false, so the next launch tries again.
+            v1ImportFailed = true
             logger.error("import: a v1 file did not read; nothing imported")
             presentToast(
                 String(localized: "Macterm could not read the projects of an earlier version"),
@@ -77,6 +78,8 @@ extension AppState {
         if writer.modelImport(data, source: source) {
             model.noteImported()
             logger.info("import: \(data.projects.count, privacy: .public) projects from \(source, privacy: .public)")
+        } else {
+            v1ImportFailed = true
         }
     }
 }

@@ -4,7 +4,9 @@ import os
 
 private let logger = Logger(subsystem: appBundleID, category: "V1Sessions")
 
-/// Ends v1's local zmx sessions without zmx's IPC (design/008 §4, Q3 A).
+/// Finds v1's local zmx sessions, and ends them without zmx's IPC
+/// (design/008 §4, Q3 A). A session with a program in front stays
+/// (`sessionsToKeep`, research 0983).
 ///
 /// v1.33.2 ships zmx 0.8.1, and the bundled zmx 1.0.1 cannot talk to a
 /// daemon from before 1.0: `zmx kill` hangs until its timeout. So Macterm
@@ -12,9 +14,10 @@ private let logger = Logger(subsystem: appBundleID, category: "V1Sessions")
 /// it and the programs of its pane. A v2 session is `zmx _internal session <id>`,
 /// so it never matches.
 ///
-/// Migration code, with `ZmxSocketBudget.v1SocketDir`. Remove both one
-/// stable release after the first v2 stable release: by then each user has
-/// run a v2 launch, which ends their v1 sessions.
+/// Migration code, with `ZmxSocketBudget.v1SocketDir`. One stable release
+/// after the first v2 stable release, stop the keeping and remove the v1
+/// client: that release ends each v1 session that is left. Remove this code
+/// in the release after it.
 enum V1Sessions {
     /// One process of the user, from the kernel's process table.
     struct Process: Equatable {
@@ -23,6 +26,11 @@ enum V1Sessions {
         /// The session of the process (`getsid`). A pane's programs share
         /// the session of the pty that the daemon opened for its shell.
         var sid: pid_t
+        /// The process group in front on the terminal of the process, or 0
+        /// or less when it has none (`e_tpgid`).
+        var foregroundGroup: pid_t = 0
+        /// The kernel's short name of the process.
+        var name = ""
         var argv: [String]
     }
 
@@ -42,6 +50,63 @@ enum V1Sessions {
               (argv[0] as NSString).lastPathComponent == "zmx"
         else { return nil }
         return argv[2]
+    }
+
+    /// The v2 session of `argv`, or nil: `<server> _internal session <name>`.
+    static func v2Session(argv: [String]) -> String? {
+        guard argv.count >= 4, argv[1] == "_internal", argv[2] == "session" else { return nil }
+        return argv[3]
+    }
+
+    /// The v1 sessions of `names` that have a program in front, so the user
+    /// wants them to run on. The pane's own shell that waits at its prompt is
+    /// not one (`isIdleShell`, for a pid). The same shell with a script or a
+    /// loop to run is, and so is a shell that the user started in it, or a
+    /// subshell. A session whose terminal does not say what is in front is
+    /// busy: to keep it is safe. A name that has a v2 session too is not
+    /// busy: an earlier launch gave the pane a v2 shell, which the user
+    /// works in now.
+    static func busy(in processes: [Process], names: Set<String>, isIdleShell: (pid_t) -> Bool) -> Set<String> {
+        let replaced = Set(processes.compactMap { v2Session(argv: $0.argv) })
+        var busy: Set<String> = []
+        for daemon in processes {
+            guard let name = daemonSession(argv: daemon.argv), names.contains(name), !replaced.contains(name) else { continue }
+            // The daemon's child is the pane's shell, or the `login` of it.
+            guard let child = processes.first(where: { $0.ppid == daemon.pid && $0.foregroundGroup > 0 }) else {
+                busy.insert(name)
+                continue
+            }
+            let front = child.foregroundGroup
+            let isOwnShell = child.name == "login"
+                ? processes.contains { $0.pid == front && $0.ppid == child.pid }
+                : front == child.pid
+            if !isOwnShell || !isIdleShell(front) { busy.insert(name) }
+        }
+        return busy
+    }
+
+    /// A shell waits at its prompt when its line editor reads keys, with the
+    /// terminal out of line mode. A shell that runs a loop, a function or a
+    /// builtin (`while …`, `wait`) put line mode back. Its argv alone does
+    /// not show that.
+    static func isShellAtPrompt(pid: pid_t) -> Bool {
+        ProcessInspector.isIdleShellProcess(pid: pid)
+            && ProcessInspector.terminalIsNonCanonical(ttyPath: ProcessInspector.controllingTTYPath(pid: pid))
+    }
+
+    /// The v1 sessions of `names` that this launch must not end: the busy
+    /// ones that the v1 client can attach to, which needs a socket in
+    /// `socketDir`. A scan that fails keeps each name, because any of them
+    /// can have a program. A pane whose v1 session is not there then gets a
+    /// v2 session from its link.
+    static func sessionsToKeep(names: Set<String>, socketDir: String) -> Set<String> {
+        guard !names.isEmpty else { return [] }
+        guard let processes = snapshot() else {
+            logger.error("The process scan failed; keeping each v1 session")
+            return names
+        }
+        return busy(in: processes, names: names, isIdleShell: isShellAtPrompt)
+            .filter { access("\(socketDir)/\($0)", F_OK) == 0 }
     }
 
     static func targets(in processes: [Process], names: Set<String>) -> Targets {
@@ -127,8 +192,10 @@ enum V1Sessions {
 
     /// The processes of the user's real uid, so that a setuid program in a
     /// pane (`top`, `sudo`) is in it. argv is read only for a process whose
-    /// name is `zmx`. nil when the table or the argv of a `zmx` process
-    /// cannot be read: a daemon that was not read is not known to be gone.
+    /// name is `zmx` (v1), or `server` or `macterm` (v2: the app runs a copy
+    /// of its server with that name). nil when the table or the argv of a
+    /// `zmx` process cannot be read: a daemon that was not read is not known
+    /// to be gone.
     static func snapshot() -> [Process]? {
         var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_RUID, Int32(bitPattern: getuid())]
         var table: [kinfo_proc] = []
@@ -160,8 +227,17 @@ enum V1Sessions {
                 } else if kill(pid, 0) == 0 || errno == EPERM {
                     return nil
                 }
+            } else if comm == "server" || comm == "macterm" {
+                argv = ProcessInspector.argv(pid: pid) ?? []
             }
-            processes.append(Process(pid: pid, ppid: info.kp_eproc.e_ppid, sid: getsid(pid), argv: argv))
+            processes.append(Process(
+                pid: pid,
+                ppid: info.kp_eproc.e_ppid,
+                sid: getsid(pid),
+                foregroundGroup: info.kp_eproc.e_tpgid,
+                name: comm,
+                argv: argv
+            ))
         }
         return processes
     }

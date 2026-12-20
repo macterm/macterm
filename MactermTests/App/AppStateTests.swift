@@ -3013,6 +3013,94 @@ struct AppStateTests {
         #expect(calls.value == 0)
     }
 
+    /// A v1 session with a program stays, and the others end. The flag is
+    /// set at the later launch that finds no v1 session to keep.
+    @Test
+    func a_launch_keeps_the_busy_v1_session_and_ends_the_others() async throws {
+        let (state, quick, gui) = try makeQuickTerminalFixture()
+        try quick.split(paneID: #require(quick.focusedPaneID), direction: .horizontal)
+        let names = try Set(#require(quick.tab).splitRoot.allPanes().map(\.session))
+        let busy = try #require(names.first)
+        defer { KeptV1Sessions.shared.remove(busy) }
+        state.persistState()
+
+        let endedFlag = LockedBox(false)
+        func launch(keeping kept: Set<String>) async throws -> [[String]] {
+            let asked = LockedBox<[Set<String>]>([])
+            let ended = LockedBox<[[String]]>([])
+            var sessionClient = SessionClient.noop
+            sessionClient.v1SessionsToKeep = { names in
+                asked.mutate { $0.append(names) }
+                return kept
+            }
+            sessionClient.endV1Sessions = { names in
+                ended.mutate { $0.append(names) }
+                return true
+            }
+            let relaunched = TestModel.relaunch(state, guiStateStore: gui)
+            relaunched.sessionClient = sessionClient
+            relaunched.v1SessionsEnded = .init(read: { endedFlag.value }, write: { endedFlag.mutate { $0 = true } })
+            relaunched.restoreSelection(projects: [])
+            #expect(asked.value == [names])
+            #expect(KeptV1Sessions.shared.names.isSuperset(of: kept), "before the restore returns")
+            let deadline = Date().addingTimeInterval(5)
+            while ended.value.isEmpty || (kept.isEmpty && !endedFlag.value), Date() < deadline {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            try await Task.sleep(for: .milliseconds(100))
+            return ended.value
+        }
+
+        #expect(try await launch(keeping: [busy]) == [names.subtracting([busy]).sorted()])
+        #expect(!endedFlag.value, "a v1 session is left")
+        #expect(try await launch(keeping: []) == [names.sorted()])
+        #expect(endedFlag.value)
+    }
+
+    /// The model does not have the panes of v1 then. A launch that set the
+    /// flag would leave their sessions hidden after the next launch.
+    @Test
+    func a_launch_whose_import_failed_ends_no_v1_session_and_sets_no_flag() async throws {
+        let (state, _, gui) = try makeQuickTerminalFixture()
+        state.persistState()
+        let calls = LockedBox(0)
+        let endedFlag = LockedBox(false)
+        var sessionClient = SessionClient.noop
+        sessionClient.endV1Sessions = { _ in
+            calls.mutate { $0 += 1 }
+            return true
+        }
+        let broken = TestModel.folder("state").appending(path: "workspaces_v3.json")
+        try "{ broken".write(to: broken, atomically: true, encoding: .utf8)
+        let relaunched = TestModel.relaunch(state, guiStateStore: gui, v1TabsStore: V1TabsStore(fileURL: broken))
+        relaunched.importV1Files()
+        #expect(relaunched.v1ImportFailed)
+        relaunched.sessionClient = sessionClient
+        relaunched.v1SessionsEnded = .init(read: { endedFlag.value }, write: { endedFlag.mutate { $0 = true } })
+        relaunched.restoreSelection(projects: [])
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(calls.value == 0)
+        #expect(!endedFlag.value)
+    }
+
+    /// The server does not know a v1 session, so its list alone would say
+    /// that the session of a kept pane is gone.
+    @Test
+    func a_kept_v1_session_counts_as_running() async {
+        let kept = "macterm-kept-\(UUID().uuidString)"
+        KeptV1Sessions.shared.keep([kept])
+        defer { KeptV1Sessions.shared.remove(kept) }
+        let state = makeAppState()
+        var client = SessionClient.noop
+        client.isBundled = { true }
+        client.listSessions = { [SessionInfo(name: "macterm-v2")] }
+        state.sessionClient = client
+        #expect(await state.runningSessionNames()?.isSuperset(of: [kept, "macterm-v2"]) == true)
+        client.listSessions = { nil }
+        state.sessionClient = client
+        #expect(await state.runningSessionNames() == nil)
+    }
+
     /// A v1 session that is still running after the try leaves the flag
     /// unset, so that the next launch tries again.
     @Test
