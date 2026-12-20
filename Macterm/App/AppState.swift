@@ -308,6 +308,7 @@ final class AppState {
     /// window list, the adaptive tint, the sidebar-restore records — so a new
     /// table cannot be added without also being torn down here.
     func windowDidClose(_ nsWindow: NSWindow) {
+        sidebarTabPreview.dismiss()
         // A window that closes during Edit Panels keeps its edits.
         if let window = windowRegistry.state(for: nsWindow) { endEditingPanels(in: window) }
         windowRegistry.state(for: nsWindow)?.forgetPalette()
@@ -1081,6 +1082,10 @@ final class AppState {
     /// The Recent Tab cycle and the switcher's previews (#344).
     let tabCycler = TabCycler()
 
+    /// The preview of a sidebar tab under the pointer (issue 0972).
+    @ObservationIgnored
+    lazy var sidebarTabPreview = SidebarTabPreview(tabCycler: tabCycler) { [weak self] in self }
+
     /// Closes the scratch tabs that nobody used (Settings → General).
     @ObservationIgnored
     private(set) lazy var scratchTabCloser = ScratchTabCloser(appState: self)
@@ -1618,6 +1623,7 @@ final class AppState {
         for record in records where record.host != nil {
             gone[record.id]?.killPersistentSession(using: sessionClient)
         }
+        if tabCycler.forgetPreviews(of: panes) || sidebarTabPreview.involves(panes) { sidebarTabPreview.dismiss() }
         for pane in panes {
             SurfaceRegistry.shared.destroySurfaces(of: pane)
         }
@@ -3123,6 +3129,7 @@ final class AppState {
             selectTab(current, projectID: projectID)
             return
         }
+        sidebarTabPreview.dismiss()
         tabCycler.startIfNeeded(recency: model.recencyOrder(of: projectID), tabs: model.tabs(of: projectID)) { [model] in
             Set(model.allTabs.flatMap { $0.tab.splitRoot.allPanes().map(\.id) })
         }

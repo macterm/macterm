@@ -28,13 +28,15 @@ final class KeyRouter {
     private var keyMonitor: Any?
     private var flagsMonitor: Any?
     private var flagsHandlers: [(NSEvent) -> Void] = []
+    private var keyObservers: [() -> Void] = []
 
     /// Start intercepting key events. Safe to call more than once — only the
     /// first call wires up the monitors.
     func install() {
         guard keyMonitor == nil else { return }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            self?.dispatch(event) == true ? nil : event
+            self?.keyObservers.forEach { $0() }
+            return self?.dispatch(event) == true ? nil : event
         }
         flagsMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
             self?.flagsHandlers.forEach { $0(event) }
@@ -61,6 +63,13 @@ final class KeyRouter {
     /// here — currently only the tab-cycle commit.
     func registerFlagsHandler(_ handler: @escaping (NSEvent) -> Void) {
         flagsHandlers.append(handler)
+    }
+
+    /// Call `observer` at each key, before a responder can consume it. A
+    /// monitor that another object installs later does not see a key that
+    /// this router consumed.
+    func registerKeyObserver(_ observer: @escaping () -> Void) {
+        keyObservers.append(observer)
     }
 
     private func dispatch(_ event: NSEvent) -> Bool {
