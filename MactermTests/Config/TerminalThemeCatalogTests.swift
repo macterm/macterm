@@ -40,6 +40,14 @@ struct TerminalThemeCatalogTests {
         ])
     }
 
+    /// A name that cannot be written in the `theme` pair is not listed.
+    @Test
+    func a_name_with_a_comma_is_not_listed() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let user = try folder("user", ["A, B": "background = #ffffff\n", "C: D": "background = #000000\n"])
+        #expect(TerminalThemeCatalog.load(directories: [user]).themes.map(\.name) == ["C: D"])
+    }
+
     /// Each menu lists the themes of its side first.
     @Test
     func each_side_lists_its_own_themes_first() {

@@ -171,6 +171,29 @@ struct GhosttyAppTests {
         #expect(ghostty_config_diagnostics_count(config) == 0)
     }
 
+    /// libghostty reads a plain value with a colon as a pair and refuses it.
+    /// The settings always write a pair, so a bundled name with a colon
+    /// loads, as one theme on both sides and as one side.
+    @Test
+    func aThemeNameWithAColonLoads() throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let name = "Paper Crane: Midnight Ink"
+        for settings in [
+            TerminalSettings(lightTheme: name, darkTheme: name, fontSize: 16, paddingX: 12, paddingY: 12),
+            TerminalSettings(lightTheme: name, darkTheme: "eyesclosed", fontSize: 16, paddingX: 12, paddingY: 12),
+        ] {
+            let overrides = try write(
+                "overrides",
+                MactermConfig.overridesBody(windowOpacity: 1, userConfigText: nil, shimDirectory: "/x", terminal: settings)
+            )
+            let config = try makeConfig([overrides])
+            defer { ghostty_config_free(config) }
+            #expect(ghostty_config_diagnostics_count(config) == 0)
+            #expect(GhosttyConfigKey.theme("theme").read(from: config)
+                == ThemeResolver.Sides(light: settings.lightTheme, dark: settings.darkTheme))
+        }
+    }
+
     /// The user's color keys still apply over the theme of the settings.
     @Test
     func theUsersColorKeysApplyOverTheThemeOfTheSettings() throws {
@@ -217,6 +240,18 @@ struct GhosttyAppTests {
         #expect(!app.isPreviewingTheme)
         #expect(app.config == original)
         #expect(app.config(disabledCursor: false) == original)
+    }
+
+    /// A reload gives every surface the new config, so it ends a preview.
+    @Test
+    func aReloadEndsAThemePreview() throws {
+        let app = GhosttyApp.shared
+        app.previewTheme("Paper Crane: Midnight Ink")
+        #expect(app.isPreviewingTheme)
+        app.reloadConfig()
+        #expect(!app.isPreviewingTheme)
+        let config = try #require(app.config)
+        #expect(app.config(disabledCursor: false) == config)
     }
 
     /// A view with a manual surface, in a window that is never on screen.

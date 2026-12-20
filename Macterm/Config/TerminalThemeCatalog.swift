@@ -26,7 +26,7 @@ struct TerminalThemeCatalog: Equatable {
         var byName: [String: Theme] = [:]
         for directory in directories.reversed() {
             let names = (try? FileManager.default.contentsOfDirectory(atPath: directory)) ?? []
-            for name in names where !name.hasPrefix(".") {
+            for name in names where !name.hasPrefix(".") && canWrite(name) {
                 let path = (directory as NSString).appendingPathComponent(name)
                 var isDirectory: ObjCBool = false
                 guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory), !isDirectory.boolValue,
@@ -37,6 +37,12 @@ struct TerminalThemeCatalog: Equatable {
         }
         let sorted = byName.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         return TerminalThemeCatalog(themes: sorted)
+    }
+
+    /// A name with a comma would split the `theme` pair, and a line break
+    /// would start a new line: such a file is not listed.
+    static func canWrite(_ name: String) -> Bool {
+        !name.contains(",") && !name.contains(where: \.isNewline)
     }
 
     /// Whether the background of a theme file asks for dark text.

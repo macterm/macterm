@@ -467,11 +467,6 @@ extension View {
     // control rather than a broken one.
 }
 
-/// The one shape for a slider row: fixed-width leading label, the track, and
-/// a fixed-width trailing readout. Every slider in Settings renders through
-/// this so all tracks start and end at the same x, across rows *and* panes —
-/// per-row label widths, or min/max labels on the slider itself, are how
-/// tracks drift out of alignment.
 /// A number with a field and a stepper, as in System Settings. The field
 /// sets the value when the user presses Return or leaves it, clamped to
 /// `range`, so a typed value does not reload the config at each key.
@@ -504,6 +499,11 @@ private struct SettingsNumberField<Value: Strideable & Comparable, Format: Parse
     }
 }
 
+/// The one shape for a slider row: fixed-width leading label, the track, and
+/// a fixed-width trailing readout. Every slider in Settings renders through
+/// this so all tracks start and end at the same x, across rows *and* panes —
+/// per-row label widths, or min/max labels on the slider itself, are how
+/// tracks drift out of alignment.
 private struct SettingsSlider: View {
     /// Wide enough for the longest label ("Background opacity"); shared so
     /// no pane picks its own column and breaks the cross-pane alignment.
@@ -1374,8 +1374,10 @@ private struct AppearanceSettings: View {
                     format: .number
                 )
             }
-            .onAppear {
-                themeCatalog = TerminalThemeCatalog.load(directories: TerminalThemeCatalog.directories)
+            .task {
+                // About 900 small files: read off the main thread.
+                let directories = TerminalThemeCatalog.directories
+                themeCatalog = await Task.detached { TerminalThemeCatalog.load(directories: directories) }.value
             }
 
             Section("Window") {

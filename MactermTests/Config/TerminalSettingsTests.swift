@@ -18,11 +18,11 @@ struct TerminalSettingsTests {
             lightTheme: "eyesclosed", darkTheme: "eyesclosed", fontSize: 16, paddingX: 12, paddingY: 12
         ))
         #expect(TerminalSettings.defaults.overrideLines == [
-            "theme = eyesclosed", "font-size = 16", "window-padding-x = 12", "window-padding-y = 12",
+            "theme = light:eyesclosed,dark:eyesclosed", "font-size = 16", "window-padding-x = 12", "window-padding-y = 12",
         ])
     }
 
-    /// Two different sides are a pair that libghostty resolves with the
+    /// The value is always a pair, which libghostty resolves with the
     /// scheme of each surface.
     @Test
     func two_sides_write_a_pair() {

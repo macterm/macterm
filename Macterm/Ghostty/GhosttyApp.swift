@@ -385,13 +385,16 @@ final class GhosttyApp {
         guard theme != themePreview?.theme else { return }
         let oldScheme = windowScheme
         let previous = themePreview
-        defer { previous?.free() }
         if let theme {
-            let layer = "theme = \(theme)\n"
-            guard let previewConfig = self.config(withLastLayer: layer) else { return }
-            let anyDisabledCursor = liveSurfaces().contains { $0.cursorDisabled }
-            let disabledCursor = anyDisabledCursor
-                ? self.config(withLastLayer: MactermConfig.disabledCursorBody + layer) : nil
+            let layer = "theme = \(TerminalSettings.themeValue(light: theme, dark: theme))\n"
+            guard let previewConfig = self.config(withLastLayer: layer) else {
+                // The preview in use, if any, stays as it is.
+                logger.warning("cannot build the config of the theme preview")
+                return
+            }
+            // Built every time: a remote pane can lose its connection
+            // during the preview.
+            let disabledCursor = self.config(withLastLayer: MactermConfig.disabledCursorBody + layer)
             themePreview = ThemePreview(theme: theme, config: previewConfig, disabledCursor: disabledCursor)
             ghostty_app_update_config(app, previewConfig)
             for (surface, cursorDisabled) in liveSurfaces() {
@@ -401,6 +404,8 @@ final class GhosttyApp {
             themePreview = nil
             softReloadConfig()
         }
+        // The app and every surface have their new config now.
+        previous?.free()
         // The window's light or dark look follows the theme in view.
         if windowScheme != oldScheme {
             resyncSurfaceScheme()

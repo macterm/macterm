@@ -38,10 +38,19 @@ struct TerminalSettings: Equatable {
     static let fontSizeRange: ClosedRange<Double> = 4 ... 128
     static let paddingRange: ClosedRange<Int> = 0 ... 200
 
-    /// The value of the `theme` key: one name when both sides are the same,
-    /// else a pair that libghostty resolves with the scheme of each surface.
+    /// The value of the `theme` key: a pair that libghostty resolves with
+    /// the scheme of each surface.
     var themeValue: String {
-        lightTheme == darkTheme ? lightTheme : "light:\(lightTheme),dark:\(darkTheme)"
+        Self.themeValue(light: lightTheme, dark: darkTheme)
+    }
+
+    /// Always a pair, also for two equal sides: libghostty reads a value
+    /// with a colon as a pair, and three bundled theme names have one
+    /// (`Paper Crane: Midnight Ink`). In a pair, the first colon of each
+    /// side ends its key, so the name can have more. A name with a comma
+    /// cannot be written (`TerminalThemeCatalog.canWrite`).
+    static func themeValue(light: String, dark: String) -> String {
+        "light:\(light),dark:\(dark)"
     }
 
     /// The lines of the overrides layer.
