@@ -10,7 +10,8 @@ import CoreGraphics
 ///   free cell in reading order. The stored cells never change, so a wide
 ///   window shows the stored layout again.
 /// - A window of fewer than 2 columns draws each panel at the full width,
-///   one under the other, in the reading order of the stored cells.
+///   one under the other, in the reading order of the stored cells. A panel
+///   is as high as on the lattice, or `PanelOffer.stackedRows` high.
 enum ProjectScreenGrid {
     /// The space around the panels.
     static let padding: CGFloat = 32
@@ -136,6 +137,28 @@ enum ProjectScreenGrid {
         )
     }
 
+    /// The cell where a drag of `frame` by `translation` drops it: the cell
+    /// nearest to the panel's moved top-left corner.
+    static func dropCell(of frame: Frame, translation: CGSize) -> PanelLattice.Cell {
+        cell(nearest: CGPoint(x: frame.rect.minX + translation.width, y: frame.rect.minY + translation.height))
+    }
+
+    /// Where the dragged `frame` draws while the drag goes on: at the free
+    /// place where its drop puts it (`PanelArrangement.dropPlace`), so it
+    /// snaps from cell to cell (Ethan, issue 1036). Nil where no drop is:
+    /// then it stays at its frame.
+    static func dragRect(
+        of frame: Frame,
+        translation: CGSize,
+        in arrangement: PanelArrangement,
+        columns: Int,
+        drawn: [String: PanelLattice.Area]
+    ) -> CGRect? {
+        let target = dropCell(of: frame, translation: translation)
+        guard let placed = arrangement.dropPlace(of: frame.panel, at: target, columns: columns, drawn: drawn) else { return nil }
+        return rect(of: PanelLattice.Area(cell: placed.cell, span: frame.area?.span ?? placed.size.span))
+    }
+
     /// The frames in the order that a reader sees them, so VoiceOver reads
     /// the panels as they draw.
     private static func readingOrder(_ frames: [Frame]) -> [Frame] {
@@ -156,7 +179,7 @@ enum ProjectScreenGrid {
         var frames: [Frame] = []
         var y: CGFloat = 0
         for (_, panel) in ordered {
-            let tall = height(panel.size.span.rows)
+            let tall = height(PanelOffer.stackedRows(of: panel.panel, size: panel.size))
             frames.append(Frame(panel: panel.panel, size: panel.size, rect: CGRect(x: 0, y: y, width: width, height: tall)))
             y += tall + PanelLattice.gap
         }

@@ -160,11 +160,42 @@ struct ProjectScreenGridTests {
         #expect(layout.frames.map(\.panel) == ["macterm/project", "macterm/shortcuts", "docker/Images", "docker/Containers"])
         #expect(layout.frames.map(\.rect) == [
             CGRect(x: 0, y: 0, width: 236, height: 61),
-            CGRect(x: 0, y: 73, width: 236, height: 61),
-            CGRect(x: 0, y: 146, width: 236, height: 134),
-            CGRect(x: 0, y: 292, width: 236, height: 280),
+            // Shortcuts spans 2 rows in the stack: one hint in each line.
+            CGRect(x: 0, y: 73, width: 236, height: 134),
+            CGRect(x: 0, y: 219, width: 236, height: 134),
+            CGRect(x: 0, y: 365, width: 236, height: 280),
         ])
-        #expect(layout.size == CGSize(width: 236, height: 572))
+        #expect(layout.size == CGSize(width: 236, height: 645))
+    }
+
+    /// A dragged panel draws at its drop place and snaps from cell to cell,
+    /// not under the pointer (Ethan, issue 1036).
+    @Test
+    func a_dragged_panel_draws_at_its_drop_place() throws {
+        let arrangement = PanelArrangement(
+            screen: [Self.placed("a/Small", .small, 0, 0), Self.placed("a/Medium", .medium, 1, 0)],
+            insights: [],
+            seen: []
+        )
+        let layout = ProjectScreenGrid.layout(arrangement.screen, width: Self.width(columns: 4))
+        let drawn = Dictionary(uniqueKeysWithValues: layout.frames.compactMap { frame in frame.area.map { (frame.panel, $0) } })
+        let small = try #require(layout.frames.first { $0.panel == "a/Small" })
+        func shown(_ dx: CGFloat, _ dy: CGFloat) -> CGRect {
+            ProjectScreenGrid.dragRect(
+                of: small,
+                translation: CGSize(width: dx, height: dy),
+                in: arrangement,
+                columns: layout.columns,
+                drawn: drawn
+            ) ?? small.rect
+        }
+        let column3 = CGRect(x: 438, y: 0, width: 134, height: 134)
+        // Near column 3, the panel shows at column 3, at each point of the drag.
+        #expect(shown(438, 0) == column3)
+        #expect(shown(438 + 30, 20) == column3)
+        #expect(shown(438 - 30, -20) == column3)
+        // A short drag keeps it at its own cell.
+        #expect(shown(30, 10) == small.rect)
     }
 
     @Test

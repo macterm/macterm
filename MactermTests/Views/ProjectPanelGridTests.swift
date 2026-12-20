@@ -203,9 +203,27 @@ struct ProjectPanelGridTests {
     func the_built_in_panels_fit_a_wide_strip() {
         let strip = CGSize(width: ProjectScreenGrid.length(4), height: ProjectScreenGrid.height(1))
         let project = Self.fitting(ProjectNamePanel(names: ["Work", "api"], path: "admin@192.0.2.1:/srv/app"))
-        let shortcuts = Self.fitting(ShortcutsPanel())
+        let shortcuts = Self.fitting(ShortcutHints(perLine: 2))
         #expect(project.height <= strip.height)
         #expect(shortcuts.height <= strip.height)
         #expect(shortcuts.width <= strip.width)
+    }
+
+    /// In the stack, Shortcuts shows one hint in each line, in its stacked
+    /// rows, with no cut label (UI review 1030: a screen 264 pt wide cut
+    /// "New project" with two hints in each line).
+    @Test
+    func shortcuts_fit_the_stack_of_a_narrow_window() {
+        let layout = ProjectScreenGrid.layout(
+            [PanelArrangement.Placed(panel: PanelOffer.shortcuts.id, size: .wide, cell: PanelLattice.Cell(column: 0, row: 0))],
+            width: 264
+        )
+        #expect(layout.columns == 1)
+        let frame = layout.frames[0].rect
+        let twoInALine = Self.fitting(ShortcutHints(perLine: 2))
+        let oneInALine = Self.fitting(ShortcutHints(perLine: 1))
+        #expect(twoInALine.width > frame.width)
+        #expect(oneInALine.width <= frame.width)
+        #expect(oneInALine.height <= frame.height)
     }
 }
