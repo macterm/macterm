@@ -274,7 +274,7 @@ struct MarkdownBuilderTests {
     // MARK: Images and videos
 
     @Test
-    func imagesShowTheirAltText() {
+    func imagesAndVideosCopyAsTheirAltTextAndFileName() {
         #expect(text("![A cat](cat.png)") == "A cat")
         #expect(text("<picture><source srcset=\"dark.png\"><img alt=\"Logo\" src=\"a.png\"></picture>") == "Logo")
         #expect(text("<video src=\"media/clip.mp4\"></video>") == "clip.mp4")

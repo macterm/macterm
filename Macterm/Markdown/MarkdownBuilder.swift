@@ -83,6 +83,7 @@ final class MarkdownBuilder {
 
     func build() -> NSAttributedString {
         let style = Style(size: size(of: .body))
+        defer { reusable = [] }
         return collect {
             walk(outline.root, style)
             endParagraph(style)
@@ -731,35 +732,40 @@ final class MarkdownBuilder {
         let sources = ([node.attributes["src"]] + sources(in: node))
             .compactMap { $0.flatMap { MarkdownMedia.Source($0, from: document) } }
         // A `<source>` that AVFoundation can play comes first.
-        guard let source = sources.first(where: { $0.url.pathExtension.lowercased() != "webm" }) ?? sources.first else {
+        let media = sources.map { source in
+            MarkdownMedia(
+                kind: .video(loops: node.attributes["loop"] != nil, autoplays: node.attributes["autoplay"] != nil),
+                source: source,
+                label: node.attributes["data-macterm-label"] ?? source.url.lastPathComponent,
+                width: MarkdownMedia.number(node.attributes["width"]),
+                height: MarkdownMedia.number(node.attributes["height"])
+            )
+        }
+        guard let media = media.first(where: \.playsInText) ?? media.first else {
             return block(node, outer: outer, style)
         }
         endParagraph(outer)
-        let media = MarkdownMedia(
-            kind: .video(loops: node.attributes["loop"] != nil, autoplays: node.attributes["autoplay"] != nil),
-            source: source,
-            label: source.url.lastPathComponent,
-            width: MarkdownMedia.number(node.attributes["width"]),
-            height: MarkdownMedia.number(node.attributes["height"])
-        )
         append(cell(media, style))
         endParagraph(style)
     }
 
     /// A paragraph that is only a link to a video that GitHub keeps, as
-    /// GitHub writes a video: the link becomes the video.
+    /// GitHub writes a video: the link becomes the video. Its label is the
+    /// link, which shows when the video does not load (a private one).
     private static func gitHubVideo(_ node: MarkdownNode) -> MarkdownNode? {
         let parts = node.children.filter { !($0.tag == MarkdownNode.textTag && $0.text.allSatisfy(\.isWhitespace)) }
         guard parts.count == 1, parts[0].tag == "a", let href = parts[0].attributes["href"],
               parts[0].plain.trimmingCharacters(in: .whitespaces) == href,
               let url = URL(string: href), MarkdownMedia.isGitHubVideo(url)
         else { return nil }
-        return MarkdownNode(tag: "video", attributes: ["src": href, "controls": ""])
+        return MarkdownNode(tag: "video", attributes: ["src": href, "controls": "", "data-macterm-label": href])
     }
 
     private func cell(_ media: MarkdownMedia, _ style: Style) -> NSAttributedString {
         let cell: MarkdownMediaCell
-        if let index = reusable.firstIndex(where: { $0.media == media }) {
+        // A local image is read again, because a reload can come from a new
+        // image.
+        if !(media.kind == .image && media.source.url.isFileURL), let index = reusable.firstIndex(where: { $0.media == media }) {
             cell = reusable.remove(at: index)
             cell.scale = scale
             cell.labelAttributes = attributes(style)

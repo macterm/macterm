@@ -73,6 +73,8 @@ final class MarkdownTextView: NSTextView {
     /// The cells whose views are in the text view now.
     private var shownMedia: [MarkdownMediaCell] = []
     var reduceMotion: () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    /// Whether the window shows on screen. A test sets it.
+    var isWindowVisible: (NSWindow?) -> Bool = { $0?.occlusionState.contains(.visible) == true }
     private var observers: [NSObjectProtocol] = []
 
     /// The views go in before a draw. A view that goes in during a draw is
@@ -112,7 +114,7 @@ final class MarkdownTextView: NSTextView {
         let near = visible.insetBy(dx: 0, dy: -visible.height).offsetBy(dx: -origin.x, dy: -origin.y)
         let glyphs = layoutManager.glyphRange(forBoundingRect: near, in: textContainer)
         let characters = layoutManager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
-        let isShown = window?.occlusionState.contains(.visible) == true
+        let isShown = isWindowVisible(window)
         let reduceMotion = reduceMotion()
         var placed: [MarkdownMediaCell] = []
         textStorage.enumerateAttribute(.attachment, in: characters) { value, range, _ in

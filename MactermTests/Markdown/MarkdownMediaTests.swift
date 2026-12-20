@@ -124,8 +124,12 @@ struct MarkdownMediaTests {
         let sources = cells("<video controls><source src=\"a.webm\"><source src=\"a.mp4\"></video>")
         #expect(sources.map(\.media.source) == [.file(URL(filePath: "/tmp/docs/a.mp4"))])
         #expect(sources.map(\.media.kind) == [.video(loops: false, autoplays: false)])
-        let webm = cells("<video src=\"a.webm\"></video>")
-        #expect(webm.map(\.media.isWebM) == [true])
+        #expect(cells("<video src=\"a.webm\"></video>").map(\.media.playsInText) == [false])
+        // A playlist would make the player get more from the web by itself.
+        #expect(cells("<video src=\"a.m3u8\"></video>").map(\.media.playsInText) == [false])
+        #expect(cells("<video src=\"a.MOV\"></video><video src=\"b.m4v\"></video>").map(\.media.playsInText) == [true, true])
+        // A GitHub attachment has no extension: the server gives its type.
+        #expect(cells("<video src=\"https://example.com/v\"></video>").map(\.media.playsInText) == [true])
         // A video with no source that loads shows the text in it.
         #expect(cells("<video src=\"http://example.com/a.mp4\">Your browser cannot play it.</video>").isEmpty)
     }
@@ -135,7 +139,7 @@ struct MarkdownMediaTests {
         let link = "https://github.com/user-attachments/assets/0d6a1a35-6c4b-4d5f-9d3a-1f0f6b2c3d4e"
         #expect(try cells("Before\n\n\(link)\n\nAfter").map(\.media) == [MarkdownMedia(
             kind: .video(loops: false, autoplays: false), source: .web(#require(URL(string: link))),
-            label: "0d6a1a35-6c4b-4d5f-9d3a-1f0f6b2c3d4e",
+            label: link,
             width: nil, height: nil
         )])
         // In a sentence, or with other text, it stays a link.
@@ -146,7 +150,9 @@ struct MarkdownMediaTests {
 
     @Test
     func a_new_text_of_the_file_keeps_its_cells() {
-        let outline = MarkdownOutline(MarkdownParser.parse("![a](a.png) ![b](b.png) ![a](a.png)"))
+        let outline = MarkdownOutline(MarkdownParser.parse(
+            "![a](https://x.org/a.png) <video src=\"b.mp4\"></video> ![a](https://x.org/a.png) ![c](c.png)"
+        ))
         let first = MarkdownBuilder(outline: outline, document: document).build()
         var old: [MarkdownMediaCell] = []
         first.enumerateAttribute(.attachment, in: NSRange(location: 0, length: first.length)) { value, _, _ in
@@ -158,9 +164,11 @@ struct MarkdownMediaTests {
         second.enumerateAttribute(.attachment, in: NSRange(location: 0, length: second.length)) { value, _, _ in
             if let cell = (value as? NSTextAttachment)?.attachmentCell as? MarkdownMediaCell { new.append(cell) }
         }
-        #expect(new.count == 3)
-        #expect(zip(old, new).allSatisfy { $0 === $1 })
+        #expect(new.count == 4)
+        #expect(zip(old, new).prefix(3).allSatisfy { $0 === $1 })
         #expect(new.allSatisfy { $0.scale == 2 })
+        // A local image is read again: a reload can come from a new image.
+        #expect(old[3] !== new[3])
     }
 
     // MARK: The web
@@ -172,9 +180,28 @@ struct MarkdownMediaTests {
         #expect(!configuration.httpShouldSetCookies)
         #expect(configuration.httpCookieAcceptPolicy == .never)
         #expect(configuration.urlCredentialStorage == nil)
-        #expect(try MarkdownMediaLoader.HTTPSRedirects.allows(URLRequest(url: #require(URL(string: "https://example.com/a.png")))))
-        #expect(try !MarkdownMediaLoader.HTTPSRedirects.allows(URLRequest(url: #require(URL(string: "http://example.com/a.png")))))
-        #expect(try !MarkdownMediaLoader.HTTPSRedirects.allows(URLRequest(url: #require(URL(string: "file:///etc/hosts")))))
+        #expect(try MarkdownMediaLoader.allowsRedirect(to: URLRequest(url: #require(URL(string: "https://example.com/a.png")))))
+        #expect(try !MarkdownMediaLoader.allowsRedirect(to: URLRequest(url: #require(URL(string: "http://example.com/a.png")))))
+        #expect(try !MarkdownMediaLoader.allowsRedirect(to: URLRequest(url: #require(URL(string: "file:///etc/hosts")))))
+    }
+
+    @Test
+    func a_response_over_the_limit_or_not_a_success_gives_nothing() throws {
+        let url = try #require(URL(string: "https://example.com/a.png"))
+        func response(_ status: Int, length: Int?) throws -> HTTPURLResponse {
+            try #require(HTTPURLResponse(
+                url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: length.map { ["Content-Length": "\($0)"] }
+            ))
+        }
+        #expect(try MarkdownMediaLoader.accepts(response(200, length: 100), limit: 100))
+        #expect(try MarkdownMediaLoader.accepts(response(200, length: nil), limit: 100))
+        #expect(try !MarkdownMediaLoader.accepts(response(200, length: 101), limit: 100))
+        #expect(try !MarkdownMediaLoader.accepts(response(404, length: 10), limit: 100))
+        #expect(try !MarkdownMediaLoader.accepts(response(302, length: 10), limit: 100))
+        #expect(!MarkdownMediaLoader.accepts(
+            URLResponse(url: url, mimeType: nil, expectedContentLength: 1, textEncodingName: nil),
+            limit: 100
+        ))
     }
 
     @Test
@@ -264,7 +291,116 @@ struct MarkdownMediaTests {
         #expect(!player.isPlaying)
     }
 
+    @Test
+    func a_video_plays_on_screen_and_pauses_when_the_text_scrolls_it_away() async throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        _ = try await Self.makeClip(at: folder.appending(path: "clip.mp4"), size: CGSize(width: 64, height: 40))
+        let source = "<video src=\"clip.mp4\" autoplay loop></video>\n\n" + (1 ... 300).map { "Line \($0)" }.joined(separator: "\n\n")
+        let text = MarkdownBuilder(outline: MarkdownOutline(MarkdownParser.parse(source)), document: folder.appending(path: "a.md")).build()
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 600, height: 300))
+        let view = MarkdownTextView.make()
+        view.frame = NSRect(origin: .zero, size: scroll.contentSize)
+        scroll.documentView = view
+        view.reduceMotion = { false }
+        view.isWindowVisible = { _ in true }
+        view.textStorage?.setAttributedString(text)
+        view.placeMedia()
+        let cell = try #require(view.mediaCells.first)
+        #expect(try await Self.poll { cell.player != nil })
+        view.placeMedia()
+        #expect(cell.player?.isPlaying == true)
+        #expect(cell.view?.superview === view)
+
+        view.scroll(toCharacter: (view.string as NSString).range(of: "Line 300").location)
+        view.placeMedia()
+        #expect(cell.player?.isPlaying == false)
+        #expect(cell.view?.superview == nil)
+
+        view.scroll(toCharacter: 0)
+        view.placeMedia()
+        #expect(cell.player?.isPlaying == true)
+
+        // Reduce Motion stops it.
+        view.reduceMotion = { true }
+        view.placeMedia()
+        #expect(cell.player?.isPlaying == false)
+    }
+
+    @Test
+    func a_view_goes_on_the_line_of_its_character() throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try Self.writePNG(folder.appending(path: "big.png"), size: CGSize(width: 200, height: 100))
+        try Self.writePNG(folder.appending(path: "badge.png"), size: CGSize(width: 40, height: 12))
+        let source = "# Title\n\nSome text above.\n\n- a list item ![badge](badge.png) after\n\n> ![Big](big.png)\n"
+        let text = MarkdownBuilder(outline: MarkdownOutline(MarkdownParser.parse(source)), document: folder.appending(path: "a.md")).build()
+        let view = MarkdownTextView.make()
+        view.frame = NSRect(x: 0, y: 0, width: 700, height: 600)
+        view.textStorage?.setAttributedString(text)
+        view.placeMedia()
+        let layoutManager = try #require(view.layoutManager)
+        let string = view.string as NSString
+        for (cell, name) in zip(view.mediaCells, ["badge", "Big"]) {
+            let placed = try #require(cell.view)
+            var index = 0
+            text.enumerateAttribute(.attachment, in: NSRange(location: 0, length: text.length)) { value, range, _ in
+                if (value as? NSTextAttachment)?.attachmentCell === cell { index = range.location }
+            }
+            let glyph = layoutManager.glyphIndexForCharacter(at: index)
+            let line = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+                .offsetBy(dx: view.textContainerOrigin.x, dy: view.textContainerOrigin.y)
+            #expect(line.contains(placed.frame), "\(name): \(placed.frame) not in \(line)")
+        }
+        // The badge sits in its line of text, after the words before it.
+        let badge = try #require(view.mediaCells.first?.view)
+        #expect(badge.frame.size == CGSize(width: 40, height: 12))
+        let words = try layoutManager.boundingRect(
+            forGlyphRange: layoutManager.glyphRange(forCharacterRange: string.range(of: "a list item"), actualCharacterRange: nil),
+            in: #require(view.textContainer)
+        ).offsetBy(dx: view.textContainerOrigin.x, dy: view.textContainerOrigin.y)
+        #expect(badge.frame.minX >= words.maxX)
+        #expect(badge.frame.maxY > words.midY && badge.frame.minY < words.maxY)
+    }
+
+    @Test
+    func a_rich_copy_of_an_image_keeps_the_text() throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try Self.writePNG(folder.appending(path: "red.png"), size: CGSize(width: 20, height: 20))
+        let text = MarkdownBuilder(
+            outline: MarkdownOutline(MarkdownParser.parse("before ![Red](red.png) after")), document: folder.appending(path: "a.md")
+        ).build()
+        let view = MarkdownTextView.make()
+        view.textStorage?.setAttributedString(text)
+        view.selectAll(nil)
+        // The text view writes the older names of the rich types.
+        #expect(view.writablePasteboardTypes.count == 3)
+        for type in view.writablePasteboardTypes {
+            let pasteboard = NSPasteboard(name: NSPasteboard.Name(UUID().uuidString))
+            defer { pasteboard.releaseGlobally() }
+            pasteboard.declareTypes([type], owner: nil)
+            #expect(view.writeSelection(to: pasteboard, type: type), "\(type.rawValue)")
+            let data = try #require(pasteboard.data(forType: type))
+            let copied = NSAttributedString(rtfd: data, documentAttributes: nil)?.string
+                ?? NSAttributedString(rtf: data, documentAttributes: nil)?.string
+                ?? String(data: data, encoding: .utf8)
+            #expect(copied?.contains("before") == true, "\(type.rawValue)")
+            #expect(copied?.contains("after") == true, "\(type.rawValue)")
+        }
+    }
+
     // MARK: Helpers
+
+    static func writePNG(_ url: URL, size: CGSize) throws {
+        let image = NSImage(size: size, flipped: false) { rect in
+            NSColor.systemRed.setFill()
+            rect.fill()
+            return true
+        }
+        let tiff = try #require(image.tiffRepresentation)
+        try #require(NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])).write(to: url)
+    }
 
     /// Polls until `condition` holds, for at most 5 s. It sleeps between
     /// reads, so the player's loading can run.

@@ -47,10 +47,13 @@ struct MarkdownMedia: Hashable {
         }
     }
 
-    /// AVFoundation cannot play WebM, so such a video is a box with its name
-    /// and Open in Browser (Ethan, 2026-12-17).
-    var isWebM: Bool {
-        source.url.pathExtension.lowercased() == "webm"
+    /// A video that the text can play: MP4 or QuickTime. Any other, such as
+    /// WebM, is a box. A web address with no extension (a GitHub attachment)
+    /// gets its type from the server.
+    var playsInText: Bool {
+        let name = source.url.pathExtension.lowercased()
+        if case .web = source, name.isEmpty { return true }
+        return MarkdownMediaLoader.videoExtensions.contains(name)
     }
 
     /// The size in the text, at the scale of the text, in at most `room`
@@ -93,29 +96,37 @@ struct MarkdownMedia: Hashable {
 }
 
 /// Gets images and videos from the web: no cookies, no referrer, no `http`,
-/// also after a redirect. A result stays for the life of the app, so a reload
-/// or a new text size does not get it again.
+/// also after a redirect. The bytes go to a file as they come, and a file
+/// over the limit stops. A loaded image or video stays for the life of the
+/// app, so a reload or a new text size does not get it again. A failure does
+/// not stay.
 @MainActor
 final class MarkdownMediaLoader {
-    static let shared = MarkdownMediaLoader()
+    static let shared = MarkdownMediaLoader(
+        folder: FileManager.default.temporaryDirectory.appending(path: "\(appBundleID).markdown-media", directoryHint: .isDirectory)
+    )
 
     /// The largest image and the largest video that the viewer gets.
     static let imageLimit = 20 << 20
     static let videoLimit = 100 << 20
 
-    private let session: URLSession
+    private let session = URLSession(configuration: configuration)
     private let folder: URL
-    private var images: [URL: Task<NSImage?, Never>] = [:]
-    private var videos: [URL: Task<URL?, Never>] = [:]
+    private let images = NSCache<NSURL, NSImage>()
+    private var videos: [URL: URL] = [:]
+    private var loading: [URL: Task<URL?, Never>] = [:]
 
-    init(folder: URL = FileManager.default.temporaryDirectory.appending(path: "markdown-media-\(getpid())", directoryHint: .isDirectory)) {
-        session = URLSession(configuration: Self.configuration, delegate: HTTPSRedirects(), delegateQueue: nil)
+    /// The files of an earlier launch are not needed, so the folder starts
+    /// empty.
+    init(folder: URL) {
         self.folder = folder
+        images.countLimit = 200
+        try? FileManager.default.removeItem(at: folder)
     }
 
     /// An ephemeral session with no cookie store: it sends no cookie and keeps
     /// none.
-    static var configuration: URLSessionConfiguration {
+    nonisolated static var configuration: URLSessionConfiguration {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpCookieStorage = nil
         configuration.httpShouldSetCookies = false
@@ -126,65 +137,100 @@ final class MarkdownMediaLoader {
     }
 
     func image(_ url: URL) async -> NSImage? {
-        let task = images[url] ?? Task<NSImage?, Never> { [session] in
-            guard let (data, _) = await Self.get(url, limit: Self.imageLimit, session: session) else { return nil }
-            return NSImage(data: data)
-        }
-        images[url] = task
-        return await task.value
+        if let image = images.object(forKey: url as NSURL) { return image }
+        guard let file = await load(url, limit: Self.imageLimit, video: false) else { return nil }
+        let data = await Task.detached { try? Data(contentsOf: file) }.value
+        try? FileManager.default.removeItem(at: file)
+        guard let image = data.flatMap(NSImage.init(data:)) else { return nil }
+        images.setObject(image, forKey: url as NSURL)
+        return image
     }
 
     /// The video in a file of its own, because the player then needs no
     /// network and sends no cookie.
     func video(_ url: URL) async -> URL? {
-        let task = videos[url] ?? Task<URL?, Never> { [session, folder] in
-            guard let (data, type) = await Self.get(url, limit: Self.videoLimit, session: session) else { return nil }
-            let name = UUID()
-                .uuidString + "." + (type?.preferredFilenameExtension ?? (url.pathExtension.isEmpty ? "mp4" : url.pathExtension))
-            let file = folder.appending(path: name)
-            do {
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                try data.write(to: file)
-                return file
-            } catch {
-                logger.error("cannot keep a video: \(EnglishErrorText.describe(error), privacy: .public)")
-                return nil
-            }
-        }
-        videos[url] = task
-        return await task.value
+        if let file = videos[url] { return file }
+        let file = await load(url, limit: Self.videoLimit, video: true)
+        videos[url] = file
+        return file
     }
 
-    nonisolated private static func get(_ url: URL, limit: Int, session: URLSession) async -> (Data, UTType?)? {
+    /// One load of an address at a time, also when two cells ask.
+    private func load(_ url: URL, limit: Int, video: Bool) async -> URL? {
+        let task = loading[url] ?? Task.detached { [session, folder] in
+            await Self.download(url, limit: limit, video: video, into: folder, session: session)
+        }
+        loading[url] = task
+        let file = await task.value
+        loading[url] = nil
+        return file
+    }
+
+    nonisolated static func download(_ url: URL, limit: Int, video: Bool, into folder: URL, session: URLSession) async -> URL? {
         guard url.scheme?.lowercased() == "https" else { return nil }
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        } catch {
+            logger.error("cannot make the media folder: \(EnglishErrorText.describe(error), privacy: .public)")
+            return nil
+        }
+        let file = folder.appending(path: UUID().uuidString)
         var request = URLRequest(url: url)
         request.httpShouldHandleCookies = false
+        let type: UTType? = await withCheckedContinuation { continuation in
+            let task = session.dataTask(with: request)
+            task.delegate = Download(file: file, limit: limit) { continuation.resume(returning: $0) }
+            task.resume()
+        }
+        guard let type else { return nil }
+        guard video else { return file }
+        // The player reads only these files. Another type, such as a
+        // playlist, would make it get more from the web by itself.
+        let name = type.preferredFilenameExtension.flatMap { Self.videoExtensions.contains($0) ? $0 : nil }
+            ?? (Self.videoExtensions.contains(url.pathExtension.lowercased()) ? url.pathExtension.lowercased() : nil)
+        guard let name else {
+            logger.info("media not loaded: \(url.host() ?? "", privacy: .public), type \(type.identifier, privacy: .public)")
+            try? FileManager.default.removeItem(at: file)
+            return nil
+        }
+        let video = file.appendingPathExtension(name)
         do {
-            let (bytes, response) = try await session.bytes(for: request)
-            guard let response = response as? HTTPURLResponse, (200 ..< 300).contains(response.statusCode),
-                  response.expectedContentLength <= Int64(limit)
-            else {
-                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-                logger.info("media not loaded: \(url.host() ?? "", privacy: .public), status \(status, privacy: .public)")
-                return nil
-            }
-            var data = Data()
-            if response.expectedContentLength > 0 { data.reserveCapacity(Int(response.expectedContentLength)) }
-            for try await byte in bytes {
-                data.append(byte)
-                if data.count > limit { return nil }
-            }
-            return (data, response.mimeType.flatMap { UTType(mimeType: $0) })
+            try FileManager.default.moveItem(at: file, to: video)
+            return video
         } catch {
-            logger.info("media not loaded: \(url.host() ?? "", privacy: .public), \(EnglishErrorText.describe(error), privacy: .public)")
+            try? FileManager.default.removeItem(at: file)
             return nil
         }
     }
 
-    /// Follows a redirect only to `https`.
-    final class HTTPSRedirects: NSObject, URLSessionTaskDelegate {
-        static func allows(_ request: URLRequest) -> Bool {
-            request.url?.scheme?.lowercased() == "https"
+    /// The videos that play in the text. AVFoundation plays them from the
+    /// file only.
+    nonisolated static let videoExtensions: Set<String> = ["mp4", "m4v", "mov"]
+
+    nonisolated static func allowsRedirect(to request: URLRequest) -> Bool {
+        request.url?.scheme?.lowercased() == "https"
+    }
+
+    /// Whether a response can give its bytes: a success, and no more than
+    /// the limit when it says its length.
+    nonisolated static func accepts(_ response: URLResponse, limit: Int) -> Bool {
+        guard let response = response as? HTTPURLResponse, (200 ..< 300).contains(response.statusCode) else { return false }
+        return response.expectedContentLength <= Int64(limit)
+    }
+
+    /// One download into a file. It gives the type of the bytes, or nil.
+    private final class Download: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+        private let file: URL
+        private let limit: Int
+        private let done: (UTType?) -> Void
+        private var handle: FileHandle?
+        private var count = 0
+        private var type: UTType?
+
+        init(file: URL, limit: Int, done: @escaping (UTType?) -> Void) {
+            self.file = file
+            self.limit = limit
+            self.done = done
         }
 
         func urlSession(
@@ -193,11 +239,44 @@ final class MarkdownMediaLoader {
             willPerformHTTPRedirection _: HTTPURLResponse,
             newRequest request: URLRequest
         ) async -> URLRequest? {
-            guard Self.allows(request) else { return nil }
+            guard MarkdownMediaLoader.allowsRedirect(to: request) else { return nil }
             var request = request
             request.httpShouldHandleCookies = false
             request.setValue(nil, forHTTPHeaderField: "Referer")
             return request
+        }
+
+        func urlSession(_: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse) async -> URLSession
+            .ResponseDisposition
+        {
+            guard MarkdownMediaLoader.accepts(response, limit: limit),
+                  FileManager.default.createFile(atPath: file.path(percentEncoded: false), contents: nil),
+                  let handle = try? FileHandle(forWritingTo: file)
+            else {
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                let host = dataTask.originalRequest?.url?.host() ?? ""
+                logger.info("media not loaded: \(host, privacy: .public), status \(status, privacy: .public)")
+                return .cancel
+            }
+            self.handle = handle
+            type = response.mimeType.flatMap { UTType(mimeType: $0) } ?? .data
+            return .allow
+        }
+
+        func urlSession(_: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+            count += data.count
+            guard count <= limit, (try? handle?.write(contentsOf: data)) != nil else {
+                type = nil
+                dataTask.cancel()
+                return
+            }
+        }
+
+        func urlSession(_: URLSession, task _: URLSessionTask, didCompleteWithError error: (any Error)?) {
+            try? handle?.close()
+            let result = error == nil ? type : nil
+            if result == nil { try? FileManager.default.removeItem(at: file) }
+            done(result)
         }
     }
 }

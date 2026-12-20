@@ -72,9 +72,4 @@ final class MarkdownVideoPlayer {
         if isPlaying { player.pause() } else { player.play() }
         playsOnScreen = isPlaying
     }
-
-    func stop() {
-        playsOnScreen = false
-        player.pause()
-    }
 }

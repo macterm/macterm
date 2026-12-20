@@ -50,8 +50,7 @@ final class MarkdownMediaCell: NSTextAttachmentCell {
 
     private var isBox: Bool { view is MarkdownVideoBox }
 
-    /// An image of more than one line, a video and a box are paragraphs of
-    /// their own, so they stand on the baseline.
+    /// The size in the text. With no media yet, it is the size of the label.
     private func size(room: CGFloat) -> CGSize {
         if isBox { return CGSize(width: min(room, 360 * scale), height: MarkdownVideoBox.height) }
         guard let natural else {
@@ -113,8 +112,9 @@ final class MarkdownMediaCell: NSTextAttachmentCell {
 
     /// Puts the view in `host` at `frame`. The first call starts the load.
     func place(_ frame: NSRect, in host: NSView, isOnScreen: Bool, reduceMotion: Bool) {
-        load()
-        (view as? MarkdownImageView)?.animates = !reduceMotion
+        load(reduceMotion: reduceMotion)
+        // A GIF moves only on screen, and not with Reduce Motion.
+        (view as? MarkdownImageView)?.animates = isOnScreen && !reduceMotion
         player?.setReduceMotion(reduceMotion)
         player?.setOnScreen(isOnScreen)
         guard let view else { return }
@@ -128,7 +128,7 @@ final class MarkdownMediaCell: NSTextAttachmentCell {
         view?.removeFromSuperview()
     }
 
-    private func load() {
+    private func load(reduceMotion: Bool) {
         guard !isLoaded else { return }
         isLoaded = true
         switch media.kind {
@@ -140,7 +140,7 @@ final class MarkdownMediaCell: NSTextAttachmentCell {
                 self?.onSize()
             }
         case let .video(loops, autoplays):
-            if media.isWebM { return showBox() }
+            if !media.playsInText { return showBox() }
             Task { [weak self, loader, media] in
                 let file: URL? = switch media.source {
                 case let .file(url): url
@@ -155,7 +155,7 @@ final class MarkdownMediaCell: NSTextAttachmentCell {
                     url: file,
                     loops: loops,
                     autoplays: autoplays,
-                    reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+                    reduceMotion: reduceMotion
                 )
                 self.player = player
                 natural = size
@@ -235,8 +235,8 @@ final class MarkdownPlayerView: AVPlayerView {
     }
 }
 
-/// A video that AVFoundation cannot play (WebM): its file name and Open in
-/// Browser.
+/// A video that does not play in the text, such as WebM: its label and
+/// Open in Browser.
 final class MarkdownVideoBox: NSBox {
     static let height: CGFloat = 44
 
@@ -252,7 +252,7 @@ final class MarkdownVideoBox: NSBox {
         titlePosition = .noTitle
         let icon = NSImageView(image: NSImage(systemSymbolName: "film", accessibilityDescription: nil) ?? NSImage())
         icon.contentTintColor = .secondaryLabelColor
-        let name = NSTextField(labelWithString: url.lastPathComponent)
+        let name = NSTextField(labelWithString: media.label)
         name.lineBreakMode = .byTruncatingMiddle
         name.setContentHuggingPriority(.defaultLow, for: .horizontal)
         name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -280,7 +280,7 @@ final class MarkdownVideoBox: NSBox {
         }
         // A local file opens in the app that opens web pages, not in the app
         // of its type.
-        guard let page = URL(string: "https://example.com"), let browser = NSWorkspace.shared.urlForApplication(toOpen: page) else {
+        guard let browser = NSWorkspace.shared.urlForApplication(toOpen: .html) else {
             return NSSound.beep()
         }
         NSWorkspace.shared.open([url], withApplicationAt: browser, configuration: NSWorkspace.OpenConfiguration())
