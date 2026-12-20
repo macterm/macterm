@@ -52,6 +52,27 @@ enum V1Sessions {
         return argv[2]
     }
 
+    /// The v1 daemon of `argv` when the Macterm at `bundlePath` started it,
+    /// or nil. v1.33.2 ran the zmx of its bundle (`Contents/Resources/zmx/zmx`)
+    /// and named each session `macterm-<slug>-<hex>` (`ZmxSessionName`). An
+    /// update keeps the bundle's path. A zmx that the user runs from a shell
+    /// uses the same socket folder, and another copy of Macterm (a Debug
+    /// build) has its own panes, so the launch sweep ends only a daemon with
+    /// both signs.
+    static func mactermSession(argv: [String], bundlePath: String) -> String? {
+        guard let name = daemonSession(argv: argv),
+              argv[0] == bundlePath + "/Contents/Resources/zmx/zmx",
+              ZmxSessionName.slug(fromName: name) != nil
+        else { return nil }
+        return name
+    }
+
+    /// The names of the v1 daemons that the Macterm at `bundlePath` started
+    /// (`mactermSession`).
+    static func mactermSessions(in processes: [Process], bundlePath: String) -> Set<String> {
+        Set(processes.compactMap { mactermSession(argv: $0.argv, bundlePath: bundlePath) })
+    }
+
     /// The v2 session of `argv`, or nil: `<server> _internal session <name>`.
     static func v2Session(argv: [String]) -> String? {
         guard argv.count >= 4, argv[1] == "_internal", argv[2] == "session" else { return nil }

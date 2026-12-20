@@ -208,6 +208,29 @@ struct PaneLinkV1Tests {
         }
     }
 
+    /// The rule of the launch sweep against real daemons: only a daemon of
+    /// the bundle's zmx with a Macterm name is one of this app's sessions.
+    @Test
+    func the_sweep_finds_only_the_daemons_of_the_bundle_with_a_macterm_name() async throws {
+        try await withClient { bundled in
+            let app = bundled.directory + "/Sweep.app"
+            var client = bundled
+            client.executable = app + "/Contents/Resources/zmx/zmx"
+            try FileManager.default.createDirectory(
+                atPath: (client.executable as NSString).deletingLastPathComponent, withIntermediateDirectories: true
+            )
+            try FileManager.default.copyItem(atPath: bundled.executable, toPath: client.executable)
+            let hex = String(UUID().uuidString.lowercased().filter(\.isHexDigit).prefix(12))
+            let ours = "macterm-v1sweep-\(hex)", foreign = "v1-sweep-\(hex)"
+            for name in [ours, foreign] {
+                try await startSession(name, "sleep 300", client)
+            }
+            let processes = try #require(V1Sessions.snapshot())
+            #expect(V1Sessions.mactermSessions(in: processes, bundlePath: app) == [ours])
+            #expect(await V1Sessions.end(names: [ours, foreign], socketDir: client.directory))
+        }
+    }
+
     /// The bytes that libghostty reads a title, a folder and the marks from.
     @Test
     func the_client_draws_the_screen_and_passes_the_osc_codes() async throws {
@@ -292,10 +315,11 @@ struct PaneLinkV1Tests {
     }
 
     private static func cleanUp(_ client: V1Client) async {
-        // The daemons of the triage test, when it failed before it ended them.
+        // The daemons of the triage and sweep tests, when one failed before
+        // it ended them.
         let files = (try? FileManager.default.contentsOfDirectory(atPath: client.directory)) ?? []
         _ = await V1Sessions.end(
-            names: Set(files.filter { $0.hasPrefix("v1-idle-") || $0.hasPrefix("v1-busy-") }),
+            names: Set(files.filter { ["v1-idle-", "v1-busy-", "v1-sweep-", "macterm-v1sweep-"].contains(where: $0.hasPrefix) }),
             socketDir: client.directory
         )
         for name in ["v1-gone", "v1-race", "v1-live", "v1-detach", "v1-osc"] {

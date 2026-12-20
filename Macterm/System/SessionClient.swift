@@ -43,6 +43,13 @@ struct SessionClient {
     /// when none of them runs after it. False on the unit-test host, which
     /// tries nothing. Migration code: see `V1Sessions`.
     var endV1Sessions: @Sendable (_ names: [String]) async -> Bool
+    /// The names of the v1 sessions that this app's bundle started
+    /// (`V1Sessions.mactermSessions`), for the launch sweep. nil when the
+    /// process table did not read. None on the unit-test host and in a
+    /// hermetic run: such a run shares the process table with the user's
+    /// real sessions, and its model does not name them. Migration code: see
+    /// `V1Sessions`.
+    var v1SessionNames: @Sendable () async -> Set<String>? = { [] }
 }
 
 extension SessionClient {
@@ -81,6 +88,11 @@ extension SessionClient {
                 // The unit-test host ends nothing: its names are not v1's.
                 guard runsSessions() else { return false }
                 return await V1Sessions.end(names: Set(names), socketDir: ZmxSocketBudget.v1SocketDir())
+            },
+            v1SessionNames: {
+                guard runsSessions(), !PasswordVault.isHermetic else { return [] }
+                let bundlePath = Bundle.main.bundlePath
+                return V1Sessions.snapshot().map { V1Sessions.mactermSessions(in: $0, bundlePath: bundlePath) }
             }
         )
     }()

@@ -1614,12 +1614,14 @@ final class AppState {
     /// The panes that left the model, in any request of any client: their
     /// surfaces go (the closing ghost first), and a remote pane's session
     /// ends over its host's link, because the server has no link to a host
-    /// (design/010 §5). The server ends a local pane's session itself.
+    /// (design/010 §5). The server ends a local pane's session itself, but
+    /// it does not know a kept v1 session: the app ends that one.
     private func panesLeftModel(_ panes: [Pane], records: [MactermProtocol.PaneRemoved]) {
         let gone = Dictionary(panes.map { (model.wire($0.id), $0) }, uniquingKeysWith: { first, _ in first })
         for record in records where record.host != nil {
             gone[record.id]?.killPersistentSession(using: sessionClient)
         }
+        endKeptV1Sessions(of: panes)
         if tabCycler.forgetPreviews(of: panes) || sidebarTabPreview.involves(panes) { sidebarTabPreview.dismiss() }
         for pane in panes {
             SurfaceRegistry.shared.destroySurfaces(of: pane)
@@ -1681,6 +1683,7 @@ final class AppState {
         guard !snapshotLoadFailed else { return }
         if let v1 { endIdleV1Sessions(v1) }
         sweepLocalOrphans()
+        sweepUnclaimedV1Sessions()
     }
 
     /// The windows of the last save that had any: a save while no window
@@ -1986,7 +1989,7 @@ final class AppState {
     /// name, with a new shell in its saved folder, so a v1 session left
     /// running would be a hidden shell until a reboot. A busy one whose pane
     /// the restore removed ends too. Only these names: a v1 session that no
-    /// pane names is not ours to judge. Remote sessions stay:
+    /// pane names ends in `sweepUnclaimedV1Sessions`. Remote sessions stay:
     /// `localSessionNames` leaves them out. The flag is set only when none of
     /// them is left. Otherwise the next launch does this again, and ends a
     /// kept session whose program ended.
@@ -1996,6 +1999,43 @@ final class AppState {
         Task { [sessionClient] in
             guard await sessionClient.endV1Sessions(v1.names.subtracting(kept).sorted()), kept.isEmpty else { return }
             await MainActor.run { flag.write() }
+        }
+    }
+
+    /// Ends the kept v1 sessions of panes that left the model. A kept pane
+    /// that closes would else leave its program running with no pane until
+    /// a reboot. Before the surfaces go: the end of a pane's link removes
+    /// the name from `KeptV1Sessions`.
+    private func endKeptV1Sessions(of panes: [Pane]) {
+        let kept = KeptV1Sessions.shared
+        let names = panes.compactMap(\.sessionName).filter(kept.names.contains)
+        guard !names.isEmpty else { return }
+        names.forEach(kept.remove)
+        logger.info("Ending \(names.count, privacy: .public) kept v1 session(s) of closed panes")
+        Task { [sessionClient] in
+            if await !sessionClient.endV1Sessions(names.sorted()) {
+                logger.error("Kept v1 session(s) of closed panes still run; the launch sweep ends them")
+            }
+        }
+    }
+
+    /// Ends each v1 session of this app that no pane names, at each launch: a
+    /// kept pane that closed while its end failed, or that `pane close`
+    /// removed while the app was not running. Not once like
+    /// `endIdleV1Sessions`: the flag can be set while such a session runs.
+    /// The claims are read after the scan, as in `sweepLocalOrphans`. Not
+    /// when the v1 files were not imported: then no pane names them.
+    private func sweepUnclaimedV1Sessions() {
+        guard !v1ImportFailed else { return }
+        Task { [sessionClient, weak self] in
+            guard let running = await sessionClient.v1SessionNames(), !running.isEmpty else { return }
+            guard let claimed = await MainActor.run(body: { self?.claimedSessionNames() }) else { return }
+            let unclaimed = running.subtracting(claimed)
+            guard !unclaimed.isEmpty else { return }
+            logger.info("Ending \(unclaimed.count, privacy: .public) v1 session(s) that no pane names")
+            if await !sessionClient.endV1Sessions(unclaimed.sorted()) {
+                logger.error("v1 session(s) that no pane names still run; the next launch tries again")
+            }
         }
     }
 

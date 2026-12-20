@@ -3128,6 +3128,80 @@ struct AppStateTests {
         #expect(calls.value == 1)
         #expect(!endedFlag.value)
     }
+
+    // MARK: - The end of v1 sessions with no pane
+
+    /// A client that records each v1 session that it ends.
+    private func recordingV1Client(running: Set<String>? = []) -> (SessionClient, LockedBox<[[String]]>) {
+        let ended = LockedBox<[[String]]>([])
+        var client = SessionClient.noop
+        client.v1SessionNames = { running }
+        client.endV1Sessions = { names in
+            ended.mutate { $0.append(names) }
+            return true
+        }
+        return (client, ended)
+    }
+
+    /// The server does not know a kept v1 session: a close of its pane
+    /// would leave its program running with no pane.
+    @Test
+    func a_closed_pane_ends_its_kept_v1_session_and_no_other() async throws {
+        let state = makeAppState()
+        let (client, ended) = recordingV1Client()
+        state.sessionClient = client
+        let p = seedProject(state)
+        state.splitPane(direction: .horizontal, projectID: p.id, projects: [p])
+        let panes = try #require(state.liveTabs[p.id]?.activeTab).splitRoot.allPanes()
+        let kept = panes[0].session
+        KeptV1Sessions.shared.keep([kept])
+        defer { KeptV1Sessions.shared.remove(kept) }
+
+        state.closePane(panes[1].id, projectID: p.id)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(ended.value.isEmpty, "a v2 session is the server's")
+
+        state.closePane(panes[0].id, projectID: p.id)
+        await waitUntil { !ended.value.isEmpty }
+        #expect(ended.value == [[kept]])
+        #expect(!KeptV1Sessions.shared.names.contains(kept))
+    }
+
+    /// A v1 session that no pane names ends at each launch, also when the
+    /// flag says that the v1 sessions ended: a kept pane can close after
+    /// that. A session that a pane names stays for its pane.
+    @Test
+    func a_launch_ends_the_v1_sessions_that_no_pane_names() async throws {
+        let (state, quick, gui) = try makeQuickTerminalFixture()
+        let claimed = try #require(quick.tab).splitRoot.allPanes()[0].session
+        state.persistState()
+        let unclaimed = "macterm-gone-0123456789ab"
+        let (client, ended) = recordingV1Client(running: [claimed, unclaimed])
+        let relaunched = TestModel.relaunch(state, guiStateStore: gui)
+        relaunched.sessionClient = client
+        relaunched.v1SessionsEnded = .init(read: { true }, write: {})
+        relaunched.restoreSelection(projects: [])
+        await waitUntil { !ended.value.isEmpty }
+        #expect(ended.value == [[unclaimed]])
+    }
+
+    /// No sweep without the names of the panes: an import that failed, or
+    /// a process table that did not read.
+    @Test
+    func a_launch_ends_no_v1_session_when_the_import_failed_or_the_scan_failed() async throws {
+        let (state, _, gui) = try makeQuickTerminalFixture()
+        state.persistState()
+        for importFailed in [true, false] {
+            let (client, ended) = recordingV1Client(running: importFailed ? ["macterm-gone-0123456789ab"] : nil)
+            let relaunched = TestModel.relaunch(state, guiStateStore: gui)
+            relaunched.sessionClient = client
+            relaunched.v1SessionsEnded = .init(read: { true }, write: {})
+            relaunched.v1ImportFailed = importFailed
+            relaunched.restoreSelection(projects: [])
+            try await Task.sleep(for: .milliseconds(100))
+            #expect(ended.value.isEmpty)
+        }
+    }
 }
 
 /// Actor recording killed session names across the fire-and-forget kill tasks.

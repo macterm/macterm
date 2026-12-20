@@ -113,4 +113,25 @@ struct V1SessionsTests {
         #expect(me.ppid == getppid())
         #expect(me.sid == getsid(0))
     }
+
+    /// The launch sweep ends only the daemons of this app's bundle with a
+    /// Macterm name: a zmx of the user and another copy of Macterm keep
+    /// theirs.
+    @Test
+    func a_macterm_daemon_has_the_zmx_of_the_bundle_and_a_macterm_name() {
+        let app = "/Applications/Macterm.app"
+        let zmx = app + "/Contents/Resources/zmx/zmx"
+        let name = "macterm-api-0123456789ab"
+        #expect(V1Sessions.mactermSession(argv: [zmx, "__daemon", name], bundlePath: app) == name)
+        #expect(V1Sessions.mactermSession(argv: [zmx, "__daemon", name, "--", "/bin/zsh"], bundlePath: app) == name)
+        #expect(V1Sessions.mactermSession(argv: ["/opt/homebrew/bin/zmx", "__daemon", name], bundlePath: app) == nil)
+        #expect(V1Sessions.mactermSession(argv: [zmx, "__daemon", name], bundlePath: "/tmp/Macterm Debug.app") == nil)
+        #expect(V1Sessions.mactermSession(argv: [zmx, "__daemon", "work"], bundlePath: app) == nil)
+        #expect(V1Sessions.mactermSession(argv: [zmx, "attach", name], bundlePath: app) == nil)
+        let processes = [
+            V1Sessions.Process(pid: 10, ppid: 1, sid: 10, argv: [zmx, "__daemon", name]),
+            V1Sessions.Process(pid: 11, ppid: 1, sid: 11, argv: ["/usr/local/bin/zmx", "__daemon", "macterm-own-0123456789ab"]),
+        ]
+        #expect(V1Sessions.mactermSessions(in: processes, bundlePath: app) == [name])
+    }
 }
