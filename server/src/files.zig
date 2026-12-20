@@ -140,7 +140,10 @@ fn answer(call: Call, e: std.c.E, buffer: []u8) Answer {
     if (call == .open) switch (e) {
         .NOENT, .NOTDIR, .LOOP, .NAMETOOLONG => return .{ .code = .not_found, .message = "The file does not exist." },
         .ACCES, .PERM => return .{ .code = .forbidden, .message = "The user of the server may not read the file." },
-        .ISDIR => return .{ .code = .invalid_args, .message = "The path is not a regular file." },
+        // The flags of the open are valid, so EINVAL is about what is at the
+        // path: macOS gives it for a FIFO that changes during the open
+        // (issue 1034, the race of a symlink between a file and a FIFO).
+        .ISDIR, .INVAL => return .{ .code = .invalid_args, .message = "The path is not a regular file." },
         else => {},
     };
     const message = if (std.enums.tagName(std.c.E, e)) |name|
@@ -171,8 +174,10 @@ test "an errno of the open that is about the path keeps its code" {
     try std.testing.expectEqual(m.ErrorCode.forbidden, answer(.open, .ACCES, &buffer).code);
     try std.testing.expectEqual(m.ErrorCode.forbidden, answer(.open, .PERM, &buffer).code);
     try std.testing.expectEqual(m.ErrorCode.invalid_args, answer(.open, .ISDIR, &buffer).code);
+    try std.testing.expectEqual(m.ErrorCode.invalid_args, answer(.open, .INVAL, &buffer).code);
     // The same errno of a later call is not about the path.
     try std.testing.expectEqual(m.ErrorCode.unavailable, answer(.read, .ISDIR, &buffer).code);
+    try std.testing.expectEqual(m.ErrorCode.unavailable, answer(.stat, .INVAL, &buffer).code);
 }
 
 test "a regular file reads in full, and a short file gives what it has" {
