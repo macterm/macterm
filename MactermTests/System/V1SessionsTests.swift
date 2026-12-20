@@ -113,4 +113,46 @@ struct V1SessionsTests {
         #expect(me.ppid == getppid())
         #expect(me.sid == getsid(0))
     }
+
+    /// The launch sweep ends only the daemons of this app's bundle with a
+    /// Macterm name: a zmx of the user and another copy of Macterm keep
+    /// theirs.
+    @Test
+    func a_macterm_daemon_has_the_zmx_of_the_bundle_and_a_macterm_name() {
+        let app = "/Applications/Macterm.app"
+        let zmx = app + "/Contents/Resources/zmx/zmx"
+        let name = "macterm-api-0123456789ab"
+        #expect(V1Sessions.mactermSession(argv: [zmx, "__daemon", name], bundlePath: app) == name)
+        #expect(V1Sessions.mactermSession(argv: [zmx, "__daemon", name, "--", "/bin/zsh"], bundlePath: app) == name)
+        #expect(V1Sessions.mactermSession(argv: ["/opt/homebrew/bin/zmx", "__daemon", name], bundlePath: app) == nil)
+        #expect(V1Sessions.mactermSession(argv: [zmx, "__daemon", name], bundlePath: "/tmp/Macterm Debug.app") == nil)
+        #expect(V1Sessions.mactermSession(argv: [zmx, "__daemon", "work"], bundlePath: app) == nil)
+        #expect(V1Sessions.mactermSession(argv: [zmx, "attach", name], bundlePath: app) == nil)
+        let processes = [
+            V1Sessions.Process(pid: 10, ppid: 1, sid: 10, argv: [zmx, "__daemon", name]),
+            V1Sessions.Process(pid: 11, ppid: 1, sid: 11, argv: ["/usr/local/bin/zmx", "__daemon", "macterm-own-0123456789ab"]),
+        ]
+        #expect(V1Sessions.mactermSessions(in: processes, bundlePath: app) == [name])
+    }
+
+    /// A unit-test host and a hermetic run share the process table with the
+    /// user's real sessions: the sweep gets no name there, and does not scan.
+    @Test
+    func a_hermetic_run_and_the_test_host_sweep_nothing() {
+        let app = "/Applications/Macterm.app"
+        let daemon = V1Sessions.Process(
+            pid: 10, ppid: 1, sid: 10, argv: [app + "/Contents/Resources/zmx/zmx", "__daemon", "macterm-api-0123456789ab"]
+        )
+        var scanned = false
+        let scan: () -> [V1Sessions.Process]? = {
+            scanned = true
+            return [daemon]
+        }
+        #expect(V1Sessions.sweepableSessions(runsSessions: true, isHermetic: true, bundlePath: app, snapshot: scan)?.isEmpty == true)
+        #expect(V1Sessions.sweepableSessions(runsSessions: false, isHermetic: false, bundlePath: app, snapshot: scan)?.isEmpty == true)
+        #expect(!scanned)
+        #expect(V1Sessions
+            .sweepableSessions(runsSessions: true, isHermetic: false, bundlePath: app, snapshot: scan) == ["macterm-api-0123456789ab"])
+        #expect(V1Sessions.sweepableSessions(runsSessions: true, isHermetic: false, bundlePath: app, snapshot: { nil }) == nil)
+    }
 }
