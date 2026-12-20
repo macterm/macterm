@@ -193,6 +193,47 @@ struct AdaptiveIconRendererTests {
         if !(onGrid && violet && !panes.contains(false)) { throw RenderSummary(text: Self.describe(image)) }
     }
 
+    /// A gradient for a group (`AdaptiveIconRequest.gradients`, the frames
+    /// of a fixed theme) runs from the top of the icon to the bottom.
+    @Test
+    func aGradientPaintsAGroupFromTopToBottom() async throws {
+        guard #available(macOS 26, *) else { return }
+        try #require(
+            FileManager.default.isExecutableFile(atPath: AdaptiveIconRenderer.bundledHelperURL.path),
+            "the test host has no Contents/Helpers/macterm-icon-renderer"
+        )
+        var request = Self.request
+        request.gradients = [.init(
+            group: request.layers.count - 1,
+            top: .init(red: 1, green: 0, blue: 0),
+            bottom: .init(red: 0, green: 0, blue: 1)
+        )]
+        let png = try await AdaptiveIconRenderer.render(request, timeout: 45).get()
+        let image = try #require(NSBitmapImageRep(data: png))
+        // The silver frame at the top middle and at the bottom middle, at
+        // 256 px: the body runs from 25 px to 231 px, and the frame is its
+        // outer 10 px.
+        let top = image.colorAt(x: 128, y: 30)?.usingColorSpace(.sRGB)
+        let bottom = image.colorAt(x: 128, y: 226)?.usingColorSpace(.sRGB)
+        let painted = top.map { Self.dominant($0) == .red } == true && bottom.map { Self.dominant($0) == .blue } == true
+        if !painted { throw RenderSummary(text: Self.describe(image)) }
+    }
+
+    /// A gradient for a group that the icon does not have is a changed icon.
+    @Test
+    func aGradientForAMissingGroupIsAStructureChange() async throws {
+        guard #available(macOS 26, *) else { return }
+        try #require(FileManager.default.isExecutableFile(atPath: AdaptiveIconRenderer.bundledHelperURL.path))
+        var request = Self.request
+        request.gradients = [.init(group: request.layers.count, top: request.backgroundTop, bottom: request.backgroundBottom)]
+        let result = await AdaptiveIconRenderer.render(request, timeout: 45)
+        guard case let .failure(.exited(code, _)) = result else {
+            Issue.record("the helper did not refuse the request: \(result)")
+            return
+        }
+        #expect(code == AdaptiveIconRenderExit.structureChanged.rawValue)
+    }
+
     private enum Channel { case red, green, blue }
 
     /// The silver frame (blue) and the dark ring (red) at the top middle, at
