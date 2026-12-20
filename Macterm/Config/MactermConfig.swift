@@ -91,7 +91,7 @@ final class MactermConfig {
         let body = Self.overridesBody(
             windowOpacity: Preferences.shared.windowOpacity,
             userConfigText: userConfigText,
-            shimDirectory: Self.sshShimDirectory(),
+            shimDirectory: Self.sshShimDirectory,
             animations: .init(
                 smoothScrolling: Preferences.shared.smoothScrolling,
                 smoothScrollRows: Preferences.shared.snapScrollToRow,
@@ -252,7 +252,7 @@ final class MactermConfig {
     static func overridesBody(
         windowOpacity: Double,
         userConfigText: String?,
-        shimDirectory: String?,
+        shimDirectory: String,
         animations: Animations = .none
     ) -> String {
         var overrides = [
@@ -283,19 +283,13 @@ final class MactermConfig {
         // the shim's directory so those features work with no Ghostty.app
         // installed; libghostty would otherwise auto-populate it with the
         // host executable's directory (Contents/MacOS), where no `ghostty`
-        // exists. Only if the shim is missing from the bundle (a broken or
-        // partial build) are the ssh features forced off, so the wrapper
-        // falls through to plain `ssh` instead of dying on a bad exec.
-        //
+        // exists.
+        overrides.append("env = GHOSTTY_BIN_DIR=\(shimDirectory)")
+
         // `path` is always forced off: its sole effect is putting
         // GHOSTTY_BIN_DIR on PATH, and the shim answers nothing but `+ssh` —
         // exposing it as a bare `ghostty` would impersonate the real CLI.
-        var disabledFeatures = ["no-path"]
-        if let shimDirectory {
-            overrides.append("env = GHOSTTY_BIN_DIR=\(shimDirectory)")
-        } else {
-            disabledFeatures.append(contentsOf: ["no-ssh-env", "no-ssh-terminfo"])
-        }
+        let disabledFeatures = ["no-path"]
         // A bare `shell-integration-features = no-path` would replace the
         // user's own value entirely — libghostty re-parses the key from
         // defaults on every occurrence — wiping user flags like `no-cursor`.
@@ -329,18 +323,14 @@ final class MactermConfig {
 
     /// The bundle directory holding the `ghostty` shim that serves the
     /// shell-integration ssh wrapper (`scripts/ghostty-shim.sh`, installed by
-    /// the "Bundle helpers" post-build step), or nil when the shim isn't
-    /// there — a broken or partial build, in which case `regenerate` forces
-    /// the ssh features off rather than let the wrapper exec a missing file.
+    /// the "Bundle helpers" post-build step, which fails the build if it
+    /// cannot copy it).
     /// Its own directory, NOT `Resources/bin` or `Contents/MacOS`, because
     /// both of those land on pane PATHs and a `ghostty` that only answers
     /// `+ssh` must never be reachable by name.
-    static func sshShimDirectory() -> String? {
-        guard let dir = Bundle.main.resourceURL?
-            .appendingPathComponent("ssh-bridge", isDirectory: true)
-        else { return nil }
-        let shim = dir.appendingPathComponent("ghostty").path
-        return FileManager.default.isExecutableFile(atPath: shim) ? dir.path : nil
+    static var sshShimDirectory: String {
+        (Bundle.main.resourceURL ?? Bundle.main.bundleURL)
+            .appendingPathComponent("ssh-bridge", isDirectory: true).path
     }
 
     /// The user's Ghostty root-config text in load order, read for merging
