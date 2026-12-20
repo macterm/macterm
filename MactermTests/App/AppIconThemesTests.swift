@@ -13,25 +13,36 @@ struct AppIconThemesTests {
         ["light", "dark"].map { "app-icon-\(theme)-\($0)" }
     }
 
-    /// The sources of the images, in the order of `sources` in
-    /// `scripts/app-icon/themes.swift`.
-    private static func sources() throws -> [String] {
-        let assets = try FileManager.default.contentsOfDirectory(atPath: root.appending(path: "Macterm/AppIcon.icon/Assets").path)
+    /// The sources of the images, then the images, in the order of the stamp
+    /// that `scripts/app-icon/themes.swift` writes.
+    private static func stampedFiles() throws -> [String] {
+        let folder = "Macterm/AppIcon.icon/Assets"
+        let assets = try FileManager.default.contentsOfDirectory(atPath: root.appending(path: folder).path)
         return ["Macterm/AppIcon.icon/icon.json"]
-            + assets.filter { $0.hasSuffix(".png") }.sorted().map { "Macterm/AppIcon.icon/Assets/\($0)" }
-            + ["scripts/app-icon/themes.swift", "IconRenderer/main.swift"]
+            + assets.filter { !$0.hasPrefix(".") }.sorted().map { "\(folder)/\($0)" }
+            + [
+                "scripts/app-icon/themes.swift",
+                "Macterm/App/AdaptiveIconRequest.swift",
+                "IconRenderer/main.swift",
+                "IconRenderer/RequiredSymbols.swift",
+                "IconRenderer/PrivateInterfaces/IconRendering.swiftmodule/arm64-apple-macos.swiftinterface",
+                "IconRenderer/PrivateInterfaces/CoreUIPrivate/CoreUIPrivate.h",
+            ]
+            + images.map { "Macterm/AppIconThemes/\($0).png" }
     }
 
+    /// A changed source with old images, and an image that is not the one
+    /// that the script drew, both fail.
     @Test
     func the_images_are_drawn_from_the_current_icon() throws {
-        let stamp = try Self.sources().map { path in
+        let stamp = try Self.stampedFiles().map { path in
             let data = try Data(contentsOf: Self.root.appending(path: path))
             return "\(SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined())  \(path)\n"
         }.joined()
         let saved = try String(contentsOf: Self.root.appending(path: "Macterm/AppIconThemes/sources.sha256"), encoding: .utf8)
         #expect(
             saved == stamp,
-            "The app icon, its theme colors or the helper changed. Run scripts/app-icon/themes.sh and commit Macterm/AppIconThemes."
+            "A source of the theme images, or an image, changed. Run scripts/app-icon/themes.sh and commit Macterm/AppIconThemes."
         )
     }
 

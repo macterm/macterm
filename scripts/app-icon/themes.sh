@@ -9,39 +9,36 @@
 # draws them from the compiled icon. The script therefore builds Debug first,
 # and it needs macOS 26 or later on Apple silicon, as the adaptive icon does.
 #
-# Usage:
-#   scripts/app-icon/themes.sh              build Debug, then draw the images
-#   scripts/app-icon/themes.sh --no-build   use the last Debug build
+# The script always builds first, because the stamp hashes the sources in the
+# tree: images from an older build would get a stamp that they do not match.
+#
+# Usage: scripts/app-icon/themes.sh
 set -euo pipefail
 
-PROJECT_ROOT="$PWD"
+if [[ $# -ne 0 ]]; then
+  echo "Usage: scripts/app-icon/themes.sh" >&2
+  exit 2
+fi
+
+PROJECT_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+cd "$PROJECT_ROOT"
 DERIVED_DATA="$PROJECT_ROOT/build/DerivedData"
 APP="$DERIVED_DATA/Build/Products/Debug/Macterm Debug.app"
 
-build=true
-for arg in "$@"; do
-  case "$arg" in
-    --no-build) build=false ;;
-    *) echo "Unknown argument: $arg" >&2; exit 2 ;;
-  esac
-done
-
-if $build; then
-  "$PROJECT_ROOT/scripts/setup.sh"
-  xcodegen generate --spec "$PROJECT_ROOT/project.yml" >/dev/null
-  xcodebuild \
-    -project Macterm.xcodeproj \
-    -scheme Macterm \
-    -configuration Debug \
-    -derivedDataPath "$DERIVED_DATA" \
-    build \
-    | (xcbeautify --quiet 2>/dev/null || cat)
-fi
+"$PROJECT_ROOT/scripts/setup.sh"
+xcodegen generate --spec "$PROJECT_ROOT/project.yml" >/dev/null
+xcodebuild \
+  -project Macterm.xcodeproj \
+  -scheme Macterm \
+  -configuration Debug \
+  -derivedDataPath "$DERIVED_DATA" \
+  build \
+  | (xcbeautify --quiet 2>/dev/null || cat)
 
 HELPER="$APP/Contents/Helpers/macterm-icon-renderer"
 CATALOG="$APP/Contents/Resources/Assets.car"
 if [[ ! -x "$HELPER" || ! -f "$CATALOG" ]]; then
-  echo "No Debug build at $APP. Run the script without --no-build." >&2
+  echo "The Debug build at $APP has no icon helper or no asset catalog." >&2
   exit 1
 fi
 

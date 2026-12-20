@@ -202,21 +202,35 @@ struct AdaptiveIconRendererTests {
             FileManager.default.isExecutableFile(atPath: AdaptiveIconRenderer.bundledHelperURL.path),
             "the test host has no Contents/Helpers/macterm-icon-renderer"
         )
+        // The dark ring is green and keeps it: the gradient is for the
+        // silver frame only.
         var request = Self.request
+        request.layers[AdaptiveIconRequest.Part.darkRingGroup] = .init(red: 0, green: 1, blue: 0)
         request.gradients = [.init(
-            group: request.layers.count - 1,
+            group: AdaptiveIconRequest.Part.silverFrameGroup,
             top: .init(red: 1, green: 0, blue: 0),
             bottom: .init(red: 0, green: 0, blue: 1)
         )]
         let png = try await AdaptiveIconRenderer.render(request, timeout: 45).get()
         let image = try #require(NSBitmapImageRep(data: png))
-        // The silver frame at the top middle and at the bottom middle, at
-        // 256 px: the body runs from 25 px to 231 px, and the frame is its
-        // outer 10 px.
-        let top = image.colorAt(x: 128, y: 30)?.usingColorSpace(.sRGB)
-        let bottom = image.colorAt(x: 128, y: 226)?.usingColorSpace(.sRGB)
-        let painted = top.map { Self.dominant($0) == .red } == true && bottom.map { Self.dominant($0) == .blue } == true
+        /// At 256 px the body runs from 25 px to 231 px. The silver frame is
+        /// its outer 10 px, and the dark ring the next 11.
+        func shows(_ channel: Channel, x: Int, y: Int) -> Bool {
+            image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB).map { Self.dominant($0) == channel && $0.alphaComponent > 0.5 } ?? false
+        }
+        let painted = shows(.red, x: 128, y: 30) && shows(.blue, x: 128, y: 226) && shows(.green, x: 128, y: 41)
+            && shows(.green, x: 128, y: 215)
         if !painted { throw RenderSummary(text: Self.describe(image)) }
+    }
+
+    /// A request of the app, which has no gradients, reads as before.
+    @Test
+    func aRequestWithNoGradientsDecodes() throws {
+        var request = Self.request
+        request.gradients = nil
+        let json = try #require(String(data: JSONEncoder().encode(request), encoding: .utf8))
+        #expect(!json.contains("gradients"))
+        #expect(try JSONDecoder().decode(AdaptiveIconRequest.self, from: Data(json.utf8)) == request)
     }
 
     /// A gradient for a group that the icon does not have is a changed icon.

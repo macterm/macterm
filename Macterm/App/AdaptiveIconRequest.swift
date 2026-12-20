@@ -24,9 +24,29 @@ struct AdaptiveIconRequest: Codable, Equatable, Hashable {
         var color: Color
     }
 
-    /// A gradient for every layer of group `group`, top to bottom: the
-    /// frames of a fixed theme (`scripts/app-icon/themes.swift`), which a
-    /// flat color makes dull.
+    /// Where the parts of the icon are, as `group` and `element` count them.
+    /// The groups are bottom to top. The layers of a group are in
+    /// IconRendering's order, which is the reverse of `layers` in `icon.json`.
+    /// The app's paint (`AdaptiveIcon`) and the fixed themes
+    /// (`scripts/app-icon/themes.swift`) both use these values.
+    enum Part {
+        /// The characters' group, the bottom one.
+        static let charactersGroup = 0
+        /// The glass pane's group: the four panes and the cross.
+        static let paneGroup = 1
+        static let darkRingGroup = 2
+        static let silverFrameGroup = 3
+        /// The cross: the first layer of the pane's group.
+        static let crossElement = 0
+        /// The screen's gradient: the bottom layer of the characters' group.
+        static let screenGradientElement = 0
+        /// The cross's shade: the top layer of the characters' group.
+        static let crossShadeElement = 2
+    }
+
+    /// A gradient for every layer of group `group`, top to bottom. A fixed
+    /// theme (`scripts/app-icon/themes.swift`) paints its frames with it,
+    /// because a frame in one flat color shows no light.
     struct Gradient: Codable, Equatable, Hashable {
         var group: Int
         var top: Color

@@ -35,22 +35,22 @@ enum AdaptiveIcon {
     /// Where the cross is: the glass pane's group (the second from the bottom),
     /// and the first of its layers in IconRendering's order, which is the
     /// reverse of `layers` in `icon.json`.
-    static let crossGroup = 1
-    static let crossElement = 0
+    static let crossGroup = AdaptiveIconRequest.Part.paneGroup
+    static let crossElement = AdaptiveIconRequest.Part.crossElement
     /// The cross is the theme's white, palette 7: it follows the theme, and
     /// it stays light, as the silver frame is.
     static let crossEntry = 7
     /// The characters' group (the bottom one), and the palette entry the
     /// characters take: blue, one color over the whole screen.
-    static let charactersGroup = 0
+    static let charactersGroup = AdaptiveIconRequest.Part.charactersGroup
     /// The screen's gradient: the bottom layer of the characters' group. Over
     /// the background, which is the theme's background color, it lays the lid
     /// at the top of the screen and fades it out toward the bottom, along the
     /// cross's turn.
-    static let screenGradientElement = 0
+    static let screenGradientElement = AdaptiveIconRequest.Part.screenGradientElement
     /// The cross's shade: the top layer of the characters' group, black in
     /// every theme, as a shadow is.
-    static let crossShadeElement = 2
+    static let crossShadeElement = AdaptiveIconRequest.Part.crossShadeElement
     static let crossShade = Color(red: 0, green: 0, blue: 0)
     static let characterBase = 4
 
