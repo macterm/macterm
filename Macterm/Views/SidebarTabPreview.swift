@@ -482,12 +482,18 @@ private final class SidebarTabPreviewModel {
 /// The content of the preview: the tab's panes as the switcher's card shows
 /// them, at the tab's own aspect. They fill the whole popover: the
 /// background of each pane and the gaps between the panes go on to its
-/// outline. The pictures stay in the safe area, so the round corners and the
-/// arrow cut no text. The separator color fills the gaps.
+/// outline. The pictures stay `padding` in from the safe area (Ethan, issue
+/// 1045: the edge was cut off), so the round corners and the arrow cut no
+/// text and no edge of a picture. The padding is safe area
+/// (`safeAreaPadding`), so the pane backgrounds fill it. The separator color
+/// fills the gaps.
 private struct SidebarTabPreviewContent: View {
     let model: SidebarTabPreviewModel
     @Environment(AppState.self)
     private var appState
+
+    /// The space between the pictures and the safe area of the popover.
+    static let padding: CGFloat = 8
 
     var body: some View {
         if let tab = model.tab {
@@ -499,6 +505,7 @@ private struct SidebarTabPreviewContent: View {
             let width = min(SidebarTabPreview.maxPreviewWidth, SidebarTabPreview.maxPreviewHeight * aspect)
             PaneMosaic(node: tab.splitRoot, fillsSafeArea: true)
                 .frame(width: width, height: width / aspect)
+                .safeAreaPadding(Self.padding)
                 .background(Color(nsColor: .separatorColor))
                 // The row already has the tab's title.
                 .accessibilityHidden(true)
