@@ -213,7 +213,8 @@ final class AppActions {
                     state: Self.runState(pane.executionState),
                     failed: pane.unseenRunFailed,
                     mirror: (pane.sessionName.flatMap { clients[$0]?.count } ?? 0) > 1,
-                    leader: appState.isLeader(pane)
+                    leader: appState.isLeader(pane),
+                    outdated: appState.runsOutdatedSession(pane)
                 )
             }
         )

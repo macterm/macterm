@@ -9,16 +9,22 @@ private let logger = Logger(subsystem: appBundleID, category: "AppState+SessionR
 /// the new build, in the same folder. It ends the old shell, so it runs
 /// only when the user asks, and it asks first when a program runs.
 extension AppState {
+    /// Whether the pane's session runs an older build: a v2 session of an
+    /// older server (`outdatedSessions`), or a v1 session that this launch
+    /// keeps (`KeptV1Sessions`).
+    func runsOutdatedSession(_ pane: Pane) -> Bool {
+        guard !pane.isRemote, let session = pane.sessionName else { return false }
+        return outdatedSessions.contains(session) || keptV1Sessions.names.contains(session)
+    }
+
     /// The panes of `tab` whose session runs an older build.
     func outdatedPanes(in tab: TerminalTab) -> [Pane] {
-        tab.splitRoot.allPanes().filter { pane in
-            !pane.isRemote && pane.sessionName.map(outdatedSessions.contains) == true
-        }
+        tab.splitRoot.allPanes().filter(runsOutdatedSession)
     }
 
     /// Whether a session of `tab` runs an older build.
     func tabRunsOlderSession(_ tab: TerminalTab) -> Bool {
-        !outdatedSessions.isEmpty && !outdatedPanes(in: tab).isEmpty
+        !outdatedPanes(in: tab).isEmpty
     }
 
     /// Whether the pane shows the badge: its session runs an older build.
@@ -26,12 +32,42 @@ extension AppState {
     /// the quick terminal or of a desktop widget shows it as a pane of a
     /// project tab does (Ethan, feedback 2026-11-23).
     func showsOutdatedSessionBadge(_ pane: Pane) -> Bool {
-        guard !pane.isRemote,
-              let session = pane.sessionName,
-              outdatedSessions.contains(session),
-              let tab = model.locate(pane: pane.id)?.tab
-        else { return false }
-        return !outdatedPanes(in: tab).isEmpty
+        runsOutdatedSession(pane) && model.locate(pane: pane.id) != nil
+    }
+
+    /// The folder of the new pane of a restart. For a v1 pane, it is the
+    /// folder of the v1 shell: a kept pane has a program in front, whose
+    /// folder can be another one or unreadable (research 0983 section 4).
+    func restartFolder(of pane: Pane) -> String {
+        if runsKeptV1Session(pane), let shell = pane.sessionShell,
+           let folder = V1Sessions.shellWorkingDirectory(shellPID: shell.pid)
+        {
+            return folder
+        }
+        return pane.liveLocalWorkingDirectory() ?? pane.projectPath
+    }
+
+    /// The help of the Outdated pill of the pane.
+    func outdatedSessionHelp(_ pane: Pane) -> String {
+        if runsKeptV1Session(pane) {
+            return String(localized: """
+            This session is from an older version of Macterm. Programs in it can fail to open \
+            protected folders, such as Documents. Click to restart it in a new shell.
+            """)
+        }
+        return String(localized: """
+        This session is from an older version of Macterm. \
+        Click to restart it.
+        """)
+    }
+
+    /// Whether the pane shows a v1 session that this launch keeps. A program
+    /// in it that asks for a protected folder after the update can be
+    /// refused, and a restart gives it a shell that can ask (research 0983
+    /// section 3).
+    func runsKeptV1Session(_ pane: Pane) -> Bool {
+        guard !pane.isRemote, let session = pane.sessionName else { return false }
+        return keptV1Sessions.names.contains(session)
     }
 
     /// The badge's click: restart this pane's session.
@@ -69,7 +105,9 @@ extension AppState {
     /// Replace each older pane of the tab with a new pane in the folder
     /// where the old shell is (`pane.replace`). The tab keeps its shape,
     /// focus and zoom. The old pane leaves the model, and the server ends
-    /// its session with its shell.
+    /// its session with its shell. The server does not know a v1 session:
+    /// the app ends it when the old pane leaves the model
+    /// (`AppState.endV1Sessions`).
     func restartSessions(tabID: UUID, projectID: UUID, paneID: UUID? = nil) {
         guard let tab = model.tabs(of: projectID).first(where: { $0.id == tabID }) else { return }
         let olds = panesToRestart(in: tab, paneID: paneID)
@@ -78,7 +116,7 @@ extension AppState {
         var fresh: [Pane] = []
         for old in olds {
             let pane = Pane(
-                projectPath: old.liveLocalWorkingDirectory() ?? old.projectPath,
+                projectPath: restartFolder(of: old),
                 projectID: old.projectID,
                 sessionSlug: old.sessionSlug
             )

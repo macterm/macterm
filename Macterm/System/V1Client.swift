@@ -7,8 +7,9 @@ private let logger = Logger(subsystem: appBundleID, category: "V1Client")
 /// whose session is in the set attaches to the v1 daemon
 /// (`PaneLink.Transport.v1`), and Macterm makes no v2 session for it. The
 /// state is the app's only: the model and the server do not know of it.
+/// A kept pane shows the Outdated pill, so views follow the set.
 /// Migration code: it goes with `V1Sessions`.
-@MainActor
+@MainActor @Observable
 final class KeptV1Sessions {
     static let shared = KeptV1Sessions()
 
