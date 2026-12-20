@@ -3131,11 +3131,17 @@ struct AppStateTests {
 
     // MARK: - The end of v1 sessions with no pane
 
-    /// A client that records each v1 session that it ends.
-    private func recordingV1Client(running: Set<String>? = []) -> (SessionClient, LockedBox<[[String]]>) {
+    /// A client that records each v1 session that it ends, and each scan of
+    /// the sweep in `scans`.
+    private func recordingV1Client(
+        running: Set<String>? = [], scans: LockedBox<Int> = LockedBox(0)
+    ) -> (SessionClient, LockedBox<[[String]]>) {
         let ended = LockedBox<[[String]]>([])
         var client = SessionClient.noop
-        client.v1SessionNames = { running }
+        client.v1SessionNames = {
+            scans.mutate { $0 += 1 }
+            return running
+        }
         client.endV1Sessions = { names in
             ended.mutate { $0.append(names) }
             return true
@@ -3167,6 +3173,25 @@ struct AppStateTests {
         #expect(!KeptV1Sessions.shared.names.contains(kept))
     }
 
+    /// While the flag is not set, a v1 daemon can run under the name of a
+    /// pane that is not kept: its link stopped at an unknown `list`. Each
+    /// local pane that closes then tries its name.
+    @Test
+    func a_closed_pane_tries_its_name_while_the_v1_sessions_did_not_all_end() async throws {
+        let state = makeAppState()
+        let (client, ended) = recordingV1Client()
+        state.sessionClient = client
+        state.v1SessionsEnded = .init(read: { false }, write: {})
+        let p = seedProject(state)
+        state.splitPane(direction: .horizontal, projectID: p.id, projects: [p])
+        let pane = try #require(state.liveTabs[p.id]?.activeTab).splitRoot.allPanes()[1]
+
+        state.closePane(pane.id, projectID: p.id)
+
+        await waitUntil { !ended.value.isEmpty }
+        #expect(ended.value == [[pane.session]])
+    }
+
     /// A v1 session that no pane names ends at each launch, also when the
     /// flag says that the v1 sessions ended: a kept pane can close after
     /// that. A session that a pane names stays for its pane.
@@ -3176,13 +3201,13 @@ struct AppStateTests {
         let claimed = try #require(quick.tab).splitRoot.allPanes()[0].session
         state.persistState()
         let unclaimed = "macterm-gone-0123456789ab"
-        let (client, ended) = recordingV1Client(running: [claimed, unclaimed])
+        let (client, ended) = recordingV1Client(running: [claimed, unclaimed, "macterm-gone-ba9876543210"])
         let relaunched = TestModel.relaunch(state, guiStateStore: gui)
         relaunched.sessionClient = client
         relaunched.v1SessionsEnded = .init(read: { true }, write: {})
         relaunched.restoreSelection(projects: [])
         await waitUntil { !ended.value.isEmpty }
-        #expect(ended.value == [[unclaimed]])
+        #expect(ended.value == [[unclaimed, "macterm-gone-ba9876543210"].sorted()])
     }
 
     /// No sweep without the names of the panes: an import that failed, or
@@ -3192,13 +3217,22 @@ struct AppStateTests {
         let (state, _, gui) = try makeQuickTerminalFixture()
         state.persistState()
         for importFailed in [true, false] {
-            let (client, ended) = recordingV1Client(running: importFailed ? ["macterm-gone-0123456789ab"] : nil)
+            let scans = LockedBox(0)
+            let (client, ended) = recordingV1Client(running: importFailed ? ["macterm-gone-0123456789ab"] : nil, scans: scans)
             let relaunched = TestModel.relaunch(state, guiStateStore: gui)
             relaunched.sessionClient = client
             relaunched.v1SessionsEnded = .init(read: { true }, write: {})
             relaunched.v1ImportFailed = importFailed
             relaunched.restoreSelection(projects: [])
-            try await Task.sleep(for: .milliseconds(100))
+            if importFailed {
+                // The sweep does not start, so there is no scan to wait for.
+                try await Task.sleep(for: .milliseconds(100))
+                #expect(scans.value == 0)
+            } else {
+                await waitUntil { scans.value > 0 }
+                try await Task.sleep(for: .milliseconds(50))
+                #expect(scans.value == 1)
+            }
             #expect(ended.value.isEmpty)
         }
     }

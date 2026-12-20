@@ -1615,13 +1615,13 @@ final class AppState {
     /// surfaces go (the closing ghost first), and a remote pane's session
     /// ends over its host's link, because the server has no link to a host
     /// (design/010 §5). The server ends a local pane's session itself, but
-    /// it does not know a kept v1 session: the app ends that one.
+    /// it does not know a v1 session: the app ends that one.
     private func panesLeftModel(_ panes: [Pane], records: [MactermProtocol.PaneRemoved]) {
         let gone = Dictionary(panes.map { (model.wire($0.id), $0) }, uniquingKeysWith: { first, _ in first })
         for record in records where record.host != nil {
             gone[record.id]?.killPersistentSession(using: sessionClient)
         }
-        endKeptV1Sessions(of: panes)
+        endV1Sessions(of: panes)
         if tabCycler.forgetPreviews(of: panes) || sidebarTabPreview.involves(panes) { sidebarTabPreview.dismiss() }
         for pane in panes {
             SurfaceRegistry.shared.destroySurfaces(of: pane)
@@ -2002,29 +2002,35 @@ final class AppState {
         }
     }
 
-    /// Ends the kept v1 sessions of panes that left the model. A kept pane
-    /// that closes would else leave its program running with no pane until
-    /// a reboot. Before the surfaces go: the end of a pane's link removes
-    /// the name from `KeptV1Sessions`.
-    private func endKeptV1Sessions(of panes: [Pane]) {
+    /// Ends the v1 sessions of the local panes that left the model. If the
+    /// app does not end it, the program of a closed pane runs on with no
+    /// pane. While the flag is not set, it tries the name of each local
+    /// pane: a pane whose link stopped at an unknown `list` shows a v2
+    /// session, and its v1 daemon can still run (`PaneLink`). `V1Sessions.end`
+    /// matches only a v1 daemon, so a v2 session is safe. The kept set is
+    /// read before the surfaces go, because the end of a link changes it.
+    private func endV1Sessions(of panes: [Pane]) {
         let kept = KeptV1Sessions.shared
-        let names = panes.compactMap(\.sessionName).filter(kept.names.contains)
+        let local = panes.filter { !$0.isRemote }.compactMap(\.sessionName)
+        let names = v1SessionsEnded.read() ? local.filter(kept.names.contains) : local
         guard !names.isEmpty else { return }
         names.forEach(kept.remove)
-        logger.info("Ending \(names.count, privacy: .public) kept v1 session(s) of closed panes")
         Task { [sessionClient] in
             if await !sessionClient.endV1Sessions(names.sorted()) {
-                logger.error("Kept v1 session(s) of closed panes still run; the launch sweep ends them")
+                logger.error("A v1 session of a closed pane still runs; the launch sweep tries again")
             }
         }
     }
 
-    /// Ends each v1 session of this app that no pane names, at each launch: a
-    /// kept pane that closed while its end failed, or that `pane close`
-    /// removed while the app was not running. Not once like
-    /// `endIdleV1Sessions`: the flag can be set while such a session runs.
-    /// The claims are read after the scan, as in `sweepLocalOrphans`. Not
-    /// when the v1 files were not imported: then no pane names them.
+    /// Ends each v1 session of this app that no pane names. This covers a
+    /// close while the app did not run (`pane close`) and an end that
+    /// failed. It runs at each launch and does not read the flag, because a
+    /// kept pane can close after the flag is set. It also ends the v1
+    /// sessions of a return to v1, because the import runs only once. A v1
+    /// app at another path is not found (`V1Sessions.mactermSession`). The
+    /// claims are read after the scan, as in `sweepLocalOrphans`. Nothing
+    /// ends when the v1 files were not imported, because then no pane names
+    /// them.
     private func sweepUnclaimedV1Sessions() {
         guard !v1ImportFailed else { return }
         Task { [sessionClient, weak self] in
@@ -2086,7 +2092,7 @@ final class AppState {
 
     /// Every session name a pane of the model claims, in every project: the
     /// pinned tabs, the quick terminal's and the widgets' panes included
-    /// (design/010 §11). The orphan sweep spares these.
+    /// (design/010 §11). The orphan sweep and the v1 sweep spare these.
     private func claimedSessionNames() -> Set<String> {
         Set(allLivePanes().compactMap(\.sessionName))
     }

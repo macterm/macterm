@@ -134,4 +134,25 @@ struct V1SessionsTests {
         ]
         #expect(V1Sessions.mactermSessions(in: processes, bundlePath: app) == [name])
     }
+
+    /// A unit-test host and a hermetic run share the process table with the
+    /// user's real sessions: the sweep gets no name there, and does not scan.
+    @Test
+    func a_hermetic_run_and_the_test_host_sweep_nothing() {
+        let app = "/Applications/Macterm.app"
+        let daemon = V1Sessions.Process(
+            pid: 10, ppid: 1, sid: 10, argv: [app + "/Contents/Resources/zmx/zmx", "__daemon", "macterm-api-0123456789ab"]
+        )
+        var scanned = false
+        let scan: () -> [V1Sessions.Process]? = {
+            scanned = true
+            return [daemon]
+        }
+        #expect(V1Sessions.sweepableSessions(runsSessions: true, isHermetic: true, bundlePath: app, snapshot: scan) == [])
+        #expect(V1Sessions.sweepableSessions(runsSessions: false, isHermetic: false, bundlePath: app, snapshot: scan) == [])
+        #expect(!scanned)
+        #expect(V1Sessions
+            .sweepableSessions(runsSessions: true, isHermetic: false, bundlePath: app, snapshot: scan) == ["macterm-api-0123456789ab"])
+        #expect(V1Sessions.sweepableSessions(runsSessions: true, isHermetic: false, bundlePath: app, snapshot: { nil }) == nil)
+    }
 }

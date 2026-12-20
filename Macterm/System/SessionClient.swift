@@ -39,16 +39,14 @@ struct SessionClient {
     /// unit-test host. Migration code: see `V1Sessions`.
     var v1SessionsToKeep: @Sendable (_ names: Set<String>) -> Set<String> = { _ in [] }
     /// Ends v1's local zmx sessions of these names and their programs
-    /// (`V1Sessions`), at a v2 launch (design/008 §4). True only
+    /// (`V1Sessions`): at a v2 launch (design/008 §4), and for a pane that
+    /// closes. True only
     /// when none of them runs after it. False on the unit-test host, which
     /// tries nothing. Migration code: see `V1Sessions`.
     var endV1Sessions: @Sendable (_ names: [String]) async -> Bool
-    /// The names of the v1 sessions that this app's bundle started
-    /// (`V1Sessions.mactermSessions`), for the launch sweep. nil when the
-    /// process table did not read. None on the unit-test host and in a
-    /// hermetic run: such a run shares the process table with the user's
-    /// real sessions, and its model does not name them. Migration code: see
-    /// `V1Sessions`.
+    /// The names of the v1 sessions that this app's bundle started, for the
+    /// launch sweep (`V1Sessions.sweepableSessions`). nil when the process
+    /// table did not read. Migration code: see `V1Sessions`.
     var v1SessionNames: @Sendable () async -> Set<String>? = { [] }
 }
 
@@ -90,9 +88,10 @@ extension SessionClient {
                 return await V1Sessions.end(names: Set(names), socketDir: ZmxSocketBudget.v1SocketDir())
             },
             v1SessionNames: {
-                guard runsSessions(), !PasswordVault.isHermetic else { return [] }
-                let bundlePath = Bundle.main.bundlePath
-                return V1Sessions.snapshot().map { V1Sessions.mactermSessions(in: $0, bundlePath: bundlePath) }
+                V1Sessions.sweepableSessions(
+                    runsSessions: runsSessions(), isHermetic: PasswordVault.isHermetic,
+                    bundlePath: Bundle.main.bundlePath, snapshot: V1Sessions.snapshot
+                )
             }
         )
     }()
