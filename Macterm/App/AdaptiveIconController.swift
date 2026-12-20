@@ -110,7 +110,12 @@ final class AdaptiveIconController {
     private init() {
         let center = NotificationCenter.default
         observers.append(center.addObserver(forName: .mactermConfigDidChange, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { AdaptiveIconController.shared.refresh() }
+            MainActor.assumeIsolated {
+                // A theme preview of Settings is not a change yet: the icon
+                // renders in a helper, and follows the choice only.
+                guard !GhosttyApp.shared.isPreviewingTheme else { return }
+                AdaptiveIconController.shared.refresh()
+            }
         })
         observers.append(center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { AdaptiveIconController.shared.refresh() }

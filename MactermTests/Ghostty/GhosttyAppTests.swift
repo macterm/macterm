@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import GhosttyKit
 @testable import Macterm
@@ -144,6 +145,93 @@ struct GhosttyAppTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let user = try write("config", "theme = dark:Builtin Tango Dark\n")
         #expect(try themeSides([user]) == nil)
+    }
+
+    /// Macterm's settings are the overrides, which load after the user's
+    /// files and their includes: a `theme` or a `font-size` line of the
+    /// user's config does nothing.
+    @Test
+    func theSettingsWinOverTheUsersFilesAndIncludes() throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let split = try makeSplit()
+        _ = try write("included.conf", "theme = \(split.light)\nfont-size = 30\n")
+        let user = try write("root", "config-file = included.conf\ntheme = \(split.dark)\nfont-size = 20\n")
+        let settings = TerminalSettings(lightTheme: split.light, darkTheme: split.dark, fontSize: 11, paddingX: 1, paddingY: 2)
+        let overrides = try write(
+            "overrides",
+            MactermConfig.overridesBody(windowOpacity: 1, userConfigText: nil, shimDirectory: "/x", terminal: settings)
+        )
+        let config = try makeConfig([user], last: overrides)
+        defer { ghostty_config_free(config) }
+        #expect(GhosttyConfigKey.theme("theme").read(from: config) == ThemeResolver.Sides(light: split.light, dark: split.dark))
+        // `font-size` is an f32 in libghostty.
+        var fontSize: Float = 0
+        #expect(ghostty_config_get(config, &fontSize, "font-size", UInt("font-size".utf8.count)))
+        #expect(fontSize == 11)
+        #expect(ghostty_config_diagnostics_count(config) == 0)
+    }
+
+    /// The user's color keys still apply over the theme of the settings.
+    @Test
+    func theUsersColorKeysApplyOverTheThemeOfTheSettings() throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let split = try makeSplit()
+        let user = try write("root", "theme = \(split.light)\npalette = 1=#abcdef\n")
+        let settings = TerminalSettings(lightTheme: split.dark, darkTheme: split.dark, fontSize: 16, paddingX: 12, paddingY: 12)
+        let overrides = try write(
+            "overrides",
+            MactermConfig.overridesBody(windowOpacity: 1, userConfigText: nil, shimDirectory: "/x", terminal: settings)
+        )
+        let config = try makeConfig([user], last: overrides)
+        defer { ghostty_config_free(config) }
+        let colors = GhosttyApp.readColors(from: config)
+        #expect(colors.background == rgb(0x202020))
+        #expect(colors.palette[0] == rgb(0x303030))
+        #expect(colors.palette[1] == rgb(0xABCDEF))
+    }
+
+    /// A preview of a theme lives in memory: it writes no file and no
+    /// preference, and its end gives the app and each surface the app's
+    /// config again.
+    @Test
+    func aThemePreviewGoesBackToTheConfigOfTheApp() throws {
+        let app = GhosttyApp.shared
+        let original = try #require(app.config)
+        let overrides = MactermConfig.shared.overridesURL
+        let before = try String(contentsOf: overrides, encoding: .utf8)
+        let light = Preferences.shared.terminalLightTheme
+        let (view, window) = try makeLiveView()
+        defer {
+            view.destroySurface()
+            window.close()
+        }
+
+        app.previewTheme("Builtin Tango Light")
+        #expect(app.isPreviewingTheme)
+        let preview = try #require(app.config(disabledCursor: false))
+        #expect(preview != original)
+        #expect(try String(contentsOf: overrides, encoding: .utf8) == before)
+        #expect(Preferences.shared.terminalLightTheme == light)
+
+        app.previewTheme(nil)
+        #expect(!app.isPreviewingTheme)
+        #expect(app.config == original)
+        #expect(app.config(disabledCursor: false) == original)
+    }
+
+    /// A view with a manual surface, in a window that is never on screen.
+    private func makeLiveView() throws -> (GhosttyTerminalNSView, NSWindow) {
+        let view = GhosttyTerminalNSView(paneID: UUID(), workingDirectory: "/tmp", sessionName: "preview-test")
+        view.frame = NSRect(x: 0, y: 0, width: 600, height: 400)
+        view.holdSurfaceCreation()
+        let window = NSWindow(
+            contentRect: NSRect(x: -10000, y: -10000, width: 600, height: 400),
+            styleMask: .borderless, backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentView = view
+        try #require(view.makeManualSurfaceForTesting())
+        return (view, window)
     }
 
     @Test

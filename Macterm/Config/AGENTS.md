@@ -4,11 +4,20 @@ This file loads when you work in `Macterm/Config/`. The root `AGENTS.md` has the
 
 ## Ghostty config pipeline
 
-In automatic mode, Macterm delegates the user layer to `ghostty_config_load_default_files`. Settings can append custom files. `GhosttyApp.loadConfig` loads `macterm-defaults.conf`, then the user files, then `macterm-overrides.conf` (the last one wins). It regenerates both private files (`MactermConfig.regenerate()`) before every load, because the overrides depend on the content of the user. `GhosttyConfigSource` is the seam for raw text, for keys that the C API cannot expose.
+In automatic mode, Macterm delegates the user layer to `ghostty_config_load_default_files`. Settings can append custom files. `GhosttyApp.loadConfig` loads `macterm-defaults.conf`, then the user files and their `config-file` includes, then `macterm-overrides.conf` (the last one wins). The overrides load after the includes, so an include cannot win over them. It regenerates both private files (`MactermConfig.regenerate()`) before every load, because the overrides depend on the content of the user. `GhosttyConfigSource` is the seam for raw text, for keys that the C API cannot expose.
 
 **A remote pane whose connection is lost takes a second config** (`GhosttyApp.config(disabledCursor:)`): the same layers, then `macterm-disabled-cursor.conf` (`MactermConfig.disabledCursorBody`: a faint cursor that does not blink, with the smooth cursor and its trail off). `loadConfig` builds both from the same files at the same moment, and a reload or a soft reload gives each surface its own (`GhosttyTerminalNSView.isCursorDisabled`). Only the app's config reports diagnostics.
 
 **The other side of a `theme = light:X,dark:Y` pair is read from a third config** (`GhosttyApp.splitThemeColors`, for the App Icon preview): the same layers, then `macterm-theme-side.conf` (`ThemeResolver.sideLayer`, a plain `theme = <side>`). libghostty merges the user's color keys over that side as it does for the side in use. A diagnostic that the same config with no side layer does not have gives no colors (`GhosttyApp.readThemeSideColors`). The two sides come from libghostty: `ghostty_config_get(cfg, "theme")` gives the merged value of every file and include (`GhosttyConfigKey.theme`, a fork patch). Macterm never reads the `theme` line from the files itself. If the light side gives no colors, the preview shows one icon. Before the first surface reports its colors, the chrome takes the side in use from the same read.
+
+**Macterm's terminal settings win over the ghostty config** (`TerminalSettings`, Settings → Appearance → Terminal): `theme` (a Light theme and a Dark theme, written as one name or as a `light:X,dark:Y` pair), `font-size`, `window-padding-x` and `window-padding-y`. Ethan: "setting it in ghostty config is now futile".
+
+- They are lines of the overrides (`MactermConfig.overridesBody`). There is no state where they are not set: each has Macterm's default (`TerminalSettings.defaults`) until the user changes it. They are not in `MactermConfig.defaults` or in the template of `config.ghostty`.
+- The other color keys of the user (`background`, `palette`, …) still apply over the theme, as libghostty loads a theme first and every other key over it.
+- `font-family` still comes from the ghostty config.
+- One time for each install, the first launch with these settings copies the theme, the font size and the padding of the user's ghostty config into them (`Preferences.copyTerminalSettingsOnce`, `TerminalSettings.copied`), before the first load. The theme comes from libghostty (includes too). The font size and the padding come from the raw text of the root files: the C API cannot tell a value that the user set from ghostty's default, and the padding has no C shape. A hermetic run does not copy.
+- **A theme preview lives in memory** (`GhosttyApp.previewTheme`). The theme menus (`TerminalThemePopUp`, a native `NSPopUpButton`: SwiftUI's `Picker` does not tell the highlighted item) show the highlighted theme in all of the app: the app's config with `theme = <name>` as its last layer goes to the app and to each surface. libghostty reads a layer only from a file, so that layer is a file in the temporary folder for the time of the load (`GhosttyApp.config(withLastLayer:)`). No preference and no Macterm file changes before a choice. The highlight leaving the items, or a close with no choice, gives the app's config back. A choice saves, and the reload ends the preview. A wait of 80 ms between moves keeps a sweep from loading each theme. The Dock icon waits for the choice (`GhosttyApp.isPreviewingTheme`).
+- The menus list the themes of the user's ghostty themes folder and of the bundle (`TerminalThemeCatalog`), the user's file winning for a name, as libghostty looks. A theme is light or dark by the `background` line of its file.
 
 **`~/.config/macterm/config.ghostty` is a custom config file of the user that Macterm seeds and lists for them** (`MactermConfigFile`). Ghostty.app never reads it, so a key in it applies to Macterm alone.
 
@@ -41,6 +50,7 @@ Overrides that Macterm must lock. The `smooth-scroll`, `smooth-cursor`, `cursor-
 - `background-default-transparent = true`. This is a fork patch. The renderer skips the default background, so that `WindowAppearance` composites the translucency itself.
 - `background-opacity = <Preferences.windowOpacity>`. This is the real value, so that the `background-opacity-cells` of the user works.
 - `background-blur = 0`. Macterm calls the CGS blur SPI.
+- The lines of `TerminalSettings` (see above).
 - `env = GHOSTTY_BIN_DIR=<bundle>/Contents/Resources/ssh-bridge`. This folder holds our `ghostty` shim that relays `+ssh` to `macterm ssh`. Keep it out of any folder in the PATH of the pane.
 - `shell-integration-features`, emitted again with the flags of the user plus `no-path` (`ShellIntegrationFeatures.overrideValue`, #75). You cannot write the key bare.
 
