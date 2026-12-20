@@ -31,7 +31,8 @@ When the pointer rests on a tab row of the sidebar, an `NSPopover` beside the ro
 - No preview for the tab that the window shows, for a row that is renamed, or for an unloaded pinned row.
 - A press, a scroll or a key removes the card (`SidebarTabPreview.inputBegan`), and no new one opens until the pointer goes to another row. Rows that change under a pointer at rest also open none. The keys come from `KeyRouter.registerKeyObserver`: the router consumes a keybind, and a monitor that is installed later does not see it. A Recent Tab cycle, an inactive app, a closed window and a closed pane of its tab also remove it (`SidebarTabPreview.involves`). The delay timers are in the default run-loop mode, so they do not fire during the tracking loop of a menu or a drag.
 - **Only the tab of the row under the pointer has its renderers awake.** Every end of a hover goes through `SidebarTabPreview.stopWaiting`, which parks them (`TabCycler.endTabPreview`). A cycle owns the woken panes while it runs: a preview does not start during a cycle, and a cycle ends the preview.
-- The popover ignores the mouse, never takes the key and does not animate. VoiceOver does not read it.
+- The popover ignores the mouse and never takes the key. VoiceOver does not read it.
+- **The card has the popover's own animation** (Ethan, issue 1045): `NSPopover.animates` fades it in and out, slides it to the next row when `positioningRect` changes, and eases a change of its size. With Reduce Motion it does not animate. Never build an animation of our own for it.
 
 ## The tab icon and its status badge (issue 0670)
 
