@@ -19,6 +19,8 @@ final class MarkdownView: NSView {
         case find
         case findNext
         case findPrevious
+        case back
+        case forward
 
         var shortcuts: [String] {
             switch self {
@@ -29,6 +31,10 @@ final class MarkdownView: NSView {
             case .find: ["cmd+f"]
             case .findNext: ["cmd+g"]
             case .findPrevious: ["cmd+shift+g"]
+            // ⌘[ is Previous Project in a terminal window, so Back is ⌘←,
+            // as in Safari.
+            case .back: ["cmd+left"]
+            case .forward: ["cmd+right"]
             }
         }
 
@@ -49,6 +55,10 @@ final class MarkdownView: NSView {
     var openInEditor: (URL) -> Void = { _ in }
     /// Escape while no find bar is open.
     var onEscape: () -> Void = {}
+    /// The document took the keys: a click in it, or `focus()`.
+    var onFocus: () -> Void = {}
+    /// The menu of a right click in the text. Nil keeps the text view's own.
+    var contextMenu: ((MarkdownView) -> NSMenu?)?
 
     /// A document that the user went away from, for Back and Forward.
     private struct Visit {
@@ -91,6 +101,7 @@ final class MarkdownView: NSView {
         scrollView.drawsBackground = false
         scrollView.documentView = textView
         textView.delegate = self
+        textView.onFocus = { [weak self] in self?.onFocus() }
         show(scrollView)
         textView.frame = NSRect(origin: .zero, size: scrollView.contentSize)
         load(url, at: .top)
@@ -114,6 +125,12 @@ final class MarkdownView: NSView {
 
     /// An empty state has no text to take the keys.
     override var acceptsFirstResponder: Bool { scrollView.superview == nil }
+
+    override func becomeFirstResponder() -> Bool {
+        let took = super.becomeFirstResponder()
+        if took { onFocus() }
+        return took
+    }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if event.type == .keyDown, hasFocus, let key = Key(event), perform(key) { return true }
@@ -366,6 +383,20 @@ final class MarkdownView: NSView {
         }
     }
 
+    /// Shows another file because the host says so (another window followed
+    /// a link in the same pane). Back comes to the file on screen now.
+    func open(_ url: URL) {
+        guard url != self.url else { return }
+        back.append(visit)
+        forward = []
+        load(url, at: .top)
+    }
+
+    /// The text that the user selected, if any.
+    var hasSelection: Bool {
+        textView.selectedRanges.contains { $0.rangeValue.length > 0 }
+    }
+
     var canGoBack: Bool { !back.isEmpty }
     var canGoForward: Bool { !forward.isEmpty }
 
@@ -410,6 +441,12 @@ final class MarkdownView: NSView {
         case .find: return find(.showFindInterface)
         case .findNext: return find(.nextMatch)
         case .findPrevious: return find(.previousMatch)
+        case .back:
+            guard canGoBack else { return false }
+            goBack()
+        case .forward:
+            guard canGoForward else { return false }
+            goForward()
         }
         return true
     }
@@ -434,6 +471,10 @@ extension MarkdownView: NSTextViewDelegate {
         let link = (link as? URL)?.absoluteString ?? link as? String ?? ""
         follow(MarkdownLink(link, from: url))
         return true
+    }
+
+    func textView(_: NSTextView, menu: NSMenu, for _: NSEvent, at _: Int) -> NSMenu? {
+        contextMenu?(self) ?? menu
     }
 
     /// The link of a section is not an address, so it has no tooltip.

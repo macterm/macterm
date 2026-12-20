@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import Foundation
 
@@ -112,6 +113,37 @@ final class PaneSurface: Identifiable {
         return view
     }
 
+    /// The document view of a pane that shows a Markdown file (design/019
+    /// §2). The surface owns it for the reason that it owns `_nsView`: a tab
+    /// switch or a new split must not lose the scroll place, the find bar and
+    /// the history. Each window has its own, so two windows on one tab
+    /// scroll and find apart. Not observed.
+    @ObservationIgnored
+    private var _markdownView: MarkdownView?
+
+    var markdownView: MarkdownView? { _markdownView }
+
+    /// Back can go to an earlier file in this window's view. It shows the
+    /// Back pill. The view keeps the history, so the surface copies this
+    /// after each change of the file.
+    var markdownCanGoBack = false
+
+    /// The view of what the pane shows in this host: its terminal or its
+    /// document. Nil before the first draw.
+    var contentView: NSView? { _nsView ?? _markdownView }
+
+    /// The document view of a Markdown pane, made at the first ask. Nil for
+    /// a terminal pane, after `destroy`, and for a file that this Mac cannot
+    /// read: a file of a remote host or `macterm:whats-new` (issues 1010 and
+    /// 1011 add them).
+    func ensureMarkdownView() -> MarkdownView? {
+        if let existing = _markdownView { return existing }
+        guard !isDestroyed, let url = pane.localMarkdownURL else { return nil }
+        let view = MarkdownView(url: url)
+        _markdownView = view
+        return view
+    }
+
     /// The `NSScrollView` that hosts the surface and renders the native
     /// overlay scrollbar. Owned here (not by SwiftUI) for the same reason as
     /// `_nsView`: it must survive tab switches and split reshapes, and it
@@ -141,7 +173,7 @@ final class PaneSurface: Identifiable {
     /// Take `closingSnapshot` now, for a pane that leaves the tree whose
     /// surface is torn down later. `destroy` calls it too.
     func captureClosingSnapshot() {
-        if Preferences.shared.animatedSplits, closingSnapshot == nil, _nsView != nil {
+        if Preferences.shared.animatedSplits, closingSnapshot == nil, contentView != nil {
             closingSnapshot = PanePreviewCapture.capture(self, longEdge: nil, fillsBackground: false)
         }
     }
@@ -235,6 +267,15 @@ final class PaneSurface: Identifiable {
     func destroy() {
         captureClosingSnapshot()
         isDestroyed = true
+        if let document = _markdownView {
+            _markdownView = nil
+            markdownCanGoBack = false
+            document.onNavigate = {}
+            document.onFocus = {}
+            document.openInEditor = { _ in }
+            document.contextMenu = nil
+            DispatchQueue.main.async { document.removeFromSuperview() }
+        }
         guard let view = _nsView else { return }
         // Null callbacks before destroy so any in-flight ghostty events
         // triggered by destroySurface() itself can't re-enter.
@@ -387,12 +428,12 @@ final class SurfaceRegistry {
     /// first.
     func preferredSurface(of pane: Pane) -> PaneSurface {
         let all = surfaces(of: pane)
-        let live = all.filter { $0.nsView != nil }
+        let live = all.filter { $0.contentView != nil }
         if let owner = pane.plainShellSurfaceID, let surface = all.first(where: { $0.id == owner }) {
             return surface
         }
-        return live.first { $0.nsView?.window?.isKeyWindow == true }
-            ?? live.first { $0.nsView?.window?.isVisible == true }
+        return live.first { $0.contentView?.window?.isKeyWindow == true }
+            ?? live.first { $0.contentView?.window?.isVisible == true }
             ?? live.first
             ?? all[0]
     }
@@ -535,8 +576,14 @@ extension Pane {
 
     /// Returns a local pane's cwd. Remote cwd values omit the host, so remote
     /// panes return nil.
+    /// A pane that shows a local Markdown file gives the file's folder, so a
+    /// split from it starts its shell beside the file (design/019 §2).
     func liveLocalWorkingDirectory() -> String? {
         guard !isRemote else { return nil }
+        if markdownFile != nil {
+            return localMarkdownURL.map { $0.deletingLastPathComponent().path(percentEncoded: false) }
+                .map(ProjectPath.normalizedForStorage)
+        }
         return SurfaceRegistry.shared.view(of: self)?.currentPwd
             ?? ProcessInspector.foregroundWorkingDirectory(forPane: self)
     }

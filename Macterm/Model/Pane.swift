@@ -48,6 +48,14 @@ final class Pane: Identifiable {
         if case let .markdown(file) = content { file } else { nil }
     }
 
+    /// The Markdown file of a local pane, as a URL of this Mac. Nil for a
+    /// terminal pane, a remote pane (the path is on the host) and a fixed
+    /// name such as `macterm:whats-new`.
+    var localMarkdownURL: URL? {
+        guard !isRemote, let markdownFile, markdownFile.hasPrefix("/") else { return nil }
+        return URL(fileURLWithPath: markdownFile)
+    }
+
     /// What the pane shows. Only the file can change (`showMarkdown`).
     private(set) var content: Content
     /// The raw slug this pane's session was named under, so a split-off
