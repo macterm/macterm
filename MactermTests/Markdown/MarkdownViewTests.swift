@@ -364,7 +364,7 @@ struct MarkdownViewTests {
     @Test
     func theParagraphsOfACellStayInItInACopy() {
         let source = "<table><tr><td><p>a</p><p>b</p></td><td>c</td></tr></table>"
-        let text = MarkdownBuilder(outline: MarkdownOutline(MarkdownParser.parse(source))).build()
+        let text = MarkdownBuilder(outline: MarkdownOutline(MarkdownParser.parse(source)), document: MarkdownBuilderTests.document).build()
         #expect(MarkdownTextView.plainText(of: text).hasPrefix("a b\tc\n"))
     }
 

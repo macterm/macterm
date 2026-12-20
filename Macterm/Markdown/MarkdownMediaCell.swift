@@ -1,0 +1,288 @@
+import AppKit
+import AVFoundation
+import AVKit
+
+/// The place of an image or a video in the text (design 019 §1 and §5).
+/// TextKit 1 asks the cell for its size, and the text view puts a real view
+/// in that space (`MarkdownTextView.placeMedia`): `NSImageView`, which plays
+/// a GIF, or `AVPlayerView`. Until the media is there, and in its place when
+/// it cannot load, the cell draws its label: the alt text or the file name.
+@MainActor
+final class MarkdownMediaCell: NSTextAttachmentCell {
+    let media: MarkdownMedia
+    /// The scale of the text. The builder sets it, also on a cell that it
+    /// takes from the text before (`MarkdownBuilder.reusing`).
+    var scale: CGFloat
+    var labelAttributes: [NSAttributedString.Key: Any]
+    /// The size changed: the text needs a new layout around the cell.
+    var onSize: () -> Void = {}
+    var loader = MarkdownMediaLoader.shared
+
+    /// The size of the image or the video, once it is there.
+    private(set) var natural: CGSize?
+    private(set) var view: NSView?
+    private(set) var player: MarkdownVideoPlayer?
+    private var isLoaded = false
+
+    init(_ media: MarkdownMedia, scale: CGFloat, labelAttributes: [NSAttributedString.Key: Any]) {
+        self.media = media
+        self.scale = scale
+        self.labelAttributes = labelAttributes
+        super.init(textCell: "")
+        // A local image has its size before the first draw, so the text does
+        // not move.
+        if media.kind == .image, case let .file(url) = media.source {
+            isLoaded = true
+            if let image = NSImage(contentsOf: url) { show(image) }
+        }
+    }
+
+    @available(*, unavailable)
+    required init(coder _: NSCoder) {
+        fatalError("init(coder:) is not used")
+    }
+
+    // MARK: Size
+
+    private var label: NSAttributedString {
+        NSAttributedString(string: media.label, attributes: labelAttributes)
+    }
+
+    private var isBox: Bool { view is MarkdownVideoBox }
+
+    /// An image of more than one line, a video and a box are paragraphs of
+    /// their own, so they stand on the baseline.
+    private func size(room: CGFloat) -> CGSize {
+        if isBox { return CGSize(width: min(room, 360 * scale), height: MarkdownVideoBox.height) }
+        guard let natural else {
+            let size = label.size()
+            return CGSize(width: min(ceil(size.width), room), height: ceil(size.height))
+        }
+        return media.size(natural: natural, scale: scale, room: room)
+    }
+
+    private func baseline(for size: CGSize) -> CGFloat {
+        guard natural != nil || isBox else { return (labelAttributes[.font] as? NSFont)?.descender ?? 0 }
+        if media.kind != .image || size.height > 40 * scale { return 0 }
+        // A small image, as a badge, sits in the line as a letter does.
+        return -3 * scale
+    }
+
+    // TextKit 1 calls these on the main thread.
+
+    override nonisolated func cellSize() -> NSSize {
+        MainActor.assumeIsolated { size(room: .greatestFiniteMagnitude) }
+    }
+
+    override nonisolated func cellFrame(
+        for container: NSTextContainer,
+        proposedLineFragment fragment: NSRect,
+        glyphPosition _: NSPoint,
+        characterIndex _: Int
+    ) -> NSRect {
+        let room = max(min(fragment.width, container.size.width) - 2 * container.lineFragmentPadding, 20)
+        return MainActor.assumeIsolated {
+            let size = size(room: room)
+            return NSRect(origin: NSPoint(x: 0, y: baseline(for: size)), size: size)
+        }
+    }
+
+    /// The offset of the top of the cell's view from the baseline.
+    func top(height: CGFloat) -> CGFloat {
+        -height - baseline(for: CGSize(width: 0, height: height))
+    }
+
+    // MARK: Draw
+
+    override nonisolated func draw(withFrame frame: NSRect, in _: NSView?) {
+        MainActor.assumeIsolated {
+            guard view == nil else { return }
+            label.draw(with: frame, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+        }
+    }
+
+    override nonisolated func draw(withFrame frame: NSRect, in view: NSView?, characterIndex _: Int, layoutManager _: NSLayoutManager) {
+        draw(withFrame: frame, in: view)
+    }
+
+    override nonisolated func wantsToTrackMouse() -> Bool {
+        false
+    }
+
+    // MARK: The view
+
+    /// Puts the view in `host` at `frame`. The first call starts the load.
+    func place(_ frame: NSRect, in host: NSView, isOnScreen: Bool, reduceMotion: Bool) {
+        load()
+        (view as? MarkdownImageView)?.animates = !reduceMotion
+        player?.setReduceMotion(reduceMotion)
+        player?.setOnScreen(isOnScreen)
+        guard let view else { return }
+        if view.superview !== host { host.addSubview(view) }
+        if view.frame != frame { view.frame = frame }
+    }
+
+    /// The cell left the screen, or the text.
+    func remove() {
+        player?.setOnScreen(false)
+        view?.removeFromSuperview()
+    }
+
+    private func load() {
+        guard !isLoaded else { return }
+        isLoaded = true
+        switch media.kind {
+        case .image:
+            guard case let .web(url) = media.source else { return }
+            Task { [weak self, loader] in
+                guard let image = await loader.image(url) else { return }
+                self?.show(image)
+                self?.onSize()
+            }
+        case let .video(loops, autoplays):
+            if media.isWebM { return showBox() }
+            Task { [weak self, loader, media] in
+                let file: URL? = switch media.source {
+                case let .file(url): url
+                case let .web(url): await loader.video(url)
+                }
+                guard let file, let size = await Self.videoSize(file) else {
+                    self?.showBox()
+                    return
+                }
+                guard let self else { return }
+                let player = MarkdownVideoPlayer(
+                    url: file,
+                    loops: loops,
+                    autoplays: autoplays,
+                    reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+                )
+                self.player = player
+                natural = size
+                view = MarkdownPlayerView(player)
+                onSize()
+            }
+        }
+    }
+
+    private func show(_ image: NSImage) {
+        let view = MarkdownImageView(image: image)
+        view.toolTip = media.label.isEmpty ? nil : media.label
+        view.setAccessibilityLabel(media.label)
+        natural = image.size
+        self.view = view
+    }
+
+    private func showBox() {
+        view = MarkdownVideoBox(media)
+        onSize()
+    }
+
+    /// The size of a video that AVFoundation can play, or nil.
+    nonisolated private static func videoSize(_ url: URL) async -> CGSize? {
+        let asset = AVURLAsset(url: url)
+        guard await (try? asset.load(.isPlayable)) == true,
+              let track = try? await asset.loadTracks(withMediaType: .video).first,
+              let (size, transform) = try? await track.load(.naturalSize, .preferredTransform)
+        else { return nil }
+        let turned = size.applying(transform)
+        let result = CGSize(width: abs(turned.width), height: abs(turned.height))
+        return result.width > 0 && result.height > 0 ? result : nil
+    }
+}
+
+/// A click on an image belongs to the text: a link, or a selection.
+final class MarkdownImageView: NSImageView {
+    convenience init(image: NSImage) {
+        self.init(frame: .zero)
+        self.image = image
+        imageScaling = .scaleProportionallyUpOrDown
+    }
+
+    override func hitTest(_: NSPoint) -> NSView? {
+        nil
+    }
+}
+
+/// The view of a video, with round corners.
+final class MarkdownPlayerView: AVPlayerView {
+    let video: MarkdownVideoPlayer
+
+    init(_ video: MarkdownVideoPlayer) {
+        self.video = video
+        super.init(frame: .zero)
+        player = video.player
+        controlsStyle = video.showsControls ? .inline : .none
+        videoGravity = .resizeAspect
+        allowsPictureInPicturePlayback = false
+        wantsLayer = true
+        layer?.cornerRadius = 8
+        layer?.masksToBounds = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("init(coder:) is not used")
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        if video.showsControls { super.mouseDown(with: event) } else { video.click() }
+    }
+
+    /// The document scrolls, also over a video.
+    override func scrollWheel(with event: NSEvent) {
+        enclosingScrollView?.scrollWheel(with: event)
+    }
+}
+
+/// A video that AVFoundation cannot play (WebM): its file name and Open in
+/// Browser.
+final class MarkdownVideoBox: NSBox {
+    static let height: CGFloat = 44
+
+    private let url: URL
+
+    init(_ media: MarkdownMedia) {
+        url = media.source.url
+        super.init(frame: .zero)
+        boxType = .custom
+        cornerRadius = 8
+        borderWidth = 0
+        fillColor = .quaternarySystemFill
+        titlePosition = .noTitle
+        let icon = NSImageView(image: NSImage(systemSymbolName: "film", accessibilityDescription: nil) ?? NSImage())
+        icon.contentTintColor = .secondaryLabelColor
+        let name = NSTextField(labelWithString: url.lastPathComponent)
+        name.lineBreakMode = .byTruncatingMiddle
+        name.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let button = NSButton(
+            title: String(localized: "Open in Browser", comment: "Button beside a video in a Markdown document that Macterm cannot play"),
+            target: self,
+            action: #selector(openInBrowser)
+        )
+        let row = NSStackView(views: [icon, name, button])
+        row.edgeInsets = NSEdgeInsets(top: 6, left: 12, bottom: 6, right: 8)
+        contentViewMargins = .zero
+        contentView = row
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("init(coder:) is not used")
+    }
+
+    @objc
+    private func openInBrowser() {
+        guard url.isFileURL else {
+            NSWorkspace.shared.open(url)
+            return
+        }
+        // A local file opens in the app that opens web pages, not in the app
+        // of its type.
+        guard let page = URL(string: "https://example.com"), let browser = NSWorkspace.shared.urlForApplication(toOpen: page) else {
+            return NSSound.beep()
+        }
+        NSWorkspace.shared.open([url], withApplicationAt: browser, configuration: NSWorkspace.OpenConfiguration())
+    }
+}

@@ -4,13 +4,19 @@ import Testing
 
 @MainActor
 struct MarkdownBuilderTests {
+    static let document = URL(filePath: "/tmp/docs/README.md")
+
     static func fixture(_ name: String) throws -> String {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "Fixtures/\(name).md")
         return try String(contentsOf: url, encoding: .utf8)
     }
 
     private func build(_ markdown: String, open: [String: Bool] = [:]) -> NSAttributedString {
-        MarkdownBuilder(outline: MarkdownOutline(MarkdownParser.parse(markdown)), openSections: open).build()
+        MarkdownBuilder(
+            outline: MarkdownOutline(MarkdownParser.parse(markdown)),
+            document: MarkdownBuilderTests.document,
+            openSections: open
+        ).build()
     }
 
     /// The text as it is, with no symbols and with one space for each tab.
@@ -31,7 +37,7 @@ struct MarkdownBuilderTests {
         let source = try Self.fixture(name)
         let outline = MarkdownOutline(MarkdownParser.parse(source))
         let all = Dictionary(uniqueKeysWithValues: outline.sections.keys.map { ($0, true) })
-        let text = MarkdownBuilder(outline: outline, openSections: all).build()
+        let text = MarkdownBuilder(outline: outline, document: MarkdownBuilderTests.document, openSections: all).build()
         #expect(text.length > 200)
         text.enumerateAttribute(.font, in: NSRange(location: 0, length: text.length)) { font, range, _ in
             // In code, a tag is text.
@@ -119,7 +125,7 @@ struct MarkdownBuilderTests {
 
     @Test(arguments: ["- a\n- <details><summary>More</summary>in</details>", "> <details><summary>More</summary>in</details>"])
     func aSectionKeepsTheSpaceAfterIt(_ source: String) throws {
-        let builder = MarkdownBuilder(outline: MarkdownOutline(MarkdownParser.parse(source)))
+        let builder = MarkdownBuilder(outline: MarkdownOutline(MarkdownParser.parse(source)), document: MarkdownBuilderTests.document)
         func space(_ text: NSAttributedString) -> CGFloat? {
             (text.attribute(.paragraphStyle, at: text.length - 1, effectiveRange: nil) as? NSParagraphStyle)?.paragraphSpacing
         }
@@ -242,7 +248,7 @@ struct MarkdownBuilderTests {
         #expect(text(source.replacing("<details>", with: "<details open>")) == "More\nin it\nafter")
         let outline = MarkdownOutline(MarkdownParser.parse(source))
         let key = try #require(outline.sections.keys.first)
-        let builder = MarkdownBuilder(outline: outline)
+        let builder = MarkdownBuilder(outline: outline, document: MarkdownBuilderTests.document)
         _ = builder.build()
         #expect(!builder.isOpen(key))
         let opened = try #require(builder.setOpen(true, section: key))

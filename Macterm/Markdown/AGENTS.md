@@ -25,8 +25,18 @@ This file loads when you work in `Macterm/Markdown/`. The root `AGENTS.md` has t
 - `MarkdownOutline` finds the headings and the sections before the text exists, because the text of a closed section is not built. Its anchors are those of GitHub.
 - A closed or open `<details>` section replaces only its own text (`MarkdownBuilder.setOpen`, found by the attribute `markdownSections`).
 - Find does not reach the text of a closed section, for the same reason.
-- An image shows its alt text, and a video its file name. `MarkdownBuilder` has one function for each.
 - The emoji names are in `emoji.txt` (gemoji). `MarkdownLicenses.txt` has the licenses of gemoji, swift-cmark and Prism, and the app bundle must include it.
+
+## Images and videos
+
+- **An image or a video is a `MarkdownMediaCell` in the text** (TextKit 1 attachment cell). The cell gives the space, and `MarkdownTextView.placeMedia` puts a real view there before each draw: `MarkdownImageView` (`NSImageView`, which plays a GIF) or `MarkdownPlayerView` (`AVPlayerView`). Place the views before a draw, never in it: a view placed in a draw is missing after a change. Only the cells near the screen have views.
+- **The sources are in one rule** (`MarkdownMedia.Source`): a local file, or `https`. No `http` and no other scheme, also after a redirect. A source that the rule refuses shows the alt text.
+- **The web gets no cookie and no referrer** (`MarkdownMediaLoader`, an ephemeral session with no cookie store). A web video is first a file of its own, so the player sends nothing. An image is at most 20 MB, a video 100 MB.
+- A local image has its size before the first draw. A web image and a video take their space when they arrive. Until then, and when it cannot load, the cell draws its label: the alt text, or the file name of a video. A copy has the label in the place of the cell.
+- A paragraph that is only a link to a GitHub video attachment is that video (`MarkdownMedia.isGitHubVideo`), because GitHub writes a video so.
+- **The video rules are in `MarkdownVideoPlayer`**: muted at the start; `autoplay` with `loop` has no controls, and a click plays or stops it; with Reduce Motion on, nothing plays by itself (a GIF also stops); a video off screen pauses, and plays again on screen if it played when it went away.
+- A WebM video, and any video that AVFoundation cannot play, is a `MarkdownVideoBox`: its file name and Open in Browser (Ethan).
+- A new text of the same file (a reload, a new text size) takes the cells of the text before (`MarkdownBuilder` `reusing:`), so a video plays on and an image does not load again.
 
 ## The color of code
 

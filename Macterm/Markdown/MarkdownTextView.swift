@@ -68,6 +68,103 @@ final class MarkdownTextView: NSTextView {
         }
     }
 
+    // MARK: Images and videos
+
+    /// The cells whose views are in the text view now.
+    private var shownMedia: [MarkdownMediaCell] = []
+    var reduceMotion: () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    private var observers: [NSObjectProtocol] = []
+
+    /// The views go in before a draw. A view that goes in during a draw is
+    /// missing after a change of the text.
+    override func viewWillDraw() {
+        placeMedia()
+        super.viewWillDraw()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        observers.forEach { NotificationCenter.default.removeObserver($0) }
+        observers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
+        observers = []
+        guard let window else {
+            shownMedia.forEach { $0.remove() }
+            shownMedia = []
+            return
+        }
+        // A window that is not on screen draws nothing, so the view asks
+        // again when that changes.
+        observers.append(NotificationCenter.default.addObserver(
+            forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main
+        ) { [weak self] _ in MainActor.assumeIsolated { self?.placeMedia() } })
+        observers.append(NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in MainActor.assumeIsolated { self?.placeMedia() } })
+    }
+
+    /// Puts the view of each image and video near the screen where TextKit
+    /// laid out its character, and takes away the others. A video plays only
+    /// while it is on screen.
+    func placeMedia() {
+        guard let layoutManager, let textContainer, let textStorage, textStorage.length > 0 else { return removeMedia(except: []) }
+        let visible = visibleRect
+        let origin = textContainerOrigin
+        let near = visible.insetBy(dx: 0, dy: -visible.height).offsetBy(dx: -origin.x, dy: -origin.y)
+        let glyphs = layoutManager.glyphRange(forBoundingRect: near, in: textContainer)
+        let characters = layoutManager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+        let isShown = window?.occlusionState.contains(.visible) == true
+        let reduceMotion = reduceMotion()
+        var placed: [MarkdownMediaCell] = []
+        textStorage.enumerateAttribute(.attachment, in: characters) { value, range, _ in
+            guard let cell = (value as? NSTextAttachment)?.attachmentCell as? MarkdownMediaCell else { return }
+            let glyph = layoutManager.glyphIndexForCharacter(at: range.location)
+            let line = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+            let at = layoutManager.location(forGlyphAt: glyph)
+            let size = layoutManager.attachmentSize(forGlyphAt: glyph)
+            let frame = NSRect(
+                x: origin.x + line.minX + at.x,
+                y: origin.y + line.minY + at.y + cell.top(height: size.height),
+                width: size.width,
+                height: size.height
+            )
+            // A new size needs a new layout, which must not start in a draw.
+            cell.onSize = { [weak self, weak cell] in
+                Task { @MainActor in if let cell { self?.mediaChanged(cell) } }
+            }
+            cell.place(frame, in: self, isOnScreen: isShown && frame.intersects(visible), reduceMotion: reduceMotion)
+            placed.append(cell)
+        }
+        removeMedia(except: placed)
+    }
+
+    private func removeMedia(except placed: [MarkdownMediaCell]) {
+        for cell in shownMedia where !placed.contains(where: { $0 === cell }) {
+            cell.remove()
+        }
+        shownMedia = placed
+    }
+
+    /// The cells of the text, in order.
+    var mediaCells: [MarkdownMediaCell] {
+        guard let textStorage else { return [] }
+        var cells: [MarkdownMediaCell] = []
+        textStorage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: textStorage.length)) { value, _, _ in
+            if let cell = (value as? NSTextAttachment)?.attachmentCell as? MarkdownMediaCell { cells.append(cell) }
+        }
+        return cells
+    }
+
+    private func mediaChanged(_ cell: MarkdownMediaCell) {
+        guard let textStorage, let layoutManager else { return }
+        textStorage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: textStorage.length)) { value, range, stop in
+            guard (value as? NSTextAttachment)?.attachmentCell === cell else { return }
+            layoutManager.invalidateLayout(forCharacterRange: range, actualCharacterRange: nil)
+            layoutManager.invalidateDisplay(forCharacterRange: range)
+            stop.pointee = true
+        }
+        needsDisplay = true
+    }
+
     // MARK: Places in the text
 
     /// The top of the line with the character, in the view. All text above it
@@ -117,6 +214,7 @@ final class MarkdownTextView: NSTextView {
     /// The text with a tab between the cells of a table row, and with no
     /// symbols. AppKit puts each cell on its own line.
     static func plainText(of text: NSAttributedString) -> String {
+        let text = withMediaLabels(text)
         let string = text.string as NSString
         var result = ""
         var lastCell: NSTextTableBlock?
@@ -135,6 +233,16 @@ final class MarkdownTextView: NSTextView {
             result += plainLine(string.substring(with: range), isListItem: !(style?.textLists.isEmpty ?? true))
         }
         return string.hasSuffix("\n") ? result + "\n" : result
+    }
+
+    /// An image or a video as its label: the alt text or the file name.
+    private static func withMediaLabels(_ text: NSAttributedString) -> NSAttributedString {
+        let result = NSMutableAttributedString(attributedString: text)
+        text.enumerateAttribute(.attachment, in: NSRange(location: 0, length: text.length), options: .reverse) { value, range, _ in
+            guard let cell = (value as? NSTextAttachment)?.attachmentCell as? MarkdownMediaCell else { return }
+            result.replaceCharacters(in: range, with: cell.media.label)
+        }
+        return result
     }
 
     private static func plainLine(_ line: String, isListItem: Bool) -> String {
