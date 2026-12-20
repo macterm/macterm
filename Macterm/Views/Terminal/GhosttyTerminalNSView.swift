@@ -908,8 +908,40 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         }
     }
 
+    /// The paste or clipboard read that waits for the user's answer.
+    private(set) var clipboardRequest: ClipboardRequest?
+
+    /// Ask the user about a clipboard request of this surface, and give
+    /// libghostty the answer. `state` is the request's handle. The answer
+    /// always reaches a live surface: `destroySurface` answers No first.
+    func askAboutClipboard(
+        _ question: ClipboardQuestion,
+        contents: ClipboardContents,
+        state: UnsafeMutableRawPointer,
+        dialog: ClipboardDialog = .shared
+    ) {
+        // `clipboardRequest` must stay the one whose dialog is up.
+        if dialog.isAsking {
+            if let surface { ghostty_surface_deny_clipboard_request(surface, state) }
+            return
+        }
+        let request = ClipboardRequest(question) { [weak self] allowed in
+            guard let self, let surface else { return }
+            clipboardRequest = nil
+            guard allowed else {
+                ghostty_surface_deny_clipboard_request(surface, state)
+                return
+            }
+            contents.withConfirmedCompletion { ghostty_surface_complete_clipboard_request(surface, $0, state) }
+            if question.kind == .paste { surfaceDidPasteText(contents.text ?? "") }
+        }
+        clipboardRequest = request
+        dialog.ask(request)
+    }
+
     func destroySurface() {
         isDestroyed = true
+        clipboardRequest?.answer(false)
         stopChannel()
         // The selection dies with the surface; the mode must not outlive it.
         copyMode.reset()
@@ -1815,9 +1847,10 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     @objc
     private func handlePaste() {
         onInteraction?()
-        guard let text = GhosttyCallbacks.readPasteboardText() else { return }
         window?.makeFirstResponder(self)
-        insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
+        // ghostty's own paste, as ⌘V: it brackets the text and obeys
+        // `clipboard-paste-protection`.
+        sendBindingAction("paste_from_clipboard")
     }
 
     @objc

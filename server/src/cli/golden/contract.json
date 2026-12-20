@@ -421,7 +421,7 @@
       "hidden" : false,
       "options" : [
         {
-          "abstract" : "Remove even if a pane of one of them has a running program.",
+          "abstract" : "Remove even if a pane of one of them has a running program. While the app runs, you need this only if confirm-close-surface is true or always in the Ghostty config.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -1014,7 +1014,7 @@
           "value" : "project"
         },
         {
-          "abstract" : "Close even if a pane has a running program.",
+          "abstract" : "Close even if a pane has a running program. While the app runs, you need this only if confirm-close-surface is true or always in the Ghostty config.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -1091,7 +1091,7 @@
           "value" : "project"
         },
         {
-          "abstract" : "Close even if a pane has a running program.",
+          "abstract" : "Close even if a pane has a running program. While the app runs, you need this only if confirm-close-surface is true or always in the Ghostty config.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -1840,7 +1840,7 @@
       "hidden" : false,
       "options" : [
         {
-          "abstract" : "Remove even if a program is running in it.",
+          "abstract" : "Remove even if a program is running in it. While the app runs, you need this only if confirm-close-surface is true or always in the Ghostty config.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -2604,7 +2604,7 @@
           "value" : "session"
         },
         {
-          "abstract" : "Close even if a program is running.",
+          "abstract" : "Close even if a program is running. While the app runs, you need this only if confirm-close-surface is true or always in the Ghostty config.",
           "debug" : false,
           "hidden" : false,
           "names" : [
