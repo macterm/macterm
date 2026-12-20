@@ -148,8 +148,8 @@ struct V1SessionsTests {
             scanned = true
             return [daemon]
         }
-        #expect(V1Sessions.sweepableSessions(runsSessions: true, isHermetic: true, bundlePath: app, snapshot: scan) == [])
-        #expect(V1Sessions.sweepableSessions(runsSessions: false, isHermetic: false, bundlePath: app, snapshot: scan) == [])
+        #expect(V1Sessions.sweepableSessions(runsSessions: true, isHermetic: true, bundlePath: app, snapshot: scan)?.isEmpty == true)
+        #expect(V1Sessions.sweepableSessions(runsSessions: false, isHermetic: false, bundlePath: app, snapshot: scan)?.isEmpty == true)
         #expect(!scanned)
         #expect(V1Sessions
             .sweepableSessions(runsSessions: true, isHermetic: false, bundlePath: app, snapshot: scan) == ["macterm-api-0123456789ab"])
