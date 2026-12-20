@@ -23,7 +23,7 @@ final class FakeSessionLeads {
             guard let state, self.deliverable else { return false }
             self.claimed.append(surface.id)
             guard self.answers else { return true }
-            for client in state.clients(of: surface.pane.sessionName) {
+            for client in state.clients(of: surface.pane.session) {
                 client.receiveLead(client === surface)
             }
             return true

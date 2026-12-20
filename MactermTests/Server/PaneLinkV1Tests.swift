@@ -14,11 +14,11 @@ struct PaneLinkV1Tests {
         let client = V1Client(executable: "/x", directory: "/tmp")
         let local = Pane(projectPath: "/", projectID: UUID(), sessionName: "macterm-v1-kept")
         let remote = Pane(projectPath: "box:/srv", projectID: UUID(), sessionName: "macterm-v1-kept")
-        #expect(PaneLink.make(for: local, keptV1: ["macterm-v1-kept"], v1Client: client).runsV1Session)
-        #expect(!PaneLink.make(for: local, keptV1: ["macterm-other"], v1Client: client).runsV1Session)
-        #expect(!PaneLink.make(for: local, keptV1: ["macterm-v1-kept"], v1Client: nil).runsV1Session)
+        #expect(PaneLink.make(for: local, keptV1: ["macterm-v1-kept"], v1Client: client)?.runsV1Session == true)
+        #expect(PaneLink.make(for: local, keptV1: ["macterm-other"], v1Client: client)?.runsV1Session == false)
+        #expect(PaneLink.make(for: local, keptV1: ["macterm-v1-kept"], v1Client: nil)?.runsV1Session == false)
         #expect(remote.isRemote)
-        #expect(!PaneLink.make(for: remote, keptV1: ["macterm-v1-kept"], v1Client: client).runsV1Session)
+        #expect(PaneLink.make(for: remote, keptV1: ["macterm-v1-kept"], v1Client: client)?.runsV1Session == false)
     }
 
     // MARK: - List before attach

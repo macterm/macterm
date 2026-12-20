@@ -147,6 +147,10 @@ final class AppState {
     /// sidebar state is known. `WindowAppearance`'s restore waits for it.
     private(set) var hasRestoredWindows = false
 
+    /// Every window of the last run is open, or will not open: what the
+    /// windows show is known.
+    var showsRestoredWindows: Bool { hasRestoredWindows && pendingWindowRestores.isEmpty }
+
     /// Work parked by `performWhenRestored` until the launch restore is done.
     /// Ignored for observation: appending here is bookkeeping, not state a
     /// view renders.
@@ -180,6 +184,7 @@ final class AppState {
             settleWindowSelections()
             hasRestoredWindows = true
             runDeferredUntilRestored()
+            scratchTabCloser.start()
         }
         let saved = savedWindowSnapshots
         savedWindowSnapshots = []
@@ -303,6 +308,8 @@ final class AppState {
     /// window list, the adaptive tint, the sidebar-restore records — so a new
     /// table cannot be added without also being torn down here.
     func windowDidClose(_ nsWindow: NSWindow) {
+        // A window that closes during Edit Panels keeps its edits.
+        if let window = windowRegistry.state(for: nsWindow) { endEditingPanels(in: window) }
         windowRegistry.state(for: nsWindow)?.forgetPalette()
         WindowAppearance.forgetSidebarWidthRestore(for: nsWindow)
         forgetWindowState(for: nsWindow)
@@ -933,7 +940,7 @@ final class AppState {
     /// which runs on every project switch — each save is a synchronous JSON
     /// encode and atomic file write on the main thread. Quit does not depend
     /// on this: `persistForTermination` saves synchronously.
-    private func persistWindows() {
+    func persistWindows() {
         guard hasRestoredSelection else { return }
         windowPersistTask?.cancel()
         windowPersistTask = Task { @MainActor [weak self] in
@@ -1073,6 +1080,10 @@ final class AppState {
 
     /// The Recent Tab cycle and the switcher's previews (#344).
     let tabCycler = TabCycler()
+
+    /// Closes the scratch tabs that nobody used (Settings → General).
+    @ObservationIgnored
+    private(set) lazy var scratchTabCloser = ScratchTabCloser(appState: self)
 
     var isTabCycling: Bool { tabCycler.isCycling }
 
@@ -1432,8 +1443,13 @@ final class AppState {
             // timer whose fire date passed during sleep also fires once on
             // wake; `noteEvent` coalescing absorbs the double tick.
             (systemCenter, systemCenter.addObserver(
-                forName: NSWorkspace.didWakeNotification, object: nil, queue: .main, using: onEvent
-            )),
+                forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.notePollEvent()
+                    self?.scratchTabCloser.evaluate()
+                }
+            }),
             (center, center.addObserver(
                 forName: .zmxSessionsChanged, object: nil, queue: .main
             ) { [weak self] _ in
@@ -1637,6 +1653,7 @@ final class AppState {
         // AppState+PinnedTabs). Tabs whose sessions died rebuild from their
         // declaration, async, after the server says which sessions survived.
         restorePinnedState(gui?.pinned ?? [])
+        scratchTabCloser.restore(gui?.scratchTabsUnusedSince)
         reconcilePinnedLayoutAtLaunch(projects: projects)
         // The quick terminal is a hidden project of the model.
         restoreQuickTerminal()
@@ -1707,7 +1724,8 @@ final class AppState {
             version: GUIStateStore.currentVersion,
             windows: snapshots,
             pinned: pinnedRecords.map { PinnedRecordState(id: $0.id, declaration: $0.declaration, originProjectID: $0.originProjectID) },
-            desktopWidgets: desktopWidgetStates()
+            desktopWidgets: desktopWidgetStates(),
+            scratchTabsUnusedSince: scratchTabCloser.saved
         ))
     }
 
@@ -1791,7 +1809,9 @@ final class AppState {
     /// Every incubated pane gets the rendered pane's exit classifier, whether
     /// warmed at project selection, pinned restore, or CLI creation. Read its
     /// project at exit time: a tab may have moved since it was warmed.
+    /// A pane with no session has no shell to start.
     private func warmPane(_ pane: Pane) {
+        guard pane.sessionName != nil else { return }
         incubatePane(pane)
         SurfaceRegistry.shared.surfaces(of: pane)[0].nsView?.onProcessExit = { [weak self, weak pane] in
             guard let self, let pane else { return }
@@ -1832,7 +1852,7 @@ final class AppState {
     }
 
     /// Whether a window draws `tab` now.
-    private func isShown(_ tab: TerminalTab, in projectID: UUID) -> Bool {
+    func isShown(_ tab: TerminalTab, in projectID: UUID) -> Bool {
         renderingWindows.contains {
             $0.activeProjectID == projectID && selectedTab(for: projectID, in: $0)?.id == tab.id
         }
@@ -2025,14 +2045,14 @@ final class AppState {
     /// pinned tabs, the quick terminal's and the widgets' panes included
     /// (design/010 §11). The orphan sweep spares these.
     private func claimedSessionNames() -> Set<String> {
-        Set(allLivePanes().map(\.sessionName))
+        Set(allLivePanes().compactMap(\.sessionName))
     }
 
     /// The claimed names of LOCAL sessions: `claimedSessionNames` without the
     /// panes of remote projects. A remote project whose host is this Mac
     /// runs its daemon here too, and `endIdleV1Sessions` must not end it.
     private func localSessionNames() -> Set<String> {
-        Set(allLivePanes().filter { !$0.isRemote }.map(\.sessionName))
+        Set(allLivePanes().filter { !$0.isRemote }.compactMap(\.sessionName))
     }
 
     /// Every pane attached to a session, across ALL projects (pinned
@@ -2079,7 +2099,8 @@ final class AppState {
         if let own = SurfaceRegistry.shared.existingSurface(for: pane, in: .window(windowID)), own.isLeader {
             return false
         }
-        return clients(of: pane.sessionName).contains {
+        guard let session = pane.sessionName else { return false }
+        return clients(of: session).contains {
             $0.windowID != nil && $0.windowID != windowID && $0.isLeader
         }
     }
@@ -2106,7 +2127,8 @@ final class AppState {
     func sessionAttachments() -> [String: [PaneSurface]] {
         var attachments: [String: [PaneSurface]] = [:]
         for surface in allClients() {
-            attachments[surface.pane.sessionName, default: []].append(surface)
+            guard let session = surface.pane.sessionName else { continue }
+            attachments[session, default: []].append(surface)
         }
         return attachments
     }
@@ -2127,13 +2149,13 @@ final class AppState {
     /// `isUserInput`), and `mouseDown` reports focus BEFORE it forwards the
     /// click, so the claim reaches the session ahead of the click.
     func claimSessionLeadership(_ surface: PaneSurface) {
-        guard surface.lead != true, !surface.claimSent else { return }
+        guard let session = surface.pane.sessionName, surface.lead != true, !surface.claimSent else { return }
         // Set first: an answer that comes before `sendClaim` returns clears it.
         surface.claimSent = true
         let delivered = sendClaim(surface)
         if !delivered { surface.claimSent = false }
         logger.debug(
-            "claim \(surface.pane.sessionName, privacy: .public) by \(surface.id, privacy: .public) delivered=\(delivered, privacy: .public)"
+            "claim \(session, privacy: .public) by \(surface.id, privacy: .public) delivered=\(delivered, privacy: .public)"
         )
     }
 

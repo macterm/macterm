@@ -255,6 +255,13 @@ fn projectRowOf(a: std.mem.Allocator, data: *const model.ModelData, id: []const 
     return null;
 }
 
+/// The name of the Markdown file that the focused pane of `t` shows, or null
+/// for a terminal pane: with no app, the title of a tab that has no name.
+fn fileName(t: *const model.Tab) ?[]const u8 {
+    const pane = tree.findPane(&t.root, t.focused orelse return null) orelse return null;
+    return std.fs.path.basename(pane.markdown orelse return null);
+}
+
 fn tabRow(a: std.mem.Allocator, projects: []const model.Project, p: *const model.Project, t: *const model.Tab, index: usize, view: ?m.ProjectView.Result) error{OutOfMemory}!TabRow {
     const shown: ?[]const u8 = if (view) |v| for (v.tabs) |x| {
         if (std.ascii.eqlIgnoreCase(x.id, t.id.text)) break x.title;
@@ -262,7 +269,7 @@ fn tabRow(a: std.mem.Allocator, projects: []const model.Project, p: *const model
     return .{
         .index = index,
         .id = try a.dupe(u8, t.id.text),
-        .title = if (shown orelse t.custom_title) |x| try a.dupe(u8, x) else null,
+        .title = if (shown orelse t.custom_title orelse fileName(t)) |x| try a.dupe(u8, x) else null,
         .active = if (p.active_tab) |x| x.eql(t.id) else false,
         .paneCount = tree.paneCount(&t.root),
         .parent = try panes.pathName(a, projects, p),
@@ -393,12 +400,12 @@ fn titlesOf(view: ?m.ProjectView.Result) []const m.TabView {
     return if (view) |v| v.tabs else &.{};
 }
 
-/// The sessions of the panes of `tab`, to check before a close. The strings
-/// are copies.
+/// The sessions of the panes of `tab`, to check before a close. A pane that
+/// shows a Markdown file has none. The strings are copies.
 fn paneSessions(a: std.mem.Allocator, tab: *const model.Tab, out: *std.ArrayList([]const u8)) error{OutOfMemory}!void {
     var list: std.ArrayList(*const model.Pane) = .empty;
     try tree.collectPanes(a, &tab.root, &list);
-    for (list.items) |p| try out.append(a, try a.dupe(u8, p.session));
+    for (list.items) |p| if (p.markdown == null) try out.append(a, try a.dupe(u8, p.session));
 }
 
 const Busy = union(enum) { busy: bool, exit: u8 };
@@ -1050,8 +1057,8 @@ fn paneClose(ctx: Context, parsed: command.Parsed) Error!u8 {
     };
     const f = (try resolvePane(ctx, &conn, &state, parsed)) orelse return 1;
     const id = try ctx.arena.dupe(u8, f.pane.id.text);
-    const session = try ctx.arena.dupe(u8, f.pane.session);
-    if (!parsed.flag("--force")) switch (try judgeClose(ctx, &conn, .{ .pane = id }, &.{session})) {
+    const sessions: []const []const u8 = if (f.pane.markdown == null) &.{try ctx.arena.dupe(u8, f.pane.session)} else &.{};
+    if (!parsed.flag("--force")) switch (try judgeClose(ctx, &conn, .{ .pane = id }, sessions)) {
         .exit => |code| return code,
         .busy => |busy| if (busy) return refuse(ctx, .{
             .message = "that pane has a running program (closing kills its session)",

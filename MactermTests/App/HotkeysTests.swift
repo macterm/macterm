@@ -381,6 +381,14 @@ struct HotkeysTests {
         #expect(AppCommand.capturePane.category == .panes)
     }
 
+    @Test
+    func editPanels_is_an_unbound_window_command() {
+        #expect(HotkeyAction.editPanels.defaultShortcut == "none")
+        #expect(HotkeyAction.editPanels.title == "Edit Panels")
+        #expect(AppCommand.editPanels.hotkeyAction == .editPanels)
+        #expect(AppCommand.editPanels.category == .window)
+    }
+
     /// ⌥⌘T, the Show/Hide Toolbar chord of Finder, Mail and Xcode. No other
     /// default may share it: the responder would run whichever comes first.
     @Test

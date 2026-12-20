@@ -13,7 +13,8 @@ extension AppState {
     /// older server (`outdatedSessions`), or a v1 session that this launch
     /// keeps (`KeptV1Sessions`).
     func runsOutdatedSession(_ pane: Pane) -> Bool {
-        !pane.isRemote && (outdatedSessions.contains(pane.sessionName) || keptV1Sessions.names.contains(pane.sessionName))
+        guard !pane.isRemote, let session = pane.sessionName else { return false }
+        return outdatedSessions.contains(session) || keptV1Sessions.names.contains(session)
     }
 
     /// The panes of `tab` whose session runs an older build.
@@ -23,7 +24,7 @@ extension AppState {
 
     /// Whether a session of `tab` runs an older build.
     func tabRunsOlderSession(_ tab: TerminalTab) -> Bool {
-        (!outdatedSessions.isEmpty || !keptV1Sessions.names.isEmpty) && !outdatedPanes(in: tab).isEmpty
+        !outdatedPanes(in: tab).isEmpty
     }
 
     /// Whether the pane shows the badge: its session runs an older build.
@@ -34,11 +35,39 @@ extension AppState {
         runsOutdatedSession(pane) && model.locate(pane: pane.id) != nil
     }
 
-    /// Whether the pane shows a v1 session that this launch keeps. Its
-    /// programs cannot open the protected folders, and a restart gives it a
-    /// shell that can (research 0983 section 3).
+    /// The folder of the new pane of a restart. For a v1 pane, it is the
+    /// folder of the v1 shell: a kept pane has a program in front, whose
+    /// folder can be another one or unreadable (research 0983 section 4).
+    func restartFolder(of pane: Pane) -> String {
+        if runsKeptV1Session(pane), let shell = pane.sessionShell,
+           let folder = V1Sessions.shellWorkingDirectory(shellPID: shell.pid)
+        {
+            return folder
+        }
+        return pane.liveLocalWorkingDirectory() ?? pane.projectPath
+    }
+
+    /// The help of the Outdated pill of the pane.
+    func outdatedSessionHelp(_ pane: Pane) -> String {
+        if runsKeptV1Session(pane) {
+            return String(localized: """
+            This session is from an older version of Macterm. Programs in it can fail to open \
+            protected folders, such as Documents. Click to restart it in a new shell.
+            """)
+        }
+        return String(localized: """
+        This session is from an older version of Macterm. \
+        Click to restart it.
+        """)
+    }
+
+    /// Whether the pane shows a v1 session that this launch keeps. A program
+    /// in it that asks for a protected folder after the update can be
+    /// refused, and a restart gives it a shell that can ask (research 0983
+    /// section 3).
     func runsKeptV1Session(_ pane: Pane) -> Bool {
-        !pane.isRemote && keptV1Sessions.names.contains(pane.sessionName)
+        guard !pane.isRemote, let session = pane.sessionName else { return false }
+        return keptV1Sessions.names.contains(session)
     }
 
     /// The badge's click: restart this pane's session.
@@ -87,21 +116,29 @@ extension AppState {
         var endedV1: [String] = []
         for old in olds {
             let pane = Pane(
-                projectPath: old.liveLocalWorkingDirectory() ?? old.projectPath,
+                projectPath: restartFolder(of: old),
                 projectID: old.projectID,
                 sessionSlug: old.sessionSlug
             )
             let v1 = runsKeptV1Session(old)
             guard writer.paneReplace(old.id, with: pane) else { continue }
-            outdatedSessions.remove(old.sessionName)
-            if v1 {
-                keptV1Sessions.remove(old.sessionName)
-                endedV1.append(old.sessionName)
+            if let session = old.sessionName {
+                outdatedSessions.remove(session)
+                if v1 {
+                    keptV1Sessions.remove(session)
+                    endedV1.append(session)
+                }
             }
             fresh.append(pane)
         }
         if !endedV1.isEmpty {
-            Task { [sessionClient] in _ = await sessionClient.endV1Sessions(endedV1) }
+            // A session that does not end stays with no pane until the sweep
+            // of the leftover v1 sessions (issue 0993).
+            Task { [sessionClient] in
+                if await !sessionClient.endV1Sessions(endedV1) {
+                    logger.error("restart: could not end v1 session(s) \(endedV1.joined(separator: ","), privacy: .public)")
+                }
+            }
         }
         for pane in fresh {
             warmIfUnrendered(pane, in: tab)

@@ -786,7 +786,8 @@ pub const Target = struct { session: []const u8, row: ?PaneRow = null };
 /// still a target when only `--session` names it: the session verbs act on
 /// any session. `row`: the verb prints the pane's row, so the CLI asks the
 /// app for its fields. It also asks when `--tab` can be a title that only
-/// the app has.
+/// the app has. A pane that shows a Markdown file has no session, so no verb
+/// that needs a terminal acts on it.
 pub fn resolveTarget(ctx: Context, conn: *client.Connection, parsed: command.Parsed, row: bool) error{ OutOfMemory, WriteFailed }!?Target {
     var s = selectorsOf(ctx.env, parsed);
     const state = switch (conn.request(m.StateSubscribe, .{ .status_read = false }) catch |err| {
@@ -824,7 +825,13 @@ pub fn resolveTarget(ctx: Context, conn: *client.Connection, parsed: command.Par
     };
     if (view) |v| s.tab_titles = v.tabs;
     switch (try panes.resolve(ctx.arena, &data, s)) {
-        .found => |f| return .{ .session = f.pane.session, .row = try rowOf(ctx.arena, f, view) },
+        .found => |f| {
+            if (f.pane.markdown != null) {
+                try output.writeError(ctx.err, "that pane shows a Markdown file, so it has no terminal", "run `macterm pane list` to find a pane with a session");
+                return null;
+            }
+            return .{ .session = f.pane.session, .row = try rowOf(ctx.arena, f, view) };
+        },
         .failed => |f| {
             try output.writeError(ctx.err, f.message, f.action);
             return null;
@@ -861,12 +868,13 @@ pub fn appView(ctx: Context, conn: *client.Connection, project: []const u8) erro
 }
 
 /// One pane, with the JSON keys of v1 (`ControlPaneInfo`). The title, the
-/// process, the run state, mirror and leader are the app's: null when no
-/// app answers.
+/// process, the run state, mirror, leader and outdated are the app's: null
+/// when no app answers. A pane that shows a Markdown file has `markdown`, its path,
+/// and the file name as `title`; it has no session, process or state.
 pub const PaneRow = struct {
     index: usize,
     id: []const u8,
-    session: []const u8,
+    session: ?[]const u8 = null,
     tabIndex: usize,
     tabID: []const u8,
     title: ?[]const u8 = null,
@@ -877,11 +885,25 @@ pub const PaneRow = struct {
     mirror: ?bool = null,
     leader: ?bool = null,
     outdated: ?bool = null,
+    markdown: ?[]const u8 = null,
 };
 
 pub fn rowOf(a: std.mem.Allocator, f: panes.Found, view: ?m.ProjectView.Result) error{OutOfMemory}!PaneRow {
     // v1 gave the live folder, else the folder of the project.
     const cwd = f.pane.cwd orelse if (f.pane.origin_path.len > 0) f.pane.origin_path else null;
+    if (f.pane.markdown) |file| {
+        const path = try a.dupe(u8, file);
+        return .{
+            .title = std.fs.path.basename(path),
+            .markdown = path,
+            .index = f.pane_index,
+            .id = try a.dupe(u8, f.pane.id.text),
+            .tabIndex = f.tab_index,
+            .tabID = try a.dupe(u8, f.tab.id.text),
+            .cwd = if (cwd) |c| try a.dupe(u8, c) else null,
+            .focused = panes.isFocused(f),
+        };
+    }
     const shown: ?m.PaneView = if (view) |v| for (v.panes) |p| {
         if (std.ascii.eqlIgnoreCase(p.id, f.pane.id.text)) break p;
     } else null else null;
@@ -912,6 +934,7 @@ fn stateName(p: m.PaneView) []const u8 {
 /// Adds what the app shows of the pane to `row`. The strings point into
 /// the reply: print the row before the next request.
 pub fn addView(row: *PaneRow, view: m.ProjectView.Result) void {
+    if (row.markdown != null) return;
     for (view.panes) |p| if (std.ascii.eqlIgnoreCase(p.id, row.id)) {
         row.title = p.title;
         row.process = p.process;
@@ -924,7 +947,8 @@ pub fn addView(row: *PaneRow, view: m.ProjectView.Result) void {
 }
 
 /// v1's pane table (`renderPanes`): `tab:N  pane:M  *  session  process
-/// cwd  state`.
+/// cwd  state`. A pane that shows a Markdown file has the file name in the
+/// place of the process.
 pub fn writePanes(ctx: Context, rows: []const PaneRow, json: bool) error{ OutOfMemory, WriteFailed }!void {
     if (json) {
         var data: std.json.ObjectMap = .empty;
@@ -941,13 +965,10 @@ pub fn writePanes(ctx: Context, rows: []const PaneRow, json: bool) error{ OutOfM
         try std.fmt.allocPrint(ctx.arena, "tab:{d}", .{row.tabIndex}),
         try std.fmt.allocPrint(ctx.arena, "pane:{d}", .{row.index}),
         if (row.focused) "*" else " ",
-        row.session,
-        row.process orelse "-",
+        row.session orelse "-",
+        if (row.markdown) |file| std.fs.path.basename(file) else row.process orelse "-",
         row.cwd orelse "-",
-        if (row.outdated == true)
-            try std.fmt.allocPrint(ctx.arena, "{s} outdated", .{row.state orelse "-"})
-        else
-            row.state orelse "-",
+        row.state orelse "-",
     });
     try output.writeColumns(ctx.arena, ctx.out, table);
 }
@@ -2994,7 +3015,7 @@ test "pane run sends session.send to --session, or to MACTERM_SESSION, and print
     , j.out);
 }
 
-test "a pane whose session is outdated says so in its row" {
+test "a pane whose session is outdated says so in its JSON row" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const a = arena_state.allocator();
@@ -3008,7 +3029,8 @@ test "a pane whose session is outdated says so in its row" {
     var stub = try withState(a, try okStub(a, m.SessionSend, .{}), try testModel(a), &.{});
     stub.view = try msgpack.encodeAlloc(a, view);
     const r = try runStub(a, stub, &.{ "pane", "run", "--session", "macterm-x", "ls" }, &.{});
-    try testing.expectEqualStrings("tab:1  pane:1  *  macterm-x  top  /tmp/api  running outdated\n", r.out);
+    // The table keeps its columns: only --json has the field.
+    try testing.expectEqualStrings("tab:1  pane:1  *  macterm-x  top  /tmp/api  running\n", r.out);
     const j = try runStub(a, stub, &.{ "pane", "run", "--session", "macterm-x", "--json", "ls" }, &.{});
     try testing.expect(std.mem.indexOf(u8, j.out, "\"outdated\" : true") != null);
     const other = try runStub(a, stub, &.{ "pane", "run", "--tab", "2", "--json", "ls" }, &.{});
@@ -3327,6 +3349,73 @@ test "project remove and tab close refuse a busy pane without --force" {
     // pane close names its pane: the focused pane is not a default.
     const none = try runOffline(a, &.{ "pane", "close" }, &.{});
     try testing.expectEqualStrings("macterm: pane.close requires a pane or session selector\n", none.err);
+}
+
+/// `testModel` with tab T3: pane C1 shows a Markdown file.
+fn markdownModel(a: std.mem.Allocator) !model.ModelData {
+    const data = try testModel(a);
+    const shown: model.Tab = .{ .id = .of("T3"), .root = .{ .pane = .{ .id = .of("C1"), .session = "", .origin_path = "/tmp/api", .markdown = "/tmp/api/docs/README.md" } }, .focused = .of("C1") };
+    data.projects[0].tabs = try std.mem.concat(a, model.Tab, &.{ data.projects[0].tabs, &.{shown} });
+    return data;
+}
+
+test "a pane that shows a Markdown file is in the lists with its file name, and no session, process or state" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    var stub = try withState(a, try okStub(a, m.PaneClose, .{}), try markdownModel(a), &.{});
+    const row = "tab:3  pane:1     -  README.md  /tmp/api  -\n";
+    const tabs = try runStub(a, stub, &.{ "tab", "list", "--project", "api" }, &.{});
+    try testing.expectEqualStrings("tab:1  *  -          api  1 pane\ntab:2     -          api  1 pane\ntab:3     README.md  api  1 pane\n", tabs.out);
+    try testing.expectEqualStrings(row, (try runStub(a, stub, &.{ "pane", "list", "--tab", "3" }, &.{})).out);
+    // The app's process and state of the pane are not a terminal's.
+    const app_panes = [_]m.PaneView{.{ .id = "C1", .title = "README.md", .process = "nu", .state = .idle, .failed = false, .mirror = false, .leader = true }};
+    stub.view = try msgpack.encodeAlloc(a, m.ProjectView.Result{ .tabs = &.{}, .panes = &app_panes });
+    try testing.expectEqualStrings(row, (try runStub(a, stub, &.{ "pane", "list", "--tab", "3" }, &.{})).out);
+    const json = try runStub(a, stub, &.{ "pane", "list", "--tab", "3", "--json" }, &.{});
+    try testing.expectEqualStrings(
+        \\{
+        \\  "panes" : [
+        \\    {
+        \\      "cwd" : "\/tmp\/api",
+        \\      "focused" : false,
+        \\      "id" : "C1",
+        \\      "index" : 1,
+        \\      "markdown" : "\/tmp\/api\/docs\/README.md",
+        \\      "tabID" : "T3",
+        \\      "tabIndex" : 3,
+        \\      "title" : "README.md"
+        \\    }
+        \\  ]
+        \\}
+        \\
+    , json.out);
+}
+
+test "a verb that needs a terminal refuses a pane that shows a Markdown file, and sends nothing" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const stub = try withState(a, try okStub(a, m.SessionSend, .{}), try markdownModel(a), &.{});
+    for ([_][]const []const u8{
+        &.{ "pane", "run", "--tab", "3", "ls" },
+        &.{ "pane", "key", "--tab", "3", "ctrl+c" },
+        &.{ "pane", "dump", "--tab", "3" },
+        &.{ "pane", "inspect", "--tab", "3" },
+        &.{ "pane", "read-only", "--tab", "3" },
+    }) |line| {
+        const r = try runStub(a, stub, line, &.{});
+        try testing.expectEqual(1, r.exit);
+        try testing.expectEqualStrings("", r.method);
+        try testing.expectEqualStrings("macterm: that pane shows a Markdown file, so it has no terminal\n  hint: run `macterm pane list` to find a pane with a session\n", r.err);
+    }
+    // With no app, its close reads no session: nothing runs in it.
+    const close = try withState(a, try okStub(a, m.PaneClose, .{}), try markdownModel(a), &.{});
+    const closed = try runStub(a, close, &.{ "pane", "close", "--tab", "3", "--pane", "1" }, &.{});
+    try testing.expectEqual(0, closed.exit);
+    try testing.expectEqualStrings("C1", (try decodedArgs(a, m.PaneClose, closed)).id.text);
+    const tab = try withState(a, try okStub(a, m.TabClose, .{}), try markdownModel(a), &.{});
+    try testing.expectEqualStrings("tab.close", (try runStub(a, tab, &.{ "tab", "close", "3" }, &.{})).method);
 }
 
 test "a close asks the app for its verdict and refuses when the app would ask" {

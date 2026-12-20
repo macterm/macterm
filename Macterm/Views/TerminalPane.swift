@@ -139,16 +139,7 @@ struct TerminalPane: View {
                         ModePill(
                             title: String(localized: "Outdated"),
                             systemImage: "arrow.triangle.2.circlepath",
-                            help: appState.runsKeptV1Session(pane)
-                                ? String(localized: """
-                                This session is from Macterm 1. The programs in it cannot open \
-                                your Documents, Desktop and Downloads folders. Click to restart it \
-                                in a new shell that can open them.
-                                """)
-                                : String(localized: """
-                                This session is from an older version of Macterm. \
-                                Click to restart it.
-                                """)
+                            help: appState.outdatedSessionHelp(pane)
                         ) { [weak appState, weak pane] in
                             guard let appState, let pane else { return }
                             appState.requestRestartSession(of: pane)

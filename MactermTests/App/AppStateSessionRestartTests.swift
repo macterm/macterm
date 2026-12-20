@@ -1,5 +1,6 @@
 import Foundation
 @testable import Macterm
+import Observation
 import Testing
 
 @MainActor
@@ -20,7 +21,7 @@ struct AppStateSessionRestartTests {
         #expect(!state.tabRunsOlderSession(tab))
         state.outdatedSessions = ["another-session"]
         #expect(!state.tabRunsOlderSession(tab))
-        state.outdatedSessions = try [#require(tab.splitRoot.allPanes().first).sessionName]
+        state.outdatedSessions = try [#require(tab.splitRoot.allPanes().first).session]
         #expect(state.tabRunsOlderSession(tab))
     }
 
@@ -30,7 +31,7 @@ struct AppStateSessionRestartTests {
         let project = TestModel.project(state, name: "p")
         #expect(command(state) == nil)
         let pane = try #require(state.liveTabs[project.id]?.activeTab?.splitRoot.allPanes().first)
-        state.outdatedSessions = [pane.sessionName]
+        state.outdatedSessions = [pane.session]
         #expect(command(state) != nil)
     }
 
@@ -45,7 +46,7 @@ struct AppStateSessionRestartTests {
         #expect(panes.count == 2)
         let old = panes[0], kept = panes[1]
         state.writer.paneFocus(old.id)
-        state.outdatedSessions = [old.sessionName]
+        state.outdatedSessions = [old.session]
 
         state.requestRestartSessions(tabID: tab.id, projectID: project.id)
 
@@ -69,7 +70,7 @@ struct AppStateSessionRestartTests {
         let project = TestModel.project(state, name: "p")
         let tab = try #require(state.liveTabs[project.id]?.activeTab)
         let old = try #require(tab.splitRoot.allPanes().first)
-        state.outdatedSessions = [old.sessionName]
+        state.outdatedSessions = [old.session]
 
         state.requestRestartSessions(tabID: tab.id, projectID: project.id)
 
@@ -87,7 +88,7 @@ struct AppStateSessionRestartTests {
         let tab = try #require(state.liveTabs[project.id]?.activeTab)
         let pane = try #require(tab.splitRoot.allPanes().first)
         #expect(!state.showsOutdatedSessionBadge(pane))
-        state.outdatedSessions = [pane.sessionName]
+        state.outdatedSessions = [pane.session]
         #expect(state.showsOutdatedSessionBadge(pane))
         state.outdatedSessions = []
         #expect(!state.showsOutdatedSessionBadge(pane))
@@ -106,7 +107,7 @@ struct AppStateSessionRestartTests {
         #expect(!state.showsOutdatedSessionBadge(quickPane))
         #expect(!state.showsOutdatedSessionBadge(widgetPane))
 
-        state.outdatedSessions = [quickPane.sessionName, widgetPane.sessionName]
+        state.outdatedSessions = [quickPane.session, widgetPane.session]
 
         #expect(state.showsOutdatedSessionBadge(quickPane))
         #expect(state.showsOutdatedSessionBadge(widgetPane))
@@ -120,7 +121,7 @@ struct AppStateSessionRestartTests {
         state.splitPane(direction: .horizontal, projectID: project.id, projects: [project])
         let tab = try #require(state.liveTabs[project.id]?.activeTab)
         let panes = tab.splitRoot.allPanes()
-        state.outdatedSessions = Set(panes.map(\.sessionName))
+        state.outdatedSessions = Set(panes.map(\.session))
 
         state.requestRestartSession(of: panes[0])
 
@@ -149,7 +150,7 @@ struct AppStateSessionRestartTests {
     }
 
     @Test
-    func a_pane_of_a_kept_v1_session_shows_the_badge_and_the_v1_help() throws {
+    func a_pane_of_a_kept_v1_session_shows_the_badge_and_the_folder_help() throws {
         let (state, _) = makeV1State()
         let project = TestModel.project(state, name: "p")
         let tab = try #require(state.liveTabs[project.id]?.activeTab)
@@ -157,17 +158,19 @@ struct AppStateSessionRestartTests {
         #expect(!state.showsOutdatedSessionBadge(pane))
         #expect(command(state) == nil)
 
-        state.keptV1Sessions.keep([pane.sessionName])
+        state.keptV1Sessions.keep([pane.session])
 
         #expect(state.showsOutdatedSessionBadge(pane))
         #expect(state.runsKeptV1Session(pane))
+        #expect(state.outdatedSessionHelp(pane).contains("protected folders"))
         #expect(state.tabRunsOlderSession(tab))
         #expect(command(state) != nil)
         // A v2 session of an older server is not a v1 session.
-        state.keptV1Sessions.remove(pane.sessionName)
-        state.outdatedSessions = [pane.sessionName]
+        state.keptV1Sessions.remove(pane.session)
+        state.outdatedSessions = [pane.session]
         #expect(state.showsOutdatedSessionBadge(pane))
         #expect(!state.runsKeptV1Session(pane))
+        #expect(!state.outdatedSessionHelp(pane).contains("protected folders"))
     }
 
     /// The server does not know a v1 session, so its end after the replace
@@ -182,8 +185,8 @@ struct AppStateSessionRestartTests {
         let tab = try #require(state.liveTabs[project.id]?.activeTab)
         let panes = tab.splitRoot.allPanes()
         let v1 = panes[0], older = panes[1]
-        state.keptV1Sessions.keep([v1.sessionName])
-        state.outdatedSessions = [older.sessionName]
+        state.keptV1Sessions.keep([v1.session])
+        state.outdatedSessions = [older.session]
 
         state.requestRestartSessions(tabID: tab.id, projectID: project.id)
 
@@ -196,7 +199,7 @@ struct AppStateSessionRestartTests {
         while ended.value.isEmpty, Date() < deadline {
             try await Task.sleep(for: .milliseconds(10))
         }
-        #expect(ended.value == [[v1.sessionName]])
+        #expect(ended.value == [[v1.session]])
     }
 
     @Test
@@ -206,13 +209,60 @@ struct AppStateSessionRestartTests {
         let project = TestModel.project(state, name: "p")
         let tab = try #require(state.liveTabs[project.id]?.activeTab)
         let pane = try #require(tab.splitRoot.allPanes().first)
-        state.keptV1Sessions.keep([pane.sessionName])
+        state.keptV1Sessions.keep([pane.session])
 
         state.requestRestartSession(of: pane)
 
         #expect(state.pendingDialog != nil)
         #expect(tab.splitRoot.allPanes().first?.id == pane.id)
-        #expect(state.keptV1Sessions.names == [pane.sessionName])
+        #expect(state.keptV1Sessions.names == [pane.session])
         #expect(ended.value.isEmpty)
+    }
+
+    /// The pill goes when the link finds that the v1 session is gone: a view
+    /// that reads the kept set redraws.
+    @Test
+    func a_view_that_reads_the_kept_set_redraws_when_a_session_goes() throws {
+        let (state, _) = makeV1State()
+        let project = TestModel.project(state, name: "p")
+        let pane = try #require(state.liveTabs[project.id]?.activeTab?.splitRoot.allPanes().first)
+        state.keptV1Sessions.keep([pane.session])
+        let changed = LockedBox(false)
+        withObservationTracking {
+            _ = state.showsOutdatedSessionBadge(pane)
+        } onChange: {
+            changed.mutate { $0 = true }
+        }
+        state.keptV1Sessions.remove(pane.session)
+        #expect(changed.value)
+        #expect(!state.showsOutdatedSessionBadge(pane))
+    }
+
+    /// A kept pane has a program in front. The new shell opens in the folder
+    /// of the v1 shell, not in the folder of that program.
+    @Test
+    func a_restart_of_a_kept_v1_pane_opens_in_the_folder_of_the_v1_shell() throws {
+        let (state, _) = makeV1State()
+        let project = TestModel.project(state, name: "p")
+        let pane = try #require(state.liveTabs[project.id]?.activeTab?.splitRoot.allPanes().first)
+        // This test process stands in for the v1 shell.
+        pane.receiveSessionState(MactermProtocol.State(
+            pid: 0, shellPid: Int64(getpid()), pty: ProtocolBin(Data()), cols: 0, rows: 0
+        ))
+        let folder = try #require(ProcessInspector.workingDirectory(pid: getpid()))
+        #expect(state.restartFolder(of: pane) == pane.liveLocalWorkingDirectory() ?? pane.projectPath)
+
+        state.keptV1Sessions.keep([pane.session])
+
+        #expect(state.restartFolder(of: pane) == folder)
+    }
+
+    /// A Markdown pane has no session: it is never outdated.
+    @Test
+    func a_pane_with_no_session_is_not_outdated() {
+        let state = makeState()
+        let pane = Pane(projectPath: "/tmp", projectID: UUID(), markdown: "/tmp/README.md")
+        #expect(!state.runsOutdatedSession(pane))
+        #expect(!state.runsKeptV1Session(pane))
     }
 }

@@ -585,6 +585,7 @@ private struct GeneralSettings: View {
     @State private var reconnectRemotePanes: Bool = Preferences.shared.reconnectRemotePanes
     @State private var textFilePlacement: TextFilePlacement = Preferences.shared.textFilePlacement
     @State private var appLanguage: String? = Preferences.shared.appLanguage
+    @State private var scratchTabLifetime: ScratchTabLifetime = Preferences.shared.scratchTabLifetime
 
     /// The text file types that Set Macterm as Default App sets, and the ones whose default
     /// app is another app. Read again on activation, because Finder's Get Info
@@ -708,6 +709,21 @@ private struct GeneralSettings: View {
                 }
                 .onChange(of: autoTilingEnabled) { _, v in
                     Preferences.shared.autoTilingEnabled = v
+                }
+            }
+
+            Section("Scratch Tabs") {
+                Picker(selection: $scratchTabLifetime) {
+                    ForEach(ScratchTabLifetime.allCases) { option in
+                        Text(option.displayName).tag(option)
+                    }
+                } label: {
+                    Text("Close unused tabs")
+                    Text("Closes a scratch tab that you do not use for this time. A tab with a running program stays open.")
+                        .settingsDescription()
+                }
+                .onChange(of: scratchTabLifetime) { _, v in
+                    Preferences.shared.scratchTabLifetime = v
                 }
             }
 

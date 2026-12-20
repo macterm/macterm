@@ -64,4 +64,27 @@ struct PanelLayoutTests {
         layout.reloadIfChanged()
         #expect(layout.stored == nil)
     }
+
+    @Test
+    func an_edit_writes_the_file_and_takes_it_as_stored() throws {
+        let layout = PanelLayout(store: store)
+        try layout.write(Self.moved)
+        #expect(layout.stored == Self.moved)
+        guard case let .file(arrangement, _) = store.read() else {
+            Issue.record("panels.yaml was not written")
+            return
+        }
+        #expect(arrangement == Self.moved)
+        // A second copy reads the same file: another window shows the edit.
+        #expect(PanelLayout(store: store).stored == Self.moved)
+    }
+
+    @Test
+    func a_file_that_does_not_read_is_marked_invalid() throws {
+        try write("screen: [", seconds: 10)
+        let layout = PanelLayout(store: store)
+        #expect(layout.isInvalid)
+        try layout.write(Self.moved)
+        #expect(!layout.isInvalid)
+    }
 }

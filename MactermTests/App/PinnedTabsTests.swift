@@ -795,7 +795,7 @@ struct PinnedTabsTests {
         let state2 = fx.relaunch()
         // Computed on the main actor first — the client closure is @Sendable.
         let sessionEntries = [first, second].flatMap { $0.splitRoot.allPanes() }.map {
-            SessionInfo(name: $0.sessionName)
+            SessionInfo(name: $0.session)
         }
         var alive = SessionClient.noop
         alive.isBundled = { true }

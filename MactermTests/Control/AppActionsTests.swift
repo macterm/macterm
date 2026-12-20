@@ -28,7 +28,7 @@ struct AppActionsTests {
         let writable = try await actions.respond(to: Proto.Request(
             id: 3,
             method: Proto.PaneSurface.self,
-            args: .init(id: pane.sessionName)
+            args: .init(id: pane.session)
         ))
         .result(of: Proto.PaneSurface.self).surface
         #expect(writable.readOnly == false)
@@ -42,7 +42,7 @@ struct AppActionsTests {
         let readOnly = try await actions.respond(to: Proto.Request(
             id: 4,
             method: Proto.PaneSurface.self,
-            args: .init(id: pane.sessionName)
+            args: .init(id: pane.session)
         ))
         .result(of: Proto.PaneSurface.self).surface
         #expect(readOnly.readOnly)
@@ -68,7 +68,7 @@ struct AppActionsTests {
         let noView = await actions.respond(to: Proto.Request(
             id: 6,
             method: Proto.PanePinch.self,
-            args: .init(id: pane.sessionName, reset: true)
+            args: .init(id: pane.session, reset: true)
         ))
         #expect(noView.err?.code == "refused")
         #expect(noView.err?.message == "The pane has no view.")
@@ -89,18 +89,18 @@ struct AppActionsTests {
         let password = try await actions.respond(to: Proto.Request(
             id: 2,
             method: Proto.PanePassword.self,
-            args: .init(id: pane.sessionName)
+            args: .init(id: pane.session)
         )).result(of: Proto.PanePassword.self)
         #expect(password.password == .init(phase: "idle", saved: false))
 
         let copyMode = await actions.respond(to: Proto.Request(
             id: 3,
             method: Proto.PaneCopyMode.self,
-            args: .init(id: pane.sessionName, action: "enter")
+            args: .init(id: pane.session, action: "enter")
         ))
         #expect(copyMode.err?.message == "that pane has no surface")
 
-        let readOnly = await actions.respond(to: Proto.Request(id: 4, method: Proto.PaneReadOnly.self, args: .init(id: pane.sessionName)))
+        let readOnly = await actions.respond(to: Proto.Request(id: 4, method: Proto.PaneReadOnly.self, args: .init(id: pane.session)))
         #expect(readOnly.err?.message == "that pane has no surface")
     }
 
@@ -115,7 +115,7 @@ struct AppActionsTests {
             let refused = await actions.respond(to: Proto.Request(
                 id: 1,
                 method: Proto.PanePassword.self,
-                args: .init(id: pane.sessionName, answer: answer)
+                args: .init(id: pane.session, answer: answer)
             ))
             #expect(refused.err?.code == "invalid_args", "\(answer)")
         }
@@ -133,14 +133,14 @@ struct AppActionsTests {
         let badChord = await actions.respond(to: Proto.Request(
             id: 1,
             method: Proto.PaneCopyMode.self,
-            args: .init(id: pane.sessionName, action: "key", chord: "nokey")
+            args: .init(id: pane.session, action: "key", chord: "nokey")
         ))
         #expect(badChord.err?.code == "invalid_args")
 
         let key = await actions.respond(to: Proto.Request(
             id: 2,
             method: Proto.PaneCopyMode.self,
-            args: .init(id: pane.sessionName, action: "key", chord: "k")
+            args: .init(id: pane.session, action: "key", chord: "k")
         ))
         #expect(key.err?.message == "The pane has no view.")
 
@@ -154,7 +154,7 @@ struct AppActionsTests {
         let type = await actions.respond(to: Proto.Request(
             id: 4,
             method: Proto.PaneType.self,
-            args: .init(id: pane.sessionName, text: "x")
+            args: .init(id: pane.session, text: "x")
         ))
         #expect(type.err?.message == "The pane has no view.")
     }
@@ -192,7 +192,7 @@ struct AppActionsTests {
         let noView = await actions.respond(to: Proto.Request(
             id: 8,
             method: Proto.PaneHit.self,
-            args: .init(id: pane.sessionName, x: 1, y: 1)
+            args: .init(id: pane.session, x: 1, y: 1)
         ))
         #expect(noView.err?.code == "refused")
         #expect(noView.err?.message == "The pane has no view.")
@@ -208,7 +208,7 @@ struct AppActionsTests {
         let pane = try #require(appState.model.allTabs.first?.tab.splitRoot.allPanes().first)
         let actions = makeActions(appState)
 
-        for (n, session) in ["macterm-none", pane.sessionName].enumerated() {
+        for (n, session) in ["macterm-none", pane.session].enumerated() {
             let code = n == 0 ? "not_found" : "refused"
             let scroll = await actions.respond(to: Proto.Request(
                 id: UInt64(10 + n),
@@ -250,7 +250,7 @@ struct AppActionsTests {
         let noView = await actions.respond(to: Proto.Request(
             id: 8,
             method: Proto.PaneResize.self,
-            args: .init(id: pane.sessionName, cols: 80, rows: 24)
+            args: .init(id: pane.session, cols: 80, rows: 24)
         ))
         #expect(noView.err?.code == "refused")
         #expect(noView.err?.message == "the pane's terminal is not live yet (or its cell size is unknown)")
@@ -259,7 +259,7 @@ struct AppActionsTests {
         let zero = await actions.respond(to: Proto.Request(
             id: 9,
             method: Proto.PaneResize.self,
-            args: .init(id: pane.sessionName, cols: 0, rows: 24)
+            args: .init(id: pane.session, cols: 0, rows: 24)
         ))
         #expect(zero.err?.code == "invalid_args")
     }
@@ -306,7 +306,7 @@ struct AppActionsTests {
         let project = TestModel.project(appState)
         appState.splitPane(direction: .horizontal, projectID: project.id, projects: [project])
         let panes = try #require(appState.model.tabs(of: project.id).first).splitRoot.allPanes()
-        appState.keptV1Sessions.keep([panes[0].sessionName])
+        appState.keptV1Sessions.keep([panes[0].session])
         let view = try await makeActions(appState).respond(to: Proto.Request(
             id: 8,
             method: Proto.ProjectView.self,

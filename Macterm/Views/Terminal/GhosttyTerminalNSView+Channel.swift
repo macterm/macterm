@@ -90,8 +90,11 @@ extension GhosttyTerminalNSView {
             logger.error("surface channel: the view has no pane")
             return
         }
+        guard let link = pane.sessionLink else {
+            logger.error("surface channel: the pane has no session")
+            return
+        }
         let host = SurfaceChannelHost(view: self)
-        let link = pane.sessionLink
         let input = link.attach(host, launch: launch)
         let route = PaneRoute(
             input: input,

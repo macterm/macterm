@@ -28,6 +28,19 @@ struct PreferencesTests {
     }
 
     @Test
+    func scratch_tab_lifetime_is_off_by_default_and_round_trips() {
+        let prior = Preferences.shared.scratchTabLifetime
+        defer { Preferences.shared.scratchTabLifetime = prior }
+
+        #expect(Preferences.Keys.scratchTabLifetime.defaultValue == .off)
+        #expect(ScratchTabLifetime.off.duration == nil)
+        #expect(ScratchTabLifetime.allCases.compactMap(\.duration) == [3, 6, 12, 24].map { $0 * 3600 })
+        Preferences.shared.scratchTabLifetime = .twelveHours
+        #expect(Preferences.defaults.object(forKey: Preferences.Keys.scratchTabLifetime.name) as? Int == 12)
+        #expect(Preferences.Keys.scratchTabLifetime.read(Preferences.defaults) == .twelveHours)
+    }
+
+    @Test
     func sidebar_peek_style_round_trips() {
         let prior = Preferences.shared.sidebarPeekStyle
         defer { Preferences.shared.sidebarPeekStyle = prior }

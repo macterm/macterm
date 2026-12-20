@@ -843,11 +843,11 @@
             "properties": {
               "id": {
                 "type": "string",
-                "description": "The id of the pane. It is the id of its session."
+                "description": "The id of the pane. For a terminal pane, it is also the id of its session."
               },
               "session": {
                 "type": "string",
-                "description": "The name of the session of the pane, as the session has it. It never changes."
+                "description": "The name of the session of the pane, as the session has it. It never changes. Empty for a pane that shows a Markdown file."
               },
               "host": {
                 "type": "string",
@@ -875,6 +875,10 @@
                 "$ref": "#/$defs/ModelAttention",
                 "description": "A mark of the pane: none, done or failed. Nothing sets it yet: the session of the pane holds its marks (pane.attention).",
                 "default": "none"
+              },
+              "markdown": {
+                "type": "string",
+                "description": "The Markdown file that the pane shows in place of a terminal: an absolute path on the host of the pane, or macterm:whats-new. Null for a terminal pane. A pane has a session or a file, never both and never neither."
               }
             },
             "required": [
@@ -1548,7 +1552,7 @@
               },
               "session": {
                 "type": "string",
-                "description": "The id of the session of the pane."
+                "description": "The id of the session of the pane. Empty for a pane that showed a Markdown file."
               },
               "host": {
                 "type": "string",
@@ -1652,11 +1656,11 @@
             "properties": {
               "id": {
                 "type": "string",
-                "description": "The id of the pane. It is the id of its session."
+                "description": "The id of the pane. For a terminal pane, it is also the id of its session."
               },
               "session": {
                 "type": "string",
-                "description": "The name of the session of the pane, as the session has it. It never changes."
+                "description": "The name of the session of the pane, as the session has it. It never changes. Empty for a pane that shows a Markdown file."
               },
               "host": {
                 "type": "string",
@@ -1684,6 +1688,10 @@
                 "$ref": "#/$defs/ModelAttention",
                 "description": "A mark of the pane: none, done or failed. Nothing sets it yet: the session of the pane holds its marks (pane.attention).",
                 "default": "none"
+              },
+              "markdown": {
+                "type": "string",
+                "description": "The Markdown file that the pane shows in place of a terminal: an absolute path on the host of the pane, or macterm:whats-new. Null for a terminal pane. A pane has a session or a file, never both and never neither."
               }
             },
             "required": [
@@ -1793,7 +1801,7 @@
               },
               "session": {
                 "type": "string",
-                "description": "The id of the session of the pane."
+                "description": "The id of the session of the pane. Empty for a pane that showed a Markdown file."
               },
               "host": {
                 "type": "string",
@@ -1939,11 +1947,11 @@
             "properties": {
               "id": {
                 "type": "string",
-                "description": "The id of the pane. It is the id of its session."
+                "description": "The id of the pane. For a terminal pane, it is also the id of its session."
               },
               "session": {
                 "type": "string",
-                "description": "The name of the session of the pane, as the session has it. It never changes."
+                "description": "The name of the session of the pane, as the session has it. It never changes. Empty for a pane that shows a Markdown file."
               },
               "host": {
                 "type": "string",
@@ -1971,6 +1979,10 @@
                 "$ref": "#/$defs/ModelAttention",
                 "description": "A mark of the pane: none, done or failed. Nothing sets it yet: the session of the pane holds its marks (pane.attention).",
                 "default": "none"
+              },
+              "markdown": {
+                "type": "string",
+                "description": "The Markdown file that the pane shows in place of a terminal: an absolute path on the host of the pane, or macterm:whats-new. Null for a terminal pane. A pane has a session or a file, never both and never neither."
               }
             },
             "required": [
@@ -2059,7 +2071,7 @@
               },
               "session": {
                 "type": "string",
-                "description": "The id of the session of the pane."
+                "description": "The id of the session of the pane. Empty for a pane that showed a Markdown file."
               },
               "host": {
                 "type": "string",
