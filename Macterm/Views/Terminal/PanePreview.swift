@@ -116,6 +116,9 @@ enum PanePreviewCapture {
     ) -> PanePreview {
         let background = surface.adaptiveBackgroundColor.map { NSColor(cgColor: $0) ?? MactermTheme.nsBg }
             ?? MactermTheme.nsBg
+        if surface.nsView == nil, let document = surface.markdownView {
+            return snapshot(of: document, over: fillsBackground ? background : nil, longEdge: longEdge)
+        }
         guard let view = surface.nsView else {
             return PanePreview(image: nil, background: background, aspectRatio: nil)
         }
@@ -153,13 +156,44 @@ enum PanePreviewCapture {
     @MainActor
     static func containerAspect(of tab: TerminalTab) -> CGFloat? {
         let frames = tab.splitRoot.allPanes()
-            .compactMap { SurfaceRegistry.shared.view(of: $0) }
+            .compactMap { SurfaceRegistry.shared.preferredSurface(of: $0).contentView }
             .filter { $0.window != nil }
             .map { $0.convert($0.bounds, to: nil) }
         guard let first = frames.first else { return nil }
         let union = frames.dropFirst().reduce(first) { $0.union($1) }
         guard union.width > 0, union.height > 0 else { return nil }
         return union.width / union.height
+    }
+
+    /// A picture of a Markdown pane's document view (design/019 §2): AppKit
+    /// draws the view into a bitmap, at the size it has on screen. The view
+    /// draws no background, so `background` goes under it, as under a frame.
+    @MainActor
+    private static func snapshot(of view: NSView, over background: NSColor?, longEdge: CGFloat?) -> PanePreview {
+        let fill = background ?? .clear
+        let bounds = view.bounds
+        guard bounds.width > 0, bounds.height > 0, let rep = view.bitmapImageRepForCachingDisplay(in: bounds) else {
+            return PanePreview(image: nil, background: fill, aspectRatio: nil)
+        }
+        view.cacheDisplay(in: bounds, to: rep)
+        let scale = view.window?.backingScaleFactor ?? 1
+        let pixels = CGSize(width: CGFloat(rep.pixelsWide), height: CGFloat(rep.pixelsHigh))
+        let shrink = longEdge.map { min(1, $0 * scale / max(pixels.width, pixels.height)) } ?? 1
+        let size = CGSize(width: (pixels.width * shrink).rounded(), height: (pixels.height * shrink).rounded())
+        let image = NSImage(size: size, flipped: false) { rect in
+            if let background {
+                background.setFill()
+                rect.fill()
+            }
+            rep.draw(in: rect)
+            return true
+        }
+        return PanePreview(
+            image: image,
+            background: fill,
+            aspectRatio: size.width / max(size.height, 1),
+            pixelsPerPoint: scale * shrink
+        )
     }
 
     /// Downsample the surface's last frame over `background`.

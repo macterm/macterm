@@ -1085,10 +1085,18 @@ private struct SidebarTabRow: View {
     @Environment(\.sidebarDragIcon)
     private var dragIcon
 
-    /// The effective icon symbol: the override wins over the preference.
+    /// The effective icon symbol: the override (a pinned or scratch row) wins.
+    /// A tab whose focused pane shows a Markdown file has `doc.text` in place
+    /// of the tab icon (design/019 §2). With the icon "None", it has none.
     private var iconSymbol: String {
-        iconSymbolOverride ?? tabIconSymbol
+        if let iconSymbolOverride { return iconSymbolOverride }
+        if tabIconSymbol != Preferences.noIcon, tab.focusedPane?.markdownFile != nil {
+            return Self.markdownIconSymbol
+        }
+        return tabIconSymbol
     }
+
+    static let markdownIconSymbol = "doc.text"
 
     /// The project tag's color, or nil when the project is untagged — which
     /// is what leaves an untagged row exactly as it was, agent logos in their

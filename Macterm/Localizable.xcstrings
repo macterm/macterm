@@ -1730,6 +1730,23 @@
         }
       }
     },
+    "Back" : {
+      "comment" : "Pill of a Markdown pane after a link",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "뒤로"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "后退"
+          }
+        }
+      }
+    },
     "Background blur" : {
       "localizations" : {
         "ko" : {
@@ -4116,6 +4133,22 @@
         }
       }
     },
+    "Forward" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "앞으로"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前进"
+          }
+        }
+      }
+    },
     "Full Disk Access is off" : {
       "localizations" : {
         "ko" : {
@@ -4355,6 +4388,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "全局"
+          }
+        }
+      }
+    },
+    "Go back to the earlier file" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이전 파일로 돌아갑니다"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返回上一个文件"
           }
         }
       }
@@ -5813,6 +5862,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "管理密码"
+          }
+        }
+      }
+    },
+    "Markdown" : {
+      "comment" : "Title of the right-click menu of a Markdown pane",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Markdown"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Markdown"
           }
         }
       }
@@ -8273,6 +8339,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "请按键..."
+          }
+        }
+      }
+    },
+    "Preview Markdown" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Markdown 미리 보기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "预览 Markdown"
+          }
+        }
+      }
+    },
+    "Preview Markdown File…" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Markdown 파일 미리 보기…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "预览 Markdown 文件…"
           }
         }
       }

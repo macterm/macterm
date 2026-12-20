@@ -57,6 +57,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
     case resetZoom
     case restartSession
     case explainOutput
+    case previewMarkdownFile
     case autofillPassword
     // Projects
     case newProject
@@ -177,6 +178,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .resetZoom: "Reset Zoom"
         case .restartSession: "Restart Session"
         case .explainOutput: "Explain Output"
+        case .previewMarkdownFile: "Preview Markdown File…"
         case .autofillPassword: "Autofill Password"
         case .passwordManager: "Password Manager"
         case .newProject: "New Project"
@@ -258,6 +260,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
              .resetZoom,
              .restartSession,
              .explainOutput,
+             .previewMarkdownFile,
              .autofillPassword: .panes
         case .newProject,
              .renameProject,
@@ -349,6 +352,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .resetZoom: .resetZoom
         case .restartSession: .restartSession
         case .explainOutput: .explainOutput
+        case .previewMarkdownFile: .previewMarkdownFile
         case .autofillPassword: .autofillPassword
         case .passwordManager: .passwordManager
         case .files: .files

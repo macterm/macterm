@@ -97,7 +97,9 @@ private struct MarkdownDocument: NSViewRepresentable {
         var wasFocused = false
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
 
     func makeNSView(context: Context) -> MarkdownHostView {
         let host = MarkdownHostView()

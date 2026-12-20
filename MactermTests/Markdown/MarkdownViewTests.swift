@@ -217,6 +217,42 @@ struct MarkdownViewTests {
     }
 
     @Test
+    func commandLeftAndRightGoBackAndForward() async throws {
+        let other = try write("# B", "b.md")
+        let view = try await view("# A")
+        defer { close() }
+        let first = view.url
+        let left = try key("\u{F702}", code: 123, [.command, .function, .numericPad])
+        let right = try key("\u{F703}", code: 124, [.command, .function, .numericPad])
+        #expect(!window.performKeyEquivalent(with: left), "with nothing to go back to, the key is free")
+        view.follow(.document(other, anchor: nil))
+        await view.waitForLoad()
+        #expect(window.performKeyEquivalent(with: left))
+        await view.waitForLoad()
+        #expect(view.url == first)
+        #expect(window.performKeyEquivalent(with: right))
+        await view.waitForLoad()
+        #expect(view.url == other)
+        #expect(!window.performKeyEquivalent(with: right))
+    }
+
+    @Test
+    func openShowsAnotherFileWithBackAndNoNavigateCall() async throws {
+        let other = try write("# B", "b.md")
+        let view = try await view("# A")
+        defer { close() }
+        var navigated = 0
+        view.onNavigate = { navigated += 1 }
+        view.open(other)
+        await view.waitForLoad()
+        #expect(view.url == other)
+        #expect(view.canGoBack)
+        #expect(navigated == 0, "a change that the model made goes back to no model")
+        view.open(other)
+        #expect(view.canGoBack)
+    }
+
+    @Test
     func theKeysOfTheTerminalStayFree() async throws {
         _ = try await view("# A")
         defer { close() }
