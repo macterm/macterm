@@ -34,8 +34,12 @@ struct SessionClient {
     /// the server cannot be reached. nil means UNKNOWN: a caller never ends
     /// or restarts anything on it.
     var listSessions: @Sendable () async -> [SessionInfo]?
+    /// The v1 sessions of these names that have a program in front, so this
+    /// launch keeps them (`V1Sessions.sessionsToKeep`). None on the
+    /// unit-test host. Migration code: see `V1Sessions`.
+    var v1SessionsToKeep: @Sendable (_ names: Set<String>) -> Set<String> = { _ in [] }
     /// Ends v1's local zmx sessions of these names and their programs
-    /// (`V1Sessions`), at the first v2 launch (design/008 §4). True only
+    /// (`V1Sessions`), at a v2 launch (design/008 §4). True only
     /// when none of them runs after it. False on the unit-test host, which
     /// tries nothing. Migration code: see `V1Sessions`.
     var endV1Sessions: @Sendable (_ names: [String]) async -> Bool
@@ -68,6 +72,10 @@ extension SessionClient {
                 // The unit-test host starts no server (`ZmxBypass.unitTestHost`).
                 guard runsSessions() else { return nil }
                 return await LocalSessions.shared.list()
+            },
+            v1SessionsToKeep: { names in
+                guard runsSessions(), let client = V1Client.bundled else { return [] }
+                return V1Sessions.sessionsToKeep(names: names, socketDir: client.directory)
             },
             endV1Sessions: { names in
                 // The unit-test host ends nothing: its names are not v1's.

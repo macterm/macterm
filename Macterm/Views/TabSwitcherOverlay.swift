@@ -267,9 +267,7 @@ private struct TabSwitcherCard: View {
     /// and centering that surplus is what made the side padding drift away
     /// from the top padding as the window changed shape.
     private static let widthTarget: CGFloat = 116
-    /// Aspect assumed before anything has been measured. Only reachable for a
-    /// tab whose panes have never been on screen this run.
-    static let fallbackAspect: CGFloat = 16.0 / 10.0
+    static let fallbackAspect = PaneMosaic.fallbackAspect
     private static let cornerRadius: CGFloat = 8
     /// Halo left around the preview for the selection fill to show in. Zero
     /// would hide it: the thumbnail is opaque, so a highlight exactly the
@@ -371,9 +369,35 @@ private struct TabSwitcherCard: View {
 
 /// The tab's split tree, laid out at card scale with the branches' real
 /// ratios, so a 2x2 grid looks like a 2x2 grid. Each leaf renders its frozen
-/// preview with the pane's name over it.
-private struct PaneMosaic: View {
+/// preview with the pane's name over it. The sidebar's preview shows it too
+/// (`SidebarTabPreview`).
+struct PaneMosaic: View {
     let node: SplitNode
+    /// Whether the background of a pane at the edge of the mosaic goes on
+    /// into the safe area (the sidebar's preview card).
+    var fillsSafeArea = false
+
+    /// Aspect assumed before anything has been measured. Only reachable for a
+    /// tab whose panes have never been on screen this run.
+    static let fallbackAspect: CGFloat = 16.0 / 10.0
+
+    /// The aspect of the tab's pane region, from the pictures of its panes
+    /// and the ratios of its splits. Nil when a pane has no picture.
+    static func aspect(of node: SplitNode, previews: [UUID: PanePreview]) -> CGFloat? {
+        switch node {
+        case let .pane(pane):
+            guard let preview = previews[pane.id], preview.image != nil,
+                  let aspect = preview.aspectRatio, aspect > 0
+            else { return nil }
+            return aspect
+        case let .split(branch):
+            let ratio = min(max(branch.ratio, 0.05), 0.95)
+            guard let first = aspect(of: branch.first, previews: previews),
+                  aspect(of: branch.second, previews: previews) != nil
+            else { return nil }
+            return branch.direction == .horizontal ? first / ratio : first * ratio
+        }
+    }
 
     /// Gap between panes — the miniature of the split divider. Enough to read
     /// as a division at this scale without eating the previews.
@@ -382,7 +406,7 @@ private struct PaneMosaic: View {
     var body: some View {
         switch node {
         case let .pane(pane):
-            PaneMosaicLeaf(pane: pane)
+            PaneMosaicLeaf(pane: pane, fillsSafeArea: fillsSafeArea)
         case let .split(branch):
             GeometryReader { geo in
                 let ratio = min(max(branch.ratio, 0.05), 0.95)
@@ -390,16 +414,16 @@ private struct PaneMosaic: View {
                 case .horizontal:
                     let first = max(0, (geo.size.width - Self.gap) * ratio)
                     HStack(spacing: Self.gap) {
-                        PaneMosaic(node: branch.first)
+                        PaneMosaic(node: branch.first, fillsSafeArea: fillsSafeArea)
                             .frame(width: first)
-                        PaneMosaic(node: branch.second)
+                        PaneMosaic(node: branch.second, fillsSafeArea: fillsSafeArea)
                     }
                 case .vertical:
                     let first = max(0, (geo.size.height - Self.gap) * ratio)
                     VStack(spacing: Self.gap) {
-                        PaneMosaic(node: branch.first)
+                        PaneMosaic(node: branch.first, fillsSafeArea: fillsSafeArea)
                             .frame(height: first)
-                        PaneMosaic(node: branch.second)
+                        PaneMosaic(node: branch.second, fillsSafeArea: fillsSafeArea)
                     }
                 }
             }
@@ -409,19 +433,21 @@ private struct PaneMosaic: View {
 
 private struct PaneMosaicLeaf: View {
     let pane: Pane
+    let fillsSafeArea: Bool
 
     @Environment(AppState.self)
     private var appState
 
     var body: some View {
         let preview = appState.panePreviews[pane.id]
+        let background = Color(nsColor: preview?.background ?? MactermTheme.nsBg)
         // The pane's background is what defines this leaf's size. The preview
         // goes in an `overlay`, never in the layout: a `resizable` image sized
         // `.fill` reports its own (full-frame) dimensions, so as a ZStack child
         // it grew the leaf past its frame and carried the name chip out of the
         // clipped area with it — the chips were being drawn below the card.
         Rectangle()
-            .fill(Color(nsColor: preview?.background ?? MactermTheme.nsBg))
+            .fill(background)
             .overlay(alignment: .topLeading) {
                 if let image = preview?.image {
                     // `.fit`, never `.fill`: the leaf's box already has this
@@ -435,5 +461,6 @@ private struct PaneMosaicLeaf: View {
                 }
             }
             .clipped()
+            .background(fillsSafeArea ? background : .clear, ignoresSafeAreaEdges: fillsSafeArea ? .all : [])
     }
 }

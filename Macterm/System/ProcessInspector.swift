@@ -400,7 +400,11 @@ enum ProcessInspector {
     /// `terminalIsReadingPassword` reads.
     @MainActor
     static func terminalIsNonCanonical(forPane pane: Pane) -> Bool {
-        guard let flags = localModes(ttyPath: lineDisciplineTTYPath(forPane: pane)) else { return false }
+        terminalIsNonCanonical(ttyPath: lineDisciplineTTYPath(forPane: pane))
+    }
+
+    static func terminalIsNonCanonical(ttyPath: String?) -> Bool {
+        guard let flags = localModes(ttyPath: ttyPath) else { return false }
         return flags & tcflag_t(ICANON) == 0
     }
 

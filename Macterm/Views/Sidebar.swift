@@ -412,6 +412,8 @@ struct SidebarContent: View {
                         appState.setTabTitle(tab, title: newName.isEmpty ? nil : newName)
                     }
                 )
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(SidebarTabPreviewTracker(tab: tab, presentation: presentation, isInteractive: isInteractive))
             } else {
                 // Unloaded: the sessions ended (a close, or their own death).
                 // The row stays; selecting it restores from the layout.
@@ -475,6 +477,7 @@ struct SidebarContent: View {
         // of covering the whole row.
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
+        .background(SidebarTabPreviewTracker(tab: tab, presentation: presentation, isInteractive: isInteractive))
     }
 
     /// The content of a project row.
@@ -800,6 +803,8 @@ enum SidebarProjectAction {
 /// invalidated the pinned section, every project, and every tab row.
 private struct SidebarProjectHeader: View {
     let project: Project
+    @Environment(AppState.self)
+    private var appState
     @Bindable
     var presentation: SidebarPresentationState
     let isInteractive: Bool
@@ -858,7 +863,13 @@ private struct SidebarProjectHeader: View {
             RowHoverTracker(
                 isHovered: $isHovered,
                 isPressed: $isPressed,
-                pressExcludesTrailing: projectActionRevealedInset
+                pressExcludesTrailing: projectActionRevealedInset,
+                onHoverView: { inside, anchor in
+                    // A project row has no preview.
+                    guard isInteractive else { return }
+                    let preview = appState.sidebarTabPreview
+                    if inside { preview.pointerEnteredRowWithoutPreview(anchor) } else { preview.pointerExited(anchor) }
+                }
             )
         })
         // No animation when a press hides the action: the outline view

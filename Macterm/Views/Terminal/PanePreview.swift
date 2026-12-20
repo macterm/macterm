@@ -114,8 +114,7 @@ enum PanePreviewCapture {
         longEdge: CGFloat? = thumbnailLongEdge,
         fillsBackground: Bool = true
     ) -> PanePreview {
-        let background = surface.adaptiveBackgroundColor.map { NSColor(cgColor: $0) ?? MactermTheme.nsBg }
-            ?? MactermTheme.nsBg
+        let background = background(of: surface)
         if surface.nsView == nil, let document = surface.markdownView {
             return snapshot(of: document, over: fillsBackground ? background : nil, longEdge: longEdge)
         }
@@ -143,6 +142,12 @@ enum PanePreviewCapture {
             frameID: image == nil ? nil : surface.map { IOSurfaceGetID($0) },
             pixelsPerPoint: view.window?.backingScaleFactor ?? 1
         )
+    }
+
+    /// The background that a picture of `surface` gets now.
+    @MainActor
+    static func background(of surface: PaneSurface) -> NSColor {
+        surface.adaptiveBackgroundColor.flatMap { NSColor(cgColor: $0) } ?? MactermTheme.nsBg
     }
 
     /// Width over height of the region `tab`'s panes occupy on screen, or nil
