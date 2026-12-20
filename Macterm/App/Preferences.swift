@@ -757,16 +757,27 @@ final class Preferences {
         }
     }
 
-    /// The adaptive icon: the Dock icon repainted in the terminal theme's
-    /// colors (`AdaptiveIcon`, `AdaptiveIconController`). On by default — the
-    /// icon was designed to take the theme — and inert before macOS 26 and
-    /// while the system's icon style is Clear or Tinted. Any render failure
-    /// shows the bundled icon instead.
-    var adaptiveIcon: Bool {
+    /// The color theme of the Dock icon (`AppIconTheme`, design 020). From
+    /// Your Theme by default: the icon in the terminal theme's colors
+    /// (`AdaptiveIcon`, `AdaptiveIconController`). Every theme has no effect
+    /// before macOS 26 and while the system's icon style is Clear or Tinted.
+    var appIconTheme: AppIconTheme {
         didSet {
-            Keys.adaptiveIcon.write(adaptiveIcon, to: defaults)
+            Keys.appIconTheme.write(appIconTheme, to: defaults)
             AdaptiveIconController.shared.refresh()
         }
+    }
+
+    /// The stored theme. A user who turned the old Adaptive icon toggle off
+    /// (`macterm.window.adaptiveIcon`) gets Original, the icon that the toggle
+    /// showed. The old key is removed at the first read.
+    static func readAppIconTheme(from defaults: UserDefaults) -> AppIconTheme {
+        let legacy = Keys.legacyAdaptiveIcon.readStored(defaults)
+        Keys.legacyAdaptiveIcon.remove(from: defaults)
+        if let stored = Keys.appIconTheme.readStored(defaults) { return stored }
+        guard legacy == false else { return Keys.appIconTheme.defaultValue }
+        Keys.appIconTheme.write(.original, to: defaults)
+        return .original
     }
 
     /// Hide the window's title bar entirely: the toolbar (sidebar toggle, tab
@@ -1026,7 +1037,7 @@ final class Preferences {
         windowGlassEnabled = Keys.windowGlassEnabled.read(defaults)
         windowGlassStyle = Keys.windowGlassStyle.read(defaults)
         adaptiveTerminalChromeEnabled = Keys.adaptiveTerminalChromeEnabled.read(defaults)
-        adaptiveIcon = Keys.adaptiveIcon.read(defaults)
+        appIconTheme = Self.readAppIconTheme(from: defaults)
         hideTitleBar = Keys.hideTitleBar.read(defaults)
         ghosttyConfigSelection = Self.readGhosttyConfigSelection(from: defaults)
         passthroughPrograms = Keys.passthroughPrograms.read(defaults)
@@ -1223,7 +1234,9 @@ final class Preferences {
         static let windowGlassStyle = PreferenceStorageKey("macterm.window.glassStyle", default: WindowGlassStyle.regular)
         static let adaptiveTerminalChromeEnabled = PreferenceStorageKey("macterm.window.adaptiveTerminalChromeEnabled", default: false)
         static let hideTitleBar = PreferenceStorageKey("macterm.window.hideTitleBar", default: false)
-        static let adaptiveIcon = PreferenceStorageKey("macterm.window.adaptiveIcon", default: true)
+        static let appIconTheme = PreferenceStorageKey("macterm.window.appIconTheme", default: AppIconTheme.default)
+        /// The retired Adaptive icon toggle (`readAppIconTheme`).
+        static let legacyAdaptiveIcon = PreferenceStorageKey("macterm.window.adaptiveIcon", default: true)
         static let passthroughPrograms = PreferenceStorageKey("macterm.hotkey.passthroughPrograms", default: "")
         static let quickTerminalWidth = PreferenceStorageKey("macterm.quickTerminal.width", default: 0.6) {
             clampFraction($0, fallback: 0.6)

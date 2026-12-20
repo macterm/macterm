@@ -4,7 +4,8 @@ import os
 private let logger = Logger(subsystem: appBundleID, category: "AdaptiveIconController")
 
 /// Keeps the Dock icon on what `AdaptiveIcon.decide` asks for: the bundled
-/// icon, or the bundled icon repainted in the theme.
+/// icon, the image of a fixed color theme, or the bundled icon repainted in
+/// the terminal theme (From Your Theme).
 ///
 /// `GhosttyApp` starts it when the first config loads. The theme colors, the
 /// system's appearance and icon style and the preference are read again on
@@ -24,7 +25,9 @@ private let logger = Logger(subsystem: appBundleID, category: "AdaptiveIconContr
 /// It also keeps `preview`, the icons that Settings → Appearance shows: the
 /// image that the Dock gets, and the other appearance's while the preview is
 /// on screen (`previewShown`). For a `light:X,dark:Y` theme, the other
-/// appearance takes the colors of the other side (`previewOnlyPaint`).
+/// appearance takes the colors of the other side (`paint(for:)`). While the
+/// preview is on screen, it also keeps a picture of each color theme for the
+/// Color theme row, in the system's appearance.
 @MainActor @Observable
 final class AdaptiveIconController {
     static let shared = AdaptiveIconController()
@@ -47,6 +50,9 @@ final class AdaptiveIconController {
     struct Preview: Equatable {
         var icons: [PreviewIcon] = []
         var standIn: AdaptiveIcon.StandIn?
+        /// The picture of each theme in the Color theme row. No picture
+        /// while From Your Theme renders: the tile stays empty.
+        var pictures: [AppIconTheme: NSImage] = [:]
     }
 
     private(set) var preview = Preview()
@@ -82,6 +88,10 @@ final class AdaptiveIconController {
     /// the preview shows no such side.
     @ObservationIgnored
     private var previewOnly: AdaptiveIconRequest?
+    /// The request for the picture of From Your Theme in the Color theme
+    /// row, nil when the row needs no render.
+    @ObservationIgnored
+    private var pictureRequest: AdaptiveIconRequest?
     /// Bumped by every refresh that changes course, so a render that ends
     /// after a newer one began is dropped.
     @ObservationIgnored
@@ -129,15 +139,21 @@ final class AdaptiveIconController {
     }
 
     func refresh() {
-        switch adaptiveRequest() {
+        switch outcome() {
         case let .bundled(standIn):
             showBundled()
             showPreview(of: standIn)
-        case let .adaptive(request, paint):
-            note("on (\(request.appearance.rawValue))")
+        case let .image(theme, appearance, image):
+            note("\(theme.rawValue) (\(appearance.rawValue))")
+            showImage(image)
+            showPreview(of: theme, shown: appearance)
+        case let .adaptive(request):
+            note("from your theme (\(request.appearance.rawValue))")
             showDock(request)
-            showPreview(of: request, paint: paint)
+            showPreview(of: request)
         }
+        showPictures()
+        renderPreviewSides()
     }
 
     private func showDock(_ request: AdaptiveIconRequest) {
@@ -146,7 +162,7 @@ final class AdaptiveIconController {
         generation += 1
 
         if let image = knownImage(for: request) {
-            AppIconPresenter.applyAdaptive(image)
+            AppIconPresenter.apply(image)
             return
         }
         logger.info("rendering the adaptive icon (\(request.appearance.rawValue, privacy: .public))")
@@ -168,18 +184,28 @@ final class AdaptiveIconController {
     /// The Dock shows the bundled icon: the preview shows the same image.
     private func showPreview(of standIn: AdaptiveIcon.StandIn) {
         previewOnly = nil
-        setPreview(Preview(icons: [PreviewIcon(appearance: nil, image: NSApp.applicationIconImage)], standIn: standIn))
+        setPreview(icons: [PreviewIcon(appearance: nil, image: NSApp.applicationIconImage)], standIn: standIn)
+    }
+
+    /// The Dock shows the image of a fixed theme: the preview shows its
+    /// images, with no render.
+    private func showPreview(of theme: AppIconTheme, shown: AdaptiveIconRequest.Appearance) {
+        previewOnly = nil
+        let appearances = previewShown && AdaptiveIcon.systemDrawsGlassIcons
+            ? AdaptiveIcon.previewAppearances(shown: shown, iconStyle: Self.iconStyle())
+            : [shown]
+        setPreview(icons: appearances.map { PreviewIcon(appearance: $0, image: theme.image($0)) }, standIn: nil)
     }
 
     /// The Dock shows the adaptive icon. While a side renders, its tile keeps
     /// the last image of that side.
-    private func showPreview(of shown: AdaptiveIconRequest, paint: AdaptiveIcon.Paint) {
+    private func showPreview(of shown: AdaptiveIconRequest) {
         var appearances = previewShown
             ? AdaptiveIcon.previewAppearances(shown: shown.appearance, iconStyle: Self.iconStyle())
             : [shown.appearance]
         let other = appearances.first { $0 != shown.appearance }
         previewOnly = other.flatMap { appearance in
-            previewOnlyPaint(for: appearance, shownPaint: paint).flatMap { request(for: appearance, paint: $0) }
+            paint(for: appearance).flatMap { request(for: appearance, paint: $0) }
         }
         if other != nil, previewOnly == nil { appearances = [shown.appearance] }
         var icons: [PreviewIcon] = []
@@ -190,21 +216,60 @@ final class AdaptiveIconController {
             if image == nil, appearance == shown.appearance { image = NSApp.applicationIconImage }
             icons.append(PreviewIcon(appearance: appearance, image: image))
         }
-        setPreview(Preview(icons: icons, standIn: nil))
-        renderPreviewOnlySide()
+        setPreview(icons: icons, standIn: nil)
     }
 
-    /// The paint of the side that only the preview shows. It is the Dock's
-    /// paint, except where the other system appearance takes the other side
-    /// of a `light:X,dark:Y` theme. Then it is that side's paint, or nil when
-    /// its colors cannot be read with certainty.
-    private func previewOnlyPaint(
-        for appearance: AdaptiveIconRequest.Appearance,
-        shownPaint: AdaptiveIcon.Paint
-    ) -> AdaptiveIcon.Paint? {
+    /// The pictures of the Color theme row, while the preview is on screen:
+    /// each theme in the system's appearance. Before macOS 26 the system has
+    /// no dark icon, so the pictures are light.
+    private func showPictures() {
+        pictureRequest = nil
+        guard previewShown else {
+            if !preview.pictures.isEmpty { preview.pictures = [:] }
+            return
+        }
+        let side: AdaptiveIconRequest.Appearance = AdaptiveIcon.systemDrawsGlassIcons && GhosttyApp.shared.systemScheme == .dark
+            ? .dark
+            : .light
+        let original = Self.bundledIcon
+        var pictures: [AppIconTheme: NSImage] = [:]
+        for theme in AppIconTheme.available() {
+            switch theme {
+            case .original: pictures[theme] = original
+            case .black,
+                 .white: pictures[theme] = theme.image(side) ?? original
+            case .fromYourTheme: pictures[theme] = fromYourThemePicture(side, fallback: original)
+            }
+        }
+        if pictures != preview.pictures { preview.pictures = pictures }
+    }
+
+    /// The icon in the terminal theme's colors for this side, from this run
+    /// or the disk. Nil while it renders. Original where the Dock would show
+    /// Original for From Your Theme: a run that cannot render, or a theme
+    /// with no gray.
+    private func fromYourThemePicture(_ side: AdaptiveIconRequest.Appearance, fallback: NSImage) -> NSImage? {
+        guard AdaptiveIcon.systemDrawsGlassIcons, !AdaptiveIcon.isHermetic, suspension == nil,
+              let paint = paint(for: side), let request = request(for: side, paint: paint), request != previewFailed
+        else { return fallback }
+        if let image = knownImage(for: request) { return image }
+        pictureRequest = request
+        return nil
+    }
+
+    /// The bundled icon, as Finder shows it.
+    private static let bundledIcon = NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath)
+
+    /// The paint of the terminal theme for this side. For a
+    /// `light:X,dark:Y` theme, the side that the window does not show takes
+    /// the colors of the other side of the theme, or nil when those colors
+    /// cannot be read with certainty (`GhosttyApp.splitThemeColors`).
+    private func paint(for appearance: AdaptiveIconRequest.Appearance) -> AdaptiveIcon.Paint? {
         let app = GhosttyApp.shared
         let scheme = app.windowScheme(forSystem: appearance == .light ? .light : .dark)
-        guard app.themeHasTwoSides, scheme != app.windowScheme else { return shownPaint }
+        guard app.themeHasTwoSides, scheme != app.windowScheme else {
+            return themeColors().flatMap { AdaptiveIcon.paint(for: $0) }
+        }
         guard let colors = app.splitThemeColors(scheme), let theme = AdaptiveIcon.ThemeColors(colors) else {
             return nil
         }
@@ -212,15 +277,23 @@ final class AdaptiveIconController {
     }
 
     /// A refresh that changes nothing does not redraw the preview.
-    private func setPreview(_ new: Preview) {
-        guard new != preview else { return }
-        preview = new
+    private func setPreview(icons: [PreviewIcon], standIn: AdaptiveIcon.StandIn?) {
+        if icons != preview.icons { preview.icons = icons }
+        if standIn != preview.standIn { preview.standIn = standIn }
     }
 
-    /// Renders the side that only the preview shows, after the Dock's render.
-    private func renderPreviewOnlySide() {
-        guard let request = previewOnly, dockRenders == 0, previewRender != request, previewFailed != request,
-              knownImage(for: request) == nil
+    /// The renders that only the preview needs: the other side of the
+    /// Dock's icon, then the picture of From Your Theme.
+    private var previewRequests: [AdaptiveIconRequest] {
+        [previewOnly, pictureRequest].compactMap(\.self)
+    }
+
+    /// Renders what only the preview shows, one at a time, after the Dock's
+    /// render. Each render that ends refreshes, which starts the next.
+    private func renderPreviewSides() {
+        let wanted = previewRequests
+        guard dockRenders == 0, previewRender.map({ wanted.contains($0) }) != true,
+              let request = wanted.first(where: { $0 != previewFailed && knownImage(for: $0) == nil })
         else { return }
         previewRender = request
         renders.render(request) { [self] result in
@@ -230,9 +303,10 @@ final class AdaptiveIconController {
                 if case let .failure(failure) = result, failure == .superseded { return }
                 previewFailed = request
                 logger.warning("the preview's adaptive icon (\(request.appearance.rawValue, privacy: .public)) did not render")
+                refresh()
                 return
             }
-            guard request == previewOnly else { return }
+            guard previewRequests.contains(request) else { return renderPreviewSides() }
             remember(image, for: request)
             cache.store(png, for: request)
             refresh()
@@ -245,18 +319,24 @@ final class AdaptiveIconController {
 
     private enum Outcome {
         case bundled(AdaptiveIcon.StandIn)
-        case adaptive(AdaptiveIconRequest, AdaptiveIcon.Paint)
+        case image(AppIconTheme, AdaptiveIconRequest.Appearance, NSImage)
+        case adaptive(AdaptiveIconRequest)
     }
 
-    /// The request for the adaptive icon and its paint, or why the Dock shows
-    /// the bundled icon. Each stand-in says why in the log.
-    private func adaptiveRequest() -> Outcome {
+    /// What the Dock shows: the image of a fixed theme, the request for the
+    /// adaptive icon, or why the Dock shows the bundled icon. Each stand-in
+    /// says why in the log.
+    private func outcome() -> Outcome {
         let iconStyle = Self.iconStyle()
-        let enabled = Preferences.shared.adaptiveIcon
-        let supported = AdaptiveIcon.isSupported
+        let theme = Preferences.shared.appIconTheme
+        guard !AdaptiveIcon.isHermetic else {
+            note("bundled (a hermetic run)")
+            return .bundled(.unavailable)
+        }
         let decision = AdaptiveIcon.decide(
-            enabled: enabled,
-            supported: supported && suspension == nil,
+            theme: theme,
+            drawsGlass: AdaptiveIcon.systemDrawsGlassIcons,
+            renders: suspension == nil,
             iconStyle: iconStyle,
             systemScheme: { GhosttyApp.shared.systemScheme }
         )
@@ -265,24 +345,30 @@ final class AdaptiveIconController {
         case let .bundled(standIn):
             let suspended = suspension != nil
             let style = iconStyle ?? "none"
-            note("off (enabled \(enabled), supported \(supported), suspended \(suspended), icon style \(style))")
+            note("bundled (theme \(theme.rawValue), \(standIn), suspended \(suspended), icon style \(style))")
             return .bundled(standIn)
+        case let .image(fixed, side):
+            guard let image = fixed.image(side) else {
+                note("bundled (the app has no image of \(fixed.rawValue))")
+                return .bundled(.unavailable)
+            }
+            return .image(fixed, side, image)
         case let .adaptive(side):
             appearance = side
         }
         guard let theme = themeColors() else {
-            note("off (a theme color cannot be read)")
+            note("bundled (a theme color cannot be read)")
             return .bundled(.unavailable)
         }
         guard let paint = AdaptiveIcon.paint(for: theme) else {
-            note("off (the theme has no gray for the lid)")
+            note("bundled (the theme has no gray for the lid)")
             return .bundled(.noLidGray)
         }
         guard let request = request(for: appearance, paint: paint) else {
-            note("off (the bundle has no Assets.car)")
+            note("bundled (the bundle has no Assets.car)")
             return .bundled(.unavailable)
         }
-        return .adaptive(request, paint)
+        return .adaptive(request)
     }
 
     /// Logs what a refresh decided, once for each change: a refresh runs on
@@ -290,7 +376,7 @@ final class AdaptiveIconController {
     private func note(_ outcome: String) {
         guard outcome != lastOutcome else { return }
         lastOutcome = outcome
-        logger.info("adaptive icon \(outcome, privacy: .public)")
+        logger.info("app icon \(outcome, privacy: .public)")
     }
 
     private func showBundled() {
@@ -302,19 +388,27 @@ final class AdaptiveIconController {
         AppIconPresenter.applyBundled()
     }
 
+    /// The image of a fixed theme. A render of the adaptive icon in flight
+    /// is dropped when it ends.
+    private func showImage(_ image: NSImage) {
+        if current != nil { generation += 1 }
+        current = nil
+        AppIconPresenter.apply(image)
+    }
+
     private func render(_ request: AdaptiveIconRequest, generation: Int) {
         let started = ContinuousClock.now
         dockRenders += 1
         renders.render(request) { [self] result in
             dockRenders -= 1
-            defer { renderPreviewOnlySide() }
+            defer { renderPreviewSides() }
             guard generation == self.generation else { return }
             switch result {
             case let .success(png):
                 guard let image = NSImage(data: png) else { return fail(.notAnImage) }
                 remember(image, for: request)
                 cache.store(png, for: request)
-                AppIconPresenter.applyAdaptive(image)
+                AppIconPresenter.apply(image)
                 refresh()
                 let elapsed = started.duration(to: .now)
                 logger.info("adaptive icon (\(request.appearance.rawValue, privacy: .public)) rendered in \(elapsed, privacy: .public)")

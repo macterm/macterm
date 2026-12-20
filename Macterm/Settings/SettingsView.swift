@@ -402,7 +402,7 @@ private enum SettingsWindowChrome {
 /// while the control faded. Reading `\.isEnabled` here (the same value the
 /// built-in controls consult) lets the text follow its group's state. It sets
 /// the color only: in a control's label, the grouped form gives the font.
-private struct SettingsDescription: ViewModifier {
+struct SettingsDescription: ViewModifier {
     /// The space above a control's description, under its title. A section's
     /// footnote does not get it.
     static let gap: CGFloat = 2
@@ -1360,19 +1360,10 @@ private struct AppearanceSettings: View {
                 }
             }
 
-            // The icon is Liquid Glass, which only macOS 26 and later draw.
-            if AdaptiveIcon.systemDrawsGlassIcons {
-                Section("App Icon") {
-                    AdaptiveIconPreview()
-
-                    Toggle(isOn: $preferences.adaptiveIcon) {
-                        Text("Adaptive icon")
-                        Text("The Dock icon shows the colors of your terminal theme. This has no effect in the Clear or Tinted icon style.")
-                            .settingsDescription()
-                    }
-
-                    AdaptiveIconPreview.Footnote()
-                }
+            Section("App Icon") {
+                AdaptiveIconPreview()
+                AdaptiveIconPreview.ThemePicker(preferences: preferences)
+                AdaptiveIconPreview.Footnote()
             }
 
             Section("Sidebar") {
