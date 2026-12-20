@@ -211,6 +211,122 @@ struct MarkdownPaneTests {
         #expect(AppCommand.copySessionID.action(in: ctx) != nil)
     }
 
+    // MARK: - Opening a file (design/019 §3)
+
+    @Test
+    func a_file_opens_beside_the_focused_pane() throws {
+        let state = TestModel.appState()
+        let project = TestModel.project(state, name: "p", path: "/tmp")
+        let tab = try #require(state.model.tabs(of: project.id).first)
+        let terminal = try #require(tab.splitRoot.allPanes().first)
+        let id = try #require(state.openMarkdown(Self.file, projectID: project.id))
+        #expect(tab.splitRoot.allPanes().map(\.id) == [terminal.id, id])
+        let pane = try #require(tab.splitRoot.findPane(id: id))
+        #expect(pane.markdownFile == Self.file)
+        #expect(pane.sessionSlug == terminal.sessionSlug)
+        #expect(tab.focusedPaneID == id)
+        #expect(state.model.tabs(of: project.id).count == 1)
+    }
+
+    @Test
+    func a_second_open_of_the_same_file_focuses_its_pane() throws {
+        let (state, project, tab, terminal, document) = try host()
+        state.focusPane(terminal.id, projectID: project.id)
+        #expect(state.openMarkdown(Self.file, projectID: project.id) == document.id)
+        #expect(tab.splitRoot.allPanes().count == 2)
+        #expect(tab.focusedPaneID == document.id)
+    }
+
+    @Test
+    func another_file_gets_a_new_pane() throws {
+        let (state, project, tab, _, document) = try host()
+        let id = try #require(state.openMarkdown("/src/api/docs/PLAN.markdown", projectID: project.id))
+        #expect(id != document.id)
+        #expect(tab.splitRoot.allPanes().count == 3)
+        #expect(document.markdownFile == Self.file)
+    }
+
+    @Test
+    func the_same_file_in_another_tab_gets_a_pane_here() throws {
+        let (state, project, _, _, document) = try host()
+        let tabID = try #require(state.createTab(projectID: project.id, projectPath: "/tmp"))
+        let other = try #require(state.model.tab(tabID))
+        let id = try #require(state.openMarkdown(Self.file, projectID: project.id, beside: other.focusedPaneID))
+        #expect(id != document.id)
+        #expect(other.splitRoot.findPane(id: id)?.markdownFile == Self.file)
+    }
+
+    @Test
+    func a_project_with_no_tab_gets_a_new_tab() throws {
+        let state = TestModel.appState()
+        let project = TestModel.project(state, name: "p", path: "/tmp")
+        for tab in state.model.tabs(of: project.id) {
+            #expect(state.writer.tabClose(tab.id))
+        }
+        let id = try #require(state.openMarkdown(Self.file, projectID: project.id))
+        let tabs = state.model.tabs(of: project.id)
+        #expect(tabs.count == 1)
+        #expect(tabs.first?.splitRoot.allPanes().map(\.id) == [id])
+    }
+
+    @Test
+    func only_markdown_files_open() {
+        let state = TestModel.appState()
+        let project = TestModel.project(state, name: "p", path: "/tmp")
+        #expect(state.openMarkdown("/tmp/notes.txt", projectID: project.id) == nil)
+        #expect(AppState.isMarkdown(URL(fileURLWithPath: "/a/B.MD")))
+        #expect(AppState.isMarkdown(URL(fileURLWithPath: "/a/b.markdown")))
+        #expect(!AppState.isMarkdown(URL(fileURLWithPath: "/a/b.mdx")))
+    }
+
+    @Test
+    func a_change_of_the_file_goes_to_the_model() throws {
+        let (state, _, _, _, document) = try host()
+        state.writer.paneSet(document.id, markdown: "/src/plan.md")
+        #expect(document.markdownFile == "/src/plan.md")
+        #expect(state.model.paneValue(document.id)?.markdown == "/src/plan.md")
+    }
+
+    @Test
+    func a_split_from_a_document_starts_in_the_folder_of_the_file() {
+        let pane = Pane(projectPath: "/tmp", projectID: UUID(), markdown: Self.file)
+        #expect(pane.localMarkdownURL?.path == Self.file)
+        #expect(pane.liveLocalWorkingDirectory() == "/src/api/docs")
+        #expect(Pane(projectPath: "/tmp", projectID: UUID(), markdown: "macterm:whats-new").localMarkdownURL == nil)
+        #expect(Pane(projectPath: "me@box:/src", projectID: UUID(), markdown: Self.file).localMarkdownURL == nil)
+    }
+
+    @Test
+    func a_preview_of_a_document_is_a_picture_of_its_view() throws {
+        let folder = TestModel.folder("markdown-preview")
+        let url = folder.appending(path: "a.md")
+        try Data("# Title\n\nText.".utf8).write(to: url)
+        let pane = Pane(projectPath: "/tmp", projectID: UUID(), markdown: url.path(percentEncoded: false))
+        let surface = SurfaceRegistry.shared.surface(for: pane, in: .window(UUID()))
+        defer { SurfaceRegistry.shared.destroySurfaces(of: pane) }
+        let view = try #require(surface.ensureMarkdownView())
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 400, height: 200),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        view.frame = NSRect(x: 0, y: 0, width: 400, height: 200)
+        window.contentView?.addSubview(view)
+        defer { window.close() }
+        let preview = PanePreviewCapture.capture(surface, longEdge: nil, fillsBackground: true)
+        #expect(preview.image != nil)
+        #expect(preview.aspectRatio == 2)
+        #expect(SurfaceRegistry.shared.view(of: pane) == nil)
+    }
+
+    @Test
+    func the_contrast_fallback_draws_the_text_background_under_4_5() {
+        #expect(!MarkdownHostView.needsTextBackground(text: .black, window: .white))
+        #expect(MarkdownHostView.needsTextBackground(text: .black, window: NSColor(white: 0.2, alpha: 1)))
+    }
+
     // MARK: - Layouts and pinned tabs
 
     @Test

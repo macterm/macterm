@@ -2,6 +2,11 @@ import Foundation
 
 /// The lattice of the panels on the project screen (design 018, Decision):
 /// at most `maximumColumns` columns of `cell` with `gap`, and no row limit.
+/// The maximum keeps the grid in the center of a wide window, so a user
+/// cannot put too many panels in one row, and a narrower window reflows
+/// it to fewer columns (Ethan, issue 0982). Four columns are the width of
+/// Macterm's own wide panels (`PanelSize.wide`), so the maximum cannot be
+/// lower, and each row lines up with them.
 /// A row is half a cell high (`row`), so that two rows and their gap are
 /// one cell: a 134 pt panel spans 2 rows, and a strip of one line spans 1.
 /// A panel has a stored cell (the top-left of its span) and stays there.
@@ -9,7 +14,7 @@ import Foundation
 /// `DesktopWidgetGrid`'s: spans on one lattice, never two on one cell, and
 /// the nearest free cell in rings of growing distance.
 enum PanelLattice {
-    static let maximumColumns = 6
+    static let maximumColumns = 4
     /// The width of a column.
     static let cell: CGFloat = 134
     static let gap: CGFloat = 12

@@ -132,16 +132,14 @@ struct TerminalPane: View {
                     }
                     // Outdated-session pill: the session runs older session
                     // code than the app, or runs from a file that an update
-                    // deleted (`SessionBuild`). A click restarts it, and asks
-                    // first when a program runs.
+                    // deleted (`SessionBuild`), or is a v1 session that this
+                    // launch keeps. A click restarts it, and asks first when a
+                    // program runs.
                     if let appState, appState.showsOutdatedSessionBadge(pane) {
                         ModePill(
                             title: String(localized: "Outdated"),
                             systemImage: "arrow.triangle.2.circlepath",
-                            help: String(localized: """
-                            This session is from an older version of Macterm. \
-                            Click to restart it.
-                            """)
+                            help: appState.outdatedSessionHelp(pane)
                         ) { [weak appState, weak pane] in
                             guard let appState, let pane else { return }
                             appState.requestRestartSession(of: pane)
@@ -223,7 +221,7 @@ private struct LinkHoverBanner: View {
 
 /// The glass pills of one badge row share one `GlassEffectContainer`, so
 /// that they sample what is behind them as one.
-private struct PanePillRow: ViewModifier {
+struct PanePillRow: ViewModifier {
     func body(content: Content) -> some View {
         if #available(macOS 26.0, *), WindowAppearance.glassSupported {
             GlassEffectContainer(spacing: 0) { content }

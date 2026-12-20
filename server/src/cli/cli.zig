@@ -306,7 +306,7 @@ const widget_done_command: Command = .{
 const widget_remove_command: Command = .{
     .name = "remove",
     .abstract = "Remove a desktop widget and end its shell and session.",
-    .options = &([_]Option{.{ .names = &.{"--force"}, .abstract = "Remove even if a program is running in it." }} ++ connection_options),
+    .options = &([_]Option{.{ .names = &.{"--force"}, .abstract = "Remove even if a program is running in it. While the app runs, you need this only if confirm-close-surface is true or always in the Ghostty config." }} ++ connection_options),
     .arguments = &.{widget_argument},
 };
 
@@ -868,8 +868,8 @@ pub fn appView(ctx: Context, conn: *client.Connection, project: []const u8) erro
 }
 
 /// One pane, with the JSON keys of v1 (`ControlPaneInfo`). The title, the
-/// process, the run state, mirror and leader are the app's: null when no
-/// app answers. A pane that shows a Markdown file has `markdown`, its path,
+/// process, the run state, mirror, leader and outdated are the app's: null
+/// when no app answers. A pane that shows a Markdown file has `markdown`, its path,
 /// and the file name as `title`; it has no session, process or state.
 pub const PaneRow = struct {
     index: usize,
@@ -884,6 +884,7 @@ pub const PaneRow = struct {
     state: ?[]const u8 = null,
     mirror: ?bool = null,
     leader: ?bool = null,
+    outdated: ?bool = null,
     markdown: ?[]const u8 = null,
 };
 
@@ -912,6 +913,7 @@ pub fn rowOf(a: std.mem.Allocator, f: panes.Found, view: ?m.ProjectView.Result) 
         .state = if (shown) |p| stateName(p) else null,
         .mirror = if (shown) |p| p.mirror else null,
         .leader = if (shown) |p| p.leader else null,
+        .outdated = if (shown) |p| p.outdated else null,
         .index = f.pane_index,
         .id = try a.dupe(u8, f.pane.id.text),
         .session = try a.dupe(u8, f.pane.session),
@@ -939,6 +941,7 @@ pub fn addView(row: *PaneRow, view: m.ProjectView.Result) void {
         row.state = stateName(p);
         row.mirror = p.mirror;
         row.leader = p.leader;
+        row.outdated = p.outdated;
         return;
     };
 }
@@ -3010,6 +3013,28 @@ test "pane run sends session.send to --session, or to MACTERM_SESSION, and print
         \\}
         \\
     , j.out);
+}
+
+test "a pane whose session is outdated says so in its JSON row" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const view: m.ProjectView.Result = .{
+        .tabs = &.{ .{ .id = "T1", .title = "top" }, .{ .id = "T2", .title = "cargo" } },
+        .panes = &.{
+            .{ .id = "A1", .title = "top", .process = "top", .state = .running, .mirror = false, .leader = true, .outdated = true },
+            .{ .id = "B1", .title = "cargo", .process = "cargo", .state = .idle, .mirror = false, .leader = true },
+        },
+    };
+    var stub = try withState(a, try okStub(a, m.SessionSend, .{}), try testModel(a), &.{});
+    stub.view = try msgpack.encodeAlloc(a, view);
+    const r = try runStub(a, stub, &.{ "pane", "run", "--session", "macterm-x", "ls" }, &.{});
+    // The table keeps its columns: only --json has the field.
+    try testing.expectEqualStrings("tab:1  pane:1  *  macterm-x  top  /tmp/api  running\n", r.out);
+    const j = try runStub(a, stub, &.{ "pane", "run", "--session", "macterm-x", "--json", "ls" }, &.{});
+    try testing.expect(std.mem.indexOf(u8, j.out, "\"outdated\" : true") != null);
+    const other = try runStub(a, stub, &.{ "pane", "run", "--tab", "2", "--json", "ls" }, &.{});
+    try testing.expect(std.mem.indexOf(u8, other.out, "\"outdated\" : false") != null);
 }
 
 test "with an app, pane run prints the app's fields of the row, and --tab matches the title that a program set" {

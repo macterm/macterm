@@ -405,12 +405,24 @@ final class FilesPaletteScope: PaletteScope {
             subtitle: entry.parent.isEmpty ? nil : entry.parent,
             score: -Int(match.score),
             icon: entry.isDirectory ? "folder" : "doc",
-            // Return already opens such a file with its default app.
-            alt: FilesPaletteActions.opensWithDefaultApp(url, isDirectory: entry.isDirectory) ? nil : defaultAppAlt(url),
+            alt: alt(for: url, isDirectory: entry.isDirectory, project: project, appState: appState),
             highlights: match.highlights
         ) {
             FilesPaletteActions.open(url, isDirectory: entry.isDirectory, project: project, appState: appState, projects: projects)
         }
+    }
+
+    /// ⌥↩ and ⌥-click. A Markdown file opens in the Markdown view (design/019
+    /// §3); its context menu has Open with Default App. Any other directory
+    /// or text file opens with its default app. A file that Return already
+    /// opens with its default app has no alt.
+    private func alt(for url: URL, isDirectory: Bool, project: Project, appState: AppState) -> PaletteAltAction? {
+        if !isDirectory, AppState.isMarkdown(url) {
+            return PaletteAltAction(title: String(localized: "Preview Markdown")) {
+                appState.openMarkdown(url.path(percentEncoded: false), projectID: project.id)
+            }
+        }
+        return FilesPaletteActions.opensWithDefaultApp(url, isDirectory: isDirectory) ? nil : defaultAppAlt(url)
     }
 
     private func defaultAppAlt(_ url: URL) -> PaletteAltAction {

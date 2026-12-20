@@ -87,8 +87,8 @@ enum FocusRestoration {
     /// take the keys (`keepSidebarKeys`).
     static func restoreFocusWhenAttached(_ surface: PaneSurface) {
         restoreFocus(
-            viewIn: { _ in surface.nsView },
-            window: { surface.nsView?.window },
+            viewIn: { _ in surface },
+            window: { surface.contentView?.window },
             yieldsToSidebar: true,
             attempt: 0
         )
@@ -105,8 +105,7 @@ enum FocusRestoration {
         restoreFocus(
             viewIn: { window in
                 finder().map { SurfaceRegistry.shared.surfaces(of: $0) }?
-                    .compactMap(\.nsView)
-                    .first { $0.window === window }
+                    .first(where: { $0.contentView?.window === window })
             },
             window: resolve,
             yieldsToSidebar: false,
@@ -115,7 +114,7 @@ enum FocusRestoration {
     }
 
     private static func restoreFocus(
-        viewIn find: @escaping (NSWindow) -> GhosttyTerminalNSView?,
+        viewIn find: @escaping (NSWindow) -> PaneSurface?,
         window resolve: @escaping () -> NSWindow?,
         yieldsToSidebar: Bool,
         attempt: Int
@@ -128,10 +127,15 @@ enum FocusRestoration {
         if isEditingInlineName, (window?.firstResponder as? NSTextView)?.isFieldEditor == true {
             return
         }
-        if let window, let view = find(window), view.window === window {
-            if yieldsToSidebar, sidebarKeepsKeys(over: view.paneID, in: window) { return }
-            window.makeFirstResponder(view)
-            view.notifySurfaceFocused()
+        // A pane's view is its terminal or its document (design/019 §2).
+        if let window, let surface = find(window), surface.contentView?.window === window {
+            if yieldsToSidebar, sidebarKeepsKeys(over: surface.pane.id, in: window) { return }
+            if let view = surface.nsView {
+                window.makeFirstResponder(view)
+                view.notifySurfaceFocused()
+            } else {
+                surface.markdownView?.focus()
+            }
             return
         }
         guard attempt < maxAttempts else { return }

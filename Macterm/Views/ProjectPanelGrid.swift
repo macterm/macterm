@@ -21,6 +21,8 @@ struct ProjectPanelGrid: View {
     private var appState
     @Environment(WindowState.self)
     private var windowState
+    @Environment(\.accessibilityReduceMotion)
+    private var reduceMotion
     /// The panel that the user drags in edit mode, and how far. A gesture
     /// state, so a cancelled drag leaves nothing behind.
     @GestureState
@@ -37,16 +39,12 @@ struct ProjectPanelGrid: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            if let target = dropTarget {
-                // Where the drop puts the panel: the free place nearest to
-                // the pointer (`PanelArrangement.drop`).
-                RoundedRectangle(cornerRadius: PanelEditMetrics.cornerRadius)
-                    .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
-                    .frame(width: target.width, height: target.height)
-                    .offset(x: target.minX, y: target.minY)
-            }
             ForEach(layout.frames, id: \.panel) { frame in
                 let dragged = drag?.panel == frame.panel
+                // The dragged panel draws where its drop puts it, and snaps
+                // from cell to cell (Ethan, issue 1036): no outline and no
+                // panel under the pointer.
+                let shown = dragged ? dragRect(of: frame) ?? frame.rect : frame.rect
                 ProjectPanelView(
                     panel: frame.panel,
                     extensionPanel: extensionPanels[frame.panel],
@@ -71,10 +69,10 @@ struct ProjectPanelGrid: View {
                     title: PanelNames.title(of: frame.panel, extensionPanel: extensionPanels[frame.panel]),
                     remove: { remove(frame.panel) }
                 ))
-                .offset(
-                    x: frame.rect.minX + (dragged ? drag?.translation.width ?? 0 : 0),
-                    y: frame.rect.minY + (dragged ? drag?.translation.height ?? 0 : 0)
-                )
+                .offset(x: shown.minX, y: shown.minY)
+                // Only a snap animates: a change of the width moves no
+                // panel with an animation.
+                .animation(dragged && !reduceMotion ? .snappy(duration: 0.2) : nil, value: shown)
                 .zIndex(dragged ? 1 : 0)
             }
         }
@@ -97,26 +95,16 @@ struct ProjectPanelGrid: View {
         DragGesture(minimumDistance: 4, coordinateSpace: .named(Self.space))
             .updating($drag) { value, drag, _ in drag = PanelDrag(panel: frame.panel, translation: value.translation) }
             .onEnded { value in
-                let target = ProjectScreenGrid.cell(nearest: CGPoint(
-                    x: frame.rect.minX + value.translation.width,
-                    y: frame.rect.minY + value.translation.height
-                ))
+                let target = ProjectScreenGrid.dropCell(of: frame, translation: value.translation)
                 let (columns, drawn) = (layout.columns, drawn)
                 appState.editPanels(in: windowState) { $0.drop(frame.panel, at: target, columns: columns, drawn: drawn) }
             }
     }
 
-    /// The rect of the place where the dragged panel lands, after the empty
-    /// rows close (`PanelArrangement.dropPlace`).
-    private var dropTarget: CGRect? {
-        guard let drag, let frame = layout.frames.first(where: { $0.panel == drag.panel }) else { return nil }
-        let target = ProjectScreenGrid.cell(nearest: CGPoint(
-            x: frame.rect.minX + drag.translation.width,
-            y: frame.rect.minY + drag.translation.height
-        ))
-        guard let placed = arrangement.dropPlace(of: drag.panel, at: target, columns: layout.columns, drawn: drawn) else { return nil }
-        let span = frame.area?.span ?? placed.size.span
-        return ProjectScreenGrid.rect(of: PanelLattice.Area(cell: placed.cell, span: span))
+    /// Where the dragged `frame` draws now (`ProjectScreenGrid.dragRect`).
+    private func dragRect(of frame: ProjectScreenGrid.Frame) -> CGRect? {
+        guard let drag else { return nil }
+        return ProjectScreenGrid.dragRect(of: frame, translation: drag.translation, in: arrangement, columns: layout.columns, drawn: drawn)
     }
 
     private func remove(_ panel: String) {
@@ -343,8 +331,28 @@ struct ProjectNamePanel: View {
     static let nameFont = Font.system(size: 17, weight: .semibold)
 }
 
-/// The four shortcut hints, two in each line.
+/// The four shortcut hints: two in each line where they fit, else one in
+/// each line (the stack, where the panel is 2 rows high,
+/// `PanelOffer.stackedRows`; UI review 1030).
 struct ShortcutsPanel: View {
+    var body: some View {
+        // Both axes: one hint in each line needs the 2 rows of the stack.
+        // A strip of 1 row where two hints do not fit (a long translation
+        // at 2 columns) keeps two in each line, with cut labels, and draws
+        // over no other panel.
+        ViewThatFits {
+            ShortcutHints(perLine: 2)
+            ShortcutHints(perLine: 1)
+            ShortcutHints(perLine: 2)
+        }
+    }
+}
+
+/// The four shortcut hints, `perLine` in each line.
+struct ShortcutHints: View {
+    /// 1 or 2: the hints are 4.
+    let perLine: Int
+
     @State
     private var preferences = Preferences.shared
 
@@ -366,11 +374,13 @@ struct ShortcutsPanel: View {
     var body: some View {
         let hints = shortcuts
         Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
-            ForEach([0, 2], id: \.self) { first in
+            ForEach(Array(stride(from: 0, to: hints.count, by: perLine)), id: \.self) { first in
                 GridRow {
                     hint(hints[first])
-                    hint(hints[first + 1])
-                        .padding(.leading, 14)
+                    if perLine > 1 {
+                        hint(hints[first + 1])
+                            .padding(.leading, 14)
+                    }
                 }
             }
         }

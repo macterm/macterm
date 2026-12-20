@@ -73,6 +73,7 @@ enum MactermKeybind: String, AppEnum {
     case resetZoom = "reset_zoom"
     case restartSession = "restart_session"
     case explainOutput = "explain_output"
+    case previewMarkdownFile = "preview_markdown_file"
     case applyLayout = "apply_layout"
     case saveLayout = "save_layout"
     case separateAllPanes = "separate_all_panes"
@@ -152,6 +153,7 @@ enum MactermKeybind: String, AppEnum {
         .resetZoom: "Reset Zoom",
         .restartSession: "Restart Session",
         .explainOutput: "Explain Output",
+        .previewMarkdownFile: "Preview Markdown File…",
         .applyLayout: "Apply Layout",
         .saveLayout: "Save Layout",
         .separateAllPanes: "Separate All Panes",

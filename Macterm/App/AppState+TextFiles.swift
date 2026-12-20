@@ -77,6 +77,13 @@ extension AppState {
         return model.tab(tabID)?.focusedPaneID
     }
 
+    /// Open in Editor of a pane that shows a Markdown file (design/019 §2):
+    /// the terminal editor, where a ⌘-click on the path would put it.
+    func openInEditor(_ path: String, from pane: Pane, projects: [Project]) {
+        let placed = openTextFile(path, line: nil, beside: pane, projects: projects, anchor: editorAnchor(for: pane))
+        if !placed { NSSound.beep() }
+    }
+
     /// Where an editor opened from `pane` lands: the pane in a project of a
     /// window, or a quick terminal pane. nil for a pane in neither: a
     /// desktop widget's.
@@ -112,7 +119,7 @@ extension AppState {
         let env = TextFileEditor.environment(path: path, line: line)
         let command = PaneStartCommand.typed(TextFileEditor.typedCommand)
         // The size of the pane's view picks the axis of the split.
-        let direction = SplitDirection.auto(for: SurfaceRegistry.shared.view(of: clicked)?.bounds.size ?? .zero)
+        let direction = SplitDirection.auto(for: displayedSize(of: clicked))
         switch anchor {
         case let .projectTab(projectID, pane):
             logger.info("link: \(path, privacy: .public) beside pane \(pane.id, privacy: .public)")

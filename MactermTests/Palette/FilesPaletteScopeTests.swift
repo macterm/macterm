@@ -329,7 +329,18 @@ struct FilesPaletteScopeTests {
         ])
         #expect(all.map(\.subtitle) == [nil, nil, nil, nil, "docs", "src", "src", "src/palette", "src/palette"])
         #expect(all.map(\.icon) == ["folder", "doc", "doc", "folder", "doc", "doc", "folder", "doc", "doc"])
-        #expect(all.allSatisfy { $0.alt?.title == "Open with Default App" })
+        // A Markdown file opens in the Markdown view (design/019 §3).
+        #expect(all.map(\.alt?.title) == [
+            "Open with Default App",
+            "Open with Default App",
+            "Preview Markdown",
+            "Open with Default App",
+            "Preview Markdown",
+            "Open with Default App",
+            "Open with Default App",
+            "Open with Default App",
+            "Open with Default App",
+        ])
         #expect(all.allSatisfy { $0.opensScope == nil })
 
         let engine = scope.sections(for: PaletteQuery(raw: "pal/eng"), context: context).flatMap(\.items)
@@ -441,7 +452,7 @@ struct FilesPaletteScopeTests {
         let readme = try #require(rows.first { $0.title == "README.md" })
         let src = try #require(rows.first { $0.title == "src" })
         #expect(clip.alt == nil)
-        #expect(readme.alt?.title == "Open with Default App")
+        #expect(readme.alt?.title == "Preview Markdown")
         #expect(src.alt?.title == "Open with Default App")
     }
 

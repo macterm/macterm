@@ -111,6 +111,14 @@ def _diagnostics_on_failure(request, app, _tab_janitor):
 
 
 @pytest.fixture
+def ghostty_config(app):
+    """`ghostty_config(text)` makes `text` the user's ghostty config for this
+    test. Without it, the app has Macterm's default config."""
+    yield app.set_config
+    app.set_config("")
+
+
+@pytest.fixture
 def fresh_tab(app):
     """A new tab for the test to own. `tab new` makes it active with keyboard
     focus on its single pane, so untargeted pane verbs act on it."""

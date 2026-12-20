@@ -2,7 +2,18 @@
 
 This file loads when you work in `Macterm/Markdown/`. The root `AGENTS.md` has the build, the architecture and the conventions. The design is 019 of the pm folder.
 
-`MarkdownView` shows a `.md` or `.markdown` file. It is one `NSView` that any host can hold. No part of the app holds it yet: its host is a pane, and the third pass of the design defines that pane. It is not a general file viewer: do not add other file types.
+`MarkdownView` shows a `.md` or `.markdown` file. It is one `NSView` that any host can hold. Its host is a pane (`MarkdownPane`, design 019 §2). It is not a general file viewer: do not add other file types (`AppState.markdownExtensions`).
+
+## The pane
+
+- **The surface owns the view** (`PaneSurface.ensureMarkdownView`), as it owns a terminal view, so a tab switch keeps the place. Each window that draws the pane has its own view, with its own scroll, find and Back. `MarkdownHostView` only holds it.
+- **One function opens a file** (`AppState.openMarkdown`): the pane of the tab that shows the file gets the focus, else a split beside the focused pane, else a new tab. Option-Return and Option-click on a Markdown file in Files and Preview Markdown File… (`AppCommand.previewMarkdownFile`, ⌘⇧M) call it.
+- **A link, Back and Forward write the file to the model** (`ModelWriter.paneSet` with `markdown`), so the CLI and the other windows see it. A change from the model opens the file in the view (`MarkdownView.open`), which calls no `onNavigate`.
+- The focus goes to the view through `FocusRestoration`, as for a terminal (`surface.contentView`). A click in the view focuses the pane (`MarkdownView.onFocus`).
+- A file on a host and `macterm:whats-new` show their path until the view can read them (`Pane.localMarkdownURL` is nil).
+- The context menu is `MarkdownPaneMenu`: Back, Forward, Copy, Open in Editor, Open with Default App, Reload, then the splits and Zoom. Open with Default App is not in Files for a Markdown file.
+- The pane draws the system text background only where the window's background gives the text a contrast under 4.5 (`MarkdownHostView.needsTextBackground`).
+- The previews (tab switcher, Capture Pane, the fade on close) are a bitmap of the view (`PanePreviewCapture`).
 
 ## The text
 
@@ -27,9 +38,9 @@ This file loads when you work in `Macterm/Markdown/`. The root `AGENTS.md` has t
 
 ## The view and its host
 
-- **The view knows nothing of its place.** The host makes it with a URL, gives it a size and the keys (`focus()`), and sets three actions: `onNavigate` (a link, Back or Forward put another file in the view), `openInEditor` and `onEscape`. It calls `goBack()` and `goForward()`.
+- **The view knows nothing of its place.** The host makes it with a URL, gives it a size and the keys (`focus()`), and sets its actions: `onNavigate` (a link, Back or Forward put another file in the view), `openInEditor`, `onEscape`, `onFocus` and `contextMenu`. It calls `goBack()`, `goForward()` and `open(_:)`.
 - **The view draws no background.** The host's shows through. The light or dark look is the appearance of the host.
-- **The keys of the view are in `MarkdownView.Key`.** AppKit asks every view of a window for a key equivalent, so the view answers only while it has the keys. They are fixed and are not `AppCommand`s. In a terminal window, `KeyRouter` sees each key first. ⌘[ (Previous Project) and ⌘R (Rename Tab) are not keys of the view.
+- **The keys of the view are in `MarkdownView.Key`.** ⌘← and ⌘→ are Back and Forward, and go on when there is nothing to go to. AppKit asks every view of a window for a key equivalent, so the view answers only while it has the keys. They are fixed and are not `AppCommand`s. In a terminal window, `KeyRouter` sees each key first. ⌘[ (Previous Project) and ⌘R (Rename Tab) are not keys of the view.
 - Escape closes the find bar. With none, it goes to the host.
 - **A link never runs a file** (`MarkdownLink`). Web and mail addresses go to their default app, Markdown files open in the same view, and any other local file shows in Finder. All other schemes do nothing.
 - The file reloads at each change (`MarkdownFileWatcher`), and the text on screen stays on screen (`MarkdownView.index(_:from:to:)`). A file that is gone keeps its last text, because an editor can replace the file.

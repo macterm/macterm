@@ -54,12 +54,24 @@ struct PanelOffer: Equatable {
     /// The sizes that it can have. A stored entry with another size gets
     /// `size` (`PanelArrangement.resolve`).
     let sizes: [PanelSize]
+    /// The rows that it spans while the panels are stacked (under 2
+    /// columns), where it is narrower than on the lattice. Nil keeps the
+    /// rows of its size. Shortcuts shows one hint in each line there, so it
+    /// needs 2 rows (UI review 1030: two hints in each line cut the labels).
+    let stackedRows: Int?
 
-    init(id: String, places: Set<PanelPlace>, size: PanelSize, sizes: [PanelSize] = PanelSize.extensionSizes) {
+    init(
+        id: String,
+        places: Set<PanelPlace>,
+        size: PanelSize,
+        sizes: [PanelSize] = PanelSize.extensionSizes,
+        stackedRows: Int? = nil
+    ) {
         self.id = id
         self.places = places
         self.size = size
         self.sizes = sizes
+        self.stackedRows = stackedRows
     }
 
     /// The owner of Macterm's own panels. An extension with this id has
@@ -67,7 +79,7 @@ struct PanelOffer: Equatable {
     static let macterm = "macterm"
     /// The project's name, and its folder under it.
     static let project = PanelOffer(id: "macterm/project", places: [.screen], size: .wide, sizes: [.wide])
-    static let shortcuts = PanelOffer(id: "macterm/shortcuts", places: [.screen], size: .wide, sizes: [.wide])
+    static let shortcuts = PanelOffer(id: "macterm/shortcuts", places: [.screen], size: .wide, sizes: [.wide], stackedRows: 2)
     static let summary = PanelOffer(id: "macterm/summary", places: [.insights], size: .medium)
     static let suggested = PanelOffer(id: "macterm/suggested", places: [.insights], size: .medium)
     static let git = PanelOffer(id: "macterm/git", places: [.insights], size: .medium)
@@ -75,6 +87,12 @@ struct PanelOffer: Equatable {
 
     /// Macterm's own panels, in the order of the default arrangement.
     static let builtIn: [PanelOffer] = [project, shortcuts, summary, suggested, git, recent]
+
+    /// The rows that `panel` spans while the panels are stacked: its
+    /// offer's `stackedRows`, else the rows of `size`.
+    static func stackedRows(of panel: String, size: PanelSize) -> Int {
+        builtIn.first { $0.id == panel }?.stackedRows ?? size.span.rows
+    }
 
     /// The extension of a panel id: the text before the first `/`.
     static func owner(of id: String) -> String {

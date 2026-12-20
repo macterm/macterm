@@ -1,0 +1,90 @@
+import AppKit
+import os
+import UniformTypeIdentifiers
+
+private let logger = Logger(subsystem: appBundleID, category: "Markdown")
+
+/// Opening a Markdown file in a pane (design/019 §3). Every action that
+/// shows a file calls `openMarkdown`, so the actions cannot put the pane in
+/// different places.
+extension AppState {
+    /// The file types that the Markdown view shows. Nothing else.
+    nonisolated static let markdownExtensions: Set<String> = ["md", "markdown"]
+
+    nonisolated static func isMarkdown(_ url: URL) -> Bool {
+        markdownExtensions.contains(url.pathExtension.lowercased())
+    }
+
+    /// Shows the Markdown file at `path` in a pane of `projectID`, with the
+    /// rule of Return in Files:
+    /// - A pane of the tab that shows the file already gets the focus. A
+    ///   file in another tab gets a new pane here: Macterm does not move the
+    ///   user to another tab.
+    /// - Else a split beside `paneID` (a click) or the focused pane, along
+    ///   its longer side.
+    /// - Else, when the project has no tab, or with `newTab`, a new tab.
+    ///
+    /// Returns the pane that shows the file, or nil when the server refused
+    /// or the file is not Markdown.
+    @discardableResult
+    func openMarkdown(_ path: String, projectID: UUID, beside paneID: UUID? = nil, newTab: Bool = false) -> UUID? {
+        guard Self.isMarkdown(URL(fileURLWithPath: path)), let project = model.project(projectID) else { return nil }
+        let tab = newTab ? nil : paneID.flatMap { model.locate(pane: $0)?.tab } ?? model.activeTab(of: projectID)
+        if let tab {
+            if let open = tab.splitRoot.allPanes().first(where: { $0.markdownFile == path }) {
+                logger.info("open: \(path, privacy: .public) shows in pane \(open.id, privacy: .public)")
+                focusPane(open.id, projectID: projectID)
+                restoreFocusToActivePane()
+                return open.id
+            }
+            if let target = paneID.flatMap({ tab.splitRoot.findPane(id: $0) }) ?? tab.focusedPane {
+                // The new pane takes the host of the pane beside it.
+                let pane = Pane(
+                    projectPath: target.projectPath,
+                    projectID: projectID,
+                    sessionSlug: target.sessionSlug,
+                    markdown: path
+                )
+                let id = writer.paneSplit(
+                    tab: tab.id,
+                    target: target.id,
+                    new: pane,
+                    direction: SplitDirection.auto(for: displayedSize(of: target))
+                )
+                logger.info("open: \(path, privacy: .public) beside pane \(target.id, privacy: .public)")
+                persistState()
+                return id
+            }
+        }
+        let pane = Pane(projectPath: project.hasFolder ? project.path : "", projectID: projectID, markdown: path)
+        guard writer.tabCreate(in: projectID, root: .pane(pane)) != nil else { return nil }
+        logger.info("open: \(path, privacy: .public) in a new tab")
+        persistState()
+        return pane.id
+    }
+
+    /// Preview Markdown File…: the system's open panel, in the folder of the
+    /// focused pane, then `openMarkdown` in the active project. With no
+    /// project, or a remote one (the file is on this Mac), the file opens in
+    /// a scratch tab.
+    func previewMarkdownFile() {
+        let current = activeProjectID.flatMap { model.project($0) }
+        let local = current.flatMap { $0.isSelectable && !$0.isRemote ? $0 : nil }
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = Self.markdownExtensions.compactMap { UTType(filenameExtension: $0) }
+        let folder = local.flatMap { focusedPane(for: $0.id)?.liveLocalWorkingDirectory() }
+            ?? local.flatMap { $0.hasFolder ? $0.path : nil }
+        if let folder { panel.directoryURL = URL(fileURLWithPath: folder, isDirectory: true) }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let path = url.path(percentEncoded: false)
+        if let local {
+            openMarkdown(path, projectID: local.id)
+        } else if let scratch = ensureScratchProject() {
+            activeProjectID = scratch
+            openMarkdown(path, projectID: scratch, newTab: true)
+        }
+    }
+}

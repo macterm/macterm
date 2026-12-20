@@ -5211,6 +5211,14 @@
           "optional": false,
           "since": 3,
           "doc": "True when this pane sets the size of the pty of its session."
+        },
+        {
+          "name": "outdated",
+          "type": "bool",
+          "optional": false,
+          "default": "false",
+          "since": 4,
+          "doc": "True when the session of the pane is from an older version of Macterm."
         }
       ],
       "cases": [],

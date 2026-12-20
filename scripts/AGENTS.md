@@ -15,6 +15,7 @@ Conventions:
 - There is one app instance for each session. Keep it the **active app** before every test (`_active_app` in `conftest.py`: `lsappinfo front`, taken again through the `activate` hook of `BenchmarkControl`). That hook forces activation, because the cooperative request is refused once another app holds the front.
   - The password monitor watches only the focused pane of the key window. It runs no timer while the app is inactive.
   - A test that starts an instance of its own (`open -n` fronts it) leaves the shared instance behind Finder when it kills its own. This is what timed out both tests of `test_passwords.py` on CI.
+- The instance runs with Macterm's default config. A test that needs a ghostty key sets it with the `ghostty_config` fixture, which reloads the config and clears it after the test. The tests of the `busy` refusal set `confirm-close-surface = true`.
 - Use the `fresh_tab` fixture. Never change the initial pane.
 - Every wait is a poll with a deadline.
 - Type commands as `/bin/sh -c "…"` with no single quotes (the login shell of CI is bash 3.2).

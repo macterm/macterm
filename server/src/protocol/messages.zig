@@ -2638,6 +2638,7 @@ pub const PaneRunState = enum { idle, running, done };
 /// What the app shows of one pane.
 pub const PaneView = struct {
     pub const since = 3;
+    pub const field_since = .{ .outdated = 4 };
     pub const field_doc = .{
         .id = "The id of the pane.",
         .title = "The title of the pane: the title that its program set, else the name of its process.",
@@ -2646,6 +2647,7 @@ pub const PaneView = struct {
         .failed = "True with done: the session's run that ended failed (attention.failed). It clears with done.",
         .mirror = "True when another window of the app also shows the session of the pane.",
         .leader = "True when this pane sets the size of the pty of its session.",
+        .outdated = "True when the session of the pane is from an older version of Macterm.",
     };
 
     id: []const u8,
@@ -2655,6 +2657,7 @@ pub const PaneView = struct {
     failed: bool = false,
     mirror: bool,
     leader: bool,
+    outdated: bool = false,
 };
 
 /// What the app shows of the tabs and panes of a project, and the server's

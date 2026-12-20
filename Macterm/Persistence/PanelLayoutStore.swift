@@ -33,6 +33,12 @@ struct PanelLayoutFile: Codable, Equatable {
         /// a larger value does not read, so the lattice never overflows.
         static let lastRow = 999
 
+        /// The highest column that the file can name. The lattice had 6
+        /// columns before issue 0982, so a file of that time can name
+        /// columns 4 and 5. Such a panel draws as in a narrow window: at
+        /// the first free cell, and its stored cell does not change.
+        static let lastColumn = 5
+
         init(panel: String, size: PanelSize, column: Int, row: Int) {
             self.panel = panel
             self.size = size
@@ -46,10 +52,10 @@ struct PanelLayoutFile: Codable, Equatable {
             size = try container.decode(PanelSize.self, forKey: .size)
             column = try container.decode(Int.self, forKey: .column)
             row = try container.decode(Int.self, forKey: .row)
-            guard (0 ..< PanelLattice.maximumColumns).contains(column) else {
+            guard (0 ... Self.lastColumn).contains(column) else {
                 throw DecodingError.dataCorruptedError(
                     forKey: .column, in: container,
-                    debugDescription: "column: \(column) is not 0 to \(PanelLattice.maximumColumns - 1)"
+                    debugDescription: "column: \(column) is not 0 to \(Self.lastColumn)"
                 )
             }
             guard (0 ... Self.lastRow).contains(row) else {
