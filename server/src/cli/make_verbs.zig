@@ -5,8 +5,8 @@
 //! ssh. So each verb is an app action (`project.new`, `tab.new`, `pane.new`,
 //! `grid`) that the server relays to the app, which makes the panes. The
 //! app answers the new ids, and the CLI reads the model and prints the rows
-//! as the other model verbs do. `markdown open` (`markdown.open`) makes a
-//! pane that shows a Markdown file (design/019 §3), with the options of
+//! as the other model verbs do. `markdown open` (`markdown.open`) shows a
+//! Markdown file in a pane (design/019 §3), with the options of
 //! `pane split`.
 
 const std = @import("std");
@@ -71,7 +71,7 @@ pub const markdown_open_command: Command = .{
     .discussion = "The file must be on this Mac and end in .md or .markdown. When a pane of the tab shows the file already, that pane gets the focus and no pane is added. A project with no tab gets a new tab.",
     .options = &([_]Option{
         .{ .names = &.{"--direction"}, .value = "direction", .abstract = "right, left, down, up, or auto (longer on-screen axis).", .default = "auto" },
-        .{ .names = &.{"--no-focus"}, .abstract = "Add the pane. Do not change the focus or the zoom." },
+        .{ .names = &.{"--no-focus"}, .abstract = "Do not change the focus or the zoom." },
     } ++ cli.target_and_connection),
     .arguments = &.{.{ .name = "file", .abstract = "Markdown file, absolute or relative to the current folder." }},
 };

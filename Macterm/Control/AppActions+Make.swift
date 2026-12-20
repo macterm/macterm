@@ -139,21 +139,30 @@ extension AppActions {
         let path = try Self.markdownFile(args.file)
         let selectors = PaneSelectors(project: args.project, tab: args.tab, pane: args.pane, session: args.session)
         let (project, projectTabs) = try resolveProjectTabs(selectors)
-        guard !project.isRemote else {
-            throw Failure(
-                code: "invalid_args",
-                message: "\(project.name) is a remote project, and markdown open shows files of this Mac",
-                hint: "use --project to name a local project"
-            )
-        }
+        let remote = Failure(
+            code: "invalid_args",
+            message: "\(project.name) is a remote project, and markdown open shows files of this Mac",
+            hint: "use --project to name a local project"
+        )
+        guard !project.isRemote else { throw remote }
         // A session that names no pane here is the CLI's own pane in
         // another project: an empty project still gets its first tab.
         let names = [args.tab, args.pane].compactMap(\.self).filter { !$0.isEmpty }
         let opened: UUID?
         if projectTabs.tabs.isEmpty, names.isEmpty {
+            try Self.checkDirection(args.direction)
             opened = appState.openMarkdown(path, projectID: project.id, newTab: true, focus: args.focus)
         } else {
             let target = try resolvePane(selectors, in: projectTabs)
+            // The new pane takes the host of the pane beside it, and the file
+            // is on this Mac. Pinned and Scratch Tabs hold remote panes too.
+            guard !target.pane.isRemote else {
+                throw Failure(
+                    code: "invalid_args",
+                    message: "that pane is on a remote host, and markdown open shows files of this Mac",
+                    hint: "use --pane to name a local pane"
+                )
+            }
             opened = try appState.openMarkdown(
                 path,
                 projectID: project.id,
@@ -163,24 +172,36 @@ extension AppActions {
             )
         }
         guard let opened else {
-            throw Failure(code: "unavailable", message: "the server refused the pane")
+            throw Failure(code: "unavailable", message: "markdown open failed")
         }
         return opened
     }
 
-    /// The file of `markdown open`: an absolute path to a Markdown file that
-    /// exists. The CLI sends an absolute path. The app checks the file, so
+    /// The words of `--direction`, for a place that has no pane to split.
+    private static func checkDirection(_ direction: String?) throws {
+        guard let direction, !["right", "left", "down", "up", "auto"].contains(direction) else { return }
+        throw Failure(code: "invalid_args", message: "direction must be right, left, down, up, or auto")
+    }
+
+    /// The file of `markdown open`: an absolute path to a regular Markdown
+    /// file that exists. The CLI sends an absolute path. The app checks the file, so
     /// that `api call` gets the same checks.
     nonisolated static func markdownFile(_ file: String) throws -> String {
         guard file.hasPrefix("/") else {
-            throw Failure(code: "invalid_args", message: "the file must be an absolute path")
+            throw Failure(code: "invalid_args", message: "the file must be an absolute path", hint: "use a path that starts with /")
         }
         let path = URL(fileURLWithPath: file).standardizedFileURL.path(percentEncoded: false)
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) else {
+        // `stat` follows a link. The view reads only a regular file: a FIFO
+        // or a device with a Markdown name is refused here, not in the pane.
+        var info = stat()
+        guard stat(path, &info) == 0 else {
+            let code = errno
+            guard code == ENOENT || code == ENOTDIR else {
+                throw Failure(code: "unavailable", message: "cannot read \(path): \(String(cString: strerror(code)))")
+            }
             throw Failure(code: "not_found", message: "no file at \(path)")
         }
-        guard !isDirectory.boolValue, AppState.isMarkdown(URL(fileURLWithPath: path)) else {
+        guard info.st_mode & S_IFMT == S_IFREG, AppState.isMarkdown(URL(fileURLWithPath: path)) else {
             throw Failure(
                 code: "invalid_args",
                 message: "\(path) is not a Markdown file",

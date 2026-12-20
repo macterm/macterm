@@ -2060,7 +2060,7 @@
           },
           "focus": {
             "type": "boolean",
-            "description": "If false, the pane is added, and the focus and the zoom do not change.",
+            "description": "If false, the focus and the zoom do not change.",
             "default": true
           }
         },
@@ -2074,7 +2074,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "description": "The id of the pane that shows the file."
+            "description": "The id of the pane that shows the file: a new pane, or the pane that showed it already."
           }
         },
         "required": [

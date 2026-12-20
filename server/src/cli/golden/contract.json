@@ -3887,7 +3887,7 @@
           "value" : "direction"
         },
         {
-          "abstract" : "Add the pane. Do not change the focus or the zoom.",
+          "abstract" : "Do not change the focus or the zoom.",
           "debug" : false,
           "hidden" : false,
           "names" : [

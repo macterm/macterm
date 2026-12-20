@@ -14,7 +14,7 @@ ARGUMENTS:
 OPTIONS:
   --direction <direction> right, left, down, up, or auto (longer on-screen
                           axis). (default: auto)
-  --no-focus              Add the pane. Do not change the focus or the zoom.
+  --no-focus              Do not change the focus or the zoom.
   --project <project>     Project scope (name, UUID, or index). The default is
                           the active project.
   --tab <tab>             Tab scope (title, UUID, or index).

@@ -6810,7 +6810,7 @@
           "optional": false,
           "default": "true",
           "since": 4,
-          "doc": "If false, the pane is added, and the focus and the zoom do not change."
+          "doc": "If false, the focus and the zoom do not change."
         }
       ],
       "cases": [],
@@ -6825,7 +6825,7 @@
           "type": "str",
           "optional": false,
           "since": 4,
-          "doc": "The id of the pane that shows the file."
+          "doc": "The id of the pane that shows the file: a new pane, or the pane that showed it already."
         }
       ],
       "cases": [],

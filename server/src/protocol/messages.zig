@@ -2922,7 +2922,7 @@ pub const MarkdownOpen = struct {
             .pane = pane_selector_doc.pane,
             .session = pane_selector_doc.session,
             .direction = "right, left, down, up, or auto (the longer axis on the screen). Null is auto.",
-            .focus = "If false, the pane is added, and the focus and the zoom do not change.",
+            .focus = "If false, the focus and the zoom do not change.",
         };
 
         file: []const u8,
@@ -2934,7 +2934,7 @@ pub const MarkdownOpen = struct {
         focus: bool = true,
     };
     pub const Result = struct {
-        pub const field_doc = .{ .id = "The id of the pane that shows the file." };
+        pub const field_doc = .{ .id = "The id of the pane that shows the file: a new pane, or the pane that showed it already." };
 
         id: []const u8,
     };
