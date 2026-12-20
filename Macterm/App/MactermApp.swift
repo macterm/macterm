@@ -136,6 +136,8 @@ struct MactermApp: App {
                 AppCommandMenuItem(command: .settings, appState: appState, projectStore: projectStore, titleOverride: "Settings…")
             }
             CommandGroup(replacing: .saveItem) {
+                AppCommandMenuItem(command: .previewMarkdownFile, appState: appState, projectStore: projectStore)
+                Divider()
                 AppCommandMenuItem(
                     command: .copySessionID,
                     appState: appState,

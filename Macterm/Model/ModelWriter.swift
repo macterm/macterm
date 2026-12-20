@@ -390,9 +390,11 @@ final class ModelWriter {
         send(MactermProtocol.PaneReplace.self, .init(id: w(id), new: value(of: pane)), registering: [pane]) != nil
     }
 
-    /// `pane.set`: the folders where a new session of the pane starts.
-    func paneSet(_ id: UUID, cwd: String? = nil, hostSessionDirectory: String? = nil) {
-        send(MactermProtocol.PaneSet.self, .init(id: w(id), cwd: cwd, hostSessionDir: hostSessionDirectory))
+    /// `pane.set`: the folders where a new session of the pane starts, or
+    /// the file of a pane that shows a Markdown file (a link to another file,
+    /// Back, Forward). The server refuses a file on a terminal pane.
+    func paneSet(_ id: UUID, cwd: String? = nil, hostSessionDirectory: String? = nil, markdown: String? = nil) {
+        send(MactermProtocol.PaneSet.self, .init(id: w(id), cwd: cwd, hostSessionDir: hostSessionDirectory, markdown: markdown))
     }
 
     // MARK: split.*

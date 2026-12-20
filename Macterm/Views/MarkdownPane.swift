@@ -1,0 +1,294 @@
+import AppKit
+import SwiftUI
+
+/// A pane that shows a Markdown file (design/019 §2): the document view of
+/// issue 1006, in place of a terminal. It splits, zooms, moves and closes as
+/// a terminal pane does. The surface of this host owns the view
+/// (`PaneSurface.ensureMarkdownView`), so a tab switch keeps its place.
+struct MarkdownPane: View {
+    let pane: Pane
+    let focused: Bool
+    let isZoomed: Bool
+    let onFocus: () -> Void
+    let onSplitRequest: (SplitDirection, SplitPosition) -> Void
+    let onZoomRequest: () -> Void
+    @Environment(\.paneHost)
+    private var host
+    @Environment(\.accessibilityReduceMotion)
+    private var reduceMotion
+
+    var body: some View {
+        let surface = SurfaceRegistry.shared.surface(for: pane, in: host)
+        if let url = pane.localMarkdownURL {
+            MarkdownDocument(
+                pane: pane,
+                surface: surface,
+                url: url,
+                focused: focused,
+                isZoomed: isZoomed,
+                onFocus: onFocus,
+                onSplitRequest: onSplitRequest,
+                onZoomRequest: onZoomRequest
+            )
+            .overlay(alignment: .topTrailing) {
+                // The row of the Zoomed pill: Back after a link, then Zoomed.
+                HStack(spacing: 6) {
+                    if surface.markdownCanGoBack {
+                        ModePill(
+                            title: String(localized: "Back", comment: "Pill of a Markdown pane after a link"),
+                            systemImage: "chevron.backward",
+                            help: String(localized: "Go back to the earlier file")
+                        ) { [weak surface] in
+                            surface?.markdownView?.goBack()
+                        }
+                        .transition(.opacity)
+                    }
+                    if isZoomed {
+                        ZoomIndicator(onExit: onZoomRequest)
+                            .transition(.opacity)
+                    }
+                }
+                .modifier(PanePillRow())
+                .padding(8)
+                .animation(reduceMotion ? nil : PaletteMotion.animation, value: surface.markdownCanGoBack)
+            }
+        } else {
+            MarkdownPanePlaceholder(file: pane.markdownFile ?? "", onFocus: onFocus)
+        }
+    }
+}
+
+/// A file that this Mac cannot read yet: a file on a host (issue 1011) or
+/// What's New (issue 1010). The pane shows the path, and a click focuses it.
+private struct MarkdownPanePlaceholder: View {
+    let file: String
+    let onFocus: () -> Void
+
+    var body: some View {
+        Text(verbatim: file)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .padding()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: onFocus)
+    }
+}
+
+/// The document view of one host, in a container that SwiftUI can make and
+/// drop: the view itself belongs to the surface.
+private struct MarkdownDocument: NSViewRepresentable {
+    let pane: Pane
+    let surface: PaneSurface
+    let url: URL
+    let focused: Bool
+    let isZoomed: Bool
+    let onFocus: () -> Void
+    let onSplitRequest: (SplitDirection, SplitPosition) -> Void
+    let onZoomRequest: () -> Void
+    @Environment(AppState.self)
+    private var appState: AppState?
+    @Environment(ProjectStore.self)
+    private var projectStore: ProjectStore?
+    @Environment(\.modelWriter)
+    private var writer
+
+    final class Coordinator {
+        var wasFocused = false
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
+    func makeNSView(context: Context) -> MarkdownHostView {
+        let host = MarkdownHostView()
+        guard let view = surface.ensureMarkdownView() else { return host }
+        configure(view)
+        host.adopt(view)
+        context.coordinator.wasFocused = focused
+        if focused {
+            // The host is not in its window yet.
+            DispatchQueue.main.async { [surface] in FocusRestoration.restoreFocusWhenAttached(surface) }
+        }
+        return host
+    }
+
+    func updateNSView(_ host: MarkdownHostView, context: Context) {
+        guard let view = surface.ensureMarkdownView() else { return }
+        configure(view)
+        host.adopt(view)
+        // Another window followed a link in this pane, or a client changed
+        // the file (`pane.set`).
+        if view.url != url {
+            view.open(url)
+            // Not in this update: the pill of the body reads the value.
+            DispatchQueue.main.async { [weak view, weak surface] in
+                guard let view else { return }
+                surface?.markdownCanGoBack = view.canGoBack
+            }
+        }
+        host.updateBackground()
+        let wasFocused = context.coordinator.wasFocused
+        context.coordinator.wasFocused = focused
+        if focused, !wasFocused {
+            pane.markSeen()
+            FocusRestoration.restoreFocusWhenAttached(surface)
+        }
+    }
+
+    static func dismantleNSView(_: MarkdownHostView, coordinator _: Coordinator) {
+        // The surface owns the document view; `PaneSurface.destroy` ends it.
+    }
+
+    private func configure(_ view: MarkdownView) {
+        let pane = pane
+        view.onFocus = { [weak view] in
+            if let window = view?.window { FocusRestoration.terminalTookKeys(in: window) }
+            onFocus()
+        }
+        view.onNavigate = { [weak view, weak surface, weak writer] in
+            guard let view else { return }
+            surface?.markdownCanGoBack = view.canGoBack
+            writer?.paneSet(pane.id, markdown: view.url.path(percentEncoded: false))
+        }
+        view.openInEditor = { [weak appState, weak projectStore] url in
+            // The quick terminal's hosting view carries no environment.
+            let delegate = QuickTerminalService.shared.appDelegate
+            guard let state = appState ?? delegate?.appState else { return }
+            let projects = (projectStore ?? delegate?.projectStore)?.projects ?? []
+            state.openInEditor(url.path(percentEncoded: false), from: pane, projects: projects)
+        }
+        view.onEscape = {}
+        view.contextMenu = { view in
+            MarkdownPaneMenu.make(for: view, isZoomed: isZoomed, onSplit: onSplitRequest, onZoom: onZoomRequest)
+        }
+    }
+}
+
+/// The container of a document view. Each host that SwiftUI makes for the
+/// same pane asks for the view; the one in a window keeps it, as
+/// `ScrollHostView` does for a terminal.
+final class MarkdownHostView: NSView {
+    private weak var document: MarkdownView?
+
+    /// The window's background shows through the text (design/019 §2). If
+    /// the contrast of the system text color to it is less than 4.5, the pane
+    /// draws the system text background. `window-theme` can give this result,
+    /// and so can the tint of a program.
+    static func needsTextBackground(text: NSColor, window: NSColor) -> Bool {
+        guard let text = text.usingColorSpace(.sRGB), let window = window.usingColorSpace(.sRGB) else { return false }
+        return text.contrastRatio(with: window) < 4.5
+    }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(configDidChange), name: .mactermConfigDidChange, object: nil
+        )
+    }
+
+    @objc
+    private func configDidChange() {
+        updateBackground()
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("init(coder:) is not used")
+    }
+
+    func adopt(_ view: MarkdownView) {
+        document = view
+        guard view.superview !== self, window != nil || view.superview == nil else { return }
+        view.removeFromSuperview()
+        view.frame = bounds
+        view.autoresizingMask = [.width, .height]
+        addSubview(view)
+        updateBackground()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil, let document { adopt(document) }
+        updateBackground()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateBackground()
+    }
+
+    func updateBackground() {
+        guard let window else { return }
+        var color: NSColor?
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            if Self.needsTextBackground(text: .labelColor, window: MactermTheme.nsBg(for: window)) {
+                color = NSColor.textBackgroundColor.usingColorSpace(.sRGB)
+            }
+        }
+        layer?.backgroundColor = color?.cgColor
+    }
+}
+
+/// The right-click menu of a Markdown pane (design/019 §2): Back, Forward,
+/// Copy, Open in Editor, Open with Default App, Reload, then the split items
+/// of a terminal pane.
+@MainActor
+enum MarkdownPaneMenu {
+    static func make(
+        for view: MarkdownView,
+        isZoomed: Bool,
+        onSplit: @escaping (SplitDirection, SplitPosition) -> Void,
+        onZoom: @escaping () -> Void
+    ) -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        menu.addItem(ActionMenuItem(String(localized: "Back"), enabled: view.canGoBack) { [weak view] in view?.goBack() })
+        menu.addItem(ActionMenuItem(String(localized: "Forward"), enabled: view.canGoForward) { [weak view] in view?.goForward() })
+        menu.addItem(.separator())
+        menu.addItem(ActionMenuItem(String(localized: "Copy"), enabled: view.hasSelection) { [weak view] in
+            view?.textView.copy(nil)
+        })
+        menu.addItem(ActionMenuItem(String(localized: "Open in Editor")) { [weak view] in
+            guard let view else { return }
+            view.openInEditor(view.url)
+        })
+        menu.addItem(ActionMenuItem(String(localized: "Open with Default App")) { [weak view] in
+            guard let view else { return }
+            NSWorkspace.shared.open(view.url)
+        })
+        menu.addItem(ActionMenuItem(String(localized: "Reload")) { [weak view] in view?.reload() })
+        menu.addItem(.separator())
+        menu.addItem(ActionMenuItem(String(localized: "Split Right")) { onSplit(.horizontal, .second) })
+        menu.addItem(ActionMenuItem(String(localized: "Split Left")) { onSplit(.horizontal, .first) })
+        menu.addItem(ActionMenuItem(String(localized: "Split Down")) { onSplit(.vertical, .second) })
+        menu.addItem(ActionMenuItem(String(localized: "Split Up")) { onSplit(.vertical, .first) })
+        menu.addItem(.separator())
+        menu.addItem(ActionMenuItem(isZoomed ? String(localized: "Restore Pane") : String(localized: "Zoom Pane"), action: onZoom))
+        return menu
+    }
+}
+
+/// A menu item that runs a closure.
+final class ActionMenuItem: NSMenuItem {
+    private let run: () -> Void
+
+    init(_ title: String, enabled: Bool = true, action run: @escaping () -> Void) {
+        self.run = run
+        super.init(title: title, action: #selector(runAction), keyEquivalent: "")
+        target = self
+        isEnabled = enabled
+    }
+
+    @available(*, unavailable)
+    required init(coder _: NSCoder) {
+        fatalError("init(coder:) is not used")
+    }
+
+    @objc
+    private func runAction() {
+        run()
+    }
+}

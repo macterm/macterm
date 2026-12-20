@@ -11,6 +11,7 @@ When you hold the Recent Tab chord, `TabSwitcherOverlay` shows one card for each
 - No card and no pane in a card is dimmed or outlined. The selected card has the selection fill behind its preview and a bold title.
 - Hover never scrolls the rows (`HoverSelectionTracker`, shared with the palette).
 - Do not bring back a foreground copy-poll or a renderer that uses text as a stand-in. We removed both when we could sample panes that are off screen.
+- A pane that shows a Markdown file has no IOSurface. Its preview is a bitmap of its view (`PanePreviewCapture`, `cacheDisplay`), and the same background goes under it.
 
 ## The sidebar tab preview (issue 0972)
 

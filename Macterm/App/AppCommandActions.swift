@@ -332,6 +332,10 @@ extension AppCommand {
                   let view = SurfaceRegistry.shared.view(of: pane), view.surface != nil
             else { return nil }
             return { view.explainOutput() }
+        case .previewMarkdownFile:
+            // The open panel, then a split beside the focused pane, a new tab,
+            // or a scratch tab with no local project (design/019 §3).
+            return { ctx.appState.previewMarkdownFile() }
         case .newProject:
             return { ctx.appState.toggleCommandPalette(scope: .input(.newProject)) }
         // The tree of projects and tabs (design 013). The moves act on the

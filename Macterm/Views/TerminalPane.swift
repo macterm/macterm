@@ -223,7 +223,7 @@ private struct LinkHoverBanner: View {
 
 /// The glass pills of one badge row share one `GlassEffectContainer`, so
 /// that they sample what is behind them as one.
-private struct PanePillRow: ViewModifier {
+struct PanePillRow: ViewModifier {
     func body(content: Content) -> some View {
         if #available(macOS 26.0, *), WindowAppearance.glassSupported {
             GlassEffectContainer(spacing: 0) { content }

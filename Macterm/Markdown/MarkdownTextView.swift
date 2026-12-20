@@ -10,6 +10,15 @@ final class MarkdownTextView: NSTextView {
     /// The widest line of text, at the actual size.
     private static let lineWidth: CGFloat = 720
 
+    /// The text took the keys.
+    var onFocus: () -> Void = {}
+
+    override func becomeFirstResponder() -> Bool {
+        let took = super.becomeFirstResponder()
+        if took { onFocus() }
+        return took
+    }
+
     /// The text is wider when it is larger, so that a line keeps its number
     /// of characters.
     var scale: CGFloat = 1 {

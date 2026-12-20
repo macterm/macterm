@@ -64,6 +64,7 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
     case resetZoom = "reset_zoom"
     case restartSession = "restart_session"
     case explainOutput = "explain_output"
+    case previewMarkdownFile = "preview_markdown_file"
     case applyLayout = "apply_layout"
     case saveLayout = "save_layout"
     case separateAllPanes = "separate_all_panes"
@@ -213,6 +214,9 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
         // command cannot run is swallowed, so ⌘E would do nothing on a Mac
         // without Apple Intelligence.
         case .explainOutput: "cmd+shift+e"
+        // Nothing in Macterm or in ghostty's defaults takes the chord
+        // (design/019 §3).
+        case .previewMarkdownFile: "cmd+shift+m"
         // Unbound by default: both rewrite or replace the live pane tree, so a
         // stray keystroke on a stock binding would be destructive.
         case .applyLayout: "none"
