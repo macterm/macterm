@@ -2500,7 +2500,7 @@ struct AppStateTests {
         let p = seedProject(state)
         let tab = try #require(state.liveTabs[p.id]?.activeTab)
         state.splitPane(direction: .horizontal, projectID: p.id, projects: [p])
-        let names = Set(tab.splitRoot.allPanes().map(\.session))
+        let names = Set(tab.splitRoot.allPanes().map(\.sessionName))
         #expect(names.count == 2)
 
         // Second tab so the close leaves a valid project.
@@ -2913,7 +2913,7 @@ struct AppStateTests {
 
         try quick.split(paneID: #require(quick.focusedPaneID), direction: .vertical)
         let tab = try #require(quick.tab)
-        let names = Set(tab.splitRoot.allPanes().map(\.session))
+        let names = Set(tab.splitRoot.allPanes().map(\.sessionName))
         #expect(names.count == 2)
 
         let again = TestModel.relaunch(state, guiStateStore: gui)
@@ -2930,7 +2930,7 @@ struct AppStateTests {
         let (state, quick, gui) = try makeQuickTerminalFixture()
         try quick.split(paneID: #require(quick.focusedPaneID), direction: .horizontal)
         let tab = try #require(quick.tab)
-        let expectedNames = Set(tab.splitRoot.allPanes().map(\.session))
+        let expectedNames = Set(tab.splitRoot.allPanes().map(\.sessionName))
         state.persistState()
 
         let again = TestModel.relaunch(state, guiStateStore: gui)
@@ -2973,7 +2973,7 @@ struct AppStateTests {
     func the_first_v2_launch_ends_the_v1_sessions_that_the_restored_panes_name() async throws {
         let (state, quick, gui) = try makeQuickTerminalFixture()
         try quick.split(paneID: #require(quick.focusedPaneID), direction: .horizontal)
-        let quickNames = try Set(#require(quick.tab).splitRoot.allPanes().map(\.session))
+        let quickNames = try Set(#require(quick.tab).splitRoot.allPanes().map(\.sessionName))
         state.persistState()
 
         let ended = KilledSessions()
