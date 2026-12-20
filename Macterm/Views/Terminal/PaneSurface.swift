@@ -444,6 +444,13 @@ final class SurfaceRegistry {
         return preferredSurface(of: pane).nsView
     }
 
+    /// The preferred surface's view of either kind (a terminal or a Markdown
+    /// file). It makes no surface, as `view(of:)`.
+    func contentView(of pane: Pane) -> NSView? {
+        guard entries[pane.id] != nil else { return nil }
+        return preferredSurface(of: pane).contentView
+    }
+
     /// The preferred surface's view, made if it has none.
     func ensureView(of pane: Pane) -> GhosttyTerminalNSView {
         preferredSurface(of: pane).ensureNSView()

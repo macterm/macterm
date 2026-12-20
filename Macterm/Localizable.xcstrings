@@ -5866,23 +5866,6 @@
         }
       }
     },
-    "Markdown" : {
-      "comment" : "Title of the right-click menu of a Markdown pane",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Markdown"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Markdown"
-          }
-        }
-      }
-    },
     "Medium" : {
       "comment" : "Sidebar icon size",
       "localizations" : {

@@ -161,7 +161,7 @@ enum PanePreviewCapture {
     @MainActor
     static func containerAspect(of tab: TerminalTab) -> CGFloat? {
         let frames = tab.splitRoot.allPanes()
-            .compactMap { SurfaceRegistry.shared.preferredSurface(of: $0).contentView }
+            .compactMap { SurfaceRegistry.shared.contentView(of: $0) }
             .filter { $0.window != nil }
             .map { $0.convert($0.bounds, to: nil) }
         guard let first = frames.first else { return nil }

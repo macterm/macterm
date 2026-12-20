@@ -123,6 +123,12 @@ final class MarkdownView: NSView {
         (window?.firstResponder as? NSView)?.isDescendant(of: self) == true
     }
 
+    /// In the find field, ⌘← and ⌘→ move the insertion point.
+    private func inFindField(_ key: Key) -> Bool {
+        guard key == .back || key == .forward else { return false }
+        return window?.firstResponder !== textView
+    }
+
     /// An empty state has no text to take the keys.
     override var acceptsFirstResponder: Bool { scrollView.superview == nil }
 
@@ -133,7 +139,7 @@ final class MarkdownView: NSView {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if event.type == .keyDown, hasFocus, let key = Key(event), perform(key) { return true }
+        if event.type == .keyDown, hasFocus, let key = Key(event), !inFindField(key), perform(key) { return true }
         return super.performKeyEquivalent(with: event)
     }
 

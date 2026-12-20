@@ -719,7 +719,7 @@ final class AppState {
     /// The size `pane` is drawn at in the window the user is working in: the
     /// view in the key window, else a visible one, else any.
     func displayedSize(of pane: Pane) -> CGSize {
-        SurfaceRegistry.shared.preferredSurface(of: pane).contentView?.bounds.size ?? .zero
+        SurfaceRegistry.shared.contentView(of: pane)?.bounds.size ?? .zero
     }
 
     /// Select a tab in a specific window.

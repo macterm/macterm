@@ -122,8 +122,13 @@ private struct MarkdownDocument: NSViewRepresentable {
         // the file (`pane.set`).
         if view.url != url {
             view.open(url)
-            surface.markdownCanGoBack = view.canGoBack
+            // Not in this update: the pill of the body reads the value.
+            DispatchQueue.main.async { [weak view, weak surface] in
+                guard let view else { return }
+                surface?.markdownCanGoBack = view.canGoBack
+            }
         }
+        host.updateBackground()
         let wasFocused = context.coordinator.wasFocused
         context.coordinator.wasFocused = focused
         if focused, !wasFocused {
@@ -167,11 +172,10 @@ private struct MarkdownDocument: NSViewRepresentable {
 final class MarkdownHostView: NSView {
     private weak var document: MarkdownView?
 
-    /// The window's own background shows through the text (design/019 §2).
-    /// Where its contrast to the system's text is under 4.5 (`window-theme`
-    /// forces a look against the theme, or a program tinted the window), the
-    /// pane draws the system's text background, as `MactermTheme.nsFg` falls
-    /// back.
+    /// The window's background shows through the text (design/019 §2). If
+    /// the contrast of the system text color to it is less than 4.5, the pane
+    /// draws the system text background. `window-theme` can give this result,
+    /// and so can the tint of a program.
     static func needsTextBackground(text: NSColor, window: NSColor) -> Bool {
         guard let text = text.usingColorSpace(.sRGB), let window = window.usingColorSpace(.sRGB) else { return false }
         return text.contrastRatio(with: window) < 4.5
@@ -180,6 +184,14 @@ final class MarkdownHostView: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(configDidChange), name: .mactermConfigDidChange, object: nil
+        )
+    }
+
+    @objc
+    private func configDidChange() {
+        updateBackground()
     }
 
     @available(*, unavailable)
@@ -208,10 +220,11 @@ final class MarkdownHostView: NSView {
         updateBackground()
     }
 
-    private func updateBackground() {
+    func updateBackground() {
+        guard let window else { return }
         var color: NSColor?
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            if Self.needsTextBackground(text: .labelColor, window: MactermTheme.nsBg) {
+            if Self.needsTextBackground(text: .labelColor, window: MactermTheme.nsBg(for: window)) {
                 color = NSColor.textBackgroundColor.usingColorSpace(.sRGB)
             }
         }
@@ -230,7 +243,7 @@ enum MarkdownPaneMenu {
         onSplit: @escaping (SplitDirection, SplitPosition) -> Void,
         onZoom: @escaping () -> Void
     ) -> NSMenu {
-        let menu = NSMenu(title: String(localized: "Markdown", comment: "Title of the right-click menu of a Markdown pane"))
+        let menu = NSMenu()
         menu.autoenablesItems = false
         menu.addItem(ActionMenuItem(String(localized: "Back"), enabled: view.canGoBack) { [weak view] in view?.goBack() })
         menu.addItem(ActionMenuItem(String(localized: "Forward"), enabled: view.canGoForward) { [weak view] in view?.goForward() })

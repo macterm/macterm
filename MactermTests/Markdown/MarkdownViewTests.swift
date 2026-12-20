@@ -237,6 +237,20 @@ struct MarkdownViewTests {
     }
 
     @Test
+    func commandLeftInTheFindFieldIsNotBack() async throws {
+        let other = try write("# B", "b.md")
+        let view = try await view("# A")
+        defer { close() }
+        view.follow(.document(other, anchor: nil))
+        await view.waitForLoad()
+        #expect(try window.performKeyEquivalent(with: key("f", code: 3, .command)))
+        await wait { window.firstResponder !== view.textView }
+        #expect(window.firstResponder !== view.textView)
+        _ = try window.performKeyEquivalent(with: key("\u{F702}", code: 123, [.command, .function, .numericPad]))
+        #expect(view.url == other)
+    }
+
+    @Test
     func openShowsAnotherFileWithBackAndNoNavigateCall() async throws {
         let other = try write("# B", "b.md")
         let view = try await view("# A")

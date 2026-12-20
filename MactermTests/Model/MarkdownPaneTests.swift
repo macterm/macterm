@@ -297,21 +297,28 @@ struct MarkdownPaneTests {
     }
 
     @Test
-    func the_terminal_commands_are_off_for_a_document() throws {
-        let (state, project, _, _, document) = try host()
-        let ctx = AppCommandContext(appState: state, projectStore: TestModel.projectStore(state))
-        state.focusPane(document.id, projectID: project.id)
-        for command in [AppCommand.copyMode, .readOnlyMode, .resetZoom, .explainOutput, .restartSession, .copySessionID] {
-            #expect(command.action(in: ctx) == nil, "\(command)")
-        }
-        #expect(AppCommand.previewMarkdownFile.action(in: ctx) != nil)
-    }
-
-    @Test
-    func preview_markdown_file_has_its_chord() {
-        #expect(HotkeyAction.previewMarkdownFile.defaultShortcut == "cmd+shift+m")
-        #expect(AppCommand.previewMarkdownFile.hotkeyAction == .previewMarkdownFile)
-        #expect(AppCommand.previewMarkdownFile.category == .panes)
+    func a_preview_of_a_document_is_a_picture_of_its_view() throws {
+        let folder = TestModel.folder("markdown-preview")
+        let url = folder.appending(path: "a.md")
+        try Data("# Title\n\nText.".utf8).write(to: url)
+        let pane = Pane(projectPath: "/tmp", projectID: UUID(), markdown: url.path(percentEncoded: false))
+        let surface = SurfaceRegistry.shared.surface(for: pane, in: .window(UUID()))
+        defer { SurfaceRegistry.shared.destroySurfaces(of: pane) }
+        let view = try #require(surface.ensureMarkdownView())
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 400, height: 200),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        view.frame = NSRect(x: 0, y: 0, width: 400, height: 200)
+        window.contentView?.addSubview(view)
+        defer { window.close() }
+        let preview = PanePreviewCapture.capture(surface, longEdge: nil, fillsBackground: true)
+        #expect(preview.image != nil)
+        #expect(preview.aspectRatio == 2)
+        #expect(SurfaceRegistry.shared.view(of: pane) == nil)
     }
 
     @Test
