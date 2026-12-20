@@ -3019,7 +3019,7 @@ struct AppStateTests {
     func a_launch_keeps_the_busy_v1_session_and_ends_the_others() async throws {
         let (state, quick, gui) = try makeQuickTerminalFixture()
         try quick.split(paneID: #require(quick.focusedPaneID), direction: .horizontal)
-        let names = try Set(#require(quick.tab).splitRoot.allPanes().map(\.sessionName))
+        let names = try Set(#require(quick.tab).splitRoot.allPanes().map(\.session))
         let busy = try #require(names.first)
         defer { KeptV1Sessions.shared.remove(busy) }
         state.persistState()
