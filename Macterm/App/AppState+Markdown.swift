@@ -24,17 +24,30 @@ extension AppState {
     ///   its longer side.
     /// - Else, when the project has no tab, or with `newTab`, a new tab.
     ///
+    /// `placement` replaces the longer side (CLI `markdown open
+    /// --direction`). With `focus` false, nothing is selected, and a pane
+    /// that shows the file already keeps the focus where it is.
+    ///
     /// Returns the pane that shows the file, or nil when the server refused
     /// or the file is not Markdown.
     @discardableResult
-    func openMarkdown(_ path: String, projectID: UUID, beside paneID: UUID? = nil, newTab: Bool = false) -> UUID? {
+    func openMarkdown(
+        _ path: String,
+        projectID: UUID,
+        beside paneID: UUID? = nil,
+        newTab: Bool = false,
+        placement: (direction: SplitDirection, position: SplitPosition)? = nil,
+        focus: Bool = true
+    ) -> UUID? {
         guard Self.isMarkdown(URL(fileURLWithPath: path)), let project = model.project(projectID) else { return nil }
         let tab = newTab ? nil : paneID.flatMap { model.locate(pane: $0)?.tab } ?? model.activeTab(of: projectID)
         if let tab {
             if let open = tab.splitRoot.allPanes().first(where: { $0.markdownFile == path }) {
                 logger.info("open: \(path, privacy: .public) shows in pane \(open.id, privacy: .public)")
-                focusPane(open.id, projectID: projectID)
-                restoreFocusToActivePane()
+                if focus {
+                    focusPane(open.id, projectID: projectID)
+                    restoreFocusToActivePane()
+                }
                 return open.id
             }
             if let target = paneID.flatMap({ tab.splitRoot.findPane(id: $0) }) ?? tab.focusedPane {
@@ -49,7 +62,9 @@ extension AppState {
                     tab: tab.id,
                     target: target.id,
                     new: pane,
-                    direction: SplitDirection.auto(for: displayedSize(of: target))
+                    direction: placement?.direction ?? SplitDirection.auto(for: displayedSize(of: target)),
+                    position: placement?.position ?? .second,
+                    focus: focus
                 )
                 logger.info("open: \(path, privacy: .public) beside pane \(target.id, privacy: .public)")
                 persistState()
@@ -57,7 +72,7 @@ extension AppState {
             }
         }
         let pane = Pane(projectPath: project.hasFolder ? project.path : "", projectID: projectID, markdown: path)
-        guard writer.tabCreate(in: projectID, root: .pane(pane)) != nil else { return nil }
+        guard writer.tabCreate(in: projectID, root: .pane(pane), focus: focus) != nil else { return nil }
         logger.info("open: \(path, privacy: .public) in a new tab")
         persistState()
         return pane.id

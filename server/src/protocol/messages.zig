@@ -2906,6 +2906,40 @@ pub const PaneNew = struct {
     };
 };
 
+/// The app opens the file, so that the CLI puts the pane where Preview
+/// Markdown File… puts it (design/019 §3).
+pub const MarkdownOpen = struct {
+    pub const name = "markdown.open";
+    pub const doc = "Shows a Markdown file of this Mac in a pane, beside a pane. When a pane of that tab shows the file, it gets the focus and no pane is added. A project with no tab gets a new tab.";
+    pub const since = 4;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .file = "The absolute path of the file. It must end in .md or .markdown.",
+            .project = pane_selector_doc.project,
+            .tab = pane_selector_doc.tab,
+            .pane = pane_selector_doc.pane,
+            .session = pane_selector_doc.session,
+            .direction = "right, left, down, up, or auto (the longer axis on the screen). Null is auto.",
+            .focus = "If false, the pane is added, and the focus and the zoom do not change.",
+        };
+
+        file: []const u8,
+        project: ?[]const u8 = null,
+        tab: ?[]const u8 = null,
+        pane: ?[]const u8 = null,
+        session: ?[]const u8 = null,
+        direction: ?[]const u8 = null,
+        focus: bool = true,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .id = "The id of the pane that shows the file." };
+
+        id: []const u8,
+    };
+};
+
 /// The app makes the grid, so that each new pane starts as the app starts
 /// a pane.
 pub const Grid = struct {
@@ -2948,7 +2982,7 @@ pub const app_actions = .{
     PaneSurface,    ProjectView,  PanePinch,    WindowSelect,  PaneReveal,  ProjectNew,  TabNew,
     PaneNew,        Grid,         PaneCapture,  PaneHit,       PaneScroll,  PaneExplain, PaneQuickLook,
     PanePassword,   PaneCopyMode, PaneReadOnly, ProjectMemory, PaneResize,  HostConnect, HostServer,
-    HostDisconnect, PaneType,     CloseJudge,   SshAskpass,
+    HostDisconnect, PaneType,     CloseJudge,   SshAskpass,   MarkdownOpen,
 };
 
 pub fn isAppAction(comptime M: type) bool {
@@ -2970,7 +3004,7 @@ pub const methods = .{
     LayoutSave,     PaneSurface,    ProjectView,    PanePinch,     WindowSelect,  PaneReveal,   ProjectNew,
     TabNew,         PaneNew,        Grid,           PaneCapture,   PaneHit,       PaneScroll,   PaneExplain,
     PaneQuickLook,  PanePassword,   PaneCopyMode,   PaneReadOnly,  ProjectMemory, PaneResize,   HostConnect,
-    HostServer,     HostDisconnect, AppInfo,        PaneType,      CloseJudge,    SshAskpass,
+    HostServer,     HostDisconnect, AppInfo,        PaneType,      CloseJudge,    SshAskpass,    MarkdownOpen,
 };
 
 /// The methods that change the model. The server answers one of them sent

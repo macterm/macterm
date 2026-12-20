@@ -131,6 +131,65 @@ extension AppActions {
         return newID
     }
 
+    /// `markdown open` (design/019 §3): the file in a pane of a local
+    /// project, at the place that `AppState.openMarkdown` gives every action.
+    /// A project with no tab gets a new tab. With `focus` false, nothing is
+    /// selected.
+    func openMarkdown(_ args: MactermProtocol.MarkdownOpen.Args) throws -> UUID {
+        let path = try Self.markdownFile(args.file)
+        let selectors = PaneSelectors(project: args.project, tab: args.tab, pane: args.pane, session: args.session)
+        let (project, projectTabs) = try resolveProjectTabs(selectors)
+        guard !project.isRemote else {
+            throw Failure(
+                code: "invalid_args",
+                message: "\(project.name) is a remote project, and markdown open shows files of this Mac",
+                hint: "use --project to name a local project"
+            )
+        }
+        // A session that names no pane here is the CLI's own pane in
+        // another project: an empty project still gets its first tab.
+        let names = [args.tab, args.pane].compactMap(\.self).filter { !$0.isEmpty }
+        let opened: UUID?
+        if projectTabs.tabs.isEmpty, names.isEmpty {
+            opened = appState.openMarkdown(path, projectID: project.id, newTab: true, focus: args.focus)
+        } else {
+            let target = try resolvePane(selectors, in: projectTabs)
+            opened = try appState.openMarkdown(
+                path,
+                projectID: project.id,
+                beside: target.pane.id,
+                placement: splitPlacement(args.direction, relativeTo: target.pane),
+                focus: args.focus
+            )
+        }
+        guard let opened else {
+            throw Failure(code: "unavailable", message: "the server refused the pane")
+        }
+        return opened
+    }
+
+    /// The file of `markdown open`: an absolute path to a Markdown file that
+    /// exists. The CLI sends an absolute path. The app checks the file, so
+    /// that `api call` gets the same checks.
+    nonisolated static func markdownFile(_ file: String) throws -> String {
+        guard file.hasPrefix("/") else {
+            throw Failure(code: "invalid_args", message: "the file must be an absolute path")
+        }
+        let path = URL(fileURLWithPath: file).standardizedFileURL.path(percentEncoded: false)
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) else {
+            throw Failure(code: "not_found", message: "no file at \(path)")
+        }
+        guard !isDirectory.boolValue, AppState.isMarkdown(URL(fileURLWithPath: path)) else {
+            throw Failure(
+                code: "invalid_args",
+                message: "\(path) is not a Markdown file",
+                hint: "open a file that ends in .md or .markdown"
+            )
+        }
+        return path
+    }
+
     /// The axis and the side of the new pane, from `--direction`.
     private func splitPlacement(
         _ direction: String?,

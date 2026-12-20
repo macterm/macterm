@@ -737,6 +737,14 @@ extension MactermProtocol {
 }
 
 extension MactermProtocol {
+    enum MarkdownOpen: ProtocolMethod {
+        static let name = "markdown.open"
+        static let since: UInt32 = 4
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
     /// The app actions that only a Debug build of the app does (`debug_only`
     /// on the method). The app refuses each one in a Release build, and a
     /// Debug build switches over every case (`AppActions`).
@@ -8444,6 +8452,110 @@ extension MactermProtocol.SshAskpass.Result: ProtocolValue {
         writer.writeMapHeader(1)
         writer.writeString("answer")
         answer.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.MarkdownOpen {
+    struct Args: Equatable {
+        var file: String
+        var project: String?
+        var tab: String?
+        var pane: String?
+        var session: String?
+        var direction: String?
+        var focus: Bool = true
+    }
+}
+
+extension MactermProtocol.MarkdownOpen.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var file: String?
+        var project: String?
+        var tab: String?
+        var pane: String?
+        var session: String?
+        var direction: String?
+        var focus: Bool?
+        try reader.readMap { key, reader in
+            switch key {
+            case "file": file = try String(from: &reader)
+            case "project": project = try reader.readOptional(String.self)
+            case "tab": tab = try reader.readOptional(String.self)
+            case "pane": pane = try reader.readOptional(String.self)
+            case "session": session = try reader.readOptional(String.self)
+            case "direction": direction = try reader.readOptional(String.self)
+            case "focus": focus = try Bool(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.file = try MessagePackReader.required(file, "file")
+        self.project = project
+        self.tab = tab
+        self.pane = pane
+        self.session = session
+        self.direction = direction
+        self.focus = focus ?? true
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        var keyCount = 2
+        if project != nil { keyCount += 1 }
+        if tab != nil { keyCount += 1 }
+        if pane != nil { keyCount += 1 }
+        if session != nil { keyCount += 1 }
+        if direction != nil { keyCount += 1 }
+        writer.writeMapHeader(keyCount)
+        writer.writeString("file")
+        file.encode(to: &writer)
+        if let project {
+            writer.writeString("project")
+            project.encode(to: &writer)
+        }
+        if let tab {
+            writer.writeString("tab")
+            tab.encode(to: &writer)
+        }
+        if let pane {
+            writer.writeString("pane")
+            pane.encode(to: &writer)
+        }
+        if let session {
+            writer.writeString("session")
+            session.encode(to: &writer)
+        }
+        if let direction {
+            writer.writeString("direction")
+            direction.encode(to: &writer)
+        }
+        writer.writeString("focus")
+        focus.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.MarkdownOpen {
+    struct Result: Equatable {
+        var id: String
+    }
+}
+
+extension MactermProtocol.MarkdownOpen.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var id: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "id": id = try String(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.id = try MessagePackReader.required(id, "id")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("id")
+        id.encode(to: &writer)
     }
 }
 

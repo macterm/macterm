@@ -109,6 +109,9 @@ macterm tab rename --project api 2 server
   panes and their sessions go with it. Add a slot (`3 1 --to-project web`) to make it the first tab of
   `web`. In `macterm tab list --json`, the `parent` and the `parentID` of a tab name its project.
 - `macterm tab remove --project api 3` is the same as `macterm tab close --project api 3`.
+- `macterm markdown open docs/plan.md` shows a Markdown file of this Mac in a pane beside the focused
+  pane, or the pane that you are in. It takes the `--direction`, `--no-focus` and target options of
+  `pane split`. When a pane of that tab shows the file already, that pane gets the focus.
 
 Add `--no-focus` to `tab new` or `pane split` to start the new terminal with no change to the
 selection, the focus history or the zoom. If the app is too old for `--no-focus`, the command fails

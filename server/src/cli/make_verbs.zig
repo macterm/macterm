@@ -5,7 +5,9 @@
 //! ssh. So each verb is an app action (`project.new`, `tab.new`, `pane.new`,
 //! `grid`) that the server relays to the app, which makes the panes. The
 //! app answers the new ids, and the CLI reads the model and prints the rows
-//! as the other model verbs do.
+//! as the other model verbs do. `markdown open` (`markdown.open`) makes a
+//! pane that shows a Markdown file (design/019 §3), with the options of
+//! `pane split`.
 
 const std = @import("std");
 const cli = @import("cli.zig");
@@ -63,6 +65,23 @@ pub const grid_command: Command = .{
     .arguments = &.{.{ .name = "shape", .abstract = "Grid shape, for example 2x2 or 3x1." }},
 };
 
+pub const markdown_open_command: Command = .{
+    .name = "open",
+    .abstract = "Show a Markdown file in a pane, beside the focused pane or the pane that you are in.",
+    .discussion = "The file must be on this Mac and end in .md or .markdown. When a pane of the tab shows the file already, that pane gets the focus and no pane is added. A project with no tab gets a new tab.",
+    .options = &([_]Option{
+        .{ .names = &.{"--direction"}, .value = "direction", .abstract = "right, left, down, up, or auto (longer on-screen axis).", .default = "auto" },
+        .{ .names = &.{"--no-focus"}, .abstract = "Add the pane. Do not change the focus or the zoom." },
+    } ++ cli.target_and_connection),
+    .arguments = &.{.{ .name = "file", .abstract = "Markdown file, absolute or relative to the current folder." }},
+};
+
+pub const markdown_command: Command = .{
+    .name = "markdown",
+    .abstract = "Show Markdown files in panes.",
+    .subcommands = &.{&markdown_open_command},
+};
+
 /// Runs `parsed` when it is a verb of this file.
 pub fn run(ctx: Context, parsed: command.Parsed) Error!?u8 {
     const c = parsed.command();
@@ -70,6 +89,7 @@ pub fn run(ctx: Context, parsed: command.Parsed) Error!?u8 {
     if (c == &tab_new_command) return try tabNew(ctx, parsed);
     if (c == &pane_split_command) return try paneSplit(ctx, parsed);
     if (c == &grid_command) return try grid(ctx, parsed);
+    if (c == &markdown_open_command) return try markdownOpen(ctx, parsed);
     return null;
 }
 
@@ -199,6 +219,39 @@ fn grid(ctx: Context, parsed: command.Parsed) Error!u8 {
     };
     defer conn.close();
     return model_verbs.writePanesAfter(ctx, parsed, &conn, r.ids);
+}
+
+/// `markdown open`: the app's folder is not the CLI's, so the CLI sends an
+/// absolute path. The app checks the file: it reads the same disk, and an
+/// `api call` gets the same checks.
+fn markdownOpen(ctx: Context, parsed: command.Parsed) Error!u8 {
+    const file = parsed.positionals[0];
+    const path = if (std.fs.path.isAbsolute(file)) file else path: {
+        const cwd = std.process.currentPathAlloc(ctx.io, ctx.arena) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => {
+                try ctx.err.print("macterm: cannot read the current folder: {s}\n", .{@errorName(err)});
+                return 1;
+            },
+        };
+        break :path try std.fs.path.resolveAlloc(ctx.arena, &.{ cwd, file });
+    };
+    const s = cli.selectorsOf(ctx.env, parsed);
+    var r: m.MarkdownOpen.Result = undefined;
+    var conn = switch (try act(ctx, parsed, m.MarkdownOpen, .{
+        .file = path,
+        .project = s.project,
+        .tab = s.tab,
+        .pane = s.pane,
+        .session = s.session,
+        .direction = parsed.value("--direction"),
+        .focus = !parsed.flag("--no-focus"),
+    }, &r)) {
+        .ok => |c| c,
+        .exit => |code| return code,
+    };
+    defer conn.close();
+    return model_verbs.writePanesAfter(ctx, parsed, &conn, &.{r.id});
 }
 
 // ── Tests ───────────────────────────────────────────────────────────────────

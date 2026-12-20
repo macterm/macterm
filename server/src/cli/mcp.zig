@@ -93,6 +93,7 @@ pub const tools = [_]Tool{
     .{ .method = "tab.set", .hints = idempotent },
     .{ .method = "tab.select", .hints = idempotent },
     .{ .method = "pane.split" },
+    .{ .method = "markdown.open" },
     .{ .method = "pane.close", .hints = destructive, .note = ask_if_busy },
     .{ .method = "pane.focus", .hints = idempotent },
     .{ .method = "pane.zoom", .hints = idempotent },
