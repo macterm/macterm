@@ -24,6 +24,35 @@ struct AdaptiveIconRequest: Codable, Equatable, Hashable {
         var color: Color
     }
 
+    /// Where the parts of the icon are, as `group` and `element` count them.
+    /// The groups are bottom to top. The layers of a group are in
+    /// IconRendering's order, which is the reverse of `layers` in `icon.json`.
+    /// The app's paint (`AdaptiveIcon`) and the fixed themes
+    /// (`scripts/app-icon/themes.swift`) both use these values.
+    enum Part {
+        /// The characters' group, the bottom one.
+        static let charactersGroup = 0
+        /// The glass pane's group: the four panes and the cross.
+        static let paneGroup = 1
+        static let darkRingGroup = 2
+        static let silverFrameGroup = 3
+        /// The cross: the first layer of the pane's group.
+        static let crossElement = 0
+        /// The screen's gradient: the bottom layer of the characters' group.
+        static let screenGradientElement = 0
+        /// The cross's shade: the top layer of the characters' group.
+        static let crossShadeElement = 2
+    }
+
+    /// A gradient for every layer of group `group`, top to bottom. A fixed
+    /// theme (`scripts/app-icon/themes.swift`) paints its frames with it,
+    /// because a frame in one flat color shows no light.
+    struct Gradient: Codable, Equatable, Hashable {
+        var group: Int
+        var top: Color
+        var bottom: Color
+    }
+
     /// An sRGB color, each component 0…1.
     struct Color: Codable, Equatable, Hashable {
         var red: Double
@@ -51,6 +80,10 @@ struct AdaptiveIconRequest: Codable, Equatable, Hashable {
     /// layer that keeps a color of its own in every theme, such as the
     /// blush in the characters. Nil when every layer takes its group's fill.
     var accents: [Accent]?
+    /// Gradients for whole groups, applied after `layers` and before
+    /// `accents`. Nil for the adaptive icon, whose frames keep their bundled
+    /// gradients.
+    var gradients: [Gradient]?
     /// Edge length of the square PNG, in pixels.
     var pixels: Int
 }

@@ -52,6 +52,37 @@ enum V1Sessions {
         return argv[2]
     }
 
+    /// The v1 daemon of `argv` when the Macterm at `bundlePath` started it,
+    /// or nil. v1.33.2 ran the zmx of its bundle (`Contents/Resources/zmx/zmx`).
+    /// It named each session `macterm-<slug>-<hex>` (`ZmxSessionName`). An
+    /// update keeps the bundle's path. The launch sweep needs the path and
+    /// the name: a zmx that the user runs from a shell uses the same socket
+    /// folder, and another copy of Macterm (a Debug build) has its own panes.
+    static func mactermSession(argv: [String], bundlePath: String) -> String? {
+        guard let name = daemonSession(argv: argv),
+              argv[0] == bundlePath + "/Contents/Resources/zmx/zmx",
+              ZmxSessionName.slug(fromName: name) != nil
+        else { return nil }
+        return name
+    }
+
+    /// The names of the v1 daemons that the Macterm at `bundlePath` started
+    /// (`mactermSession`).
+    static func mactermSessions(in processes: [Process], bundlePath: String) -> Set<String> {
+        Set(processes.compactMap { mactermSession(argv: $0.argv, bundlePath: bundlePath) })
+    }
+
+    /// The sessions for the launch sweep, or nil when `snapshot` failed.
+    /// Empty on the unit-test host and in a hermetic run: such a run shares
+    /// the process table with the user's real sessions, and its model does
+    /// not name them.
+    static func sweepableSessions(
+        runsSessions: Bool, isHermetic: Bool, bundlePath: String, snapshot: () -> [Process]?
+    ) -> Set<String>? {
+        guard runsSessions, !isHermetic else { return [] }
+        return snapshot().map { mactermSessions(in: $0, bundlePath: bundlePath) }
+    }
+
     /// The v2 session of `argv`, or nil: `<server> _internal session <name>`.
     static func v2Session(argv: [String]) -> String? {
         guard argv.count >= 4, argv[1] == "_internal", argv[2] == "session" else { return nil }

@@ -16,6 +16,10 @@ private let logger = Logger(subsystem: appBundleID, category: "BenchmarkControl"
 enum BenchmarkControl {
     static let isEnabled = ProcessInfo.processInfo.environment["MACTERM_BENCHMARK"] == "1"
 
+    /// The config file of a scripted run (`MactermHarness.set_config`), the
+    /// one file of its user layer. The `reload-config` command reads it again.
+    static let configPath = isEnabled ? ProcessInfo.processInfo.environment["MACTERM_BENCHMARK_CONFIG"] : nil
+
     // Strong references are fine here: both objects live for the app's
     // lifetime, and a scripted run never releases them.
     private static var appState: AppState?
@@ -47,6 +51,7 @@ enum BenchmarkControl {
     private enum Command: String, CaseIterable {
         case openProject = "open-project"
         case activate
+        case reloadConfig = "reload-config"
     }
 
     static func install() {
@@ -103,6 +108,9 @@ enum BenchmarkControl {
             openProject()
         case .activate:
             activate()
+        case .reloadConfig:
+            GhosttyApp.shared.reloadConfig()
+            logger.info("bench config reloaded")
         }
     }
 

@@ -1617,12 +1617,14 @@ final class AppState {
     /// The panes that left the model, in any request of any client: their
     /// surfaces go (the closing ghost first), and a remote pane's session
     /// ends over its host's link, because the server has no link to a host
-    /// (design/010 §5). The server ends a local pane's session itself.
+    /// (design/010 §5). The server ends a local pane's session itself, but
+    /// it does not know a v1 session: the app ends that one.
     private func panesLeftModel(_ panes: [Pane], records: [MactermProtocol.PaneRemoved]) {
         let gone = Dictionary(panes.map { (model.wire($0.id), $0) }, uniquingKeysWith: { first, _ in first })
         for record in records where record.host != nil {
             gone[record.id]?.killPersistentSession(using: sessionClient)
         }
+        endV1Sessions(of: panes)
         if tabCycler.forgetPreviews(of: panes) || sidebarTabPreview.involves(panes) { sidebarTabPreview.dismiss() }
         for pane in panes {
             SurfaceRegistry.shared.destroySurfaces(of: pane)
@@ -1684,6 +1686,7 @@ final class AppState {
         guard !snapshotLoadFailed else { return }
         if let v1 { endIdleV1Sessions(v1) }
         sweepLocalOrphans()
+        sweepUnclaimedV1Sessions()
     }
 
     /// The windows of the last save that had any: a save while no window
@@ -1989,7 +1992,7 @@ final class AppState {
     /// name, with a new shell in its saved folder, so a v1 session left
     /// running would be a hidden shell until a reboot. A busy one whose pane
     /// the restore removed ends too. Only these names: a v1 session that no
-    /// pane names is not ours to judge. Remote sessions stay:
+    /// pane names ends in `sweepUnclaimedV1Sessions`. Remote sessions stay:
     /// `localSessionNames` leaves them out. The flag is set only when none of
     /// them is left. Otherwise the next launch does this again, and ends a
     /// kept session whose program ended.
@@ -1999,6 +2002,49 @@ final class AppState {
         Task { [sessionClient] in
             guard await sessionClient.endV1Sessions(v1.names.subtracting(kept).sorted()), kept.isEmpty else { return }
             await MainActor.run { flag.write() }
+        }
+    }
+
+    /// Ends the v1 sessions of the local panes that left the model. If the
+    /// app does not end it, the program of a closed pane runs on with no
+    /// pane. While the flag is not set, it tries the name of each local
+    /// pane: a pane whose link stopped at an unknown `list` shows a v2
+    /// session, and its v1 daemon can still run (`PaneLink`). `V1Sessions.end`
+    /// matches only a v1 daemon, so a v2 session is safe. The kept set is
+    /// read before the surfaces go, because the end of a link changes it.
+    private func endV1Sessions(of panes: [Pane]) {
+        let kept = keptV1Sessions
+        let local = panes.filter { !$0.isRemote }.compactMap(\.sessionName)
+        let names = v1SessionsEnded.read() ? local.filter(kept.names.contains) : local
+        guard !names.isEmpty else { return }
+        names.forEach(kept.remove)
+        Task { [sessionClient] in
+            if await !sessionClient.endV1Sessions(names.sorted()) {
+                logger.error("A v1 session of a closed pane still runs; the launch sweep tries again")
+            }
+        }
+    }
+
+    /// Ends each v1 session of this app that no pane names. This covers a
+    /// close while the app did not run (`pane close`) and an end that
+    /// failed. It runs at each launch and does not read the flag, because a
+    /// kept pane can close after the flag is set. It also ends the v1
+    /// sessions of a return to v1, because the import runs only once. A v1
+    /// app at another path is not found (`V1Sessions.mactermSession`). The
+    /// claims are read after the scan, as in `sweepLocalOrphans`. Nothing
+    /// ends when the v1 files were not imported, because then no pane names
+    /// them.
+    private func sweepUnclaimedV1Sessions() {
+        guard !v1ImportFailed else { return }
+        Task { [sessionClient, weak self] in
+            guard let running = await sessionClient.v1SessionNames(), !running.isEmpty else { return }
+            guard let claimed = await MainActor.run(body: { self?.claimedSessionNames() }) else { return }
+            let unclaimed = running.subtracting(claimed)
+            guard !unclaimed.isEmpty else { return }
+            logger.info("Ending \(unclaimed.count, privacy: .public) v1 session(s) that no pane names")
+            if await !sessionClient.endV1Sessions(unclaimed.sorted()) {
+                logger.error("v1 session(s) that no pane names still run; the next launch tries again")
+            }
         }
     }
 
@@ -2049,7 +2095,7 @@ final class AppState {
 
     /// Every session name a pane of the model claims, in every project: the
     /// pinned tabs, the quick terminal's and the widgets' panes included
-    /// (design/010 §11). The orphan sweep spares these.
+    /// (design/010 §11). The orphan sweep and the v1 sweep spare these.
     private func claimedSessionNames() -> Set<String> {
         Set(allLivePanes().compactMap(\.sessionName))
     }

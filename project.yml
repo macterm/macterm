@@ -69,6 +69,8 @@ targets:
           # checkout where setup did not run again.
           - "Resources/zmx"
           - "AppIcon.icon"
+          # The stamp of the theme images: for AppIconThemesTests, not a resource.
+          - "AppIconThemes/sources.sha256"
           # The maps of the code for agents, not resources.
           - "**/AGENTS.md"
           - "**/CLAUDE.md"

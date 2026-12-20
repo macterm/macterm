@@ -72,6 +72,17 @@ extension GhosttyConfigKey where Value == CUnsignedInt {
     }
 }
 
+extension GhosttyConfigKey where Value == Duration {
+    /// A `Duration` key (`notify-on-command-finish-after`), which arrives as
+    /// whole milliseconds in a `usize`.
+    static func duration(_ name: String) -> Self {
+        Self(name) { config in
+            var milliseconds: UInt = 0
+            return get(config, name, into: &milliseconds) ? .milliseconds(milliseconds) : nil
+        }
+    }
+}
+
 extension GhosttyConfigKey where Value == String {
     /// An enum key, read as its ghostty tag name (`macos-hidden` → `never`),
     /// or an optional `?[:0]const u8` key (`title`). Both arrive

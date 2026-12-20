@@ -105,40 +105,24 @@ extension AppState {
     /// Replace each older pane of the tab with a new pane in the folder
     /// where the old shell is (`pane.replace`). The tab keeps its shape,
     /// focus and zoom. The old pane leaves the model, and the server ends
-    /// its session with its shell. The server does not know a v1 session, so
-    /// the app ends it (`SessionClient.endV1Sessions`) after the replace.
+    /// its session with its shell. The server does not know a v1 session:
+    /// the app ends it when the old pane leaves the model
+    /// (`AppState.endV1Sessions`).
     func restartSessions(tabID: UUID, projectID: UUID, paneID: UUID? = nil) {
         guard let tab = model.tabs(of: projectID).first(where: { $0.id == tabID }) else { return }
         let olds = panesToRestart(in: tab, paneID: paneID)
         guard !olds.isEmpty else { return }
         logger.info("restarting \(olds.count, privacy: .public) older session(s)")
         var fresh: [Pane] = []
-        var endedV1: [String] = []
         for old in olds {
             let pane = Pane(
                 projectPath: restartFolder(of: old),
                 projectID: old.projectID,
                 sessionSlug: old.sessionSlug
             )
-            let v1 = runsKeptV1Session(old)
             guard writer.paneReplace(old.id, with: pane) else { continue }
-            if let session = old.sessionName {
-                outdatedSessions.remove(session)
-                if v1 {
-                    keptV1Sessions.remove(session)
-                    endedV1.append(session)
-                }
-            }
+            if let session = old.sessionName { outdatedSessions.remove(session) }
             fresh.append(pane)
-        }
-        if !endedV1.isEmpty {
-            // A session that does not end stays with no pane until the sweep
-            // of the leftover v1 sessions (issue 0993).
-            Task { [sessionClient] in
-                if await !sessionClient.endV1Sessions(endedV1) {
-                    logger.error("restart: could not end v1 session(s) \(endedV1.joined(separator: ","), privacy: .public)")
-                }
-            }
         }
         for pane in fresh {
             warmIfUnrendered(pane, in: tab)

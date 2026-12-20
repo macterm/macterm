@@ -1,3 +1,5 @@
+import Foundation
+import GhosttyKit
 @testable import Macterm
 import Testing
 
@@ -34,6 +36,47 @@ struct MactermConfigTests {
     @Test
     func painted_cell_backgrounds_follow_window_opacity_by_default() {
         #expect(MactermConfig.defaultsBody.contains("background-opacity-cells = true\n"))
+    }
+
+    /// Macterm's notification, scrollback, paste and close defaults.
+    /// `no-bell` is needed: ghostty's flags start with `bell` on.
+    @Test
+    func notification_scrollback_paste_and_close_defaults() {
+        for line in [
+            "desktop-notifications = true",
+            "notify-on-command-finish = unfocused",
+            "notify-on-command-finish-action = no-bell,notify",
+            "scrollback-limit-bytes = unlimited",
+            "clipboard-paste-protection = false",
+            "confirm-close-surface = false",
+        ] {
+            #expect(MactermConfig.defaults.contains { $0.line == line }, "missing: \(line)")
+        }
+    }
+
+    /// libghostty takes each default line, so no key is unknown or renamed
+    /// and no value is bad. The theme is not here: it needs the resources.
+    @Test
+    func libghostty_reads_every_default_with_no_diagnostic() throws {
+        let file = FileManager.default.temporaryDirectory
+            .appendingPathComponent("macterm-defaults-\(UUID().uuidString).conf")
+        let lines = MactermConfig.defaults.map(\.line).filter { !$0.hasPrefix("theme = ") }
+        try (lines.joined(separator: "\n") + "\n").write(to: file, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let config = try #require(ghostty_config_new())
+        defer { ghostty_config_free(config) }
+        ghostty_config_load_file(config, file.path)
+        ghostty_config_finalize(config)
+        #expect(ghostty_config_diagnostics_count(config) == 0)
+        #expect(ConfirmCloseSurface.resolve(configValue: ConfirmCloseSurface.key.read(from: config)) == .false)
+    }
+
+    /// The Settings banner asks if the user wants notifications. A hermetic
+    /// run has no user config, so Macterm's own lines must not answer yes.
+    @Test
+    func the_defaults_are_not_the_users_text() {
+        #expect(MactermConfig.userGhosttyConfigText() == nil)
+        #expect(NotificationConfigIntent.wantsNotifications(inConfigText: MactermConfigFile.template) == false)
     }
 
     /// Scrolling is libghostty's on every path (the #102 accumulator is gone),

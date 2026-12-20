@@ -105,6 +105,21 @@ for (index, color) in request.layers.enumerated() {
     layers[index].elements = elements
 }
 
+for gradient in request.gradients ?? [] {
+    guard layers.indices.contains(gradient.group) else {
+        fail(.structureChanged, "the icon has no layer group \(gradient.group)")
+    }
+    var elements = layers[gradient.group].elements
+    for element in elements.indices {
+        elements[element].fill = .gradient(
+            start: iconColor(gradient.top),
+            end: iconColor(gradient.bottom),
+            placement: .init(start: CGPoint(x: 0.5, y: 0), end: CGPoint(x: 0.5, y: 1))
+        )
+    }
+    layers[gradient.group].elements = elements
+}
+
 for accent in request.accents ?? [] {
     guard layers.indices.contains(accent.group), layers[accent.group].elements.indices.contains(accent.element) else {
         fail(.structureChanged, "the icon has no layer \(accent.element) in group \(accent.group)")
