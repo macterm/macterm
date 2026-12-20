@@ -77,6 +77,18 @@ extension AppState {
         return model.tab(tabID)?.focusedPaneID
     }
 
+    /// A file that Finder, the Dock or `open -a` opens with Macterm, in
+    /// `projectID`: a Markdown pane when the setting asks for it and the file
+    /// is Markdown, else the editor (`openTextFile`). Returns the new pane.
+    @discardableResult
+    func openFileOpenedWithMacterm(_ path: String, inProject projectID: UUID, projects: [Project]) -> UUID? {
+        if previewsMarkdownFiles(), Self.isMarkdown(URL(fileURLWithPath: path)) {
+            logger.info("open: \(path, privacy: .public) in a Markdown pane")
+            return openMarkdown(path, projectID: projectID)
+        }
+        return openTextFile(path, line: nil, inProject: projectID, projects: projects)
+    }
+
     /// Open in Editor of a pane that shows a Markdown file (design/019 §2):
     /// the terminal editor, where a ⌘-click on the path would put it.
     func openInEditor(_ path: String, from pane: Pane, projects: [Project]) {

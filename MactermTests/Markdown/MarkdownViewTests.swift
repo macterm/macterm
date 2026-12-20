@@ -300,6 +300,18 @@ struct MarkdownViewTests {
         #expect(opened == view.url)
     }
 
+    /// The Edit pill, the context menu and ⌘E are one function (issue 1039).
+    @Test
+    func editOpensTheFileThatTheViewShows() async throws {
+        let view = try await view("# A")
+        defer { close() }
+        var opened: [URL] = []
+        view.openInEditor = { opened.append($0) }
+        view.edit()
+        #expect(try window.performKeyEquivalent(with: key("e", code: 14, .command)))
+        #expect(opened == [view.url, view.url])
+    }
+
     @Test
     func escapeClosesTheFindBarThenAsksTheHost() async throws {
         let view = try await view("# A")

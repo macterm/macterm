@@ -31,8 +31,16 @@ struct MarkdownPane: View {
                 onZoomRequest: onZoomRequest
             )
             .overlay(alignment: .topTrailing) {
-                // The row of the Zoomed pill: Back after a link, then Zoomed.
+                // The row of the Zoomed pill: Edit, Back after a link, then
+                // Zoomed.
                 HStack(spacing: 6) {
+                    ModePill(
+                        title: String(localized: "Edit", comment: "Pill of a Markdown pane: open the file in the editor"),
+                        systemImage: "pencil",
+                        help: String(localized: "Open the file in the editor")
+                    ) { [weak surface] in
+                        surface?.markdownView?.edit()
+                    }
                     if surface.markdownCanGoBack {
                         ModePill(
                             title: String(localized: "Back", comment: "Pill of a Markdown pane after a link"),
@@ -251,10 +259,7 @@ enum MarkdownPaneMenu {
         menu.addItem(ActionMenuItem(String(localized: "Copy"), enabled: view.hasSelection) { [weak view] in
             view?.textView.copy(nil)
         })
-        menu.addItem(ActionMenuItem(String(localized: "Open in Editor")) { [weak view] in
-            guard let view else { return }
-            view.openInEditor(view.url)
-        })
+        menu.addItem(ActionMenuItem(String(localized: "Open in Editor")) { [weak view] in view?.edit() })
         menu.addItem(ActionMenuItem(String(localized: "Open with Default App")) { [weak view] in
             guard let view else { return }
             NSWorkspace.shared.open(view.url)

@@ -584,6 +584,7 @@ private struct GeneralSettings: View {
     @State private var autoTilingEnabled: Bool = Preferences.shared.autoTilingEnabled
     @State private var reconnectRemotePanes: Bool = Preferences.shared.reconnectRemotePanes
     @State private var textFilePlacement: TextFilePlacement = Preferences.shared.textFilePlacement
+    @State private var previewMarkdownFiles: Bool = Preferences.shared.previewMarkdownFiles
     @State private var appLanguage: String? = Preferences.shared.appLanguage
     @State private var scratchTabLifetime: ScratchTabLifetime = Preferences.shared.scratchTabLifetime
 
@@ -735,6 +736,14 @@ private struct GeneralSettings: View {
                 }
                 .onChange(of: textFilePlacement) { _, v in
                     Preferences.shared.textFilePlacement = v
+                }
+                Toggle(isOn: $previewMarkdownFiles) {
+                    Text("Preview Markdown files")
+                    Text("Shows a Markdown file that you open with Macterm in a preview pane, not in the editor.")
+                        .settingsDescription()
+                }
+                .onChange(of: previewMarkdownFiles) { _, v in
+                    Preferences.shared.previewMarkdownFiles = v
                 }
                 HStack {
                     Text(textFileDefaultsCaption)

@@ -491,6 +491,14 @@ final class Preferences {
         didSet { Keys.textFilePlacement.write(textFilePlacement, to: defaults) }
     }
 
+    /// Whether a Markdown file that Finder or `open -a` opens with Macterm
+    /// shows in a Markdown pane, not in the editor (Settings → General →
+    /// Opening Text Files). Off by default, as every other text file opens
+    /// in the editor (issue 1039).
+    var previewMarkdownFiles: Bool {
+        didSet { Keys.previewMarkdownFiles.write(previewMarkdownFiles, to: defaults) }
+    }
+
     /// The language of Macterm (Settings → General → Language), as one of
     /// `AppLanguage.available`. nil follows the language of macOS.
     ///
@@ -1069,6 +1077,7 @@ final class Preferences {
         showProjectNewTabButton = Keys.showProjectNewTabButton.read(defaults)
         reconnectRemotePanes = Keys.reconnectRemotePanes.read(defaults)
         textFilePlacement = Keys.textFilePlacement.read(defaults)
+        previewMarkdownFiles = Keys.previewMarkdownFiles.read(defaults)
         // The domain of the app only: `defaults` also answers from the
         // global domain, where `AppleLanguages` is the list of macOS.
         let storedLanguages = defaults.persistentDomain(forName: Self.domainName)?[Keys.appleLanguages] as? [String]
@@ -1262,6 +1271,7 @@ final class Preferences {
         static let showProjectNewTabButton = PreferenceStorageKey("macterm.sidebar.showProjectNewTabButton", default: true)
         static let reconnectRemotePanes = PreferenceStorageKey("macterm.remote.reconnectDroppedPanes", default: true)
         static let textFilePlacement = PreferenceStorageKey("macterm.textFiles.placement", default: TextFilePlacement.split)
+        static let previewMarkdownFiles = PreferenceStorageKey("macterm.textFiles.previewMarkdown", default: false)
         /// The key of the "Offer to save passwords" toggle this replaced, so a
         /// user who switched that off finds the whole feature off, never on.
         static let passwordManagerEnabled = PreferenceStorageKey("macterm.passwords.offerToSave", default: true)

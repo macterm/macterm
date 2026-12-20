@@ -1111,8 +1111,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             finderServices.open(paths: resolution.directories)
         }
         if !resolution.files.isEmpty {
-            logger.info("open: \(resolution.files.count, privacy: .public) files in the editor")
-            finderServices.openTextFiles(resolution.files)
+            logger.info("open: \(resolution.files.count, privacy: .public) files")
+            finderServices.openTextFiles(resolution.files, openedWithMacterm: true)
         }
     }
 }

@@ -121,8 +121,10 @@ final class FinderServiceProvider: NSObject {
     /// `AppState.openTextFile`), in the project that holds it — made for the
     /// file's folder when no local project exists — selected and brought
     /// forward. `line` is a clicked link's, from a pane that has no split of
-    /// its own to put the editor in (a desktop widget's).
-    func openTextFiles(_ files: [String], line: Int? = nil) {
+    /// its own to put the editor in (a desktop widget's). `openedWithMacterm`
+    /// is a file from Finder, the Dock or `open -a`: Preview Markdown files
+    /// applies to it (`AppState.openFileOpenedWithMacterm`).
+    func openTextFiles(_ files: [String], line: Int? = nil, openedWithMacterm: Bool = false) {
         guard let appState, let projectStore else {
             pendingFiles.append(contentsOf: files)
             return
@@ -141,7 +143,11 @@ final class FinderServiceProvider: NSObject {
                 }()
                 else { continue }
                 appState.selectProject(project)
-                appState.openTextFile(file, line: line, inProject: project.id, projects: projectStore.projects)
+                if openedWithMacterm {
+                    appState.openFileOpenedWithMacterm(file, inProject: project.id, projects: projectStore.projects)
+                } else {
+                    appState.openTextFile(file, line: line, inProject: project.id, projects: projectStore.projects)
+                }
             }
             appState.appDelegate?.showWindow()
         }
