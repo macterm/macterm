@@ -759,8 +759,9 @@ final class Preferences {
 
     /// The color theme of the Dock icon (`AppIconTheme`, design 020). From
     /// Your Theme by default: the icon in the terminal theme's colors
-    /// (`AdaptiveIcon`, `AdaptiveIconController`). Every theme has no effect
-    /// before macOS 26 and while the system's icon style is Clear or Tinted.
+    /// (`AdaptiveIcon`, `AdaptiveIconController`), on macOS 26 and later
+    /// only. No theme has an effect while the system's icon style is Clear or
+    /// Tinted.
     var appIconTheme: AppIconTheme {
         didSet {
             Keys.appIconTheme.write(appIconTheme, to: defaults)
@@ -768,13 +769,15 @@ final class Preferences {
         }
     }
 
-    /// The stored theme. A user who turned the old Adaptive icon toggle off
-    /// (`macterm.window.adaptiveIcon`) gets Original, the icon that the toggle
-    /// showed. The old key is removed at the first read.
+    /// The stored theme, and the one-time step from the old Adaptive icon
+    /// toggle (`macterm.window.adaptiveIcon`): off becomes Original, the icon
+    /// that the toggle showed. The step runs when the old key is there and no
+    /// theme is stored, and it removes the old key. A name that this build
+    /// does not know reads as From Your Theme.
     static func readAppIconTheme(from defaults: UserDefaults) -> AppIconTheme {
         let legacy = Keys.legacyAdaptiveIcon.readStored(defaults)
         Keys.legacyAdaptiveIcon.remove(from: defaults)
-        if let stored = Keys.appIconTheme.readStored(defaults) { return stored }
+        guard defaults.object(forKey: Keys.appIconTheme.name) == nil else { return Keys.appIconTheme.read(defaults) }
         guard legacy == false else { return Keys.appIconTheme.defaultValue }
         Keys.appIconTheme.write(.original, to: defaults)
         return .original

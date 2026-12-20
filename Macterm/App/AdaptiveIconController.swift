@@ -282,10 +282,10 @@ final class AdaptiveIconController {
         if standIn != preview.standIn { preview.standIn = standIn }
     }
 
-    /// The renders that only the preview needs: the other side of the
-    /// Dock's icon, then the picture of From Your Theme.
+    /// The renders that only the preview needs: the picture of From Your
+    /// Theme in the row, then the other side of the Dock's icon.
     private var previewRequests: [AdaptiveIconRequest] {
-        [previewOnly, pictureRequest].compactMap(\.self)
+        [pictureRequest, previewOnly].compactMap(\.self)
     }
 
     /// Renders what only the preview shows, one at a time, after the Dock's
@@ -306,9 +306,11 @@ final class AdaptiveIconController {
                 refresh()
                 return
             }
+            // Keep it also when the preview closed, so a second open shows it
+            // at once.
+            cache.store(png, for: request)
             guard previewRequests.contains(request) else { return renderPreviewSides() }
             remember(image, for: request)
-            cache.store(png, for: request)
             refresh()
         }
     }

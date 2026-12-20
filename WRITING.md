@@ -53,7 +53,8 @@ Define a term only when it is Macterm-specific or when it is ambiguous. Do not d
 | **panel** | An extension's view of a palette listing: a card with the rows of one list, on the project screen and in Project Insights. The `panels:` key of `extension.yaml` names them. Do not write "widget" for it. |
 | **palette file** | A YAML file that defines one palette. |
 | **mirror** | The copy of a tab in a second window. Its panes follow the real panes. |
-| **adaptive icon** | The Dock icon of Macterm in the colors of your terminal theme. Write "Dock icon" for the icon in the Dock, and "app icon" for the icon in general. |
+| **color theme** | The colors of the Dock icon: Original, Black, White or From Your Theme (Settings → Appearance → App Icon → Color theme). Do not write "icon theme". |
+| **adaptive icon** | The Dock icon of Macterm in the colors of your terminal theme: the color theme From Your Theme. Use the word in code and in `AGENTS.md`. For users, write "From Your Theme". Write "Dock icon" for the icon in the Dock, and "app icon" for the icon in general. |
 | **CLI** | The `macterm` command. Write "the CLI". |
 | **agent skill** | A text file that teaches a coding agent to use the CLI. Write "skill" only in this meaning. |
 | **coding agent** | A program such as Claude Code that works in a terminal. Write "agent" after the first use. |

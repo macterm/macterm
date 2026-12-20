@@ -209,6 +209,17 @@ struct PreferencesTests {
 
         defaults.set("midnight", forKey: Preferences.Keys.appIconTheme.name)
         #expect(Preferences.readAppIconTheme(from: defaults) == .fromYourTheme)
+
+        // A name from a later build, and the old toggle off from before it.
+        defaults.set(false, forKey: Preferences.Keys.legacyAdaptiveIcon.name)
+        #expect(Preferences.readAppIconTheme(from: defaults) == .fromYourTheme)
+    }
+
+    /// The keys are stored names: never rename one.
+    @Test
+    func app_icon_theme_keys_are_stable() {
+        #expect(Preferences.Keys.appIconTheme.name == "macterm.window.appIconTheme")
+        #expect(Preferences.Keys.legacyAdaptiveIcon.name == "macterm.window.adaptiveIcon")
     }
 
     /// Two runs at the same time must not share the test domain: the run
