@@ -1119,6 +1119,9 @@ final class AppState {
     /// A `.retry` sweep is planned (`scheduleReconnectRetry`).
     @ObservationIgnored
     private var reconnectRetryPlanned = false
+    /// The v1 sessions that this launch keeps. Tests hand in their own.
+    @ObservationIgnored
+    var keptV1Sessions = KeptV1Sessions.shared
     /// This launch could not import the v1 files (`importV1Files`).
     @ObservationIgnored
     var v1ImportFailed = false
@@ -1980,7 +1983,7 @@ final class AppState {
         let names = localSessionNames()
         let busy = sessionClient.v1SessionsToKeep(names)
         if !busy.isEmpty { logger.info("Keeping \(busy.count, privacy: .public) v1 session(s)") }
-        KeptV1Sessions.shared.keep(busy)
+        keptV1Sessions.keep(busy)
         return V1SessionsAtLaunch(names: names, busy: busy)
     }
 
@@ -2010,7 +2013,7 @@ final class AppState {
     /// matches only a v1 daemon, so a v2 session is safe. The kept set is
     /// read before the surfaces go, because the end of a link changes it.
     private func endV1Sessions(of panes: [Pane]) {
-        let kept = KeptV1Sessions.shared
+        let kept = keptV1Sessions
         let local = panes.filter { !$0.isRemote }.compactMap(\.sessionName)
         let names = v1SessionsEnded.read() ? local.filter(kept.names.contains) : local
         guard !names.isEmpty else { return }
@@ -2051,7 +2054,7 @@ final class AppState {
     func runningSessionNames() async -> Set<String>? {
         guard sessionClient.isBundled() else { return [] }
         guard let sessions = await sessionClient.listSessions() else { return nil }
-        return Set(sessions.filter(\.isRunning).map(\.name)).union(KeptV1Sessions.shared.names)
+        return Set(sessions.filter(\.isRunning).map(\.name)).union(keptV1Sessions.names)
     }
 
     /// Ends the local sessions that no pane claims and no client shows, once

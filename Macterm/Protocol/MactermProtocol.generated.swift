@@ -6129,6 +6129,7 @@ extension MactermProtocol {
         var failed: Bool = false
         var mirror: Bool
         var leader: Bool
+        var outdated: Bool = false
     }
 }
 
@@ -6141,6 +6142,7 @@ extension MactermProtocol.PaneView: ProtocolValue {
         var failed: Bool?
         var mirror: Bool?
         var leader: Bool?
+        var outdated: Bool?
         try reader.readMap { key, reader in
             switch key {
             case "id": id = try String(from: &reader)
@@ -6150,6 +6152,7 @@ extension MactermProtocol.PaneView: ProtocolValue {
             case "failed": failed = try Bool(from: &reader)
             case "mirror": mirror = try Bool(from: &reader)
             case "leader": leader = try Bool(from: &reader)
+            case "outdated": outdated = try Bool(from: &reader)
             default: return false
             }
             return true
@@ -6161,10 +6164,11 @@ extension MactermProtocol.PaneView: ProtocolValue {
         self.failed = failed ?? false
         self.mirror = try MessagePackReader.required(mirror, "mirror")
         self.leader = try MessagePackReader.required(leader, "leader")
+        self.outdated = outdated ?? false
     }
 
     func encode(to writer: inout MessagePackWriter) {
-        var keyCount = 6
+        var keyCount = 7
         if process != nil { keyCount += 1 }
         writer.writeMapHeader(keyCount)
         writer.writeString("id")
@@ -6183,6 +6187,8 @@ extension MactermProtocol.PaneView: ProtocolValue {
         mirror.encode(to: &writer)
         writer.writeString("leader")
         leader.encode(to: &writer)
+        writer.writeString("outdated")
+        outdated.encode(to: &writer)
     }
 }
 

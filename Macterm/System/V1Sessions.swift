@@ -168,6 +168,21 @@ enum V1Sessions {
         return Targets(daemons: daemonPIDs.sorted(), programs: programs.sorted())
     }
 
+    /// The folder of the shell of a v1 session, for its restart. The link
+    /// reports `shellPID`, which is the shell or the `login` that started
+    /// it. root owns `login`, so its folder cannot be read: then it is the
+    /// folder of its child. nil when no folder can be read.
+    @MainActor
+    static func shellWorkingDirectory(shellPID: pid_t) -> String? {
+        guard ProcessInspector.comm(pid: shellPID) == "login" else {
+            return ProcessInspector.workingDirectory(pid: shellPID)
+        }
+        var children = [pid_t](repeating: 0, count: 16)
+        let count = proc_listchildpids(shellPID, &children, Int32(children.count * MemoryLayout<pid_t>.size))
+        guard count > 0 else { return nil }
+        return children.prefix(Int(count)).lazy.compactMap(ProcessInspector.workingDirectory(pid:)).first
+    }
+
     /// Ends the v1 sessions of these names, and removes their sockets from
     /// `socketDir`. True only when a full scan finds no v1 daemon of the
     /// names after it. A scan that fails counts as "still running".
