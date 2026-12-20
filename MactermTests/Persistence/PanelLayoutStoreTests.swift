@@ -72,6 +72,21 @@ struct PanelLayoutStoreTests {
         #expect(read.seen.isEmpty, "no seen: is an empty one")
     }
 
+    /// The lattice had 6 columns before issue 0982. A file of that time
+    /// still reads, and keeps its cells; the grid reflows them.
+    @Test
+    func a_file_of_the_six_column_lattice_reads() throws {
+        let (store, dir) = makeStore()
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try "screen:\n  - { panel: docker/Images, size: small, column: 5, row: 0 }\n"
+            .write(to: store.fileURL, atomically: true, encoding: .utf8)
+        guard case let .file(read, _) = store.read() else {
+            Issue.record("expected .file")
+            return
+        }
+        #expect(read.screen == [PanelArrangement.Placed(panel: "docker/Images", size: .small, cell: PanelLattice.Cell(column: 5, row: 0))])
+    }
+
     @Test
     func a_file_that_does_not_read_is_invalid() throws {
         let (store, dir) = makeStore()
@@ -81,6 +96,7 @@ struct PanelLayoutStoreTests {
             "screen:\n  - { panel: macterm/title, size: huge, column: 0, row: 0 }\n",
             // A value out of the lattice would overflow it.
             "screen:\n  - { panel: macterm/title, size: small, column: 9223372036854775807, row: 0 }\n",
+            // Past the 6 columns of the lattice before issue 0982.
             "screen:\n  - { panel: macterm/title, size: small, column: 6, row: 0 }\n",
             "screen:\n  - { panel: macterm/title, size: small, column: -1, row: 0 }\n",
             "screen:\n  - { panel: macterm/title, size: small, column: 0, row: 1000 }\n",

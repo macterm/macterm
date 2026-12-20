@@ -37,8 +37,8 @@ struct PanelArrangementTests {
         let derived = PanelArrangement.derived(extensionOffers: [Self.containers, Self.images, Self.pulls])
         #expect(derived.screen == [
             Self.placed("macterm/project", .wide, 0, 0),
-            Self.placed("docker/Containers", .large, 4, 0),
-            Self.placed("docker/Images", .small, 0, 1),
+            Self.placed("docker/Containers", .large, 0, 1),
+            Self.placed("docker/Images", .small, 2, 1),
         ])
         #expect(derived.insights == [
             "macterm/summary",
@@ -84,7 +84,8 @@ struct PanelArrangementTests {
             extensionOffers: [Self.containers, Self.images, Self.pulls],
             settled: ["docker", "github"]
         )
-        #expect(resolved.screen == Self.stored.screen + [Self.placed("docker/Images", .small, 4, 0)])
+        // The strip fills row 0 of the 4 columns.
+        #expect(resolved.screen == Self.stored.screen + [Self.placed("docker/Images", .small, 0, 1)])
         #expect(resolved.insights == Self.stored.insights + ["github/Pull Requests"])
         #expect(resolved.seen == Self.stored.seen + ["docker/Images", "github/Pull Requests"])
         // At the next resolve the new panels are seen: nothing more moves.
@@ -149,7 +150,7 @@ struct PanelArrangementTests {
         #expect(!resolved.insights.contains("docker/Containers"))
         #expect(!resolved.seen.contains("docker/Containers"))
         // The renamed panel is new: at the first free cell, at the end.
-        #expect(resolved.screen.last == Self.placed("docker/Services", .medium, 4, 0))
+        #expect(resolved.screen.last == Self.placed("docker/Services", .medium, 0, 1))
         #expect(resolved.insights == ["macterm/git", "docker/Services"])
     }
 

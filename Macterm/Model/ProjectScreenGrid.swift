@@ -4,13 +4,14 @@ import CoreGraphics
 /// free positions). Pure, so the rules have unit tests.
 ///
 /// - A window of 2 or more columns draws the lattice (`PanelLattice.layout`):
-///   at most 6 columns of `PanelLattice.cell`, rows of `PanelLattice.row`,
+///   at most `PanelLattice.maximumColumns` (4) columns of `PanelLattice.cell`, rows of `PanelLattice.row`,
 ///   and `PanelLattice.gap` between them. A
 ///   panel that fits keeps its stored cell, and each other takes the first
 ///   free cell in reading order. The stored cells never change, so a wide
 ///   window shows the stored layout again.
 /// - A window of fewer than 2 columns draws each panel at the full width,
-///   one under the other, in the reading order of the stored cells.
+///   one under the other, in the reading order of the stored cells. A panel
+///   is as high as on the lattice, or `PanelOffer.stackedRows` high.
 enum ProjectScreenGrid {
     /// The space around the panels.
     static let padding: CGFloat = 32
@@ -136,6 +137,33 @@ enum ProjectScreenGrid {
         )
     }
 
+    /// The cell where a drag of `frame` by `translation` drops it: the cell
+    /// nearest to the panel's moved top-left corner.
+    static func dropCell(of frame: Frame, translation: CGSize) -> PanelLattice.Cell {
+        cell(nearest: CGPoint(x: frame.rect.minX + translation.width, y: frame.rect.minY + translation.height))
+    }
+
+    /// Where the dragged `frame` draws while the drag goes on: at the free
+    /// place where its drop puts it (`PanelArrangement.nearestPlace`), so
+    /// it snaps from cell to cell (Ethan, issue 1036). Nil where no drop
+    /// is: then it stays at its frame.
+    ///
+    /// It is the place before the empty rows close. The other panels draw
+    /// at their places until the drop, so the place after the close can be
+    /// under one of them. The drop then closes the rows, as each edit does.
+    static func dragRect(
+        of frame: Frame,
+        translation: CGSize,
+        in arrangement: PanelArrangement,
+        columns: Int,
+        drawn: [String: PanelLattice.Area]
+    ) -> CGRect? {
+        guard let span = frame.area?.span, PanelArrangement.canPlace(frame.size, columns: columns) else { return nil }
+        let target = dropCell(of: frame, translation: translation)
+        let cell = arrangement.nearestPlace(for: frame.panel, size: frame.size, to: target, columns: columns, drawn: drawn)
+        return rect(of: PanelLattice.Area(cell: cell, span: span))
+    }
+
     /// The frames in the order that a reader sees them, so VoiceOver reads
     /// the panels as they draw.
     private static func readingOrder(_ frames: [Frame]) -> [Frame] {
@@ -156,7 +184,7 @@ enum ProjectScreenGrid {
         var frames: [Frame] = []
         var y: CGFloat = 0
         for (_, panel) in ordered {
-            let tall = height(panel.size.span.rows)
+            let tall = height(PanelOffer.stackedRows(of: panel.panel, size: panel.size))
             frames.append(Frame(panel: panel.panel, size: panel.size, rect: CGRect(x: 0, y: y, width: width, height: tall)))
             y += tall + PanelLattice.gap
         }

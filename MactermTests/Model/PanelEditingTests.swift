@@ -64,8 +64,8 @@ struct PanelEditingTests {
         var arrangement = Self.arrangement
         arrangement.removeFromScreen("a/Small")
         arrangement.addToScreen(Self.images, size: .small)
-        // Row 0 has the strip at columns 0 to 3: columns 4 and 5 are free.
-        #expect(Self.cell(arrangement, Self.images.id) == Cell(column: 4, row: 0))
+        // Row 0 has the strip at all 4 columns, so it goes to row 1.
+        #expect(Self.cell(arrangement, Self.images.id) == Cell(column: 2, row: 1))
         #expect(arrangement.seen.last == Self.images.id)
         #expect(!Self.overlaps(arrangement))
     }
@@ -100,6 +100,23 @@ struct PanelEditingTests {
         arrangement.drop("a/Small", at: Cell(column: 1, row: 1), columns: 6, drawn: Self.drawn(arrangement, columns: 6))
         #expect(Self.cell(arrangement, "a/Small") == Cell(column: 2, row: 1))
         #expect(!Self.overlaps(arrangement))
+    }
+
+    /// Customize never puts a panel past the grid's maximum (issue 0982):
+    /// even the widest window has `PanelLattice.maximumColumns` columns.
+    @Test
+    func no_edit_in_the_widest_window_goes_past_the_maximum() {
+        let columns = ProjectScreenGrid.columns(forWidth: 4000)
+        #expect(columns == PanelLattice.maximumColumns)
+        var arrangement = Self.arrangement
+        arrangement.drop("a/Medium", at: Cell(column: 9, row: 3), columns: columns, drawn: Self.drawn(arrangement, columns: columns))
+        #expect(Self.cell(arrangement, "a/Medium") == Cell(column: 2, row: 3))
+        arrangement.move("a/Medium", .right, columns: columns, drawn: Self.drawn(arrangement, columns: columns))
+        arrangement.resize("a/Medium", to: .large, columns: columns, drawn: Self.drawn(arrangement, columns: columns))
+        // a/Small keeps its stored column 4 of the fixture, which it did not edit.
+        for panel in arrangement.screen where panel.panel != "a/Small" {
+            #expect(panel.cell.column + panel.size.span.columns <= columns, "\(panel.panel)")
+        }
     }
 
     @Test
