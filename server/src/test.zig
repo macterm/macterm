@@ -15,6 +15,7 @@ comptime {
     _ = @import("registry.zig");
     _ = @import("peers.zig");
     _ = @import("runs.zig");
+    _ = @import("files.zig");
     _ = @import("forward.zig");
     _ = @import("ssh_master.zig");
     _ = @import("conn.zig");
