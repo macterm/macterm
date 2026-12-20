@@ -65,7 +65,7 @@ struct ProtocolFixtureTests {
             "channel.close request", "channel.close result",
             "error", "events", "later hello", "pane bytes",
             "attach", "exit", "claim",
-            "state.subscribe result", "tab.create request", "model events", "model.import request",
+            "state.subscribe result", "tab.create request", "model events", "pane.replace request", "model.import request",
             "replace: a lower level", "replace: a higher level",
             "replace: another build of the app", "replace: another build of another app",
             "replace: the same build", "replace: a build with no key", "replace: an app with no key",
@@ -292,6 +292,20 @@ struct ProtocolFixtureTests {
             .init(e: MactermProtocol.TabOrder.name, a: ProtocolRaw(encoding: order)),
         ], cause: 11))
         #expect(try batch.ev.map { try $0.decoded() } == [.projectChanged(pinned), .tabChanged(changed), .tabOrder(order)])
+    }
+
+    @Test
+    func a_pane_that_shows_a_Markdown_file_has_the_bytes_of_the_Zig_side() throws {
+        guard case let .request(request) = try Self.control("pane.replace request") else {
+            Issue.record("not a request")
+            return
+        }
+        let args = MactermProtocol.PaneReplace.Args(
+            id: "pane-2",
+            new: .init(id: "pane-3", session: "", markdown: "/src/api/README.md")
+        )
+        #expect(try request.args(of: MactermProtocol.PaneReplace.self) == args)
+        #expect(request == .init(id: 14, method: MactermProtocol.PaneReplace.self, args: args))
     }
 
     @Test

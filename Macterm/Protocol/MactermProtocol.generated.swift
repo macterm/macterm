@@ -4,7 +4,7 @@ import Foundation
 /// Do not edit. Run `mise run protocol` after a change to the Zig schema.
 enum MactermProtocol {
     /// The level that this build speaks. It counts additions to the protocol.
-    static let level: UInt32 = 3
+    static let level: UInt32 = 4
     /// The lowest level that this build accepts from a peer.
     static let minLevel: UInt32 = 1
 
@@ -148,6 +148,14 @@ extension MactermProtocol {
     enum CommandRun: ProtocolMethod {
         static let name = "command.run"
         static let since: UInt32 = 1
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
+    enum FileRead: ProtocolMethod {
+        static let name = "file.read"
+        static let since: UInt32 = 4
         static let senders: [MactermProtocol.Trust] = [.local]
     }
 }
@@ -2434,6 +2442,82 @@ extension MactermProtocol.CommandRun.Result: ProtocolValue {
     }
 }
 
+extension MactermProtocol.FileRead {
+    struct Args: Equatable {
+        var path: ProtocolBin
+        var offset: UInt64 = 0
+        var length: UInt32 = 1_048_576
+    }
+}
+
+extension MactermProtocol.FileRead.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var path: ProtocolBin?
+        var offset: UInt64?
+        var length: UInt32?
+        try reader.readMap { key, reader in
+            switch key {
+            case "path": path = try ProtocolBin(from: &reader)
+            case "offset": offset = try UInt64(from: &reader)
+            case "length": length = try UInt32(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.path = try MessagePackReader.required(path, "path")
+        self.offset = offset ?? 0
+        self.length = length ?? 1_048_576
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(3)
+        writer.writeString("path")
+        path.encode(to: &writer)
+        writer.writeString("offset")
+        offset.encode(to: &writer)
+        writer.writeString("length")
+        length.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.FileRead {
+    struct Result: Equatable {
+        var data: ProtocolBin
+        var size: UInt64
+        var modifiedNs: Int64
+    }
+}
+
+extension MactermProtocol.FileRead.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var data: ProtocolBin?
+        var size: UInt64?
+        var modifiedNs: Int64?
+        try reader.readMap { key, reader in
+            switch key {
+            case "data": data = try ProtocolBin(from: &reader)
+            case "size": size = try UInt64(from: &reader)
+            case "modified_ns": modifiedNs = try Int64(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.data = try MessagePackReader.required(data, "data")
+        self.size = try MessagePackReader.required(size, "size")
+        self.modifiedNs = try MessagePackReader.required(modifiedNs, "modified_ns")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(3)
+        writer.writeString("data")
+        data.encode(to: &writer)
+        writer.writeString("size")
+        size.encode(to: &writer)
+        writer.writeString("modified_ns")
+        modifiedNs.encode(to: &writer)
+    }
+}
+
 extension MactermProtocol.LinkOpen {
     struct Args: Equatable {
         var secret: ProtocolSecret
@@ -2911,6 +2995,7 @@ extension MactermProtocol {
         var cwd: String?
         var hostSessionDir: String?
         var attention: MactermProtocol.ModelAttention = .none
+        var markdown: String?
     }
 }
 
@@ -2924,6 +3009,7 @@ extension MactermProtocol.Pane: ProtocolValue {
         var cwd: String?
         var hostSessionDir: String?
         var attention: MactermProtocol.ModelAttention?
+        var markdown: String?
         try reader.readMap { key, reader in
             switch key {
             case "id": id = try String(from: &reader)
@@ -2934,6 +3020,7 @@ extension MactermProtocol.Pane: ProtocolValue {
             case "cwd": cwd = try reader.readOptional(String.self)
             case "host_session_dir": hostSessionDir = try reader.readOptional(String.self)
             case "attention": attention = try MactermProtocol.ModelAttention(from: &reader)
+            case "markdown": markdown = try reader.readOptional(String.self)
             default: return false
             }
             return true
@@ -2946,6 +3033,7 @@ extension MactermProtocol.Pane: ProtocolValue {
         self.cwd = cwd
         self.hostSessionDir = hostSessionDir
         self.attention = attention ?? .none
+        self.markdown = markdown
     }
 
     func encode(to writer: inout MessagePackWriter) {
@@ -2953,6 +3041,7 @@ extension MactermProtocol.Pane: ProtocolValue {
         if host != nil { keyCount += 1 }
         if cwd != nil { keyCount += 1 }
         if hostSessionDir != nil { keyCount += 1 }
+        if markdown != nil { keyCount += 1 }
         writer.writeMapHeader(keyCount)
         writer.writeString("id")
         id.encode(to: &writer)
@@ -2976,6 +3065,10 @@ extension MactermProtocol.Pane: ProtocolValue {
         }
         writer.writeString("attention")
         attention.encode(to: &writer)
+        if let markdown {
+            writer.writeString("markdown")
+            markdown.encode(to: &writer)
+        }
     }
 }
 
@@ -4689,6 +4782,7 @@ extension MactermProtocol.PaneSet {
         var id: String
         var cwd: String?
         var hostSessionDir: String?
+        var markdown: String?
     }
 }
 
@@ -4697,11 +4791,13 @@ extension MactermProtocol.PaneSet.Args: ProtocolValue {
         var id: String?
         var cwd: String?
         var hostSessionDir: String?
+        var markdown: String?
         try reader.readMap { key, reader in
             switch key {
             case "id": id = try String(from: &reader)
             case "cwd": cwd = try reader.readOptional(String.self)
             case "host_session_dir": hostSessionDir = try reader.readOptional(String.self)
+            case "markdown": markdown = try reader.readOptional(String.self)
             default: return false
             }
             return true
@@ -4709,12 +4805,14 @@ extension MactermProtocol.PaneSet.Args: ProtocolValue {
         self.id = try MessagePackReader.required(id, "id")
         self.cwd = cwd
         self.hostSessionDir = hostSessionDir
+        self.markdown = markdown
     }
 
     func encode(to writer: inout MessagePackWriter) {
         var keyCount = 1
         if cwd != nil { keyCount += 1 }
         if hostSessionDir != nil { keyCount += 1 }
+        if markdown != nil { keyCount += 1 }
         writer.writeMapHeader(keyCount)
         writer.writeString("id")
         id.encode(to: &writer)
@@ -4725,6 +4823,10 @@ extension MactermProtocol.PaneSet.Args: ProtocolValue {
         if let hostSessionDir {
             writer.writeString("host_session_dir")
             hostSessionDir.encode(to: &writer)
+        }
+        if let markdown {
+            writer.writeString("markdown")
+            markdown.encode(to: &writer)
         }
     }
 }

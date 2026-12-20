@@ -9,6 +9,9 @@ extension NSAttributedString.Key {
     /// The `<details>` sections that a paragraph is in (`MarkdownNames`, the
     /// outer one first), so that a section finds its own text.
     static let markdownSections = NSAttributedString.Key("macterm.markdown.sections")
+    /// The code block (`MarkdownCodeBlock`), on all its text, when it has a
+    /// language.
+    static let markdownCode = NSAttributedString.Key("macterm.markdown.code")
     /// The background of inline code or of a key has a thin edge.
     static let markdownKeyCap = NSAttributedString.Key("macterm.markdown.keyCap")
 }
@@ -79,8 +82,51 @@ final class MarkdownBlock: NSTextBlock {
     }
 }
 
-/// Draws the background of inline code and of keys with round corners.
-final class MarkdownLayoutManager: NSLayoutManager {
+/// Draws the background of inline code and of keys with round corners, and
+/// code with its colors.
+final class MarkdownLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
+    override init() {
+        super.init()
+        delegate = self
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("init(coder:) is not used")
+    }
+
+    /// AppKit asks for the colors of the text that it draws now. To put all of
+    /// them in the text takes seconds in a large file.
+    func layoutManager(
+        _: NSLayoutManager,
+        shouldUseTemporaryAttributes attributes: [NSAttributedString.Key: Any] = [:],
+        forDrawingToScreen _: Bool,
+        atCharacterIndex index: Int,
+        effectiveRange: NSRangePointer?
+    ) -> [NSAttributedString.Key: Any]? {
+        guard let textStorage, index < textStorage.length else { return attributes }
+        var block = NSRange()
+        guard let code = textStorage.attribute(.markdownCode, at: index, effectiveRange: &block) as? MarkdownCodeBlock else {
+            if let effectiveRange { effectiveRange.pointee = NSIntersectionRange(effectiveRange.pointee, block) }
+            return attributes
+        }
+        // Another attribute can divide the block. Only code asks for the whole
+        // range, because without code that is a search through the document.
+        _ = textStorage.attribute(
+            .markdownCode,
+            at: index,
+            longestEffectiveRange: &block,
+            in: NSRange(location: 0, length: textStorage.length)
+        )
+        let (color, range) = code.color(at: index - block.location)
+        if let effectiveRange {
+            let place = NSRange(location: block.location + range.location, length: range.length)
+            effectiveRange.pointee = NSIntersectionRange(effectiveRange.pointee, place)
+        }
+        guard let color else { return attributes }
+        return attributes.merging([.foregroundColor: color]) { own, _ in own }
+    }
+
     override func fillBackgroundRectArray(
         _ rects: UnsafePointer<NSRect>,
         count: Int,

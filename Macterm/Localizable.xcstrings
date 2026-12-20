@@ -540,6 +540,23 @@
         }
       }
     },
+    "%lld hours" : {
+      "comment" : "Close unused tabs: after this number of hours (3, 6, 12 or 24)",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld시간"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 小时"
+          }
+        }
+      }
+    },
     "%lld panes" : {
       "comment" : "Sidebar title of a tab with four or more panes",
       "localizations" : {
@@ -1068,6 +1085,22 @@
         }
       }
     },
+    "Add Panel" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "패널 추가"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加面板"
+          }
+        }
+      }
+    },
     "Add Password" : {
       "localizations" : {
         "ko" : {
@@ -1374,18 +1407,18 @@
         }
       }
     },
-    "An extension adds screens to the command palette, for example Git branches or Docker containers. Install one from the list, or write your own." : {
+    "An extension, such as Git or Docker, adds screens to the command palette and panels to the project screen. Install one from the list, or write your own." : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "확장 프로그램은 명령 팔레트에 화면을 추가합니다. 예를 들어 Git 브랜치나 Docker 컨테이너가 있습니다. 목록에서 설치하거나 직접 만들 수 있습니다."
+            "value" : "Git이나 Docker 같은 확장 프로그램은 명령 팔레트에 화면을, 프로젝트 화면에 패널을 추가합니다. 목록에서 설치하거나 직접 만들 수 있습니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "扩展会向命令面板添加屏幕，例如 Git 分支或 Docker 容器。你可以从列表中安装，也可以自己编写。"
+            "value" : "Git 或 Docker 等扩展会向命令面板添加屏幕，并向项目屏幕添加面板。你可以从列表中安装，也可以自己编写。"
           }
         }
       }
@@ -1940,6 +1973,22 @@
         }
       }
     },
+    "Cannot edit the panels" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "패널을 편집할 수 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法编辑面板"
+          }
+        }
+      }
+    },
     "Cannot install %@: %@" : {
       "localizations" : {
         "en" : {
@@ -2026,6 +2075,22 @@
         }
       }
     },
+    "Cannot remove the panel" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "패널을 제거할 수 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法移除面板"
+          }
+        }
+      }
+    },
     "Cannot rename project" : {
       "localizations" : {
         "ko" : {
@@ -2054,6 +2119,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法存储布局"
+          }
+        }
+      }
+    },
+    "Cannot save the panels" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "패널을 저장할 수 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法存储面板"
           }
         }
       }
@@ -2633,6 +2714,38 @@
         }
       }
     },
+    "Close unused tabs" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사용하지 않는 탭 닫기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭未使用的标签页"
+          }
+        }
+      }
+    },
+    "Closes a scratch tab that you do not use for this time. A tab with a running program stays open." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 시간 동안 사용하지 않은 스크래치 탭을 닫습니다. 프로그램이 실행 중인 탭은 닫지 않습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭在此时间内未使用的草稿标签页。有程序正在运行的标签页会保持打开。"
+          }
+        }
+      }
+    },
     "Cmd+1…%lld to switch tabs" : {
       "localizations" : {
         "ko" : {
@@ -3008,6 +3121,22 @@
         }
       }
     },
+    "Correct the errors in %@ first." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "먼저 %@의 오류를 수정하십시오."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请先更正 %@ 中的错误。"
+          }
+        }
+      }
+    },
     "Create Another Project" : {
       "localizations" : {
         "ko" : {
@@ -3116,6 +3245,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "光标拖尾"
+          }
+        }
+      }
+    },
+    "Customize" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사용자화"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自定义"
           }
         }
       }
@@ -3332,6 +3477,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "动态"
+          }
+        }
+      }
+    },
+    "Edit Panels" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "패널 편집"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "编辑面板"
           }
         }
       }
@@ -5818,6 +5979,7 @@
       }
     },
     "Move Down" : {
+      "comment" : "Context menu item that moves a panel",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -5829,6 +5991,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "下移"
+          }
+        }
+      }
+    },
+    "Move Left" : {
+      "comment" : "Context menu item that moves a panel",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "왼쪽으로 이동"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "左移"
           }
         }
       }
@@ -5945,6 +6124,23 @@
         }
       }
     },
+    "Move Right" : {
+      "comment" : "Context menu item that moves a panel",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "오른쪽으로 이동"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "右移"
+          }
+        }
+      }
+    },
     "Move Tab Down" : {
       "localizations" : {
         "ko" : {
@@ -5994,6 +6190,7 @@
       }
     },
     "Move Up" : {
+      "comment" : "Context menu item that moves a panel",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -6525,6 +6722,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无面板"
+          }
+        }
+      }
+    },
+    "No Panels to Add" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "추가할 패널 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有可添加的面板"
           }
         }
       }
@@ -7216,6 +7429,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "好"
+          }
+        }
+      }
+    },
+    "Off" : {
+      "comment" : "Close unused tabs: scratch tabs never close by themselves",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "끔"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭"
           }
         }
       }
@@ -8762,6 +8992,23 @@
         }
       }
     },
+    "Remove %@" : {
+      "comment" : "Accessibility label of the remove button of a panel; the argument is the panel's name",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 제거"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除 %@"
+          }
+        }
+      }
+    },
     "Remove %lld Items" : {
       "localizations" : {
         "ko" : {
@@ -8822,6 +9069,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "要移除 %lld 个项目吗？"
+          }
+        }
+      }
+    },
+    "Remove Panel" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "패널 제거"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除面板"
           }
         }
       }
@@ -9532,6 +9795,22 @@
         }
       }
     },
+    "Scratch Tabs" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "스크래치 탭"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "草稿标签页"
+          }
+        }
+      }
+    },
     "Screenshot %lld of %lld" : {
       "localizations" : {
         "en" : {
@@ -10198,6 +10477,23 @@
       }
     },
     "Shortcut" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "단축키"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "快捷键"
+          }
+        }
+      }
+    },
+    "Shortcuts" : {
+      "comment" : "Name of the shortcuts panel of the project screen",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -13151,6 +13447,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "我在 ${project} 中进行到哪里了"
+          }
+        }
+      }
+    },
+    "Wide" : {
+      "comment" : "Size of a panel",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "넓게"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "宽"
           }
         }
       }

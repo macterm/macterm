@@ -286,6 +286,40 @@ assert set(c.sessions()) == {"shared", "remote-name"}
 PY
 }
 
+@test "model: a pane that shows a Markdown file has no session, and its close ends none" {
+  "$ZMX" _internal server
+  python3 - <<'PY'
+import time
+from v2client import ServerClient, alive
+c = ServerClient(level=3)
+s = c.call("session.create", id="macterm-x-a", command=[b"/bin/sh"])["session"]
+md = {"id": "m", "session": "", "host": "me@host", "markdown": "/tmp/one/README.md"}
+c.call("project.create", id="p1", name="One", path="/tmp/one")
+c.call("tab.create", project="p1", id="t1", root={"t": "pane", "a": {"id": "a", "session": "macterm-x-a"}})
+for bad in ({"id": "n", "session": ""}, {"id": "n", "session": "x", "markdown": "/a.md"}, {"id": "n", "session": "", "markdown": "a.md"}):
+    res = c.request("pane.split", tab="t1", target="a", new=bad, split_id="s1", dir="horizontal")
+    assert res["err"]["code"] == "invalid_args", (bad, res)
+c.call("pane.split", tab="t1", target="a", new=md, split_id="s1", dir="horizontal")
+
+def shown():
+    return c.call("state.subscribe")["model"]["projects"][0]["tabs"][0]["root"]["a"]["second"]["a"]
+
+assert shown()["markdown"] == "/tmp/one/README.md" and shown()["session"] == "", shown()
+c.call("pane.set", id="m", markdown="/tmp/one/docs/plan.md")
+assert shown()["markdown"] == "/tmp/one/docs/plan.md", shown()
+res = c.request("pane.set", id="a", markdown="/tmp/one/README.md")
+assert res["err"]["code"] == "invalid_args", res
+# An empty session name is no session: nothing goes to the host of the pane.
+for method in ("session.info", "session.inspect", "session.kill", "pane.seen"):
+    res = c.request(method, id="")
+    assert res["err"]["code"] == "not_found", (method, res)
+res = c.call("pane.close", id="m")
+assert res["panes"] == [{"id": "m", "session": "", "host": "me@host"}], res
+time.sleep(0.3)
+assert alive(s["pid"]) and set(c.sessions()) == {"macterm-x-a"}
+PY
+}
+
 @test "model: tabs and panes move between tabs and projects with no pane lost" {
   "$ZMX" _internal server
   python3 - <<'PY'

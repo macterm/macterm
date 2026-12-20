@@ -159,8 +159,10 @@ pub const State = struct {
 
 /// The host of the pane of the model that shows the session `id`, or null
 /// for a local pane, a session that no pane shows, or a server with no
-/// model.
+/// model. A pane that shows a Markdown file has an empty session name, so
+/// an empty `id` is no session.
 pub fn hostOf(s: *const Server, id: []const u8) ?[]const u8 {
+    if (id.len == 0) return null;
     const mo = if (s.model.model) |*x| x else return null;
     for (mo.data.projects) |*p| for (p.tabs) |*t| {
         if (findSession(&t.root, id)) |pane| return pane.host;

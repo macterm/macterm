@@ -288,8 +288,7 @@ extension AppCommand {
             // The focused pane's zmx session name (`macterm-<slug>-<hex>`) — the
             // id `macterm session list` prints and `zmx attach` takes. Useful for
             // pointing an LLM at a pane's live output. Copies silently.
-            guard let projectID, let pane = ctx.appState.focusedPane(for: projectID) else { return nil }
-            let sessionName = pane.sessionName
+            guard let projectID, let sessionName = ctx.appState.focusedPane(for: projectID)?.sessionName else { return nil }
             return {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(sessionName, forType: .string)
@@ -397,6 +396,13 @@ extension AppCommand {
             // the palette or the menu, and its chord does nothing.
             guard ProjectMemory.isEnabled else { return nil }
             return { ctx.appState.projectMemoryPanelVisible.toggle() }
+        case .editPanels:
+            // Only while the key window shows a project screen and does not
+            // edit it yet. Done ends the edit.
+            guard let key = ctx.appState.keyWindow, key.panelEdit == nil,
+                  ctx.appState.projectWithPanels(in: key) != nil
+            else { return nil }
+            return { ctx.appState.beginEditingPanels(in: key) }
         case .toggleToolbar:
             // The one preference that View → Hide Toolbar, the toolbar's own
             // menu and Settings → Appearance → Show toolbar all flip. It is

@@ -91,8 +91,10 @@ enum LayoutReconciler {
             // Pool of live panes available to reuse for this tab, indexed by
             // identity. Order within an identity bucket is the tab's pane order
             // (stable, depth-first) so duplicate (run,cwd) pairs pair stably.
+            // A declared pane is a terminal, so a pane that shows a Markdown
+            // file never stands for one.
             var pool = PanePool(
-                panes: liveTab?.splitRoot.allPanes() ?? [],
+                panes: (liveTab?.splitRoot.allPanes() ?? []).filter { $0.sessionName != nil },
                 liveCommand: liveCommand,
                 liveShellName: liveShellName,
                 liveCwd: liveCwd

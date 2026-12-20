@@ -81,6 +81,8 @@ final class MarkdownView: NSView {
     private var forward: [Visit] = []
     private var watcher: MarkdownFileWatcher?
     private var reading: Task<Void, Never>?
+    var highlighter = MarkdownHighlighter.shared
+    private var coloring: Task<Void, Never>?
 
     init(url: URL) {
         self.url = url
@@ -206,6 +208,7 @@ final class MarkdownView: NSView {
     private func build(_ outline: MarkdownOutline, openSections: [String: Bool], at position: Position?) {
         let place = textView.firstVisible
         let old = textView.string
+        let oldBlocks = codeBlocks
         let builder = MarkdownBuilder(outline: outline, scale: scale, openSections: openSections)
         self.builder = builder
         textView.scale = scale
@@ -214,6 +217,7 @@ final class MarkdownView: NSView {
         // which takes minutes at 5 MB.
         textView.textStorage?.setAttributedString(NSAttributedString())
         textView.textStorage?.setAttributedString(text)
+        colorCode(known: oldBlocks)
         switch position {
         case nil: textView.scroll(toCharacter: Self.index(place.index, from: old, to: textView.string), offset: place.offset)
         case let .character(index, offset): textView.scroll(toCharacter: index, offset: offset)
@@ -247,7 +251,9 @@ final class MarkdownView: NSView {
         guard let builder, let storage = textView.textStorage, let range = range(ofSection: key),
               let text = builder.setOpen(isOpen, section: key)
         else { return }
+        let oldBlocks = codeBlocks
         storage.replaceCharacters(in: range, with: text)
+        colorCode(known: oldBlocks)
     }
 
     private func range(ofSection key: String) -> NSRange? {
@@ -281,6 +287,59 @@ final class MarkdownView: NSView {
             stop.pointee = true
         }
         return found
+    }
+
+    // MARK: Code color
+
+    private var codeBlocks: [MarkdownCodeBlock] {
+        guard let storage = textView.textStorage else { return [] }
+        var blocks: [MarkdownCodeBlock] = []
+        storage.enumerateAttribute(.markdownCode, in: NSRange(location: 0, length: storage.length)) { value, _, _ in
+            if let block = value as? MarkdownCodeBlock { blocks.append(block) }
+        }
+        return blocks
+    }
+
+    /// Finds the tokens of the new code blocks in the order of the text, not
+    /// on the main thread, so the text does not wait for them. A block that the
+    /// text before also had gets its tokens at once, so it does not flash at
+    /// each reload.
+    private func colorCode(known: [MarkdownCodeBlock]) {
+        coloring?.cancel()
+        let pairs = known.compactMap { block in block.tokens.map { (block.code, $0) } }
+        var found = Dictionary(pairs, uniquingKeysWith: { first, _ in first })
+        let new = codeBlocks.filter { block in
+            if block.tokens == nil { block.tokens = found[block.code] }
+            return block.tokens == nil
+        }
+        guard !new.isEmpty else { return }
+        let highlighter = highlighter
+        coloring = Task { [weak self] in
+            for block in new {
+                var isSlow = false
+                if found[block.code] == nil {
+                    (found[block.code], isSlow) = await highlighter.timedTokens(in: block.code)
+                }
+                // The tokens are right for the block also when it is no longer
+                // on screen, or when a new task runs.
+                block.tokens = found[block.code]
+                // The colors need no new layout (`MarkdownLayoutManager`).
+                self?.textView.needsDisplay = true
+                if isSlow {
+                    logger.info("a code block took too long to color, language \(block.code.language, privacy: .public)")
+                    for block in new where block.tokens == nil {
+                        block.tokens = []
+                    }
+                    return
+                }
+                if Task.isCancelled || self == nil { return }
+            }
+        }
+    }
+
+    /// Waits for the colors that a task finds now.
+    func waitForColor() async {
+        await coloring?.value
     }
 
     // MARK: Actions

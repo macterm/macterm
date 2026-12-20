@@ -205,7 +205,7 @@ struct ModelMirrorTests {
         mirror.register(made)
         mirror.apply(batch(2, [.tabChanged(.init(
             project: "p1",
-            tab: .init(id: "t1", root: split("s1", pane("a"), .pane(.init(id: made.id.uuidString, session: made.sessionName))))
+            tab: .init(id: "t1", root: split("s1", pane("a"), .pane(.init(id: made.id.uuidString, session: made.session))))
         ))]))
         #expect(mirror.pane(made.id) === made)
         #expect(mirror.pane(made.id)?.start == .typed("htop"))

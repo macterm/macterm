@@ -64,7 +64,7 @@ struct AppStateDesktopWidgetsTests {
 
     /// The session names of the panes of a widget's project in the model.
     private func modelSessions(_ state: AppState, widget id: UUID) -> [String] {
-        state.model.tabs(of: id).flatMap { $0.splitRoot.allPanes().map(\.sessionName) }
+        state.model.tabs(of: id).flatMap { $0.splitRoot.allPanes().map(\.session) }
     }
 
     // MARK: - Create

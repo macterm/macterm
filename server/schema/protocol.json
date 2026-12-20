@@ -1,5 +1,5 @@
 {
-  "level": 3,
+  "level": 4,
   "min_level": 1,
   "trust": [
     "local",
@@ -239,6 +239,18 @@
       "args": "CommandRun.Args",
       "result": "CommandRun.Result",
       "doc": "Runs a command on the machine of the server to its end, and gives its stdout.",
+      "debug_only": false
+    },
+    {
+      "name": "file.read",
+      "type": "FileRead",
+      "since": 4,
+      "senders": [
+        "local"
+      ],
+      "args": "FileRead.Args",
+      "result": "FileRead.Result",
+      "doc": "Reads a part of a regular file on the machine of the server.",
       "debug_only": false
     },
     {
@@ -574,7 +586,7 @@
       ],
       "args": "PaneSet.Args",
       "result": "PaneSet.Result",
-      "doc": "Sets the working directory of a pane.",
+      "doc": "Sets the working directory of a pane, or the file of a pane that shows a Markdown file.",
       "debug_only": false
     },
     {
@@ -2654,6 +2666,67 @@
       "variants": []
     },
     {
+      "name": "FileRead.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "path",
+          "type": "bin",
+          "optional": false,
+          "since": 4,
+          "doc": "The file, an absolute path. A symbolic link is followed."
+        },
+        {
+          "name": "offset",
+          "type": "u64",
+          "optional": false,
+          "default": "0",
+          "since": 4,
+          "doc": "The first byte to read. Past the end of the file, the result has no data."
+        },
+        {
+          "name": "length",
+          "type": "u32",
+          "optional": false,
+          "default": "1048576",
+          "since": 4,
+          "doc": "The most bytes to read. 0 reads no data and gives only the size and the time.",
+          "maximum": 1048576
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "FileRead.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "data",
+          "type": "bin",
+          "optional": false,
+          "since": 4,
+          "doc": "The bytes from offset. Fewer than length only at the end of the file."
+        },
+        {
+          "name": "size",
+          "type": "u64",
+          "optional": false,
+          "since": 4,
+          "doc": "The size of the file in bytes."
+        },
+        {
+          "name": "modified_ns",
+          "type": "i64",
+          "optional": false,
+          "since": 4,
+          "doc": "The time of the last change of the file, in nanoseconds since 1970-01-01 UTC."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
       "name": "LinkOpen.Args",
       "kind": "struct",
       "fields": [
@@ -3015,14 +3088,14 @@
           "type": "str",
           "optional": false,
           "since": 3,
-          "doc": "The id of the pane. It is the id of its session."
+          "doc": "The id of the pane. For a terminal pane, it is also the id of its session."
         },
         {
           "name": "session",
           "type": "str",
           "optional": false,
           "since": 3,
-          "doc": "The name of the session of the pane, as the session has it. It never changes."
+          "doc": "The name of the session of the pane, as the session has it. It never changes. Empty for a pane that shows a Markdown file."
         },
         {
           "name": "host",
@@ -3068,6 +3141,13 @@
           "default": "none",
           "since": 3,
           "doc": "A mark of the pane: none, done or failed. Nothing sets it yet: the session of the pane holds its marks (pane.attention)."
+        },
+        {
+          "name": "markdown",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The Markdown file that the pane shows in place of a terminal: an absolute path on the host of the pane, or macterm:whats-new. Null for a terminal pane. A pane has a session or a file, never both and never neither."
         }
       ],
       "cases": [],
@@ -3391,7 +3471,7 @@
           "type": "str",
           "optional": false,
           "since": 3,
-          "doc": "The id of the session of the pane."
+          "doc": "The id of the session of the pane. Empty for a pane that showed a Markdown file."
         },
         {
           "name": "host",
@@ -4238,6 +4318,13 @@
           "optional": true,
           "since": 3,
           "doc": "For a remote pane, the folder of its shell on the host."
+        },
+        {
+          "name": "markdown",
+          "type": "str",
+          "optional": true,
+          "since": 3,
+          "doc": "The Markdown file to show: an absolute path on the host of the pane, or macterm:whats-new. A terminal pane refuses it."
         }
       ],
       "cases": [],
@@ -6977,7 +7064,7 @@
           "type": "str",
           "optional": false,
           "since": 3,
-          "doc": "The id of the session of the pane."
+          "doc": "The id of the session of the pane. Empty for a pane that showed a Markdown file."
         },
         {
           "name": "host",

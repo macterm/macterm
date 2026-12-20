@@ -182,9 +182,9 @@ struct EntitiesTests {
 
         // A script already holding `$MACTERM_SESSION` should be able to paste
         // it into a Shortcuts field.
-        let bySession = try await MactermPaneQuery().entities(matching: pane.sessionName)
+        let bySession = try await MactermPaneQuery().entities(matching: pane.session)
 
-        #expect(bySession.map(\.id) == [pane.sessionName])
+        #expect(bySession.map(\.id) == [pane.session])
     }
 
     @Test
@@ -193,10 +193,10 @@ struct EntitiesTests {
         let api = seedProject(appState, projectStore, name: "api")
         let pane = try #require(appState.liveTabs[api.id]?.tabs.first?.splitRoot.allPanes().first)
 
-        let found = try await MactermPaneQuery().entities(for: [pane.sessionName])
+        let found = try await MactermPaneQuery().entities(for: [pane.session])
         let missing = try await MactermPaneQuery().entities(for: ["macterm-gone-dead"])
 
-        #expect(found.map(\.id) == [pane.sessionName])
+        #expect(found.map(\.id) == [pane.session])
         #expect(missing.isEmpty)
     }
 }

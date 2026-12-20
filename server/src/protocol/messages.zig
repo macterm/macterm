@@ -33,7 +33,7 @@ const model = @import("../model/model.zig");
 const Raw = msgpack.Raw;
 
 /// The level that this build speaks. It counts additions to the protocol.
-pub const level: u32 = 3;
+pub const level: u32 = 4;
 
 /// The lowest level that this build accepts from a peer.
 pub const min_level: u32 = 1;
@@ -816,6 +816,52 @@ pub const CommandRun = struct {
     };
 };
 
+/// The most bytes that one `file.read` returns. A full reply is a little
+/// over `server.frame_max`: the server and the app do not limit a reply to
+/// it, but `forward.zig` does, so a forward of `file.read` needs a smaller
+/// read.
+pub const read_max = 1024 * 1024;
+
+/// Reads a part of a file on the machine of the server: the Markdown view of
+/// a remote project reads its file and the images and videos of the file
+/// with it (design/019 §5). A client that may run a command may read a file
+/// with `command.run` and `cat`, so this gives no new access. It reads only
+/// a regular file: it opens with `O_NONBLOCK` and checks the kind of what it
+/// opened, so a FIFO cannot stop the server. A file on a mount that does not
+/// answer still stops it.
+pub const FileRead = struct {
+    pub const name = "file.read";
+    pub const doc = "Reads a part of a regular file on the machine of the server.";
+    pub const since = 4;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{
+            .path = "The file, an absolute path. A symbolic link is followed.",
+            .offset = "The first byte to read. Past the end of the file, the result has no data.",
+            .length = "The most bytes to read. 0 reads no data and gives only the size and the time.",
+        };
+        pub const field_limits = .{
+            .length = .{ .maximum = read_max },
+        };
+
+        path: msgpack.Bin,
+        offset: u64 = 0,
+        length: u32 = read_max,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{
+            .data = "The bytes from offset. Fewer than length only at the end of the file.",
+            .size = "The size of the file in bytes.",
+            .modified_ns = "The time of the last change of the file, in nanoseconds since 1970-01-01 UTC.",
+        };
+
+        data: msgpack.Bin,
+        size: u64,
+        modified_ns: i64,
+    };
+};
+
 /// The bytes of the secret of `link.open`: a ChaCha20-Poly1305 key.
 pub const link_secret_len = 32;
 
@@ -899,7 +945,7 @@ pub const Zoom = struct {
 pub const RemovedPane = struct {
     pub const field_doc = .{
         .id = "The pane.",
-        .session = "The id of the session of the pane.",
+        .session = "The id of the session of the pane. Empty for a pane that showed a Markdown file.",
         .host = "The host of the session. Null for a pane of this Mac.",
     };
 
@@ -1453,10 +1499,11 @@ pub const PaneReplace = struct {
 };
 
 /// Changes the fields of a pane that are not null: the folders that a new
-/// session of the pane starts in.
+/// session of the pane starts in, and the file of a pane that shows a
+/// Markdown file (a link to another file).
 pub const PaneSet = struct {
     pub const name = "pane.set";
-    pub const doc = "Sets the working directory of a pane.";
+    pub const doc = "Sets the working directory of a pane, or the file of a pane that shows a Markdown file.";
     pub const since = 3;
     pub const senders: []const Trust = &.{.local};
 
@@ -1465,11 +1512,13 @@ pub const PaneSet = struct {
             .id = "The pane.",
             .cwd = "The working directory of the shell of the pane.",
             .host_session_dir = "For a remote pane, the folder of its shell on the host.",
+            .markdown = "The Markdown file to show: an absolute path on the host of the pane, or macterm:whats-new. A terminal pane refuses it.",
         };
 
         id: PaneId,
         cwd: ?[]const u8 = null,
         host_session_dir: ?[]const u8 = null,
+        markdown: ?[]const u8 = null,
     };
     pub const Result = struct {};
 };
@@ -2906,19 +2955,19 @@ pub fn isAppAction(comptime M: type) bool {
 
 /// Every request method. A new method goes here.
 pub const methods = .{
-    ControlResume,  ChannelOpen,    ChannelClose,  ChannelPause,  ChannelResume, Ping,           SessionCreate,
-    SessionList,    SessionInfo,    SessionKill,   PaneSeen,      SessionSend,   SessionKey,     SessionHistory,
-    SessionInspect, ServerExit,     CommandRun,    LinkOpen,      LinkClose,     StateSubscribe, ProjectCreate,
-    ProjectSet,     ProjectReorder, ProjectRemove, TabCreate,     TabClose,      TabSet,         TabSelect,
-    TabReorder,     TabMove,        TabMerge,      PaneSplit,     PaneClose,     PaneMove,       PaneSeparate,
-    PaneFocus,      PaneZoom,       SplitRatio,    SelectSet,     ModelImport,   ModelOptions,   SessionWait,
-    PaneSwap,       PaneReplace,    PaneSet,       TabLayout,     TabRebalance,  PaneGrid,       AppServe,
-    WindowList,     WindowNew,      WindowFocus,   WindowClose,   WidgetList,    WidgetNew,      WidgetSet,
-    WidgetEdit,     WidgetDone,     WidgetRemove,  PaletteList,   TutorRender,   LayoutApply,    LayoutSave,
-    PaneSurface,    ProjectView,    PanePinch,     WindowSelect,  PaneReveal,    ProjectNew,     TabNew,
-    PaneNew,        Grid,           PaneCapture,   PaneHit,       PaneScroll,    PaneExplain,    PaneQuickLook,
-    PanePassword,   PaneCopyMode,   PaneReadOnly,  ProjectMemory, PaneResize,    HostConnect,    HostServer,
-    HostDisconnect, AppInfo,        PaneType,       CloseJudge,    SshAskpass,
+    ControlResume,  ChannelOpen,    ChannelClose,   ChannelPause,  ChannelResume, Ping,         SessionCreate,
+    SessionList,    SessionInfo,    SessionKill,    PaneSeen,      SessionSend,   SessionKey,   SessionHistory,
+    SessionInspect, ServerExit,     CommandRun,     FileRead,      LinkOpen,      LinkClose,    StateSubscribe,
+    ProjectCreate,  ProjectSet,     ProjectReorder, ProjectRemove, TabCreate,     TabClose,     TabSet,
+    TabSelect,      TabReorder,     TabMove,        TabMerge,      PaneSplit,     PaneClose,    PaneMove,
+    PaneSeparate,   PaneFocus,      PaneZoom,       SplitRatio,    SelectSet,     ModelImport,  ModelOptions,
+    SessionWait,    PaneSwap,       PaneReplace,    PaneSet,       TabLayout,     TabRebalance, PaneGrid,
+    AppServe,       WindowList,     WindowNew,      WindowFocus,   WindowClose,   WidgetList,   WidgetNew,
+    WidgetSet,      WidgetEdit,     WidgetDone,     WidgetRemove,  PaletteList,   TutorRender,  LayoutApply,
+    LayoutSave,     PaneSurface,    ProjectView,    PanePinch,     WindowSelect,  PaneReveal,   ProjectNew,
+    TabNew,         PaneNew,        Grid,           PaneCapture,   PaneHit,       PaneScroll,   PaneExplain,
+    PaneQuickLook,  PanePassword,   PaneCopyMode,   PaneReadOnly,  ProjectMemory, PaneResize,   HostConnect,
+    HostServer,     HostDisconnect, AppInfo,        PaneType,      CloseJudge,    SshAskpass,
 };
 
 /// The methods that change the model. The server answers one of them sent
@@ -3140,7 +3189,7 @@ pub const PaneRemoved = struct {
 
     pub const field_doc = .{
         .id = "The id of the pane.",
-        .session = "The id of the session of the pane.",
+        .session = "The id of the session of the pane. Empty for a pane that showed a Markdown file.",
         .host = "The host of the session. Null for a pane of this Mac.",
     };
 };

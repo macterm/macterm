@@ -244,8 +244,9 @@ fn change(s: *Server, comptime M: type, a: std.mem.Allocator, p: *Peer, re: u64,
     try diff(a, &before, &after, &events, &removed, M != m.ModelImport);
     s.model.dirty_since = s.model.dirty_since orelse s.now();
     if (events.items.len > 0) peers.emitBatch(s, events.items, .{ .peer = p.id, .re = re });
-    // A session that a pane of the model still names stays (fail closed).
-    for (removed.items) |pane| if (pane.host == null and !after.sessions.contains(pane.session)) registry.endSession(s, pane.session);
+    // A session that a pane of the model still names stays (fail closed). A
+    // pane that shows a Markdown file has no session to end.
+    for (removed.items) |pane| if (pane.session.len > 0 and pane.host == null and !after.sessions.contains(pane.session)) registry.endSession(s, pane.session);
     return switch (outcome) {
         .removed => .{ .removed = removed.items },
         else => outcome,
@@ -343,7 +344,7 @@ fn apply(s: *Server, comptime M: type, mo: *Model, a: std.mem.Allocator, args: M
         },
         m.PaneSwap => mo.swapPanes(args.id, args.other) catch |err| return modelError(err),
         m.PaneReplace => _ = mo.replacePane(args.id, args.new) catch |err| return modelError(err),
-        m.PaneSet => mo.setPaneFolders(args.id, args.cwd, args.host_session_dir) catch |err| return modelError(err),
+        m.PaneSet => mo.setPane(args.id, args.cwd, args.host_session_dir, args.markdown) catch |err| return modelError(err),
         m.TabLayout => _ = mo.setTabRoot(args.id, args.root, args.focused) catch |err| return modelError(err),
         m.TabRebalance => mo.rebalanceTab(args.id) catch |err| return modelError(err),
         m.PaneGrid => {
@@ -499,7 +500,7 @@ const Snapshot = struct {
                         .session = session,
                         .host = if (pane.host) |h| try a.dupe(u8, h) else null,
                     });
-                    if (pane.host == null) try snap.sessions.put(a, session, {});
+                    if (pane.host == null and session.len > 0) try snap.sessions.put(a, session, {});
                 }
             }
         }

@@ -574,7 +574,7 @@ struct AnimatedSplitView: View {
     /// slide stops (`GhosttyTerminalNSView.holdSurfaceCreation`).
     private func settle(_ id: UUID, pane: Pane? = nil) {
         guard let settled = settledIDs, !settled.contains(id) else { return }
-        guard let animation, let pane else {
+        guard let animation, let pane, pane.sessionName != nil else {
             withAnimation(animation) {
                 _ = settledIDs?.insert(id)
             }

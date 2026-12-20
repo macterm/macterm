@@ -8,7 +8,7 @@
 //!   `macterm api describe`. There is no second grammar.
 //! - **Tools, and two resources.** The server answers `initialize`, `ping`,
 //!   `tools/list`, `tools/call`, `resources/list`, `resources/templates/list`
-//!   and `resources/read`. A method that is not on the list (`command.run`,
+//!   and `resources/read`. A method that is not on the list (`command.run`, `file.read`,
 //!   `server.exit`, the channel and link methods) is not a tool.
 //! - **The resources are the file formats** (`resources`): the JSON Schemas
 //!   of `assets/` that the website publishes, each with its `examples`. The
@@ -481,7 +481,7 @@ test "each tool is a method that a local client may send, with a doc, and its na
         try testing.expect(std.mem.indexOfScalar(u8, t.name, '.') == null);
     }
     // Plumbing is not a tool.
-    inline for (.{ "command.run", "server.exit", "model.import", "channel.open", "link.open", "control.resume", "pane.seen", "ping" }) |name| {
+    inline for (.{ "command.run", "file.read", "server.exit", "model.import", "channel.open", "link.open", "control.resume", "pane.seen", "ping" }) |name| {
         try testing.expect(!isTool(name));
     }
 }
