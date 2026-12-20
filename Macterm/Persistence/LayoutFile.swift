@@ -22,9 +22,8 @@ struct LayoutFile: Codable, Equatable {
     var name: String?
     var tabs: [LayoutTab]
 
-    /// The first `markdown` of the tabs that has no full path on the host of
-    /// `projectRoot` (`LayoutBuilder.isFullMarkdownPath`), or nil. The server
-    /// refuses such a pane.
+    /// The first `markdown` of the tabs with no absolute path on the host of
+    /// `projectRoot`, or nil. The server refuses such a pane.
     @MainActor
     static func unresolvedMarkdown(in tabs: [LayoutTab], projectRoot: String) -> String? {
         tabs.lazy.flatMap(\.layout.markdownFiles).first { file in
@@ -197,15 +196,14 @@ struct LayoutPane: Codable, Equatable {
     /// a pane has no `cwd`, `run` or `shell`.
     var markdown: String?
 
-    /// Why a leaf with `markdown` is not valid, or nil. An older build
-    /// ignores the key and reads the leaf as a shell.
+    /// Why a leaf with `markdown` is not valid, or nil.
     var markdownProblem: String? {
         guard let markdown else { return nil }
         if cwd != nil || run != nil || shell != nil {
             return "A pane with `markdown` cannot have `cwd`, `run` or `shell`."
         }
         if markdown == Pane.whatsNewFile { return nil }
-        guard AppState.isMarkdown(URL(fileURLWithPath: markdown)) else {
+        guard !markdown.hasSuffix("/"), AppState.isMarkdown(URL(fileURLWithPath: markdown)) else {
             return "`markdown` must name a .md or .markdown file."
         }
         return nil
@@ -238,8 +236,8 @@ enum LayoutFileError: Error, LocalizedError, EnglishDescribedError {
     /// The project has no folder (`Project.hasFolder`). A layout file
     /// matches a project by its folder.
     case noFolder
-    /// A `markdown` file that has no full path on the project's host: a
-    /// relative path in a remote project whose folder starts with `~`.
+    /// A `markdown` file with no absolute path on the host: a relative path
+    /// in a remote project whose folder starts with `~`.
     case markdownPath(String)
     /// A delete was asked for a file outside the projects directory — a guard
     /// against a stale URL ever reaching `removeItem`.
@@ -253,7 +251,7 @@ enum LayoutFileError: Error, LocalizedError, EnglishDescribedError {
         case let .noProjectFile(projectPath): "No layout file declares \(projectPath). Use “Save Layout” to create one."
         case .noTabs: "The layout file declares no tabs, so there is no layout to apply."
         case .noFolder: "This project has no folder, so it has no layout file."
-        case let .markdownPath(file): "Macterm cannot find the full path of “\(file)” on the host. Write an absolute path."
+        case let .markdownPath(file): "“\(file)” has no absolute path on the host. Write an absolute path."
         case let .outsideProjectsDirectory(filename): "“\(filename)” is not in the projects directory."
         }
     }

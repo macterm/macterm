@@ -263,4 +263,21 @@ struct PinnedLayoutStoreTests {
         let shell = LayoutNode.pane(LayoutPane(cwd: "/tmp"))
         #expect(shell.preservingRuns(from: .pane(LayoutPane(markdown: "~/plan.md"))) == shell)
     }
+
+    @Test
+    func a_pinned_markdown_file_with_no_absolute_path_on_its_host_is_not_valid() throws {
+        let (store, dir) = makeStore()
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try "path: <pinned>\ntabs:\n  - { markdown: devbox:/srv/plan.md }\n".write(to: store.fileURL, atomically: true, encoding: .utf8)
+        guard case .file = store.read() else {
+            Issue.record("expected .file for an absolute path on the host")
+            return
+        }
+        try "path: <pinned>\ntabs:\n  - { markdown: devbox:~/plan.md }\n".write(to: store.fileURL, atomically: true, encoding: .utf8)
+        guard case let .invalid(reason) = store.read() else {
+            Issue.record("expected .invalid")
+            return
+        }
+        #expect(reason.english.contains("devbox:~/plan.md"))
+    }
 }

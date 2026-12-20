@@ -191,7 +191,12 @@ enum LayoutReconciler {
             var documents: [MarkdownKey: [Pane]] = [:]
             for pane in panes {
                 if let file = pane.markdownFile {
-                    documents[MarkdownKey(host: pane.remoteDestination, file: file), default: []].append(pane)
+                    // A path is compared in the form that `resolveMarkdown` gives.
+                    let key = MarkdownKey(
+                        host: pane.remoteDestination,
+                        file: file.hasPrefix("/") ? LayoutBuilder.canonicalizeLocal(file) : file
+                    )
+                    documents[key, default: []].append(pane)
                 } else if let live = liveCommand(pane) {
                     // Key on the pane's LIVE cwd, not its spawn-time projectPath:
                     // LayoutSerializer records the live cwd as the leaf's `cwd:`,

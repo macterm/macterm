@@ -2369,16 +2369,18 @@ struct AppStateTests {
         // After the file closes, apply opens it again.
         #expect(state.writer.paneClose(document))
         #expect(state.applyLayout(project: p) == nil)
+        #expect(state.pendingDialog == nil)
         let reopened = try #require(state.liveTabs[p.id]?.activeTab).splitRoot.allPanes()
         #expect(reopened.compactMap(\.markdownFile) == [root + "/plan.md"])
     }
 
     @Test
-    func applyLayout_refuses_a_markdown_file_with_no_full_path_on_the_host() {
+    func applyLayout_refuses_a_markdown_file_with_no_full_path_on_the_host() throws {
         let files = makeProjectFileStore()
         let state = makeAppState(projectFiles: files)
         let p = seedProject(state, name: "remote", path: "devbox:~/dev/api")
-        let beforeTabIDs = state.liveTabs[p.id]?.tabs.map(\.id)
+        let beforeTabIDs = try #require(state.liveTabs[p.id]?.tabs.map(\.id))
+        #expect(!beforeTabIDs.isEmpty)
 
         writeProjectFile("path: devbox:~/dev/api\ntabs:\n  - { markdown: docs/plan.md }\n", in: files)
         let error = state.applyLayout(project: p)

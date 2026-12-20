@@ -70,10 +70,9 @@ enum LayoutBuilder {
         return URL(fileURLWithPath: path).standardizedFileURL.path
     }
 
-    /// Where a declared `markdown` file is: the pane's `projectPath` (its
-    /// host) and the file's path on that host. The file resolves as a `cwd`
-    /// does. Under the pinned pseudo-root, a `[user@]host:path` spec names a
-    /// file on that host, and the pane's folder is the file's folder.
+    /// The pane's `projectPath` and the file's path on its host, for a
+    /// declared `markdown`. The file resolves as a `cwd` does. Under the
+    /// pinned pseudo-root, the pane's folder is the file's folder.
     static func resolveMarkdown(_ file: String, projectRoot: String) -> (projectPath: String, file: String) {
         if file == Pane.whatsNewFile {
             return (projectRoot == PinnedTabs.pathMarker ? ProjectPath.currentHome : projectRoot, file)
@@ -83,12 +82,13 @@ enum LayoutBuilder {
         guard case let .remote(user, host, path)? = ProjectPath.parse(resolved) else {
             return (folder ?? (resolved as NSString).deletingLastPathComponent, resolved)
         }
+        // A remote path gets no standardization from `resolveCwd`.
+        let file = path.hasPrefix("/") ? canonicalizeLocal(path) : path
         let userPrefix = user.map { "\($0)@" } ?? ""
-        return (folder ?? "\(userPrefix)\(host):\((path as NSString).deletingLastPathComponent)", path)
+        return (folder ?? "\(userPrefix)\(host):\((file as NSString).deletingLastPathComponent)", file)
     }
 
-    /// Whether a resolved `markdown` file is one that the server takes: an
-    /// absolute path, or `Pane.whatsNewFile` (`tree.isMarkdownFile`).
+    /// Whether the server takes a resolved `markdown` (`tree.isMarkdownFile`).
     static func isFullMarkdownPath(_ file: String) -> Bool {
         file.hasPrefix("/") || file == Pane.whatsNewFile
     }

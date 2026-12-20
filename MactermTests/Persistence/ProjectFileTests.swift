@@ -153,4 +153,30 @@ struct ProjectFileTests {
         #expect(ProjectSlug.filename(slug: "api", attempt: 2) == "api_2.yaml")
         #expect(ProjectSlug.filename(slug: "api", attempt: 3) == "api_3.yaml")
     }
+
+    /// The schema and the reader agree on `markdown`: the file types, and
+    /// the keys that cannot go with it.
+    @Test
+    func the_schema_has_the_markdown_rules_of_the_reader() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("assets/project.schema.json")
+        let schema = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let defs = try #require(schema["$defs"] as? [String: Any])
+        let properties = try #require(defs["paneProperties"] as? [String: Any])
+        let markdown = try #require(properties["markdown"] as? [String: Any])
+        let pattern = try NSRegularExpression(pattern: #require(markdown["pattern"] as? String))
+        for name in ["docs/plan.md", "README.MD", "a.markdown", Pane.whatsNewFile, ".md", "plan.md/", "notes.txt", ""] {
+            let range = NSRange(name.startIndex..., in: name)
+            let schemaTakes = pattern.firstMatch(in: name, range: range) != nil
+            #expect(schemaTakes == (LayoutPane(markdown: name).markdownProblem == nil), "\(name)")
+        }
+        for leaf in ["pane", "paneTab"] {
+            let def = try #require(defs[leaf] as? [String: Any])
+            let rule = try #require((def["dependentSchemas"] as? [String: Any])?["markdown"] as? [String: Any])
+            let anyOf = try #require((rule["not"] as? [String: Any])?["anyOf"] as? [[String: Any]])
+            #expect(Set(anyOf.compactMap { ($0["required"] as? [String])?.first }) == ["cwd", "run", "shell"])
+            #expect((def["properties"] as? [String: Any])?["markdown"] != nil)
+        }
+    }
 }
