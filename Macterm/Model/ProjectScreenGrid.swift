@@ -144,9 +144,13 @@ enum ProjectScreenGrid {
     }
 
     /// Where the dragged `frame` draws while the drag goes on: at the free
-    /// place where its drop puts it (`PanelArrangement.dropPlace`), so it
-    /// snaps from cell to cell (Ethan, issue 1036). Nil where no drop is:
-    /// then it stays at its frame.
+    /// place where its drop puts it (`PanelArrangement.nearestPlace`), so
+    /// it snaps from cell to cell (Ethan, issue 1036). Nil where no drop
+    /// is: then it stays at its frame.
+    ///
+    /// It is the place before the empty rows close. The other panels draw
+    /// at their places until the drop, so the place after the close can be
+    /// under one of them. The drop then closes the rows, as each edit does.
     static func dragRect(
         of frame: Frame,
         translation: CGSize,
@@ -154,9 +158,10 @@ enum ProjectScreenGrid {
         columns: Int,
         drawn: [String: PanelLattice.Area]
     ) -> CGRect? {
+        guard let span = frame.area?.span, PanelArrangement.canPlace(frame.size, columns: columns) else { return nil }
         let target = dropCell(of: frame, translation: translation)
-        guard let placed = arrangement.dropPlace(of: frame.panel, at: target, columns: columns, drawn: drawn) else { return nil }
-        return rect(of: PanelLattice.Area(cell: placed.cell, span: frame.area?.span ?? placed.size.span))
+        let cell = arrangement.nearestPlace(for: frame.panel, size: frame.size, to: target, columns: columns, drawn: drawn)
+        return rect(of: PanelLattice.Area(cell: cell, span: span))
     }
 
     /// The frames in the order that a reader sees them, so VoiceOver reads

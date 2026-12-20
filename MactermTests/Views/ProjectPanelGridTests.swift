@@ -225,5 +225,8 @@ struct ProjectPanelGridTests {
         #expect(twoInALine.width > frame.width)
         #expect(oneInALine.width <= frame.width)
         #expect(oneInALine.height <= frame.height)
+        // At 2 columns the strip is 280 pt wide and 1 row high: two hints
+        // in each line still fit there.
+        #expect(twoInALine.width <= ProjectScreenGrid.length(2))
     }
 }

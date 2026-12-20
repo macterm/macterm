@@ -21,6 +21,8 @@ struct ProjectPanelGrid: View {
     private var appState
     @Environment(WindowState.self)
     private var windowState
+    @Environment(\.accessibilityReduceMotion)
+    private var reduceMotion
     /// The panel that the user drags in edit mode, and how far. A gesture
     /// state, so a cancelled drag leaves nothing behind.
     @GestureState
@@ -70,7 +72,7 @@ struct ProjectPanelGrid: View {
                 .offset(x: shown.minX, y: shown.minY)
                 // Only a snap animates: a change of the width moves no
                 // panel with an animation.
-                .animation(dragged ? .snappy(duration: 0.2) : nil, value: shown)
+                .animation(dragged && !reduceMotion ? .snappy(duration: 0.2) : nil, value: shown)
                 .zIndex(dragged ? 1 : 0)
             }
         }
@@ -334,15 +336,21 @@ struct ProjectNamePanel: View {
 /// `PanelOffer.stackedRows`; UI review 1030).
 struct ShortcutsPanel: View {
     var body: some View {
-        ViewThatFits(in: .horizontal) {
+        // Both axes: one hint in each line needs the 2 rows of the stack.
+        // A strip of 1 row where two hints do not fit (a long translation
+        // at 2 columns) keeps two in each line, with cut labels, and draws
+        // over no other panel.
+        ViewThatFits {
             ShortcutHints(perLine: 2)
             ShortcutHints(perLine: 1)
+            ShortcutHints(perLine: 2)
         }
     }
 }
 
 /// The four shortcut hints, `perLine` in each line.
 struct ShortcutHints: View {
+    /// 1 or 2: the hints are 4.
     let perLine: Int
 
     @State

@@ -198,6 +198,33 @@ struct ProjectScreenGridTests {
         #expect(shown(30, 10) == small.rect)
     }
 
+    /// The dragged panel draws at its place before the empty rows close,
+    /// so it never covers a panel that has not moved up yet. The drop then
+    /// closes the rows.
+    @Test
+    func a_dragged_panel_covers_no_other_panel() throws {
+        var arrangement = PanelArrangement(
+            screen: [Self.placed("a/Top", .small, 0, 0), Self.placed("a/Under", .small, 0, 2)],
+            insights: [],
+            seen: []
+        )
+        let layout = ProjectScreenGrid.layout(arrangement.screen, width: Self.width(columns: 4))
+        let drawn = Dictionary(uniqueKeysWithValues: layout.frames.compactMap { frame in frame.area.map { (frame.panel, $0) } })
+        let top = try #require(layout.frames.first { $0.panel == "a/Top" })
+        let under = try #require(layout.frames.first { $0.panel == "a/Under" })
+        // Drag a/Top under a/Under, to row 4.
+        let translation = CGSize(width: 0, height: 4 * (PanelLattice.row + PanelLattice.gap))
+        let shown = ProjectScreenGrid.dragRect(of: top, translation: translation, in: arrangement, columns: 4, drawn: drawn)
+        #expect(shown == CGRect(x: 0, y: 292, width: 134, height: 134))
+        #expect(shown?.intersects(under.rect) == false)
+        let target = ProjectScreenGrid.dropCell(of: top, translation: translation)
+        arrangement.drop("a/Top", at: target, columns: 4, drawn: drawn)
+        #expect(arrangement.screen.map(\.cell) == [
+            PanelLattice.Cell(column: 0, row: 2),
+            PanelLattice.Cell(column: 0, row: 0),
+        ])
+    }
+
     @Test
     func no_panels_lay_out_to_nothing() {
         #expect(ProjectScreenGrid.layout([], width: 1200).frames.isEmpty)
