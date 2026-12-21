@@ -16,7 +16,7 @@ struct SidebarAddButtonTests {
         let items = SidebarAddMenu.items(in: context())
         #expect(items.map(\.title) == ["New Project…", "New Pinned Tab", "New Scratch Tab"])
         // Each applies with no project selected.
-        #expect(items.allSatisfy(\.isEnabled))
+        #expect(items.filter { !$0.isEnabled }.isEmpty)
     }
 
     @Test
