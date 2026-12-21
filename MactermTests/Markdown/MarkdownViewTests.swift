@@ -528,15 +528,71 @@ struct MarkdownViewTests {
         let view = try await view(sections)
         defer { close() }
         let outline = view.outlineView
-        outline.setOpen(true)
+        let event = try #require(NSEvent.enterExitEvent(
+            with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil
+        ))
+        outline.mouseEntered(with: event)
         #expect(outline.isOpen)
         #expect(outline.frame.width > MarkdownOutlineView.lineColumnWidth)
         let rows = outline.subviews.flatMap(\.descendants).compactMap { $0 as? NSButton }
         #expect(rows.map(\.title) == ["Part 0", "Part 1", "Part 2"])
         rows[2].performClick(nil)
-        #expect(view.outlineView.current == 2)
-        outline.setOpen(false)
+        #expect(outline.current == 2)
+        // An exit that AppKit reports while the pointer is still on the panel
+        // keeps it open.
+        let inside = outline.convert(NSPoint(x: 4, y: 4), to: nil)
+        outline.pointerLocation = { _ in inside }
+        outline.mouseExited(with: event)
+        #expect(outline.isOpen)
+        outline.pointerLocation = { _ in NSPoint(x: 600, y: 100) }
+        outline.mouseExited(with: event)
+        #expect(!outline.isOpen)
         #expect(outline.frame.width == MarkdownOutlineView.lineColumnWidth)
+    }
+
+    @Test
+    func voiceOverHasAButtonForEachHeading() async throws {
+        let view = try await view(sections)
+        defer { close() }
+        let outline = view.outlineView
+        #expect(outline.isAccessibilityElement())
+        #expect(outline.accessibilityRole() == .group)
+        let closed = try #require(outline.accessibilityChildren() as? [NSAccessibilityElement])
+        #expect(closed.map { $0.accessibilityRole() } == [.button, .button, .button])
+        #expect(closed.map { $0.accessibilityLabel() } == ["Part 0", "Part 1", "Part 2"])
+        #expect(closed[2].accessibilityPerformPress())
+        #expect(outline.current == 2)
+        outline.setOpen(true)
+        let open = try #require(outline.accessibilityChildren() as? [NSButton])
+        #expect(open.map(\.title) == ["Part 0", "Part 1", "Part 2"])
+    }
+
+    @Test
+    func aLongOutlineShowsTheLinesAroundTheCurrentHeading() async throws {
+        let many = (0 ..< 400).map { "## Heading \($0)\n\ntext" }.joined(separator: "\n\n")
+        let view = try await view(many)
+        defer { close() }
+        let outline = view.outlineView
+        #expect(outline.headings.count == 400)
+        #expect(outline.frame.height <= outline.area.height)
+        view.goToHeading(300)
+        #expect(outline.current == 300)
+        let line = outline.lineRect(300)
+        #expect(line.minY >= 0 && line.maxY <= outline.bounds.maxY)
+    }
+
+    @Test
+    func theCurrentHeadingCountsTheFindBar() async throws {
+        let view = try await view("# A\n\ntext\n\n# B\n\n" + long)
+        defer { close() }
+        #expect(view.outlineView.current == 0)
+        #expect(view.perform(.find))
+        let scrollView = try #require(view.textView.enclosingScrollView)
+        await wait { scrollView.isFindBarVisible }
+        scrollView.tile()
+        view.textView.scroll(toCharacter: 0)
+        #expect(view.outlineView.current == 0)
     }
 
     @Test

@@ -16,6 +16,12 @@ struct MarkdownOutlineTests {
     }
 
     @Test
+    func aHeadingWithNoTextIsNotInTheOutline() {
+        let outline = outline("# ![logo](logo.png)\n\n## Install")
+        #expect(outline.headings.map(\.title) == ["Install"])
+    }
+
+    @Test
     func aFileWithNoHeadingHasNone() {
         #expect(outline("Only text.\n\n- a list").headings.isEmpty)
         #expect(outline("").headings.isEmpty)

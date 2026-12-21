@@ -53,10 +53,11 @@ This file loads when you work in `Macterm/Markdown/`. The root `AGENTS.md` has t
 ## The outline
 
 - **The outline is part of `MarkdownView`, so every host has it** (`MarkdownOutlineView`, issue 1101, as in Notion). It is one short line for each heading of `MarkdownOutline.headings`, at the top left of the text. A higher level has a longer line, and a lower level is indented a little. The line of the section on screen is in the label color.
-- **A file with fewer than two headings has no outline** (`MarkdownOutlineView.minimumHeadings`). There is no setting and no keybind.
+- **A file with fewer than two headings has no outline** (`MarkdownOutlineView.minimumHeadings`). A heading with no text (only an image) is not in it. There is no setting and no keybind.
+- When the pane is too short for a line for each heading (`MarkdownOutlineView.lineStep`), the lines around the current heading show. The panel scrolls.
 - **The pointer on the lines opens a panel with the names**, and the panel closes when the pointer leaves it. The hover is an `NSTrackingArea`, and the real place of the pointer decides the close. A click on a name scrolls to the heading (`MarkdownView.goToHeading`). A closed section around it opens first. The panel has no animation.
 - **The current section is the last heading at or above a point `MarkdownView.currentSectionDepth` under the top of the visible text** (`MarkdownOutline.current`). A heading in a closed section is not in the text, so it is never current.
-- The outline is only as large as its lines or its panel, so it takes no click and no selection outside them. A scroll over it scrolls the text. It is at the top of the scroll view's clip view, so it is under the find bar. The pills of the pane are at the top right, over the view.
+- The outline is only as large as its column of lines or its panel, so it takes no click and no selection outside them. The column is the hover target, also between the lines. A scroll over it scrolls the text. It is at the top of the scroll view's clip view, so it is under the find bar. The pills of the pane are at the top right, over the view.
 - VoiceOver reads the outline as one group, with a button for each heading, also while it is closed.
 
 ## The view and its host

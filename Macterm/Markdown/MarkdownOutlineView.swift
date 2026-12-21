@@ -6,9 +6,8 @@ import AppKit
 /// the names, and a click on a name scrolls to its heading. A document with
 /// fewer than `minimumHeadings` headings shows no outline.
 ///
-/// The view is only as large as its lines or its panel, so it takes no click
-/// and no text selection outside them. The hover comes from an
-/// `NSTrackingArea`, never `.onHover` (root `AGENTS.md`). It has no animation.
+/// The view is only as large as its lines or its panel. The hover comes from
+/// an `NSTrackingArea`, never `.onHover`.
 @MainActor
 final class MarkdownOutlineView: NSView {
     static let minimumHeadings = 2
@@ -17,6 +16,7 @@ final class MarkdownOutlineView: NSView {
     var headings: [MarkdownOutline.Heading] = [] {
         didSet {
             guard headings != oldValue else { return }
+            highestLevel = headings.map(\.level).min() ?? 1
             makeRows()
             current = nil
             place()
@@ -44,10 +44,12 @@ final class MarkdownOutlineView: NSView {
     }
 
     private(set) var isOpen = false
+    /// Where the pointer is, in the window. A test sets it.
+    var pointerLocation: (NSWindow) -> NSPoint = { $0.mouseLocationOutsideOfEventStream }
 
-    /// The gap between the lines, at most.
-    static let lineStep: CGFloat = 8
-    private static let lineHeight: CGFloat = 2
+    /// The gap between the lines, at most and at least. Below the least gap,
+    /// the lines around the current one show.
+    static let lineStep: ClosedRange<CGFloat> = 3 ... 8
     static let lineColumnWidth: CGFloat = 18
     private static let rowHeight: CGFloat = 22
     private static let panelInset: CGFloat = 6
@@ -61,9 +63,10 @@ final class MarkdownOutlineView: NSView {
     private let scroller = ListScrollView()
     private var rows: [NSButton] = []
     private var tracking: NSTrackingArea?
+    private var highestLevel = 1
 
     override init(frame: NSRect) {
-        if #available(macOS 26.0, *) {
+        if #available(macOS 26.0, *), WindowAppearance.glassSupported {
             let glass = NSGlassEffectView()
             glass.cornerRadius = 10
             glass.contentView = scroller
@@ -106,19 +109,29 @@ final class MarkdownOutlineView: NSView {
     /// The level of a heading under the highest level of the document: 0 for
     /// the highest.
     private func depth(_ heading: MarkdownOutline.Heading) -> Int {
-        heading.level - (headings.map(\.level).min() ?? 1)
+        heading.level - highestLevel
     }
 
     // MARK: Layout
 
     /// The gap between the lines in the area.
     private var step: CGFloat {
-        guard !headings.isEmpty else { return Self.lineStep }
-        return max(Self.lineHeight + 2, min(Self.lineStep, area.height / CGFloat(headings.count)))
+        guard !headings.isEmpty else { return Self.lineStep.upperBound }
+        return min(max(area.height / CGFloat(headings.count), Self.lineStep.lowerBound), Self.lineStep.upperBound)
+    }
+
+    private var lineHeight: CGFloat { step >= 4 ? 2 : 1.5 }
+
+    /// The first heading that has a line. When the area cannot hold a line
+    /// for each heading, the lines go around the current one.
+    private var firstLine: Int {
+        let capacity = Int(area.height / step)
+        guard headings.count > capacity, capacity > 0 else { return 0 }
+        return min(max((current ?? 0) - capacity / 2, 0), headings.count - capacity)
     }
 
     private func place() {
-        isHidden = headings.count < Self.minimumHeadings || area.width < Self.lineColumnWidth || area.height < Self.lineStep * 2
+        isHidden = headings.count < Self.minimumHeadings || area.width < Self.lineColumnWidth || area.height < Self.lineStep.upperBound * 2
         if isHidden, isOpen { setOpen(false) }
         let size: NSSize
         if isOpen {
@@ -141,6 +154,8 @@ final class MarkdownOutlineView: NSView {
                 width: max(0, size.width - left - Self.panelInset - 4),
                 height: Self.rowHeight
             )
+            // Only a name that the row cuts has a tooltip.
+            row.toolTip = row.attributedTitle.size().width > row.frame.width ? headings[index].title : nil
         }
         lines.needsDisplay = true
         window?.invalidateCursorRects(for: self)
@@ -167,7 +182,6 @@ final class MarkdownOutlineView: NSView {
             row.lineBreakMode = .byTruncatingTail
             row.cell?.lineBreakMode = .byTruncatingTail
             row.refusesFirstResponder = true
-            row.toolTip = headings[index].title
             list.addSubview(row)
             return row
         }
@@ -216,7 +230,7 @@ final class MarkdownOutlineView: NSView {
     /// The real place of the pointer decides: AppKit can report an exit late.
     override func mouseExited(with _: NSEvent) {
         guard let window else { return setOpen(false) }
-        let point = convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        let point = convert(pointerLocation(window), from: nil)
         if !bounds.contains(point) { setOpen(false) }
     }
 
@@ -241,15 +255,16 @@ final class MarkdownOutlineView: NSView {
 
     // MARK: Accessibility
 
-    /// While the outline is closed, VoiceOver gets a button for each heading
-    /// (`Lines`). While it is open, the rows of the panel are the buttons.
-    fileprivate func accessibilityButtons(in view: NSView) -> [NSAccessibilityElement] {
-        headings.indices.map { index in
+    /// While the outline is closed, VoiceOver gets a button for each heading.
+    /// While it is open, the rows of the panel are the buttons.
+    override func accessibilityChildren() -> [Any]? {
+        guard !isOpen else { return rows }
+        return headings.indices.map { index in
             let element = PressElement { [weak self] in self?.onPick(index) }
             element.setAccessibilityRole(.button)
             element.setAccessibilityLabel(headings[index].title)
-            element.setAccessibilityParent(view)
-            element.setAccessibilityFrameInParentSpace(lineRect(index).insetBy(dx: 0, dy: -(step - Self.lineHeight) / 2))
+            element.setAccessibilityParent(self)
+            element.setAccessibilityFrameInParentSpace(lineRect(index).insetBy(dx: 0, dy: -(step - lineHeight) / 2))
             if index == current {
                 element.setAccessibilityValue(String(
                     localized: "Current section",
@@ -262,23 +277,24 @@ final class MarkdownOutlineView: NSView {
 
     // MARK: Lines
 
-    /// The line of a heading in the closed outline.
-    fileprivate func lineRect(_ index: Int) -> NSRect {
+    /// The line of a heading in the closed outline. A heading out of the
+    /// lines that show has a line out of the view.
+    func lineRect(_ index: Int) -> NSRect {
         let depth = CGFloat(min(depth(headings[index]), 3))
         return NSRect(
             x: depth * 2,
-            y: CGFloat(index) * step + (step - Self.lineHeight) / 2,
+            y: CGFloat(index - firstLine) * step + (step - lineHeight) / 2,
             width: Self.lineColumnWidth - 2 - depth * 4,
-            height: Self.lineHeight
+            height: lineHeight
         )
     }
 
     fileprivate func drawLines(in dirty: NSRect) {
         for index in headings.indices {
             let rect = lineRect(index)
-            guard rect.intersects(dirty), rect.maxY <= lines.bounds.maxY else { continue }
+            guard rect.intersects(dirty), rect.minY >= 0, rect.maxY <= lines.bounds.maxY else { continue }
             (index == current ? NSColor.labelColor : NSColor.tertiaryLabelColor).setFill()
-            NSBezierPath(roundedRect: rect, xRadius: Self.lineHeight / 2, yRadius: Self.lineHeight / 2).fill()
+            NSBezierPath(roundedRect: rect, xRadius: lineHeight / 2, yRadius: lineHeight / 2).fill()
         }
     }
 }
@@ -291,10 +307,6 @@ private final class Lines: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         outline?.drawLines(in: dirtyRect)
-    }
-
-    override func accessibilityChildren() -> [Any]? {
-        outline?.accessibilityButtons(in: self)
     }
 
     override func isAccessibilityElement() -> Bool {

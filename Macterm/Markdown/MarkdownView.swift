@@ -361,8 +361,10 @@ final class MarkdownView: NSView {
     @objc
     private func textScrolled() {
         guard !headingPlaces.isEmpty else { return outlineView.current = nil }
-        let top = scrollView.contentView.contentInsets.top
-        let index = textView.character(atY: textView.visibleRect.minY + top + Self.currentSectionDepth)
+        // The bounds of the clip view start above the text by the top
+        // inset (the find bar).
+        let clip = scrollView.contentView
+        let index = textView.character(atY: clip.bounds.minY + clip.contentInsets.top + Self.currentSectionDepth)
         outlineView.current = MarkdownOutline.current(at: index, places: headingPlaces)
     }
 

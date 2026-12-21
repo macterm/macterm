@@ -60,7 +60,10 @@ struct MarkdownOutline {
             headingAnchors[ObjectIdentifier(node)] = anchor
             anchors.append(anchor)
             let title = node.plain.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-            headings.append(Heading(level: Int(node.tag.dropFirst()) ?? 1, title: title, anchor: anchor))
+            // A heading with no text (only an image) has no name to show.
+            if !title.isEmpty {
+                headings.append(Heading(level: Int(node.tag.dropFirst()) ?? 1, title: title, anchor: anchor))
+            }
         }
         if !parents.isEmpty {
             for anchor in anchors where sectionsOfAnchor[anchor] == nil {
