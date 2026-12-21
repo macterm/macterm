@@ -1,0 +1,30 @@
+# What's New in Macterm
+
+## Nested projects
+
+A project can contain tabs and other projects.
+
+<video src="../clips/01-nested-projects.mp4" autoplay loop></video>
+
+## Remote projects
+
+A remote host needs no set-up and only one login.
+
+<video src="../clips/02-remote-host.mp4" autoplay loop></video>
+
+## Project Insights
+
+Project Insights shows where you stopped in a project.
+
+<video src="../clips/04-project-insights.mp4" autoplay loop></video>
+
+## Program status
+
+A tab shows the status of its program.
+
+<video src="../clips/05-program-status.mp4" autoplay loop></video>
+
+## Changes
+
+- Your windows and tabs opened again in the same folders.
+- Programs that run in your local panes continue after the update. A pane that waits at its prompt starts a new shell.

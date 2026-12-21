@@ -1,0 +1,30 @@
+# Macterm 的新功能
+
+## 嵌套项目
+
+项目可以包含标签页和其他项目。
+
+<video src="../clips/01-nested-projects.mp4" autoplay loop></video>
+
+## 远程项目
+
+远程主机无需设置，只需登录一次。
+
+<video src="../clips/02-remote-host.mp4" autoplay loop></video>
+
+## 项目洞察
+
+项目洞察显示你在项目中停下的位置。
+
+<video src="../clips/04-project-insights.mp4" autoplay loop></video>
+
+## 程序状态
+
+标签页会显示其程序的状态。
+
+<video src="../clips/05-program-status.mp4" autoplay loop></video>
+
+## 更改
+
+- 你的窗口和标签页已在相同的文件夹中重新打开。
+- 在本地窗格中运行的程序会在更新后继续运行。在提示符处等待的窗格会启动新的 shell。

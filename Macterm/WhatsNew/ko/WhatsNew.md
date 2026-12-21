@@ -1,0 +1,30 @@
+# Macterm의 새로운 기능
+
+## 중첩 프로젝트
+
+프로젝트에 탭과 다른 프로젝트를 넣을 수 있습니다.
+
+<video src="../clips/01-nested-projects.mp4" autoplay loop></video>
+
+## 원격 프로젝트
+
+원격 호스트는 설정이 필요 없고 로그인은 한 번이면 됩니다.
+
+<video src="../clips/02-remote-host.mp4" autoplay loop></video>
+
+## 프로젝트 인사이트
+
+프로젝트 인사이트는 프로젝트에서 멈춘 곳을 보여 줍니다.
+
+<video src="../clips/04-project-insights.mp4" autoplay loop></video>
+
+## 프로그램 상태
+
+탭에 프로그램의 상태가 표시됩니다.
+
+<video src="../clips/05-program-status.mp4" autoplay loop></video>
+
+## 변경 사항
+
+- 윈도우와 탭이 같은 폴더에서 다시 열렸습니다.
+- 로컬 페인에서 실행 중인 프로그램은 업데이트 후에도 계속 실행됩니다. 프롬프트에서 대기하던 페인은 새 셸을 시작합니다.

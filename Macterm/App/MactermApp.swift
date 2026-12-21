@@ -127,6 +127,9 @@ struct MactermApp: App {
             CommandGroup(after: .appInfo) {
                 CheckForUpdatesMenuItem()
             }
+            CommandGroup(replacing: .help) {
+                AppCommandMenuItem(command: .whatsNew, appState: appState, projectStore: projectStore)
+            }
             // SwiftUI's own item fixes ⌘, on it. Rendered from the command
             // instead, it shows the user's chord, and a rebind moves it.
             // This group does not remove SwiftUI's item: the `Settings`
