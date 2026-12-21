@@ -255,9 +255,31 @@ struct HostCommandsTests {
     }
 
     @Test
-    func the_shell_state_check_refuses_what_is_not_a_shell() throws {
-        // This test process is no shell of /etc/shells.
-        #expect(try Self.shellState(getpid()).idle == false)
+    func the_shell_state_check_refuses_what_is_not_a_shell() async throws {
+        // `sleep` is not a shell of /etc/shells. It shows every other sign
+        // of a prompt: it sleeps, it holds the foreground group of its pty,
+        // and it has no child. Do not use the test process here. It has no
+        // controlling terminal. Also, macOS `ps` prints `?` as its state
+        // when `ps` cannot read its threads (1094).
+        let program = try PTYProcess(
+            ["/usr/bin/script", "-q", "/dev/null", "/bin/sh", "-c", "echo PID=$$.; exec /bin/sleep 120"],
+            environment: ["PATH": "/usr/bin:/bin", "TERM": "dumb"]
+        )
+        defer { program.terminate() }
+        #expect(await program.wait(for: "."), "\(program.output)")
+        let pidText = try #require(program.output.components(separatedBy: "PID=").last?.split(separator: ".").first)
+        let pid = try #require(Int32(pidText))
+        defer { kill(pid, SIGKILL) }
+        // Wait until `sh` has become `sleep` and sleeps (`S`, or `I` after 20 s).
+        var state = try Self.shellState(pid)
+        let deadline = Date().addingTimeInterval(20)
+        while !((state.output.hasPrefix("S") || state.output.hasPrefix("I")) && state.output.hasSuffix("\nother\n")), Date() < deadline {
+            try await Task.sleep(for: .milliseconds(50))
+            state = try Self.shellState(pid)
+        }
+        let lines = state.output.split(separator: "\n").map(String.init)
+        #expect(lines.count == 3 && lines[0].contains("+") && lines[1] == "0" && lines[2] == "other", "\(state.output)")
+        #expect(state.idle == false, "\(state.output)")
         #expect(try Self.shellState(Int32.max).idle == nil)
     }
 
