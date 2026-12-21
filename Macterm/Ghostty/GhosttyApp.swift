@@ -426,7 +426,8 @@ final class GhosttyApp {
             defer { userLayers.map(ghostty_config_free) }
             let theme = userLayers.flatMap { Keys.theme.read(from: $0) }
             let settings = TerminalSettings.copied(theme: theme, userConfigText: MactermConfig.userGhosttyConfigText())
-            let summary = "theme \(settings.themeValue), font size \(settings.fontSize), padding \(settings.paddingX) \(settings.paddingY)"
+            let summary = "theme \(settings.themeValue), font family \(settings.fontFamily), "
+                + "font size \(settings.fontSize), padding \(settings.paddingX) \(settings.paddingY)"
             logger.info("copied the terminal settings: \(summary, privacy: .public)")
             return settings
         }

@@ -245,4 +245,75 @@ struct GhosttyConfigSourceTests {
         #expect(loadedPaths == [link.path])
         #expect(missing.isEmpty)
     }
+
+    // MARK: - Includes (1105)
+
+    private func text(of source: GhosttyConfigSource, files: [String: String]) -> String? {
+        source.mergedText { path in
+            guard let text = files[path] else { throw CocoaError(.fileNoSuchFile) }
+            return text
+        }
+    }
+
+    /// The includes of every root file load after the last root file, in
+    /// order, and an include adds its own includes at the end.
+    @Test
+    func includes_load_after_every_root_file_in_libghosttys_order() {
+        let source = GhosttyConfigSource(
+            selection: GhosttyConfigSelection(loadsDefaultFiles: true, customPaths: ["/custom/macterm.ghostty"]),
+            applicationSupportConfigDirectory: appSupport,
+            xdgConfigDirectory: xdg
+        )
+        let files = [
+            "/xdg/ghostty/config.ghostty": "font-size = 1\nconfig-file = fonts.ghostty\nconfig-file = ?\"/abs/colors\"",
+            "/custom/macterm.ghostty": "font-size = 2\nconfig-file = ?missing",
+            "/xdg/ghostty/fonts.ghostty": "font-size = 3\nconfig-file = nested/more",
+            "/abs/colors": "font-size = 4",
+            "/xdg/ghostty/nested/more": "font-size = 5",
+        ]
+        let merged = text(of: source, files: files)
+        #expect(merged.map { GhosttyConfigText.values(of: "font-size", inConfigText: $0) } == ["1", "2", "3", "4", "5"])
+    }
+
+    /// Each file loads one time, so a cycle ends.
+    @Test
+    func an_include_cycle_loads_each_file_once() {
+        let source = GhosttyConfigSource(
+            selection: GhosttyConfigSelection(loadsDefaultFiles: false, customPaths: ["/c/root"]),
+            applicationSupportConfigDirectory: appSupport,
+            xdgConfigDirectory: xdg
+        )
+        let files = [
+            "/c/root": "font-size = 1\nconfig-file = a",
+            "/c/a": "font-size = 2\nconfig-file = /c/root\nconfig-file = a",
+        ]
+        #expect(text(of: source, files: files) ==
+            "font-size = 1\nconfig-file = a\nfont-size = 2\nconfig-file = /c/root\nconfig-file = a\nfont-size = 1\nconfig-file = a")
+    }
+
+    /// An empty value clears the list, as in libghostty: an entry before it
+    /// does not load.
+    @Test
+    func an_empty_config_file_value_clears_the_list() {
+        let source = GhosttyConfigSource(
+            selection: GhosttyConfigSelection(loadsDefaultFiles: false, customPaths: ["/c/first", "/c/second"]),
+            applicationSupportConfigDirectory: appSupport,
+            xdgConfigDirectory: xdg
+        )
+        let files = [
+            "/c/first": "config-file = dropped",
+            "/c/second": "config-file =\nconfig-file = kept",
+            "/c/dropped": "font-size = 1",
+            "/c/kept": "font-size = 2",
+        ]
+        let merged = text(of: source, files: files)
+        #expect(merged.map { GhosttyConfigText.values(of: "font-size", inConfigText: $0) } == ["2"])
+    }
+
+    @Test
+    func a_tilde_include_starts_at_the_home_directory() {
+        var includes: [String] = []
+        GhosttyConfigSource.addIncludes(of: "config-file = ~/x.ghostty\nconfig-file = \"\"", in: "/c/root", to: &includes)
+        #expect(includes == [("~/x.ghostty" as NSString).expandingTildeInPath])
+    }
 }

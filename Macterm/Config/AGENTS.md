@@ -16,7 +16,7 @@ In automatic mode, Macterm delegates the user layer to `ghostty_config_load_defa
 - The other color keys of the user (`background`, `palette`, …) still apply over the theme, as libghostty loads a theme first and every other key over it.
 - The font lines reset `font-family` and its bold and italic keys before Macterm's family, so the user's lines and fallback lines do nothing (`TerminalSettings.fontFamilyLines`). An empty family is libghostty's built-in font. libghostty's fallback search still finds a character that the font does not have in the fonts of macOS.
 - The Font menu (`TerminalFontPopUp`) lists the monospaced families of the Mac (`TerminalFontCatalog`), each row in its own font. A move of the highlight changes nothing. A font that CoreText does not mark as monospaced is not listed. A stored `JetBrains Mono` is the built-in font (`TerminalSettings.normalized(fontFamily:)`).
-- The first launch of an install copies the theme, the first font family, the font size and the padding of the user's ghostty config into them, one time, before the first load (`Preferences.copyTerminalSettingsOnce`, `TerminalSettings.copied`). The font family, the font size and the padding come from the raw text of the root files only. A hermetic run does not copy.
+- The first launch of an install copies the theme, the first font family, the font size and the padding of the user's ghostty config into them, one time, before the first load (`Preferences.copyTerminalSettingsOnce`, `TerminalSettings.copied`). The font family, the font size and the padding come from the raw text of the user's files and their `config-file` includes, in libghostty's load order (`GhosttyConfigSource.mergedText`). A family that the Font menu does not list is copied too. Only a setting that still has Macterm's default takes the copied value (`TerminalSettings.filling`), so the copy also repairs an install where the earlier copy ran without the font family or the includes, and keeps what the user changed in Settings. A hermetic run does not copy.
 - **A theme preview lives in memory** (`GhosttyApp.previewTheme`). The theme menus are native pop-up buttons (`TerminalThemePopUp`).
   - The highlighted theme goes to the app and to each surface, as the last layer of the app's config (`GhosttyApp.config(withLastLayer:)`).
   - No preference and no Macterm file changes before a choice.
@@ -58,7 +58,7 @@ Overrides that Macterm must lock. The `smooth-scroll`, `smooth-cursor`, `cursor-
 - `background-blur = 0`. Macterm calls the CGS blur SPI.
 - The lines of `TerminalSettings` (see above).
 - `env = GHOSTTY_BIN_DIR=<bundle>/Contents/Resources/ssh-bridge`. This folder holds our `ghostty` shim that relays `+ssh` to `macterm ssh`. Keep it out of any folder in the PATH of the pane.
-- `shell-integration-features`, emitted again with the flags of the user plus `no-path` (`ShellIntegrationFeatures.overrideValue`, #75). You cannot write the key bare. The flags come from the root files only, so a value in a `config-file` include does not apply.
+- `shell-integration-features`, emitted again with the flags of the user plus `no-path` (`ShellIntegrationFeatures.overrideValue`, #75). You cannot write the key bare. The flags come from the text of the user's files and their `config-file` includes (`GhosttyConfigSource.mergedText`).
 
 The state of the UI of Macterm lives in `Preferences`. It never touches this pipeline.
 

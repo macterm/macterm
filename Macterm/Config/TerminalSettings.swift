@@ -110,11 +110,13 @@ struct TerminalSettings: Equatable {
     ///
     /// - `theme`: the two sides that libghostty merged from the user's files
     ///   and includes, nil when no file sets a theme.
-    /// - The font family, the font size and the padding come from the raw text of the root
-    ///   files (`GhosttyConfigText`): the C API cannot tell a value that the
-    ///   user set from ghostty's default, and it has no shape for the padding.
-    ///   A value in an include is not seen. The font family is the first
-    ///   family of the user's `font-family` list.
+    /// - The font family, the font size and the padding come from the raw
+    ///   text of the user's files and their `config-file` includes
+    ///   (`MactermConfig.userGhosttyConfigText`): the C API cannot tell a
+    ///   value that the user set from ghostty's default, and it has no shape
+    ///   for the padding. The font family is the first family of the user's
+    ///   `font-family` list. It is copied when the Font menu does not list
+    ///   it (`TerminalFontCatalog`): libghostty finds it by its name.
     /// - A padding with two values (`window-padding-x = 2,8`) has no single
     ///   setting, so it is not copied unless both values are the same.
     static func copied(theme: ThemeResolver.Sides?, userConfigText: String?) -> TerminalSettings {
@@ -139,6 +141,21 @@ struct TerminalSettings: Equatable {
             settings.paddingY = y
         }
         return settings
+    }
+
+    /// These settings, with each value that is still Macterm's default
+    /// replaced by the value of `copied`. A value that is not the default is
+    /// the user's choice in Settings, so it stays.
+    func filling(from copied: TerminalSettings) -> TerminalSettings {
+        let defaults = Self.defaults
+        return TerminalSettings(
+            lightTheme: lightTheme == defaults.lightTheme ? copied.lightTheme : lightTheme,
+            darkTheme: darkTheme == defaults.darkTheme ? copied.darkTheme : darkTheme,
+            fontFamily: fontFamily == defaults.fontFamily ? copied.fontFamily : fontFamily,
+            fontSize: fontSize == defaults.fontSize ? copied.fontSize : fontSize,
+            paddingX: paddingX == defaults.paddingX ? copied.paddingX : paddingX,
+            paddingY: paddingY == defaults.paddingY ? copied.paddingY : paddingY
+        )
     }
 
     /// The first family of the list that the lines make: an empty value

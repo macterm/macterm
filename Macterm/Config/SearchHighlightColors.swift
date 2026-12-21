@@ -8,8 +8,7 @@ import Foundation
 /// `cval`, so `ghostty_config_get` returns false for them — the resolved
 /// values can't be read through the C API. Instead the user's config text is
 /// scanned directly, with the same pattern and limitation as
-/// `ShellIntegrationFeatures`: last occurrence wins, and a value set in a
-/// `config-file` include isn't seen.
+/// `ShellIntegrationFeatures`: the last occurrence wins, includes too.
 enum SearchHighlightColors {
     struct RGB: Equatable {
         let r, g, b: UInt8
