@@ -499,11 +499,12 @@ struct ExtensionCardsTests {
         #expect(try Self.runListing(command, bin: empty).status == 127)
     }
 
-    /// The Branches card lists the local branches, newest commit first.
+    /// The Branches card lists the local branches, the branch with the
+    /// latest commit first.
     /// The detail is the age of the latest commit, or Current for the
     /// branch that is checked out.
     @Test
-    func the_branches_card_lists_the_newest_branch_first_and_marks_the_current_one() throws {
+    func the_branches_card_lists_the_latest_commit_first_and_marks_the_current_one() throws {
         let palette = try #require(Self.repositoryStore().palette(id: "git/branches"))
         let command = try #require(palette.nodes["branches"]?.listing?.command)
         let repo = FileManager.default.temporaryDirectory.appendingPathComponent("macterm-branches-\(UUID().uuidString)")
@@ -533,12 +534,12 @@ struct ExtensionCardsTests {
             return text
         }
         _ = try sh("git init -q -b main && git commit -q --allow-empty -m one", date: now - 3 * 86400)
-        _ = try sh("git branch old && git switch -q -c new && git commit -q --allow-empty -m two", date: now - 2 * 3600)
+        _ = try sh("git branch 'o\"ld' && git switch -q -c new && git commit -q --allow-empty -m two", date: now - 2 * 3600)
         _ = try sh("git switch -q main")
         #expect(try sh(command).split(separator: "\n") == [
             #"{"name":"new","detail":"2h"}"#,
             #"{"name":"main","detail":"Current"}"#,
-            #"{"name":"old","detail":"3d"}"#,
+            #"{"name":"o\"ld","detail":"3d"}"#,
         ])
     }
 

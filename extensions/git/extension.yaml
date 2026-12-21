@@ -6,5 +6,7 @@ authors: [thdxg]
 cards:
   - name: Branches
     palette: branches
+    # Project Insights has Macterm's own Git card, with the branches.
+    place: screen
   - name: Worktrees
     palette: worktrees

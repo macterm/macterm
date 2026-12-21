@@ -8,12 +8,12 @@ nodes:
   branches:
     placeholder: Search branches...
     icon: arrow.triangle.branch
-    # The local branches, newest commit first, one JSON object per line.
+    # The local branches, the branch with the latest commit first, one JSON object per line.
     # The detail is the age of the latest commit (5m, 3h, 2d), or Current
     # for the branch that is checked out here. The Branches card
     # (extension.yaml) shows the same rows.
     list: |
-      git for-each-ref refs/heads --sort=-committerdate --format='%(HEAD)%09%(committerdate:unix)%09%(refname:short)' | awk -F '\t' -v now="$(date +%s)" '
+      git for-each-ref refs/heads --sort=-committerdate --format='%(HEAD)%09%(committerdate:unix)%09%(refname:lstrip=2)' | awk -F '\t' -v now="$(date +%s)" '
         function esc(s) { gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); return s }
         {
           name = $0; sub(/^[^\t]*\t[^\t]*\t/, "", name)
