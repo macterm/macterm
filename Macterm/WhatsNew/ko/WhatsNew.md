@@ -1,4 +1,12 @@
-# Macterm의 새로운 기능
+<h1 align="center">
+  <img src="../icon.png" width="128" alt="" />
+  <br />
+  Macterm의 새로운 기능
+</h1>
+
+<p align="center">
+  이 버전의 새로운 기능과 변경 사항입니다.
+</p>
 
 ## 중첩 프로젝트
 

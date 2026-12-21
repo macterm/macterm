@@ -1,4 +1,12 @@
-# What's New in Macterm
+<h1 align="center">
+  <img src="../icon.png" width="128" alt="" />
+  <br />
+  What's New in Macterm
+</h1>
+
+<p align="center">
+  The new features and changes of this version.
+</p>
 
 ## Nested projects
 

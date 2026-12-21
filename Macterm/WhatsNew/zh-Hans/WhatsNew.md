@@ -1,4 +1,12 @@
-# Macterm 的新功能
+<h1 align="center">
+  <img src="../icon.png" width="128" alt="" />
+  <br />
+  Macterm 的新功能
+</h1>
+
+<p align="center">
+  此版本的新功能和变更。
+</p>
 
 ## 嵌套项目
 

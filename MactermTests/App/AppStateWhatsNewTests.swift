@@ -253,7 +253,7 @@ struct AppStateWhatsNewTests {
         #expect(fx.state.showWhatsNew())
         let pane = try #require(Self.whatsNewTabs(fx.state).first?.splitRoot.allPanes().first)
         #expect(pane.markdownFile == Pane.whatsNewFile)
-        #expect(pane.displayTitle == "What's New in Macterm")
+        #expect(pane.displayTitle == "What's New")
         #expect(pane.localMarkdownURL == WhatsNew.fileURL())
     }
 

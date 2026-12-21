@@ -18,6 +18,9 @@ struct WhatsNewTests {
     private static func shape(_ text: String) -> [String] {
         text.split(separator: "\n").compactMap { line in
             if line.hasPrefix("#") { return String(line.prefix { $0 == "#" }) }
+            if let level = line.firstMatch(of: #/^<h([1-6])/#)?.1, let count = Int(level) {
+                return String(repeating: "#", count: count)
+            }
             if line.hasPrefix("- ") { return "-" }
             if let clip = line.firstMatch(of: #/src="([^"]+)"/#) { return String(clip.1) }
             return nil
@@ -32,17 +35,29 @@ struct WhatsNewTests {
     }
 
     /// A line of words that is the same as an English line was not
-    /// translated. The clips are the same in each file.
+    /// translated. The markup (the title block, the clips) is the same in
+    /// each file.
     @Test(arguments: ["ko", "zh-Hans"])
     func no_line_of_a_translation_is_still_english(_ language: String) throws {
-        let english = try Set(Self.text("en").split(separator: "\n").filter { !$0.hasPrefix("<video") })
-        let same = try Self.text(language).split(separator: "\n").filter { english.contains($0) && !$0.hasPrefix("<video") }
-        #expect(same.isEmpty)
-        let latin = try Self.text(language).split(separator: "\n").filter { line in
-            !line.hasPrefix("<video") && !line.isEmpty
-                && line.allSatisfy(\.isASCII)
-        }
-        #expect(latin.isEmpty)
+        let english = try Set(Self.words(Self.text("en")))
+        let words = try Self.words(Self.text(language))
+        #expect(!words.contains { english.contains($0) })
+        #expect(!words.contains { $0.allSatisfy(\.isASCII) })
+    }
+
+    /// The lines with words: not empty and not only a tag.
+    private static func words(_ text: String) -> [Substring] {
+        text.split(separator: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("<") }
+    }
+
+    /// The title block of each file is the README's: the app icon, the
+    /// title and one line, centered (Ethan, UI review of issue 1010).
+    @Test(arguments: WhatsNew.languages)
+    func each_file_starts_with_the_centered_icon_and_title(_ language: String) throws {
+        let lines = try Self.text(language).split(separator: "\n", omittingEmptySubsequences: false)
+        #expect(lines.first == #"<h1 align="center">"#)
+        #expect(lines.dropFirst().first == #"  <img src="../icon.png" width="128" alt="" />"#)
+        #expect(lines.contains(#"<p align="center">"#))
     }
 
     @Test
@@ -67,6 +82,8 @@ struct WhatsNewTests {
         #expect(FileManager.default.fileExists(atPath: url.path))
         let clip = url.deletingLastPathComponent().appending(path: "../clips/01-nested-projects.mp4").standardizedFileURL
         #expect(FileManager.default.fileExists(atPath: clip.path))
+        let icon = url.deletingLastPathComponent().appending(path: "../icon.png").standardizedFileURL
+        #expect(FileManager.default.fileExists(atPath: icon.path))
     }
 
     @Test

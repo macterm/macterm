@@ -13694,6 +13694,23 @@
         }
       }
     },
+    "What's New" : {
+      "comment" : "The name of the What's New tab in the sidebar.",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새로운 기능"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新功能"
+          }
+        }
+      }
+    },
     "What's New in Macterm" : {
       "localizations" : {
         "ko" : {
