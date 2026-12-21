@@ -72,7 +72,10 @@ struct ContextMenuKeybindTests {
     func a_context_menu_item_shows_the_binding_of_the_moment() {
         let action = HotkeyAction.newScratchTab
         let prior = Preferences.defaults.string(forKey: action.defaultsKey)
-        defer { HotkeyRegistry.setShortcutString(prior ?? action.defaultShortcut, for: action) }
+        defer {
+            HotkeyRegistry.setShortcutString(prior ?? action.defaultShortcut, for: action)
+            if prior == nil { Preferences.defaults.removeObject(forKey: action.defaultsKey) }
+        }
         HotkeyRegistry.setShortcutString("cmd+opt+k", for: action)
         let bound = SidebarOutlineMenu.item("New Scratch Tab", hotkey: action) {}
         #expect(bound.keyEquivalent == "k")
@@ -82,15 +85,5 @@ struct ContextMenuKeybindTests {
         let cleared = SidebarOutlineMenu.item("New Scratch Tab", hotkey: action) {}
         #expect(cleared.keyEquivalent.isEmpty)
         #expect(cleared.keyEquivalentModifierMask.isEmpty)
-    }
-
-    /// Remove of one row shows the key of its command; a set has none.
-    @Test
-    func remove_shows_the_key_of_one_row_only() {
-        let tab = SidebarItem.tab(projectID: UUID(), tabID: UUID())
-        let project = SidebarItem.project(UUID())
-        #expect(SidebarMenu.removeHotkey(for: [tab]) == .closeTab)
-        #expect(SidebarMenu.removeHotkey(for: [project]) == .removeProject)
-        #expect(SidebarMenu.removeHotkey(for: [tab, project]) == nil)
     }
 }

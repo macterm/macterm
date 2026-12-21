@@ -640,7 +640,7 @@ struct SidebarContent: View {
         case .divider:
             return .separator()
         case let .command(command):
-            return SidebarOutlineMenu.item(row.title, isEnabled: row.isEnabled, hotkey: command.hotkeyAction) {
+            return SidebarOutlineMenu.item(row.title, isEnabled: row.isEnabled, hotkey: row.hotkey) {
                 run(command, on: row.items)
             }
         case let .move(_, destinations):
@@ -659,7 +659,7 @@ struct SidebarContent: View {
                 }
             }
         case .remove:
-            return SidebarOutlineMenu.item(row.title, hotkey: SidebarMenu.removeHotkey(for: row.items)) {
+            return SidebarOutlineMenu.item(row.title, hotkey: row.hotkey) {
                 removeSelection(Set(row.items))
             }
         case .color:

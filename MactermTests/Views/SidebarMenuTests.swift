@@ -67,6 +67,53 @@ struct SidebarMenuTests {
         }
     }
 
+    /// A row shows the key of its action only when the key acts on the
+    /// rows that the menu acts on (the command target).
+    @Test
+    func a_row_shows_its_key_only_on_the_command_target() {
+        let shown = SidebarItem.tab(projectID: UUID(), tabID: UUID())
+        let other = SidebarItem.tab(projectID: UUID(), tabID: UUID())
+        let project = SidebarItem.project(UUID())
+        func key(_ kind: SidebarMenuRow.Kind, _ items: [SidebarItem]) -> HotkeyAction? {
+            SidebarMenu.hotkey(
+                for: SidebarMenuRow(kind: kind, title: "", items: items),
+                tabTarget: [shown],
+                projectTarget: [project]
+            )
+        }
+        #expect(key(.command(.renameTab), [shown]) == .renameTab)
+        #expect(key(.remove, [shown]) == .closeTab)
+        #expect(key(.command(.renameTab), [other]) == nil)
+        #expect(key(.remove, [other]) == nil)
+        #expect(key(.command(.renameProject), [project]) == .renameProject)
+        #expect(key(.remove, [project]) == .removeProject)
+        #expect(key(.remove, [.project(UUID())]) == nil)
+        #expect(key(.remove, [shown, project]) == nil, "a mixed set has no command")
+        #expect(key(.moveToScratchTabs, [shown]) == nil, "no command, no key")
+    }
+
+    /// A set that is the target (a selection of more rows) shows the key.
+    @Test
+    func a_selected_set_shows_the_key_of_its_remove() {
+        let tabs = [SidebarItem.tab(projectID: UUID(), tabID: UUID()), .tab(projectID: UUID(), tabID: UUID())]
+        let row = SidebarMenuRow(kind: .remove, title: "", items: tabs)
+        #expect(SidebarMenu.hotkey(for: row, tabTarget: tabs.reversed(), projectTarget: []) == .closeTab)
+    }
+
+    /// The menu of the tab that the window shows has its keys; the menu of
+    /// a tab that it does not show has none.
+    @Test
+    func only_the_shown_tab_has_keys() throws {
+        let f = try Fixture()
+        let shown = try f.tab(of: f.a.id)
+        let notShown = try f.tab(of: f.b.id)
+        try #require(f.state.tabTarget(store: f.store) == [shown])
+        let keys = f.rows([shown]).map(\.hotkey)
+        #expect(keys.contains(.renameTab))
+        #expect(keys.contains(.closeTab))
+        #expect(f.rows([notShown]).allSatisfy { $0.hotkey == nil })
+    }
+
     /// Ethan, ui-review 0697: "tab's context menu shouldn't show project
     /// actions".
     @Test

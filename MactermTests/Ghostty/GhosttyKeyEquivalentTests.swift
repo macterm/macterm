@@ -62,12 +62,28 @@ struct GhosttyKeyEquivalentTests {
         #expect(item.keyEquivalentModifierMask == [.control, .shift])
     }
 
-    /// A physical key (a W3C key name) maps through the U.S. table.
+    /// A named physical key shows: it types the same thing on every layout.
     @Test
-    func a_physical_key_shows_its_character() throws {
-        let item = try item(for: "scroll_to_top", in: "keybind = alt+bracket_left=scroll_to_top\n")
-        #expect(item.keyEquivalent == "[")
+    func a_named_physical_key_shows() throws {
+        let up = try #require(UnicodeScalar(NSUpArrowFunctionKey)).description
+        let item = try item(for: "scroll_to_top", in: "keybind = alt+arrow_up=scroll_to_top\n")
+        #expect(item.keyEquivalent == up)
         #expect(item.keyEquivalentModifierMask == [.option])
+    }
+
+    /// A physical key of the writing system types a different character on
+    /// each layout, so it shows no key rather than a guess.
+    @Test
+    func a_physical_key_of_the_writing_system_shows_no_key() throws {
+        let config = try config("keybind = alt+bracket_left=scroll_to_top\n")
+        defer { ghostty_config_free(config) }
+        let action = "scroll_to_top"
+        let trigger = ghostty_config_trigger(config, action, UInt(action.utf8.count))
+        #expect(trigger.tag == GHOSTTY_TRIGGER_PHYSICAL)
+        #expect(trigger.key.physical == GHOSTTY_KEY_BRACKET_LEFT)
+        let item = try item(for: action, in: "keybind = alt+bracket_left=scroll_to_top\n")
+        #expect(item.keyEquivalent.isEmpty)
+        #expect(item.keyEquivalentModifierMask.isEmpty)
     }
 
     /// A key that the user cleared shows no key, and clears a stale one.

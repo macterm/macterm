@@ -1,22 +1,26 @@
 import AppKit
 import GhosttyKit
 
-/// The key of a ghostty keybind as an `NSMenuItem` key equivalent, so that a
-/// context menu item of a ghostty action (Copy, Paste, Jump to Top) shows the
-/// key that the loaded config binds to it, as Ghostty.app's menus do.
+/// The key of a ghostty keybind as an `NSMenuItem` key equivalent. A context
+/// menu item of a ghostty action (Copy, Paste, Jump to Top) shows the key that
+/// the loaded config binds to that action.
 ///
 /// `ghostty_config_trigger` gives the last single-key trigger of an action.
-/// It gives a zero trigger (a physical `GHOSTTY_KEY_UNIDENTIFIED`) for an
-/// action with no binding, for a binding that `unbind` removed, and for an
-/// action bound only to a sequence (`ctrl+a>c`). Each of these shows no key.
-/// A key that AppKit cannot show as one character shows no key too.
+/// For an action with no binding, a binding that `unbind` removed, or a
+/// binding that is only a sequence (`ctrl+a>c`), it gives a zero trigger. Each
+/// of these shows no key.
 ///
-/// ghostty keeps performable bindings out of the reverse map, and its default
-/// ⌘C and ⌘V are performable. For Copy and Paste it gives the dedicated Copy
-/// and Paste keys, which no menu can show. So with the default config those
-/// items show no key, as the Copy and Paste items of Ghostty.app do. A binding
-/// of the user that is not performable (`ctrl+shift+c=copy_to_clipboard`)
-/// shows.
+/// ghostty does not put performable bindings in its reverse map. Its default
+/// ⌘C and ⌘V are performable. For Copy and Paste it gives the Copy and Paste
+/// keys of some keyboards, and a menu cannot show them. With the default
+/// config, Copy and Paste therefore show no key, as in the Edit menu of
+/// Ghostty.app.
+///
+/// A physical key of the writing system (a letter, a digit, a punctuation
+/// key) types a different character on each layout. Ghostty.app translates it
+/// through the current layout. Macterm shows no key for it, because a fixed
+/// table would show a character that the key does not type. A named key
+/// (an arrow, Home, End, a function key) shows.
 @MainActor
 enum GhosttyKeyEquivalent {
     /// Set the key equivalent of `item` from the trigger of `action` in
@@ -43,14 +47,16 @@ enum GhosttyKeyEquivalent {
         item.keyEquivalentModifierMask = []
     }
 
-    /// The character of the trigger's key, or nil when AppKit cannot show it.
+    /// The character of the trigger's key, or nil when a menu cannot show it.
+    /// A unicode key is lowercased: AppKit reads an uppercase key equivalent
+    /// as a chord with Shift.
     static func key(of trigger: ghostty_input_trigger_s) -> String? {
         switch trigger.tag {
         case GHOSTTY_TRIGGER_UNICODE:
             guard let scalar = UnicodeScalar(trigger.key.unicode) else { return nil }
-            return String(scalar)
+            return String(scalar).lowercased()
         case GHOSTTY_TRIGGER_PHYSICAL:
-            return physicalKeys[trigger.key.physical.rawValue]
+            return namedKeys[trigger.key.physical.rawValue]
         default:
             return nil
         }
@@ -67,21 +73,10 @@ enum GhosttyKeyEquivalent {
         return flags
     }
 
-    /// A physical key → the character of the key on a U.S. layout, the same
-    /// table as Ghostty.app's menus. A key that is not here shows no key.
-    private static let physicalKeys: [UInt32: String] = {
+    /// The physical keys that type the same thing on every layout, and their
+    /// AppKit key equivalents.
+    private static let namedKeys: [UInt32: String] = {
         var keys: [(ghostty_input_key_e, String)] = [
-            (GHOSTTY_KEY_BACKQUOTE, "`"),
-            (GHOSTTY_KEY_BACKSLASH, "\\"),
-            (GHOSTTY_KEY_BRACKET_LEFT, "["),
-            (GHOSTTY_KEY_BRACKET_RIGHT, "]"),
-            (GHOSTTY_KEY_COMMA, ","),
-            (GHOSTTY_KEY_EQUAL, "="),
-            (GHOSTTY_KEY_MINUS, "-"),
-            (GHOSTTY_KEY_PERIOD, "."),
-            (GHOSTTY_KEY_QUOTE, "'"),
-            (GHOSTTY_KEY_SEMICOLON, ";"),
-            (GHOSTTY_KEY_SLASH, "/"),
             (GHOSTTY_KEY_BACKSPACE, "\u{8}"),
             (GHOSTTY_KEY_ENTER, "\r"),
             (GHOSTTY_KEY_SPACE, " "),
@@ -97,22 +92,6 @@ enum GhosttyKeyEquivalent {
             (GHOSTTY_KEY_ARROW_RIGHT, function(NSRightArrowFunctionKey)),
             (GHOSTTY_KEY_ARROW_UP, function(NSUpArrowFunctionKey)),
         ]
-        let letters: [ghostty_input_key_e] = [
-            GHOSTTY_KEY_A, GHOSTTY_KEY_B, GHOSTTY_KEY_C, GHOSTTY_KEY_D, GHOSTTY_KEY_E, GHOSTTY_KEY_F, GHOSTTY_KEY_G,
-            GHOSTTY_KEY_H, GHOSTTY_KEY_I, GHOSTTY_KEY_J, GHOSTTY_KEY_K, GHOSTTY_KEY_L, GHOSTTY_KEY_M, GHOSTTY_KEY_N,
-            GHOSTTY_KEY_O, GHOSTTY_KEY_P, GHOSTTY_KEY_Q, GHOSTTY_KEY_R, GHOSTTY_KEY_S, GHOSTTY_KEY_T, GHOSTTY_KEY_U,
-            GHOSTTY_KEY_V, GHOSTTY_KEY_W, GHOSTTY_KEY_X, GHOSTTY_KEY_Y, GHOSTTY_KEY_Z,
-        ]
-        for (key, letter) in zip(letters, "abcdefghijklmnopqrstuvwxyz") {
-            keys.append((key, String(letter)))
-        }
-        let digits: [ghostty_input_key_e] = [
-            GHOSTTY_KEY_DIGIT_0, GHOSTTY_KEY_DIGIT_1, GHOSTTY_KEY_DIGIT_2, GHOSTTY_KEY_DIGIT_3, GHOSTTY_KEY_DIGIT_4,
-            GHOSTTY_KEY_DIGIT_5, GHOSTTY_KEY_DIGIT_6, GHOSTTY_KEY_DIGIT_7, GHOSTTY_KEY_DIGIT_8, GHOSTTY_KEY_DIGIT_9,
-        ]
-        for (key, digit) in zip(digits, "0123456789") {
-            keys.append((key, String(digit)))
-        }
         let functionKeys: [ghostty_input_key_e] = [
             GHOSTTY_KEY_F1, GHOSTTY_KEY_F2, GHOSTTY_KEY_F3, GHOSTTY_KEY_F4, GHOSTTY_KEY_F5, GHOSTTY_KEY_F6,
             GHOSTTY_KEY_F7, GHOSTTY_KEY_F8, GHOSTTY_KEY_F9, GHOSTTY_KEY_F10, GHOSTTY_KEY_F11, GHOSTTY_KEY_F12,

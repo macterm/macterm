@@ -26,6 +26,8 @@ struct SidebarMenuRow: Equatable {
     /// The rows of the sidebar that the action acts on.
     var items: [SidebarItem]
     var isEnabled = true
+    /// The keybind that the row shows at the right edge, or nil.
+    var hotkey: HotkeyAction?
 
     static let divider = SidebarMenuRow(kind: .divider, title: "", items: [])
 }
@@ -46,12 +48,42 @@ enum SidebarMenu {
     /// The rows for `items`, in the order of the sidebar rows. No rows for
     /// no items: the view draws the menu of the empty space.
     static func rows(for items: [SidebarItem], appState: AppState, store: ProjectStore) -> [SidebarMenuRow] {
-        if items.count > 1 { return setRows(items, appState: appState, store: store) }
-        switch items.first {
-        case let .tab(projectID, tabID): return tabRows(tabID, in: projectID, appState: appState, store: store)
-        case let .project(id): return projectRows(id, appState: appState, store: store)
-        case nil: return []
+        let rows: [SidebarMenuRow] = if items.count > 1 {
+            setRows(items, appState: appState, store: store)
+        } else {
+            switch items.first {
+            case let .tab(projectID, tabID): tabRows(tabID, in: projectID, appState: appState, store: store)
+            case let .project(id): projectRows(id, appState: appState, store: store)
+            case nil: []
+            }
         }
+        let tabTarget = appState.tabTarget(store: store)
+        let projectTarget = appState.projectTarget(store: store)
+        return rows.map { row in
+            var row = row
+            row.hotkey = hotkey(for: row, tabTarget: tabTarget, projectTarget: projectTarget)
+            return row
+        }
+    }
+
+    /// The keybind of the row's action, only when the key acts on the rows
+    /// that the menu acts on. The menu acts on the clicked rows; the key acts
+    /// on the command target (`AppState.tabTarget`, `AppState.projectTarget`).
+    /// On a row that is not the target, the key would act on another row, so
+    /// the row shows no key.
+    static func hotkey(for row: SidebarMenuRow, tabTarget: [SidebarItem], projectTarget: [SidebarItem]) -> HotkeyAction? {
+        guard !row.items.isEmpty else { return nil }
+        let tabs = row.items.allSatisfy(\.isTab)
+        let action: HotkeyAction? = switch row.kind {
+        case let .command(command): command.hotkeyAction
+        case .remove: tabs ? .closeTab : row.items.contains(where: \.isTab) ? nil : .removeProject
+        case .move,
+             .moveToScratchTabs,
+             .color,
+             .divider: nil
+        }
+        guard let action else { return nil }
+        return Set(row.items) == Set(tabs ? tabTarget : projectTarget) ? action : nil
     }
 
     /// A set of rows: the move to a project, a divider, Remove. A set that
@@ -148,14 +180,6 @@ enum SidebarMenu {
             items: items,
             isEnabled: !destinations.isEmpty
         )
-    }
-
-    /// The keybind that Remove of one row shows: Close Tab for a tab,
-    /// Remove Project for a project. A set has no command of its own, so its
-    /// Remove shows no key.
-    static func removeHotkey(for items: [SidebarItem]) -> HotkeyAction? {
-        guard items.count == 1, let item = items.first else { return nil }
-        return item.isTab ? .closeTab : .removeProject
     }
 
     private static func removeRow(_ items: [SidebarItem]) -> SidebarMenuRow {
