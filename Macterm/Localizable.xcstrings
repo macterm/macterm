@@ -1650,6 +1650,38 @@
         }
       }
     },
+    "Ask before closing" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "닫기 전에 확인"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭前询问"
+          }
+        }
+      }
+    },
+    "Asks before a close, a quit or a restart ends a program." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "닫기, 종료 또는 다시 시작으로 프로그램이 끝나기 전에 확인합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在关闭、退出或重启结束程序之前询问。"
+          }
+        }
+      }
+    },
     "Asks for Touch ID, or your login password, before it fills in or shows a saved password." : {
       "localizations" : {
         "ko" : {
@@ -2775,6 +2807,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "关闭在此时间内未使用的草稿标签页。有程序正在运行的标签页会保持打开。"
+          }
+        }
+      }
+    },
+    "Closing" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "닫기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭"
           }
         }
       }
@@ -6547,6 +6595,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "需要登录"
+          }
+        }
+      }
+    },
+    "Never" : {
+      "comment" : "Ask before closing: never ask",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "안 함"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从不"
           }
         }
       }
@@ -13756,6 +13821,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "警告"
+          }
+        }
+      }
+    },
+    "When a program runs" : {
+      "comment" : "Ask before closing: ask only when a program runs in the pane",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프로그램이 실행 중일 때"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "有程序运行时"
           }
         }
       }

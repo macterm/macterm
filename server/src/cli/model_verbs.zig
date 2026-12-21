@@ -37,7 +37,7 @@ const scope_option: Option = .{ .names = &.{"--project"}, .value = "project", .a
 const list_project_option: Option = .{ .names = &.{"--project"}, .value = "project", .abstract = "Project to list (name, UUID, or index). The default is the active project." };
 const project_argument: Argument = .{ .name = "project", .abstract = "Project name, path of names (quote it: \"Work>api\"), UUID, or index." };
 const tab_argument: Argument = .{ .name = "tab", .abstract = "Tab title, UUID, or index (tab:3)." };
-const tab_force_option: Option = .{ .names = &.{"--force"}, .abstract = "Close even if a pane has a running program. While the app runs, you need this only if confirm-close-surface is true or always in the Ghostty config." };
+const tab_force_option: Option = .{ .names = &.{"--force"}, .abstract = "Close even if a pane has a running program. While the app runs, you need this only if Ask before closing is When a program runs or Always in Settings." };
 const window_option: Option = .{ .names = &.{"--window"}, .value = "window", .abstract = "Window to select it in (index or id). The default is the focused window." };
 
 pub const project_list_command: Command = .{
@@ -75,7 +75,7 @@ pub const project_move_command: Command = .{
 pub const project_remove_command: Command = .{
     .name = "remove",
     .abstract = "Remove a project and every project inside it. This kills the zmx sessions of their panes.",
-    .options = &([_]Option{.{ .names = &.{"--force"}, .abstract = "Remove even if a pane of one of them has a running program. While the app runs, you need this only if confirm-close-surface is true or always in the Ghostty config." }} ++ cli.connection_options),
+    .options = &([_]Option{.{ .names = &.{"--force"}, .abstract = "Remove even if a pane of one of them has a running program. While the app runs, you need this only if Ask before closing is When a program runs or Always in Settings." }} ++ cli.connection_options),
     .arguments = &.{project_argument},
 };
 
@@ -150,7 +150,7 @@ pub const pane_focus_command: Command = .{
 pub const pane_close_command: Command = .{
     .name = "close",
     .abstract = "Close a pane. This kills its zmx session.",
-    .options = &([_]Option{ cli.project_option, cli.tab_option, cli.pane_option, cli.session_option, .{ .names = &.{"--force"}, .abstract = "Close even if a program is running. While the app runs, you need this only if confirm-close-surface is true or always in the Ghostty config." } } ++ cli.connection_options),
+    .options = &([_]Option{ cli.project_option, cli.tab_option, cli.pane_option, cli.session_option, .{ .names = &.{"--force"}, .abstract = "Close even if a program is running. While the app runs, you need this only if Ask before closing is When a program runs or Always in Settings." } } ++ cli.connection_options),
 };
 
 pub const pane_zoom_command: Command = .{

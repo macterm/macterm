@@ -84,6 +84,24 @@ struct SearchEngineTests {
         #expect(index.search(SearchQuery("macterm")).map(\.index) == [1, 0])
     }
 
+    @Test
+    func a_tie_key_breaks_a_tie_of_score_before_the_title_length() {
+        let titles = ["xy", "x", "xz"]
+        #expect(SearchIndex(titles.map { [$0] }).search(SearchQuery("x")).map(\.index) == [1, 0, 2])
+        let keyed = SearchIndex(titles.map { [$0] }, tieKeys: [0, 1, 0])
+        #expect(keyed.search(SearchQuery("x")).map(\.index) == [0, 2, 1], "the lower key first, then the shorter title")
+        #expect(keyed.search(SearchQuery("x"), limit: 2).map(\.index) == [0, 2])
+        #expect(SearchIndex(titles.map { [$0] }, tieKeys: [5, 5, 5]).search(SearchQuery("x")).map(\.index) == [1, 0, 2])
+    }
+
+    @Test
+    func a_search_can_read_only_the_first_fields() {
+        let index = SearchIndex([["other", "macterm"], ["macterm", "other"]])
+        #expect(index.search(SearchQuery("macterm"), fields: 1).map(\.index) == [1])
+        #expect(index.search(SearchQuery("macterm"), among: [0], fields: 1).isEmpty)
+        #expect(index.search(SearchQuery("macterm"), fields: 2).map(\.index) == [1, 0])
+    }
+
     // MARK: - Highlights
 
     @Test

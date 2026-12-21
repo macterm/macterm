@@ -417,13 +417,16 @@ final class GhosttyApp {
     /// The first launch with Macterm's terminal settings copies the theme,
     /// the font family, the font size and the padding of the user's ghostty config into them
     /// (`TerminalSettings.copied`), so the look does not change at the
-    /// update. One time for this install, never under a hermetic run.
+    /// update. Then the same for `confirm-close-surface`
+    /// (`ConfirmCloseSurface.copied`), with a flag of its own, so a user who
+    /// set it to ask keeps the question. One time for this install each,
+    /// never under a hermetic run.
     private func copyTerminalSettingsOnce() {
         guard !MactermConfig.isHermetic else { return }
+        // Its init adds `~/.config/macterm/config.ghostty` to the custom
+        // files on the first launch, so the copies read that file too.
+        _ = MactermConfig.shared
         Preferences.shared.copyTerminalSettingsOnce {
-            // Its init adds `~/.config/macterm/config.ghostty` to the custom
-            // files on the first launch, so the copy reads that file too.
-            _ = MactermConfig.shared
             var ignored: [String] = []
             let userLayers = buildConfig(missingPaths: &ignored, mactermLayers: false)
             defer { userLayers.map(ghostty_config_free) }
@@ -433,6 +436,11 @@ final class GhosttyApp {
                 + "font size \(settings.fontSize), padding \(settings.paddingX) \(settings.paddingY)"
             logger.info("copied the terminal settings: \(summary, privacy: .public)")
             return settings
+        }
+        Preferences.shared.copyConfirmCloseSurfaceOnce {
+            let value = ConfirmCloseSurface.copied(userConfigText: MactermConfig.userGhosttyConfigText())
+            logger.info("copied confirm-close-surface: \(value?.rawValue ?? "none", privacy: .public)")
+            return value
         }
     }
 
