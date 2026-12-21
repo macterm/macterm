@@ -827,6 +827,14 @@ final class Preferences {
         }
     }
 
+    /// The font family of the panes. Empty is libghostty's built-in font.
+    var terminalFontFamily: String {
+        didSet {
+            Keys.terminalFontFamily.write(terminalFontFamily, to: defaults)
+            terminalSettingDidChange()
+        }
+    }
+
     /// The font size of the panes, in points.
     var terminalFontSize: Double {
         didSet {
@@ -864,13 +872,14 @@ final class Preferences {
         TerminalSettings(
             lightTheme: terminalLightTheme,
             darkTheme: terminalDarkTheme,
+            fontFamily: terminalFontFamily,
             fontSize: terminalFontSize,
             paddingX: terminalPaddingX,
             paddingY: terminalPaddingY
         )
     }
 
-    /// Copies the theme, the font size and the padding of the user's ghostty
+    /// Copies the theme, the font family, the font size and the padding of the user's ghostty
     /// config into the terminal settings, one time for this install, before
     /// the first config load (`GhosttyApp`). From then on, those lines of the
     /// ghostty config do nothing. Returns true when it copied.
@@ -883,6 +892,7 @@ final class Preferences {
         defer { isCopyingTerminalSettings = false }
         terminalLightTheme = settings.lightTheme
         terminalDarkTheme = settings.darkTheme
+        terminalFontFamily = settings.fontFamily
         terminalFontSize = settings.fontSize
         terminalPaddingX = settings.paddingX
         terminalPaddingY = settings.paddingY
@@ -1128,6 +1138,7 @@ final class Preferences {
         windowOpacity = Keys.windowOpacity.read(defaults)
         terminalLightTheme = Keys.terminalLightTheme.read(defaults)
         terminalDarkTheme = Keys.terminalDarkTheme.read(defaults)
+        terminalFontFamily = Keys.terminalFontFamily.read(defaults)
         terminalFontSize = Keys.terminalFontSize.read(defaults)
         terminalPaddingX = Keys.terminalPaddingX.read(defaults)
         terminalPaddingY = Keys.terminalPaddingY.read(defaults)
@@ -1334,6 +1345,11 @@ final class Preferences {
         static let terminalDarkTheme = PreferenceStorageKey(
             "macterm.terminal.darkTheme", default: TerminalSettings.defaults.darkTheme, normalize: themeName(light: false)
         )
+        static let terminalFontFamily = PreferenceStorageKey(
+            "macterm.terminal.fontFamily", default: TerminalSettings.defaults.fontFamily,
+            normalize: TerminalSettings.normalized(fontFamily:)
+        )
+
         static let terminalFontSize = PreferenceStorageKey("macterm.terminal.fontSize", default: TerminalSettings.defaults.fontSize) {
             min(max($0, TerminalSettings.fontSizeRange.lowerBound), TerminalSettings.fontSizeRange.upperBound)
         }

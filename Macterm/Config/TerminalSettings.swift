@@ -1,7 +1,7 @@
 import Foundation
 
 /// The terminal keys that Macterm's Settings own: the theme of each side, the
-/// font size and the window padding.
+/// font family, the font size and the window padding.
 ///
 /// Macterm writes them in `macterm-overrides.conf` at every load
 /// (`MactermConfig.overridesBody`), so they win over every file of the
@@ -18,6 +18,9 @@ struct TerminalSettings: Equatable {
     /// themes folder of ghostty, or the path of a theme file.
     var lightTheme: String
     var darkTheme: String
+    /// The name of a font family of the Mac. Empty is libghostty's built-in
+    /// font (JetBrains Mono).
+    var fontFamily: String
     /// In points. A pane whose size the user changed with a key keeps that
     /// size (libghostty's `font_size_adjusted`).
     var fontSize: Double
@@ -30,6 +33,7 @@ struct TerminalSettings: Equatable {
     static let defaults = TerminalSettings(
         lightTheme: "eyesclosed",
         darkTheme: "eyesclosed",
+        fontFamily: "",
         fontSize: 16,
         paddingX: 12,
         paddingY: 12
@@ -55,12 +59,41 @@ struct TerminalSettings: Equatable {
 
     /// The lines of the overrides layer.
     var overrideLines: [String] {
-        [
-            "theme = \(themeValue)",
+        ["theme = \(themeValue)"] + fontFamilyLines + [
             "font-size = \(Self.format(fontSize))",
             "window-padding-x = \(paddingX)",
             "window-padding-y = \(paddingY)",
         ]
+    }
+
+    /// An empty value clears a font list of libghostty, so the user's
+    /// families and fallback families of each style do nothing. With no
+    /// list for a style, libghostty takes the styles of `font-family`.
+    /// A character that a font does not have still comes from the fonts of
+    /// macOS (libghostty's fallback search), for example Korean, Japanese
+    /// and Chinese text.
+    var fontFamilyLines: [String] {
+        var lines = [#"font-family = """#]
+        if !fontFamily.isEmpty {
+            lines.append("font-family = \"\(fontFamily)\"")
+        }
+        return lines + ["font-family-bold", "font-family-italic", "font-family-bold-italic"].map { "\($0) = \"\"" }
+    }
+
+    /// A quote or a line break would end the quoted value of the line.
+    static func canWrite(fontFamily name: String) -> Bool {
+        !name.contains("\"") && !name.contains(where: \.isNewline)
+    }
+
+    /// The stored value of a family: the built-in font's name, an installed
+    /// copy of it, or a name that cannot be written is the built-in font
+    /// (empty), so the menu has one row for it.
+    static func normalized(fontFamily name: String) -> String {
+        let name = name.trimmingCharacters(in: .whitespaces)
+        guard canWrite(fontFamily: name),
+              name.caseInsensitiveCompare(TerminalFontCatalog.builtInName) != .orderedSame
+        else { return defaults.fontFamily }
+        return name
     }
 
     /// A whole number without a decimal point, as a user writes it.
@@ -71,16 +104,17 @@ struct TerminalSettings: Equatable {
     // MARK: - The copy from the ghostty config
 
     /// The settings that keep the look that the user had before Macterm's
-    /// settings won: the theme, the font size and the padding of their
+    /// settings won: the theme, the font family, the font size and the padding of their
     /// ghostty config, over Macterm's defaults. Macterm does this one time
     /// (`Preferences.copyTerminalSettingsOnce`).
     ///
     /// - `theme`: the two sides that libghostty merged from the user's files
     ///   and includes, nil when no file sets a theme.
-    /// - The font size and the padding come from the raw text of the root
+    /// - The font family, the font size and the padding come from the raw text of the root
     ///   files (`GhosttyConfigText`): the C API cannot tell a value that the
     ///   user set from ghostty's default, and it has no shape for the padding.
-    ///   A value in an include is not seen.
+    ///   A value in an include is not seen. The font family is the first
+    ///   family of the user's `font-family` list.
     /// - A padding with two values (`window-padding-x = 2,8`) has no single
     ///   setting, so it is not copied unless both values are the same.
     static func copied(theme: ThemeResolver.Sides?, userConfigText: String?) -> TerminalSettings {
@@ -90,6 +124,9 @@ struct TerminalSettings: Equatable {
             settings.darkTheme = theme.dark
         }
         guard let text = userConfigText else { return settings }
+        if let family = firstFontFamily(GhosttyConfigText.values(of: "font-family", inConfigText: text)) {
+            settings.fontFamily = normalized(fontFamily: family)
+        }
         if let size = GhosttyConfigText.lastValue(of: "font-size", inConfigText: text).flatMap(Double.init),
            fontSizeRange.contains(size)
         {
@@ -102,6 +139,16 @@ struct TerminalSettings: Equatable {
             settings.paddingY = y
         }
         return settings
+    }
+
+    /// The first family of the list that the lines make: an empty value
+    /// clears the list, and any other value adds a family to it.
+    private static func firstFontFamily(_ values: [String]) -> String? {
+        var list: [String] = []
+        for value in values {
+            if value.isEmpty { list.removeAll() } else { list.append(value) }
+        }
+        return list.first
     }
 
     /// One padding value, or two that are the same (ghostty's `a,b` form).
