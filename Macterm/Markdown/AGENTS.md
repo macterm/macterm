@@ -12,7 +12,7 @@ This file loads when you work in `Macterm/Markdown/`. The root `AGENTS.md` has t
 - The focus goes to the view through `FocusRestoration`, as for a terminal (`surface.contentView`). A click in the view focuses the pane (`MarkdownView.onFocus`).
 - A file on a host and `macterm:whats-new` show their path until the view can read them (`Pane.localMarkdownURL` is nil).
 - The context menu is `MarkdownPaneMenu`: Back, Forward, Copy, Open in Editor, Open with Default App, Reload, then the splits and Zoom.
-- **Edit is one function** (`MarkdownView.edit`): the Edit pill of the pane (always shown with its word, the first pill of the row: Edit, Back, Zoomed), ⌘E, Open in Editor of the menu and the button of an empty state. It opens the file where a ⌘-click on the path would open it (`AppState.openInEditor`).
+- **Edit is one function** (`MarkdownView.edit`): the Edit pill of the pane (a `ModePill` as the other pills, the first of the row: Edit, Back, Zoomed), ⌘E, Open in Editor of the menu and the button of an empty state. It opens the file where a ⌘-click on the path would open it (`AppState.openInEditor`).
 - The pane draws the system text background only where the window's background gives the text a contrast under 4.5 (`MarkdownHostView.needsTextBackground`).
 - The previews (tab switcher, Capture Pane, the fade on close) are a bitmap of the view (`PanePreviewCapture`).
 

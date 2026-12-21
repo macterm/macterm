@@ -37,9 +37,7 @@ struct MarkdownPane: View {
                     ModePill(
                         title: String(localized: "Edit", comment: "Pill of a Markdown pane: open the file in the editor"),
                         systemImage: "pencil",
-                        help: String(localized: "Open the file in the editor"),
-                        // A button with its word, always (issue 1039).
-                        showsTitle: true
+                        help: String(localized: "Open the file in the editor")
                     ) { [weak surface] in
                         surface?.markdownView?.edit()
                     }
