@@ -3,7 +3,20 @@ name: GitHub
 description: "Show the pull requests and the issues of the project, and check out a pull request"
 icon: icon.png
 authors: [thdxg]
+# Each count card comes before its list. On a new project screen, the
+# cards fill a block of 4 columns: Issue Count above Issues, and PR Count
+# to the left of Pull Requests.
 cards:
+  - name: Issue Count
+    palette: issues
+    node: count
+    size: small
+    template: stats
+  - name: PR Count
+    palette: pull-requests
+    node: count
+    size: small
+    template: stats
   - name: Pull Requests
     palette: pull-requests
     node: open

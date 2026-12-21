@@ -434,7 +434,7 @@ struct ExtensionCardsTests {
     /// runs. Kubernetes has no `when:`: its listing says "Needs kubectl".
     @Test(arguments: [
         "claude-code/Sessions", "docker/Containers", "podman/Containers", "git/Worktrees", "github/Pull Requests",
-        "github/Issues",
+        "github/Issues", "github/PR Count", "github/Issue Count",
     ])
     func a_repository_card_whose_when_fails_shows_its_reason(id: String) async throws {
         let store = Self.repositoryStore()
@@ -501,9 +501,13 @@ struct ExtensionCardsTests {
 
     /// A GitHub card in a folder with no GitHub repository fails with one
     /// short line, so the card shows it (gh.sh).
+    /// The count cards ask `gh api`, which puts the field that needs the
+    /// repository before the line.
     @Test(arguments: [
         "no git remotes found",
         "none of the git remotes configured for this repository point to a known GitHub host",
+        "error parsing \"owner\" value: no git remotes found",
+        "error parsing \"owner\" value: none of the git remotes configured for this repository point to a known GitHub host",
     ])
     func a_github_card_with_no_repository_fails_with_one_line(message: String) throws {
         let folder = URL(fileURLWithPath: #filePath)
@@ -518,6 +522,47 @@ struct ExtensionCardsTests {
         )
         #expect(result.status != 0)
         #expect(result.stderr == "Not a GitHub repository")
+    }
+
+    /// Each GitHub count card asks GitHub for the total count of the open
+    /// items in one call, not for a list that it counts: a list has a
+    /// limit, and a count past it would be wrong (issue 0928).
+    @Test(arguments: [
+        (palette: "github/pull-requests", field: "pullRequests(states: OPEN)"),
+        (palette: "github/issues", field: "issues(states: OPEN)"),
+    ])
+    func a_github_count_card_asks_for_the_total_count(palette id: String, field: String) throws {
+        let folder = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("extensions/github", isDirectory: true)
+        let palette = try #require(Self.repositoryStore().palette(id: id))
+        let node = try #require(palette.nodes["count"])
+        let command = try #require(node.listing?.command)
+        let arguments = FileManager.default.temporaryDirectory.appendingPathComponent("macterm-gh-args-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: arguments) }
+        let bin = try Self.stubBin("gh", body: "printf '%s\\n' \"$@\" > '\(arguments.path)'")
+        defer { try? FileManager.default.removeItem(at: bin) }
+        let result = try Self.runListing(command, bin: bin, environment: ["MACTERM_EXTENSION_DIR": folder.path])
+        #expect(result.status == 0)
+        let asked = try String(contentsOf: arguments, encoding: .utf8)
+        #expect(asked.hasPrefix("api\ngraphql\n"))
+        #expect(asked.contains("\(field) { totalCount }"))
+        #expect(!asked.contains("--limit"))
+    }
+
+    /// With no file, the GitHub cards fill a block of 4 columns under the
+    /// project card: each count card is beside its list (issue 0928).
+    @Test
+    func the_github_count_cards_are_beside_their_lists_by_default() {
+        let offers = ExtensionCard.all(in: Self.repositoryStore())
+            .filter { $0.id.hasPrefix("github/") }
+            .map(\.offer)
+        let screen = CardArrangement.derived(extensionOffers: offers).screen
+        let cells = Dictionary(uniqueKeysWithValues: screen.map { ($0.card, $0.cell) })
+        #expect(cells["github/Issue Count"] == CardLattice.Cell(column: 0, row: 1))
+        #expect(cells["github/Issues"] == CardLattice.Cell(column: 0, row: 3))
+        #expect(cells["github/PR Count"] == CardLattice.Cell(column: 1, row: 1))
+        #expect(cells["github/Pull Requests"] == CardLattice.Cell(column: 2, row: 1))
     }
 
     /// The `when:` of claude-code passes for `claude` on the PATH and for

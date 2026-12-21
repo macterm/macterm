@@ -102,3 +102,16 @@ nodes:
     export: { NUMBER: .number, URL: .url }
     enter: pull
     alt: { title: Open in Browser, open: .url }
+  # The PR Count card (extension.yaml, template: stats): the exact number
+  # of open pull requests, as one row. GitHub's totalCount counts them all in
+  # one call, so the number is right past any list limit. A failed call
+  # shows its error, and an answer with no count gives no row: never a
+  # wrong number. Return goes to the list of the open pull requests.
+  count:
+    list: |
+      query='query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { pullRequests(states: OPEN) { totalCount } } }'
+      "$MACTERM_EXTENSION_DIR/gh.sh" --card api graphql -f query="$query" -F owner='{owner}' -F name='{repo}' \
+        --jq '.data.repository.pullRequests.totalCount | numbers | {title: "Open PRs", count: tostring}'
+    title: .title
+    detail: .count
+    enter: open
