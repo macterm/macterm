@@ -3,7 +3,7 @@ import AppKit
 import Testing
 
 /// The menu of the sidebar's plus button (issue 1057): its items, their
-/// keybinds, and no chord of its own.
+/// keybinds, and no chord of its own. A click makes a new menu.
 @MainActor
 struct SidebarAddButtonTests {
     private func context() -> AppCommandContext {
@@ -32,39 +32,20 @@ struct SidebarAddButtonTests {
         let parsed = try #require(HotkeyRegistry.parseShortcut(shortcut))
         #expect(project.keyEquivalentModifierMask == parsed.modifiers)
         #expect(!project.keyEquivalent.isEmpty)
+        if shortcut == HotkeyAction.openProject.defaultShortcut {
+            #expect(project.keyEquivalent == "o")
+            #expect(project.keyEquivalentModifierMask == [.command])
+        }
     }
 
     @Test
-    func the_menu_is_made_at_each_open_and_answers_no_chord() throws {
-        let menu = SidebarAddMenu()
-        menu.context = context()
-        let nsMenu = menu.makeMenu()
-        // Only the face of the pull-down button until it opens.
-        #expect(nsMenu.items.count == 1)
-        menu.menuNeedsUpdate(nsMenu)
-        #expect(nsMenu.items.count == 1 + SidebarAddMenu.commands.count)
-        menu.menuNeedsUpdate(nsMenu)
-        #expect(nsMenu.items.count == 1 + SidebarAddMenu.commands.count)
-
-        let event = try #require(NSEvent.keyEvent(
-            with: .keyDown,
-            location: .zero,
-            modifierFlags: [.command, .shift],
-            timestamp: 0,
-            windowNumber: 0,
-            context: nil,
-            characters: "T",
-            charactersIgnoringModifiers: "t",
-            isARepeat: false,
-            keyCode: 17
-        ))
-        var target: AnyObject?
-        var action: Selector?
-        #expect(!menu.menuHasKeyEquivalent(nsMenu, for: event, target: &target, action: &action))
-
-        // The open menu shows the keybinds, and a closed one keeps none.
-        #expect(nsMenu.items.contains { !$0.keyEquivalent.isEmpty })
-        menu.menuDidClose(nsMenu)
-        #expect(!nsMenu.items.contains { !$0.keyEquivalent.isEmpty || !$0.keyEquivalentModifierMask.isEmpty })
+    func the_menu_is_in_no_view_so_it_answers_no_chord() {
+        let menu = SidebarAddMenu.menu(in: context())
+        #expect(menu.items.count == SidebarAddMenu.commands.count)
+        // The keybinds show, but a menu that is in no view's hierarchy is
+        // never asked for a key equivalent: KeyRouter owns each chord.
+        #expect(menu.items.contains { !$0.keyEquivalent.isEmpty })
+        #expect(menu.delegate == nil)
+        #expect(menu.supermenu == nil)
     }
 }
