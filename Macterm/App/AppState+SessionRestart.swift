@@ -51,12 +51,13 @@ extension AppState {
     func outdatedSessionHelp(_ pane: Pane) -> String {
         if runsKeptV1Session(pane) {
             return String(localized: """
-            This session is from an older version of Macterm. Programs in it can fail to open \
-            protected folders, such as Documents. Click to restart it in a new shell.
+            This session is from an older version of Macterm. Some new features may not work. \
+            Programs in it can fail to open protected folders, such as Documents. Click to \
+            restart it in a new shell.
             """)
         }
         return String(localized: """
-        This session is from an older version of Macterm. \
+        This session is from an older version of Macterm. Some new features may not work. \
         Click to restart it.
         """)
     }
