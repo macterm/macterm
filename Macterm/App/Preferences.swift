@@ -458,6 +458,14 @@ final class Preferences {
         return visible
     }
 
+    /// Show the plus button in the sidebar's part of the toolbar
+    /// (`SidebarAddButton`, issue 1057). On by default. It keeps the key of
+    /// the New Project button at the foot of the sidebar, which it replaced:
+    /// a user who hid that button keeps the plus button hidden.
+    var showSidebarAddButton: Bool {
+        didSet { Keys.showSidebarAddButton.write(showSidebarAddButton, to: defaults) }
+    }
+
     /// Show a preview of a tab while the pointer rests on its sidebar row
     /// (`SidebarTabPreview`, issue 0972). On by default.
     var showSidebarTabPreview: Bool {
@@ -1169,6 +1177,7 @@ final class Preferences {
         recentTabCandidates = Keys.recentTabCandidates.read(defaults)
         autoAssignProjectColors = Keys.autoAssignProjectColors.read(defaults)
         projectMemory = Keys.projectMemory.read(defaults)
+        showSidebarAddButton = Keys.showSidebarAddButton.read(defaults)
         showSidebarTabPreview = Keys.showSidebarTabPreview.read(defaults)
         showProjectNewTabButton = Keys.showProjectNewTabButton.read(defaults)
         reconnectRemotePanes = Keys.reconnectRemotePanes.read(defaults)
@@ -1283,10 +1292,6 @@ final class Preferences {
         // connections switch is gone, so its key is dead. Removing it again
         // costs nothing, so no flag guards it.
         defaults.removeObject(forKey: "macterm.remote.backgroundSSHConnections")
-        // The New Project button at the foot of the sidebar is gone: the
-        // plus button of the sidebar's toolbar replaces it (issue 1057), so
-        // the key of its Settings toggle is dead. No flag guards it.
-        defaults.removeObject(forKey: "macterm.sidebar.showNewProjectButton")
     }
 
     /// Reads the two-layer config preference. The single-path key came from the
@@ -1397,6 +1402,8 @@ final class Preferences {
         static let projectMemory = PreferenceStorageKey("macterm.memory.enabled", default: false)
         static let legacyProjectMemoryPanelVisible = PreferenceStorageKey("macterm.memory.panelVisible", default: false)
         static let showSidebarTabPreview = PreferenceStorageKey("macterm.sidebar.tabPreview", default: true)
+        /// The key of the old New Project button, kept (issue 1057).
+        static let showSidebarAddButton = PreferenceStorageKey("macterm.sidebar.showNewProjectButton", default: true)
         static let showProjectNewTabButton = PreferenceStorageKey("macterm.sidebar.showProjectNewTabButton", default: true)
         static let reconnectRemotePanes = PreferenceStorageKey("macterm.remote.reconnectDroppedPanes", default: true)
         static let textFilePlacement = PreferenceStorageKey("macterm.textFiles.placement", default: TextFilePlacement.split)

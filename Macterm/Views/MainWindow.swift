@@ -125,6 +125,7 @@ struct MainWindow: View {
         // fullSizeContentView window, not something we do separately. Read in
         // body so flipping the setting re-applies live.
         let chromeHidden = preferences.hideTitleBar
+        let showsSidebarAddButton = preferences.showSidebarAddButton
         return NavigationSplitView(columnVisibility: $columnVisibility) {
             SidebarContent(
                 presentation: sidebarPresentation,
@@ -156,6 +157,16 @@ struct MainWindow: View {
             // titlebar safe-area inset reserved; ignoring it is what lets
             // rows actually start at the window's top edge.
             .ignoresSafeArea(chromeHidden ? .container : [], edges: .top)
+            // A toolbar item of the sidebar column: AppKit hides it with the
+            // column (issue 1057). A structural branch, so that the toggle
+            // in Settings removes the item and leaves no empty slot.
+            .toolbar {
+                if showsSidebarAddButton {
+                    ToolbarItem(placement: .navigation) {
+                        SidebarAddButton(appState: appState, projectStore: projectStore)
+                    }
+                }
+            }
         } detail: {
             ZStack {
                 // The window's NSWindow.backgroundColor (set by WindowAppearance)
