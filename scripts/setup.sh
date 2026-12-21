@@ -245,7 +245,10 @@ install_server() {
   rm -rf "$SERVER_DIR"
   mkdir -p "$SERVER_DIR"
   # The tarball's file is `zmx` (build-server.sh); the app calls it `macterm`.
-  tar xzf "$(scripts/build-server.sh file "$dir" universal-macos)" -O zmx > "$SERVER_DIR/macterm"
+  # `unpack` fails before tar runs when the folder has no single build: a
+  # path from `$(…)` in an argument does not stop the script, and tar then
+  # reads stdin (issue 1069).
+  scripts/build-server.sh unpack "$dir" universal-macos > "$SERVER_DIR/macterm"
   chmod +x "$SERVER_DIR/macterm"
   # The other builds go into the bundle as gzip files of the bare binary, for
   # an install on a host with no download. embed-server.sh adds the macOS one
@@ -253,7 +256,7 @@ install_server() {
   local target
   for target in $(scripts/build-server.sh targets); do
     [[ "$target" == universal-macos ]] && continue
-    tar xzf "$(scripts/build-server.sh file "$dir" "$target")" -O zmx | gzip -n -9 > "$SERVER_DIR/macterm-$key-$target.gz"
+    scripts/build-server.sh unpack "$dir" "$target" | gzip -n -9 > "$SERVER_DIR/macterm-$key-$target.gz"
   done
   cp "$dir/macterm-$key-server.json" "$SERVER_MANIFEST"
   rm -f "$OLD_RELEASE_FILE" "$OLD_STAMP"

@@ -19,6 +19,9 @@
 #   scripts/build-server.sh file <dir> <target>
 #                                          print the path of the tarball of
 #                                          <target>, from the manifest
+#   scripts/build-server.sh unpack <dir> <target>
+#                                          write the binary of <target> to
+#                                          stdout
 #   scripts/build-server.sh stage <dir> <tag> <out>
 #                                          copy the build of <dir> to <out>,
 #                                          with the tag in each file name
@@ -50,6 +53,12 @@
 # the key that verifies, in the order in which the uploads ended. It writes it as `macterm-<key>-server.json`, so a
 # downloaded build reads as a local build. Get a tarball's name from the
 # manifest (`file`). Do not make the name.
+#
+# A folder holds the build of one key: `build` removes the files of other
+# keys, and `verify` and `file` fail when the folder has more than one
+# manifest. Before this, a stale build next to a new one made setup's
+# `tar xzf "$(… file …)"` read an empty path, and tar then waited on stdin
+# (issue 1069). Read a tarball with `unpack`, which fails before tar runs.
 #
 # The build needs macOS (lipo makes the universal binary) and Zig
 # $ZIG_VERSION. Zig cannot link with Xcode 26.4 or later (zig#31658), so CI
@@ -217,19 +226,20 @@ with open(os.path.join(folder, f"macterm-{key}-server.json"), "w") as f:
 PY
 }
 
-# Exit 0 when `dir` holds one manifest (of `key`, when given) whose targets
+# Exit 0 when `dir` holds one manifest, of `key` when given, whose targets
 # are this script's and whose tarballs match their SHA-256. Prints the key.
+# A second manifest of any key fails, as in `tarball`.
 verify() {
   local dir="$1" key="${2:-}"
   python3 -I - "$dir" "$key" "${TARGETS[@]}" <<'PY'
 import glob, hashlib, json, os, sys
 folder, key, targets = sys.argv[1], sys.argv[2], sys.argv[3:]
-found = glob.glob(os.path.join(folder, f"macterm-{key or '*'}-server.json"))
+found = glob.glob(os.path.join(folder, "macterm-*-server.json"))
 if len(found) != 1:
     sys.exit(f"error: {folder} has {len(found)} server manifests, not 1")
 with open(found[0]) as f:
     manifest = json.load(f)
-if key and manifest.get("key") != key:
+if key and (manifest.get("key") != key or os.path.basename(found[0]) != f"macterm-{key}-server.json"):
     sys.exit(f"error: {found[0]} is not the build {key}")
 if manifest.get("targets") != targets:
     sys.exit(f"error: {found[0]} has other targets than {' '.join(targets)}")
@@ -257,6 +267,23 @@ if len(found) != 1:
 with open(found[0]) as f:
     print(os.path.join(folder, json.load(f)["files"][target]["file"]))
 PY
+}
+
+# Write the binary of `target` in `dir` to stdout. The path is read first,
+# so a folder with no single manifest fails here and tar never reads stdin.
+unpack() {
+  local dir="$1" target="$2" path
+  path="$(tarball "$dir" "$target")"
+  [[ -f "$path" ]] || { echo "error: $path is missing" >&2; return 1; }
+  tar -x -z -O -f "$path" zmx
+}
+
+# Remove the build files of every key in `dir`: the manifests first, so a
+# build that stops in the middle leaves no manifest.
+clear_builds() {
+  local dir="$1"
+  rm -f "$dir"/macterm-*-server.json
+  rm -f "$dir"/macterm-*.tar.gz
 }
 
 # Copy the build in `dir` to `out`, with `tag` in the name of each file,
@@ -395,6 +422,8 @@ build() {
   "$work/universal-macos/zmx" version | grep -qF "$version"
 
   local target
+  # A folder holds one key: a stale build next to this one made setup fail.
+  clear_builds "$out"
   for target in "${TARGETS[@]}"; do
     package "$work/$target" "$out/macterm-$key-$target.tar.gz"
   done
@@ -430,6 +459,10 @@ case "${1:-}" in
     [[ -n "${3:-}" ]] || { echo "usage: $0 file <dir> <target>" >&2; exit 2; }
     tarball "$2" "$3"
     ;;
+  unpack)
+    [[ -n "${3:-}" ]] || { echo "usage: $0 unpack <dir> <target>" >&2; exit 2; }
+    unpack "$2" "$3"
+    ;;
   stage)
     [[ -n "${4:-}" ]] || { echo "usage: $0 stage <dir> <tag> <out>" >&2; exit 2; }
     stage "$2" "$3" "$4"
@@ -440,7 +473,7 @@ case "${1:-}" in
     ;;
   zig-version) echo "$ZIG_VERSION" ;;
   *)
-    echo "usage: $0 key | key-of <commit> | session-key | session-key-of <commit> | session-sources [<commit>] | dirty | targets | build <dir> | verify <dir> [key] | file <dir> <target> | stage <dir> <tag> <out> | download <repo> <release> <key> <dir> | zig-version" >&2
+    echo "usage: $0 key | key-of <commit> | session-key | session-key-of <commit> | session-sources [<commit>] | dirty | targets | build <dir> | verify <dir> [key] | file <dir> <target> | unpack <dir> <target> | stage <dir> <tag> <out> | download <repo> <release> <key> <dir> | zig-version" >&2
     exit 2
     ;;
 esac
