@@ -105,10 +105,10 @@ struct GhosttyKeyEquivalentTests {
         #expect(item.keyEquivalentModifierMask.isEmpty)
     }
 
-    /// An action with no binding at all.
+    /// An action with no binding at all. No default binds this text.
     @Test
     func an_action_with_no_binding_shows_no_key() throws {
-        let item = try item(for: "end_search", in: "")
+        let item = try item(for: "text:macterm", in: "")
         #expect(item.keyEquivalent.isEmpty)
         #expect(item.keyEquivalentModifierMask.isEmpty)
     }
@@ -116,7 +116,7 @@ struct GhosttyKeyEquivalentTests {
     /// A menu cannot show a sequence: an action bound only to one shows no key.
     @Test
     func a_sequence_shows_no_key() throws {
-        let item = try item(for: "end_search", in: "keybind = ctrl+a>e=end_search\n")
+        let item = try item(for: "text:macterm", in: "keybind = ctrl+a>e=text:macterm\n")
         #expect(item.keyEquivalent.isEmpty)
         #expect(item.keyEquivalentModifierMask.isEmpty)
     }
