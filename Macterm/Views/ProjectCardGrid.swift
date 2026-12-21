@@ -43,12 +43,20 @@ struct ProjectCardGrid: View {
         // the pointer. The cards that it pushes aside draw at their new
         // places (issue 1047).
         let moved = dragRects
+        let covered = layout.frames.map { moved[$0.card] ?? $0.rect }
+        // Only a drag animates: a change of the width moves no card with an
+        // animation.
+        let motion: Animation? = drag != nil && !reduceMotion ? .snappy(duration: 0.2) : nil
         ZStack(alignment: .topLeading) {
             if isEditing, layout.columns >= 2 {
+                // Down to the lowest card of a drag too. The frame keeps its
+                // height until the drop, so the cards do not move under the
+                // pointer.
                 CardLatticeLines(
                     columns: layout.columns,
-                    rows: ProjectScreenGrid.rows(forHeight: layout.size.height),
-                    covered: layout.frames.map { moved[$0.card] ?? $0.rect }
+                    rows: ProjectScreenGrid.rows(forHeight: max(layout.size.height, covered.map(\.maxY).max() ?? 0)),
+                    covered: covered,
+                    motion: motion
                 )
             }
             ForEach(layout.frames, id: \.card) { frame in
@@ -79,9 +87,7 @@ struct ProjectCardGrid: View {
                     remove: { remove(frame.card) }
                 ))
                 .offset(x: shown.minX, y: shown.minY)
-                // Only a drag animates: a change of the width moves no
-                // card with an animation.
-                .animation(drag != nil && !reduceMotion ? .snappy(duration: 0.2) : nil, value: shown)
+                .animation(motion, value: shown)
                 .zIndex(dragged ? 1 : 0)
             }
         }
@@ -277,26 +283,26 @@ private struct CardLatticeLines: View {
     let rows: Int
     /// Where the cards draw now, the cards of a drag included.
     let covered: [CGRect]
+    /// The animation of the cards: an outline fades as a card comes or
+    /// goes, at the same time.
+    let motion: Animation?
 
     var body: some View {
-        Canvas { context, _ in
-            for row in 0 ..< rows {
-                for column in 0 ..< columns {
-                    let area = CardLattice.Area(
-                        cell: CardLattice.Cell(column: column, row: row),
-                        span: DesktopWidgetSpan(columns: 1, rows: 1)
-                    )
-                    let cell = ProjectScreenGrid.rect(of: area)
-                    guard !covered.contains(where: { $0.intersects(cell.insetBy(dx: 1, dy: 1)) }) else { continue }
-                    context.stroke(
-                        Path(roundedRect: cell.insetBy(dx: 0.5, dy: 0.5), cornerRadius: 6),
-                        with: .color(Color(nsColor: .separatorColor)),
-                        lineWidth: 1
-                    )
-                }
+        ZStack(alignment: .topLeading) {
+            ForEach(0 ..< rows * columns, id: \.self) { index in
+                let cell = ProjectScreenGrid.rect(of: CardLattice.Area(
+                    cell: CardLattice.Cell(column: index % columns, row: index / columns),
+                    span: DesktopWidgetSpan(columns: 1, rows: 1)
+                ))
+                let isFree = !covered.contains { $0.intersects(cell.insetBy(dx: 1, dy: 1)) }
+                RoundedRectangle(cornerRadius: 6)
+                    .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1)
+                    .frame(width: cell.width, height: cell.height)
+                    .offset(x: cell.minX, y: cell.minY)
+                    .opacity(isFree ? 1 : 0)
+                    .animation(motion, value: isFree)
             }
         }
-        .frame(width: ProjectScreenGrid.length(columns), height: ProjectScreenGrid.height(rows))
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }

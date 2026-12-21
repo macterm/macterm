@@ -168,22 +168,27 @@ extension CardArrangement {
 
     /// The new cells of a drop of the card `id` at `target`, before the
     /// empty rows close: the dropped card's cell and the cell of each card
-    /// that it pushes aside. Nil when the card cannot move (`canPlace`).
-    /// The drag shows these cells, and the drop writes them (Ethan, issue
-    /// 1047: as a widget on the iOS home screen).
+    /// that it pushes aside (Ethan, issue 1047: as a widget on the iOS home
+    /// screen). Nil when the card cannot move (`canPlace`).
     ///
     /// - The dropped card takes `target`, moved into the window. A card
-    ///   that cannot move (wider than the window) also cannot be pushed,
+    ///   that cannot move (wider than the window) cannot be pushed either,
     ///   so the dropped card takes the free place nearest to `target`
     ///   among such cards.
-    /// - Each other card that the dropped card covers, where it draws or
-    ///   where it is stored, moves to the free place nearest to where it
-    ///   draws. The place that the dropped card left is free, so a card of
-    ///   the same size often takes it: the two cards change places. The
-    ///   cards move in the reading order of where they draw, and each one
-    ///   takes no place of a card before it.
-    /// - No other card moves. The cells come from `drawn`, so the drop
-    ///   writes in each window what the drag showed in it.
+    /// - A drop at the cell where the card draws changes nothing. A short
+    ///   drag back to the start therefore writes no cell.
+    /// - Each other card that the dropped card covers moves, in the reading
+    ///   order of where it draws. It takes the place that the dropped card
+    ///   left when it fits there, so two cards of the same size change
+    ///   places. Else it goes to the free place nearest to where it draws.
+    ///   A pushed card never takes the place of a card that moved before it.
+    /// - A card also moves when the dropped card covers only its stored
+    ///   cell (a narrow window draws it at another cell). It then gets the
+    ///   cell where it draws, so the window shows no change, and a wide
+    ///   window shows no overlap.
+    /// - No other card gets a new cell. The drag draws the layout after the
+    ///   drop (`ProjectScreenGrid.dragRects`), so it shows what the drop
+    ///   gives.
     func dropCells(
         of id: String,
         at target: CardLattice.Cell,
@@ -197,6 +202,8 @@ extension CardArrangement {
         }
         let fixed = others.filter { !Self.canPlace($0.size, columns: columns) }
         let cell = CardLattice.nearestFree(card.size.span, to: target, columns: columns, occupied: fixed.flatMap(areas(of:)))
+        let left = drawn[id]?.cell ?? card.cell
+        guard cell != left else { return [id: card.cell] }
         let dropped = CardLattice.Area(cell: cell, span: card.size.span)
         let fixedIDs = Set(fixed.map(\.card))
         let pushed = others.enumerated()
@@ -214,7 +221,12 @@ extension CardArrangement {
         var cells = [id: cell]
         for other in pushed {
             let start = drawn[other.card]?.cell ?? other.cell
-            let place = CardLattice.nearestFree(other.size.span, to: start, columns: columns, occupied: occupied)
+            // Where it draws, when the drop covers only its stored cell;
+            // else the place that the dropped card left.
+            let candidates = [start, left].map { CardLattice.Area(cell: $0, span: other.size.span) }
+            let place = candidates.first { area in
+                area.fits(columns: columns) && !occupied.contains(where: area.overlaps)
+            }?.cell ?? CardLattice.nearestFree(other.size.span, to: start, columns: columns, occupied: occupied)
             cells[other.card] = place
             occupied.append(CardLattice.Area(cell: place, span: other.size.span))
         }
