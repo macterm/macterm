@@ -85,6 +85,17 @@ struct TerminalSettings: Equatable {
         !name.contains("\"") && !name.contains(where: \.isNewline)
     }
 
+    /// The stored value of a family: the built-in font's name, an installed
+    /// copy of it, or a name that cannot be written is the built-in font
+    /// (empty), so the menu has one row for it.
+    static func normalized(fontFamily name: String) -> String {
+        let name = name.trimmingCharacters(in: .whitespaces)
+        guard canWrite(fontFamily: name),
+              name.caseInsensitiveCompare(TerminalFontCatalog.builtInName) != .orderedSame
+        else { return defaults.fontFamily }
+        return name
+    }
+
     /// A whole number without a decimal point, as a user writes it.
     static func format(_ size: Double) -> String {
         size == size.rounded() ? String(Int(size)) : String(size)
@@ -113,10 +124,8 @@ struct TerminalSettings: Equatable {
             settings.darkTheme = theme.dark
         }
         guard let text = userConfigText else { return settings }
-        if let family = firstFontFamily(GhosttyConfigText.values(of: "font-family", inConfigText: text)),
-           canWrite(fontFamily: family)
-        {
-            settings.fontFamily = family
+        if let family = firstFontFamily(GhosttyConfigText.values(of: "font-family", inConfigText: text)) {
+            settings.fontFamily = normalized(fontFamily: family)
         }
         if let size = GhosttyConfigText.lastValue(of: "font-size", inConfigText: text).flatMap(Double.init),
            fontSizeRange.contains(size)

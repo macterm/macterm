@@ -827,8 +827,7 @@ final class Preferences {
         }
     }
 
-    /// The font size of the panes, in points.
-    /// Empty is libghostty's built-in font.
+    /// The font family of the panes. Empty is libghostty's built-in font.
     var terminalFontFamily: String {
         didSet {
             Keys.terminalFontFamily.write(terminalFontFamily, to: defaults)
@@ -836,6 +835,7 @@ final class Preferences {
         }
     }
 
+    /// The font size of the panes, in points.
     var terminalFontSize: Double {
         didSet {
             Keys.terminalFontSize.write(terminalFontSize, to: defaults)
@@ -1345,11 +1345,10 @@ final class Preferences {
         static let terminalDarkTheme = PreferenceStorageKey(
             "macterm.terminal.darkTheme", default: TerminalSettings.defaults.darkTheme, normalize: themeName(light: false)
         )
-        /// A name that cannot be written in the config line is the built-in font.
-        static let terminalFontFamily = PreferenceStorageKey("macterm.terminal.fontFamily", default: TerminalSettings.defaults.fontFamily) {
-            let name = $0.trimmingCharacters(in: .whitespaces)
-            return TerminalSettings.canWrite(fontFamily: name) ? name : TerminalSettings.defaults.fontFamily
-        }
+        static let terminalFontFamily = PreferenceStorageKey(
+            "macterm.terminal.fontFamily", default: TerminalSettings.defaults.fontFamily,
+            normalize: TerminalSettings.normalized(fontFamily:)
+        )
 
         static let terminalFontSize = PreferenceStorageKey("macterm.terminal.fontSize", default: TerminalSettings.defaults.fontSize) {
             min(max($0, TerminalSettings.fontSizeRange.lowerBound), TerminalSettings.fontSizeRange.upperBound)

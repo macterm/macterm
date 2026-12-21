@@ -84,6 +84,15 @@ struct TerminalSettingsTests {
         #expect(TerminalSettings.copied(theme: nil, userConfigText: "font-family = Menlo\nfont-family =\n").fontFamily.isEmpty)
     }
 
+    /// The built-in font, by its name or an installed copy, is one row:
+    /// the empty value.
+    @Test
+    func the_built_in_fonts_name_is_the_empty_value() {
+        #expect(TerminalSettings.copied(theme: nil, userConfigText: "font-family = JetBrains Mono\n").fontFamily.isEmpty)
+        #expect(TerminalSettings.normalized(fontFamily: "jetbrains mono").isEmpty)
+        #expect(TerminalSettings.normalized(fontFamily: " Menlo ") == "Menlo")
+    }
+
     /// Two different padding values have no single setting, and a value out
     /// of range or not a number is not copied: those keep the default.
     @Test

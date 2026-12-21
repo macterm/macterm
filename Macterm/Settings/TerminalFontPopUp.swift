@@ -20,6 +20,8 @@ struct TerminalFontPopUp: NSViewRepresentable {
         let button = NSPopUpButton(frame: .zero, pullsDown: false)
         button.target = context.coordinator
         button.action = #selector(Coordinator.choose(_:))
+        button.menu?.delegate = context.coordinator
+        context.coordinator.button = button
         context.coordinator.fill(button)
         return button
     }
@@ -28,12 +30,18 @@ struct TerminalFontPopUp: NSViewRepresentable {
         let coordinator = context.coordinator
         let changed = coordinator.parent.catalog != catalog || coordinator.parent.selection != selection
         coordinator.parent = self
-        if changed { coordinator.fill(button) }
+        // An open menu keeps its items: the close fills it.
+        if changed {
+            if coordinator.isOpen { coordinator.needsFill = true } else { coordinator.fill(button) }
+        }
     }
 
     @MainActor
-    final class Coordinator: NSObject {
+    final class Coordinator: NSObject, NSMenuDelegate {
         var parent: TerminalFontPopUp
+        weak var button: NSPopUpButton?
+        private(set) var isOpen = false
+        var needsFill = false
 
         init(parent: TerminalFontPopUp) {
             self.parent = parent
@@ -70,6 +78,20 @@ struct TerminalFontPopUp: NSViewRepresentable {
                 item.attributedTitle = NSAttributedString(string: title, attributes: [.font: font])
             }
             return item
+        }
+
+        func menuWillOpen(_: NSMenu) {
+            isOpen = true
+        }
+
+        func menuDidClose(_: NSMenu) {
+            isOpen = false
+            guard needsFill, let button else { return }
+            needsFill = false
+            // The action comes after the close: fill on the next turn.
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated { self?.fill(button) }
+            }
         }
 
         @objc

@@ -6,14 +6,16 @@ import Testing
 struct TerminalFontCatalogTests {
     private typealias Member = TerminalFontCatalog.Member
 
-    /// One row for each family, drawn with its Regular member, in name order.
+    /// One row for each family, drawn with its upright member nearest to the
+    /// regular weight, in name order.
     @Test
     func each_family_has_one_row_with_its_regular_member() {
         let catalog = TerminalFontCatalog(members: [
-            Member(family: "Menlo", postScriptName: "Menlo-Bold", style: "Bold"),
-            Member(family: "Menlo", postScriptName: "Menlo-Regular", style: "Regular"),
-            Member(family: "Menlo", postScriptName: "Menlo-Italic", style: "Italic"),
-            Member(family: "Andale Mono", postScriptName: "AndaleMono", style: "Book"),
+            Member(family: "Menlo", postScriptName: "Menlo-Bold", weight: 0.4, isBoldOrItalic: true),
+            Member(family: "Menlo", postScriptName: "Menlo-Light", weight: -0.4, isBoldOrItalic: false),
+            Member(family: "Menlo", postScriptName: "Menlo-Regular", weight: 0, isBoldOrItalic: false),
+            Member(family: "Menlo", postScriptName: "Menlo-Italic", weight: 0, isBoldOrItalic: true),
+            Member(family: "Andale Mono", postScriptName: "AndaleMono", weight: 0, isBoldOrItalic: false),
         ])
         #expect(catalog.families == [
             .init(name: "Andale Mono", postScriptName: "AndaleMono"),
@@ -26,10 +28,10 @@ struct TerminalFontCatalogTests {
     @Test
     func the_built_in_font_hidden_families_and_quotes_are_left_out() {
         let catalog = TerminalFontCatalog(members: [
-            Member(family: "JetBrains Mono", postScriptName: "JetBrainsMono-Regular", style: "Regular"),
-            Member(family: ".SF NS Mono", postScriptName: ".SFNSMono", style: "Regular"),
-            Member(family: "A \"B\"", postScriptName: "AB", style: "Regular"),
-            Member(family: "Monaco", postScriptName: "Monaco", style: "Regular"),
+            Member(family: "JetBrains Mono", postScriptName: "JetBrainsMono-Regular", weight: 0, isBoldOrItalic: false),
+            Member(family: ".SF NS Mono", postScriptName: ".SFNSMono", weight: 0, isBoldOrItalic: false),
+            Member(family: "A \"B\"", postScriptName: "AB", weight: 0, isBoldOrItalic: false),
+            Member(family: "Monaco", postScriptName: "Monaco", weight: 0, isBoldOrItalic: false),
         ])
         #expect(catalog.families.map(\.name) == ["Monaco"])
     }

@@ -1391,6 +1391,8 @@ private struct AppearanceSettings: View {
                 // About 900 small files: read off the main thread.
                 let directories = TerminalThemeCatalog.directories
                 themeCatalog = await Task.detached { TerminalThemeCatalog.load(directories: directories) }.value
+            }
+            .task {
                 fontCatalog = await Task.detached { TerminalFontCatalog.load() }.value
             }
 

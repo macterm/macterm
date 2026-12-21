@@ -42,30 +42,46 @@ struct TerminalFontCatalog: Equatable {
             guard let family = CTFontDescriptorCopyAttribute(member, kCTFontFamilyNameAttribute) as? String,
                   let name = CTFontDescriptorCopyAttribute(member, kCTFontNameAttribute) as? String
             else { return nil }
-            let style = CTFontDescriptorCopyAttribute(member, kCTFontStyleNameAttribute) as? String
-            return Member(family: family, postScriptName: name, style: style ?? "")
+            let traits = CTFontDescriptorCopyAttribute(member, kCTFontTraitsAttribute) as? [CFString: Any] ?? [:]
+            let symbolic = CTFontSymbolicTraits(rawValue: (traits[kCTFontSymbolicTrait] as? UInt32) ?? 0)
+            return Member(
+                family: family,
+                postScriptName: name,
+                weight: (traits[kCTFontWeightTrait] as? Double) ?? 0,
+                isBoldOrItalic: !symbolic.isDisjoint(with: [.traitBold, .traitItalic])
+            )
         })
     }
 
     struct Member {
         let family: String
         let postScriptName: String
-        let style: String
+        /// CoreText's weight, -1 to 1: 0 is regular.
+        let weight: Double
+        let isBoldOrItalic: Bool
     }
 
-    /// One row for each family, drawn with its Regular member if it has one.
+    /// One row for each family, drawn with its upright member nearest to the
+    /// regular weight. The traits, not the style name, which CoreText gives
+    /// in the user's language.
     /// A hidden system family (a name that starts with a dot), the built-in
     /// font and a name that the config line cannot hold are left out.
     init(members: [Member]) {
         var byName: [String: Family] = [:]
+        var bestMember: [String: Member] = [:]
         for member in members {
             let name = member.family
             guard !name.hasPrefix("."), name != Self.builtInName, TerminalSettings.canWrite(fontFamily: name) else { continue }
-            if byName[name] == nil || member.style == "Regular" {
-                byName[name] = Family(name: name, postScriptName: member.postScriptName)
-            }
+            if let best = bestMember[name], !Self.isBetter(member, than: best) { continue }
+            bestMember[name] = member
+            byName[name] = Family(name: name, postScriptName: member.postScriptName)
         }
         families = byName.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    private static func isBetter(_ member: Member, than other: Member) -> Bool {
+        if member.isBoldOrItalic != other.isBoldOrItalic { return !member.isBoldOrItalic }
+        return abs(member.weight) < abs(other.weight)
     }
 
     init(families: [Family]) {
