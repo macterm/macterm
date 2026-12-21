@@ -310,10 +310,12 @@ struct GhosttyConfigSourceTests {
         #expect(merged.map { GhosttyConfigText.values(of: "font-size", inConfigText: $0) } == ["2"])
     }
 
+    /// A value that is empty after its `?` is not a clear: libghostty
+    /// ignores it.
     @Test
     func a_tilde_include_starts_at_the_home_directory() {
         var includes: [String] = []
-        GhosttyConfigSource.addIncludes(of: "config-file = ~/x.ghostty\nconfig-file = \"\"", in: "/c/root", to: &includes)
+        GhosttyConfigSource.addIncludes(of: "config-file = ~/x.ghostty\nconfig-file = ?", in: "/c/root", to: &includes)
         #expect(includes == [("~/x.ghostty" as NSString).expandingTildeInPath])
     }
 }
