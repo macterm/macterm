@@ -44,7 +44,7 @@ result. Drive programs that never write to a pipe.
   default Macterm does not refuse. First read `macterm pane inspect` for each pane: the foreground process
   is the shell itself when nothing runs. If a program runs there that you did not start, ask the user.
 - **`busy` means ask.** Closing a pane, a tab or a project answers `busy` while a program runs there, if
-  the user set `confirm-close-surface = true` in the Ghostty config. `layout apply` answers `busy` each
+  the user set Ask before closing in Macterm's Settings (General → Closing). `layout apply` answers `busy` each
   time that it would close a pane. Nothing changed at that point. Ask the user before you try again with
   `--force`. That flag closes them anyway and ends the programs that run in them.
 - **Results.** Exit 0 is success. Exit 1 means that Macterm refused the command (stderr says why). Exit 2
