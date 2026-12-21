@@ -90,8 +90,9 @@ enum GitCardContent {
     /// The accessibility label: the branch, ahead, behind and the number of
     /// changed files.
     static func accessibilityLabel(_ status: GitStatus) -> String {
-        String(
-            localized: "Branch \(branchText(status)), \(status.ahead) ahead, \(status.behind) behind, changed files: \(status.changedPaths.count)",
+        let (branch, ahead, behind, changed) = (branchText(status), status.ahead, status.behind, status.changedPaths.count)
+        return String(
+            localized: "Branch \(branch), \(ahead) ahead, \(behind) behind, changed files: \(changed)",
             comment: "Git card: the accessibility label"
         )
     }
