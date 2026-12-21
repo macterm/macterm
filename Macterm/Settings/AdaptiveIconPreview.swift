@@ -69,6 +69,8 @@ struct AdaptiveIconPreview: View {
         static let bodySize = pictureSize * bodyFraction
         static let ringWidth: CGFloat = 4
         static let ringGap: CGFloat = 1
+        /// The space between the pictures and names and the focus ring.
+        static let focusInset: CGFloat = 8
 
         var body: some View {
             let selected = preferences.appIconTheme.shown()
@@ -77,11 +79,12 @@ struct AdaptiveIconPreview: View {
                 Text("Color theme")
                 Text("The Dock icon has these colors while Macterm runs. This has no effect in the Clear or Tinted icon style.")
                     .settingsSecondaryText()
-                HStack(alignment: .top, spacing: 16) {
+                HStack(alignment: .top, spacing: 8) {
                     ForEach(themes) { theme in
                         choice(theme, isSelected: theme == selected)
                     }
                 }
+                .padding(Self.focusInset)
                 .frame(maxWidth: .infinity)
                 .padding(.top, 8)
                 .focusable()
@@ -116,8 +119,10 @@ struct AdaptiveIconPreview: View {
                     Text(theme.displayName)
                         .fontWeight(isSelected ? .bold : .regular)
                         .foregroundStyle(isSelected ? .primary : .secondary)
+                        .lineLimit(1)
+                        .fixedSize()
                 }
-                .frame(minWidth: 80)
+                .frame(minWidth: 76)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
