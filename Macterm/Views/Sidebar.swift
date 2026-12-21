@@ -61,34 +61,6 @@ enum SidebarLayoutMetrics {
     static let topStripHeight: CGFloat = 8
 }
 
-/// Keeps the sidebar footer above scrolling rows, using the native macOS 26
-/// scroll-edge fade when available.
-private extension View {
-    @ViewBuilder
-    func sidebarSafeAreaBar(
-        isPresented: Bool,
-        paintsFallbackBackground: Bool,
-        @ViewBuilder content: () -> some View
-    ) -> some View {
-        if isPresented {
-            if #available(macOS 26.0, *) {
-                safeAreaBar(edge: .bottom, spacing: 0) {
-                    content()
-                }
-            } else {
-                safeAreaInset(edge: .bottom, spacing: 0) {
-                    content()
-                        .background {
-                            if paintsFallbackBackground { MactermTheme.bg }
-                        }
-                }
-            }
-        } else {
-            self
-        }
-    }
-}
-
 /// In-app drag payload for a sidebar tab row. Carries the tab's identity plus
 /// its source project so a drop can tell a same-project reorder from a
 /// cross-project move. `TerminalTab` itself is a live reference type (owns
@@ -129,32 +101,15 @@ struct SidebarContent: View {
     private var windowState
     @Environment(ProjectStore.self)
     private var projectStore
-    @AppStorage(Preferences.Keys.showNewProjectButton)
-    private var showNewProjectButton: Bool
     @AppStorage(Preferences.Keys.showProjectNewTabButton)
     private var showProjectNewTabButton: Bool
-    /// True while the footer is in the bottom accessory of the sidebar's
-    /// split view item (`SidebarFooterAccessory`), in place of the
-    /// SwiftUI bar.
-    @State
-    private var footerInAccessory = false
     @Bindable
     private var presentation: SidebarPresentationState
     private let isInteractive: Bool
-    /// True in the overlay sidebar (`SidebarOverlayPanel`). Its panel draws
-    /// the glass. The footer there is the SwiftUI bar with no background,
-    /// never the accessory, and the rows end at that bar
-    /// (`rowsEndAtFooter`).
-    private let isOverlay: Bool
 
-    init(
-        presentation: SidebarPresentationState,
-        isInteractive: Bool,
-        isOverlay: Bool = false
-    ) {
+    init(presentation: SidebarPresentationState, isInteractive: Bool) {
         self.presentation = presentation
         self.isInteractive = isInteractive
-        self.isOverlay = isOverlay
     }
 
     var body: some View {
@@ -164,12 +119,6 @@ struct SidebarContent: View {
             // `SidebarOutlineScrollView`).
             .safeAreaInset(edge: .top, spacing: 0) {
                 Color.clear.frame(height: SidebarLayoutMetrics.topStripHeight)
-            }
-            .sidebarSafeAreaBar(
-                isPresented: showNewProjectButton && !footerInAccessory,
-                paintsFallbackBackground: !isOverlay
-            ) {
-                SidebarFooter(padding: SidebarFooter.barPadding, onNewProject: openNewProjectScreen)
             }
             .onChange(of: orderedItems, initial: true) { _, items in
                 presentation.orderedItems = items
@@ -217,18 +166,8 @@ struct SidebarContent: View {
             }
     }
 
-    /// True in the overlay sidebar while it shows the footer: the rows end
-    /// at the footer, so none draws through it, and the footer is on the
-    /// same glass as the rows, with no line and no bar (Ethan, issue
-    /// 0938). AppKit's hard edge draws an opaque bar on the glass, and its
-    /// soft edge does not cover rows that a scroll view with no background
-    /// draws.
-    private var rowsEndAtFooter: Bool {
-        isOverlay && showNewProjectButton
-    }
-
     /// The rows in our own outline view (design 016). The rows scroll under
-    /// the toolbar, the top strip and the footer. The first row starts at
+    /// the toolbar and the top strip. The first row starts at
     /// the safe area, with no top margin: with one, the rows were 3.5 pt
     /// lower than the old `List`'s (ui-review 0793).
     private var outlineRows: some View {
@@ -240,7 +179,7 @@ struct SidebarContent: View {
                 insets: EdgeInsets(
                     top: proxy.safeAreaInsets.top,
                     leading: 0,
-                    bottom: rowsEndAtFooter ? 0 : proxy.safeAreaInsets.bottom,
+                    bottom: proxy.safeAreaInsets.bottom,
                     trailing: 0
                 ),
                 row: { outlineRow($0) },
@@ -277,19 +216,7 @@ struct SidebarContent: View {
                 },
                 drag: isInteractive ? outlineDrag : nil
             )
-            .ignoresSafeArea(edges: rowsEndAtFooter ? .top : .all)
-        }
-        .background {
-            if #available(macOS 26.0, *) {
-                let state = appState
-                SidebarFooterAccessory(
-                    footer: AnyView(SidebarFooter(padding: SidebarFooterAccessory.footerPadding) {
-                        state.openCommandPalette(scope: .input(.newProject))
-                    }),
-                    isOn: showNewProjectButton && !isOverlay,
-                    isInstalled: $footerInAccessory
-                )
-            }
+            .ignoresSafeArea()
         }
     }
 
@@ -1180,36 +1107,6 @@ private struct SidebarTabRow: View {
     private func cancelRename() {
         guard presentation.cancelRename(renameTarget) else { return }
         appState.restoreFocusToActivePane()
-    }
-}
-
-/// The New Project button at the foot of the sidebar: the New Project
-/// screen of the palette (a typed path, a remote spec, or Select in Finder).
-struct SidebarFooter: View {
-    /// The footer as a SwiftUI bar (before macOS 26). The edges pad the label's
-    /// *layout* box, whose slack differs for each edge. The leading side
-    /// bearing of the `plus` symbol pushes its ink about 4.5 pt in, the line
-    /// box ends about 0.5 pt below the text's descender, and the cap height
-    /// starts about 3.5 pt below the top of the box. Measured on a build,
-    /// 16/20 puts the ink an equal 20.5 pt off the left and the bottom
-    /// edges, and a top of 17 puts it 20.5 pt below the separator line at
-    /// the top of the bar (ui-review 0807: 36 put it 39.5 pt below).
-    static let barPadding = EdgeInsets(top: 17, leading: 16, bottom: 20, trailing: 16)
-
-    let padding: EdgeInsets
-    let onNewProject: () -> Void
-
-    var body: some View {
-        HStack(spacing: 0) {
-            Button(action: onNewProject) {
-                Label("New Project", systemImage: "plus")
-                    .font(.body)
-            }
-            .buttonStyle(.borderless)
-            .fixedSize()
-            Spacer()
-        }
-        .padding(padding)
     }
 }
 

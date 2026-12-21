@@ -16,6 +16,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
     // Tabs
     case newTab
     case newScratchTab
+    case newPinnedTab
     case closePane
     case closeTab
     case renameTab
@@ -139,6 +140,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
         switch self {
         case .newTab: "New Tab"
         case .newScratchTab: "New Scratch Tab"
+        case .newPinnedTab: "New Pinned Tab"
         case .closePane: "Close Pane"
         case .closeTab: "Close Tab"
         case .renameTab: "Rename Tab"
@@ -220,6 +222,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
              .files: .palettes
         case .newTab,
              .newScratchTab,
+             .newPinnedTab,
              .closePane,
              .closeTab,
              .renameTab,
@@ -297,6 +300,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
         switch self {
         case .newTab: .newTab
         case .newScratchTab: .newScratchTab
+        case .newPinnedTab: .newPinnedTab
         case .closePane: .closePane
         case .closeTab: .closeTab
         case .nextTab: .nextGlobalTab

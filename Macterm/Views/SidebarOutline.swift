@@ -12,16 +12,16 @@ private let logger = Logger(subsystem: appBundleID, category: "SidebarOutline")
 /// outline view. A change of the model goes to the outline view as a diff
 /// (`SidebarOutlineDiff`): inserts, removes and moves. When the diff is not
 /// safe, the outline view reloads. Each row is a SwiftUI view in an
-/// `NSHostingView` cell (`SidebarHostingCell`). The column, the toolbar, the
-/// pin strip and the footer stay SwiftUI's, so the window chrome and the
-/// glass do not change.
+/// `NSHostingView` cell (`SidebarHostingCell`). The column, the toolbar and
+/// the pin strip stay SwiftUI's, so the window chrome and the glass do not
+/// change.
 struct SidebarOutline: NSViewRepresentable {
     let roots: [SidebarOutlineNode]
     let selection: Set<SidebarItem>
     /// The open projects of this window (`WindowState.expandedRows`).
     let expanded: Set<UUID>
-    /// The space at the top and the bottom that the toolbar, the pin strip
-    /// and the footer take. The rows scroll under them.
+    /// The space at the top and the bottom that the toolbar and the pin
+    /// strip take. The rows scroll under them.
     let insets: EdgeInsets
     /// The content of one row.
     let row: (SidebarItem) -> AnyView
@@ -45,10 +45,6 @@ struct SidebarOutline: NSViewRepresentable {
     /// The drags of the rows and the drops on them (design 016, step 3).
     /// Nil: the rows do not drag and take no drop.
     var drag: SidebarOutlineDrag?
-
-    /// The identifier of the outline view's scroll view, so that the
-    /// footer's accessory finds it (`SidebarFooterAccessory`).
-    static let scrollViewID = NSUserInterfaceItemIdentifier("SidebarOutline.scroll")
 
     func makeCoordinator() -> Coordinator {
         Coordinator()
@@ -172,7 +168,6 @@ struct SidebarOutline: NSViewRepresentable {
             scroll.autohidesScrollers = true
             scroll.drawsBackground = false
             scroll.automaticallyAdjustsContentInsets = false
-            scroll.identifier = SidebarOutline.scrollViewID
             scroll.contentView.postsBoundsChangedNotifications = true
             NotificationCenter.default.addObserver(
                 self,

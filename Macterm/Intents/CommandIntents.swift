@@ -81,6 +81,7 @@ enum MactermKeybind: String, AppEnum {
     case pinTab = "pin_tab"
     case unpinTab = "unpin_tab"
     case newScratchTab = "new_scratch_tab"
+    case newPinnedTab = "new_pinned_tab"
     case autofillPassword = "autofill_password"
     case passwordManager = "password_manager"
     case files
@@ -161,6 +162,7 @@ enum MactermKeybind: String, AppEnum {
         .pinTab: "Pin Tab",
         .unpinTab: "Unpin Tab",
         .newScratchTab: "New Scratch Tab",
+        .newPinnedTab: "New Pinned Tab",
         .autofillPassword: "Autofill Password",
         .passwordManager: "Password Manager",
         .files: "Files",

@@ -60,6 +60,23 @@ extension AppState {
         return project.id
     }
 
+    /// New Pinned Tab: a shell in the pinned project, in home, or in the
+    /// focused pinned pane's folder under `tab-inherit-working-directory`.
+    /// The tab is
+    /// born there, so `syncPinnedRecordsWithModel` gives it a record with
+    /// no origin. The pinned project becomes the active one first, so the
+    /// key window follows the new tab, as for New Scratch Tab.
+    @discardableResult
+    func createPinnedTab() -> UUID? {
+        guard let pinned = ensurePinnedProject() else { return nil }
+        if activeProjectID != pinned {
+            activeProjectID = pinned
+        }
+        let id = createTab(projectID: pinned, projects: [])
+        logger.info("createPinnedTab: \(id?.uuidString ?? "nil", privacy: .public)")
+        return id
+    }
+
     // MARK: - Pin / Unpin
 
     /// Pin Tab: the one move of a node (`moveNode`, as Move to Project),

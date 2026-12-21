@@ -48,7 +48,6 @@ struct SidebarKeyResponderTests {
         func close() {
             router.uninstall()
             window.close()
-            Preferences.defaults.removeObject(forKey: Preferences.Keys.showNewProjectButton.name)
         }
 
         var sidebarHasKeys: Bool { window.firstResponder === outline }
@@ -58,8 +57,6 @@ struct SidebarKeyResponderTests {
 
     /// The project "admin" with its first tab, in the sidebar of a window.
     private func makeHarness() async throws -> Harness {
-        // The footer's button takes no part, and it must not cover a row.
-        Preferences.defaults.set(false, forKey: Preferences.Keys.showNewProjectButton.name)
         let state = TestModel.appState()
         let store = TestModel.projectStore(state)
         store.onAdd = { [weak state] in state?.projectAdded($0) }

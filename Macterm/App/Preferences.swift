@@ -458,10 +458,6 @@ final class Preferences {
         return visible
     }
 
-    var showNewProjectButton: Bool {
-        didSet { Keys.showNewProjectButton.write(showNewProjectButton, to: defaults) }
-    }
-
     /// Show a preview of a tab while the pointer rests on its sidebar row
     /// (`SidebarTabPreview`, issue 0972). On by default.
     var showSidebarTabPreview: Bool {
@@ -1173,7 +1169,6 @@ final class Preferences {
         recentTabCandidates = Keys.recentTabCandidates.read(defaults)
         autoAssignProjectColors = Keys.autoAssignProjectColors.read(defaults)
         projectMemory = Keys.projectMemory.read(defaults)
-        showNewProjectButton = Keys.showNewProjectButton.read(defaults)
         showSidebarTabPreview = Keys.showSidebarTabPreview.read(defaults)
         showProjectNewTabButton = Keys.showProjectNewTabButton.read(defaults)
         reconnectRemotePanes = Keys.reconnectRemotePanes.read(defaults)
@@ -1288,6 +1283,10 @@ final class Preferences {
         // connections switch is gone, so its key is dead. Removing it again
         // costs nothing, so no flag guards it.
         defaults.removeObject(forKey: "macterm.remote.backgroundSSHConnections")
+        // The New Project button at the foot of the sidebar is gone: the
+        // plus button of the sidebar's toolbar replaces it (issue 1057), so
+        // the key of its Settings toggle is dead. No flag guards it.
+        defaults.removeObject(forKey: "macterm.sidebar.showNewProjectButton")
     }
 
     /// Reads the two-layer config preference. The single-path key came from the
@@ -1397,7 +1396,6 @@ final class Preferences {
         static let autoAssignProjectColors = PreferenceStorageKey("macterm.projects.autoAssignColors", default: false)
         static let projectMemory = PreferenceStorageKey("macterm.memory.enabled", default: false)
         static let legacyProjectMemoryPanelVisible = PreferenceStorageKey("macterm.memory.panelVisible", default: false)
-        static let showNewProjectButton = PreferenceStorageKey("macterm.sidebar.showNewProjectButton", default: true)
         static let showSidebarTabPreview = PreferenceStorageKey("macterm.sidebar.tabPreview", default: true)
         static let showProjectNewTabButton = PreferenceStorageKey("macterm.sidebar.showProjectNewTabButton", default: true)
         static let reconnectRemotePanes = PreferenceStorageKey("macterm.remote.reconnectDroppedPanes", default: true)
