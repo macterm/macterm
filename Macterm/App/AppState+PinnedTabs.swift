@@ -49,9 +49,9 @@ extension AppState {
         pinnedRecords.first { $0.id == id }
     }
 
-    /// The pinned project, made at the first need (the first pin, or a
-    /// launch that has `pinned.yaml` entries). Empty: a tab there is one
-    /// that someone pinned.
+    /// The pinned project, made at the first need (the first pin, New
+    /// Pinned Tab, or a launch that has `pinned.yaml` entries). Empty: a tab
+    /// there is one that someone pinned or made there.
     @discardableResult
     func ensurePinnedProject() -> UUID? {
         if let id = pinnedProjectID { return id }
@@ -62,10 +62,9 @@ extension AppState {
 
     /// New Pinned Tab: a shell in the pinned project, in home, or in the
     /// focused pinned pane's folder under `tab-inherit-working-directory`.
-    /// The tab is
-    /// born there, so `syncPinnedRecordsWithModel` gives it a record with
-    /// no origin. The pinned project becomes the active one first, so the
-    /// key window follows the new tab, as for New Scratch Tab.
+    /// The tab is born there, so `syncPinnedRecordsWithModel` gives it a
+    /// record with no origin. The pinned project becomes the active one
+    /// first, so the key window follows the new tab, as for New Scratch Tab.
     @discardableResult
     func createPinnedTab() -> UUID? {
         guard let pinned = ensurePinnedProject() else { return nil }

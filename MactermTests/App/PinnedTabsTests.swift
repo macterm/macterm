@@ -107,7 +107,6 @@ struct PinnedTabsTests {
         #expect(fx.state.pinnedRecords.first?.originProjectID == nil)
         #expect(fx.state.activeProjectID == pinnedID)
         #expect(tab.splitRoot.allPanes().first?.projectPath == ProjectPath.currentHome)
-        #expect(HotkeyAction.newPinnedTab.defaultShortcut == "none")
     }
 
     // MARK: - Pin

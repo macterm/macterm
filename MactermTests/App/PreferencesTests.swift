@@ -41,6 +41,14 @@ struct PreferencesTests {
     }
 
     @Test
+    func the_plus_button_keeps_the_key_of_the_old_new_project_button() {
+        // A user who hid the New Project button keeps the plus button hidden
+        // (issue 1057).
+        #expect(Preferences.Keys.showSidebarAddButton.name == "macterm.sidebar.showNewProjectButton")
+        #expect(Preferences.Keys.showSidebarAddButton.defaultValue == true)
+    }
+
+    @Test
     func sidebar_peek_style_round_trips() {
         let prior = Preferences.shared.sidebarPeekStyle
         defer { Preferences.shared.sidebarPeekStyle = prior }

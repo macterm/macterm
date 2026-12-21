@@ -1484,8 +1484,13 @@ private struct AppearanceSettings: View {
                         Preferences.shared.autoAssignProjectColors = v
                     }
 
-                Toggle("Show plus button in toolbar", isOn: $showSidebarAddButton)
-                    .onChange(of: showSidebarAddButton) { _, v in Preferences.shared.showSidebarAddButton = v }
+                // The button is in the toolbar, so it cannot show while the
+                // toolbar is hidden.
+                Toggle(isOn: $showSidebarAddButton) {
+                    Text("Show plus button in toolbar").dimsWhenDisabled()
+                }
+                .onChange(of: showSidebarAddButton) { _, v in Preferences.shared.showSidebarAddButton = v }
+                .disabled(preferences.hideTitleBar)
 
                 Toggle("Show new tab button on projects", isOn: $showProjectNewTabButton)
                     .onChange(of: showProjectNewTabButton) { _, v in

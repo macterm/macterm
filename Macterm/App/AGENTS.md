@@ -208,9 +208,9 @@ Sparkle shows no window. `Updater` drives Sparkle with its own user driver (`Upd
 
 ## Pinned Tabs
 
-Pinned tabs belong to no project of the tree. The sidebar shows them above the projects. They are the tabs of a **hidden project** of the model (design/010 §11): `alias: pinned`, `sidebar: top`, `removable: false`. The app makes it at the first pin, or at a launch that has records (`ensurePinnedProject`), and finds it by its alias (`AppState.pinnedProjectID`). Each pinned tab is a `PinnedTabRecord`: a durable declaration (`LayoutTab`) and, while it is loaded, a live tab of the pinned project with the record's id. All the logic is in `AppState+PinnedTabs.swift`. A branch on "pinned" asks whether a tab has a record (`pinnedRecord`), never an id or a kind.
+Pinned tabs belong to no project of the tree. The sidebar shows them above the projects. They are the tabs of a **hidden project** of the model (design/010 §11): `alias: pinned`, `sidebar: top`, `removable: false`. The app makes it at the first pin, at the first New Pinned Tab, or at a launch that has records (`ensurePinnedProject`), and finds it by its alias (`AppState.pinnedProjectID`). Each pinned tab is a `PinnedTabRecord`: a durable declaration (`LayoutTab`) and, while it is loaded, a live tab of the pinned project with the record's id. All the logic is in `AppState+PinnedTabs.swift`. A branch on "pinned" asks whether a tab has a record (`pinnedRecord`), never an id or a kind.
 
-- Pin and Unpin are `moveTab`s (`tab.move`). They never kill anything. `syncPinnedRecordsWithModel` pins a tab that was born in the pinned project.
+- Pin and Unpin are `moveTab`s (`tab.move`). They never kill anything. `syncPinnedRecordsWithModel` pins a tab that was born in the pinned project. New Pinned Tab (`AppState.createPinnedTab`) makes such a tab, with no origin project.
 - **Closing a pinned tab is an unload. It is never a removal**. The sessions end. The record stays as a dimmed row. When Macterm starts again, it starts the tab again at once. Unpin is the path for removal.
   - The same unload happens when the own sessions of a tab die (`paneProcessExited`).
   - The code calls this state "unloaded" (`unloadPinnedTab`). The GUI never does: the dimmed row's tooltip says "Not running".

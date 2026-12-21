@@ -16,7 +16,7 @@ struct SidebarAddButtonTests {
         let items = SidebarAddMenu.items(in: context())
         #expect(items.map(\.title) == ["New Project…", "New Pinned Tab", "New Scratch Tab"])
         // Each applies with no project selected.
-        #expect(items.filter { !$0.isEnabled }.isEmpty)
+        #expect(!items.contains { !$0.isEnabled })
     }
 
     @Test
@@ -61,5 +61,10 @@ struct SidebarAddButtonTests {
         var target: AnyObject?
         var action: Selector?
         #expect(!menu.menuHasKeyEquivalent(nsMenu, for: event, target: &target, action: &action))
+
+        // The open menu shows the keybinds, and a closed one keeps none.
+        #expect(nsMenu.items.contains { !$0.keyEquivalent.isEmpty })
+        menu.menuDidClose(nsMenu)
+        #expect(!nsMenu.items.contains { !$0.keyEquivalent.isEmpty || !$0.keyEquivalentModifierMask.isEmpty })
     }
 }

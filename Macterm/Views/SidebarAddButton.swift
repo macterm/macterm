@@ -2,18 +2,9 @@ import AppKit
 import SwiftUI
 
 /// The plus button of the sidebar's part of the toolbar (Ethan, issue 1057):
-/// a pull-down menu of New Project…, New Pinned Tab and New Scratch Tab. It
-/// is a toolbar item of the sidebar column (`MainWindow`), so AppKit hides
-/// it with the column. Settings → Appearance turns it off
-/// (`Preferences.showSidebarAddButton`).
-///
-/// It is AppKit's pull-down button, not a SwiftUI `Menu`, so that each item
-/// can show its keybind (`HotkeyMenuSync`) and the menu still owns no chord.
-/// A `.keyboardShortcut` in a SwiftUI menu can register the chord, and the
-/// action would then have a second owner. The menu is made again at each
-/// open (`menuNeedsUpdate`), with the bindings of that moment, and it tells
-/// AppKit that it has no key equivalents (`menuHasKeyEquivalent`), so a
-/// closed menu never answers a chord.
+/// New Project…, New Pinned Tab and New Scratch Tab, each with its keybind.
+/// An AppKit pull-down button, because a SwiftUI menu item that shows a
+/// keybind also registers the chord (`Macterm/Views/AGENTS.md`).
 struct SidebarAddButton: NSViewRepresentable {
     let appState: AppState
     let projectStore: ProjectStore
@@ -67,6 +58,15 @@ final class SidebarAddMenu: NSObject, NSMenuDelegate {
         guard let context else { return }
         for item in Self.items(in: context) {
             menu.addItem(item)
+        }
+    }
+
+    /// A closed menu keeps no key equivalents, so that the button cannot
+    /// answer a chord. `menuNeedsUpdate` sets them again at the next open.
+    func menuDidClose(_ menu: NSMenu) {
+        for item in menu.items {
+            item.keyEquivalent = ""
+            item.keyEquivalentModifierMask = []
         }
     }
 
