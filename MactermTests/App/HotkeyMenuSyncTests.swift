@@ -63,3 +63,34 @@ struct HotkeyMenuSyncTests {
         #expect(item.keyEquivalentModifierMask.isEmpty)
     }
 }
+
+@MainActor
+struct ContextMenuKeybindTests {
+    /// A context menu is built at each open, so an item made after a rebind
+    /// shows the new binding, and an item made after a clear shows none.
+    @Test
+    func a_context_menu_item_shows_the_binding_of_the_moment() {
+        let action = HotkeyAction.newScratchTab
+        let prior = Preferences.defaults.string(forKey: action.defaultsKey)
+        defer { HotkeyRegistry.setShortcutString(prior ?? action.defaultShortcut, for: action) }
+        HotkeyRegistry.setShortcutString("cmd+opt+k", for: action)
+        let bound = SidebarOutlineMenu.item("New Scratch Tab", hotkey: action) {}
+        #expect(bound.keyEquivalent == "k")
+        #expect(bound.keyEquivalentModifierMask == [.command, .option])
+
+        HotkeyRegistry.setShortcutString("none", for: action)
+        let cleared = SidebarOutlineMenu.item("New Scratch Tab", hotkey: action) {}
+        #expect(cleared.keyEquivalent.isEmpty)
+        #expect(cleared.keyEquivalentModifierMask.isEmpty)
+    }
+
+    /// Remove of one row shows the key of its command; a set has none.
+    @Test
+    func remove_shows_the_key_of_one_row_only() {
+        let tab = SidebarItem.tab(projectID: UUID(), tabID: UUID())
+        let project = SidebarItem.project(UUID())
+        #expect(SidebarMenu.removeHotkey(for: [tab]) == .closeTab)
+        #expect(SidebarMenu.removeHotkey(for: [project]) == .removeProject)
+        #expect(SidebarMenu.removeHotkey(for: [tab, project]) == nil)
+    }
+}

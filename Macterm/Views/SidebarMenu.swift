@@ -150,6 +150,14 @@ enum SidebarMenu {
         )
     }
 
+    /// The keybind that Remove of one row shows: Close Tab for a tab,
+    /// Remove Project for a project. A set has no command of its own, so its
+    /// Remove shows no key.
+    static func removeHotkey(for items: [SidebarItem]) -> HotkeyAction? {
+        guard items.count == 1, let item = items.first else { return nil }
+        return item.isTab ? .closeTab : .removeProject
+    }
+
     private static func removeRow(_ items: [SidebarItem]) -> SidebarMenuRow {
         SidebarMenuRow(kind: .remove, title: AppCommand.removeTitle(for: items), items: items)
     }
