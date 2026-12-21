@@ -36,7 +36,8 @@ extension AppState {
     func showWhatsNew() -> Bool {
         guard let window = keyWindow ?? windows.first else { return false }
         if let (projectID, tab) = model.allTabs.first(where: { $0.tab.splitRoot.allPanes().contains(where: \.showsWhatsNew) }),
-           let project = model.project(projectID) {
+           let project = model.project(projectID)
+        {
             showTab(tab.id, of: project, in: window)
             whatsNewStore.recordSeen(WhatsNew.version)
             return true

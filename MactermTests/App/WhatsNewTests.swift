@@ -40,7 +40,7 @@ struct WhatsNewTests {
         #expect(same.isEmpty)
         let latin = try Self.text(language).split(separator: "\n").filter { line in
             !line.hasPrefix("<video") && !line.isEmpty
-                && line.allSatisfy { $0.isASCII }
+                && line.allSatisfy(\.isASCII)
         }
         #expect(latin.isEmpty)
     }

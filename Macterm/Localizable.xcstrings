@@ -3627,6 +3627,22 @@
         }
       }
     },
+    "End Old Sessions" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이전 세션 종료"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "结束旧会话"
+          }
+        }
+      }
+    },
     "Enter Path…" : {
       "localizations" : {
         "ko" : {
@@ -5472,6 +5488,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Macterm 无法编码图像。"
+          }
+        }
+      }
+    },
+    "Macterm could not end the old sessions on %@" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm이 %@의 이전 세션을 종료하지 못했습니다"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 无法结束 %@ 上的旧会话"
           }
         }
       }
@@ -11962,6 +11994,22 @@
         }
       }
     },
+    "The old sessions on your remote hosts still run." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "원격 호스트의 이전 세션은 아직 실행 중입니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "远程主机上的旧会话仍在运行。"
+          }
+        }
+      }
+    },
     "The pane has no frame yet. Try again." : {
       "localizations" : {
         "ko" : {
@@ -12462,6 +12510,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "这些功能需要 Apple 智能。Apple 的设备端模型完成所有工作，因此任何内容都不会离开这台 Mac。"
+          }
+        }
+      }
+    },
+    "They continue to run on the host." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "세션은 호스트에서 계속 실행됩니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这些会话会继续在主机上运行。"
           }
         }
       }
@@ -13626,6 +13690,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "警告"
+          }
+        }
+      }
+    },
+    "What's New in Macterm" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm의 새로운 기능"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 的新功能"
           }
         }
       }
