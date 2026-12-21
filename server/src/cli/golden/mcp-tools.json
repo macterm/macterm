@@ -2029,8 +2029,8 @@
       }
     },
     {
-      "name": "markdown_open",
-      "description": "Shows a Markdown file of this Mac in a pane, beside a pane. When a pane of that tab shows the file, it gets the focus and no pane is added. A project with no tab gets a new tab.",
+      "name": "preview_open",
+      "description": "Shows a file of this Mac in a preview pane, beside a pane. Only Markdown files can show now. When a pane of that tab shows the file, it gets the focus and no pane is added. A project with no tab gets a new tab.",
       "inputSchema": {
         "type": "object",
         "properties": {

@@ -131,17 +131,17 @@ extension AppActions {
         return newID
     }
 
-    /// `markdown open` (design/019 §3): the file in a pane of a local
+    /// `preview open` (design/019 §3): the file in a pane of a local
     /// project, at the place that `AppState.openMarkdown` gives every action.
     /// A project with no tab gets a new tab. With `focus` false, nothing is
     /// selected.
-    func openMarkdown(_ args: MactermProtocol.MarkdownOpen.Args) throws -> UUID {
-        let path = try Self.markdownFile(args.file)
+    func openPreview(_ args: MactermProtocol.PreviewOpen.Args) throws -> UUID {
+        let path = try Self.previewFile(args.file)
         let selectors = PaneSelectors(project: args.project, tab: args.tab, pane: args.pane, session: args.session)
         let (project, projectTabs) = try resolveProjectTabs(selectors)
         let remote = Failure(
             code: "invalid_args",
-            message: "\(project.name) is a remote project, and markdown open shows files of this Mac",
+            message: "\(project.name) is a remote project, and preview open shows files of this Mac",
             hint: "use --project to name a local project"
         )
         guard !project.isRemote else { throw remote }
@@ -159,7 +159,7 @@ extension AppActions {
             guard !target.pane.isRemote else {
                 throw Failure(
                     code: "invalid_args",
-                    message: "that pane is on a remote host, and markdown open shows files of this Mac",
+                    message: "that pane is on a remote host, and preview open shows files of this Mac",
                     hint: "use --pane to name a local pane"
                 )
             }
@@ -172,7 +172,7 @@ extension AppActions {
             )
         }
         guard let opened else {
-            throw Failure(code: "unavailable", message: "markdown open failed")
+            throw Failure(code: "unavailable", message: "preview open failed")
         }
         return opened
     }
@@ -183,10 +183,10 @@ extension AppActions {
         throw Failure(code: "invalid_args", message: "direction must be right, left, down, up, or auto")
     }
 
-    /// The file of `markdown open`: an absolute path to a regular Markdown
+    /// The file of `preview open`: an absolute path to a regular Markdown
     /// file that exists. The CLI sends an absolute path. The app checks the file, so
     /// that `api call` gets the same checks.
-    nonisolated static func markdownFile(_ file: String) throws -> String {
+    nonisolated static func previewFile(_ file: String) throws -> String {
         guard file.hasPrefix("/") else {
             throw Failure(code: "invalid_args", message: "the file must be an absolute path", hint: "use a path that starts with /")
         }
@@ -202,7 +202,14 @@ extension AppActions {
             }
             throw Failure(code: "not_found", message: "no file at \(path)")
         }
-        guard info.st_mode & S_IFMT == S_IFREG, AppState.isMarkdown(URL(filePath: path, directoryHint: .notDirectory)) else {
+        // A folder or a FIFO can have a Markdown name: each gets its own
+        // text, because the hint about the name would be wrong for it.
+        switch info.st_mode & S_IFMT {
+        case S_IFREG: break
+        case S_IFDIR: throw Failure(code: "invalid_args", message: "\(path) is a folder", hint: "name a file in the folder")
+        default: throw Failure(code: "invalid_args", message: "\(path) is not a regular file")
+        }
+        guard AppState.isMarkdown(URL(filePath: path, directoryHint: .notDirectory)) else {
             throw Failure(
                 code: "invalid_args",
                 message: "\(path) is not a Markdown file",

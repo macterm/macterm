@@ -729,7 +729,7 @@ struct AppActionsMakeTests {
         #expect(tab.splitRoot.allPanes().count == 4)
     }
 
-    // MARK: - markdown.open (design/019 §3)
+    // MARK: - preview.open (design/019 §3)
 
     /// A folder with `README.md`, `notes.txt` and a folder `docs.md`.
     private func markdownFolder() throws -> URL {
@@ -741,43 +741,43 @@ struct AppActionsMakeTests {
     }
 
     @Test
-    func markdown_open_shows_the_file_beside_the_focused_pane_once() throws {
+    func preview_open_shows_the_file_beside_the_focused_pane_once() throws {
         let (actions, appState, projectStore) = makeActions()
         let project = seedProject(appState, projectStore)
         let tab = try #require(appState.liveTabs[project.id]?.activeTab)
         let terminal = try #require(tab.splitRoot.allPanes().first)
         let file = try markdownFolder().appendingPathComponent("README.md").path
 
-        let id = try actions.openMarkdown(.init(file: file))
+        let id = try actions.openPreview(.init(file: file))
         #expect(tab.splitRoot.allPanes().map(\.id) == [terminal.id, id])
         #expect(tab.splitRoot.findPane(id: id)?.markdownFile == file)
         #expect(tab.focusedPaneID == id)
 
         // A second open of the file gives the same pane.
         appState.focusPane(terminal.id, projectID: project.id)
-        #expect(try actions.openMarkdown(.init(file: file)) == id)
+        #expect(try actions.openPreview(.init(file: file)) == id)
         #expect(tab.splitRoot.allPanes().count == 2)
         #expect(tab.focusedPaneID == id)
     }
 
     @Test
-    func markdown_open_takes_the_direction_and_no_focus_of_pane_split() throws {
+    func preview_open_takes_the_direction_and_no_focus_of_pane_split() throws {
         let (actions, appState, projectStore) = makeActions()
         let project = seedProject(appState, projectStore)
         let tab = try #require(appState.liveTabs[project.id]?.activeTab)
         let terminal = try #require(tab.splitRoot.allPanes().first)
         let file = try markdownFolder().appendingPathComponent("README.md").path
 
-        let id = try actions.openMarkdown(.init(file: file, direction: "left", focus: false))
+        let id = try actions.openPreview(.init(file: file, direction: "left", focus: false))
         #expect(tab.splitRoot.allPanes().map(\.id) == [id, terminal.id])
         #expect(tab.focusedPaneID == terminal.id)
         // The pane that shows the file does not take the focus either.
-        #expect(try actions.openMarkdown(.init(file: file, focus: false)) == id)
+        #expect(try actions.openPreview(.init(file: file, focus: false)) == id)
         #expect(tab.focusedPaneID == terminal.id)
     }
 
     @Test
-    func markdown_open_gives_an_empty_project_a_tab() async throws {
+    func preview_open_gives_an_empty_project_a_tab() async throws {
         let (actions, appState, projectStore) = makeActions()
         let project = seedProject(appState, projectStore)
         for tab in appState.model.tabs(of: project.id) {
@@ -786,19 +786,19 @@ struct AppActionsMakeTests {
         let file = try markdownFolder().appendingPathComponent("README.md").path
 
         // `--direction` has the words of `pane split` here too.
-        let sideways = await failure { try actions.openMarkdown(.init(file: file, project: project.name, direction: "sideways")) }
+        let sideways = await failure { try actions.openPreview(.init(file: file, project: project.name, direction: "sideways")) }
         #expect(sideways?.message == "direction must be right, left, down, up, or auto")
         #expect(appState.model.tabs(of: project.id).isEmpty)
 
         // The CLI's own session, in another project, does not stop it.
-        let id = try actions.openMarkdown(.init(file: file, project: project.name, session: "macterm-elsewhere-000000000000"))
+        let id = try actions.openPreview(.init(file: file, project: project.name, session: "macterm-elsewhere-000000000000"))
         let tabs = appState.model.tabs(of: project.id)
         #expect(tabs.count == 1)
         #expect(tabs.first?.splitRoot.allPanes().map(\.id) == [id])
     }
 
     @Test
-    func markdown_open_opens_the_target_tab_and_each_markdown_name() throws {
+    func preview_open_opens_the_target_tab_and_each_markdown_name() throws {
         let (actions, appState, projectStore) = makeActions()
         let project = seedProject(appState, projectStore)
         let first = try #require(appState.liveTabs[project.id]?.activeTab)
@@ -809,24 +809,24 @@ struct AppActionsMakeTests {
             try Data("# \(name)\n".utf8).write(to: dir.appendingPathComponent(name))
         }
         let readme = dir.appendingPathComponent("README.md").path
-        let shown = try actions.openMarkdown(.init(file: readme, tab: "1"))
+        let shown = try actions.openPreview(.init(file: readme, tab: "1"))
 
         // The same file from another tab gets a pane there.
-        let there = try actions.openMarkdown(.init(file: readme, tab: "2"))
+        let there = try actions.openPreview(.init(file: readme, tab: "2"))
         #expect(there != shown)
         #expect(second.splitRoot.findPane(id: there)?.markdownFile == readme)
         #expect(first.splitRoot.allPanes().count == 2)
 
         for name in ["PLAN.markdown", "NOTES.MD"] {
             let path = dir.appendingPathComponent(name).path
-            let id = try actions.openMarkdown(.init(file: path, tab: "2"))
+            let id = try actions.openPreview(.init(file: path, tab: "2"))
             #expect(second.splitRoot.findPane(id: id)?.markdownFile == path)
         }
         #expect(second.splitRoot.allPanes().count == 4)
     }
 
     @Test
-    func markdown_open_checks_the_file_and_makes_no_pane_for_a_bad_one() async throws {
+    func preview_open_checks_the_file_and_makes_no_pane_for_a_bad_one() async throws {
         let (actions, appState, projectStore) = makeActions()
         let project = seedProject(appState, projectStore)
         let dir = try markdownFolder()
@@ -834,38 +834,46 @@ struct AppActionsMakeTests {
         #expect(mkfifo(fifo, 0o600) == 0)
         let before = appState.model.tabs(of: project.id).flatMap { $0.splitRoot.allPanes() }.count
 
-        let relative = await failure { try actions.openMarkdown(.init(file: "README.md")) }
+        let relative = await failure { try actions.openPreview(.init(file: "README.md")) }
         #expect(relative?.code == "invalid_args")
         #expect(relative?.message == "the file must be an absolute path")
         #expect(relative?.hint == "use a path that starts with /")
 
         let missing = dir.appendingPathComponent("GONE.md").path
-        let gone = await failure { try actions.openMarkdown(.init(file: missing)) }
+        let gone = await failure { try actions.openPreview(.init(file: missing)) }
         #expect(gone?.code == "not_found")
         #expect(gone?.message == "no file at \(missing)")
 
-        // A folder and a FIFO have a Markdown name, but the view reads only
-        // a regular file.
-        for name in ["notes.txt", "docs.md", "pipe.md"] {
-            let path = dir.appendingPathComponent(name).path
-            let refused = await failure { try actions.openMarkdown(.init(file: path)) }
-            #expect(refused?.code == "invalid_args")
-            #expect(refused?.message == "\(path) is not a Markdown file")
-            #expect(refused?.hint == "open a file that ends in .md or .markdown")
-        }
+        let notes = dir.appendingPathComponent("notes.txt").path
+        let text = await failure { try actions.openPreview(.init(file: notes)) }
+        #expect(text?.code == "invalid_args")
+        #expect(text?.message == "\(notes) is not a Markdown file")
+        #expect(text?.hint == "open a file that ends in .md or .markdown")
+
+        // A folder and a FIFO have a Markdown name, so the hint about the
+        // name does not apply to them.
+        let docs = dir.appendingPathComponent("docs.md").path
+        let folder = await failure { try actions.openPreview(.init(file: docs)) }
+        #expect(folder?.code == "invalid_args")
+        #expect(folder?.message == "\(docs) is a folder")
+        #expect(folder?.hint == "name a file in the folder")
+        let pipe = await failure { try actions.openPreview(.init(file: fifo)) }
+        #expect(pipe?.code == "invalid_args")
+        #expect(pipe?.message == "\(fifo) is not a regular file")
+        #expect(pipe?.hint == nil)
         #expect(appState.model.tabs(of: project.id).flatMap { $0.splitRoot.allPanes() }.count == before)
     }
 
     @Test
-    func markdown_open_refuses_a_remote_project() async throws {
+    func preview_open_refuses_a_remote_project() async throws {
         let (actions, appState, projectStore) = makeActions()
         let remote = seedProject(appState, projectStore, name: "box", path: "dev@box:/src", select: false)
         let file = try markdownFolder().appendingPathComponent("README.md").path
 
         let before = appState.model.tabs(of: remote.id).count
-        let refused = await failure { try actions.openMarkdown(.init(file: file, project: remote.name)) }
+        let refused = await failure { try actions.openPreview(.init(file: file, project: remote.name)) }
         #expect(refused?.code == "invalid_args")
-        #expect(refused?.message == "box is a remote project, and markdown open shows files of this Mac")
+        #expect(refused?.message == "box is a remote project, and preview open shows files of this Mac")
         #expect(refused?.hint == "use --project to name a local project")
         #expect(appState.model.tabs(of: remote.id).count == before)
     }

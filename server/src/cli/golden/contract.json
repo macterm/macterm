@@ -32,7 +32,7 @@
         "palette",
         "pane",
         "grid",
-        "markdown",
+        "preview",
         "session",
         "layout",
         "tutor",
@@ -3832,7 +3832,7 @@
       "usage" : "macterm grid <shape> [--run <run>] [--project <project>] [--tab <tab>] [--pane <pane>] [--session <session>] [--socket <socket>] [--json]"
     },
     {
-      "abstract" : "Show Markdown files in panes.",
+      "abstract" : "Show files in preview panes.",
       "arguments" : [
 
       ],
@@ -3852,18 +3852,18 @@
         }
       ],
       "path" : [
-        "markdown"
+        "preview"
       ],
       "subcommands" : [
         "open"
       ],
-      "usage" : "macterm markdown <subcommand>"
+      "usage" : "macterm preview <subcommand>"
     },
     {
-      "abstract" : "Show a Markdown file in a pane, beside the focused pane or the pane that you are in.",
+      "abstract" : "Show a file in a preview pane, beside the focused pane or the pane that you are in.",
       "arguments" : [
         {
-          "abstract" : "Markdown file, absolute or relative to the current folder.",
+          "abstract" : "File to show, absolute or relative to the current folder.",
           "hidden" : false,
           "name" : "file",
           "optional" : false,
@@ -3871,7 +3871,7 @@
         }
       ],
       "debug" : false,
-      "discussion" : "The file must be on this Mac and end in .md or .markdown. When a pane of the tab shows the file already, that pane gets the focus and no pane is added. A project with no tab gets a new tab.",
+      "discussion" : "The file must be on this Mac. Only Markdown files (.md or .markdown) can show now. When a pane of the tab shows the file already, that pane gets the focus and no pane is added. A project with no tab gets a new tab.",
       "hidden" : false,
       "options" : [
         {
@@ -3974,13 +3974,13 @@
         }
       ],
       "path" : [
-        "markdown",
+        "preview",
         "open"
       ],
       "subcommands" : [
 
       ],
-      "usage" : "macterm markdown open <file> [--direction <direction>] [--no-focus] [--project <project>] [--tab <tab>] [--pane <pane>] [--session <session>] [--socket <socket>] [--json]"
+      "usage" : "macterm preview open <file> [--direction <direction>] [--no-focus] [--project <project>] [--tab <tab>] [--pane <pane>] [--session <session>] [--socket <socket>] [--json]"
     },
     {
       "abstract" : "Inspect and kill terminal sessions that zmx runs.",

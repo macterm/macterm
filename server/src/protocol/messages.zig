@@ -2929,10 +2929,11 @@ pub const PaneNew = struct {
 };
 
 /// The app opens the file, so that the CLI puts the pane where Preview
-/// Markdown File… puts it (design/019 §3).
-pub const MarkdownOpen = struct {
-    pub const name = "markdown.open";
-    pub const doc = "Shows a Markdown file of this Mac in a pane, beside a pane. When a pane of that tab shows the file, it gets the focus and no pane is added. A project with no tab gets a new tab.";
+/// Markdown File… puts it (design/019 §3). The name is not "markdown":
+/// other kinds of preview can use the same method (Ethan, UI review 1049).
+pub const PreviewOpen = struct {
+    pub const name = "preview.open";
+    pub const doc = "Shows a file of this Mac in a preview pane, beside a pane. Only Markdown files can show now. When a pane of that tab shows the file, it gets the focus and no pane is added. A project with no tab gets a new tab.";
     pub const since = 4;
     pub const senders: []const Trust = &.{.local};
 
@@ -3004,7 +3005,7 @@ pub const app_actions = .{
     PaneSurface,    ProjectView,  PanePinch,    WindowSelect,  PaneReveal,  ProjectNew,  TabNew,
     PaneNew,        Grid,         PaneCapture,  PaneHit,       PaneScroll,  PaneExplain, PaneQuickLook,
     PanePassword,   PaneCopyMode, PaneReadOnly, ProjectMemory, PaneResize,  HostConnect, HostServer,
-    HostDisconnect, PaneType,     CloseJudge,   SshAskpass,   PaneRestart,  MarkdownOpen,
+    HostDisconnect, PaneType,     CloseJudge,   SshAskpass,   PaneRestart,  PreviewOpen,
 };
 
 pub fn isAppAction(comptime M: type) bool {
@@ -3027,7 +3028,7 @@ pub const methods = .{
     TabNew,         PaneNew,        Grid,           PaneCapture,   PaneHit,       PaneScroll,   PaneExplain,
     PaneQuickLook,  PanePassword,   PaneCopyMode,   PaneReadOnly,  ProjectMemory, PaneResize,   HostConnect,
     HostServer,     HostDisconnect, AppInfo,        PaneType,      CloseJudge,    SshAskpass,    PaneRestart,
-    MarkdownOpen,
+    PreviewOpen,
 };
 
 /// The methods that change the model. The server answers one of them sent

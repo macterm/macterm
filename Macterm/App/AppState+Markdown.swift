@@ -24,7 +24,7 @@ extension AppState {
     ///   its longer side.
     /// - Else, when the project has no tab, or with `newTab`, a new tab.
     ///
-    /// `placement` replaces the longer side (CLI `markdown open
+    /// `placement` replaces the longer side (CLI `preview open
     /// --direction`). With `focus` false, nothing is selected, and a pane
     /// that shows the file already keeps the focus where it is.
     ///

@@ -1,14 +1,14 @@
-OVERVIEW: Show a Markdown file in a pane, beside the focused pane or the pane
+OVERVIEW: Show a file in a preview pane, beside the focused pane or the pane
 that you are in.
 
-The file must be on this Mac and end in .md or .markdown. When a pane of the
-tab shows the file already, that pane gets the focus and no pane is added. A
-project with no tab gets a new tab.
+The file must be on this Mac. Only Markdown files (.md or .markdown) can show
+now. When a pane of the tab shows the file already, that pane gets the focus
+and no pane is added. A project with no tab gets a new tab.
 
-USAGE: macterm markdown open <file> [--direction <direction>] [--no-focus] [--project <project>] [--tab <tab>] [--pane <pane>] [--session <session>] [--socket <socket>] [--json]
+USAGE: macterm preview open <file> [--direction <direction>] [--no-focus] [--project <project>] [--tab <tab>] [--pane <pane>] [--session <session>] [--socket <socket>] [--json]
 
 ARGUMENTS:
-  <file>                  Markdown file, absolute or relative to the current
+  <file>                  File to show, absolute or relative to the current
                           folder.
 
 OPTIONS:

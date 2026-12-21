@@ -1130,15 +1130,15 @@
       "debug_only": true
     },
     {
-      "name": "markdown.open",
-      "type": "MarkdownOpen",
+      "name": "preview.open",
+      "type": "PreviewOpen",
       "since": 4,
       "senders": [
         "local"
       ],
-      "args": "MarkdownOpen.Args",
-      "result": "MarkdownOpen.Result",
-      "doc": "Shows a Markdown file of this Mac in a pane, beside a pane. When a pane of that tab shows the file, it gets the focus and no pane is added. A project with no tab gets a new tab.",
+      "args": "PreviewOpen.Args",
+      "result": "PreviewOpen.Result",
+      "doc": "Shows a file of this Mac in a preview pane, beside a pane. Only Markdown files can show now. When a pane of that tab shows the file, it gets the focus and no pane is added. A project with no tab gets a new tab.",
       "debug_only": false
     }
   ],
@@ -6801,7 +6801,7 @@
       "variants": []
     },
     {
-      "name": "MarkdownOpen.Args",
+      "name": "PreviewOpen.Args",
       "kind": "struct",
       "fields": [
         {
@@ -6859,7 +6859,7 @@
       "variants": []
     },
     {
-      "name": "MarkdownOpen.Result",
+      "name": "PreviewOpen.Result",
       "kind": "struct",
       "fields": [
         {
