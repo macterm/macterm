@@ -62,10 +62,10 @@ enum ForegroundPolicy {
 
     /// Whether a restart of the pane's session (the Outdated pill, Restart
     /// Session) must ask first because a program runs. It reads only the
-    /// session's own reports, never `confirm-close-surface`: with `false`
-    /// (Macterm's default), the close verdict calls every pane idle, and a
-    /// click on a status pill must not end a build with no question (issue
-    /// 1061). A pane with no report asks: never silently kill an unknown
+    /// session's own reports, never `confirm-close-surface`. With `false`
+    /// (Macterm's default), the close verdict calls every pane idle. A click
+    /// on a status pill must not end a build with no question (issue 1061).
+    /// A pane with no report asks: never silently kill an unknown
     /// foreground.
     static func restartNeedsConfirm(
         sample: ForegroundSample?,

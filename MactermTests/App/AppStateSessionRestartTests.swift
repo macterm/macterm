@@ -68,13 +68,11 @@ struct AppStateSessionRestartTests {
         #expect(state.pendingDialog == nil)
     }
 
-    /// A restart asks whatever `confirm-close-surface` says: with `false`
-    /// (Macterm's default), a close calls every pane idle, but a click on
-    /// the Outdated pill must not end a build with no question (issue 1061).
+    /// The close verdict says idle (`confirm-close-surface = false`), and the
+    /// restart still asks.
     @Test
     func a_busy_pane_asks_before_the_restart_also_when_a_close_would_not() throws {
         let state = makeState()
-        state.confirmCloseSurface = { .false }
         state.paneNeedsConfirmClose = { _ in false }
         let project = TestModel.project(state, name: "p")
         let tab = try #require(state.liveTabs[project.id]?.activeTab)
