@@ -737,6 +737,14 @@ extension MactermProtocol {
 }
 
 extension MactermProtocol {
+    enum PaneRestart: ProtocolMethod {
+        static let name = "pane.restart"
+        static let since: UInt32 = 4
+        static let senders: [MactermProtocol.Trust] = [.local]
+    }
+}
+
+extension MactermProtocol {
     /// The app actions that only a Debug build of the app does (`debug_only`
     /// on the method). The app refuses each one in a Release build, and a
     /// Debug build switches over every case (`AppActions`).
@@ -756,6 +764,7 @@ extension MactermProtocol {
         case hostServer = "host.server"
         case hostDisconnect = "host.disconnect"
         case paneType = "pane.type"
+        case paneRestart = "pane.restart"
     }
 }
 
@@ -8444,6 +8453,58 @@ extension MactermProtocol.SshAskpass.Result: ProtocolValue {
         writer.writeMapHeader(1)
         writer.writeString("answer")
         answer.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.PaneRestart {
+    struct Args: Equatable {
+        var id: String
+    }
+}
+
+extension MactermProtocol.PaneRestart.Args: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var id: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "id": id = try String(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.id = try MessagePackReader.required(id, "id")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("id")
+        id.encode(to: &writer)
+    }
+}
+
+extension MactermProtocol.PaneRestart {
+    struct Result: Equatable {
+        var id: String
+    }
+}
+
+extension MactermProtocol.PaneRestart.Result: ProtocolValue {
+    init(from reader: inout MessagePackReader) throws {
+        var id: String?
+        try reader.readMap { key, reader in
+            switch key {
+            case "id": id = try String(from: &reader)
+            default: return false
+            }
+            return true
+        }
+        self.id = try MessagePackReader.required(id, "id")
+    }
+
+    func encode(to writer: inout MessagePackWriter) {
+        writer.writeMapHeader(1)
+        writer.writeString("id")
+        id.encode(to: &writer)
     }
 }
 
