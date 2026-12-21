@@ -1228,6 +1228,12 @@ final class AppState {
     @ObservationIgnored
     var previewsMarkdownFiles: () -> Bool = { Preferences.shared.previewMarkdownFiles }
 
+    /// Whether a window shows the Project Insights panel
+    /// (`ProjectMemory.showsPanel(in:)`), read when Edit Cards starts and
+    /// ends. Injectable, because a test has no Apple Intelligence.
+    @ObservationIgnored
+    var showsInsights: (WindowState) -> Bool = { ProjectMemory.showsPanel(in: $0) }
+
     /// Whether Launch Services opens a clicked file with this app — the one
     /// case a click keeps its line. Injectable for the same reason.
     @ObservationIgnored

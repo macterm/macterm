@@ -166,6 +166,9 @@ struct ProjectCardGrid: View {
         let installed: [ExtensionCard]
         /// The arrangement that an edit starts from (`AppState.beginEditingCards`).
         let editable: CardArrangement
+        /// The cards of Project Insights that the project can show, in
+        /// their order (`CardArrangement.insightsShown`).
+        let insights: [String]
 
         /// The ids of the cards that draw: the cards that the rules of an
         /// edit count (`CardArrangement`, UI review 0970).
@@ -202,7 +205,8 @@ struct ProjectCardGrid: View {
             extensionCards: byID.filter { drawing.contains($0.key) },
             running: cards.running.compactMap { byID[$0] },
             installed: read.cards,
-            editable: editable
+            editable: editable,
+            insights: editable.insightsShown(drawing: drawing)
         )
     }
 }
@@ -407,7 +411,7 @@ struct ShortcutHints: View {
 /// (design 017 §1, §3; design 018 §1; Ethan, UI review 0935). The title
 /// opens the root screen of the card's palette (Ethan, inbox 0929). A row
 /// and the stats open the palette at the card's node.
-private struct ExtensionCardView: View {
+struct ExtensionCardView: View {
     let card: ExtensionCard
     let project: Project
     let rowStyle: ExtensionCardRow.Style

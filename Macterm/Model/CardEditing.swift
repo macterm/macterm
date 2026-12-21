@@ -220,3 +220,87 @@ extension CardArrangement {
         self = placing(id, at: nearestPlace(for: id, size: size, to: start, columns: columns, drawn: drawn), shown: Self.shown(drawn))
     }
 }
+
+/// The edits of the Project Insights list (design 018 §4): an order with
+/// no cells and no sizes. `shown` names the cards that Insights shows, in
+/// their order (`ProjectCardGrid.Screen.insights`). A card that shows
+/// nothing (an extension that is not installed) keeps its place among the
+/// others, as on the screen.
+extension CardArrangement {
+    /// The cards of Insights that a project can show, in their order:
+    /// Macterm's own sections, and the extension cards of `drawing`.
+    func insightsShown(drawing: Set<String>) -> [String] {
+        let builtIn = Set(CardOffer.builtIn.filter { $0.places.contains(.insights) }.map(\.id))
+        return insights.filter { builtIn.contains($0) || drawing.contains($0) }
+    }
+
+    /// Takes a card out of `place`. It stays in `seen`, so it stays removed.
+    /// `shown`: the cards that the screen draws (nil: all).
+    mutating func remove(_ id: String, from place: CardPlace, shown: Set<String>? = nil) {
+        switch place {
+        case .screen: removeFromScreen(id, shown: shown)
+        case .insights: removeFromInsights(id)
+        }
+    }
+
+    /// Takes a card out of Insights. It stays in `seen`, so it stays removed.
+    mutating func removeFromInsights(_ id: String) {
+        insights.removeAll { $0 == id }
+    }
+
+    /// Puts `offer` at the end of Insights, as the card gallery adds it.
+    mutating func addToInsights(_ offer: CardOffer) {
+        guard offer.places.contains(.insights), !insights.contains(offer.id) else { return }
+        insights.append(offer.id)
+        if !seen.contains(offer.id) { seen.append(offer.id) }
+    }
+
+    /// Puts the card `id` at `index` among the other cards of `shown`: before
+    /// the card that has that index, or after the last one.
+    mutating func moveInInsights(_ id: String, to index: Int, among shown: [String]) {
+        let others = shown.filter { $0 != id }
+        guard insights.contains(id), let last = others.last else { return }
+        var list = insights.filter { $0 != id }
+        if index < others.count, let place = list.firstIndex(of: others[max(index, 0)]) {
+            list.insert(id, at: place)
+        } else if let place = list.firstIndex(of: last) {
+            list.insert(id, at: place + 1)
+        }
+        insights = list
+    }
+
+    /// The index among the other cards of `shown` that a move of `id` one
+    /// place up or down gives. nil at the top or the bottom, and for a move
+    /// to the left or the right: the list has one column.
+    static func insightsIndex(of id: String, moved direction: CardMoveDirection, among shown: [String]) -> Int? {
+        guard let index = shown.firstIndex(of: id) else { return nil }
+        switch direction {
+        case .up: return index > 0 ? index - 1 : nil
+        case .down: return index < shown.count - 1 ? index + 1 : nil
+        case .left,
+             .right: return nil
+        }
+    }
+
+    /// The index among the other cards of `shown` where a drag of `id` by
+    /// `translation` points: the number of other cards whose middle is above
+    /// the middle of the dragged card. The places come from the list before
+    /// the drag, from the height of each card and the `spacing` between them.
+    static func insightsDropIndex(
+        of id: String,
+        translation: CGFloat,
+        in shown: [String],
+        heights: [String: CGFloat],
+        spacing: CGFloat
+    ) -> Int {
+        var middles: [String: CGFloat] = [:]
+        var top: CGFloat = 0
+        for card in shown {
+            let height = heights[card] ?? 0
+            middles[card] = top + height / 2
+            top += height + spacing
+        }
+        let dragged = (middles[id] ?? 0) + translation
+        return shown.count { $0 != id && (middles[$0] ?? 0) < dragged }
+    }
+}

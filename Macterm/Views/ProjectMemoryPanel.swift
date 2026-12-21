@@ -1,12 +1,30 @@
 import SwiftUI
 
+/// The size of the Project Insights panel. Apart from the panel, which is
+/// macOS 26 only, so that the card gallery can size an Insights preview.
+enum InsightsPanelMetrics {
+    static let width: CGFloat = 320
+    /// The panel's padding.
+    static let padding: CGFloat = 16
+    /// The width of a card: the panel's column.
+    static let contentWidth = width - 2 * padding
+    /// The space between two cards.
+    static let cardSpacing: CGFloat = 20
+}
+
 /// The project memory panel: a floating Liquid Glass panel on the trailing
 /// side of the window, over the terminal (the side sheet of Maps, mirrored).
 /// It says where the user left off in the window's project, its git state,
 /// and offers the next commands to run.
 ///
-/// Everything here comes from `ProjectMemory`: the command log and the git
-/// state, with no model. macOS 26 and later only, as the whole feature is.
+/// The panel is a list of cards in the order of the arrangement (design
+/// 018 §4, `CardArrangement.insights`): Macterm's own sections (Summary,
+/// Suggested, Git, Recent) and the extension cards for Insights. Edit Cards
+/// is the same mode as on the project screen: drag to move, (−) to remove,
+/// (+) for the card gallery, and Done.
+///
+/// Macterm's sections come from `ProjectMemory`: the command log and the git
+/// state. macOS 26 and later only, as the whole feature is.
 @available(macOS 26.0, *)
 struct ProjectMemoryPanel: View {
     let project: Project
@@ -15,10 +33,32 @@ struct ProjectMemoryPanel: View {
     private var appState
     @Environment(ProjectStore.self)
     private var projectStore
+    @Environment(WindowState.self)
+    private var windowState
+    @Environment(\.accessibilityReduceMotion)
+    private var reduceMotion
+    /// The height of each card, for the place of a drop.
+    @State
+    private var heights: [String: CGFloat] = [:]
+    @State
+    private var showsGallery = false
+    /// The card that the user drags in edit mode, and how far down. A
+    /// gesture state, so a cancelled drag leaves nothing behind.
+    @GestureState
+    private var drag: CardListDrag?
 
-    static let width: CGFloat = 320
+    private struct CardListDrag: Equatable {
+        let card: String
+        let translation: CGFloat
+    }
+
+    /// The space of the list: a drag measures in it, not in the card that
+    /// moves while the drag goes on.
+    private static let space = "ProjectInsightsCards"
+
+    static let width = InsightsPanelMetrics.width
     /// The panel's padding.
-    static let panelPadding: CGFloat = 16
+    static let panelPadding = InsightsPanelMetrics.padding
 
     /// The failure card's corner: the rows are cards like it.
     static let rowCornerRadius: CGFloat = 12
@@ -34,18 +74,50 @@ struct ProjectMemoryPanel: View {
     private var git: GitStatus? { memory.git[project.id] }
 
     var body: some View {
+        let cards = ProjectCardGrid.screen(for: project, appState: appState, window: windowState)
+        let isEditing = windowState.cardEdit?.projectID == project.id
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: InsightsPanelMetrics.cardSpacing) {
                 header
-                content
+                content(cards, isEditing: isEditing)
             }
             .padding(Self.panelPadding)
         }
         .scrollIndicators(.never)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if isEditing {
+                CardScreenBar(
+                    buttons: .editing,
+                    // The project screen's Done has Escape when it shows.
+                    escapeEnds: !windowState.isCommandPaletteVisible && !showsProjectScreen,
+                    customize: {},
+                    add: { showsGallery = true },
+                    done: { appState.endEditingCards(in: windowState) }
+                )
+            }
+        }
         .frame(width: Self.width)
         .frame(maxHeight: .infinity, alignment: .top)
         .glassPanel(cornerRadius: GlassPanelMetrics.sidePanelCornerRadius)
         .padding(GlassPanelMetrics.sidePanelInset)
+        .sheet(isPresented: $showsGallery) {
+            CardGallery(
+                project: project,
+                place: .insights,
+                installed: ProjectCardGrid.hasExtensionCards(project) ? cards.installed : [],
+                present: Set(cards.editable.insights)
+            ) { offer, _ in
+                appState.editCards(in: windowState) { $0.addToInsights(offer) }
+            }
+        }
+        .extensionCardRuns(running(cards), for: project)
+        // The edit ends with a switch to another project or tab, and when
+        // the panel closes while the window shows no project screen.
+        .onChange(of: project.id) { appState.endEditingCardsIfHidden(in: windowState) }
+        .onChange(of: appState.selectedTab(for: project.id, in: windowState)?.id) {
+            appState.endEditingCards(in: windowState)
+        }
+        .onDisappear { appState.endEditingCardsIfHidden(in: windowState) }
         .task(id: project.id) {
             memory.store.prepare(project.id)
             // The stored summary, for the paragraph. Nothing is written
@@ -102,36 +174,168 @@ struct ProjectMemoryPanel: View {
             .foregroundStyle(project.color.map { AnyShapeStyle($0.color) } ?? AnyShapeStyle(.secondary))
     }
 
-    // MARK: - Content
+    // MARK: - Cards
+
+    /// Whether the window shows the project screen of this project.
+    private var showsProjectScreen: Bool {
+        appState.projectWithCards(in: windowState)?.id == project.id
+    }
+
+    /// The extension cards that the panel runs: its own, but not those that
+    /// the project screen of the window runs already, so a card has one loop.
+    private func running(_ cards: ProjectCardGrid.Screen) -> [ExtensionCard] {
+        let onScreen = showsProjectScreen ? Set(cards.running.map(\.id)) : []
+        return cards.insights.filter { !onScreen.contains($0) }.compactMap { cards.extensionCards[$0] }
+    }
+
+    /// The cards in the order that they draw: while a drag goes on, the
+    /// dragged card is at the place of its drop.
+    private func order(_ shown: [String]) -> [String] {
+        guard let drag, shown.contains(drag.card) else { return shown }
+        let index = dropIndex(of: drag.card, translation: drag.translation, in: shown)
+        var others = shown.filter { $0 != drag.card }
+        others.insert(drag.card, at: min(index, others.count))
+        return others
+    }
+
+    private func dropIndex(of card: String, translation: CGFloat, in shown: [String]) -> Int {
+        CardArrangement.insightsDropIndex(
+            of: card,
+            translation: translation,
+            in: shown,
+            heights: heights,
+            spacing: InsightsPanelMetrics.cardSpacing
+        )
+    }
 
     @ViewBuilder
-    private var content: some View {
+    private func content(_ cards: ProjectCardGrid.Screen, isEditing: Bool) -> some View {
         let summary = ProjectMemorySummary(entries: entries)
         let actions = memory.suggestedActions(projectID: project.id, entries: entries)
-        leftOff(summary)
-        if !actions.isEmpty {
-            section(String(localized: "Suggested")) {
-                VStack(spacing: 6) {
-                    ForEach(actions) { action in
-                        actionRow(action)
-                    }
-                }
+        // The line says why the Summary is empty: no command and no Git state.
+        // Git state fills the space, as the summary does from it. Before the
+        // first read answers, the state is not known: show nothing.
+        let showsGitOnlyNote = ProjectMemorySummary.showsGitOnlyNote(
+            hasCommands: summary.lastActivity != nil,
+            hasGitStateOrUnknown: git != nil || !memory.gitAnswered.contains(project.id)
+        )
+        let gates = InsightsSectionGates(
+            summaryEnabled: summaryEnabled,
+            showsGitOnlyNote: showsGitOnlyNote,
+            hasUnresolvedFailure: summary.unresolvedFailure != nil,
+            hasSuggestions: !actions.isEmpty,
+            isRemote: project.isRemote,
+            gitAnsweredOrReading: memory.gitAnswered.contains(project.id) || memory.readingGit.contains(project.id),
+            hasEntries: !entries.isEmpty
+        )
+        // Edit Cards draws each card, so the user can move and remove a
+        // section that has nothing to say now.
+        let shown = isEditing ? cards.insights : cards.insights.filter(gates.draws)
+        let drawn = order(shown)
+        VStack(alignment: .leading, spacing: InsightsPanelMetrics.cardSpacing) {
+            ForEach(drawn, id: \.self) { id in
+                let isBuiltIn = CardOffer.owner(of: id) == CardOffer.macterm
+                card(id, cards: cards, gates: gates, summary: summary, actions: actions, showsGitOnlyNote: showsGitOnlyNote)
+                    // Macterm's sections draw no box: the outline of edit
+                    // mode needs room around their text.
+                    .padding(isEditing && isBuiltIn ? 8 : 0)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    // `disabled` also stops VoiceOver and the keyboard.
+                    .disabled(isEditing)
+                    .allowsHitTesting(!isEditing)
+                    .contentShape(.rect)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heights[id] = $0 }
+                    .gesture(dragGesture(for: id, shown: shown), including: isEditing ? .all : .subviews)
+                    .contextMenu { menu(for: id, shown: shown, isEditing: isEditing) }
+                    .modifier(CardEditChrome(
+                        isEditing: isEditing,
+                        isBuiltIn: isBuiltIn,
+                        title: CardNames.title(of: id, extensionCard: cards.extensionCards[id]),
+                        remove: { remove(id) }
+                    ))
+                    .zIndex(drag?.card == id ? 1 : 0)
             }
         }
-        // A remote project that no read answered yet (no connection or no
-        // server up) has no Git section: the panel does not know why.
-        if !project.isRemote || memory.gitAnswered.contains(project.id) || memory.readingGit.contains(project.id) {
-            gitSection
-        }
-        if !entries.isEmpty {
-            section(String(localized: "Recent")) {
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(entries.suffix(Self.recentLimit).reversed()) { entry in
-                        recentRow(entry)
+        .coordinateSpace(.named(Self.space))
+        .animation(drag != nil && !reduceMotion ? .snappy(duration: 0.2) : nil, value: drawn)
+    }
+
+    /// One card: a section of Macterm, or an extension card at the width of
+    /// the column with the rows that it has (at most 8). A section with
+    /// nothing to say shows its name only, in edit mode.
+    @ViewBuilder
+    private func card(
+        _ id: String,
+        cards: ProjectCardGrid.Screen,
+        gates: InsightsSectionGates,
+        summary: ProjectMemorySummary,
+        actions: [QuickAction],
+        showsGitOnlyNote: Bool
+    ) -> some View {
+        if let extensionCard = cards.extensionCards[id] {
+            ExtensionCardView(card: extensionCard, project: project, rowStyle: .full, statsSize: .medium)
+        } else if !gates.draws(id) {
+            Text(verbatim: CardNames.title(of: id, extensionCard: nil))
+                .font(.headline)
+                .foregroundStyle(.secondary)
+        } else {
+            switch id {
+            case CardOffer.summary.id:
+                leftOffSection(summary, showsGitOnlyNote: showsGitOnlyNote)
+            case CardOffer.suggested.id:
+                section(String(localized: "Suggested")) {
+                    VStack(spacing: 6) {
+                        ForEach(actions) { action in
+                            actionRow(action)
+                        }
                     }
                 }
+            case CardOffer.git.id:
+                gitSection
+            case CardOffer.recent.id:
+                section(String(localized: "Recent")) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(entries.suffix(Self.recentLimit).reversed()) { entry in
+                            recentRow(entry)
+                        }
+                    }
+                }
+            default:
+                EmptyView()
             }
         }
+    }
+
+    private func dragGesture(for card: String, shown: [String]) -> some Gesture {
+        DragGesture(minimumDistance: 4, coordinateSpace: .named(Self.space))
+            .updating($drag) { value, drag, _ in drag = CardListDrag(card: card, translation: value.translation.height) }
+            .onEnded { value in
+                let index = dropIndex(of: card, translation: value.translation.height, in: shown)
+                appState.editCards(in: windowState) { $0.moveInInsights(card, to: index, among: shown) }
+            }
+    }
+
+    @ViewBuilder
+    private func menu(for card: String, shown: [String], isEditing: Bool) -> some View {
+        if isEditing {
+            ForEach([CardMoveDirection.up, .down], id: \.self) { direction in
+                let index = CardArrangement.insightsIndex(of: card, moved: direction, among: shown)
+                Button(direction.title) {
+                    guard let index else { return }
+                    appState.editCards(in: windowState) { $0.moveInInsights(card, to: index, among: shown) }
+                }
+                .disabled(index == nil)
+            }
+            Divider()
+        } else {
+            Button("Edit Cards") { appState.beginEditingCards(in: windowState) }
+            Divider()
+        }
+        Button("Remove Card") { remove(card) }
+    }
+
+    private func remove(_ card: String) {
+        appState.removeCard(card, from: .insights, of: project, in: windowState)
     }
 
     private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
@@ -142,22 +346,8 @@ struct ProjectMemoryPanel: View {
         }
     }
 
-    /// The Summary section, only with something under its heading: the
-    /// model's paragraph or button, the git-only line or the failure card.
-    @ViewBuilder
-    private func leftOff(_ summary: ProjectMemorySummary) -> some View {
-        // The line says why the Summary is empty: no command and no Git state.
-        // Git state fills the space, as the summary does from it. Before the
-        // first read answers, the state is not known: show nothing.
-        let showsGitOnlyNote = ProjectMemorySummary.showsGitOnlyNote(
-            hasCommands: summary.lastActivity != nil,
-            hasGitStateOrUnknown: git != nil || !memory.gitAnswered.contains(project.id)
-        )
-        if summaryEnabled || showsGitOnlyNote || summary.unresolvedFailure != nil {
-            leftOffSection(summary, showsGitOnlyNote: showsGitOnlyNote)
-        }
-    }
-
+    /// The Summary section: the model's paragraph or button, the git-only
+    /// line or the failure card (`InsightsSectionGates.summary`).
     private func leftOffSection(_ summary: ProjectMemorySummary, showsGitOnlyNote: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             // The header row carries the reload button, so the body is the

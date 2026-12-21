@@ -123,4 +123,76 @@ struct AppStateCardEditingTests {
         state.registerWindow(other)
         #expect(state.cardScreenButtons(for: project, in: other, hasCards: true) == nil)
     }
+
+    /// A window on a tab of a new project, with Project Insights open.
+    private func insights() -> (AppState, Project, WindowState) {
+        let state = TestModel.appState()
+        let project = TestModel.project(state)
+        let window = WindowState(activeProjectID: project.id)
+        state.registerWindow(window)
+        state.noteKeyWindow(window)
+        state.showsInsights = { _ in true }
+        return (state, project, window)
+    }
+
+    @Test
+    func an_edit_starts_on_project_insights_over_a_tab() {
+        let (state, project, window) = insights()
+        #expect(state.projectWithCards(in: window) == nil)
+        #expect(state.projectWithEditableCards(in: window)?.id == project.id)
+        state.beginEditingCards(in: window)
+        #expect(window.cardEdit?.projectID == project.id)
+        // No Customize on a screen that the window does not show.
+        #expect(state.cardScreenButtons(for: project, in: window, hasCards: true) == nil)
+    }
+
+    @Test
+    func no_edit_starts_with_neither_the_screen_nor_insights() {
+        let (state, _, window) = insights()
+        state.showsInsights = { _ in false }
+        #expect(state.projectWithEditableCards(in: window) == nil)
+        state.beginEditingCards(in: window)
+        #expect(window.cardEdit == nil)
+    }
+
+    @Test
+    func the_end_of_an_insights_edit_writes_the_order() {
+        let (state, _, window) = insights()
+        state.beginEditingCards(in: window)
+        state.editCards(in: window) { arrangement in
+            let shown = arrangement.insightsShown(drawing: [])
+            arrangement.moveInInsights(CardOffer.recent.id, to: 0, among: shown)
+        }
+        #expect(stored(state) == nil)
+        state.endEditingCards(in: window)
+        #expect(stored(state)?.insights.first == CardOffer.recent.id)
+    }
+
+    @Test
+    func closing_insights_ends_its_edit_and_keeps_the_screen_edit() {
+        let (state, project, window) = insights()
+        state.beginEditingCards(in: window)
+        state.editCards(in: window) { $0.removeFromInsights(CardOffer.git.id) }
+        state.showsInsights = { _ in false }
+        state.endEditingCardsIfHidden(in: window)
+        #expect(window.cardEdit == nil)
+        #expect(stored(state)?.insights.contains(CardOffer.git.id) == false)
+
+        // On the project screen, a closed panel does not end the edit.
+        state.showProjectScreen(project, in: window)
+        state.beginEditingCards(in: window)
+        state.endEditingCardsIfHidden(in: window)
+        #expect(window.cardEdit?.projectID == project.id)
+    }
+
+    @Test
+    func remove_card_from_insights_outside_edit_mode_writes_at_once() {
+        let (state, project, window) = insights()
+        state.removeCard(CardOffer.summary.id, from: .insights, of: project, in: window)
+        let written = stored(state)
+        #expect(written?.insights.contains(CardOffer.summary.id) == false)
+        #expect(written?.seen.contains(CardOffer.summary.id) == true)
+        // The screen keeps its cards.
+        #expect(written?.screen.contains { $0.card == CardOffer.project.id } == true)
+    }
 }

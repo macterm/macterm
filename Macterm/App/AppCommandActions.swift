@@ -401,10 +401,10 @@ extension AppCommand {
             guard ProjectMemory.isEnabled else { return nil }
             return { ctx.appState.projectMemoryPanelVisible.toggle() }
         case .editCards:
-            // Only while the key window shows a project screen and does not
-            // edit it yet. Done ends the edit.
+            // Only while the key window shows a project screen or Project
+            // Insights and does not edit them yet. Done ends the edit.
             guard let key = ctx.appState.keyWindow, key.cardEdit == nil,
-                  ctx.appState.projectWithCards(in: key) != nil
+                  ctx.appState.projectWithEditableCards(in: key) != nil
             else { return nil }
             return { ctx.appState.beginEditingCards(in: key) }
         case .toggleToolbar:

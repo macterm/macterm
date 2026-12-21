@@ -392,3 +392,103 @@ struct CardEditingTests {
         #expect(draft.hasChanges)
     }
 }
+
+/// The edits of the Project Insights list (design 018 §4): an order of
+/// cards with no cells and no sizes.
+struct InsightsCardEditingTests {
+    private static let summary = CardOffer.summary.id
+    private static let suggested = CardOffer.suggested.id
+    private static let git = CardOffer.git.id
+    private static let recent = CardOffer.recent.id
+    private static let pulls = CardOffer(id: "github/Pull Requests", places: [.insights], size: .medium)
+    private static let containers = CardOffer(id: "docker/Containers", places: [.screen], size: .large)
+
+    /// Macterm's sections, a card of an extension that is not installed
+    /// ("gone/Card"), and the GitHub card before Recent.
+    private static let arrangement = CardArrangement(
+        screen: [],
+        insights: [summary, suggested, "gone/Card", git, pulls.id, recent],
+        seen: [summary, suggested, git, recent, "gone/Card", pulls.id]
+    )
+
+    @Test
+    func insights_show_macterm_sections_and_the_extension_cards_that_draw() {
+        #expect(Self.arrangement.insightsShown(drawing: [Self.pulls.id])
+            == [Self.summary, Self.suggested, Self.git, Self.pulls.id, Self.recent])
+        // A remote project draws no extension card.
+        #expect(Self.arrangement.insightsShown(drawing: [])
+            == [Self.summary, Self.suggested, Self.git, Self.recent])
+    }
+
+    @Test
+    func with_no_file_the_extension_cards_are_after_git_and_before_recent() {
+        let derived = CardArrangement.derived(extensionOffers: [Self.pulls, Self.containers])
+        #expect(derived.insightsShown(drawing: [Self.pulls.id, Self.containers.id])
+            == [Self.summary, Self.suggested, Self.git, Self.pulls.id, Self.recent])
+    }
+
+    @Test
+    func a_removed_card_stays_in_seen() {
+        var arrangement = Self.arrangement
+        arrangement.remove(Self.summary, from: .insights)
+        #expect(!arrangement.insights.contains(Self.summary))
+        #expect(arrangement.seen.contains(Self.summary))
+        // The screen does not change.
+        #expect(arrangement.screen == Self.arrangement.screen)
+    }
+
+    @Test
+    func an_added_card_goes_to_the_end_once() {
+        var arrangement = Self.arrangement
+        arrangement.removeFromInsights(Self.git)
+        arrangement.addToInsights(CardOffer.git)
+        #expect(arrangement.insights.last == Self.git)
+        arrangement.addToInsights(CardOffer.git)
+        #expect(arrangement.insights.count { $0 == Self.git } == 1)
+        // A card for the screen only does not go to Insights.
+        arrangement.addToInsights(Self.containers)
+        #expect(!arrangement.insights.contains(Self.containers.id))
+    }
+
+    @Test
+    func a_move_keeps_the_place_of_a_card_that_draws_nothing() {
+        let shown = Self.arrangement.insightsShown(drawing: [Self.pulls.id])
+        var arrangement = Self.arrangement
+        // Git goes first.
+        arrangement.moveInInsights(Self.git, to: 0, among: shown)
+        #expect(arrangement.insights == [Self.git, Self.summary, Self.suggested, "gone/Card", Self.pulls.id, Self.recent])
+        // Summary goes to the end.
+        arrangement.moveInInsights(Self.summary, to: 4, among: arrangement.insightsShown(drawing: [Self.pulls.id]))
+        #expect(arrangement.insights == [Self.git, Self.suggested, "gone/Card", Self.pulls.id, Self.recent, Self.summary])
+    }
+
+    @Test
+    func move_up_and_down_stop_at_the_ends() {
+        let shown = [Self.summary, Self.git, Self.recent]
+        #expect(CardArrangement.insightsIndex(of: Self.summary, moved: .up, among: shown) == nil)
+        #expect(CardArrangement.insightsIndex(of: Self.summary, moved: .down, among: shown) == 1)
+        #expect(CardArrangement.insightsIndex(of: Self.recent, moved: .down, among: shown) == nil)
+        #expect(CardArrangement.insightsIndex(of: Self.recent, moved: .up, among: shown) == 1)
+        // The list has one column.
+        #expect(CardArrangement.insightsIndex(of: Self.git, moved: .left, among: shown) == nil)
+
+        var arrangement = CardArrangement(screen: [], insights: shown, seen: shown)
+        arrangement.moveInInsights(Self.summary, to: 1, among: shown)
+        #expect(arrangement.insights == [Self.git, Self.summary, Self.recent])
+    }
+
+    @Test
+    func a_drop_goes_where_the_middle_of_the_dragged_card_is() {
+        let shown = [Self.summary, Self.git, Self.recent]
+        // Middles at 50, 130 and 210 with a spacing of 20.
+        let heights: [String: CGFloat] = [Self.summary: 100, Self.git: 20, Self.recent: 100]
+        func index(_ card: String, _ translation: CGFloat) -> Int {
+            CardArrangement.insightsDropIndex(of: card, translation: translation, in: shown, heights: heights, spacing: 20)
+        }
+        #expect(index(Self.summary, 0) == 0)
+        #expect(index(Self.summary, 120) == 1)
+        #expect(index(Self.summary, 400) == 2)
+        #expect(index(Self.recent, -250) == 0)
+        #expect(index(Self.recent, -100) == 1)
+    }
+}

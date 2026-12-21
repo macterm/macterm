@@ -1060,8 +1060,9 @@ struct EmptyProjectView: View {
         .sheet(isPresented: $showsGallery) {
             CardGallery(
                 project: project,
+                place: .screen,
                 installed: ProjectCardGrid.hasExtensionCards(project) ? screen.installed : [],
-                onScreen: Set(screen.editable.screen.map(\.card))
+                present: Set(screen.editable.screen.map(\.card))
             ) { offer, size in
                 appState.editCards(in: windowState) { $0.addToScreen(offer, size: size, shown: screen.shown) }
             }

@@ -134,6 +134,10 @@ enum CardNames {
         switch id {
         case CardOffer.project.id: String(localized: "Project")
         case CardOffer.shortcuts.id: String(localized: "Shortcuts", comment: "Name of the shortcuts card of the project screen")
+        case CardOffer.summary.id: String(localized: "Summary")
+        case CardOffer.suggested.id: String(localized: "Suggested")
+        case CardOffer.git.id: String(localized: "Git")
+        case CardOffer.recent.id: String(localized: "Recent")
         default: extensionCard?.name ?? id
         }
     }
@@ -168,17 +172,20 @@ extension CardMoveDirection {
 }
 
 /// The card gallery (design 018 §3, Add): a sidebar with Macterm and each
-/// installed extension that has cards for the project screen, and each of
-/// their cards that is not on the screen, as a preview with a size menu
-/// and an Add button.
+/// installed extension that has cards for `place`, and each of their cards
+/// that is not there, as a preview with an Add button. A card for the
+/// project screen also has a size menu; Project Insights has no sizes
+/// (design 018 §4).
 struct CardGallery: View {
     let project: Project
+    /// The project screen or Project Insights.
+    let place: CardPlace
     /// The installed extension cards (`ProjectCardGrid.Screen.installed`):
     /// none for a project that draws no extension card
     /// (`ProjectCardGrid.hasExtensionCards`).
     let installed: [ExtensionCard]
-    /// The cards on the screen now.
-    let onScreen: Set<String>
+    /// The cards in `place` now.
+    let present: Set<String>
     let add: (CardOffer, CardSize) -> Void
 
     @Environment(\.dismiss)
@@ -192,13 +199,13 @@ struct CardGallery: View {
         let icon: PaletteIcon?
     }
 
-    private var forScreen: [ExtensionCard] {
-        installed.filter { $0.places.contains(.screen) }
+    private var forPlace: [ExtensionCard] {
+        installed.filter { $0.places.contains(place) }
     }
 
     private var sources: [Source] {
         var sources = [Source(id: CardOffer.macterm, name: "Macterm", icon: nil)]
-        for card in forScreen {
+        for card in forPlace {
             let owner = CardOffer.owner(of: card.id)
             if !sources.contains(where: { $0.id == owner }) {
                 sources.append(Source(id: owner, name: card.extensionName, icon: card.icon))
@@ -245,7 +252,7 @@ struct CardGallery: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     ForEach(items, id: \.offer.id) { item in
-                        CardGalleryItem(project: project, offer: item.offer, extensionCard: item.card) { size in
+                        CardGalleryItem(project: project, place: place, offer: item.offer, extensionCard: item.card) { size in
                             add(item.offer, size)
                         }
                     }
@@ -258,17 +265,20 @@ struct CardGallery: View {
 
     private func items(of source: String) -> [(offer: CardOffer, card: ExtensionCard?)] {
         let all: [(offer: CardOffer, card: ExtensionCard?)] = source == CardOffer.macterm
-            ? CardOffer.builtIn.filter { $0.places.contains(.screen) }.map { ($0, nil) }
-            : forScreen.filter { CardOffer.owner(of: $0.id) == source }.map { ($0.offer, $0) }
-        return all.filter { !onScreen.contains($0.offer.id) }
+            ? CardOffer.builtIn.filter { $0.places.contains(place) }.map { ($0, nil) }
+            : forPlace.filter { CardOffer.owner(of: $0.id) == source }.map { ($0.offer, $0) }
+        return all.filter { !present.contains($0.offer.id) }
     }
 }
 
 /// One card of the gallery: a preview at the size that the menu picks, the
 /// menu and Add. An extension card runs once for its preview, because only
-/// the cards on the screen run.
+/// the cards on the screen run. For Project Insights, the preview of an
+/// extension card has the width of the panel's column, and Macterm's own
+/// section shows its name: its content is the panel's.
 private struct CardGalleryItem: View {
     let project: Project
+    let place: CardPlace
     let offer: CardOffer
     let extensionCard: ExtensionCard?
     let add: (CardSize) -> Void
@@ -285,7 +295,10 @@ private struct CardGalleryItem: View {
         // went out of the sheet (UI review 0961).
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                if offer.sizes.count > 1 {
+                if place == .insights {
+                    Text(verbatim: CardNames.title(of: offer.id, extensionCard: extensionCard))
+                        .font(.headline)
+                } else if offer.sizes.count > 1 {
                     Picker("Size", selection: Binding(get: { size }, set: { self.size = $0 })) {
                         ForEach(offer.sizes, id: \.self) { size in
                             Text(size.title).tag(size)
@@ -297,15 +310,28 @@ private struct CardGalleryItem: View {
                 }
                 Button("Add") { add(size) }
             }
-            ProjectCardView(card: offer.id, extensionCard: extensionCard, size: size, project: project, onLattice: true)
+            preview(size: size, rect: rect)
                 .disabled(true)
                 .allowsHitTesting(false)
-                .frame(width: rect.width, height: rect.height)
                 .accessibilityLabel(Text(verbatim: CardNames.title(of: offer.id, extensionCard: extensionCard)))
         }
         .task(id: extensionCard?.runID) {
             guard let extensionCard else { return }
             await appState.cardRuns.refresh(extensionCard, in: project, store: appState.customPalettes)
+        }
+    }
+
+    @ViewBuilder
+    private func preview(size: CardSize, rect: CGRect) -> some View {
+        switch place {
+        case .screen:
+            ProjectCardView(card: offer.id, extensionCard: extensionCard, size: size, project: project, onLattice: true)
+                .frame(width: rect.width, height: rect.height)
+        case .insights:
+            if let extensionCard {
+                ExtensionCardView(card: extensionCard, project: project, rowStyle: .full, statsSize: .medium)
+                    .frame(width: InsightsPanelMetrics.contentWidth)
+            }
         }
     }
 }
