@@ -78,7 +78,7 @@ final class MarkdownView: NSView {
 
     private(set) var url: URL
     let textView = MarkdownTextView.make()
-    private let scrollView = NSScrollView()
+    private let scrollView = MarkdownScrollView()
     /// The outline at the top left (issue 1101). It is over the text, and
     /// under the find bar.
     let outlineView = MarkdownOutlineView()
@@ -114,20 +114,13 @@ final class MarkdownView: NSView {
         addSubview(outlineView)
         outlineView.onPick = { [weak self] index in self?.goToHeading(index) }
         outlineView.onScrollWheel = { [weak self] event in self?.scrollView.scrollWheel(with: event) }
-        let clip = scrollView.contentView
-        clip.postsBoundsChangedNotifications = true
-        clip.postsFrameChangedNotifications = true
+        scrollView.onTile = { [weak self] in self?.placeOutline() }
+        scrollView.contentView.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(textScrolled),
             name: NSView.boundsDidChangeNotification,
-            object: clip
-        )
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(placeOutline),
-            name: NSView.frameDidChangeNotification,
-            object: clip
+            object: scrollView.contentView
         )
         show(scrollView)
         textView.frame = NSRect(origin: .zero, size: scrollView.contentSize)
@@ -368,21 +361,21 @@ final class MarkdownView: NSView {
     @objc
     private func textScrolled() {
         guard !headingPlaces.isEmpty else { return outlineView.current = nil }
-        let index = textView.character(atY: textView.visibleRect.minY + Self.currentSectionDepth)
+        let top = scrollView.contentView.contentInsets.top
+        let index = textView.character(atY: textView.visibleRect.minY + top + Self.currentSectionDepth)
         outlineView.current = MarkdownOutline.current(at: index, places: headingPlaces)
     }
 
-    /// The outline is at the top left of the text, under the find bar.
-    @objc
+    /// The outline is at the top left of the text, under the find bar. The
+    /// find bar is a top inset of the clip view, which the scroll view sets
+    /// when it tiles, with no notification.
     private func placeOutline() {
         guard shownView === scrollView else { return outlineView.area = .zero }
-        let clip = convert(scrollView.contentView.frame, from: scrollView)
-        outlineView.area = clip.insetBy(dx: 8, dy: 12)
-    }
-
-    override func resizeSubviews(withOldSize size: NSSize) {
-        super.resizeSubviews(withOldSize: size)
-        placeOutline()
+        let clip = scrollView.contentView
+        var area = convert(clip.frame, from: scrollView)
+        area.size.height -= clip.contentInsets.top + clip.contentInsets.bottom
+        if !isFlipped { area.origin.y += clip.contentInsets.bottom }
+        outlineView.area = area.insetBy(dx: 8, dy: 12)
     }
 
     /// A click on a name of the outline. A closed section around the heading
@@ -557,6 +550,17 @@ final class MarkdownView: NSView {
         guard scale != self.scale else { return }
         self.scale = scale
         if let outline { build(outline, openSections: builder?.openSections ?? [:], at: nil) }
+    }
+}
+
+/// The scroll view of the text. It tells the view when it tiles, because
+/// the find bar changes only the insets of the clip view.
+private final class MarkdownScrollView: NSScrollView {
+    var onTile: () -> Void = {}
+
+    override func tile() {
+        super.tile()
+        onTile()
     }
 }
 

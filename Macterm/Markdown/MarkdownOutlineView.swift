@@ -17,8 +17,8 @@ final class MarkdownOutlineView: NSView {
     var headings: [MarkdownOutline.Heading] = [] {
         didSet {
             guard headings != oldValue else { return }
-            current = nil
             makeRows()
+            current = nil
             place()
         }
     }

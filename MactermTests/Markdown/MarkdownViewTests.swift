@@ -573,7 +573,7 @@ struct MarkdownViewTests {
         await wait { scrollView.isFindBarVisible }
         scrollView.tile()
         let clip = view.convert(scrollView.contentView.frame, from: scrollView)
-        #expect(view.outlineView.frame.maxY <= clip.maxY)
+        #expect(view.outlineView.frame.maxY <= clip.maxY - scrollView.contentView.contentInsets.top)
         #expect(view.outlineView.frame.maxY < top)
     }
 
