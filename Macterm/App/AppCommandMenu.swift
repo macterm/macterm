@@ -87,7 +87,7 @@ private struct KeyboardShortcutForCommand: ViewModifier {
 /// macOS 27 with a hosted window, key and not key, before and after an open:
 /// `performKeyEquivalent` of the chord is false and the action does not run,
 /// while a plain `Button` with a shortcut in the same window runs.
-/// `ContextMenuKeybindTests` keeps that true.
+/// `ProjectCardMenuTests` keeps that true.
 ///
 /// SwiftUI keeps the menu that the last body made, so the modifier reads
 /// `Preferences.hotkeyVersion`: a rebind draws the item again with the new key.
