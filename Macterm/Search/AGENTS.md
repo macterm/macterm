@@ -9,7 +9,7 @@ This file loads when you work in `Macterm/Search/`. The root `AGENTS.md` has the
 - **The ranking is the ranking of fzf** (`SearchScoring`, its `FuzzyMatchV2` and its constants).
   - The letters of a query must be a subsequence. The score has bonuses for word starts, path components and camelCase humps (Macterm reads them from the unfolded text). Consecutive runs carry the bonus of their first character. Gaps have penalties.
   - Whitespace splits the query into terms. All terms must match, in any field of a record (`split right` is the same as `right split`). A later field costs `SearchIndex.fieldPenalty` for each position. A match in a title therefore beats the same match in a subtitle.
-  - Ties go to the shorter title, then to the order of the list. `SearchIndex.rank`, `Search.rank` and every palette list through `rankedByScore()` sort in the same way.
+  - Ties go to the shorter title, then to the order of the list. `SearchIndex.rank`, `Search.rank` and every palette list through `rankedByScore()` sort in the same way. A `SearchIndex` can have a tie key for each record (`SearchIndex.tieKeys`), which comes before the length of the title: the Files screen gives the depth of each path. A search can read only the first fields of each record (`fields`): the Files screen's folder query reads only the names.
   - There is one deliberate difference from fzf: no clamp at zero. A score stays a true maximum across a long gap.
 - **Lists in Settings rank too** (`Search.rank`). They never only filter. Fuzzy matching admits letters that are spread across words. In a list that stays in its own order, such a row looks the same as a strong match.
 - **Macterm prepares text one time** (`SearchText`).
