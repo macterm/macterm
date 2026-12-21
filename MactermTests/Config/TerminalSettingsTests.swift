@@ -93,8 +93,9 @@ struct TerminalSettingsTests {
         #expect(TerminalSettings.normalized(fontFamily: " Menlo ") == "Menlo")
     }
 
-    /// Two different padding values have no single setting, and a value out
-    /// of range or not a number is not copied: those keep the default.
+    /// Two different padding values have no single setting, and a font size
+    /// out of range or a value that is not a number is not copied: those
+    /// keep the default.
     @Test
     func a_value_with_no_single_setting_keeps_the_default() {
         let text = "font-size = 900\nwindow-padding-x = 2,8\nwindow-padding-y = wide\n"
@@ -133,5 +134,12 @@ struct TerminalSettingsTests {
         #expect(Preferences.Keys.terminalDarkTheme.read(defaults) == "eyesclosed")
         #expect(Preferences.Keys.terminalFontFamily.read(defaults).isEmpty)
         #expect(Preferences.Keys.terminalPaddingY.read(defaults) == 40)
+    }
+
+    @Test
+    func an_unset_padding_reads_the_default() {
+        let defaults = IsolatedDefaults.make()
+        #expect(Preferences.Keys.terminalPaddingX.read(defaults) == 12)
+        #expect(Preferences.Keys.terminalPaddingY.read(defaults) == 12)
     }
 }

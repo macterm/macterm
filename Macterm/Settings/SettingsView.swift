@@ -519,7 +519,7 @@ private struct SettingsSlider: View {
     /// goes under the row in the same style.
     var description: String?
     /// Called with true when a drag (or a click on the track) starts and
-    /// with false when it ends.
+    /// with false when it ends, before the deferred work below.
     var onEditingChanged: ((Bool) -> Void)?
 
     @State private var host = HostWindow()
@@ -564,12 +564,10 @@ private struct SettingsSlider: View {
 }
 
 /// A slider row for one terminal padding (`TerminalSettings.paddingRange`,
-/// in points). The value beside the track follows the drag, and the panes
-/// take the new padding when the drag ends: each change reloads the whole
-/// ghostty config on the main thread and gives it to every surface, about
-/// 8 ms plus 3 ms for each pane (52 ms with 16 panes), so a live drag stutters
-/// in a large session. A change that is not a drag (the arrow keys,
-/// VoiceOver) applies at once.
+/// in points). The value beside the track follows the drag. The panes take
+/// the new padding when the drag ends. Each change reloads the whole ghostty
+/// config for every surface on the main thread: about 8 ms with 1 pane and
+/// 52 ms with 16 panes. A change that is not a drag applies at once.
 private struct TerminalPaddingSlider: View {
     let label: LocalizedStringKey
     @Binding var value: Int
@@ -596,9 +594,14 @@ private struct TerminalPaddingSlider: View {
             display: { String(Int($0.rounded())) },
             onEditingChanged: { editing in
                 isDragging = editing
-                if !editing { commit() }
+                // After the tracking loop of the slider, as `SettingsSlider` does.
+                if !editing { DispatchQueue.main.async { commit() } }
             }
         )
+        .onDisappear {
+            isDragging = false
+            commit()
+        }
     }
 
     private func commit() {
