@@ -247,7 +247,7 @@ private struct ExtensionCardRunsModifier: ViewModifier {
                 let (appState, windowState, project) = (appState, windowState, project)
                 await ExtensionCardSchedule.run(
                     cards,
-                    isActive: { Self.isActive(windowState, in: appState) },
+                    isActive: { CardRunGate.isOpen(appState.windowRegistry.nsWindow(for: windowState)) },
                     refresh: { card in
                         await appState.cardRuns.refresh(card, in: project, store: appState.customPalettes)
                     }
@@ -262,13 +262,6 @@ private struct ExtensionCardRunsModifier: ViewModifier {
     private struct TaskID: Hashable {
         let project: UUID
         let cards: [String]
-    }
-
-    /// Macterm is the active app and this window is on screen: a window
-    /// that is minimized, on another space or covered runs nothing.
-    private static func isActive(_ windowState: WindowState, in appState: AppState) -> Bool {
-        guard NSApp.isActive, let window = appState.windowRegistry.nsWindow(for: windowState) else { return false }
-        return window.occlusionState.contains(.visible)
     }
 }
 
