@@ -228,11 +228,6 @@ OLD_RELEASE_FILE="Macterm/Resources/zmx-release.json"
 OLD_SERVER_DIR="Macterm/Resources/zmx"
 OLD_STAMP=".server-key"
 
-# Exit 0 when $1 holds the checked build of key $2.
-server_dist_complete() {
-  scripts/build-server.sh verify "$1" "$2" >/dev/null
-}
-
 # The key of the installed build, or nothing.
 installed_server_key() {
   [[ -f "$SERVER_MANIFEST" ]] && plutil -extract key raw -o - "$SERVER_MANIFEST" 2>/dev/null
@@ -245,7 +240,7 @@ install_server() {
   rm -rf "$SERVER_DIR"
   mkdir -p "$SERVER_DIR"
   # The tarball's file is `zmx` (build-server.sh); the app calls it `macterm`.
-  tar xzf "$(scripts/build-server.sh file "$dir" universal-macos)" -O zmx > "$SERVER_DIR/macterm"
+  scripts/build-server.sh unpack "$dir" universal-macos > "$SERVER_DIR/macterm"
   chmod +x "$SERVER_DIR/macterm"
   # The other builds go into the bundle as gzip files of the bare binary, for
   # an install on a host with no download. embed-server.sh adds the macOS one
@@ -253,7 +248,7 @@ install_server() {
   local target
   for target in $(scripts/build-server.sh targets); do
     [[ "$target" == universal-macos ]] && continue
-    tar xzf "$(scripts/build-server.sh file "$dir" "$target")" -O zmx | gzip -n -9 > "$SERVER_DIR/macterm-$key-$target.gz"
+    scripts/build-server.sh unpack "$dir" "$target" | gzip -n -9 > "$SERVER_DIR/macterm-$key-$target.gz"
   done
   cp "$dir/macterm-$key-server.json" "$SERVER_MANIFEST"
   rm -f "$OLD_RELEASE_FILE" "$OLD_STAMP"
@@ -282,9 +277,15 @@ ensure_server() {
     rm -rf "$OLD_SERVER_DIR"
     return 0
   fi
-  if server_dist_complete "$SERVER_DIST" "$key" 2>/dev/null; then
-    install_server "$SERVER_DIST" "$key"
-    return 0
+  # A folder that does not verify (another key, or two builds) is not used,
+  # and setup says why.
+  if [[ -e "$SERVER_DIST" ]]; then
+    local why
+    if why="$(scripts/build-server.sh verify "$SERVER_DIST" "$key" 2>&1 >/dev/null)"; then
+      install_server "$SERVER_DIST" "$key"
+      return 0
+    fi
+    echo "Not using $SERVER_DIST: ${why#error: }"
   fi
   if scripts/build-server.sh dirty; then
     echo "The server's sources have changes that are not committed"

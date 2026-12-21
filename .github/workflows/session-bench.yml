@@ -94,7 +94,8 @@ jobs:
         run: |
           scripts/build-server.sh verify build/server "$KEY"
           mkdir -p zmx
-          tar xzf "$(scripts/build-server.sh file build/server universal-macos)" -C zmx zmx
+          scripts/build-server.sh unpack build/server universal-macos > zmx/zmx
+          chmod +x zmx/zmx
           zmx/zmx version
 
       - name: Download v1
@@ -190,7 +191,8 @@ jobs:
         run: |
           scripts/build-server.sh verify build/server "$KEY"
           mkdir -p zmx
-          tar xzf "$(scripts/build-server.sh file build/server x86_64-linux)" -C zmx zmx
+          scripts/build-server.sh unpack build/server x86_64-linux > zmx/zmx
+          chmod +x zmx/zmx
           zmx/zmx version
 
       - name: Download v1
