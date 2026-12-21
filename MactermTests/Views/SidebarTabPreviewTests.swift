@@ -788,19 +788,4 @@ struct SidebarTabPreviewTests {
         #expect(card.opened.isEmpty)
         preview.dismiss()
     }
-
-    /// Issue 1103: the popover's move sets the size of the content, so it
-    /// must be the size that SwiftUI lays out. Otherwise the card changes
-    /// size again, with no animation, after it slides.
-    @Test
-    func the_size_that_a_move_sets_is_the_size_of_the_content() {
-        let state = TestModel.appState()
-        for tree in [build(pane("a")).tree, build(H(pane("a"), V(pane("b"), pane("c")))).tree] {
-            let tab = TerminalTab(id: UUID(), splitRoot: tree, focusedPaneID: tree.allPanes().first?.id)
-            let model = SidebarTabPreviewModel()
-            model.tab = tab
-            let host = NSHostingView(rootView: SidebarTabPreviewContent(model: model).environment(state))
-            #expect(host.fittingSize == SidebarTabPreviewContent.size(of: tab, appState: state))
-        }
-    }
 }
