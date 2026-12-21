@@ -2029,6 +2029,67 @@
       }
     },
     {
+      "name": "preview_open",
+      "description": "Shows a file of this Mac in a preview pane, beside a pane. Only Markdown files can show now. When a pane of that tab shows the file, it gets the focus and no pane is added. A project with no tab gets a new tab.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "The absolute path of the file. It must end in .md or .markdown."
+          },
+          "project": {
+            "type": "string",
+            "description": "The project: its name, UUID or index from 1. Null is the active project."
+          },
+          "tab": {
+            "type": "string",
+            "description": "The tab: its title, UUID or index from 1. Null is the active tab."
+          },
+          "pane": {
+            "type": "string",
+            "description": "The pane: its UUID, or its index from 1 in the tab. Null is the focused pane."
+          },
+          "session": {
+            "type": "string",
+            "description": "The session of the pane. It finds the pane in any project."
+          },
+          "direction": {
+            "type": "string",
+            "description": "right, left, down, up, or auto (the longer axis on the screen). Null is auto."
+          },
+          "focus": {
+            "type": "boolean",
+            "description": "If false, the focus and the zoom do not change.",
+            "default": true
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The id of the pane that shows the file: a new pane, or the pane that showed it already."
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "pane_close",
       "description": "Closes a pane. The last pane of a tab closes the tab. Read session_inspect first. If busy is not false, ask the user.",
       "inputSchema": {

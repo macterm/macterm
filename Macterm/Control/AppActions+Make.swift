@@ -131,6 +131,94 @@ extension AppActions {
         return newID
     }
 
+    /// `preview open` (design/019 §3): the file in a pane of a local
+    /// project, at the place that `AppState.openMarkdown` gives every action.
+    /// A project with no tab gets a new tab. With `focus` false, nothing is
+    /// selected.
+    func openPreview(_ args: MactermProtocol.PreviewOpen.Args) throws -> UUID {
+        let path = try Self.previewFile(args.file)
+        let selectors = PaneSelectors(project: args.project, tab: args.tab, pane: args.pane, session: args.session)
+        let (project, projectTabs) = try resolveProjectTabs(selectors)
+        let remote = Failure(
+            code: "invalid_args",
+            message: "\(project.name) is a remote project, and preview open shows files of this Mac",
+            hint: "use --project to name a local project"
+        )
+        guard !project.isRemote else { throw remote }
+        // A session that names no pane here is the CLI's own pane in
+        // another project: an empty project still gets its first tab.
+        let names = [args.tab, args.pane].compactMap(\.self).filter { !$0.isEmpty }
+        let opened: UUID?
+        if projectTabs.tabs.isEmpty, names.isEmpty {
+            try Self.checkDirection(args.direction)
+            opened = appState.openMarkdown(path, projectID: project.id, newTab: true, focus: args.focus)
+        } else {
+            let target = try resolvePane(selectors, in: projectTabs)
+            // The new pane takes the host of the pane beside it, and the file
+            // is on this Mac. Pinned and Scratch Tabs hold remote panes too.
+            guard !target.pane.isRemote else {
+                throw Failure(
+                    code: "invalid_args",
+                    message: "that pane is on a remote host, and preview open shows files of this Mac",
+                    hint: "use --pane to name a local pane"
+                )
+            }
+            opened = try appState.openMarkdown(
+                path,
+                projectID: project.id,
+                beside: target.pane.id,
+                placement: splitPlacement(args.direction, relativeTo: target.pane),
+                focus: args.focus
+            )
+        }
+        guard let opened else {
+            throw Failure(code: "unavailable", message: "preview open failed")
+        }
+        return opened
+    }
+
+    /// The words of `--direction`, for a place that has no pane to split.
+    private static func checkDirection(_ direction: String?) throws {
+        guard let direction, !["right", "left", "down", "up", "auto"].contains(direction) else { return }
+        throw Failure(code: "invalid_args", message: "direction must be right, left, down, up, or auto")
+    }
+
+    /// The file of `preview open`: an absolute path to a regular Markdown
+    /// file that exists. The CLI sends an absolute path. The app checks the file, so
+    /// that `api call` gets the same checks.
+    nonisolated static func previewFile(_ file: String) throws -> String {
+        guard file.hasPrefix("/") else {
+            throw Failure(code: "invalid_args", message: "the file must be an absolute path", hint: "use a path that starts with /")
+        }
+        // No directory hint: a URL that reads the disk adds a slash to a folder.
+        let path = URL(filePath: file, directoryHint: .notDirectory).standardizedFileURL.path(percentEncoded: false)
+        // `stat` follows a link. The view reads only a regular file: a FIFO
+        // or a device with a Markdown name is refused here, not in the pane.
+        var info = stat()
+        guard stat(path, &info) == 0 else {
+            let code = errno
+            guard code == ENOENT || code == ENOTDIR else {
+                throw Failure(code: "unavailable", message: "cannot read \(path): \(String(cString: strerror(code)))")
+            }
+            throw Failure(code: "not_found", message: "no file at \(path)")
+        }
+        // A folder or a FIFO can have a Markdown name: each gets its own
+        // text, because the hint about the name would be wrong for it.
+        switch info.st_mode & S_IFMT {
+        case S_IFREG: break
+        case S_IFDIR: throw Failure(code: "invalid_args", message: "\(path) is a folder", hint: "name a file in the folder")
+        default: throw Failure(code: "invalid_args", message: "\(path) is not a regular file")
+        }
+        guard AppState.isMarkdown(URL(filePath: path, directoryHint: .notDirectory)) else {
+            throw Failure(
+                code: "invalid_args",
+                message: "\(path) is not a Markdown file",
+                hint: "open a file that ends in .md or .markdown"
+            )
+        }
+        return path
+    }
+
     /// The axis and the side of the new pane, from `--direction`.
     private func splitPlacement(
         _ direction: String?,
