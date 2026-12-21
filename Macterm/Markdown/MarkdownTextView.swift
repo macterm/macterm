@@ -237,12 +237,17 @@ final class MarkdownTextView: NSTextView {
         return string.hasSuffix("\n") ? result + "\n" : result
     }
 
-    /// An image or a video as its label: the alt text or the file name.
+    /// An image or a video as its label: the alt text or the file name. The
+    /// label is already in the text after the cell (`markdownMediaLabel`), so
+    /// the cell goes. A cell with no label after it in `text` (a part of the
+    /// document) gets it.
     private static func withMediaLabels(_ text: NSAttributedString) -> NSAttributedString {
         let result = NSMutableAttributedString(attributedString: text)
         text.enumerateAttribute(.attachment, in: NSRange(location: 0, length: text.length), options: .reverse) { value, range, _ in
             guard let cell = (value as? NSTextAttachment)?.attachmentCell as? MarkdownMediaCell else { return }
-            result.replaceCharacters(in: range, with: cell.media.label)
+            let next = NSMaxRange(range)
+            let hasLabel = next < text.length && text.attribute(.markdownMediaLabel, at: next, effectiveRange: nil) != nil
+            result.replaceCharacters(in: range, with: hasLabel ? "" : cell.media.label)
         }
         return result
     }
@@ -257,6 +262,59 @@ final class MarkdownTextView: NSTextView {
         }
         if line == "\u{00A0}" { return "" }
         return line.replacingOccurrences(of: "\u{2028}", with: "\n")
+    }
+
+    // MARK: Find reaches the labels
+
+    /// `range` with the whole of each image or video that it touches: the
+    /// cell and its label (`markdownMediaLabel`). The label has no glyph, so
+    /// Find selects and shows the cell when it finds the label (issue 1043).
+    func withMedia(_ range: NSRange) -> NSRange {
+        guard let textStorage, range.location != NSNotFound, NSMaxRange(range) <= textStorage.length else { return range }
+        func label(at index: Int) -> NSRange? {
+            guard index >= 0, index < textStorage.length else { return nil }
+            var effective = NSRange()
+            guard textStorage.attribute(.markdownMediaLabel, at: index, effectiveRange: &effective) != nil else { return nil }
+            return effective
+        }
+        // A caret in a label goes after it.
+        guard range.length > 0 else { return label(at: range.location).map { NSRange(location: NSMaxRange($0), length: 0) } ?? range }
+        var start = range.location
+        var end = NSMaxRange(range)
+        if let first = label(at: start) { start = max(0, first.location - 1) }
+        if let last = label(at: end - 1) {
+            end = NSMaxRange(last)
+        } else if let after = label(at: end), textStorage.attribute(.attachment, at: end - 1, effectiveRange: nil) != nil {
+            end = NSMaxRange(after)
+        }
+        return NSRange(location: start, length: end - start)
+    }
+
+    override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+        let whole = ranges.map { NSValue(range: withMedia($0.rangeValue)) }
+        super.setSelectedRanges(whole, affinity: affinity, stillSelecting: stillSelecting)
+    }
+
+    /// The place of a match is the place of its cell.
+    override func rects(forCharacterRange range: NSRange) -> [NSValue]? {
+        super.rects(forCharacterRange: withMedia(range))
+    }
+
+    /// The bubble of a match on an image or a video shows the view of the
+    /// cell, because the cell draws nothing under its view.
+    override func drawCharacters(in range: NSRange, forContentView view: NSView) {
+        let whole = withMedia(range)
+        super.drawCharacters(in: whole, forContentView: view)
+        guard let textStorage else { return }
+        textStorage.enumerateAttribute(.attachment, in: whole) { value, _, _ in
+            guard let shown = ((value as? NSTextAttachment)?.attachmentCell as? MarkdownMediaCell)?.view,
+                  shown.superview === self, let bitmap = shown.bitmapImageRepForCachingDisplay(in: shown.bounds)
+            else { return }
+            shown.cacheDisplay(in: shown.bounds, to: bitmap)
+            let image = NSImage(size: shown.bounds.size)
+            image.addRepresentation(bitmap)
+            image.draw(in: shown.frame, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        }
     }
 
     // MARK: Accessibility

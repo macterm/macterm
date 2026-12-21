@@ -328,6 +328,93 @@ struct MarkdownViewTests {
         #expect(escapes == 1)
     }
 
+    /// The text of an image's cell and its alt text, which follows it.
+    private func imageRange(_ view: MarkdownView, label: String) -> NSRange {
+        (view.textView.string as NSString).range(of: "\u{FFFC}\(label)")
+    }
+
+    /// The find bar finds the alt text of an image, and the match selects
+    /// the image (issue 1043). The alt text draws nothing.
+    @Test
+    func findReachesTheAltTextOfAnImage() async throws {
+        let view = try await view("before ![A grey cat](cat.png) after\n\n<video src=\"clip.webm\"></video>")
+        defer { close() }
+        let text = view.textView
+        // `MarkdownTextFinder.h` declares these two methods of the text view.
+        #expect(NSTextView.instancesRespond(to: NSSelectorFromString("rectsForCharacterRange:")))
+        #expect(NSTextView.instancesRespond(to: NSSelectorFromString("drawCharactersInRange:forContentView:")))
+        let image = imageRange(view, label: "A grey cat")
+        #expect(image.location != NSNotFound)
+        let video = imageRange(view, label: "clip.webm")
+        #expect(video.location != NSNotFound)
+        // The label has no glyph, so it takes no space.
+        let layoutManager = try #require(text.layoutManager)
+        for index in image.location + 1 ..< NSMaxRange(image) {
+            #expect(layoutManager.propertyForGlyph(at: layoutManager.glyphIndexForCharacter(at: index)) == .null)
+        }
+        #expect(text.rects(forCharacterRange: NSRange(location: image.location + 3, length: 3))
+            == text.rects(forCharacterRange: NSRange(location: image.location, length: 1)))
+
+        let scrollView = try #require(text.enclosingScrollView)
+        #expect(try window.performKeyEquivalent(with: key("f", code: 3, .command)))
+        #expect(scrollView.isFindBarVisible)
+        func field(in view: NSView?) -> NSSearchField? {
+            guard let view else { return nil }
+            return view as? NSSearchField ?? view.subviews.lazy.compactMap(field(in:)).first
+        }
+        let search = try #require(field(in: scrollView.findBarView))
+        for (query, range) in [("grey cat", image), ("clip.web", video)] {
+            text.setSelectedRange(NSRange(location: 0, length: 0))
+            // Type the text in the field and press Return, as a user does.
+            #expect(window.makeFirstResponder(search))
+            let editor = try #require(search.currentEditor() as? NSTextView)
+            editor.selectAll(nil)
+            editor.insertText(query, replacementRange: editor.selectedRange())
+            editor.insertNewline(nil)
+            await wait { text.selectedRange() == range }
+            #expect(text.selectedRange() == range, "\(query)")
+        }
+    }
+
+    /// VoiceOver reads the alt text of an image and the label of a video as
+    /// text of the document.
+    @Test
+    func voiceOverReadsTheAltTextOfAnImage() async throws {
+        let view = try await view("before ![A grey cat](cat.png) after\n\n<video src=\"clip.webm\"></video>")
+        defer { close() }
+        let text = view.textView
+        let value = try #require(text.accessibilityValue() as? String)
+        #expect(value.contains("A grey cat"))
+        #expect(value.contains("clip.webm"))
+        let image = imageRange(view, label: "A grey cat")
+        let label = NSRange(location: image.location + 1, length: image.length - 1)
+        #expect(text.accessibilityString(for: label) == "A grey cat")
+        // A copy has the label once.
+        text.selectAll(nil)
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        #expect(text.writeSelection(to: pasteboard, type: .string))
+        #expect(pasteboard.string(forType: .string) == "before A grey cat after\nclip.webm\n")
+    }
+
+    /// A selection that touches an image takes its cell and its whole alt
+    /// text, and a caret never stands in the alt text.
+    @Test
+    func aSelectionTakesTheWholeImage() async throws {
+        let view = try await view("a ![Cat](cat.png) b")
+        defer { close() }
+        let text = view.textView
+        let image = imageRange(view, label: "Cat")
+        text.setSelectedRange(NSRange(location: image.location + 2, length: 1))
+        #expect(text.selectedRange() == image)
+        text.setSelectedRange(NSRange(location: 0, length: image.location + 1))
+        #expect(text.selectedRange() == NSRange(location: 0, length: NSMaxRange(image)))
+        text.setSelectedRange(NSRange(location: image.location + 2, length: 0))
+        #expect(text.selectedRange() == NSRange(location: NSMaxRange(image), length: 0))
+        text.setSelectedRange(NSRange(location: 0, length: 1))
+        #expect(text.selectedRange() == NSRange(location: 0, length: 1))
+    }
+
     @Test
     func aFileThatIsNotTextShowsTheEmptyState() async throws {
         _ = try write("")

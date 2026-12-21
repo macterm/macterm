@@ -776,6 +776,14 @@ final class MarkdownBuilder {
         attachment.attachmentCell = cell
         let text = NSMutableAttributedString(attachment: attachment)
         text.addAttributes(attributes(style), range: NSRange(location: 0, length: text.length))
+        // The label follows the cell as text with no glyph, so that Find and
+        // VoiceOver read it (issue 1043). It is one line, as the cell draws it.
+        let label = media.label.components(separatedBy: .newlines).joined(separator: " ")
+        if !label.isEmpty {
+            var hidden = attributes(style)
+            hidden[.markdownMediaLabel] = true
+            text.append(NSAttributedString(string: label, attributes: hidden))
+        }
         return text
     }
 }
