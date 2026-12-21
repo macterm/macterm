@@ -228,6 +228,7 @@ struct ProjectMemoryPanel: View {
             gitAnsweredOrReading: memory.gitAnswered.contains(project.id) || memory.readingGit.contains(project.id),
             hasEntries: !entries.isEmpty
         )
+        let sections = Sections(summary: summary, actions: actions, showsGitOnlyNote: showsGitOnlyNote, gates: gates)
         // Edit Cards draws each card, so the user can move and remove a
         // section that has nothing to say now.
         let shown = isEditing ? cards.insights : cards.insights.filter(gates.draws)
@@ -235,7 +236,7 @@ struct ProjectMemoryPanel: View {
         VStack(alignment: .leading, spacing: InsightsPanelMetrics.cardSpacing) {
             ForEach(drawn, id: \.self) { id in
                 let isBuiltIn = CardOffer.owner(of: id) == CardOffer.macterm
-                card(id, cards: cards, gates: gates, summary: summary, actions: actions, showsGitOnlyNote: showsGitOnlyNote)
+                card(id, extensionCard: cards.extensionCards[id], sections: sections)
                     // Macterm's sections draw no box: the outline of edit
                     // mode needs room around their text.
                     .padding(isEditing && isBuiltIn ? 8 : 0)
@@ -263,29 +264,30 @@ struct ProjectMemoryPanel: View {
     /// One card: a section of Macterm, or an extension card at the width of
     /// the column with the rows that it has (at most 8). A section with
     /// nothing to say shows its name only, in edit mode.
+    /// What Macterm's own sections show, read once for each draw.
+    private struct Sections {
+        let summary: ProjectMemorySummary
+        let actions: [QuickAction]
+        let showsGitOnlyNote: Bool
+        let gates: InsightsSectionGates
+    }
+
     @ViewBuilder
-    private func card(
-        _ id: String,
-        cards: ProjectCardGrid.Screen,
-        gates: InsightsSectionGates,
-        summary: ProjectMemorySummary,
-        actions: [QuickAction],
-        showsGitOnlyNote: Bool
-    ) -> some View {
-        if let extensionCard = cards.extensionCards[id] {
+    private func card(_ id: String, extensionCard: ExtensionCard?, sections: Sections) -> some View {
+        if let extensionCard {
             ExtensionCardView(card: extensionCard, project: project, rowStyle: .full, statsSize: .medium)
-        } else if !gates.draws(id) {
+        } else if !sections.gates.draws(id) {
             Text(verbatim: CardNames.title(of: id, extensionCard: nil))
                 .font(.headline)
                 .foregroundStyle(.secondary)
         } else {
             switch id {
             case CardOffer.summary.id:
-                leftOffSection(summary, showsGitOnlyNote: showsGitOnlyNote)
+                leftOffSection(sections.summary, showsGitOnlyNote: sections.showsGitOnlyNote)
             case CardOffer.suggested.id:
                 section(String(localized: "Suggested")) {
                     VStack(spacing: 6) {
-                        ForEach(actions) { action in
+                        ForEach(sections.actions) { action in
                             actionRow(action)
                         }
                     }
