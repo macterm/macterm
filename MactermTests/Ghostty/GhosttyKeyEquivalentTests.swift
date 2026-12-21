@@ -39,18 +39,29 @@ struct GhosttyKeyEquivalentTests {
         }
     }
 
-    /// ghostty keeps its default ⌘C and ⌘V out of the reverse map, because
-    /// they are performable. The trigger that it gives is the dedicated Copy
-    /// or Paste key, which a menu cannot show, so the item shows no key, as
-    /// Ghostty.app's own menu does.
-    @Test(arguments: ["copy_to_clipboard", "paste_from_clipboard"])
-    func the_default_copy_and_paste_show_no_key(action: String) throws {
-        let config = try config("")
-        defer { ghostty_config_free(config) }
-        let trigger = ghostty_config_trigger(config, action, UInt(action.utf8.count))
-        #expect(trigger.tag == GHOSTTY_TRIGGER_PHYSICAL)
-        #expect([GHOSTTY_KEY_COPY, GHOSTTY_KEY_PASTE].contains(trigger.key.physical))
+    /// ghostty's default ⌘C and ⌘V are performable, so the reverse map gives
+    /// the dedicated Copy and Paste keys. The menu trigger gives ⌘C and ⌘V.
+    @Test(arguments: [("copy_to_clipboard", "c"), ("paste_from_clipboard", "v")])
+    func the_default_copy_and_paste_show_their_keys(action: String, key: String) throws {
         let item = try item(for: action, in: "")
+        #expect(item.keyEquivalent == key)
+        #expect(item.keyEquivalentModifierMask == [.command])
+    }
+
+    /// A performable binding that the user adds shows too.
+    @Test
+    func a_performable_user_binding_shows() throws {
+        let lines = "keybind = super+c=unbind\nkeybind = performable:ctrl+shift+c=copy_to_clipboard\n"
+        let item = try item(for: "copy_to_clipboard", in: lines)
+        #expect(item.keyEquivalent == "c")
+        #expect(item.keyEquivalentModifierMask == [.control, .shift])
+    }
+
+    /// With ⌘C unbound, only the dedicated Copy key is left, and a menu
+    /// cannot show it.
+    @Test
+    func only_a_dedicated_key_shows_no_key() throws {
+        let item = try item(for: "copy_to_clipboard", in: "keybind = super+c=unbind\n")
         #expect(item.keyEquivalent.isEmpty)
         #expect(item.keyEquivalentModifierMask.isEmpty)
     }
@@ -78,7 +89,7 @@ struct GhosttyKeyEquivalentTests {
         let config = try config("keybind = alt+bracket_left=scroll_to_top\n")
         defer { ghostty_config_free(config) }
         let action = "scroll_to_top"
-        let trigger = ghostty_config_trigger(config, action, UInt(action.utf8.count))
+        let trigger = ghostty_config_menu_trigger(config, action, UInt(action.utf8.count))
         #expect(trigger.tag == GHOSTTY_TRIGGER_PHYSICAL)
         #expect(trigger.key.physical == GHOSTTY_KEY_BRACKET_LEFT)
         let item = try item(for: action, in: "keybind = alt+bracket_left=scroll_to_top\n")
