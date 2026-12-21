@@ -14,6 +14,8 @@ final class SystemSamplers {
     let cpu = SystemSampler(reader: CPUReader(), cadence: cadence)
     let memory = SystemSampler(reader: MemoryReader(), cadence: cadence)
     let network = SystemSampler(reader: NetworkReader(), cadence: cadence)
+    /// The busiest processes: only the Large CPU card uses it.
+    let topProcesses = SystemSampler(reader: TopProcessReader(), cadence: cadence)
     private var disks: [URL: SystemSampler<DiskReader>] = [:]
 
     /// The sampler of the volume of `folder`, or nil when the folder does

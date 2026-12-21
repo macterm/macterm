@@ -94,9 +94,21 @@ struct CardOffer: Equatable {
     /// changed files (`GitCard`). On the screen it is off by default.
     static let git = CardOffer(id: "macterm/git", places: [.insights, .screen], size: .medium, joinsScreen: false)
     static let recent = CardOffer(id: "macterm/recent", places: [.insights], size: .medium)
+    /// The CPU, memory and network of this Mac, with a 2-minute chart
+    /// (`SystemCards`, design 021 §1). Off by default: the user adds them
+    /// from the gallery.
+    static let cpu = CardOffer(id: "macterm/cpu", places: [.screen], size: .medium, sizes: [.small, .medium, .large], joinsScreen: false)
+    static let memory = CardOffer(
+        id: "macterm/memory",
+        places: [.screen],
+        size: .medium,
+        sizes: [.small, .medium, .large],
+        joinsScreen: false
+    )
+    static let network = CardOffer(id: "macterm/network", places: [.screen], size: .medium, sizes: [.small, .medium], joinsScreen: false)
 
     /// Macterm's own cards, in the order of the default arrangement.
-    static let builtIn: [CardOffer] = [project, shortcuts, summary, suggested, git, recent]
+    static let builtIn: [CardOffer] = [project, shortcuts, summary, suggested, git, recent, cpu, memory, network]
 
     /// The rows that `card` spans while the cards are stacked: its
     /// offer's `stackedRows`, else the rows of `size`.

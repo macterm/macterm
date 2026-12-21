@@ -343,6 +343,12 @@ struct ProjectCardView: View {
             ShortcutsCard()
         case CardOffer.git.id:
             GitCard(project: project, size: size, onLattice: onLattice)
+        case CardOffer.cpu.id:
+            CPUCard(project: project, size: size, onLattice: onLattice)
+        case CardOffer.memory.id:
+            MemoryCard(project: project, size: size, onLattice: onLattice)
+        case CardOffer.network.id:
+            NetworkCard(project: project, size: size, onLattice: onLattice)
         default:
             EmptyView()
         }

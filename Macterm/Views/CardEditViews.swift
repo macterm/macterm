@@ -135,6 +135,9 @@ enum CardNames {
         case CardOffer.project.id: String(localized: "Project")
         case CardOffer.shortcuts.id: String(localized: "Shortcuts", comment: "Name of the shortcuts card of the project screen")
         case CardOffer.git.id: String(localized: "Git")
+        case CardOffer.cpu.id: String(localized: "CPU")
+        case CardOffer.memory.id: String(localized: "Memory", comment: "Name of the card of the memory of this Mac")
+        case CardOffer.network.id: String(localized: "Network", comment: "Name of the card of the network rate of this Mac")
         default: extensionCard?.name ?? id
         }
     }

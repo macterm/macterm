@@ -1,0 +1,152 @@
+import AppKit
+@testable import Macterm
+import SwiftUI
+import Testing
+
+@MainActor
+struct SystemCardsTests {
+    let start = ContinuousClock.now
+
+    // MARK: - Texts
+
+    @Test
+    func the_texts_format_the_values() {
+        #expect(SystemCardText.percent(0.234) == "23%")
+        #expect(SystemCardText.corePercent(212) == "212%")
+        #expect(SystemCardText.cores(10) == "Cores: 10")
+        #expect(SystemCardText.loadAverage([4.123, 3.8, 3.02]) == "Load 4.12 3.80 3.02")
+        #expect(SystemCardText.loadAverage([]) == nil)
+        #expect(SystemCardText.rate(3_200_000) == "3.2 MB/s")
+        #expect(SystemCardText.rate(-5) == "Zero kB/s" || SystemCardText.rate(-5) == "0 bytes/s")
+        #expect(SystemCardText.bytes(16 * 1024 * 1024 * 1024) == "16 GB")
+        #expect(SystemCardText.ofTotal(32 * 1024 * 1024 * 1024) == "of 32 GB")
+        #expect(SystemCardText.pressure(.warning) == "Pressure: Warning")
+        #expect(SystemCardText.pressure(nil) == "Pressure: Unknown")
+    }
+
+    @Test
+    func each_card_has_a_label_with_its_values() {
+        #expect(SystemCardText.cpuLabel(CPUReader.Load(usage: 0.23, cores: 8)) == "CPU, 23%")
+        #expect(SystemCardText.cpuLabel(nil) == "CPU, no value yet")
+        let gigabyte: UInt64 = 1024 * 1024 * 1024
+        let use = MemoryReader.Use(
+            total: 32 * gigabyte,
+            app: 8 * gigabyte,
+            wired: 2 * gigabyte,
+            compressed: 2 * gigabyte,
+            free: gigabyte,
+            pressure: .normal
+        )
+        #expect(SystemCardText.memoryLabel(use) == "Memory, 12 GB used of 32 GB, pressure Normal")
+        #expect(SystemCardText.networkLabel(NetworkReader.Rate(received: 2_000_000, sent: 500_000)) == "Network, 2 MB/s down, 500 kB/s up")
+    }
+
+    @Test
+    func a_chart_has_a_text_value() {
+        let points = [SystemChart.Point(id: 0, age: -4, value: 10, run: 0), SystemChart.Point(id: 1, age: -2, value: 62, run: 0)]
+        #expect(SystemCardText.chartValue(points) { SystemCardText.percent($0 / 100) } == "Last 2 minutes: lowest 10%, highest 62%")
+        #expect(SystemCardText.chartValue([]) { "\($0)" } == "No values yet")
+    }
+
+    // MARK: - Charts
+
+    @Test
+    func a_pause_is_a_gap_in_the_chart() {
+        var history = SampleHistory<Double>(cadence: .seconds(2))
+        for second in [0, 2, 4, 20, 22] {
+            history.append(Double(second), at: start + .seconds(second))
+        }
+        let points = SystemChart.points(history, at: start + .seconds(22)) { $0 }
+        #expect(points.map(\.run) == [0, 0, 0, 1, 1])
+        #expect(Set(points.map(\.series)).count == 2)
+        #expect(points.map(\.age) == [-22, -20, -18, -2, 0])
+    }
+
+    @Test
+    func a_sample_with_no_value_for_the_line_is_a_gap_and_not_zero() {
+        var history = SampleHistory<Double?>(cadence: .seconds(2))
+        for (second, value) in [(0, 1.0), (2, nil), (4, 3.0)] as [(Int, Double?)] {
+            history.append(value, at: start + .seconds(second))
+        }
+        let points = SystemChart.points(history, at: start + .seconds(4)) { $0 }
+        #expect(points.map(\.value) == [1, 3])
+        #expect(points[0].run != points[1].run)
+    }
+
+    @Test
+    func two_lines_never_share_a_series() {
+        var history = SampleHistory<NetworkReader.Rate>(cadence: .seconds(2))
+        history.append(NetworkReader.Rate(received: 1, sent: 2), at: start)
+        let down = SystemChart.points(history, at: start) { $0.received }
+        let up = SystemChart.points(history, at: start, line: 1) { $0.sent }
+        #expect(Set((down + up).map(\.series)).count == 2)
+        #expect(Set((down + up).map(\.id)).count == 2)
+    }
+
+    @Test
+    func the_used_memory_is_app_wired_and_compressed() {
+        let use = MemoryReader.Use(total: 100, app: 10, wired: 20, compressed: 30, free: 5, pressure: nil)
+        #expect(MemoryCardContent.parts(use).map(\.bytes) == [10, 20, 30])
+        #expect(MemoryCardContent.level(.critical) == 2)
+    }
+
+    @Test
+    func a_small_card_stacked_shows_what_a_medium_one_does() {
+        #expect(SystemCardLayout(size: .small, onLattice: true) == .small)
+        #expect(SystemCardLayout(size: .small, onLattice: false) == .medium)
+        #expect(SystemCardLayout(size: .large, onLattice: true) == .large)
+    }
+
+    // MARK: - Sizes at the lattice
+
+    /// The height of `content` in its box at the lattice width of `size`,
+    /// in a remote project, which adds "This Mac" to the title.
+    private static func height(_ content: some View, size: CardSize) -> (needed: CGFloat, card: CGFloat) {
+        let width = ProjectScreenGrid.length(size.span.columns)
+        let box = SystemCardBox(title: "Memory", symbol: "memorychip", isRemote: true, accessibilityLabel: "") { content }
+        let needed = NSHostingView(rootView: box.frame(width: width)).fittingSize.height
+        return (needed, ProjectScreenGrid.height(size.span.rows))
+    }
+
+    private static let points = (0 ..< 60).map { SystemChart.Point(id: $0, age: Double($0 * 2 - 120), value: Double($0 % 50), run: 0) }
+    private static let gigabyte: UInt64 = 1024 * 1024 * 1024
+    private static let use = MemoryReader.Use(
+        total: 128 * gigabyte, app: 80 * gigabyte, wired: 9 * gigabyte, compressed: 12 * gigabyte,
+        free: gigabyte, pressure: .warning
+    )
+
+    @Test(arguments: [CardSize.small, .medium, .large])
+    func the_cpu_card_fits_each_size(size: CardSize) {
+        let top = [
+            TopProcessReader.Process(pid: 1, name: "swift-frontend-with-a-long-name", percent: 212),
+            TopProcessReader.Process(pid: 2, name: "node", percent: 48),
+            TopProcessReader.Process(pid: 3, name: "WindowServer", percent: 11),
+        ]
+        let content = CPUCardContent(
+            load: CPUReader.Load(usage: 1, cores: 24, loadAverage: [12.34, 10.5, 9.99]),
+            points: Self.points,
+            top: top,
+            layout: SystemCardLayout(size: size, onLattice: true)
+        )
+        let (needed, card) = Self.height(content, size: size)
+        #expect(needed <= card, "CPU \(size): \(needed) pt of \(card) pt")
+    }
+
+    @Test(arguments: [CardSize.small, .medium, .large])
+    func the_memory_card_fits_each_size(size: CardSize) {
+        let content = MemoryCardContent(use: Self.use, pressure: Self.points, layout: SystemCardLayout(size: size, onLattice: true))
+        let (needed, card) = Self.height(content, size: size)
+        #expect(needed <= card, "Memory \(size): \(needed) pt of \(card) pt")
+    }
+
+    @Test(arguments: [CardSize.small, .medium])
+    func the_network_card_fits_each_size(size: CardSize) {
+        let content = NetworkCardContent(
+            rate: NetworkReader.Rate(received: 987_000_000, sent: 123_400_000),
+            points: Self.points,
+            layout: SystemCardLayout(size: size, onLattice: true)
+        )
+        let (needed, card) = Self.height(content, size: size)
+        #expect(needed <= card, "Network \(size): \(needed) pt of \(card) pt")
+    }
+}

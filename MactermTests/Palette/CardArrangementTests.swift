@@ -267,4 +267,58 @@ struct CardArrangementTests {
             #expect(firstEdit.insights.contains("macterm/git"))
         }
     }
+
+    // MARK: - The system cards (issue 1075)
+
+    static let systemCards = ["macterm/cpu", "macterm/memory", "macterm/network"]
+
+    @Test
+    func the_system_cards_are_for_the_screen_and_off_by_default() {
+        #expect([CardOffer.cpu, .memory, .network].allSatisfy { $0.places == [.screen] && !$0.joinsScreen && $0.size == .medium })
+        #expect(CardOffer.cpu.sizes == [.small, .medium, .large])
+        #expect(CardOffer.memory.sizes == [.small, .medium, .large])
+        #expect(CardOffer.network.sizes == [.small, .medium])
+        #expect(Self.systemCards.allSatisfy { id in CardOffer.builtIn.contains { $0.id == id } })
+    }
+
+    @Test
+    func a_file_does_not_get_the_system_cards() {
+        var stored = Self.stored
+        stored.seen.removeAll { Self.systemCards.contains($0) }
+        let resolved = CardArrangement.resolve(stored: stored, extensionOffers: [Self.containers], settled: ["docker"])
+        #expect(resolved.screen == stored.screen)
+        #expect(Self.systemCards.allSatisfy { resolved.seen.contains($0) })
+    }
+
+    @Test
+    func no_file_and_the_first_edit_have_no_system_card() {
+        for offers in [[], [Self.containers, Self.images, Self.pulls]] {
+            let derived = CardArrangement.derived(extensionOffers: offers)
+            #expect(!derived.screen.contains { Self.systemCards.contains($0.card) })
+            #expect(Self.systemCards.allSatisfy { derived.seen.contains($0) })
+            let firstEdit = CardArrangement.firstEdit(extensionOffers: offers, drawing: [])
+            #expect(!firstEdit.screen.contains { Self.systemCards.contains($0.card) })
+        }
+    }
+
+    @Test
+    func a_system_card_that_the_user_added_stays_and_one_that_they_removed_stays_removed() {
+        var stored = Self.stored
+        stored.screen.append(Self.placed("macterm/cpu", .large, 0, 4))
+        let added = CardArrangement.resolve(stored: stored, extensionOffers: [Self.containers], settled: ["docker"])
+        #expect(added.screen.contains(Self.placed("macterm/cpu", .large, 0, 4)))
+
+        stored.screen.removeAll { $0.card == "macterm/cpu" }
+        if !stored.seen.contains("macterm/cpu") { stored.seen.append("macterm/cpu") }
+        let removed = CardArrangement.resolve(stored: stored, extensionOffers: [Self.containers], settled: ["docker"])
+        #expect(!removed.screen.contains { $0.card == "macterm/cpu" })
+    }
+
+    @Test
+    func a_network_card_stored_large_gets_its_own_size() {
+        var stored = Self.stored
+        stored.screen.append(Self.placed("macterm/network", .large, 0, 4))
+        let resolved = CardArrangement.resolve(stored: stored, extensionOffers: [Self.containers], settled: ["docker"])
+        #expect(resolved.screen.contains(Self.placed("macterm/network", .medium, 0, 4)))
+    }
 }
