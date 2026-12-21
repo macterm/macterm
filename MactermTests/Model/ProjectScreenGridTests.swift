@@ -181,13 +181,13 @@ struct ProjectScreenGridTests {
         let drawn = Dictionary(uniqueKeysWithValues: layout.frames.compactMap { frame in frame.area.map { (frame.card, $0) } })
         let small = try #require(layout.frames.first { $0.card == "a/Small" })
         func shown(_ dx: CGFloat, _ dy: CGFloat) -> CGRect {
-            ProjectScreenGrid.dragRect(
+            ProjectScreenGrid.dragRects(
                 of: small,
                 translation: CGSize(width: dx, height: dy),
                 in: arrangement,
                 columns: layout.columns,
                 drawn: drawn
-            ) ?? small.rect
+            )["a/Small"] ?? small.rect
         }
         let column3 = CGRect(x: 438, y: 0, width: 134, height: 134)
         // Near column 3, the card shows at column 3, at each point of the drag.
@@ -198,9 +198,9 @@ struct ProjectScreenGridTests {
         #expect(shown(30, 10) == small.rect)
     }
 
-    /// The dragged card draws at its place before the empty rows close,
-    /// so it never covers a card that has not moved up yet. The drop then
-    /// closes the rows.
+    /// The drag shows the layout after the drop, with the empty rows
+    /// closed: the dragged card never covers a card that has not moved up
+    /// yet, and the drop gives what the drag showed.
     @Test
     func a_dragged_card_covers_no_other_card() throws {
         var arrangement = CardArrangement(
@@ -211,18 +211,91 @@ struct ProjectScreenGridTests {
         let layout = ProjectScreenGrid.layout(arrangement.screen, width: Self.width(columns: 4))
         let drawn = Dictionary(uniqueKeysWithValues: layout.frames.compactMap { frame in frame.area.map { (frame.card, $0) } })
         let top = try #require(layout.frames.first { $0.card == "a/Top" })
-        let under = try #require(layout.frames.first { $0.card == "a/Under" })
-        // Drag a/Top under a/Under, to row 4.
+        // Drag a/Top under a/Under, to row 4. The rows that it leaves
+        // close, so it shows at row 2 and a/Under at row 0.
         let translation = CGSize(width: 0, height: 4 * (CardLattice.row + CardLattice.gap))
-        let shown = ProjectScreenGrid.dragRect(of: top, translation: translation, in: arrangement, columns: 4, drawn: drawn)
-        #expect(shown == CGRect(x: 0, y: 292, width: 134, height: 134))
-        #expect(shown?.intersects(under.rect) == false)
+        let rects = ProjectScreenGrid.dragRects(of: top, translation: translation, in: arrangement, columns: 4, drawn: drawn)
+        #expect(rects["a/Top"] == CGRect(x: 0, y: 146, width: 134, height: 134))
+        #expect(rects["a/Under"] == CGRect(x: 0, y: 0, width: 134, height: 134))
+        #expect(rects["a/Top"]?.intersects(rects["a/Under"] ?? .zero) == false)
         let target = ProjectScreenGrid.dropCell(of: top, translation: translation)
         arrangement.drop("a/Top", at: target, columns: 4, drawn: drawn)
         #expect(arrangement.screen.map(\.cell) == [
             CardLattice.Cell(column: 0, row: 2),
             CardLattice.Cell(column: 0, row: 0),
         ])
+    }
+
+    @Test
+    func a_pushed_card_draws_where_the_drop_puts_it() throws {
+        let arrangement = CardArrangement(
+            screen: [Self.placed("a/One", .small, 0, 0), Self.placed("a/Two", .small, 1, 0)],
+            insights: [],
+            seen: []
+        )
+        let layout = ProjectScreenGrid.layout(arrangement.screen, width: Self.width(columns: 4))
+        let drawn = Dictionary(uniqueKeysWithValues: layout.frames.compactMap { frame in frame.area.map { (frame.card, $0) } })
+        let one = try #require(layout.frames.first { $0.card == "a/One" })
+        let two = try #require(layout.frames.first { $0.card == "a/Two" })
+        let onTwo = CGSize(width: two.rect.minX - one.rect.minX, height: 0)
+        let rects = ProjectScreenGrid.dragRects(of: one, translation: onTwo, in: arrangement, columns: 4, drawn: drawn)
+        #expect(rects["a/One"] == two.rect)
+        #expect(rects["a/Two"] == one.rect)
+        // The drop writes what the drag showed.
+        var dropped = arrangement
+        dropped.drop("a/One", at: ProjectScreenGrid.dropCell(of: one, translation: onTwo), columns: 4, drawn: drawn)
+        let after = ProjectScreenGrid.layout(dropped.screen, width: Self.width(columns: 4))
+        for frame in after.frames {
+            #expect(frame.rect == rects[frame.card], "\(frame.card)")
+        }
+        // Off the other card, it goes back.
+        let away = CGSize(width: 2 * (two.rect.minX - one.rect.minX), height: 0)
+        #expect(ProjectScreenGrid.dragRects(of: one, translation: away, in: arrangement, columns: 4, drawn: drawn)["a/Two"] == two.rect)
+    }
+
+    /// In a narrow window, a card that draws away from its stored cell can
+    /// move when a drop frees a cell. The drag shows that too, so the drop
+    /// gives what the drag showed.
+    @Test
+    func a_narrow_window_drag_shows_what_the_drop_gives() throws {
+        let arrangement = CardArrangement(
+            screen: [
+                Self.placed("macterm/project", .wide, 0, 0),
+                Self.placed("a/One", .medium, 0, 1),
+                Self.placed("macterm/shortcuts", .wide, 0, 3),
+                Self.placed("a/Two", .medium, 2, 1),
+                Self.placed("a/Large", .large, 0, 4),
+            ],
+            insights: [],
+            seen: []
+        )
+        let width = Self.width(columns: 3)
+        let layout = ProjectScreenGrid.layout(arrangement.screen, width: width)
+        #expect(layout.columns == 3)
+        let drawn = Dictionary(uniqueKeysWithValues: layout.frames.compactMap { frame in frame.area.map { (frame.card, $0) } })
+        let one = try #require(layout.frames.first { $0.card == "a/One" })
+        let target = ProjectScreenGrid.rect(of: CardLattice.Area(
+            cell: CardLattice.Cell(column: 0, row: 4),
+            span: DesktopWidgetSpan(columns: 2, rows: 2)
+        ))
+        let translation = CGSize(width: target.minX - one.rect.minX, height: target.minY - one.rect.minY)
+        let rects = ProjectScreenGrid.dragRects(of: one, translation: translation, in: arrangement, columns: 3, drawn: drawn)
+        var dropped = arrangement
+        dropped.drop("a/One", at: ProjectScreenGrid.dropCell(of: one, translation: translation), columns: 3, drawn: drawn)
+        let after = ProjectScreenGrid.layout(dropped.screen, width: width)
+        for frame in after.frames {
+            #expect(frame.rect == rects[frame.card], "\(frame.card)")
+        }
+    }
+
+    /// The gridlines of edit mode cover each row of the cards.
+    @Test
+    func the_gridlines_cover_the_rows_of_the_cards() {
+        #expect(ProjectScreenGrid.rows(forHeight: 0) == 0)
+        #expect(ProjectScreenGrid.rows(forHeight: ProjectScreenGrid.height(1)) == 1)
+        #expect(ProjectScreenGrid.rows(forHeight: ProjectScreenGrid.height(4)) == 4)
+        let layout = ProjectScreenGrid.layout([Self.placed("a/Large", .large, 0, 1)], width: Self.width(columns: 4))
+        #expect(ProjectScreenGrid.rows(forHeight: layout.size.height) == 4)
     }
 
     @Test

@@ -143,25 +143,36 @@ enum ProjectScreenGrid {
         cell(nearest: CGPoint(x: frame.rect.minX + translation.width, y: frame.rect.minY + translation.height))
     }
 
-    /// Where the dragged `frame` draws while the drag goes on: at the free
-    /// place where its drop puts it (`CardArrangement.nearestPlace`), so
-    /// it snaps from cell to cell (Ethan, issue 1036). Nil where no drop
-    /// is: then it stays at its frame.
-    ///
-    /// It is the place before the empty rows close. The other cards draw
-    /// at their places until the drop, so the place after the close can be
-    /// under one of them. The drop then closes the rows, as each edit does.
-    static func dragRect(
+    /// Where the cards draw while a drag of `frame` goes on: the layout of
+    /// the window after the drop (`CardArrangement.drop`, Ethan, issues
+    /// 1036 and 1047). The dragged card is at the cell under it, each card
+    /// that it pushes aside is at its new place, the empty rows are closed,
+    /// and a card that a narrow window draws away from its stored cell is
+    /// where the drop puts it. So the drag shows what the drop gives. The
+    /// dragged card snaps from cell to cell: no card follows the pointer.
+    /// A pushed card goes back when the drag leaves it. Empty when the card
+    /// cannot move: then each card stays at its frame.
+    static func dragRects(
         of frame: Frame,
         translation: CGSize,
         in arrangement: CardArrangement,
         columns: Int,
         drawn: [String: CardLattice.Area]
-    ) -> CGRect? {
-        guard let span = frame.area?.span, CardArrangement.canPlace(frame.size, columns: columns) else { return nil }
-        let target = dropCell(of: frame, translation: translation)
-        let cell = arrangement.nearestPlace(for: frame.card, size: frame.size, to: target, columns: columns, drawn: drawn)
-        return rect(of: CardLattice.Area(cell: cell, span: span))
+    ) -> [String: CGRect] {
+        guard CardArrangement.canPlace(frame.size, columns: columns),
+              arrangement.screen.contains(where: { $0.card == frame.card })
+        else { return [:] }
+        var dropped = arrangement
+        dropped.drop(frame.card, at: dropCell(of: frame, translation: translation), columns: columns, drawn: drawn)
+        let placed = CardArrangement.closingEmptyRows(dropped.screen.filter { drawn[$0.card] != nil })
+        let areas = CardLattice.layout(placed.map(\.area), columns: columns)
+        return Dictionary(zip(placed.map(\.card), areas.map(rect(of:)))) { first, _ in first }
+    }
+
+    /// The number of lattice rows that `height` points of cards cover:
+    /// the rows of the gridlines in edit mode.
+    static func rows(forHeight height: CGFloat) -> Int {
+        max(0, Int(((height + CardLattice.gap) / (CardLattice.row + CardLattice.gap)).rounded()))
     }
 
     /// The frames in the order that a reader sees them, so VoiceOver reads

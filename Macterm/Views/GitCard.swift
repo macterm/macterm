@@ -10,7 +10,7 @@ import SwiftUI
 ///
 /// It reads `ProjectGit` itself, not `ProjectMemory`: it needs no Project
 /// Insights and no Apple Intelligence, and its reads start no summary.
-/// It reads only while its screen is visible (`ProjectScreenVisibility`):
+/// It reads only while its screen is visible (`CardRunGate`):
 /// when it shows, when the screen becomes visible again, and for a local
 /// project when its git dir changes (`GitDirectoryWatcher`). It has no
 /// timer and no click action. A folder that is not a repository, a project
@@ -36,7 +36,7 @@ struct GitCard: View {
                 let (appState, windowState) = (appState, windowState)
                 await reader.run(for: project) {
                     guard let windowState else { return NSApp.isActive }
-                    return ProjectScreenVisibility.isVisible(windowState, in: appState)
+                    return CardRunGate.isOpen(appState.windowRegistry.nsWindow(for: windowState))
                 }
             }
     }
