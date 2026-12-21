@@ -193,6 +193,14 @@ final class MarkdownTextView: NSTextView {
         return (index, point.y - line.minY)
     }
 
+    /// The character at a height in the view. Only the text there gets a
+    /// layout.
+    func character(atY y: CGFloat) -> Int {
+        guard let layoutManager, let textContainer, let textStorage, textStorage.length > 0 else { return 0 }
+        let glyph = layoutManager.glyphIndex(for: NSPoint(x: 0, y: y - textContainerOrigin.y), in: textContainer)
+        return layoutManager.characterIndexForGlyph(at: glyph)
+    }
+
     func scroll(toCharacter index: Int, offset: CGFloat = -12) {
         let y = index == 0 && offset <= 0 ? 0 : max(0, top(ofCharacterAt: index) + offset)
         if let layoutManager, let textContainer {

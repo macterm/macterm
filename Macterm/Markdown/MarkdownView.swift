@@ -79,6 +79,14 @@ final class MarkdownView: NSView {
     private(set) var url: URL
     let textView = MarkdownTextView.make()
     private let scrollView = NSScrollView()
+    /// The outline at the top left (issue 1101). It is over the text, and
+    /// under the find bar.
+    let outlineView = MarkdownOutlineView()
+    /// The text or an empty state.
+    private var shownView: NSView?
+    /// The character of each heading of the outline in the text, or nil for
+    /// a heading in a closed section.
+    private var headingPlaces: [Int?] = []
 
     /// The state of the file on screen. Nil until the first read ends.
     private(set) var content: MarkdownFileContent?
@@ -103,6 +111,24 @@ final class MarkdownView: NSView {
         scrollView.documentView = textView
         textView.delegate = self
         textView.onFocus = { [weak self] in self?.onFocus() }
+        addSubview(outlineView)
+        outlineView.onPick = { [weak self] index in self?.goToHeading(index) }
+        outlineView.onScrollWheel = { [weak self] event in self?.scrollView.scrollWheel(with: event) }
+        let clip = scrollView.contentView
+        clip.postsBoundsChangedNotifications = true
+        clip.postsFrameChangedNotifications = true
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(textScrolled),
+            name: NSView.boundsDidChangeNotification,
+            object: clip
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(placeOutline),
+            name: NSView.frameDidChangeNotification,
+            object: clip
+        )
         show(scrollView)
         textView.frame = NSRect(origin: .zero, size: scrollView.contentSize)
         load(url, at: .top)
@@ -162,11 +188,13 @@ final class MarkdownView: NSView {
     private func show(_ view: NSView) {
         guard view.superview !== self else { return }
         let hadFocus = hasFocus
-        subviews.forEach { $0.removeFromSuperview() }
+        shownView?.removeFromSuperview()
+        shownView = view
         view.frame = bounds
         view.autoresizingMask = [.width, .height]
-        addSubview(view)
+        addSubview(view, positioned: .below, relativeTo: outlineView)
         if hadFocus { focus() }
+        placeOutline()
     }
 
     // MARK: Documents
@@ -213,6 +241,7 @@ final class MarkdownView: NSView {
 
     private func show(_ content: MarkdownFileContent, outline: MarkdownOutline?) {
         self.outline = outline
+        outlineView.headings = outline?.headings ?? []
         guard let outline else {
             logger.info("cannot show the file: \(String(describing: content), privacy: .public)")
             builder = nil
@@ -248,6 +277,7 @@ final class MarkdownView: NSView {
         case let .character(index, offset): textView.scroll(toCharacter: index, offset: offset)
         case let .anchor(name): scroll(toAnchor: name)
         }
+        findHeadings()
     }
 
     /// The place of a character after a change of the text. The text before
@@ -279,6 +309,7 @@ final class MarkdownView: NSView {
         let oldBlocks = codeBlocks
         storage.replaceCharacters(in: range, with: text)
         colorCode(known: oldBlocks)
+        findHeadings()
     }
 
     private func range(ofSection key: String) -> NSRange? {
@@ -312,6 +343,55 @@ final class MarkdownView: NSView {
             stop.pointee = true
         }
         return found
+    }
+
+    // MARK: Outline
+
+    /// How far under the top of the visible text a heading starts the
+    /// section on screen.
+    static let currentSectionDepth: CGFloat = 48
+
+    /// Finds the place of each heading in a new text.
+    private func findHeadings() {
+        guard let storage = textView.textStorage, let outline else { return headingPlaces = [] }
+        var places: [String: Int] = [:]
+        storage.enumerateAttribute(.markdownAnchors, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+            for name in (value as? MarkdownNames)?.names ?? [] where places[name] == nil {
+                places[name] = range.location
+            }
+        }
+        headingPlaces = outline.headings.map { places[$0.anchor] }
+        textScrolled()
+    }
+
+    /// Marks the heading of the section on screen.
+    @objc
+    private func textScrolled() {
+        guard !headingPlaces.isEmpty else { return outlineView.current = nil }
+        let index = textView.character(atY: textView.visibleRect.minY + Self.currentSectionDepth)
+        outlineView.current = MarkdownOutline.current(at: index, places: headingPlaces)
+    }
+
+    /// The outline is at the top left of the text, under the find bar.
+    @objc
+    private func placeOutline() {
+        guard shownView === scrollView else { return outlineView.area = .zero }
+        let clip = convert(scrollView.contentView.frame, from: scrollView)
+        outlineView.area = clip.insetBy(dx: 8, dy: 12)
+    }
+
+    override func resizeSubviews(withOldSize size: NSSize) {
+        super.resizeSubviews(withOldSize: size)
+        placeOutline()
+    }
+
+    /// A click on a name of the outline. A closed section around the heading
+    /// opens first.
+    func goToHeading(_ index: Int) {
+        guard let headings = outline?.headings, headings.indices.contains(index) else { return }
+        let heading = headings[index]
+        scroll(toAnchor: heading.anchor)
+        focus()
     }
 
     // MARK: Code color

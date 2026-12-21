@@ -484,4 +484,118 @@ struct MarkdownViewTests {
         #expect(try await hasColor("```swift\nlet let let\n```"))
         #expect(try await !hasColor("```\nlet let let\n```"))
     }
+
+    // MARK: Outline (issue 1101)
+
+    private var sections: String {
+        (0 ..< 3).map { "## Part \($0)\n\n" + (0 ..< 60).map { "Text \($0)." }.joined(separator: "\n\n") }.joined(separator: "\n\n")
+    }
+
+    @Test
+    func theOutlineShowsWithTwoHeadingsAtTheTopLeft() async throws {
+        let view = try await view(sections)
+        defer { close() }
+        let outline = view.outlineView
+        #expect(!outline.isHidden)
+        #expect(outline.headings.map(\.title) == ["Part 0", "Part 1", "Part 2"])
+        #expect(outline.frame.minX < 20)
+        #expect(abs(outline.frame.maxY - (view.bounds.maxY - 12)) < 1)
+        #expect(outline.frame.width == MarkdownOutlineView.lineColumnWidth)
+        #expect(outline.current == 0)
+    }
+
+    @Test
+    func aFileWithOneHeadingHasNoOutline() async throws {
+        let view = try await view("# Only\n\ntext")
+        defer { close() }
+        #expect(view.outlineView.isHidden)
+    }
+
+    @Test
+    func theCurrentHeadingFollowsTheScroll() async throws {
+        let view = try await view(sections)
+        defer { close() }
+        scroll(view, to: "Part 1")
+        #expect(view.outlineView.current == 1)
+        scroll(view, to: "Part 2")
+        #expect(view.outlineView.current == 2)
+        view.textView.scroll(toCharacter: 0)
+        #expect(view.outlineView.current == 0)
+    }
+
+    @Test
+    func theOutlineOpensOnHoverAndAClickScrollsToTheHeading() async throws {
+        let view = try await view(sections)
+        defer { close() }
+        let outline = view.outlineView
+        outline.setOpen(true)
+        #expect(outline.isOpen)
+        #expect(outline.frame.width > MarkdownOutlineView.lineColumnWidth)
+        let rows = outline.subviews.flatMap(\.descendants).compactMap { $0 as? NSButton }
+        #expect(rows.map(\.title) == ["Part 0", "Part 1", "Part 2"])
+        rows[2].performClick(nil)
+        #expect(view.outlineView.current == 2)
+        outline.setOpen(false)
+        #expect(outline.frame.width == MarkdownOutlineView.lineColumnWidth)
+    }
+
+    @Test
+    func aClickOnAHeadingInAClosedSectionOpensIt() async throws {
+        let view = try await view("# Top\n\n\(long)\n\n<details><summary>More</summary>\n\n## Deep\n\n\(long)</details>\n")
+        defer { close() }
+        #expect(view.outlineView.headings.map(\.title) == ["Top", "Deep"])
+        #expect(!view.textView.string.contains("Deep"))
+        view.goToHeading(1)
+        #expect(view.textView.string.contains("Deep"))
+        #expect(view.outlineView.current == 1)
+    }
+
+    @Test
+    func theOutlineTakesNoClickOutsideItsLines() async throws {
+        let view = try await view(sections)
+        defer { close() }
+        let outline = view.outlineView
+        let inside = NSPoint(x: outline.frame.midX, y: outline.frame.midY)
+        let below = NSPoint(x: outline.frame.midX, y: outline.frame.minY - 20)
+        let beside = NSPoint(x: outline.frame.maxX + 40, y: outline.frame.midY)
+        #expect(view.hitTest(inside)?.isDescendant(of: outline) == true)
+        #expect(view.hitTest(below)?.isDescendant(of: outline) == false)
+        #expect(view.hitTest(beside) === view.textView)
+    }
+
+    @Test
+    func theOutlineIsUnderTheFindBar() async throws {
+        let view = try await view(sections)
+        defer { close() }
+        let top = view.outlineView.frame.maxY
+        #expect(view.perform(.find))
+        let scrollView = try #require(view.textView.enclosingScrollView)
+        await wait { scrollView.isFindBarVisible }
+        scrollView.tile()
+        let clip = view.convert(scrollView.contentView.frame, from: scrollView)
+        #expect(view.outlineView.frame.maxY <= clip.maxY)
+        #expect(view.outlineView.frame.maxY < top)
+    }
+
+    @Test
+    func theOutlineFollowsAReloadAndBack() async throws {
+        let other = try write("# One\n\ntext", "b.md")
+        let view = try await view(sections)
+        defer { close() }
+        view.follow(.document(other, anchor: nil))
+        await view.waitForLoad()
+        #expect(view.outlineView.isHidden)
+        view.goBack()
+        await view.waitForLoad()
+        #expect(!view.outlineView.isHidden)
+        _ = try write("# A\n\n## B\n\n## C")
+        await wait { view.outlineView.headings.count == 3 && view.outlineView.headings[0].title == "A" }
+        #expect(view.outlineView.headings.map(\.title) == ["A", "B", "C"])
+    }
+}
+
+private extension NSView {
+    var descendants: [NSView] {
+        [self] + subviews.flatMap(\.descendants)
+    }
 }

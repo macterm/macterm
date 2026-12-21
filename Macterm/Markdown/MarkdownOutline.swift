@@ -5,7 +5,20 @@ import Foundation
 /// before the text exists, because the text of a closed section is not built,
 /// and a link can go into it.
 struct MarkdownOutline {
+    /// A heading of the document, for the outline of the view
+    /// (`MarkdownOutlineView`).
+    struct Heading: Equatable {
+        /// 1 for `h1` to 6 for `h6`.
+        let level: Int
+        /// The text of the heading, in one line.
+        let title: String
+        let anchor: String
+    }
+
     let root: MarkdownNode
+    /// The headings in the order of the document, also those in a closed
+    /// section.
+    private(set) var headings: [Heading] = []
     /// The anchor of each heading, as GitHub makes it: lowercase, with
     /// hyphens for spaces, and a number when the name is there already.
     private(set) var headingAnchors: [ObjectIdentifier: String] = [:]
@@ -46,6 +59,8 @@ struct MarkdownOutline {
             let anchor = number == 0 ? slug : "\(slug)-\(number)"
             headingAnchors[ObjectIdentifier(node)] = anchor
             anchors.append(anchor)
+            let title = node.plain.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            headings.append(Heading(level: Int(node.tag.dropFirst()) ?? 1, title: title, anchor: anchor))
         }
         if !parents.isEmpty {
             for anchor in anchors where sectionsOfAnchor[anchor] == nil {
@@ -55,6 +70,14 @@ struct MarkdownOutline {
         for child in node.children {
             visit(child, inside: parents, slugs: &slugs, titles: &titles)
         }
+    }
+
+    /// The heading whose section is at a character of the text: the last
+    /// heading at or before it. `places` has the character of each heading,
+    /// or nil for a heading that is not in the text (in a closed section).
+    /// Nil above the first heading.
+    static func current(at index: Int, places: [Int?]) -> Int? {
+        places.indices.last { places[$0].map { $0 <= index } == true }
     }
 
     private static func next(_ name: String, in counts: inout [String: Int]) -> Int {
