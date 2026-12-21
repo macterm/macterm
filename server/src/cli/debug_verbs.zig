@@ -2,7 +2,8 @@
 //! copy-mode` and `pane read-only`, which the e2e suite uses (`pane
 //! copy-mode key` is new in v2: design/011 §8), `pane resize`
 //! (a check of reflow), and `host connect`, `host server` and `host
-//! disconnect` (a check of the ssh login sheet and of the install consent).
+//! disconnect` (a check of the ssh login sheet and of the install consent),
+//! and `pane restart` (new in v2: the e2e test of the update from v1).
 //! Each one is an app action that the server relays to the app, with the
 //! same name (`pane.copy_mode` and `pane.read_only` use `_`). Only a Debug
 //! build of the app has them: a Release build answers `unknown_method`. So
@@ -62,6 +63,13 @@ pub const pane_read_only_command: Command = .{
     .options = &cli.target_and_connection,
 };
 
+pub const pane_restart_command: Command = .{
+    .name = "restart",
+    .abstract = "[debug] Restart the older session of a pane in a new shell.",
+    .hidden = true,
+    .options = &cli.target_and_connection,
+};
+
 pub const pane_resize_command: Command = .{
     .name = "resize",
     .abstract = "[debug] Change the size of the surface of a pane to COLS×ROWS, with no layout.",
@@ -111,6 +119,7 @@ pub fn run(ctx: Context, parsed: command.Parsed) Error!?u8 {
     if (c == &pane_password_command) return try panePassword(ctx, parsed);
     if (c == &pane_copy_mode_command) return try paneCopyMode(ctx, parsed);
     if (c == &pane_read_only_command) return try paneReadOnly(ctx, parsed);
+    if (c == &pane_restart_command) return try paneRestart(ctx, parsed);
     if (c == &pane_resize_command) return try paneResize(ctx, parsed);
     if (c == &host_connect_command) return try hostConnect(ctx, parsed);
     if (c == &host_server_command) return try hostServer(ctx, parsed);
@@ -224,6 +233,28 @@ fn paneReadOnly(ctx: Context, parsed: command.Parsed) Error!u8 {
     }
     const rows: []const cli.PaneRow = if (target.row) |row| &.{row} else &.{};
     try cli.writePanes(ctx, rows, parsed.flag("--json"));
+    return 0;
+}
+
+// ── pane restart ────────────────────────────────────────────────────────────
+
+/// The new pane has a new session. It prints the name of that session.
+fn paneRestart(ctx: Context, parsed: command.Parsed) Error!u8 {
+    var conn = switch (try cli.connect(ctx, parsed)) {
+        .ok => |c| c,
+        .exit => |code| return code,
+    };
+    defer conn.close();
+    const target = (try cli.resolveTarget(ctx, &conn, parsed, false)) orelse return 1;
+    const session = switch (try cli.appAsk(ctx, &conn, m.PaneRestart, .{ .id = target.session })) {
+        .ok => |r| r.id,
+        .exit => |code| return code,
+    };
+    if (parsed.flag("--json")) {
+        try writeData(ctx, "session", .{ .string = session });
+    } else {
+        try ctx.out.print("{s}\n", .{session});
+    }
     return 0;
 }
 

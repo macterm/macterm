@@ -36,7 +36,10 @@ import SwiftUI
 ///   its tab also remove it.
 /// - The delay timers are in the default run-loop mode. They do not fire
 ///   during the tracking loop of a menu or a drag.
-/// - It is an `NSPopover` that ignores the mouse and does not animate.
+/// - It is an `NSPopover` that ignores the mouse. It has the popover's own
+///   animation (Ethan, issue 1045, `NSPopover.animates`) for the show, the
+///   close, a move to the next row and a change of size. AppKit decides
+///   which of these animate. With Reduce Motion, it does not animate.
 ///
 /// Only the tab of the row under the pointer has its renderers awake. Every
 /// way that a hover ends goes through `stopWaiting`, which parks them.
@@ -417,7 +420,9 @@ private final class SidebarTabPreviewPopover {
     private var popover: NSPopover?
     /// The view that the open popover is shown relative to.
     private weak var positioningView: NSView?
-    private let model = SidebarTabPreviewModel()
+    /// The tab of the open popover. Each popover has its own model, so a
+    /// popover that fades out keeps its tab while the next one shows.
+    private var model = SidebarTabPreviewModel()
 
     init(appState: @escaping () -> AppState?) {
         self.appState = appState
@@ -426,14 +431,16 @@ private final class SidebarTabPreviewPopover {
     func show(_ tab: TerminalTab, at anchor: NSView) {
         guard let appState = appState() else { return }
         close()
+        let model = SidebarTabPreviewModel()
         model.tab = tab
+        self.model = model
         let host = NSHostingController(
             rootView: AnyView(SidebarTabPreviewContent(model: model).environment(appState))
         )
         host.sizingOptions = .preferredContentSize
         let popover = NSPopover()
         popover.behavior = .applicationDefined
-        popover.animates = false
+        popover.animates = Self.animates
         // The content reaches the popover's outline, with its arrow. AppKit
         // clips it.
         popover.hasFullSizeContent = true
@@ -456,8 +463,15 @@ private final class SidebarTabPreviewPopover {
             show(tab, at: anchor)
             return
         }
+        popover.animates = Self.animates
         popover.positioningRect = base.convert(anchor.bounds, from: anchor)
         model.tab = tab
+    }
+
+    /// Whether the popover animates: AppKit's fade, move and resize, off
+    /// with Reduce Motion.
+    private static var animates: Bool {
+        !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     }
 
     /// The view that every row of one sidebar shares: the outline view, so
@@ -482,12 +496,18 @@ private final class SidebarTabPreviewModel {
 /// The content of the preview: the tab's panes as the switcher's card shows
 /// them, at the tab's own aspect. They fill the whole popover: the
 /// background of each pane and the gaps between the panes go on to its
-/// outline. The pictures stay in the safe area, so the round corners and the
-/// arrow cut no text. The separator color fills the gaps.
+/// outline. The pictures stay `padding` in from the safe area (Ethan, issue
+/// 1045: the edge was cut off), so the round corners and the arrow cut no
+/// text and no edge of a picture. The padding is safe area
+/// (`safeAreaPadding`), so the pane backgrounds fill it. The separator color
+/// fills the gaps.
 private struct SidebarTabPreviewContent: View {
     let model: SidebarTabPreviewModel
     @Environment(AppState.self)
     private var appState
+
+    /// The space between the pictures and the safe area of the popover.
+    static let padding: CGFloat = 8
 
     var body: some View {
         if let tab = model.tab {
@@ -499,6 +519,7 @@ private struct SidebarTabPreviewContent: View {
             let width = min(SidebarTabPreview.maxPreviewWidth, SidebarTabPreview.maxPreviewHeight * aspect)
             PaneMosaic(node: tab.splitRoot, fillsSafeArea: true)
                 .frame(width: width, height: width / aspect)
+                .safeAreaPadding(Self.padding)
                 .background(Color(nsColor: .separatorColor))
                 // The row already has the tab's title.
                 .accessibilityHidden(true)

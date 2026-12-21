@@ -51,7 +51,8 @@ final class MarkdownView: NSView {
 
     /// A link, Back or Forward put another file in the view.
     var onNavigate: () -> Void = {}
-    /// Open in Editor: the key, and the button of an empty state.
+    /// Opens a file in the editor. `edit()` is the one caller for this
+    /// view's file.
     var openInEditor: (URL) -> Void = { _ in }
     /// Escape while no find bar is open.
     var onEscape: () -> Void = {}
@@ -216,8 +217,7 @@ final class MarkdownView: NSView {
             logger.info("cannot show the file: \(String(describing: content), privacy: .public)")
             builder = nil
             let view = NSHostingView(rootView: MarkdownProblemView(content: content, url: url) { [weak self] in
-                guard let self else { return }
-                openInEditor(url)
+                self?.edit()
             })
             view.sizingOptions = []
             show(view)
@@ -437,10 +437,16 @@ final class MarkdownView: NSView {
         )
     }
 
+    /// Open in Editor for the file that the view shows: ⌘E, the Edit pill,
+    /// the context menu and the button of an empty state (issue 1039).
+    func edit() {
+        openInEditor(url)
+    }
+
     /// Answers a key of the document. False hands the key on.
     func perform(_ key: Key) -> Bool {
         switch key {
-        case .openInEditor: openInEditor(url)
+        case .openInEditor: edit()
         case .zoomIn: setScale(Self.scales.first { $0 > scale } ?? scale)
         case .zoomOut: setScale(Self.scales.last { $0 < scale } ?? scale)
         case .actualSize: setScale(1)

@@ -1094,7 +1094,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// A folder opened with Macterm — Finder's "Open With", a drop on the Dock
     /// icon, `open -a Macterm <dir>` — becomes a project, always a new one,
     /// and a file opens in the user's terminal editor in the project holding
-    /// it (see `DocumentOpenRequest`). Reached through SwiftUI's forwarding
+    /// it, or in a Markdown pane with Preview Markdown files on (see
+    /// `DocumentOpenRequest`, `AppState.openFileOpenedWithMacterm`). Reached through SwiftUI's forwarding
     /// delegate, which passes this method on to the adaptor.
     ///
     /// On a cold launch this arrives during launch handling, before the window
@@ -1111,8 +1112,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             finderServices.open(paths: resolution.directories)
         }
         if !resolution.files.isEmpty {
-            logger.info("open: \(resolution.files.count, privacy: .public) files in the editor")
-            finderServices.openTextFiles(resolution.files)
+            logger.info("open: \(resolution.files.count, privacy: .public) files")
+            finderServices.openTextFiles(resolution.files, openedWithMacterm: true)
         }
     }
 }

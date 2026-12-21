@@ -23,6 +23,12 @@ struct BilingualMessage: Equatable {
         english = String(english: resource)
     }
 
+    /// The message of an error that has its own text in the two languages.
+    init(_ error: some LocalizedError & EnglishDescribedError) {
+        localized = error.errorDescription ?? error.englishDescription
+        english = error.englishDescription
+    }
+
     /// A message about `error`. `message` gets the text of the error in the
     /// language that the message resolves to.
     init(_ message: (_ detail: String) -> LocalizedStringResource, error: Error) {

@@ -33,6 +33,9 @@ extension AppActions {
             let args = try decode(request, Proto.PaneReadOnly.self)
             try toggleReadOnly(args.id)
             return reply(request, Proto.PaneReadOnly.self, .init())
+        case .paneRestart:
+            let args = try decode(request, Proto.PaneRestart.self)
+            return try reply(request, Proto.PaneRestart.self, .init(id: restartSession(args.id)))
         case .projectMemory:
             let args = try decode(request, Proto.ProjectMemory.self)
             return try reply(request, Proto.ProjectMemory.self, .init(memory: projectMemory(args)))
@@ -103,6 +106,30 @@ extension AppActions {
             throw Failure(code: "refused", message: "that pane has no surface")
         }
         return view
+    }
+
+    // MARK: - Restart
+
+    /// What a click on the Outdated pill of the pane does
+    /// (`requestRestartSession`), then Restart in its dialog, when the pane
+    /// has a program in front. Gives the session of the new pane, which takes
+    /// the place of the old one in its tab.
+    private func restartSession(_ session: String) throws -> String {
+        let pane = try debugPane(session)
+        guard appState.runsOutdatedSession(pane), let (projectID, tab) = appState.model.locate(pane: pane.id) else {
+            throw Failure(code: "refused", message: "The session of the pane does not run an older build.")
+        }
+        let before = Set(tab.splitRoot.allPanes().map(\.id))
+        appState.requestRestartSession(of: pane)
+        if case .restartSessions = appState.pendingDialog?.kind {
+            appState.confirmPendingDialog()
+        }
+        let fresh = appState.model.tabs(of: projectID).first { $0.id == tab.id }?.splitRoot.allPanes()
+            .first { !before.contains($0.id) }
+        guard let name = fresh?.sessionName else {
+            throw Failure(code: "refused", message: "The restart did not replace the pane.")
+        }
+        return name
     }
 
     // MARK: - Password, copy mode, read-only, resize

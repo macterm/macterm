@@ -110,7 +110,9 @@ extension LayoutNode {
     func preservingRuns(from previous: LayoutNode) -> LayoutNode {
         switch (self, previous) {
         case let (.pane(fresh), .pane(old)):
-            guard fresh.run == nil, let oldRun = old.run else { return self }
+            // A pane that shows a Markdown file runs nothing, and it is never
+            // a shell.
+            guard fresh.run == nil, fresh.markdown == nil, let oldRun = old.run else { return self }
             var merged = fresh
             merged.run = oldRun
             // `run` and `shell` are mutually exclusive on a leaf: keeping the
@@ -178,6 +180,10 @@ struct PinnedLayoutStore {
             return .invalid(BilingualMessage(
                 "\(Self.filename) is missing the `path: \(PinnedTabs.pathMarker)` marker. Macterm does not touch it"
             ))
+        }
+        // The server refuses such a pane, so the tab would not load.
+        if let markdown = LayoutFile.unresolvedMarkdown(in: file.tabs ?? [], projectRoot: PinnedTabs.pathMarker) {
+            return .invalid(BilingualMessage(LayoutFileError.markdownPath(markdown)))
         }
         return .file(tabs: file.tabs ?? [], text: text)
     }
