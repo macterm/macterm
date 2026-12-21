@@ -1392,9 +1392,8 @@ struct PanePill<Icon: View>: View {
             if !showsTitle { RowHoverTracker(isHovered: revealBinding) }
         }
         .background {
-            // A pill that takes clicks shows the arrow, as a button does. A
-            // status pill passes the pointer to the pane, so the pane's
-            // cursor stays.
+            // A status pill passes the pointer to the pane, so the pane's
+            // cursor stays there.
             if action != nil { ArrowCursorArea() }
         }
     }
@@ -1499,14 +1498,10 @@ struct PanePillLabel<Icon: View>: View {
     }
 }
 
-/// The arrow cursor over a pill that takes clicks (issue 1080). The pane
-/// under the pill sets its cursor with cursor rects: the `NSTextView` of a
-/// Markdown pane (the I-beam, and the pointing hand on a link) and the
-/// `documentCursor` of a terminal's scroll view (the shape that libghostty
-/// sends). A SwiftUI button sets no cursor, so the pane's cursor showed over
-/// the pill. This view adds its own cursor rect over the pill. The view is
-/// after the pane in the window, so AppKit uses its rect, as with
-/// `DividerShield` over a divider. It takes no hit tests.
+/// The arrow over a pill that takes clicks (issue 1080). The pane under the
+/// pill sets its cursor with cursor rects, so the I-beam of the text showed
+/// over the pill. This view adds an arrow rect over the pill. It is after the
+/// pane in the view tree, so its rect wins. It takes no clicks.
 struct ArrowCursorArea: NSViewRepresentable {
     func makeNSView(context _: Context) -> CursorView {
         CursorView()
@@ -1524,10 +1519,15 @@ struct ArrowCursorArea: NSViewRepresentable {
             addCursorRect(bounds, cursor: .arrow)
         }
 
-        /// The pill gets wider and narrower when it shows its title. The
-        /// rect follows each change of the size.
+        /// The pill changes its width when it shows its title, and moves
+        /// when a pill comes or goes in the row. The rect follows.
         override func setFrameSize(_ newSize: NSSize) {
             super.setFrameSize(newSize)
+            window?.invalidateCursorRects(for: self)
+        }
+
+        override func setFrameOrigin(_ newOrigin: NSPoint) {
+            super.setFrameOrigin(newOrigin)
             window?.invalidateCursorRects(for: self)
         }
     }

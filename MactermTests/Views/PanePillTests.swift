@@ -152,4 +152,35 @@ struct PanePillTests {
         }.font(PanePill<EmptyView>.font)).width
         #expect(abs(pill - (label + 2 * PanePill<EmptyView>.titleInset)) < 1, "\(pill) \(label)")
     }
+
+    /// The arrow views in a hosted pill, after layout in a window that does
+    /// not show.
+    static func arrowViews(_ view: some View) -> [ArrowCursorArea.CursorView] {
+        let host = NSHostingView(rootView: view)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 200, height: 60),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: true
+        )
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        func find(_ view: NSView) -> [ArrowCursorArea.CursorView] {
+            (view as? ArrowCursorArea.CursorView).map { [$0] } ?? view.subviews.flatMap(find)
+        }
+        return find(host)
+    }
+
+    /// A pill that takes clicks has the arrow over it (issue 1080), and the
+    /// arrow takes no clicks. A status pill has none, so the pane's cursor
+    /// stays.
+    @Test
+    func only_a_pill_that_takes_clicks_has_the_arrow() {
+        let mode = Self.arrowViews(ModePill(title: "Edit", systemImage: "pencil", help: "") {})
+        #expect(mode.count == 1)
+        #expect(mode.first.map { $0.hitTest(NSPoint(x: 1, y: 1)) == nil } == true)
+        #expect(Self.arrowViews(ZoomIndicator {}).count == 1)
+        #expect(Self.arrowViews(RemoteLinkPill(badge: .lost)).isEmpty)
+        #expect(Self.arrowViews(ProgramStatusPill(badge: .done, status: nil)).isEmpty)
+    }
 }
