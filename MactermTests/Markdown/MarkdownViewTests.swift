@@ -352,8 +352,15 @@ struct MarkdownViewTests {
         for index in image.location + 1 ..< NSMaxRange(image) {
             #expect(layoutManager.propertyForGlyph(at: layoutManager.glyphIndexForCharacter(at: index)) == .null)
         }
-        #expect(text.rects(forCharacterRange: NSRange(location: image.location + 3, length: 3))
-            == text.rects(forCharacterRange: NSRange(location: image.location, length: 1)))
+        // A match in the label is at the place of the cell.
+        let cellGlyph = layoutManager.glyphIndexForCharacter(at: image.location)
+        let cellRect = try layoutManager.boundingRect(
+            forGlyphRange: NSRange(location: cellGlyph, length: 1),
+            in: #require(text.textContainer)
+        )
+        .offsetBy(dx: text.textContainerOrigin.x, dy: text.textContainerOrigin.y)
+        let matchRects = try #require(text.rects(forCharacterRange: NSRange(location: image.location + 3, length: 3)))
+        #expect(matchRects.map(\.rectValue) == [cellRect])
 
         let scrollView = try #require(text.enclosingScrollView)
         #expect(try window.performKeyEquivalent(with: key("f", code: 3, .command)))
@@ -413,6 +420,51 @@ struct MarkdownViewTests {
         #expect(text.selectedRange() == NSRange(location: NSMaxRange(image), length: 0))
         text.setSelectedRange(NSRange(location: 0, length: 1))
         #expect(text.selectedRange() == NSRange(location: 0, length: 1))
+        // Option-Left from after the image goes before it.
+        text.setSelectedRange(NSRange(location: NSMaxRange(image), length: 0))
+        text.moveWordLeft(nil)
+        #expect(text.selectedRange().location <= image.location)
+        text.setSelectedRange(NSRange(location: NSMaxRange(image), length: 0))
+        text.moveLeft(nil)
+        #expect(text.selectedRange().location <= image.location)
+    }
+
+    /// The label takes no height: a line with only an image is as high as
+    /// the same line with no label.
+    @Test
+    func theLabelOfAnImageTakesNoSpace() throws {
+        func lineHeight(keepsLabel: Bool) throws -> CGFloat {
+            let text = NSMutableAttributedString(attributedString: MarkdownBuilder(
+                outline: MarkdownOutline(MarkdownParser.parse("![A grey cat](cat.png)\n\nafter")), document: folder.appending(path: "a.md")
+            ).build())
+            if !keepsLabel {
+                text
+                    .enumerateAttribute(
+                        .markdownMediaLabel,
+                        in: NSRange(location: 0, length: text.length),
+                        options: .reverse
+                    ) { value, range, _ in
+                        if value != nil { text.deleteCharacters(in: range) }
+                    }
+            }
+            let view = MarkdownTextView.make()
+            view.frame = NSRect(x: 0, y: 0, width: 600, height: 400)
+            view.textStorage?.setAttributedString(text)
+            let layoutManager = try #require(view.layoutManager)
+            let glyph = layoutManager.glyphIndexForCharacter(at: 0)
+            return layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).height
+        }
+        #expect(try lineHeight(keepsLabel: true) == lineHeight(keepsLabel: false))
+    }
+
+    /// A trailing space of the alt text does not take the space before the
+    /// next word.
+    @Test
+    func aSpaceAfterTheAltTextStays() {
+        let text = MarkdownBuilder(
+            outline: MarkdownOutline(MarkdownParser.parse("![cat ](cat.png) after")), document: folder.appending(path: "a.md")
+        ).build()
+        #expect(text.string.hasPrefix("\u{FFFC}cat after"))
     }
 
     @Test

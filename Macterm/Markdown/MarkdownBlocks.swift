@@ -146,9 +146,9 @@ final class MarkdownLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
         let characters = NSRange(location: first, length: characterIndexes[range.length - 1] - first + 1)
         var hasLabel = false
         textStorage.enumerateAttribute(.markdownMediaLabel, in: characters) { value, _, stop in
-            if value != nil { hasLabel = true
-                stop.pointee = true
-            }
+            guard value != nil else { return }
+            hasLabel = true
+            stop.pointee = true
         }
         guard hasLabel else { return 0 }
         var changed = Array(UnsafeBufferPointer(start: properties, count: range.length))

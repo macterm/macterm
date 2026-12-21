@@ -238,16 +238,13 @@ final class MarkdownTextView: NSTextView {
     }
 
     /// An image or a video as its label: the alt text or the file name. The
-    /// label is already in the text after the cell (`markdownMediaLabel`), so
-    /// the cell goes. A cell with no label after it in `text` (a part of the
-    /// document) gets it.
+    /// label is in the text after the cell (`markdownMediaLabel`), so the
+    /// cell goes.
     private static func withMediaLabels(_ text: NSAttributedString) -> NSAttributedString {
         let result = NSMutableAttributedString(attributedString: text)
         text.enumerateAttribute(.attachment, in: NSRange(location: 0, length: text.length), options: .reverse) { value, range, _ in
-            guard let cell = (value as? NSTextAttachment)?.attachmentCell as? MarkdownMediaCell else { return }
-            let next = NSMaxRange(range)
-            let hasLabel = next < text.length && text.attribute(.markdownMediaLabel, at: next, effectiveRange: nil) != nil
-            result.replaceCharacters(in: range, with: hasLabel ? "" : cell.media.label)
+            guard (value as? NSTextAttachment)?.attachmentCell is MarkdownMediaCell else { return }
+            result.replaceCharacters(in: range, with: "")
         }
         return result
     }
@@ -274,11 +271,18 @@ final class MarkdownTextView: NSTextView {
         func label(at index: Int) -> NSRange? {
             guard index >= 0, index < textStorage.length else { return nil }
             var effective = NSRange()
-            guard textStorage.attribute(.markdownMediaLabel, at: index, effectiveRange: &effective) != nil else { return nil }
+            let all = NSRange(location: 0, length: textStorage.length)
+            guard textStorage.attribute(.markdownMediaLabel, at: index, longestEffectiveRange: &effective, in: all) != nil
+            else { return nil }
             return effective
         }
-        // A caret in a label goes after it.
-        guard range.length > 0 else { return label(at: range.location).map { NSRange(location: NSMaxRange($0), length: 0) } ?? range }
+        // A caret in a label goes after it, or before the cell when it came
+        // from after the label (Option-Left).
+        guard range.length > 0 else {
+            guard let inside = label(at: range.location) else { return range }
+            let isLeft = selectedRange().location >= NSMaxRange(inside) && range.location < NSMaxRange(inside)
+            return NSRange(location: isLeft ? max(0, inside.location - 1) : NSMaxRange(inside), length: 0)
+        }
         var start = range.location
         var end = NSMaxRange(range)
         if let first = label(at: start) { start = max(0, first.location - 1) }
