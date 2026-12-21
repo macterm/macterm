@@ -456,6 +456,34 @@ struct FilesPaletteScopeTests {
         #expect(src.alt?.title == "Open with Default App")
     }
 
+    /// Return on a Markdown file in Files follows Preview Markdown files
+    /// (issue 1079): a Markdown pane with the setting on, the editor with
+    /// it off.
+    @Test(arguments: [true, false])
+    func a_markdown_pick_follows_preview_markdown_files(preview: Bool) throws {
+        let root = try makeTree()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let context = makeContext(path: root.path)
+        let state = context.appState
+        state.previewsMarkdownFiles = { preview }
+        let project = try #require(context.projectStore.projects.first)
+        let before = try #require(state.focusedPane(for: project.id))
+
+        let readme = root.appendingPathComponent("README.md")
+        let path = ProjectPath.normalizedForStorage(readme.path(percentEncoded: false))
+        FilesPaletteActions.open(readme, isDirectory: false, project: project, appState: state, projects: context.projectStore.projects)
+
+        let pane = try #require(state.focusedPane(for: project.id))
+        #expect(pane.id != before.id)
+        if preview {
+            #expect(pane.markdownFile == path)
+            #expect(pane.env == nil)
+        } else {
+            #expect(pane.markdownFile == nil)
+            #expect(pane.env == [TextFileEditor.fileVariable: path])
+        }
+    }
+
     /// With no pane to split beside, a directory still opens where it was
     /// picked — a new tab in it, not one at the project root.
     @Test
