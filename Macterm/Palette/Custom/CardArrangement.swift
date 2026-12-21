@@ -59,19 +59,27 @@ struct CardOffer: Equatable {
     /// rows of its size. Shortcuts shows one hint in each line there, so it
     /// needs 2 rows (UI review 1030: two hints in each line cut the labels).
     let stackedRows: Int?
+    /// Whether Macterm puts it on the project screen by itself, when it is
+    /// new (`CardArrangement.resolve`). Macterm's cards for the screen that
+    /// are off by default (design 021, issue 1074) do not go there: the user
+    /// adds them from the gallery. A new card is in no file's `seen`, so
+    /// without this rule every file would get it at once.
+    let joinsScreen: Bool
 
     init(
         id: String,
         places: Set<CardPlace>,
         size: CardSize,
         sizes: [CardSize] = CardSize.extensionSizes,
-        stackedRows: Int? = nil
+        stackedRows: Int? = nil,
+        joinsScreen: Bool = true
     ) {
         self.id = id
         self.places = places
         self.size = size
         self.sizes = sizes
         self.stackedRows = stackedRows
+        self.joinsScreen = joinsScreen
     }
 
     /// The owner of Macterm's own cards. An extension with this id has
@@ -82,7 +90,9 @@ struct CardOffer: Equatable {
     static let shortcuts = CardOffer(id: "macterm/shortcuts", places: [.screen], size: .wide, sizes: [.wide], stackedRows: 2)
     static let summary = CardOffer(id: "macterm/summary", places: [.insights], size: .medium)
     static let suggested = CardOffer(id: "macterm/suggested", places: [.insights], size: .medium)
-    static let git = CardOffer(id: "macterm/git", places: [.insights], size: .medium)
+    /// The project's Git state: the branch, ahead and behind, and the
+    /// changed files (`GitCard`). On the screen it is off by default.
+    static let git = CardOffer(id: "macterm/git", places: [.insights, .screen], size: .medium, joinsScreen: false)
     static let recent = CardOffer(id: "macterm/recent", places: [.insights], size: .medium)
 
     /// Macterm's own cards, in the order of the default arrangement.
@@ -151,7 +161,8 @@ struct CardArrangement: Equatable {
     ///   does not offer (`place:`).
     /// - A card that is not in `seen` goes to the first free cell in
     ///   reading order (screen) or to the end (Insights), at its size, and
-    ///   joins `seen`. A card in `seen` and in no list was removed by the
+    ///   joins `seen`. A card that is off on the screen by default
+    ///   (`CardOffer.joinsScreen`) goes to Insights only. A card in `seen` and in no list was removed by the
     ///   user and stays removed. `seen` names a card, not a place: a card
     ///   that gets a second place later is not added to it.
     /// - A card that is twice in one list is kept once, at its first place.
@@ -183,7 +194,7 @@ struct CardArrangement: Equatable {
             arrangement.seen.append(id)
         }
         for offer in offers where !seen.contains(offer.id) {
-            if offer.places.contains(.screen), !onScreen.contains(offer.id) { arrangement.addToScreen(offer) }
+            if offer.places.contains(.screen), offer.joinsScreen, !onScreen.contains(offer.id) { arrangement.addToScreen(offer) }
             if offer.places.contains(.insights), !inInsights.contains(offer.id) { arrangement.insights.append(offer.id) }
             arrangement.seen.append(offer.id)
             seen.insert(offer.id)

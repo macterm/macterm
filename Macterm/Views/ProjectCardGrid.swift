@@ -231,7 +231,7 @@ private struct ExtensionCardRunsModifier: ViewModifier {
                 let (appState, windowState, project) = (appState, windowState, project)
                 await ExtensionCardSchedule.run(
                     cards,
-                    isActive: { Self.isActive(windowState, in: appState) },
+                    isActive: { ProjectScreenVisibility.isVisible(windowState, in: appState) },
                     refresh: { card in
                         await appState.cardRuns.refresh(card, in: project, store: appState.customPalettes)
                     }
@@ -248,9 +248,14 @@ private struct ExtensionCardRunsModifier: ViewModifier {
         let cards: [String]
     }
 
-    /// Macterm is the active app and this window is on screen: a window
-    /// that is minimized, on another space or covered runs nothing.
-    private static func isActive(_ windowState: WindowState, in appState: AppState) -> Bool {
+}
+
+/// Whether a project screen can read what its cards show: Macterm is the
+/// active app and the window is on screen. A window that is minimized, on
+/// another space or covered reads nothing. The extension cards run and the
+/// Git card reads only while it is true.
+enum ProjectScreenVisibility {
+    static func isVisible(_ windowState: WindowState, in appState: AppState) -> Bool {
         guard NSApp.isActive, let window = appState.windowRegistry.nsWindow(for: windowState) else { return false }
         return window.occlusionState.contains(.visible)
     }
@@ -296,6 +301,8 @@ struct ProjectCardView: View {
             ProjectNameCard(names: SidebarTree.names(of: project, in: projectStore), path: project.hasFolder ? project.path : nil)
         case CardOffer.shortcuts.id:
             ShortcutsCard()
+        case CardOffer.git.id:
+            GitCard(project: project, size: size, onLattice: onLattice)
         default:
             EmptyView()
         }

@@ -134,6 +134,7 @@ enum CardNames {
         switch id {
         case CardOffer.project.id: String(localized: "Project")
         case CardOffer.shortcuts.id: String(localized: "Shortcuts", comment: "Name of the shortcuts card of the project screen")
+        case CardOffer.git.id: String(localized: "Git")
         default: extensionCard?.name ?? id
         }
     }
