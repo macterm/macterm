@@ -1,5 +1,6 @@
 import Foundation
 @testable import Macterm
+import Observation
 import Testing
 
 /// What's New as a pinned tab (design 019 §6, §7, Ethan in issue 1010): the
@@ -12,19 +13,21 @@ struct AppStateWhatsNewTests {
         let window: WindowState
         let projects: URL
         let tabs: URL
+        let gui: URL
     }
 
     /// An AppState whose v1 files are in a folder of its own, with a key
     /// window on a project with one tab, and a store of its own.
-    private static func fixture(seen: Int? = nil, v1Projects: Bool = false) throws -> Fixture {
+    private static func fixture(seen: Int? = nil, v1Projects: Bool = false, registersWindow: Bool = true) throws -> Fixture {
         let dir = TestModel.folder("whatsnew")
         let projects = dir.appending(path: "projects.json")
         let tabs = dir.appending(path: "workspaces_v3.json")
+        let gui = dir.appending(path: "gui-state.json")
         if v1Projects { try Data("[]".utf8).write(to: projects) }
         let state = AppState(
             modelConnection: TestModel.connection(),
             v1TabsStore: V1TabsStore(fileURL: tabs),
-            guiStateStore: GUIStateStore(fileURL: dir.appending(path: "gui-state.json")),
+            guiStateStore: GUIStateStore(fileURL: gui),
             v1ProjectsURL: projects,
             projectFiles: ProjectFileStore(directoryURL: dir.appending(path: "projects", directoryHint: .isDirectory)),
             quickTerminal: QuickTerminalSplitState(),
@@ -34,9 +37,11 @@ struct AppStateWhatsNewTests {
         state.pollsPanes = false
         state.whatsNewStore = WhatsNew.Store(seenVersion: seen, endedHostSessions: false)
         let window = WindowState()
-        state.registerWindow(window)
-        state.noteKeyWindow(window)
-        return Fixture(state: state, window: window, projects: projects, tabs: tabs)
+        if registersWindow {
+            state.registerWindow(window)
+            state.noteKeyWindow(window)
+        }
+        return Fixture(state: state, window: window, projects: projects, tabs: tabs, gui: gui)
     }
 
     private static func whatsNewTabs(_ state: AppState) -> [TerminalTab] {
@@ -69,9 +74,33 @@ struct AppStateWhatsNewTests {
         let fx = try Self.fixture()
         fx.state.importV1Files()
         #expect(!fx.state.importedV1Files)
+        // The first-run seed of this launch ran.
+        fx.state.seededFreshInstall = true
+        #expect(fx.state.isFreshInstall)
         fx.state.openWhatsNewAtLaunchIfNeeded()
         #expect(Self.whatsNewTabs(fx.state).isEmpty)
         #expect(fx.state.whatsNewStore.seenVersion == WhatsNew.version)
+    }
+
+    /// A v2 build from before What's New recorded no version and imports
+    /// nothing again (design 019 §6).
+    @Test
+    func a_launch_with_no_recorded_version_that_is_not_a_fresh_install_opens_it() throws {
+        let fx = try Self.fixture()
+        fx.state.importV1Files()
+        #expect(!fx.state.isFreshInstall)
+        fx.state.openWhatsNewAtLaunchIfNeeded()
+        #expect(Self.whatsNewTabs(fx.state).count == 1)
+        #expect(fx.state.whatsNewStore.seenVersion == WhatsNew.version)
+    }
+
+    /// A fresh install whose import found v1 files is the update.
+    @Test
+    func the_import_of_v1_files_is_never_a_fresh_install() throws {
+        let fx = try Self.fixture(v1Projects: true)
+        fx.state.importV1Files()
+        fx.state.seededFreshInstall = true
+        #expect(!fx.state.isFreshInstall)
     }
 
     @Test
@@ -118,14 +147,77 @@ struct AppStateWhatsNewTests {
     @Test
     func closing_it_removes_its_pinned_record_and_a_relaunch_shows_nothing() throws {
         let fx = try Self.fixture(seen: WhatsNew.version)
+        // The GUI state is written only after the launch restore.
+        fx.state.restoreSelection(projects: [])
         #expect(fx.state.showWhatsNew())
         let tab = try #require(Self.whatsNewTabs(fx.state).first)
+        #expect(Self.savedRecordIDs(fx).contains(tab.id))
         let pinned = try #require(fx.state.pinnedProjectID)
         fx.state.closeTab(tab.id, projectID: pinned)
         #expect(fx.state.pinnedRecord(tab.id) == nil)
         #expect(Self.whatsNewTabs(fx.state).isEmpty)
+        #expect(Self.savedRecordIDs(fx).isEmpty)
+
+        let relaunched = TestModel.relaunch(fx.state, guiStateStore: GUIStateStore(fileURL: fx.gui))
+        relaunched.incubatePane = { _ in }
+        relaunched.restorePinnedState(GUIStateStore(fileURL: fx.gui).load()?.pinned ?? [])
+        relaunched.whatsNewStore = WhatsNew.Store(seenVersion: WhatsNew.version, endedHostSessions: false)
+        relaunched.openWhatsNewAtLaunchIfNeeded()
+        #expect(relaunched.pinnedRecords.isEmpty)
+        #expect(Self.whatsNewTabs(relaunched).isEmpty)
+    }
+
+    private static func savedRecordIDs(_ fx: Fixture) -> [UUID] {
+        (GUIStateStore(fileURL: fx.gui).load()?.pinned ?? []).map(\.id)
+    }
+
+    /// The CLI's `tab close` goes to the server, not through `closeTab`.
+    @Test
+    func a_close_from_another_client_removes_its_pinned_record() throws {
+        let fx = try Self.fixture(seen: WhatsNew.version)
+        #expect(fx.state.showWhatsNew())
+        let tab = try #require(Self.whatsNewTabs(fx.state).first)
+        fx.state.writer.tabClose(tab.id)
+        fx.state.persistState()
+        #expect(fx.state.pinnedRecord(tab.id) == nil)
+    }
+
+    /// A split What's New tab is the user's own pinned tab, so its close
+    /// is an unload. With the split closed, it is What's New again.
+    @Test
+    func the_live_tab_decides_if_a_close_removes_the_record() throws {
+        let fx = try Self.fixture(seen: WhatsNew.version)
+        #expect(fx.state.showWhatsNew())
+        let tab = try #require(Self.whatsNewTabs(fx.state).first)
+        let pinned = try #require(fx.state.pinnedProjectID)
+        let document = try #require(tab.splitRoot.allPanes().first)
+        let shell = try #require(fx.state.splitPane(
+            document.id,
+            direction: .horizontal,
+            projectID: pinned,
+            projectDirectory: "/tmp",
+            focus: false
+        ))
+        #expect(!fx.state.closesPinnedTabForGood(tab.id))
+        fx.state.closePane(shell, projectID: pinned)
+        #expect(fx.state.closesPinnedTabForGood(tab.id))
+    }
+
+    /// With no window at the launch, the first key window opens it. The
+    /// launch records a version that the next launch opens.
+    @Test
+    func a_launch_with_no_window_opens_it_at_the_first_key_window() throws {
+        let fx = try Self.fixture(v1Projects: true, registersWindow: false)
+        fx.state.importV1Files()
         fx.state.openWhatsNewAtLaunchIfNeeded()
         #expect(Self.whatsNewTabs(fx.state).isEmpty)
+        #expect(fx.state.whatsNewStore.seenVersion == WhatsNew.notShownVersion)
+        #expect(WhatsNew.launchAction(seen: WhatsNew.notShownVersion, freshInstall: false, current: WhatsNew.version) == .open)
+
+        fx.state.registerWindow(fx.window)
+        fx.state.noteKeyWindow(fx.window)
+        #expect(Self.whatsNewTabs(fx.state).count == 1)
+        #expect(fx.state.whatsNewStore.seenVersion == WhatsNew.version)
     }
 
     @Test
@@ -179,7 +271,15 @@ struct AppStateWhatsNewTests {
         fx.state.v1HostSessionHosts = [V1HostSessions.Host(destination: "box", zmxPath: nil, names: ["macterm-api-1"])]
         #expect(fx.state.showsEndOldSessionsBar)
 
+        let changed = LockedBox(false)
+        withObservationTracking {
+            _ = fx.state.showsEndOldSessionsBar
+        } onChange: {
+            changed.mutate { $0 = true }
+        }
         let task = try #require(fx.state.endOldHostSessions())
+        // The bar's view sees the change at once.
+        #expect(changed.value)
         #expect(!fx.state.showsEndOldSessionsBar)
         #expect(fx.state.whatsNewStore.endedHostSessions)
         // A second click does nothing.

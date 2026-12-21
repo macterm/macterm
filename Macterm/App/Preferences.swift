@@ -558,7 +558,8 @@ final class Preferences {
 
     /// Set when the user clicked End Old Sessions in What's New: the bar does
     /// not show again. The v1 files are never written, so the sessions that
-    /// they name cannot tell it.
+    /// they name cannot tell it. This is for the sessions on remote hosts;
+    /// `endedV1Sessions` is for the local zmx sessions.
     var endedV1HostSessions: Bool {
         get { defaults.bool(forKey: Keys.endedV1HostSessions) }
         set { defaults.set(newValue, forKey: Keys.endedV1HostSessions) }

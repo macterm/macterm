@@ -3,9 +3,8 @@ import os
 
 private let logger = Logger(subsystem: appBundleID, category: "V1HostSessions")
 
-/// The v1 zmx sessions on remote hosts, and their end, for the box "End old
-/// sessions on your hosts" of the What's New sheet (design/002 Decision,
-/// issue 0198).
+/// The v1 zmx sessions on remote hosts, and their end, for the End Old
+/// Sessions bar of What's New (design 019 §7, issue 1010).
 ///
 /// Only a name that a v1 pane saved (`workspaces_v3.json`) ends, on the host
 /// of that pane, with the host's zmx: `zmx kill <name>`, as v1 ended a remote

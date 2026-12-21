@@ -70,16 +70,16 @@ struct WhatsNewTests {
     }
 
     @Test
-    func the_update_to_v2_opens_it_and_a_fresh_install_does_not() {
-        #expect(WhatsNew.launchAction(seen: nil, importedV1: true, current: 1) == .open)
-        #expect(WhatsNew.launchAction(seen: nil, importedV1: false, current: 1) == .record)
+    func no_recorded_version_opens_it_and_a_fresh_install_does_not() {
+        #expect(WhatsNew.launchAction(seen: nil, freshInstall: false, current: 1) == .open)
+        #expect(WhatsNew.launchAction(seen: nil, freshInstall: true, current: 1) == .record)
     }
 
     @Test
     func a_later_version_with_news_opens_it_one_time() {
-        #expect(WhatsNew.launchAction(seen: 1, importedV1: false, current: 2) == .open)
-        #expect(WhatsNew.launchAction(seen: 2, importedV1: false, current: 2) == .nothing)
-        #expect(WhatsNew.launchAction(seen: 2, importedV1: true, current: 2) == .nothing)
-        #expect(WhatsNew.launchAction(seen: 3, importedV1: false, current: 2) == .nothing)
+        #expect(WhatsNew.launchAction(seen: 1, freshInstall: false, current: 2) == .open)
+        #expect(WhatsNew.launchAction(seen: 2, freshInstall: false, current: 2) == .nothing)
+        #expect(WhatsNew.launchAction(seen: 2, freshInstall: true, current: 2) == .nothing)
+        #expect(WhatsNew.launchAction(seen: 3, freshInstall: false, current: 2) == .nothing)
     }
 }

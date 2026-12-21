@@ -11,19 +11,36 @@ extension AppState {
     // MARK: - Open
 
     /// The launch rule (`WhatsNew.launchAction`), from `MainWindow`'s launch
-    /// task after the restore. A launch whose import failed decides nothing:
-    /// the next launch imports again, and that launch is the update.
+    /// task after the restore. A launch whose import failed, or whose model
+    /// did not read, decides nothing: the next launch is the update.
+    ///
+    /// When the open fails, the launch records `WhatsNew.notShownVersion`,
+    /// so the next launch opens the file. With no window yet, the first
+    /// window that becomes key opens it.
     func openWhatsNewAtLaunchIfNeeded() {
-        guard !v1ImportFailed else { return }
-        switch WhatsNew.launchAction(seen: whatsNewStore.seenVersion, importedV1: importedV1Files) {
+        guard !v1ImportFailed, !snapshotLoadFailed else { return }
+        switch WhatsNew.launchAction(seen: whatsNewStore.seenVersion, freshInstall: isFreshInstall) {
         case .nothing:
             return
         case .record:
             whatsNewStore.recordSeen(WhatsNew.version)
         case .open:
             logger.info("open at launch: version \(WhatsNew.version, privacy: .public)")
-            showWhatsNew()
+            guard !showWhatsNew() else { return }
+            logger.error("open at launch failed: the next launch tries again")
+            whatsNewStore.recordSeen(WhatsNew.notShownVersion)
+            opensWhatsNewAtKeyWindow = keyWindow == nil && windows.isEmpty
         }
+    }
+
+    /// The launch seeded the first run, and its import found no v1 file.
+    var isFreshInstall: Bool { seededFreshInstall && !importedV1Files }
+
+    /// The open that the launch could not do, when a window becomes key.
+    func openPendingWhatsNew() {
+        guard opensWhatsNewAtKeyWindow else { return }
+        opensWhatsNewAtKeyWindow = false
+        showWhatsNew()
     }
 
     /// Shows What's New in the key window. A tab that shows it already is
@@ -68,9 +85,29 @@ extension AppState {
 
     /// A close of a pinned tab that shows only What's New removes its
     /// record: the tab does not stay as a row that a launch starts again.
+    /// The live tab decides; the declaration decides only for a row with no
+    /// live tab.
     func closesPinnedTabForGood(_ tabID: UUID) -> Bool {
         guard let record = pinnedRecord(tabID) else { return false }
-        return WhatsNew.isWhatsNew(record.declaration)
+        guard let tab = model.tab(tabID) else { return WhatsNew.isWhatsNew(record.declaration) }
+        return Self.showsOnlyWhatsNew(tab)
+    }
+
+    /// A tab of one pane that shows What's New.
+    static func showsOnlyWhatsNew(_ tab: TerminalTab) -> Bool {
+        let panes = tab.splitRoot.allPanes()
+        return panes.count == 1 && panes[0].showsWhatsNew
+    }
+
+    /// A What's New pinned tab that another path closed (the CLI, another
+    /// client) loses its record too. Run at each save, before the records
+    /// follow the model.
+    func forgetClosedWhatsNewRecords() {
+        let live = Set(pinnedTabs.filter(Self.showsOnlyWhatsNew).map(\.id))
+        for id in liveWhatsNewPinnedTabIDs.subtracting(live) where model.tab(id) == nil {
+            removePinnedRecord(forTab: id)
+        }
+        liveWhatsNewPinnedTabIDs = live
     }
 
     // MARK: - The return to the earlier tab

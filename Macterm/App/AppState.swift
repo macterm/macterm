@@ -520,6 +520,8 @@ final class AppState {
         alignKeyWindowTab()
         // The user now looks at the focused pane of this window's tab.
         markActiveTabSeenOnActivation()
+        // What's New that the launch had no window for.
+        openPendingWhatsNew()
     }
 
     /// Point a window at a project, and the app with it when that window is
@@ -1233,9 +1235,24 @@ final class AppState {
     var whatsNewStore = WhatsNew.Store.live()
 
     /// The import of this launch found the files of v1: the launch is the
-    /// update to v2, and What's New opens (`WhatsNew.launchAction`).
+    /// update to v2, never a fresh install (`AppState.isFreshInstall`).
     @ObservationIgnored
     var importedV1Files = false
+
+    /// This launch seeded the first run (`seedFirstRunIfNeeded`): a fresh
+    /// install, which What's New does not open at (`WhatsNew.launchAction`).
+    @ObservationIgnored
+    var seededFreshInstall = false
+
+    /// The launch had to open What's New and had no window. The first
+    /// window that becomes key opens it (`openPendingWhatsNew`).
+    @ObservationIgnored
+    var opensWhatsNewAtKeyWindow = false
+
+    /// The pinned tabs that showed only What's New at the last save. One
+    /// that leaves the model loses its record (`forgetClosedWhatsNewRecords`).
+    @ObservationIgnored
+    var liveWhatsNewPinnedTabIDs: Set<UUID> = []
 
     /// The v1 sessions on remote hosts (`V1HostSessions`), read from the v1
     /// files the first time that What's New asks. Tests set it.
@@ -2866,13 +2883,16 @@ final class AppState {
         // stays as a dimmed row, and the next launch eager-starts it again.
         // Unpin is the removal path. What's New is the exception: it has no
         // session, and it must not open again by itself.
+        guard model.tabs(of: projectID).contains(where: { $0.id == tabID }) else {
+            if pinnedRecord(tabID) != nil { unloadPinnedTab(tabID) }
+            return
+        }
         if closesPinnedTabForGood(tabID) {
             removePinnedRecord(forTab: tabID)
         } else if pinnedRecord(tabID) != nil {
             unloadPinnedTab(tabID)
             return
         }
-        guard model.tabs(of: projectID).contains(where: { $0.id == tabID }) else { return }
         logger.debug("closeTab: \(tabID, privacy: .public) project=\(projectID, privacy: .public)")
         let returning = windowsReturning(from: tabID, projectID: projectID)
         // The server ends the sessions of the tab's panes.
