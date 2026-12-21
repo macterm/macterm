@@ -102,11 +102,9 @@ nodes:
     export: { NUMBER: .number, URL: .url }
     enter: pull
     alt: { title: Open in Browser, open: .url }
-  # The PR Count card (extension.yaml, template: stats): the exact number
-  # of open pull requests, as one row. GitHub's totalCount counts them all in
-  # one call, so the number is right past any list limit. A failed call
-  # shows its error, and an answer with no count gives no row: never a
-  # wrong number. Return goes to the list of the open pull requests.
+  # The Open PRs card (extension.yaml, template: stats). GitHub's
+  # totalCount gives the exact number of open pull requests in one call. An
+  # answer with no count gives no row.
   count:
     list: |
       query='query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { pullRequests(states: OPEN) { totalCount } } }'

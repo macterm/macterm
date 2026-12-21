@@ -581,8 +581,8 @@ struct ExtensionCardStats: View {
 
     /// The stats that a size shows, side by side: small 1, medium 2. A
     /// large card shows the 2 of a medium one: no extension gives more
-    /// than two counts (the GitHub extension gives pull requests and
-    /// issues). `ProjectCardGridTests` measures that they fit.
+    /// than two counts in one card. `ProjectCardGridTests` measures that
+    /// they fit.
     static func count(for size: CardSize) -> Int {
         size == .small ? 1 : 2
     }

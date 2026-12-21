@@ -69,11 +69,9 @@ nodes:
     export: { NUMBER: .number, URL: .url }
     enter: issue
     alt: { title: Open in Browser, open: .url }
-  # The Issue Count card (extension.yaml, template: stats): the exact number
-  # of open issues, as one row. GitHub's totalCount counts them all in
-  # one call, so the number is right past any list limit. A failed call
-  # shows its error, and an answer with no count gives no row: never a
-  # wrong number. Return goes to the list of the open issues.
+  # The Open Issues card (extension.yaml, template: stats). GitHub's
+  # totalCount gives the exact number of open issues in one call. An
+  # answer with no count gives no row.
   count:
     list: |
       query='query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { issues(states: OPEN) { totalCount } } }'

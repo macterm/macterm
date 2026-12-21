@@ -17,13 +17,11 @@ Each palette is muted outside a git repository. It is also muted in a remote pro
 
 The extension also has four cards, for the project screen and Project Insights. They show only in a local project whose folder is a GitHub repository:
 
-- **Issue Count** and **PR Count**: The number of open issues and of open pull requests, in large type. The number is exact, also past the limit of a list: GitHub counts all the open items in one call. When GitHub gives no count, the card shows no number. Click the card to show the count in the palette. Return there shows the list of the open items.
+- **Open PRs** and **Open Issues**: The exact number of open pull requests and of open issues. Each card comes before its list.
 - **Pull Requests**: Up to 20 open pull requests, with the author (and Draft) and the age. The dot shows the result of the checks: green when they pass, yellow while they run, red when one fails. A pull request with no checks has no dot.
 - **Issues**: Up to 50 open issues, with the author and the age.
 
-On a new project screen, each count card is beside its list: Issue Count above Issues, and PR Count to the left of Pull Requests.
-
-Click a row to open its screen in the palette. Back goes to the list of the card, then to the first screen of the palette. ⌥-click opens it in the browser. The cards refresh every 60 seconds. A card with nothing open shows "Nothing to show". A folder that is not a git repository shows "Not a git repository". A git repository with no GitHub remote shows "Not a GitHub repository".
+Click a row to open its screen in the palette. Back goes to the list of the card, then to the first screen of the palette. ⌥-click opens it in the browser. The cards refresh every 60 seconds. A list card with nothing open shows "Nothing to show". A folder that is not a git repository shows "Not a git repository". A git repository with no GitHub remote shows "Not a GitHub repository".
 
 Each row shows the GitHub icon of its state. The icons are [Octicons](https://github.com/primer/octicons), under the MIT license in `icons/LICENSE`.
 
