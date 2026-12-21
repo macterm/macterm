@@ -11,7 +11,9 @@ Two sessions have a program in front (`sleep`). One waits at its prompt.
 The launch imports the v1 files, then:
 
 - the idle session ends, and its pane gets a v2 session of the same name;
-- each busy pane shows the screen of its v1 session and says outdated;
+- each busy pane shows the screen of its v1 session and says outdated. The
+  server does not know a v1 session, so `pane dump` cannot read the pane:
+  the test reads the app's surface with `pane hit`;
 - a restart (`pane restart`: the Outdated pill, then Restart in its dialog)
   gives the pane a v2 session and ends the v1 daemon;
 - a close of the other busy pane ends its v1 daemon.
@@ -34,15 +36,18 @@ import subprocess
 import termios
 import time
 import uuid
+from pathlib import Path
 
 from _harness import MactermHarness, wait_for
+
+DIAG_ROOT = Path(__file__).resolve().parents[2] / "build" / "e2e" / "diagnostics"
 
 DETACH = b"\x1c"  # Ctrl-\: the zmx client detaches, and the daemon runs on.
 
 
 def _read_until(fd, text, timeout=20.0):
-    """Read the pty of a v1 client until its output has `text` (any output
-    for an empty `text`)."""
+    """Read the pty of a v1 client until its output has `text`. With an
+    empty `text`, wait for the first output."""
     seen = b""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -145,12 +150,26 @@ def _write_v1_files(data_dir, project_id, folder, restart, close, idle):
         json.dump(tabs, f)
 
 
-def _dump(harness, session):
-    """The screen of the pane of `session`, or None while it has no surface."""
-    result = harness.cli("pane", "dump", "--session", session, "--json", check=False)
-    if result.returncode != 0:
-        return None
-    return json.loads(result.stdout)["dump"]["text"]
+def _attach_clients(name):
+    """The pids of the app's v1 clients that attach to `name`
+    (`V1Client.attachArguments`)."""
+    listing = subprocess.run(["ps", "-axww", "-o", "pid=,command="], capture_output=True, text=True).stdout
+    pattern = re.compile(rf"^\s*(\d+)\s+.*/v1/macterm-v1 attach {re.escape(name)}(\s|$)")
+    return [int(m.group(1)) for m in map(pattern.match, listing.splitlines()) if m]
+
+
+def _surface_shows(harness, session, word):
+    """Whether the surface of the pane of `session` shows `word` at the
+    start of a row. `pane hit` asks the app's terminal for the word under a
+    point, so it reads the screen that the v1 client drew. A marker that
+    printf printed starts a row, and `-` is not a word break."""
+    for y in range(4, 900, 6):
+        result = harness.cli("pane", "hit", f"10,{y}", "--session", session, check=False)
+        if result.returncode != 0:
+            return False
+        if word in result.stdout.split(" at ", 1)[0]:
+            return True
+    return False
 
 
 def _v2_sessions(harness):
@@ -190,9 +209,9 @@ def test_the_update_from_v1_keeps_the_busy_sessions_and_ends_the_idle_one(reques
         os.makedirs(folder)
         _write_v1_files(harness.data_dir, project_id, folder, restart, close, idle)
 
+        # The window of the v1 file shows the tab, so each pane gets a surface.
         harness.launch()
         harness.wait_for_socket()
-        harness.cli("project", "select", project_id)
 
         # The idle session ends. Its pane gets a v2 session of the same name.
         wait_for(lambda: not _daemons(idle), timeout=60, message="the idle v1 session to end")
@@ -201,8 +220,9 @@ def test_the_update_from_v1_keeps_the_busy_sessions_and_ends_the_idle_one(reques
         # The busy sessions run on, and their panes show them, outdated.
         for name, kind in [(restart, "restart"), (close, "close")]:
             assert _daemons(name), f"the busy v1 session {name} ended"
+            wait_for(lambda: _attach_clients(name), timeout=60, message=f"a v1 client for the {kind} pane")
             wait_for(
-                lambda: f"{kind}-{nonce}" in (_dump(harness, name) or ""),
+                lambda: _surface_shows(harness, name, f"{kind}-{nonce}"),
                 timeout=60,
                 message=f"the {kind} pane to show the screen of its v1 session",
             )
@@ -225,6 +245,9 @@ def test_the_update_from_v1_keeps_the_busy_sessions_and_ends_the_idle_one(reques
         # A close ends the v1 daemon of the pane.
         harness.cli("pane", "close", "--session", close, "--force")
         wait_for(lambda: not _daemons(close), timeout=30, message="the closed pane's v1 session to end")
+    except Exception:
+        harness.dump_diagnostics(DIAG_ROOT / request.node.name)
+        raise
     finally:
         _end_fixture(names)
         harness.cleanup()

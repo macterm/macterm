@@ -2209,7 +2209,7 @@ pub const PaneReadOnly = struct {
 /// kept v1 pane with it, because no other verb clicks the pill.
 pub const PaneRestart = struct {
     pub const name = "pane.restart";
-    pub const doc = "Debug builds only. Restarts the session of a pane that runs an older build in a new shell, as a click on its Outdated pill and Restart in the dialog do.";
+    pub const doc = "Debug builds only. Restarts the session of a pane that runs an older build. It does what a click on the Outdated pill does, then confirms Restart.";
     pub const debug_only = true;
     pub const since = 4;
     pub const senders: []const Trust = &.{.local};

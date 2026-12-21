@@ -1126,7 +1126,7 @@
       ],
       "args": "PaneRestart.Args",
       "result": "PaneRestart.Result",
-      "doc": "Debug builds only. Restarts the session of a pane that runs an older build in a new shell, as a click on its Outdated pill and Restart in the dialog do.",
+      "doc": "Debug builds only. Restarts the session of a pane that runs an older build. It does what a click on the Outdated pill does, then confirms Restart.",
       "debug_only": true
     }
   ],
