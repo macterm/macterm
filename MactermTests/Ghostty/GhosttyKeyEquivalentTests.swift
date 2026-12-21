@@ -27,21 +27,32 @@ struct GhosttyKeyEquivalentTests {
         return item
     }
 
-    /// ghostty's defaults: ⌘C, ⌘V, ⌘Home and ⌘End.
+    /// ghostty's defaults: ⌘Home and ⌘End.
     @Test
-    func the_default_bindings_show() throws {
+    func the_default_scroll_bindings_show() throws {
         let home = try #require(UnicodeScalar(NSHomeFunctionKey)).description
         let end = try #require(UnicodeScalar(NSEndFunctionKey)).description
-        for (action, key) in [
-            ("copy_to_clipboard", "c"),
-            ("paste_from_clipboard", "v"),
-            ("scroll_to_top", home),
-            ("scroll_to_bottom", end),
-        ] {
+        for (action, key) in [("scroll_to_top", home), ("scroll_to_bottom", end)] {
             let item = try item(for: action, in: "")
             #expect(item.keyEquivalent == key, "\(action)")
             #expect(item.keyEquivalentModifierMask == [.command], "\(action)")
         }
+    }
+
+    /// ghostty keeps its default ⌘C and ⌘V out of the reverse map, because
+    /// they are performable. The trigger that it gives is the dedicated Copy
+    /// or Paste key, which a menu cannot show, so the item shows no key, as
+    /// Ghostty.app's own menu does.
+    @Test(arguments: ["copy_to_clipboard", "paste_from_clipboard"])
+    func the_default_copy_and_paste_show_no_key(action: String) throws {
+        let config = try config("")
+        defer { ghostty_config_free(config) }
+        let trigger = ghostty_config_trigger(config, action, UInt(action.utf8.count))
+        #expect(trigger.tag == GHOSTTY_TRIGGER_PHYSICAL)
+        #expect([GHOSTTY_KEY_COPY, GHOSTTY_KEY_PASTE].contains(trigger.key.physical))
+        let item = try item(for: action, in: "")
+        #expect(item.keyEquivalent.isEmpty)
+        #expect(item.keyEquivalentModifierMask.isEmpty)
     }
 
     @Test
@@ -51,10 +62,10 @@ struct GhosttyKeyEquivalentTests {
         #expect(item.keyEquivalentModifierMask == [.control, .shift])
     }
 
-    /// A physical key (`physical:`) maps through the U.S. table.
+    /// A physical key (a W3C key name) maps through the U.S. table.
     @Test
     func a_physical_key_shows_its_character() throws {
-        let item = try item(for: "scroll_to_top", in: "keybind = alt+physical:bracket_left=scroll_to_top\n")
+        let item = try item(for: "scroll_to_top", in: "keybind = alt+bracket_left=scroll_to_top\n")
         #expect(item.keyEquivalent == "[")
         #expect(item.keyEquivalentModifierMask == [.option])
     }
@@ -62,7 +73,7 @@ struct GhosttyKeyEquivalentTests {
     /// A key that the user cleared shows no key, and clears a stale one.
     @Test
     func an_unbound_action_shows_no_key() throws {
-        let item = try item(for: "copy_to_clipboard", in: "keybind = super+c=unbind\n")
+        let item = try item(for: "scroll_to_top", in: "keybind = super+home=unbind\n")
         #expect(item.keyEquivalent.isEmpty)
         #expect(item.keyEquivalentModifierMask.isEmpty)
     }

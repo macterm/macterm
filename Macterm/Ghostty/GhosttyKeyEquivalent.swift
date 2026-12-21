@@ -10,6 +10,13 @@ import GhosttyKit
 /// action with no binding, for a binding that `unbind` removed, and for an
 /// action bound only to a sequence (`ctrl+a>c`). Each of these shows no key.
 /// A key that AppKit cannot show as one character shows no key too.
+///
+/// ghostty keeps performable bindings out of the reverse map, and its default
+/// ⌘C and ⌘V are performable. For Copy and Paste it gives the dedicated Copy
+/// and Paste keys, which no menu can show. So with the default config those
+/// items show no key, as the Copy and Paste items of Ghostty.app do. A binding
+/// of the user that is not performable (`ctrl+shift+c=copy_to_clipboard`)
+/// shows.
 @MainActor
 enum GhosttyKeyEquivalent {
     /// Set the key equivalent of `item` from the trigger of `action` in

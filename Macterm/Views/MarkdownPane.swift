@@ -281,6 +281,7 @@ enum MarkdownPaneMenu {
 }
 
 /// A menu item that runs a closure.
+@MainActor
 final class ActionMenuItem: NSMenuItem {
     private let run: () -> Void
 
