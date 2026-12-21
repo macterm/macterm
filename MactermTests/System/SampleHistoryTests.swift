@@ -30,6 +30,15 @@ struct SampleHistoryTests {
     }
 
     @Test
+    func a_slow_reading_keeps_two_minutes_too() {
+        var history = SampleHistory<Int>(cadence: .seconds(30))
+        for index in 0 ..< 10 {
+            history.append(index, at: time(index * 30))
+        }
+        #expect(history.samples.map(\.value) == [5, 6, 7, 8, 9])
+    }
+
+    @Test
     func after_two_minutes_away_it_is_empty() {
         var history = SampleHistory<Int>(cadence: .seconds(2))
         history.append(1, at: time(0))

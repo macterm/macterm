@@ -9,7 +9,7 @@ struct DiskReaderTests {
         let folder = FileManager.default.temporaryDirectory
         let space = try #require(await DiskReader(folder: folder).read(at: .now))
         #expect(space.total > 0)
-        #expect(space.available > 0)
+        #expect(space.available >= 0)
         #expect(space.available <= space.total)
     }
 

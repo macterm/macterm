@@ -1,3 +1,4 @@
+import Darwin
 @testable import Macterm
 import Testing
 
@@ -40,7 +41,8 @@ struct NetworkReaderTests {
     }
 
     @Test
-    func the_system_gives_counters() {
-        #expect(NetworkReader.interfaceCounters() != nil)
+    func the_system_gives_counters_with_no_loopback() throws {
+        let counters = try #require(NetworkReader.interfaceCounters())
+        #expect(counters[if_nametoindex("lo0")] == nil)
     }
 }

@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 @testable import Macterm
 import Testing
 
@@ -163,6 +163,78 @@ struct SystemSamplerTests {
         sampler.release(hidden)
         sampler.release(shown)
         #expect(!sampler.isRunning)
+    }
+
+    @Test
+    func a_release_and_a_new_user_start_a_new_run() async throws {
+        let sampler = makeSampler()
+        sampler.release(sampler.acquire { true })
+        #expect(!sampler.isRunning)
+        let id = sampler.acquire { true }
+        try await waitFor { sampler.reads >= 1 && clock.sleeping == 1 }
+        try await step(sampler)
+        #expect(sampler.isRunning)
+        sampler.release(id)
+        try await waitFor { clock.sleeping == 0 }
+    }
+
+    @Test
+    func a_use_that_is_cancelled_at_once_releases() async {
+        let sampler = makeSampler()
+        let use = Task { await sampler.use { true } }
+        use.cancel()
+        await use.value
+        #expect(!sampler.isRunning)
+    }
+
+    /// The first read after a pause gives no value (a difference), and the
+    /// history still has no sample older than two minutes.
+    @Test
+    func a_long_pause_empties_the_history_before_the_next_value() async throws {
+        final class Difference: SystemReader {
+            var count = 0
+            var hasBase = false
+            func reset() {
+                hasBase = false
+            }
+
+            func read(at _: ContinuousClock.Instant) async -> Int? {
+                count += 1
+                defer { hasBase = true }
+                return hasBase ? count : nil
+            }
+        }
+        let sampler = SystemSampler(reader: Difference(), cadence: .seconds(2), clock: clock, observesSystem: false)
+        var open = true
+        let id = sampler.acquire { open }
+        try await waitFor { sampler.reads == 1 && clock.sleeping == 1 }
+        for _ in 0 ..< 2 {
+            let reads = sampler.reads
+            clock.advance(by: .seconds(2))
+            try await waitFor { sampler.reads == reads + 1 && clock.sleeping == 1 }
+        }
+        #expect(sampler.history.samples.count == 2)
+        open = false
+        clock.advance(by: .seconds(2))
+        try await waitFor { sampler.isWaiting }
+        clock.advance(by: .seconds(600))
+        open = true
+        sampler.gateMayHaveOpened()
+        try await waitFor { sampler.reads == 4 && clock.sleeping == 1 }
+        #expect(sampler.history.samples.isEmpty)
+        sampler.release(id)
+    }
+
+    @Test
+    func an_occlusion_change_wakes_a_waiting_sampler() async throws {
+        let sampler = SystemSampler(reader: reader, cadence: .seconds(2), clock: clock, observesSystem: true)
+        var open = false
+        let id = sampler.acquire { open }
+        try await waitFor { sampler.isWaiting }
+        open = true
+        NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: nil)
+        try await waitFor { sampler.reads == 1 }
+        sampler.release(id)
     }
 
     @Test

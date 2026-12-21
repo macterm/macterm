@@ -41,6 +41,7 @@ final class MemoryReader: SystemReader {
         var purgeable: UInt64
         var wired: UInt64
         var compressed: UInt64
+        /// Free pages that are not speculative, as `vm_stat` counts them.
         var free: UInt64
     }
 
@@ -85,12 +86,12 @@ final class MemoryReader: SystemReader {
         var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64>.stride / MemoryLayout<integer_t>.stride)
         let result = withUnsafeMutablePointer(to: &stats) {
             $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
-                host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &count)
+                host_statistics64(SystemHost.port, HOST_VM_INFO64, $0, &count)
             }
         }
         guard result == KERN_SUCCESS else { return nil }
         var pageSize: vm_size_t = 0
-        guard host_page_size(mach_host_self(), &pageSize) == KERN_SUCCESS else { return nil }
+        guard host_page_size(SystemHost.port, &pageSize) == KERN_SUCCESS else { return nil }
 
         var level: Int32 = 0
         size = MemoryLayout<Int32>.size
@@ -102,7 +103,7 @@ final class MemoryReader: SystemReader {
             purgeable: UInt64(stats.purgeable_count),
             wired: UInt64(stats.wire_count),
             compressed: UInt64(stats.compressor_page_count),
-            free: UInt64(stats.free_count)
+            free: UInt64(stats.free_count > stats.speculative_count ? stats.free_count - stats.speculative_count : 0)
         )
         return Snapshot(total: total, pages: pages, pressure: pressure)
     }

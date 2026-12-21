@@ -16,6 +16,12 @@ protocol SystemReader: AnyObject {
     func read(at now: ContinuousClock.Instant) async -> Value?
 }
 
+/// The host port of the readers, taken once: each `mach_host_self()` adds
+/// a reference to the port.
+enum SystemHost {
+    static let port = mach_host_self()
+}
+
 /// The time of a sampler. The tests give a clock that they move by hand.
 @MainActor
 protocol SamplerClock: AnyObject {
@@ -109,8 +115,10 @@ final class SystemSampler<Reader: SystemReader> {
         history = SampleHistory(cadence: cadence)
     }
 
+    /// Whether the sampler has a task. Not observed: for tests.
     var isRunning: Bool { task != nil }
-    /// True while the sampler has users and every gate is closed.
+    /// True while the sampler has users and every gate is closed. Not
+    /// observed: for tests.
     var isWaiting: Bool { wakeup.isWaiting }
 
     /// The newest value, if it is in the history's span.
@@ -142,7 +150,8 @@ final class SystemSampler<Reader: SystemReader> {
         let id = UUID()
         users[id] = gate
         if task == nil {
-            task = Task { [weak self] in await self?.run() }
+            // The task holds the sampler until the last release cancels it.
+            task = Task { await self.run() }
         } else {
             wakeup.wake()
         }
@@ -167,17 +176,22 @@ final class SystemSampler<Reader: SystemReader> {
         // Whether the last step read: a read after a pause starts a new
         // difference.
         var sampling = false
-        history.prune(at: timeSource.now)
         while !Task.isCancelled, !users.isEmpty {
             guard users.values.contains(where: { $0() }) else {
                 sampling = false
                 await wakeup.wait()
                 continue
             }
-            if !sampling { reader.reset() }
+            let now = timeSource.now
+            if !sampling {
+                // After a pause: a new difference, and no sample that is
+                // older than the history's span, also when this read gives
+                // no value.
+                reader.reset()
+                history.prune(at: now)
+            }
             sampling = true
             reads += 1
-            let now = timeSource.now
             let value = await reader.read(at: now)
             if Task.isCancelled { return }
             if let value { history.append(value, at: now) }

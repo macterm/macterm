@@ -231,7 +231,7 @@ private struct ExtensionCardRunsModifier: ViewModifier {
                 let (appState, windowState, project) = (appState, windowState, project)
                 await ExtensionCardSchedule.run(
                     cards,
-                    isActive: { Self.isActive(windowState, in: appState) },
+                    isActive: { CardRunGate.isOpen(appState.windowRegistry.nsWindow(for: windowState)) },
                     refresh: { card in
                         await appState.cardRuns.refresh(card, in: project, store: appState.customPalettes)
                     }
@@ -246,11 +246,6 @@ private struct ExtensionCardRunsModifier: ViewModifier {
     private struct TaskID: Hashable {
         let project: UUID
         let cards: [String]
-    }
-
-    /// The gate of every card (`CardRunGate`) for this window.
-    private static func isActive(_ windowState: WindowState, in appState: AppState) -> Bool {
-        CardRunGate.isOpen(appState.windowRegistry.nsWindow(for: windowState))
     }
 }
 
