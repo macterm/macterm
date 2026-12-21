@@ -60,18 +60,19 @@ enum ProcessInspector {
     /// group's leader is gone.
     static func foreground(ofShell shellPID: pid_t) -> SessionForeground? {
         guard let pid = foregroundGroup(ofLeader: shellPID), let path = execPath(pid: pid) ?? comm(pid: pid) else { return nil }
-        let shellRuns = isShellProcess(pid: pid)
-        let isLoginShell = shellRuns && comm(pid: shellPID) == "login" && parentPID(of: pid) == shellPID
+        let isShell = isShellProcess(pid: pid)
+        let isLoginShell = isShell && comm(pid: shellPID) == "login" && parentPID(of: pid) == shellPID
         let isIdle = pid == shellPID || isLoginShell
         let args = argv(pid: pid)
-        // A shell that runs a script is named by the script, as the
-        // session's report does (`man` is a `/bin/sh` script).
-        let script = shellRuns && !isIdle ? args.flatMap(scriptPath(ofShellInvocation:)) : nil
+        // A shell that runs a script is named by the script, as in the
+        // session's report (`man` is a `/bin/sh` script). `isShell` stays
+        // the verdict for the leader.
+        let script = isShell && !isIdle ? args.flatMap(scriptPath(ofShellInvocation:)) : nil
         let name = script ?? path
         return SessionForeground(
             comm: name,
             isIdle: isIdle,
-            isShell: script == nil ? shellRuns : isShellProcessName(name),
+            isShell: isShell,
             command: args?.joined(separator: " ")
         )
     }
@@ -317,37 +318,43 @@ enum ProcessInspector {
         return !shellInvocationRunsCommand(argv)
     }
 
-    /// The script that a shell runs, from the shell's argv: the first word
-    /// after the options. nil for a shell at a prompt, a login shell, a `-c`
-    /// or `-s` command, and a script from stdin (`-`). `-o`, `--rcfile`,
-    /// `--init-file` and nushell's `--execute` take the next word. It names
-    /// the tab: `/bin/sh /usr/bin/man less` runs `man`. `scriptPath` in
-    /// `server/src/foreground.zig` has the same rule, for the session's
-    /// report. The idle rule (`isIdleShellInvocation`) is apart from it.
+    /// The script that a shell runs, from the shell's argv, or nil. It
+    /// names the tab: `/bin/sh /usr/bin/man less` runs `man`. It fails
+    /// closed: nil for a login shell (`-zsh`), an empty or `-` argument, and
+    /// every option that it does not know. Only a POSIX shell
+    /// (`posixShells`) may have options before the script: `--`, and
+    /// clusters of letters that take no value (`-e`, `-eux`, `+x`). So `-c`,
+    /// `-s`, `-i`, `-l`, `-o pipefail` and every long option give nil. A
+    /// shell that is not POSIX (fish, nu, tcsh) names a script only as its
+    /// first argument. `scriptPath` in `server/src/foreground.zig` has the
+    /// same rule, and `server/src/fixtures/shell_script.json` holds the
+    /// cases of the two. The idle rule (`isIdleShellInvocation`) is apart
+    /// from it.
     nonisolated static func scriptPath(ofShellInvocation argv: [String]) -> String? {
+        guard let shell = argv.first, !shell.hasPrefix("-") else { return nil }
+        let posix = posixShells.contains(String(shell.split(separator: "/").last ?? ""))
         var words = argv.dropFirst().makeIterator()
         while let word = words.next() {
+            if word.isEmpty || word == "-" { return nil }
+            guard word.hasPrefix("-") || word.hasPrefix("+") else { return word }
+            guard posix else { return nil }
             if word == "--" {
                 guard let script = words.next(), !script.isEmpty else { return nil }
                 return script
             }
-            if word.isEmpty || word == "-" { return nil }
-            guard word.hasPrefix("-") || word.hasPrefix("+") else { return word }
-            if word.hasPrefix("--") {
-                if word == "--command" || word == "--commands" { return nil }
-            } else if word.hasPrefix("-"), word.dropFirst().contains(where: { $0 == "c" || $0 == "s" }) {
-                return nil
-            }
-            if scriptOptionsWithValue.contains(word) {
-                guard words.next() != nil else { return nil }
-            }
+            guard word.count > 1, word.dropFirst().allSatisfy(noValueFlags.contains) else { return nil }
         }
         return nil
     }
 
-    nonisolated private static let scriptOptionsWithValue: Set<String> = [
-        "-o", "+o", "-O", "+O", "--rcfile", "--init-file", "--execute",
+    /// The shells whose options are the POSIX `sh` options.
+    nonisolated private static let posixShells: Set<String> = [
+        "sh", "bash", "rbash", "zsh", "dash", "ash", "ksh", "ksh93", "mksh", "yash",
     ]
+
+    /// The option letters of a POSIX shell that take no value and do not
+    /// change what the shell runs (not `c`, `s`, `i`, `l` or `o`).
+    nonisolated private static let noValueFlags = Set("abefhkmnptuvxBCEHPT")
 
     private static func shellInvocationRunsCommand(_ argv: [String]) -> Bool {
         guard argv.count > 1 else { return false }

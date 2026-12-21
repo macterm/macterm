@@ -3526,8 +3526,8 @@ pub const Foreground = struct {
 
     pub const field_doc = .{
         .idle = "True: the foreground group is the own shell of the session.",
-        .shell = "True: comm is in /etc/shells of the host. Null when the host has no /etc/shells.",
-        .comm = "The name of the process: the executable path on macOS, the kernel comm on Linux. For a shell that runs a script and is not the own shell of the session, the path of the script.",
+        .shell = "True: the leader of the foreground group is in /etc/shells of the host, also when comm names its script. Null when the host has no /etc/shells.",
+        .comm = "The name of the process: the executable path on macOS, the kernel comm on Linux. For a shell that runs a script and is not the session's shell, the path of the script.",
         .args = "The command line, with its arguments joined by spaces.",
     };
 };

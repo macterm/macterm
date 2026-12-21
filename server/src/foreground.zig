@@ -30,14 +30,15 @@
 //!   - `idle` is `1` when the foreground group is the session's own shell
 //!     (the group of the process the daemon spawned), `0` otherwise. It is
 //!     the host's verdict, so the frontend needs no shell database.
-//!   - `shell` is `1` when `comm` is listed in the host's `/etc/shells`, `0`
+//!   - `shell` is `1` when the leader is listed in the host's `/etc/shells`, `0`
 //!     when it is not, and empty when the host has no `/etc/shells`. A
 //!     terminal multiplexer never counts (Debian lists tmux and screen).
 //!   - `comm` is the process name: the executable path on macOS, the kernel
-//!     `comm` on Linux. When the leader is a shell of `/etc/shells` that
-//!     runs a script and is not the session's shell, `comm` is the path of
-//!     the script as the shell got it (`scriptPath`), and `shell` is for it:
-//!     `man` is a `/bin/sh` script, and the tab must say `man`, not `bash`. The last field, `args`, is the command line. Both
+//!     `comm` on Linux. When a shell of `/etc/shells` that is not the
+//!     session's shell runs a script, `comm` is the path of the script
+//!     (`scriptPath`): `man` is a `/bin/sh` script, so the tab says `man`,
+//!     not `sh`. `shell` stays the verdict for the leader, the shell.
+//!   - The last field, `args`, is the command line. `comm` and `args`
 //!     have every control byte replaced by a space, `comm` has `;` replaced
 //!     too, and `args` is cut at `args_max`, so the sequence always ends
 //!     where the client ends it.
@@ -131,37 +132,47 @@ pub fn isListedShell(etc_shells: []const u8, comm: []const u8) bool {
     return false;
 }
 
-/// The script that a shell runs, from the shell's arguments: `argv` is the
-/// command line with a NUL between two arguments, the shell first. null for
-/// a shell at a prompt, a login shell, a `-c` or `-s` command, and a script
-/// from stdin (`-`). The options of the shell come before the script, and
-/// `-o`, `--rcfile`, `--init-file` and nushell's `--execute` take the next
-/// argument. A name for the tab: `/bin/sh /usr/bin/man less` runs `man`.
-/// `ProcessInspector.scriptPath` in the app has the same rule.
+/// The script that a shell runs, from its command line (`argv`, a NUL
+/// between two arguments, the shell first), or null. It fails closed: null
+/// for a login shell (`-zsh`), an empty or `-` argument, and every option
+/// that it does not know. Only a POSIX shell (`posix_shells`) may have
+/// options before the script: `--`, and clusters of letters that take no
+/// value (`no_value_flags`: `-e`, `-eux`, `+x`). So `-c`, `-s`, `-i`, `-l`,
+/// `-o pipefail` and every long option give null. A shell that is not POSIX
+/// (fish, nu, tcsh) names a script only as its first argument. The app's
+/// `ProcessInspector.scriptPath(ofShellInvocation:)` has the same rule, and
+/// `fixtures/shell_script.json` holds the cases of the two.
 pub fn scriptPath(argv: []const u8) ?[]const u8 {
     var words = std.mem.splitScalar(u8, argv, 0);
-    _ = words.next() orelse return null;
+    const shell = words.first();
+    if (shell.len > 0 and shell[0] == '-') return null;
+    const posix = isPosixShell(std.fs.path.basename(shell));
     while (words.next()) |word| {
+        if (word.len == 0 or std.mem.eql(u8, word, "-")) return null;
+        if (word[0] != '-' and word[0] != '+') return word;
+        if (!posix) return null;
         if (std.mem.eql(u8, word, "--")) {
             const script = words.next() orelse return null;
             return if (script.len > 0) script else null;
         }
-        if (word.len == 0 or std.mem.eql(u8, word, "-")) return null;
-        if (word[0] != '-' and word[0] != '+') return word;
-        if (std.mem.startsWith(u8, word, "--")) {
-            if (std.mem.eql(u8, word, "--command") or std.mem.eql(u8, word, "--commands")) return null;
-            if (takesValue(word)) _ = words.next() orelse return null;
-            continue;
+        if (word.len < 2) return null;
+        for (word[1..]) |c| {
+            if (std.mem.indexOfScalar(u8, no_value_flags, c) == null) return null;
         }
-        if (word[0] == '-' and (std.mem.indexOfAny(u8, word[1..], "cs") != null)) return null;
-        if (takesValue(word)) _ = words.next() orelse return null;
     }
     return null;
 }
 
-fn takesValue(option: []const u8) bool {
-    for ([_][]const u8{ "-o", "+o", "-O", "+O", "--rcfile", "--init-file", "--execute" }) |o| {
-        if (std.mem.eql(u8, option, o)) return true;
+/// The shells whose options are the POSIX `sh` options.
+const posix_shells = [_][]const u8{ "sh", "bash", "rbash", "zsh", "dash", "ash", "ksh", "ksh93", "mksh", "yash" };
+
+/// The option letters of a POSIX shell that take no value and do not
+/// change what the shell runs (not `c`, `s`, `i`, `l` or `o`).
+const no_value_flags = "abefhkmnptuvxBCEHPT";
+
+fn isPosixShell(name: []const u8) bool {
+    for (posix_shells) |s| {
+        if (std.mem.eql(u8, name, s)) return true;
     }
     return false;
 }
@@ -378,30 +389,23 @@ test "foreground: isListedShell matches the basename against /etc/shells" {
     try testing.expect(!isListedShell(shells, "tmux"));
 }
 
-test "foreground: scriptPath names the script that a shell runs" {
-    try testing.expectEqualStrings("/usr/bin/man", scriptPath("/bin/sh\x00/usr/bin/man\x00less").?);
-    try testing.expectEqualStrings("./deploy.sh", scriptPath("bash\x00-e\x00./deploy.sh").?);
-    try testing.expectEqualStrings("x.sh", scriptPath("bash\x00-o\x00pipefail\x00x.sh").?);
-    try testing.expectEqualStrings("x.sh", scriptPath("bash\x00--rcfile\x00rc\x00x.sh").?);
-    try testing.expectEqualStrings("-x.sh", scriptPath("sh\x00--\x00-x.sh").?);
-    try testing.expectEqualStrings("run.nu", scriptPath("nu\x00--execute\x00use ghostty *\x00run.nu").?);
-}
-
-test "foreground: scriptPath is null for a shell that runs no script" {
-    for ([_][]const u8{
-        "-zsh",
-        "/bin/zsh\x00-l",
-        "bash\x00--login\x00-i",
-        "sh\x00-c\x00echo hi",
-        "bash\x00-ec\x00echo hi",
-        "bash\x00-s\x00arg",
-        "sh\x00-",
-        "sh\x00--",
-        "fish\x00--command\x00ls",
-        "nu\x00--execute\x00use ghostty *",
-        "bash\x00-o",
-        "",
-    }) |argv| {
+test "foreground: scriptPath passes the fixtures that the app's tests share" {
+    const Fixtures = struct {
+        script: []const struct { argv: []const []const u8, script: []const u8 },
+        none: []const []const []const u8,
+    };
+    const parsed = try std.json.parseFromSlice(Fixtures, testing.allocator, @embedFile("fixtures/shell_script.json"), .{});
+    defer parsed.deinit();
+    // An empty list would check nothing.
+    try testing.expect(parsed.value.script.len > 0 and parsed.value.none.len > 0);
+    for (parsed.value.script) |c| {
+        const argv = try std.mem.join(testing.allocator, "\x00", c.argv);
+        defer testing.allocator.free(argv);
+        try testing.expectEqualStrings(c.script, scriptPath(argv) orelse return error.NoScript);
+    }
+    for (parsed.value.none) |words| {
+        const argv = try std.mem.join(testing.allocator, "\x00", words);
+        defer testing.allocator.free(argv);
         try testing.expectEqual(@as(?[]const u8, null), scriptPath(argv));
     }
 }

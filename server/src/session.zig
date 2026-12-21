@@ -1286,7 +1286,8 @@ const Session = struct {
         const idle = s.isShellGroup(pgrp);
         if (idle) s.noteShellProgram(pgrp, process.comm);
         // A shell that runs a script is named by the script (`man` is a
-        // `/bin/sh` script). The session's own shell keeps its name.
+        // `/bin/sh` script). The session's own shell keeps its name, and
+        // `shell` stays the verdict for the leader.
         var comm = process.comm;
         if (!idle) {
             if (s.etc_shells) |shells| {
@@ -1300,7 +1301,7 @@ const Session = struct {
         std.mem.replaceScalar(u8, args, 0, ' ');
         const msg: m.Foreground = .{
             .idle = idle,
-            .shell = if (s.etc_shells) |shells| foreground.isListedShell(shells, comm) else null,
+            .shell = if (s.etc_shells) |shells| foreground.isListedShell(shells, process.comm) else null,
             .comm = .{ .bytes = comm },
             .args = .{ .bytes = args },
         };

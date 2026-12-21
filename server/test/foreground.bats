@@ -47,7 +47,8 @@ def last():
     return c.messages("foreground")[-1]["a"]
 c.wait(lambda: last()["comm"] == script.encode(), what="the script's foreground")
 assert last()["idle"] is False, last()
-assert last()["shell"] is not True, last()
+# The shell verdict stays that of the leader (`sh`) where the host lists it.
+assert last()["shell"] is not False, last()
 assert last()["args"] == f"sh {script}".encode(), last()
 c.type(b"\x03")
 c.wait(lambda: last()["idle"] is True, what="the idle foreground")

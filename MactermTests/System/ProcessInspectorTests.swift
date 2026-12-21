@@ -89,36 +89,34 @@ struct ProcessInspectorTests {
         #expect(!ProcessInspector.isIdleShellInvocation(["/bin/bash", "-lc", "sleep 10"]))
     }
 
-    /// A shell that runs a script names the tab after the script: `man` is a
-    /// `/bin/sh` script. The server's `scriptPath` has the same cases.
-    @Test(arguments: [
-        (["/bin/sh", "/usr/bin/man", "less"], "/usr/bin/man"),
-        (["bash", "-e", "./deploy.sh"], "./deploy.sh"),
-        (["bash", "-o", "pipefail", "x.sh"], "x.sh"),
-        (["bash", "--rcfile", "rc", "x.sh"], "x.sh"),
-        (["sh", "--", "-x.sh"], "-x.sh"),
-        (["nu", "--execute", "use ghostty *", "run.nu"], "run.nu"),
-    ])
-    func scriptPath_names_the_script_that_a_shell_runs(argv: [String], script: String) {
-        #expect(ProcessInspector.scriptPath(ofShellInvocation: argv) == script)
+    private struct ScriptFixtures: Decodable {
+        struct Script: Decodable {
+            var argv: [String]
+            var script: String
+        }
+
+        var script: [Script]
+        var none: [[String]]
     }
 
-    @Test(arguments: [
-        ["-zsh"],
-        ["/bin/zsh", "-l"],
-        ["bash", "--login", "-i"],
-        ["sh", "-c", "echo hi"],
-        ["bash", "-ec", "echo hi"],
-        ["bash", "-s", "arg"],
-        ["sh", "-"],
-        ["sh", "--"],
-        ["fish", "--command", "ls"],
-        ["nu", "--execute", "use ghostty *"],
-        ["bash", "-o"],
-        [],
-    ])
-    func scriptPath_is_nil_for_a_shell_that_runs_no_script(argv: [String]) {
-        #expect(ProcessInspector.scriptPath(ofShellInvocation: argv) == nil)
+    /// A shell that runs a script names the tab after the script: `man` is a
+    /// `/bin/sh` script. The server's `scriptPath` reads the same cases.
+    @Test
+    func scriptPath_passes_the_fixtures_that_the_server_shares() throws {
+        let file = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent() // System
+            .deletingLastPathComponent() // MactermTests
+            .deletingLastPathComponent() // repo root
+            .appendingPathComponent("server/src/fixtures/shell_script.json")
+        let f = try JSONDecoder().decode(ScriptFixtures.self, from: Data(contentsOf: file))
+        // An empty list would check nothing.
+        #expect(!f.script.isEmpty && !f.none.isEmpty)
+        for c in f.script {
+            #expect(ProcessInspector.scriptPath(ofShellInvocation: c.argv) == c.script, "\(c.argv)")
+        }
+        for argv in f.none {
+            #expect(ProcessInspector.scriptPath(ofShellInvocation: argv) == nil, "\(argv)")
+        }
     }
 
     /// Every nushell pane runs the exact argv below — ghostty's command-wrapper
