@@ -72,6 +72,9 @@ enum LayoutSerializer {
     ) -> LayoutNode {
         switch node {
         case let .pane(p):
+            if let file = p.markdownFile {
+                return .pane(LayoutPane(markdown: declaredMarkdown(file, of: p, cwdStyle: cwdStyle)))
+            }
             // Prefer the shell's live cwd over the pane's original path, so a
             // saved layout reflects where
             // the user actually navigated. Remote panes (#104) record their
@@ -108,6 +111,24 @@ enum LayoutSerializer {
                 first: self.node(b.first, cwdStyle: cwdStyle, liveCommand: liveCommand, liveShell: liveShell),
                 second: self.node(b.second, cwdStyle: cwdStyle, liveCommand: liveCommand, liveShell: liveShell)
             ))
+        }
+    }
+
+    /// The `markdown:` of a pane that shows a file: relative to the project
+    /// root when it is in it, as `cwd:` is. A pinned declaration has the
+    /// file of a remote pane as a `[user@]host:path` spec.
+    private static func declaredMarkdown(_ file: String, of pane: Pane, cwdStyle: CwdStyle) -> String {
+        guard file != Pane.whatsNewFile else { return file }
+        switch cwdStyle {
+        case let .projectRelative(root):
+            guard case let .remote(_, _, directory)? = ProjectPath.parse(root) else {
+                return relativePath(file, to: root) ?? file
+            }
+            let prefix = directory.hasSuffix("/") ? directory : directory + "/"
+            return file.hasPrefix(prefix) ? String(file.dropFirst(prefix.count)) : file
+        case .selfContained:
+            guard case let .remote(user, host, _)? = pane.remoteSpec else { return ProjectPath.homeContracted(file) }
+            return "\(user.map { "\($0)@" } ?? "")\(host):\(file)"
         }
     }
 

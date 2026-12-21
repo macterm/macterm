@@ -50,7 +50,10 @@ enum LayoutReconciler {
         /// Live tab ids that no longer appear in the layout and will be closed.
         let tabsToClose: [UUID]
 
-        var isDestructive: Bool { !panesToDestroy.isEmpty || !tabsToClose.isEmpty }
+        /// Whether the apply ends a process. A pane that shows a Markdown
+        /// file runs nothing, so its close does not count. A tab to close has
+        /// its panes in `panesToDestroy`.
+        @MainActor var isDestructive: Bool { panesToDestroy.contains { $0.sessionName != nil } }
     }
 
     /// Compute a reconcile plan from a declared layout against the live tabs of a project.
@@ -91,10 +94,8 @@ enum LayoutReconciler {
             // Pool of live panes available to reuse for this tab, indexed by
             // identity. Order within an identity bucket is the tab's pane order
             // (stable, depth-first) so duplicate (run,cwd) pairs pair stably.
-            // A declared pane is a terminal, so a pane that shows a Markdown
-            // file never stands for one.
             var pool = PanePool(
-                panes: (liveTab?.splitRoot.allPanes() ?? []).filter { $0.sessionName != nil },
+                panes: liveTab?.splitRoot.allPanes() ?? [],
                 liveCommand: liveCommand,
                 liveShellName: liveShellName,
                 liveCwd: liveCwd
@@ -168,6 +169,16 @@ enum LayoutReconciler {
         /// declares a specific `shell:` only reuses an idle pane running *that*
         /// shell, so applying a layout that swaps a pane's shell respawns it.
         private var idlePanes: [(pane: Pane, shell: String?)]
+        /// Panes that show a Markdown file, by host and file. Only a leaf
+        /// with the same `markdown` takes one: such a pane never stands for
+        /// a shell.
+        private var documents: [MarkdownKey: [Pane]]
+
+        /// `host` is the ssh destination, nil on this Mac.
+        struct MarkdownKey: Hashable {
+            let host: String?
+            let file: String
+        }
 
         init(
             panes: [Pane],
@@ -177,8 +188,16 @@ enum LayoutReconciler {
         ) {
             var buckets: [Identity: [Pane]] = [:]
             var idle: [(Pane, String?)] = []
+            var documents: [MarkdownKey: [Pane]] = [:]
             for pane in panes {
-                if let live = liveCommand(pane) {
+                if let file = pane.markdownFile {
+                    // A path is compared in the form that `resolveMarkdown` gives.
+                    let key = MarkdownKey(
+                        host: pane.remoteDestination,
+                        file: file.hasPrefix("/") ? LayoutBuilder.canonicalizeLocal(file) : file
+                    )
+                    documents[key, default: []].append(pane)
+                } else if let live = liveCommand(pane) {
                     // Key on the pane's LIVE cwd, not its spawn-time projectPath:
                     // LayoutSerializer records the live cwd as the leaf's `cwd:`,
                     // and buildTree looks up with the same resolved cwd — so a
@@ -192,6 +211,21 @@ enum LayoutReconciler {
             }
             byIdentity = buckets
             idlePanes = idle
+            self.documents = documents
+        }
+
+        /// Take the next live pane that shows `file` on the host of
+        /// `projectPath`, if any.
+        mutating func take(markdown file: String, projectPath: String) -> Pane? {
+            var host: String?
+            if case let .remote(user, name, _)? = ProjectPath.parse(projectPath) {
+                host = HostCommands.destination(user: user, host: name)
+            }
+            let key = MarkdownKey(host: host, file: file)
+            guard var bucket = documents[key], !bucket.isEmpty else { return nil }
+            let pane = bucket.removeFirst()
+            documents[key] = bucket
+            return pane
         }
 
         /// Take the next live pane matching this declared leaf, if any.
@@ -229,6 +263,13 @@ enum LayoutReconciler {
         reused: inout Set<UUID>
     ) -> SplitNode {
         switch node {
+        case let .pane(p) where p.markdown != nil:
+            let place = LayoutBuilder.resolveMarkdown(p.markdown ?? "", projectRoot: ctx.projectRoot)
+            if let existing = pool.take(markdown: place.file, projectPath: place.projectPath) {
+                reused.insert(existing.id)
+                return .pane(existing)
+            }
+            return .pane(LayoutBuilder.makePane(p, projectRoot: ctx.projectRoot, projectID: ctx.projectID))
         case let .pane(p):
             let cwd = LayoutBuilder.resolveCwd(p.cwd, projectRoot: ctx.projectRoot)
             let command = (p.run?.isEmpty == false) ? p.run : nil

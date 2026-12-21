@@ -191,4 +191,55 @@ struct LayoutSerializerTests {
         }
         #expect(first.run == "npm run dev")
     }
+
+    // MARK: - A pane that shows a Markdown file
+
+    private func leaf(_ node: LayoutNode) -> LayoutPane? {
+        if case let .pane(pane) = node { pane } else { nil }
+    }
+
+    @Test
+    func a_markdown_pane_saves_its_file_relative_to_the_project_and_nothing_else() {
+        let projectID = UUID()
+        let inside = Pane(projectPath: "/proj", projectID: projectID, markdown: "/proj/docs/plan.md")
+        let outside = Pane(projectPath: "/proj", projectID: projectID, markdown: "/notes/todo.md")
+        let whatsNew = Pane(projectPath: "/proj", projectID: projectID, markdown: Pane.whatsNewFile)
+        let file = LayoutSerializer.layout(
+            tabs: tabs(.pane(inside)) + tabs(.pane(outside)) + tabs(.pane(whatsNew)),
+            projectName: "proj",
+            projectRoot: "/proj",
+            liveCommand: { _ in "btop" },
+            liveShell: { _ in "/bin/zsh" }
+        )
+        #expect(file.tabs.map { leaf($0.layout) } == [
+            LayoutPane(markdown: "./docs/plan.md"),
+            LayoutPane(markdown: "/notes/todo.md"),
+            LayoutPane(markdown: Pane.whatsNewFile),
+        ])
+    }
+
+    @Test
+    func a_remote_markdown_pane_saves_its_path_on_the_host() {
+        let root = "devbox:/srv/api"
+        let projectID = UUID()
+        let inside = Pane(projectPath: root, projectID: projectID, markdown: "/srv/api/docs/plan.md")
+        let outside = Pane(projectPath: root, projectID: projectID, markdown: "/etc/notes.md")
+        let file = LayoutSerializer.layout(tabs: tabs(.pane(inside)) + tabs(.pane(outside)), projectName: "api", projectRoot: root)
+        #expect(file.tabs.map { leaf($0.layout)?.markdown } == ["docs/plan.md", "/etc/notes.md"])
+        #expect(LayoutBuilder.resolveMarkdown("docs/plan.md", projectRoot: root) == (root, "/srv/api/docs/plan.md"))
+    }
+
+    @Test
+    func a_pinned_markdown_pane_saves_a_path_that_is_complete_in_itself() {
+        let home = ProjectPath.currentHome
+        let local = Pane(projectPath: home, projectID: UUID(), markdown: home + "/notes/plan.md")
+        let remote = Pane(projectPath: "me@devbox:/srv", projectID: UUID(), markdown: "/srv/plan.md")
+        #expect(leaf(LayoutSerializer.pinnedDeclaration(for: tabs(.pane(local))[0]).layout)?.markdown == "~/notes/plan.md")
+        #expect(leaf(LayoutSerializer.pinnedDeclaration(for: tabs(.pane(remote))[0]).layout)?.markdown == "me@devbox:/srv/plan.md")
+        // The way back: the folder of the file is the pane's folder.
+        let marker = PinnedTabs.pathMarker
+        #expect(LayoutBuilder.resolveMarkdown("~/notes/plan.md", projectRoot: marker) == (home + "/notes", home + "/notes/plan.md"))
+        #expect(LayoutBuilder.resolveMarkdown("me@devbox:/srv/plan.md", projectRoot: marker) == ("me@devbox:/srv", "/srv/plan.md"))
+        #expect(LayoutBuilder.resolveMarkdown(Pane.whatsNewFile, projectRoot: marker) == (home, Pane.whatsNewFile))
+    }
 }
