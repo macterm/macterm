@@ -95,12 +95,12 @@ struct ContextMenuKeybind: ViewModifier {
     let action: HotkeyAction
 
     func body(content: Content) -> some View {
-        let _ = Preferences.shared.hotkeyVersion
-        if let shortcut = swiftUIShortcut(for: action) {
-            content.keyboardShortcut(shortcut.key, modifiers: shortcut.modifiers)
-        } else {
-            content
-        }
+        content.keyboardShortcut(shortcut)
+    }
+
+    private var shortcut: KeyboardShortcut? {
+        _ = Preferences.shared.hotkeyVersion
+        return swiftUIShortcut(for: action).map { KeyboardShortcut($0.key, modifiers: $0.modifiers) }
     }
 }
 
