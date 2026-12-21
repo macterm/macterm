@@ -1934,6 +1934,23 @@
         }
       }
     },
+    "Branch %@, no upstream branch, changed files: %lld" : {
+      "comment" : "Git card: the accessibility label of a branch with no upstream branch",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "브랜치 %1$@, 업스트림 브랜치 없음, 변경된 파일: %2$lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分支 %1$@，无上游分支，已更改的文件：%2$lld"
+          }
+        }
+      }
+    },
     "Browse files and folders in this project" : {
       "localizations" : {
         "ko" : {

@@ -91,6 +91,12 @@ enum GitCardContent {
     /// changed files.
     static func accessibilityLabel(_ status: GitStatus) -> String {
         let (branch, ahead, behind, changed) = (branchText(status), status.ahead, status.behind, status.changedPaths.count)
+        guard status.upstream != nil else {
+            return String(
+                localized: "Branch \(branch), no upstream branch, changed files: \(changed)",
+                comment: "Git card: the accessibility label of a branch with no upstream branch"
+            )
+        }
         return String(
             localized: "Branch \(branch), \(ahead) ahead, \(behind) behind, changed files: \(changed)",
             comment: "Git card: the accessibility label"
@@ -99,7 +105,7 @@ enum GitCardContent {
 }
 
 /// The Git state of a project, as the card shows it.
-private struct GitCardStatusView: View {
+struct GitCardStatusView: View {
     let status: GitStatus
     /// `GitCardContent.fileLimit`: nil shows as many as fit.
     let fileLimit: Int?
@@ -148,7 +154,9 @@ private struct GitCardStatusView: View {
             Text("Changed files: \(paths.count)", comment: "Git card: the count of changed files")
                 .foregroundStyle(.secondary)
         } else {
-            let most = min(paths.count, fileLimit ?? paths.count)
+            // A medium card holds fewer files than a large one, so the large
+            // limit also bounds the lists that `ViewThatFits` makes.
+            let most = min(paths.count, fileLimit ?? GitCardContent.largeFileLimit)
             // The longest list that fits (`ViewThatFits`), as the rows of an
             // extension card.
             ViewThatFits(in: .vertical) {
@@ -214,31 +222,60 @@ final class GitCardReader {
 
     private(set) var state = State.reading
     @ObservationIgnored private var pendingRead: Task<Void, Never>?
+    /// The project path of the last `run`, and a count of the runs: a run
+    /// that ends after the next one started leaves that run's read alone.
+    @ObservationIgnored private var path: String?
+    @ObservationIgnored private var runs = 0
+    @ObservationIgnored private var gate: @MainActor () -> Bool = { false }
+    @ObservationIgnored private var wasVisible = false
 
     /// Reads while `isVisible` is true: at once, again each time that it
     /// becomes true after a time when it was false, and after a change in
-    /// the git dir of a local project. It ends with the caller's task.
+    /// the git dir of a local project. A card with no server for its host
+    /// also reads again each time that the gate opens. It waits for the
+    /// notifications of the gate (`CardRunGate.openingNotifications`, and the
+    /// end of Macterm's activation), never on a timer. It ends with the
+    /// caller's task.
     func run(for project: Project, isVisible: @escaping @MainActor () -> Bool) async {
-        let path = ProjectPath.parse(project.path)
+        runs += 1
+        let run = runs
+        if path != project.path { state = .reading }
+        path = project.path
+        let parsed = ProjectPath.parse(project.path)
         var watcher: GitDirectoryWatcher?
-        if case let .local(root)? = path {
+        if case let .local(root)? = parsed {
             watcher = GitDirectoryWatcher(projectRoot: ProjectPath.canonicalLocal(root)) { [weak self] in
                 guard isVisible() else { return }
-                self?.read(project, path: path, after: ProjectMemory.gitReadAfterDirectoryChange)
+                self?.read(parsed, after: ProjectMemory.gitReadAfterDirectoryChange)
             }
         }
-        var wasVisible = false
-        while !Task.isCancelled {
-            let visible = isVisible()
-            if visible, !wasVisible { read(project, path: path) }
-            wasVisible = visible
-            do { try await Task.sleep(for: ExtensionCardSchedule.tick) } catch { break }
+        gate = isVisible
+        wasVisible = isVisible()
+        if wasVisible { read(parsed) }
+        let names = CardRunGate.openingNotifications + [NSApplication.didResignActiveNotification]
+        let observers = names.map { name in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.gateChanged(parsed) }
+            }
         }
-        pendingRead?.cancel()
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(3600))
+        }
+        observers.forEach(NotificationCenter.default.removeObserver)
+        if run == runs { pendingRead?.cancel() }
         withExtendedLifetime(watcher) {}
     }
 
-    private func read(_ project: Project, path: ProjectPath?, after delay: Duration = .zero) {
+    /// A notification of the gate: read when it opened, and again while the
+    /// host had no server.
+    private func gateChanged(_ path: ProjectPath?) {
+        let visible = gate()
+        let retries = if case .unavailable(.noServer) = state { true } else { false }
+        if visible, !wasVisible || retries { read(path) }
+        wasVisible = visible
+    }
+
+    private func read(_ path: ProjectPath?, after delay: Duration = .zero) {
         pendingRead?.cancel()
         pendingRead = Task { [weak self] in
             if delay > .zero { try? await Task.sleep(for: delay) }
