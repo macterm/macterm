@@ -501,6 +501,23 @@
         }
       }
     },
+    "%@/s" : {
+      "comment" : "Network card: a rate in bytes each second, for example 3.2 MB/s",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@/s"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@/秒"
+          }
+        }
+      }
+    },
     "%@s" : {
       "comment" : "A duration in seconds, as in 4.2s",
       "localizations" : {
@@ -1505,6 +1522,23 @@
         }
       }
     },
+    "App" : {
+      "comment" : "Memory card: the memory of apps, as in Activity Monitor",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "앱"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App"
+          }
+        }
+      }
+    },
     "App Icon" : {
       "localizations" : {
         "ko" : {
@@ -1963,6 +1997,73 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "浏览此项目中的文件和文件夹"
+          }
+        }
+      }
+    },
+    "CPU" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CPU"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CPU"
+          }
+        }
+      }
+    },
+    "CPU load" : {
+      "comment" : "CPU card: the accessibility label of the chart",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CPU 부하"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CPU 负载"
+          }
+        }
+      }
+    },
+    "CPU, %@" : {
+      "comment" : "CPU card: the accessibility label, for example CPU, 23%",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CPU, %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CPU，%@"
+          }
+        }
+      }
+    },
+    "CPU, no value yet" : {
+      "comment" : "CPU card: the accessibility label before the first value",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CPU, 아직 값 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CPU，尚无数值"
           }
         }
       }
@@ -2981,6 +3082,23 @@
         }
       }
     },
+    "Compressed" : {
+      "comment" : "Memory card: the compressed memory, as in Activity Monitor",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "압축됨"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已压缩"
+          }
+        }
+      }
+    },
     "Config file path" : {
       "localizations" : {
         "ko" : {
@@ -3244,6 +3362,23 @@
         }
       }
     },
+    "Cores: %lld" : {
+      "comment" : "CPU card: the number of CPU cores of this Mac",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "코어: %lld개"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "核心：%lld 个"
+          }
+        }
+      }
+    },
     "Correct the errors in %@ first." : {
       "localizations" : {
         "ko" : {
@@ -3288,6 +3423,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "创建项目"
+          }
+        }
+      }
+    },
+    "Critical" : {
+      "comment" : "Memory card: the memory pressure is critical",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "위험"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "严重"
           }
         }
       }
@@ -5166,6 +5318,29 @@
         }
       }
     },
+    "Last 2 minutes: lowest %@, highest %@" : {
+      "comment" : "The text value of the chart of a system card",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Last 2 minutes: lowest %1$@, highest %2$@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "최근 2분: 최저 %1$@, 최고 %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最近 2 分钟：最低 %1$@，最高 %2$@"
+          }
+        }
+      }
+    },
     "Layout" : {
       "localizations" : {
         "ko" : {
@@ -5421,6 +5596,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在列出文件夹…"
+          }
+        }
+      }
+    },
+    "Load %@" : {
+      "comment" : "CPU card: the load average of the last minute",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "부하 %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "负载 %@"
+          }
+        }
+      }
+    },
+    "Load %@ %@ %@" : {
+      "comment" : "CPU card: the load average of the last 1, 5 and 15 minutes",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Load %1$@ %2$@ %3$@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "부하 %1$@ %2$@ %3$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "负载 %1$@ %2$@ %3$@"
           }
         }
       }
@@ -6121,6 +6336,80 @@
         }
       }
     },
+    "Memory" : {
+      "comment" : "Name of the card of the memory of this Mac",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "메모리"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "内存"
+          }
+        }
+      }
+    },
+    "Memory pressure" : {
+      "comment" : "Memory card: the accessibility label of the chart",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "메모리 압력"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "内存压力"
+          }
+        }
+      }
+    },
+    "Memory, %@ used of %@, pressure %@" : {
+      "comment" : "Memory card: the accessibility label",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Memory, %1$@ used of %2$@, pressure %3$@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "메모리, %2$@ 중 %1$@ 사용, 압력 %3$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "内存，已使用 %1$@（共 %2$@），压力 %3$@"
+          }
+        }
+      }
+    },
+    "Memory, no value yet" : {
+      "comment" : "Memory card: the accessibility label before the first value",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "메모리, 아직 값 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "内存，尚无数值"
+          }
+        }
+      }
+    },
     "Mode" : {
       "localizations" : {
         "ko" : {
@@ -6622,6 +6911,80 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "需要登录"
+          }
+        }
+      }
+    },
+    "Network" : {
+      "comment" : "Name of the card of the network rate of this Mac",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "네트워크"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网络"
+          }
+        }
+      }
+    },
+    "Network rate" : {
+      "comment" : "Network card: the accessibility label of the chart",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "네트워크 속도"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网络速率"
+          }
+        }
+      }
+    },
+    "Network, %@ down, %@ up" : {
+      "comment" : "Network card: the accessibility label",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Network, %1$@ down, %2$@ up"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "네트워크, 다운로드 %1$@, 업로드 %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网络，下载 %1$@，上传 %2$@"
+          }
+        }
+      }
+    },
+    "Network, no value yet" : {
+      "comment" : "Network card: the accessibility label before the first value",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "네트워크, 아직 값 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网络，尚无数值"
           }
         }
       }
@@ -7433,6 +7796,23 @@
         }
       }
     },
+    "No values yet" : {
+      "comment" : "A chart of a system card with no value",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "아직 값 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "尚无数值"
+          }
+        }
+      }
+    },
     "No widgets." : {
       "localizations" : {
         "ko" : {
@@ -7478,6 +7858,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无 — 仅从面板填充"
+          }
+        }
+      }
+    },
+    "Normal" : {
+      "comment" : "Memory card: the memory pressure is normal",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "정상"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正常"
           }
         }
       }
@@ -8677,6 +9074,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "请按键..."
+          }
+        }
+      }
+    },
+    "Pressure: %@" : {
+      "comment" : "Memory card: the memory pressure",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "압력: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "压力：%@"
           }
         }
       }
@@ -12771,6 +13185,23 @@
         }
       }
     },
+    "This Mac" : {
+      "comment" : "A system card in a remote project: it shows this Mac, not the host",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这台 Mac"
+          }
+        }
+      }
+    },
     "This command had a secret. Macterm cannot run it again." : {
       "localizations" : {
         "ko" : {
@@ -13552,6 +13983,23 @@
         }
       }
     },
+    "Unknown" : {
+      "comment" : "Memory card: the memory pressure is not known",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "알 수 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未知"
+          }
+        }
+      }
+    },
     "Unknown command" : {
       "localizations" : {
         "ko" : {
@@ -14080,6 +14528,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "窗口"
+          }
+        }
+      }
+    },
+    "Wired" : {
+      "comment" : "Memory card: the wired memory, as in Activity Monitor",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "고정"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "联动"
           }
         }
       }
@@ -14690,6 +15155,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "未完成"
+          }
+        }
+      }
+    },
+    "memoryCard.pressure.warning" : {
+      "comment" : "Memory card: the memory pressure is at the warning level",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Warning"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "경고"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "警告"
+          }
+        }
+      }
+    },
+    "of %@" : {
+      "comment" : "Memory card: under the used memory, for example of 32 GB",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "/ %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "共 %@"
           }
         }
       }

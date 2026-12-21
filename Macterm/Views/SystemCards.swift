@@ -53,7 +53,11 @@ enum SystemCardText {
     static func pressureName(_ pressure: MemoryReader.Pressure?) -> String {
         switch pressure {
         case .normal: String(localized: "Normal", comment: "Memory card: the memory pressure is normal")
-        case .warning: String(localized: "Warning", comment: "Memory card: the memory pressure is at the warning level")
+        case .warning: String(
+                localized: "memoryCard.pressure.warning",
+                defaultValue: "Warning",
+                comment: "Memory card: the memory pressure is at the warning level"
+            )
         case .critical: String(localized: "Critical", comment: "Memory card: the memory pressure is critical")
         case nil: String(localized: "Unknown", comment: "Memory card: the memory pressure is not known")
         }
@@ -121,6 +125,20 @@ enum SystemChart {
     }
 
     static let span: ClosedRange<Double> = -120 ... 0
+    /// The names of the plotted values. The charts ignore them for
+    /// accessibility (each chart has its own label and value), so they are
+    /// not text that a user reads, and stay out of the catalog.
+    enum Plot {
+        static let time = "Time"
+        static let value = "Value"
+        static let run = "Run"
+        static let bytes = "Bytes"
+        static let kind = "Kind"
+        static let bar = "Bar"
+    }
+
+    /// The height of the line of a medium card, which fits the card's body.
+    static let mediumHeight: CGFloat = 76
 
     /// The points of `history` at `now`. `value` gives nil for a sample
     /// that has no value for this line, and that is a gap too.
@@ -160,16 +178,16 @@ struct SystemLineChart: View {
     var body: some View {
         Chart(points) { point in
             AreaMark(
-                x: .value("Time", point.age),
-                y: .value("Value", point.value),
-                series: .value("Run", point.series),
+                x: .value(SystemChart.Plot.time, point.age),
+                y: .value(SystemChart.Plot.value, point.value),
+                series: .value(SystemChart.Plot.run, point.series),
                 stacking: .unstacked
             )
             .foregroundStyle(style(point).opacity(0.2))
             LineMark(
-                x: .value("Time", point.age),
-                y: .value("Value", point.value),
-                series: .value("Run", point.series)
+                x: .value(SystemChart.Plot.time, point.age),
+                y: .value(SystemChart.Plot.value, point.value),
+                series: .value(SystemChart.Plot.run, point.series)
             )
             .foregroundStyle(style(point))
             .lineStyle(StrokeStyle(lineWidth: 1.5))
@@ -314,6 +332,7 @@ struct CPUCardContent: View {
                     }
                 }
                 chart(axis: false)
+                    .frame(height: SystemChart.mediumHeight)
             }
         case .large:
             VStack(alignment: .leading, spacing: 6) {
@@ -467,8 +486,8 @@ struct MemoryCardContent: View {
     private func bar(_ use: MemoryReader.Use) -> some View {
         let parts = Self.parts(use)
         return Chart(parts, id: \.name) { part in
-            BarMark(x: .value("Bytes", Double(part.bytes)), y: .value("Memory", 0), height: .fixed(8))
-                .foregroundStyle(by: .value("Kind", part.name))
+            BarMark(x: .value(SystemChart.Plot.bytes, Double(part.bytes)), y: .value(SystemChart.Plot.bar, 0), height: .fixed(8))
+                .foregroundStyle(by: .value(SystemChart.Plot.kind, part.name))
         }
         .chartForegroundStyleScale(domain: parts.map(\.name), range: [
             Color(nsColor: .systemBlue), Color(nsColor: .systemGreen), Color(nsColor: .systemOrange),
@@ -543,6 +562,7 @@ struct NetworkCardContent: View {
                     accessibilityLabel: String(localized: "Network rate", comment: "Network card: the accessibility label of the chart"),
                     accessibilityValue: SystemCardText.chartValue(points.filter { $0.line == 0 }) { SystemCardText.rate($0) }
                 )
+                .frame(height: SystemChart.mediumHeight)
             }
         }
     }
