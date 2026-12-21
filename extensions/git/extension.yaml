@@ -4,5 +4,7 @@ description: "Switch, log and diff the branches of the project, and open its wor
 icon: icon.png
 authors: [thdxg]
 cards:
+  - name: Branches
+    palette: branches
   - name: Worktrees
     palette: worktrees

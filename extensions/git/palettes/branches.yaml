@@ -8,8 +8,25 @@ nodes:
   branches:
     placeholder: Search branches...
     icon: arrow.triangle.branch
-    list: git branch --format='%(refname:short)'
-    export: { BRANCH: . }
+    # The local branches, newest commit first, one JSON object per line.
+    # The detail is the age of the latest commit (5m, 3h, 2d), or Current
+    # for the branch that is checked out here. The Branches card
+    # (extension.yaml) shows the same rows.
+    list: |
+      git for-each-ref refs/heads --sort=-committerdate --format='%(HEAD)%09%(committerdate:unix)%09%(refname:short)' | awk -F '\t' -v now="$(date +%s)" '
+        function esc(s) { gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); return s }
+        {
+          name = $0; sub(/^[^\t]*\t[^\t]*\t/, "", name)
+          s = now - $2; if (s < 0) s = 0
+          if ($1 == "*") detail = "Current"
+          else if (s < 3600) detail = int(s / 60) "m"
+          else if (s < 86400) detail = int(s / 3600) "h"
+          else detail = int(s / 86400) "d"
+          printf "{\"name\":\"%s\",\"detail\":\"%s\"}\n", esc(name), detail
+        }'
+    title: .name
+    detail: .detail
+    export: { BRANCH: .name }
     enter: branch
   branch:
     items:

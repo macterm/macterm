@@ -433,8 +433,8 @@ struct ExtensionCardsTests {
     /// reason of its file (Ethan, UI review 0927), and its listing never
     /// runs. Kubernetes has no `when:`: its listing says "Needs kubectl".
     @Test(arguments: [
-        "claude-code/Sessions", "docker/Containers", "podman/Containers", "git/Worktrees", "github/Pull Requests",
-        "github/Issues",
+        "claude-code/Sessions", "docker/Containers", "podman/Containers", "git/Branches", "git/Worktrees",
+        "github/Pull Requests", "github/Issues",
     ])
     func a_repository_card_whose_when_fails_shows_its_reason(id: String) async throws {
         let store = Self.repositoryStore()
@@ -497,6 +497,49 @@ struct ExtensionCardsTests {
         let empty = try Self.stubBin("other", body: "exit 0")
         defer { try? FileManager.default.removeItem(at: empty) }
         #expect(try Self.runListing(command, bin: empty).status == 127)
+    }
+
+    /// The Branches card lists the local branches, newest commit first.
+    /// The detail is the age of the latest commit, or Current for the
+    /// branch that is checked out.
+    @Test
+    func the_branches_card_lists_the_newest_branch_first_and_marks_the_current_one() throws {
+        let palette = try #require(Self.repositoryStore().palette(id: "git/branches"))
+        let command = try #require(palette.nodes["branches"]?.listing?.command)
+        let repo = FileManager.default.temporaryDirectory.appendingPathComponent("macterm-branches-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: repo) }
+        let now = Int(Date().timeIntervalSince1970)
+        func sh(_ script: String, date: Int? = nil) throws -> String {
+            let date = date ?? now
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/bin/sh")
+            process.arguments = ["-o", "errexit", "-c", script]
+            process.currentDirectoryURL = repo
+            process.environment = [
+                "PATH": "/usr/bin:/bin", "HOME": repo.path, "GIT_CONFIG_NOSYSTEM": "1",
+                "GIT_AUTHOR_NAME": "a", "GIT_AUTHOR_EMAIL": "a@a", "GIT_COMMITTER_NAME": "a", "GIT_COMMITTER_EMAIL": "a@a",
+                "GIT_COMMITTER_DATE": "\(date) +0000", "GIT_AUTHOR_DATE": "\(date) +0000",
+            ]
+            let output = Pipe()
+            let errors = Pipe()
+            process.standardOutput = output
+            process.standardError = errors
+            try process.run()
+            let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            let problem = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            process.waitUntilExit()
+            #expect(process.terminationStatus == 0, "\(problem)")
+            return text
+        }
+        _ = try sh("git init -q -b main && git commit -q --allow-empty -m one", date: now - 3 * 86400)
+        _ = try sh("git branch old && git switch -q -c new && git commit -q --allow-empty -m two", date: now - 2 * 3600)
+        _ = try sh("git switch -q main")
+        #expect(try sh(command).split(separator: "\n") == [
+            #"{"name":"new","detail":"2h"}"#,
+            #"{"name":"main","detail":"Current"}"#,
+            #"{"name":"old","detail":"3d"}"#,
+        ])
     }
 
     /// A GitHub card in a folder with no GitHub repository fails with one
