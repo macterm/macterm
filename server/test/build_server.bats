@@ -81,6 +81,22 @@ with_open_stdin() {
   run with_open_stdin "$BUILD_SERVER" unpack "$DIR" universal-macos
   [ "$status" -ne 0 ]
   [ "$status" -ne 142 ]
+  [[ "$output" == *"has 0 server manifests, not 1"* ]]
+}
+
+@test "unpack of a target with no build fails with its name" {
+  fake_build new
+  run "$BUILD_SERVER" unpack "$DIR" riscv64-linux
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"has no build for riscv64-linux"* ]]
+}
+
+# A `$(…)` in an argument of tar does not stop the script when it fails, and
+# tar then reads stdin. Setup and the workflows use `unpack`.
+@test "no script or workflow gives tar the output of file" {
+  run grep -rnE 'tar .*\$\([^)]*build-server\.sh file' \
+    "$BATS_TEST_DIRNAME/../../scripts" "$BATS_TEST_DIRNAME/../../.github"
+  [ "$status" -eq 1 ]
 }
 
 @test "verify of another key fails" {

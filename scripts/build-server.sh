@@ -56,9 +56,9 @@
 #
 # A folder holds the build of one key: `build` removes the files of other
 # keys, and `verify` and `file` fail when the folder has more than one
-# manifest. Before this, a stale build next to a new one made setup's
-# `tar xzf "$(… file …)"` read an empty path, and tar then waited on stdin
-# (issue 1069). Read a tarball with `unpack`, which fails before tar runs.
+# manifest. Read a binary with `unpack`. Do not give `tar` the output of
+# `file` in an argument: a `$(…)` that fails there does not stop the
+# script, and `tar` then reads stdin.
 #
 # The build needs macOS (lipo makes the universal binary) and Zig
 # $ZIG_VERSION. Zig cannot link with Xcode 26.4 or later (zig#31658), so CI
@@ -265,7 +265,10 @@ found = glob.glob(os.path.join(folder, "macterm-*-server.json"))
 if len(found) != 1:
     sys.exit(f"error: {folder} has {len(found)} server manifests, not 1")
 with open(found[0]) as f:
-    print(os.path.join(folder, json.load(f)["files"][target]["file"]))
+    files = json.load(f)["files"]
+if target not in files:
+    sys.exit(f"error: {found[0]} has no build for {target}")
+print(os.path.join(folder, files[target]["file"]))
 PY
 }
 
@@ -422,7 +425,7 @@ build() {
   "$work/universal-macos/zmx" version | grep -qF "$version"
 
   local target
-  # A folder holds one key: a stale build next to this one made setup fail.
+  # A folder holds the build of one key.
   clear_builds "$out"
   for target in "${TARGETS[@]}"; do
     package "$work/$target" "$out/macterm-$key-$target.tar.gz"
