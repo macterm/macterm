@@ -1118,6 +1118,18 @@
       "debug_only": false
     },
     {
+      "name": "pane.restart",
+      "type": "PaneRestart",
+      "since": 4,
+      "senders": [
+        "local"
+      ],
+      "args": "PaneRestart.Args",
+      "result": "PaneRestart.Result",
+      "doc": "Debug builds only. Restarts the session of a pane that runs an older build. It does what a click on the Outdated pill does, then confirms Restart.",
+      "debug_only": true
+    },
+    {
       "name": "markdown.open",
       "type": "MarkdownOpen",
       "since": 4,
@@ -6753,6 +6765,36 @@
           "optional": false,
           "since": 3,
           "doc": "The line that askpass prints. Empty for a yes."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneRestart.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 4,
+          "doc": "The id of the session."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PaneRestart.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 4,
+          "doc": "The id of the session of the new pane."
         }
       ],
       "cases": [],

@@ -2347,6 +2347,54 @@ struct AppStateTests {
     }
 
     @Test
+    func a_saved_markdown_pane_comes_back_from_its_layout_with_no_question() throws {
+        let files = makeProjectFileStore()
+        let state = makeAppState(projectFiles: files)
+        let (p, root) = seedProjectWithDir(state)
+        let shell = try #require(state.liveTabs[p.id]?.activeTab?.focusedPane)
+        let document = try #require(state.openMarkdown(root + "/plan.md", projectID: p.id, beside: shell.id))
+
+        #expect(state.saveLayout(project: p) == nil)
+        let saved = try #require(try files.loadFull(forProjectPath: root)?.layoutFile)
+        #expect(saved.tabs.first?.layout.markdownFiles == ["./plan.md"])
+
+        // Apply keeps the open file; its pane is not a shell for the leaf
+        // beside it.
+        #expect(state.applyLayout(project: p) == nil)
+        #expect(state.pendingDialog == nil)
+        let panes = try #require(state.liveTabs[p.id]?.activeTab).splitRoot.allPanes()
+        #expect(panes.contains { $0.id == document })
+        #expect(panes.count(where: { $0.markdownFile != nil }) == 1)
+
+        // After the file closes, apply opens it again.
+        #expect(state.writer.paneClose(document))
+        #expect(state.applyLayout(project: p) == nil)
+        #expect(state.pendingDialog == nil)
+        let reopened = try #require(state.liveTabs[p.id]?.activeTab).splitRoot.allPanes()
+        #expect(reopened.compactMap(\.markdownFile) == [root + "/plan.md"])
+    }
+
+    @Test
+    func applyLayout_refuses_a_markdown_file_with_no_full_path_on_the_host() throws {
+        let files = makeProjectFileStore()
+        let state = makeAppState(projectFiles: files)
+        let p = seedProject(state, name: "remote", path: "devbox:~/dev/api")
+        let beforeTabIDs = try #require(state.liveTabs[p.id]?.tabs.map(\.id))
+        #expect(!beforeTabIDs.isEmpty)
+
+        writeProjectFile("path: devbox:~/dev/api\ntabs:\n  - { markdown: docs/plan.md }\n", in: files)
+        let error = state.applyLayout(project: p)
+
+        guard case let .markdownPath(file)? = error as? LayoutFileError else {
+            Issue.record("expected markdownPath, got \(String(describing: error))")
+            return
+        }
+        #expect(file == "docs/plan.md")
+        #expect(state.liveTabs[p.id]?.tabs.map(\.id) == beforeTabIDs)
+        #expect(state.pendingDialog == nil)
+    }
+
+    @Test
     func saveLayout_creates_central_file_declaring_the_project_path() throws {
         let files = makeProjectFileStore()
         let state = makeAppState(projectFiles: files)

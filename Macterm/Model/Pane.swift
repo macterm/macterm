@@ -7,6 +7,10 @@ private let logger = Logger(subsystem: appBundleID, category: "Pane")
 /// A pane is the leaf of the split tree: one terminal, or one Markdown file.
 @MainActor @Observable
 final class Pane: Identifiable {
+    /// The fixed name of the What's New file (design 019 §6), which is not a
+    /// path.
+    nonisolated static let whatsNewFile = "macterm:whats-new"
+
     /// What a pane shows: one or the other, as the server's model has it
     /// (design/019 §2). A pane never changes from one to the other.
     enum Content: Equatable {

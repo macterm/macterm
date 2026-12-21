@@ -2085,8 +2085,10 @@ final class AppState {
         /// shares the real defaults domain, because cfprefsd ignores `HOME`.
         /// It reads the flag as set and never writes it, so it ends no v1
         /// session and cannot stop the real first launch from ending them.
+        /// The e2e test of the update reads it as not set at each launch
+        /// (`BenchmarkControl.handlesV1Sessions`).
         static let preferences = OnceFlag(
-            read: { PasswordVault.isHermetic || Preferences.shared.endedV1Sessions },
+            read: { PasswordVault.isHermetic ? !BenchmarkControl.handlesV1Sessions : Preferences.shared.endedV1Sessions },
             write: { if !PasswordVault.isHermetic { Preferences.shared.endedV1Sessions = true } }
         )
     }
@@ -3554,6 +3556,10 @@ final class AppState {
         } catch {
             logger.error("applyLayout failed to load: \(error, privacy: .public)")
             return error
+        }
+        if let markdown = LayoutFile.unresolvedMarkdown(in: layout.tabs, projectRoot: project.path) {
+            logger.error("applyLayout: no full path for \(markdown, privacy: .public)")
+            return LayoutFileError.markdownPath(markdown)
         }
         let plan = LayoutReconciler.plan(
             layout: layout,
