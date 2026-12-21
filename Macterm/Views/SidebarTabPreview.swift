@@ -19,9 +19,12 @@ import SwiftUI
 /// - **The card shows a tab's last pictures until new ones come.** During a
 ///   roam, the renderers wake only when the pointer rests on a row
 ///   (`liveDelay`).
-/// - A tab with no picture has no card until its woken renderers draw. The
+/// - **The card goes to the row under the pointer at once** (Ethan, issue
+///   1103). For a tab with no picture, it keeps the pictures of its last
+///   tab until the woken renderers draw, then it shows the new tab. The
 ///   card is therefore never blank. A hover never starts the shells of a
-///   project that no window opened, so its tabs have no picture.
+///   project that no window opened, so its tabs have no picture. With no
+///   card, a tab with no picture opens none.
 /// - **The card stays at a row that the pointer left for `closeGrace` at
 ///   most** (UI review 1004), wherever the pointer went: a tab with no
 ///   picture, a row with no preview (the shown tab, a project row), or out
@@ -37,9 +40,14 @@ import SwiftUI
 /// - The delay timers are in the default run-loop mode. They do not fire
 ///   during the tracking loop of a menu or a drag.
 /// - It is an `NSPopover` that ignores the mouse. It has the popover's own
-///   animation (Ethan, issue 1045, `NSPopover.animates`) for the show, the
-///   close, a move to the next row and a change of size. AppKit decides
-///   which of these animate. With Reduce Motion, it does not animate.
+///   animation (Ethan, issue 1045, `NSPopover.animates`) for the show and
+///   the close. **The card slides to the next row** (Ethan, issue 1103):
+///   AppKit moves a shown popover in one frame when its `positioningRect`
+///   or `contentSize` changes, also with `animates`. In an
+///   `NSAnimationContext` group with `allowsImplicitAnimation`, it slides
+///   the popover and its arrow, and a new move during a slide starts from
+///   where the card is. The move and the change of size are one group. With
+///   Reduce Motion, nothing animates.
 ///
 /// Only the tab of the row under the pointer has its renderers awake. Every
 /// way that a hover ends goes through `stopWaiting`, which parks them.
@@ -78,7 +86,8 @@ final class SidebarTabPreview {
     var pointerLocation: () -> NSPoint = { NSEvent.mouseLocation }
     /// Opens the card on `tab` at `anchor`. A seam for tests.
     var present: (TerminalTab, NSView) -> Void
-    /// Moves the open card to `anchor` and shows `tab`. A seam for tests.
+    /// Moves the open card to `anchor` and shows `tab` in it. A seam for
+    /// tests.
     var move: (TerminalTab, NSView) -> Void
     /// Closes the card. A seam for tests.
     var close: () -> Void
@@ -303,6 +312,8 @@ final class SidebarTabPreview {
             return
         }
         guard hasPictures(next.tab) else {
+            // The card follows the pointer with the pictures that it has.
+            if let shownTab { move(shownTab, next.anchor) }
             tabCycler.beginTabPreview(next.tab, aspect: next.aspect)
             return
         }
@@ -455,17 +466,26 @@ private final class SidebarTabPreviewPopover {
 
     /// Move the open popover to `anchor` and show `tab`. The popover keeps
     /// its positioning view (the outline view) and changes only its
-    /// `positioningRect`, so it moves and does not close.
+    /// `positioningRect`, so it moves and does not close. The move and the
+    /// new size are one implicit animation, because AppKit does not animate
+    /// them otherwise (issue 1103). The size is set here, not left to the
+    /// hosting controller, whose update comes after the group.
     func move(_ tab: TerminalTab, to anchor: NSView) {
-        guard let popover, popover.isShown, let base = positioningView,
+        guard let appState = appState(), let popover, popover.isShown, let base = positioningView,
               base === Self.positioningView(for: anchor)
         else {
             show(tab, at: anchor)
             return
         }
         popover.animates = Self.animates
-        popover.positioningRect = base.convert(anchor.bounds, from: anchor)
         model.tab = tab
+        let rect = base.convert(anchor.bounds, from: anchor)
+        let size = SidebarTabPreviewContent.size(of: tab, appState: appState)
+        NSAnimationContext.runAnimationGroup { context in
+            context.allowsImplicitAnimation = Self.animates
+            popover.contentSize = size
+            popover.positioningRect = rect
+        }
     }
 
     /// Whether the popover animates: AppKit's fade, move and resize, off
@@ -489,7 +509,7 @@ private final class SidebarTabPreviewPopover {
 /// The tab that the popover shows.
 @MainActor
 @Observable
-private final class SidebarTabPreviewModel {
+final class SidebarTabPreviewModel {
     var tab: TerminalTab?
 }
 
@@ -501,7 +521,7 @@ private final class SidebarTabPreviewModel {
 /// text and no edge of a picture. The padding is safe area
 /// (`safeAreaPadding`), so the pane backgrounds fill it. The separator color
 /// fills the gaps.
-private struct SidebarTabPreviewContent: View {
+struct SidebarTabPreviewContent: View {
     let model: SidebarTabPreviewModel
     @Environment(AppState.self)
     private var appState
@@ -509,16 +529,30 @@ private struct SidebarTabPreviewContent: View {
     /// The space between the pictures and the safe area of the popover.
     static let padding: CGFloat = 8
 
+    /// The size of the mosaic of `tab`: its own aspect, at most
+    /// `SidebarTabPreview.maxPreviewWidth` by `maxPreviewHeight`.
+    static func mosaicSize(of tab: TerminalTab, appState: AppState) -> CGSize {
+        let aspect = max(
+            PaneMosaic.aspect(of: tab.splitRoot, previews: appState.panePreviews)
+                ?? appState.paneContainerAspect ?? PaneMosaic.fallbackAspect,
+            0.2
+        )
+        let width = min(SidebarTabPreview.maxPreviewWidth, SidebarTabPreview.maxPreviewHeight * aspect)
+        return CGSize(width: width, height: width / aspect)
+    }
+
+    /// The size of the whole content of `tab`: the mosaic and its padding.
+    /// The popover's move sets it (`SidebarTabPreviewPopover.move`).
+    static func size(of tab: TerminalTab, appState: AppState) -> CGSize {
+        let mosaic = mosaicSize(of: tab, appState: appState)
+        return CGSize(width: mosaic.width + padding * 2, height: mosaic.height + padding * 2)
+    }
+
     var body: some View {
         if let tab = model.tab {
-            let aspect = max(
-                PaneMosaic.aspect(of: tab.splitRoot, previews: appState.panePreviews)
-                    ?? appState.paneContainerAspect ?? PaneMosaic.fallbackAspect,
-                0.2
-            )
-            let width = min(SidebarTabPreview.maxPreviewWidth, SidebarTabPreview.maxPreviewHeight * aspect)
+            let size = Self.mosaicSize(of: tab, appState: appState)
             PaneMosaic(node: tab.splitRoot, fillsSafeArea: true)
-                .frame(width: width, height: width / aspect)
+                .frame(width: size.width, height: size.height)
                 .safeAreaPadding(Self.padding)
                 .background(Color(nsColor: .separatorColor))
                 // The row already has the tab's title.

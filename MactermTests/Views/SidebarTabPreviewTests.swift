@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 @testable import Macterm
+import SwiftUI
 import Testing
 
 /// The sidebar preview's rules (issue 0972): it shows only while the setting
@@ -31,6 +32,8 @@ struct SidebarTabPreviewTests {
     private final class Card {
         var opened: [UUID] = []
         var moved: [UUID] = []
+        /// The row of each move, in order with `moved`.
+        var movedTo: [NSView] = []
         var closes = 0
     }
 
@@ -59,7 +62,10 @@ struct SidebarTabPreviewTests {
         preview.hasPictures = { _ in true }
         let card = Card()
         preview.present = { tab, _ in card.opened.append(tab.id) }
-        preview.move = { tab, _ in card.moved.append(tab.id) }
+        preview.move = { tab, anchor in
+            card.moved.append(tab.id)
+            card.movedTo.append(anchor)
+        }
         preview.close = { card.closes += 1 }
         let window = NSWindow(
             contentRect: NSRect(x: -10000, y: -10000, width: 200, height: 200),
@@ -197,23 +203,28 @@ struct SidebarTabPreviewTests {
         #expect(preview.shownTabID == nil)
     }
 
+    /// Issue 1103: the card goes to the row at once, with the pictures of
+    /// its last tab, and shows the new tab when its pictures come.
     @Test
-    func the_card_keeps_its_tab_until_the_next_tab_has_pictures() {
+    func the_card_moves_at_once_and_keeps_its_tab_until_the_next_tab_has_pictures() {
         let (preview, cycler, _, anchor, window, card) = cardFixture(enabled: true)
         defer { window.close() }
         preview.closeGrace = 60
         let first = tab()
         let second = tab()
+        let secondRow = row(in: window)
         preview.pointerEntered(first, anchor: anchor, aspect: nil)
         preview.hasPictures = { _ in false }
-        preview.pointerEntered(second, anchor: row(in: window), aspect: nil)
+        preview.pointerEntered(second, anchor: secondRow, aspect: nil)
         #expect(preview.shownTabID == first.id)
-        #expect(card.moved.isEmpty)
+        #expect(card.moved == [first.id])
+        #expect(card.movedTo == [secondRow])
         #expect(card.closes == 0)
 
         preview.hasPictures = { _ in true }
         cycler.onLiveSample?()
-        #expect(card.moved == [second.id])
+        #expect(card.moved == [first.id, second.id])
+        #expect(card.movedTo == [secondRow, secondRow])
         preview.dismiss()
         #expect(card.closes == 1)
     }
@@ -470,18 +481,19 @@ struct SidebarTabPreviewTests {
         preview.pointerExited(blankRow)
         #expect(cycler.previewedTabID == nil)
 
-        // With a card, it does not move there, and the first picture moves
-        // it.
+        // With a card, the card goes there with its own tab, and the first
+        // picture shows the new tab.
         preview.closeGrace = 60
         let first = tab()
         preview.pointerEntered(first, anchor: row(in: window), aspect: nil)
         preview.pointerEntered(blank, anchor: blankRow, aspect: nil)
         cycler.onLiveSample?()
         #expect(preview.shownTabID == first.id)
-        #expect(card.moved.isEmpty)
+        #expect(card.moved == [first.id])
+        #expect(card.movedTo == [blankRow])
         preview.hasPictures = { _ in true }
         cycler.onLiveSample?()
-        #expect(card.moved == [blank.id])
+        #expect(card.moved == [first.id, blank.id])
         #expect(card.closes == 0)
         preview.dismiss()
     }
@@ -503,7 +515,7 @@ struct SidebarTabPreviewTests {
         // The pictures come while the card waits to close.
         preview.hasPictures = { _ in true }
         cycler.onLiveSample?()
-        #expect(card.moved.isEmpty)
+        #expect(card.moved == [first.id])
         #expect(preview.shownTabID == first.id)
         preview.dismiss()
     }
@@ -773,5 +785,20 @@ struct SidebarTabPreviewTests {
         cycler.onLiveSample?()
         #expect(card.opened.isEmpty)
         preview.dismiss()
+    }
+
+    /// Issue 1103: the popover's move sets the size of the content, so it
+    /// must be the size that SwiftUI lays out. Otherwise the card changes
+    /// size again, with no animation, after it slides.
+    @Test
+    func the_size_that_a_move_sets_is_the_size_of_the_content() {
+        let state = TestModel.appState()
+        for tree in [build(pane("a")).tree, build(H(pane("a"), V(pane("b"), pane("c")))).tree] {
+            let tab = TerminalTab(id: UUID(), splitRoot: tree, focusedPaneID: tree.allPanes().first?.id)
+            let model = SidebarTabPreviewModel()
+            model.tab = tab
+            let host = NSHostingView(rootView: SidebarTabPreviewContent(model: model).environment(state))
+            #expect(host.fittingSize == SidebarTabPreviewContent.size(of: tab, appState: state))
+        }
     }
 }
