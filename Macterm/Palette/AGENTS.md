@@ -147,6 +147,6 @@ This file loads when you work in `Macterm/Palette/`. The root `AGENTS.md` has th
 
 Every build reads the extensions of the repository on `main`, and anyone can have installed any of them. **An app update must therefore never break an extension that worked.**
 
-- The extension format only grows. It includes `extension.yaml` (`ExtensionManifest`), palette files (`CustomPaletteFile`, `assets/palette.schema.json`), the environment that their commands get (`MACTERM_EXTENSION_DIR`, `MACTERM_PROJECT_*`, exports) and how commands run. Add keys and capabilities. Never remove one, never rename one, and never change what an existing one means.
+- The extension format only grows. It includes `extension.yaml` (`ExtensionManifest`), palette files (`CustomPaletteFile`, `assets/palette.schema.json`), the environment that their commands get (`MACTERM_EXTENSION_DIR`, `MACTERM_PROJECT_*`, exports) and how commands run. Add keys and capabilities. Never remove one, never rename one, and never change what an existing one means. The one rename is `panels:` to `cards:` (Ethan, issue 0964), which no release had.
 - A key that a build does not know is an error *in that build* (`no such key`). This is how an extension that uses something newer reads as "needs a newer Macterm", and not as something that half works in silence.
 - `CustomPaletteFileTests` reads every extension in the repo on every PR. A change that breaks one fails CI.

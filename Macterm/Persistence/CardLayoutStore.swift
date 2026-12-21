@@ -154,7 +154,8 @@ struct CardLayoutStore {
             logger.info("Moved \(Self.oldFilename, privacy: .public) to \(Self.filename, privacy: .public)")
         } catch {
             let reason = EnglishErrorText.describe(error)
-            logger.error("cannot move \(Self.oldFilename, privacy: .public) to \(Self.filename, privacy: .public): \(reason, privacy: .public)")
+            let move = "\(Self.oldFilename) to \(Self.filename)"
+            logger.error("cannot move \(move, privacy: .public): \(reason, privacy: .public)")
         }
     }
 
