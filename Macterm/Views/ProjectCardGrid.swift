@@ -45,7 +45,11 @@ struct ProjectCardGrid: View {
         let moved = dragRects
         ZStack(alignment: .topLeading) {
             if isEditing, layout.columns >= 2 {
-                CardLatticeLines(columns: layout.columns, rows: ProjectScreenGrid.rows(forHeight: layout.size.height))
+                CardLatticeLines(
+                    columns: layout.columns,
+                    rows: ProjectScreenGrid.rows(forHeight: layout.size.height),
+                    covered: layout.frames.map { moved[$0.card] ?? $0.rect }
+                )
             }
             ForEach(layout.frames, id: \.card) { frame in
                 let dragged = drag?.card == frame.card
@@ -263,12 +267,16 @@ private struct ExtensionCardRunsModifier: ViewModifier {
 }
 
 /// The gridlines of edit mode (Ethan, issue 1047): an outline of each
-/// lattice cell of the window, so the user sees the column limit and where
-/// a card can go. A quiet line in the separator color, under the cards. It
-/// takes no mouse input, and VoiceOver does not read it.
+/// free lattice cell of the window, so the user sees the column limit and
+/// where a card can go. A cell under a card has no outline: a card's box
+/// is not opaque, and lines through it read as clutter. A quiet line in the
+/// separator color. It takes no mouse input, and VoiceOver does not read
+/// it.
 private struct CardLatticeLines: View {
     let columns: Int
     let rows: Int
+    /// Where the cards draw now, the cards of a drag included.
+    let covered: [CGRect]
 
     var body: some View {
         Canvas { context, _ in
@@ -278,8 +286,13 @@ private struct CardLatticeLines: View {
                         cell: CardLattice.Cell(column: column, row: row),
                         span: DesktopWidgetSpan(columns: 1, rows: 1)
                     )
-                    let cell = ProjectScreenGrid.rect(of: area).insetBy(dx: 0.5, dy: 0.5)
-                    context.stroke(Path(roundedRect: cell, cornerRadius: 6), with: .color(Color(nsColor: .separatorColor)), lineWidth: 1)
+                    let cell = ProjectScreenGrid.rect(of: area)
+                    guard !covered.contains(where: { $0.intersects(cell.insetBy(dx: 1, dy: 1)) }) else { continue }
+                    context.stroke(
+                        Path(roundedRect: cell.insetBy(dx: 0.5, dy: 0.5), cornerRadius: 6),
+                        with: .color(Color(nsColor: .separatorColor)),
+                        lineWidth: 1
+                    )
                 }
             }
         }
