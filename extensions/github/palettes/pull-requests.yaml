@@ -104,7 +104,8 @@ nodes:
     alt: { title: Open in Browser, open: .url }
   # The Open PRs card (extension.yaml, template: stats). GitHub's
   # totalCount gives the exact number of open pull requests in one call. An
-  # answer with no count gives no row.
+  # answer with no count gives no row. A click on the number opens the list
+  # (open).
   count:
     list: |
       query='query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { pullRequests(states: OPEN) { totalCount } } }'

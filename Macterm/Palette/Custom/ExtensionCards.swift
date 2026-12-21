@@ -33,9 +33,9 @@ struct ExtensionCard: Identifiable, Equatable {
         store.rootTarget(id: paletteID)
     }
 
-    /// Where the card's rows and stats go: the card's node, with the
-    /// card's name and icon in the pill. A row there does what it does in
-    /// the card (design 017 §5).
+    /// The card's node, with the card's name and icon in the pill: the
+    /// screen of a list card's rows, where a row does what it does in the
+    /// card (design 017 §5).
     var nodeTarget: CustomPaletteTarget {
         CustomPaletteTarget(paletteID: paletteID, node: node, exports: [:], pill: PalettePill(title: name, icon: icon))
     }
@@ -43,13 +43,14 @@ struct ExtensionCard: Identifiable, Equatable {
     /// The palette screens that a click on a row opens, root first (Ethan,
     /// inbox 0969). The screens are the palette's root, the card's node
     /// when it is not the root, and `screen`, the row's own screen. Back
-    /// goes up through them. With no palette in the store, the path is
-    /// `screen` only.
+    /// goes up through them. A stats card's node is not in the path: its
+    /// screen only repeats the numbers of the card (Ethan, UI review
+    /// 1073). With no palette in the store, the path is `screen` only.
     @MainActor
     func rowPath(to screen: PaletteScopeID, in store: CustomPaletteStore) -> [PaletteScopeID] {
         guard let root = titleTarget(in: store) else { return [screen] }
         var path: [PaletteScopeID] = [.custom(root)]
-        if node != root.node { path.append(.custom(nodeTarget)) }
+        if node != root.node, template != .stats { path.append(.custom(nodeTarget)) }
         return path + [screen]
     }
 
@@ -164,7 +165,7 @@ struct ExtensionCardState: Equatable {
         /// The rows, the count of rows past `rowLimit`, and the problem of
         /// the last run, if it failed after an earlier run gave the rows.
         case rows([CustomPaletteRow], more: Int, problem: String?)
-        /// No rows to keep: the problem in one line. Also the reason of a
+        /// No rows to keep: the problem in the body. Also the reason of a
         /// failed `when:`. A card is always drawn (Ethan, UI review 0927):
         /// it never hides when it cannot run.
         case problem(String)

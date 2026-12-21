@@ -17,7 +17,7 @@ Each palette is muted outside a git repository. It is also muted in a remote pro
 
 The extension also has four cards, for the project screen and Project Insights. They show only in a local project whose folder is a GitHub repository:
 
-- **Open PRs** and **Open Issues**: The exact number of open pull requests and of open issues. Each card comes before its list.
+- **Open PRs** and **Open Issues**: The exact number of open pull requests and of open issues. Each card comes before its list. Click the number to open the list in the palette.
 - **Pull Requests**: Up to 20 open pull requests, with the author (and Draft) and the age. The dot shows the result of the checks: green when they pass, yellow while they run, red when one fails. A pull request with no checks has no dot.
 - **Issues**: Up to 50 open issues, with the author and the age.
 

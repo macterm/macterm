@@ -208,6 +208,19 @@ struct ExtensionCardsTests {
         }
         #expect(rootPath == [.custom(root), .custom(screen)])
 
+        // A stats card's node is not in the path: its screen only repeats
+        // the card's numbers (Ethan, UI review 1073).
+        let stats = ExtensionCard(
+            id: images.id, runID: images.runID, extensionName: images.extensionName, icon: images.icon,
+            name: images.name, paletteID: images.paletteID, node: images.node, interval: images.interval,
+            places: images.places, size: .small, template: .stats
+        )
+        guard case let .open(statsPath) = stats.click(on: item, option: false, in: store) else {
+            Issue.record("a stat that enters a node opens the palette")
+            return
+        }
+        #expect(statsPath == [.custom(root), .custom(screen)])
+
         // ⌥ on a row with no alt: opens the path, as a plain click does.
         guard case let .open(optionPath) = images.click(on: item, option: true, in: store) else {
             Issue.record("⌥ on a row with no alt: opens the palette")
@@ -556,6 +569,10 @@ struct ExtensionCardsTests {
         let count = "{\"data\":{\"repository\":{\"\(field)\":{\"totalCount\":1104}}}}"
         #expect(try Self.jq(filter, count) == "{\"title\":\"\(label)\",\"count\":\"1104\"}")
         #expect(try Self.jq(filter, "{\"data\":{\"repository\":null}}").isEmpty)
+        // The label is the card's name, so the card does not draw it twice
+        // (`ExtensionCardStats.label`, UI review 1073).
+        let card = try #require(ExtensionCard.all(in: Self.repositoryStore()).first { $0.paletteID == id && $0.node == "count" })
+        #expect(card.name == label)
     }
 
     /// The output of `jq -c` with `filter` on `input`, as `gh --jq` gives it.
