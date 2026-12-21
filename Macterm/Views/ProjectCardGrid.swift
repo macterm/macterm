@@ -38,13 +38,18 @@ struct ProjectCardGrid: View {
     private static let space = "ProjectCardGrid"
 
     var body: some View {
+        // The dragged card draws where its drop puts it, and snaps from
+        // cell to cell (Ethan, issue 1036): no outline and no card under
+        // the pointer. The cards that it pushes aside draw at their new
+        // places (issue 1047).
+        let moved = dragRects
         ZStack(alignment: .topLeading) {
+            if isEditing, layout.columns >= 2 {
+                CardLatticeLines(columns: layout.columns, rows: ProjectScreenGrid.rows(forHeight: layout.size.height))
+            }
             ForEach(layout.frames, id: \.card) { frame in
                 let dragged = drag?.card == frame.card
-                // The dragged card draws where its drop puts it, and snaps
-                // from cell to cell (Ethan, issue 1036): no outline and no
-                // card under the pointer.
-                let shown = dragged ? dragRect(of: frame) ?? frame.rect : frame.rect
+                let shown = moved[frame.card] ?? frame.rect
                 ProjectCardView(
                     card: frame.card,
                     extensionCard: extensionCards[frame.card],
@@ -70,9 +75,9 @@ struct ProjectCardGrid: View {
                     remove: { remove(frame.card) }
                 ))
                 .offset(x: shown.minX, y: shown.minY)
-                // Only a snap animates: a change of the width moves no
+                // Only a drag animates: a change of the width moves no
                 // card with an animation.
-                .animation(dragged && !reduceMotion ? .snappy(duration: 0.2) : nil, value: shown)
+                .animation(drag != nil && !reduceMotion ? .snappy(duration: 0.2) : nil, value: shown)
                 .zIndex(dragged ? 1 : 0)
             }
         }
@@ -101,10 +106,11 @@ struct ProjectCardGrid: View {
             }
     }
 
-    /// Where the dragged `frame` draws now (`ProjectScreenGrid.dragRect`).
-    private func dragRect(of frame: ProjectScreenGrid.Frame) -> CGRect? {
-        guard let drag else { return nil }
-        return ProjectScreenGrid.dragRect(of: frame, translation: drag.translation, in: arrangement, columns: layout.columns, drawn: drawn)
+    /// Where the cards of a drag draw now (`ProjectScreenGrid.dragRects`):
+    /// the dragged card and the cards that it pushes aside.
+    private var dragRects: [String: CGRect] {
+        guard let drag, let frame = layout.frames.first(where: { $0.card == drag.card }) else { return [:] }
+        return ProjectScreenGrid.dragRects(of: frame, translation: drag.translation, in: arrangement, columns: layout.columns, drawn: drawn)
     }
 
     private func remove(_ card: String) {
@@ -253,6 +259,33 @@ private struct ExtensionCardRunsModifier: ViewModifier {
     private static func isActive(_ windowState: WindowState, in appState: AppState) -> Bool {
         guard NSApp.isActive, let window = appState.windowRegistry.nsWindow(for: windowState) else { return false }
         return window.occlusionState.contains(.visible)
+    }
+}
+
+/// The gridlines of edit mode (Ethan, issue 1047): an outline of each
+/// lattice cell of the window, so the user sees the column limit and where
+/// a card can go. A quiet line in the separator color, under the cards. It
+/// takes no mouse input, and VoiceOver does not read it.
+private struct CardLatticeLines: View {
+    let columns: Int
+    let rows: Int
+
+    var body: some View {
+        Canvas { context, _ in
+            for row in 0 ..< rows {
+                for column in 0 ..< columns {
+                    let area = CardLattice.Area(
+                        cell: CardLattice.Cell(column: column, row: row),
+                        span: DesktopWidgetSpan(columns: 1, rows: 1)
+                    )
+                    let cell = ProjectScreenGrid.rect(of: area).insetBy(dx: 0.5, dy: 0.5)
+                    context.stroke(Path(roundedRect: cell, cornerRadius: 6), with: .color(Color(nsColor: .separatorColor)), lineWidth: 1)
+                }
+            }
+        }
+        .frame(width: ProjectScreenGrid.length(columns), height: ProjectScreenGrid.height(rows))
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
