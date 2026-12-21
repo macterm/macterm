@@ -29,7 +29,7 @@ In automatic mode, Macterm delegates the user layer to `ghostty_config_load_defa
 - It is a line of the overrides (`MactermConfig.overridesBody`), as the terminal settings are. There is no state where it is not set. The default is `false`, which never asks. It is not in `MactermConfig.defaults` or in the template of `config.ghostty`.
 - Every close and quit guard reads the loaded config (`GhosttyApp.confirmCloseSurface`), which the overrides set, not the preference, because libghostty applies the same key to the surface's own reading. A close, a quit, a session restart and the CLI follow it, for local and remote panes (`ConfirmCloseSurface`, see `Macterm/App/AGENTS.md`).
 - A scripted run sets it in memory (`BenchmarkControl.confirmCloseSurface`), because it shares the defaults domain of the Debug app.
-- The setting does not copy a value from the user's ghostty config.
+- The first launch of an install with the setting copies the value of the user's ghostty config into it, one time, before the first load (`Preferences.copyConfirmCloseSurfaceOnce`, `ConfirmCloseSurface.copied`). It reads the raw text of the root files only, as the font size. With no value, the setting keeps its default. A hermetic run does not copy.
 
 **`~/.config/macterm/config.ghostty` is a custom config file of the user that Macterm seeds and lists for them** (`MactermConfigFile`). Ghostty.app never reads it, so a key in it applies to Macterm alone.
 

@@ -199,7 +199,8 @@ final class MactermConfig {
     /// - **Macterm's default for a ghostty key Macterm itself applies**, where
     ///   that default departs from ghostty's. Macterm reads `macos-shortcuts`
     ///   `tab-inherit-working-directory` / `split-inherit-working-directory`
-    ///   and the notification keys for its own behavior and has no Settings UI for them; when its
+    ///   and the notification keys for its own behavior and has no Settings
+    ///   UI for them; when its
     ///   behavior should differ from ghostty's by default, the difference is a
     ///   line here — never a fallback in `Preferences` — so the user changes
     ///   it the same way as any other key.

@@ -402,8 +402,24 @@ final class Preferences {
     var confirmCloseSurface: ConfirmCloseSurface {
         didSet {
             Keys.confirmCloseSurface.write(confirmCloseSurface, to: defaults)
-            notifyConfigChanged()
+            terminalSettingDidChange()
         }
+    }
+
+    /// Copies the `confirm-close-surface` of the user's ghostty config into
+    /// the setting, one time for this install, before the first config load
+    /// (`GhosttyApp`). A user who set it to ask keeps the question. With no
+    /// value, the setting keeps its default. Returns true when it copied.
+    @discardableResult
+    func copyConfirmCloseSurfaceOnce(_ copied: () -> ConfirmCloseSurface?) -> Bool {
+        guard !defaults.bool(forKey: Keys.hasCopiedConfirmCloseSurface) else { return false }
+        defaults.set(true, forKey: Keys.hasCopiedConfirmCloseSurface)
+        guard let value = copied() else { return false }
+        // Before the first load: no reload, as `copyTerminalSettingsOnce`.
+        isCopyingTerminalSettings = true
+        defer { isCopyingTerminalSettings = false }
+        confirmCloseSurface = value
+        return true
     }
 
     // MARK: - Scratch Tabs
@@ -1365,6 +1381,7 @@ final class Preferences {
         }
 
         static let hasCopiedTerminalSettings = "macterm.terminal.copiedGhosttyConfig"
+        static let hasCopiedConfirmCloseSurface = "macterm.closing.copiedGhosttyConfig"
 
         /// A stored theme name that is empty reads as the default.
         private static func themeName(light: Bool) -> @Sendable (String) -> String {

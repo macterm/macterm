@@ -23,9 +23,11 @@ enum BenchmarkControl {
     /// The `confirm-close-surface` of a scripted run, in memory only, in
     /// place of `Preferences.confirmCloseSurface`. A line in the config file
     /// does nothing, because Macterm's setting wins over it. A scripted run
-    /// shares the defaults domain of the Debug app, so the harness must not
-    /// write the preference. nil is the preference.
-    private(set) static var confirmCloseSurface: ConfirmCloseSurface?
+    /// shares the defaults domain of the Debug app, so it never reads or
+    /// writes the preference: it starts at Macterm's default, `false`, and
+    /// the harness changes it with `confirm-close-true` and
+    /// `confirm-close-reset`. nil outside a scripted run.
+    private(set) static var confirmCloseSurface: ConfirmCloseSurface? = isEnabled ? .false : nil
 
     /// A scripted run that keeps or ends the v1 sessions that its panes
     /// name, as the first launch after the update from v1 does
@@ -66,8 +68,8 @@ enum BenchmarkControl {
         case openProject = "open-project"
         case activate
         case reloadConfig = "reload-config"
-        /// `confirm-close-surface = true` for this run, and back to the
-        /// preference (`confirmCloseSurface`).
+        /// `confirm-close-surface = true` for this run, and back to
+        /// Macterm's default (`confirmCloseSurface`).
         case confirmCloseTrue = "confirm-close-true"
         case confirmCloseReset = "confirm-close-reset"
     }
@@ -132,7 +134,7 @@ enum BenchmarkControl {
             confirmCloseSurface = .true
             reloadConfig()
         case .confirmCloseReset:
-            confirmCloseSurface = nil
+            confirmCloseSurface = .false
             reloadConfig()
         }
     }

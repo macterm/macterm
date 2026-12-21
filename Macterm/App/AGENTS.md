@@ -113,6 +113,7 @@ libghostty resolves a unicode binding such as `super+c` from the text before it 
   - libghostty applies the key to the surface's reading. A read-only surface always warns.
   - The default of Macterm is `false`: a close, a session restart and the CLI end a running program with no question. ghostty's default is `true`.
   - The restart of an Outdated pane follows it as a close does (`AppState.requestRestartSessions`, Ethan, issue 1061).
+  - In Settings, `false` is Never, `true` is When a program runs and `always` is Always.
   - Only `true` lets Macterm judge a remote pane: by its session's report, or by its host's answer for a plain shell.
   - With `false` or `always`, the surface's reading is the verdict for every pane, and no host is asked. A pane that no window drew warns only for `always`.
   - `ForegroundPolicy.needsConfirmClose` and `AppState.plainShellsToJudge` apply the rule.

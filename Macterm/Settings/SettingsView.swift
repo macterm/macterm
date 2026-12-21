@@ -754,7 +754,7 @@ private struct GeneralSettings: View {
                 } label: {
                     Text("Ask before closing")
                     Text(
-                        "Asks before a close, a quit or a session restart ends a program. The macterm command then needs --force to close."
+                        "Asks before a close, a quit or a restart ends a program. Then the macterm command needs --force to close it."
                     )
                     .settingsDescription()
                 }

@@ -68,18 +68,22 @@ struct ConfirmCloseSurfaceTests {
         #expect(!MactermConfigFile.template.contains("confirm-close-surface"))
     }
 
-    /// A line of the user's ghostty config does nothing: the overrides load
-    /// last, in the order of `GhosttyApp.loadConfig`.
+    /// A line of the user's ghostty config does nothing, also in a
+    /// `config-file` include: the overrides load after the user's files and
+    /// their includes, in the order of `GhosttyApp.buildConfig`.
     @Test(arguments: ConfirmCloseSurface.allCases)
     func a_line_of_the_ghostty_config_does_nothing(_ setting: ConfirmCloseSurface) throws {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("macterm-confirm-close-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
+        let others = ConfirmCloseSurface.allCases.filter { $0 != setting }
         let user = dir.appendingPathComponent("user.conf")
+        let included = dir.appendingPathComponent("included.conf")
         let overrides = dir.appendingPathComponent("overrides.conf")
-        let other = setting == .always ? "false" : "always"
-        try "confirm-close-surface = \(other)\n".write(to: user, atomically: true, encoding: .utf8)
+        try "confirm-close-surface = \(others[0].rawValue)\nconfig-file = included.conf\n"
+            .write(to: user, atomically: true, encoding: .utf8)
+        try "confirm-close-surface = \(others[1].rawValue)\n".write(to: included, atomically: true, encoding: .utf8)
         try MactermConfig.overridesBody(
             windowOpacity: 1, userConfigText: nil, shimDirectory: "/x", confirmCloseSurface: setting
         ).write(to: overrides, atomically: true, encoding: .utf8)
@@ -87,8 +91,36 @@ struct ConfirmCloseSurfaceTests {
         defer { ghostty_config_free(config) }
         ghostty_config_load_file(config, MactermConfig.shared.defaultsPath)
         ghostty_config_load_file(config, user.path)
+        ghostty_config_load_recursive_files(config)
         ghostty_config_load_file(config, overrides.path)
         ghostty_config_finalize(config)
         #expect(ConfirmCloseSurface.resolve(configValue: ConfirmCloseSurface.key.read(from: config)) == setting)
+    }
+
+    // MARK: - The copy from the ghostty config (1064)
+
+    /// The last line of the root files is copied, so a user who set the key
+    /// to ask keeps the question after the update.
+    @Test
+    func the_last_line_of_the_users_config_is_copied() {
+        let text = "confirm-close-surface = true\nfont-size = 12\nconfirm-close-surface = always\n"
+        #expect(ConfirmCloseSurface.copied(userConfigText: text) == .always)
+        #expect(ConfirmCloseSurface.copied(userConfigText: "confirm-close-surface = false\n") == .false)
+    }
+
+    /// No config, no line or a value that ghostty does not know copies
+    /// nothing: the setting keeps its default.
+    @Test
+    func no_value_copies_nothing() {
+        #expect(ConfirmCloseSurface.copied(userConfigText: nil) == nil)
+        #expect(ConfirmCloseSurface.copied(userConfigText: "font-size = 12\n") == nil)
+        #expect(ConfirmCloseSurface.copied(userConfigText: "confirm-close-surface = sometimes\n") == nil)
+        #expect(ConfirmCloseSurface.copied(userConfigText: "# confirm-close-surface = true\n") == nil)
+    }
+
+    /// The preference starts at Macterm's default, which never asks.
+    @Test
+    func the_preference_defaults_to_never() {
+        #expect(Preferences.shared.confirmCloseSurface == .false)
     }
 }
