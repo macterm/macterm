@@ -281,10 +281,11 @@ enum FileIndex {
     /// A query that names a directory of the index before its last `/`
     /// (`inbox/`, `inbox/2`): the entries under the directory, and the text
     /// after the `/`, which searches them. The name of the directory is
-    /// matched whole, folded as the engine folds text. Nil when the text
-    /// before the `/` names no directory, or a directory with no entries in
-    /// the index (a link, which the scan does not enter): the query is then
-    /// an ordinary search.
+    /// matched whole, from the project's top, folded as the engine folds
+    /// text. The query is an ordinary search (nil) in two cases. The text
+    /// before the `/` names no directory. Or the directory has no entries in
+    /// the index: an empty folder, a link or a package, which the scan does
+    /// not enter.
     struct FolderQuery {
         /// The entries directly in the directory, in listing order.
         let children: [Int]
@@ -314,24 +315,18 @@ enum FileIndex {
 
     /// The entries of a folder query: its direct children first, then the
     /// entries deeper in it. With no text after the `/`, each group is in
-    /// listing order. With text, the text searches the names of each group,
-    /// in the engine's order (the shallower path first on a tie). Not the
-    /// paths: each path has the folder's name, so every entry would match
-    /// the letters of the folder.
+    /// listing order. With text, the text searches the names of each group
+    /// (the title field), in the engine's order (the shallower path first on
+    /// a tie). It does not search the paths: each path has the folder's name,
+    /// so every entry would match the letters of the folder.
     static func folderMatches(_ folder: FolderQuery, entries: [FileIndexEntry], index: SearchIndex, limit: Int) -> [Match] {
         guard !folder.rest.isEmpty else {
             return (folder.children + folder.deeper).prefix(limit).map { Match(entry: entries[$0], score: 0, highlights: []) }
         }
-        func names(_ group: [Int], limit: Int) -> [SearchMatch] {
-            guard limit > 0 else { return [] }
-            let names = SearchIndex(
-                prepared: group.map { Array(index.records[$0].prefix(1)) },
-                tieKeys: index.tieKeys.isEmpty ? [] : group.map { index.tieKeys[$0] }
-            )
-            return names.search(folder.rest, limit: limit).map { SearchMatch(index: group[$0.index], score: $0.score) }
-        }
-        let children = names(folder.children, limit: limit)
-        let deeper = names(folder.deeper, limit: limit - children.count)
+        let children = index.search(folder.rest, limit: limit, among: folder.children, fields: 1)
+        let deeper = children.count < limit
+            ? index.search(folder.rest, limit: limit - children.count, among: folder.deeper, fields: 1)
+            : []
         return (children + deeper).map { match in
             Match(entry: entries[match.index], score: match.score, highlights: index.highlights(folder.rest, at: match.index))
         }

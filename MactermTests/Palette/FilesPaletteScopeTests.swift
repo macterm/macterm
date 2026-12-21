@@ -300,8 +300,9 @@ struct FilesPaletteScopeTests {
     private func makeInboxTree() throws -> URL {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("macterm-files-inbox-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("empty"), withIntermediateDirectories: true)
         let files = [
-            "notes.md", "x-long.md", "inbox/2026-12-21-new.md", "inbox/2026-12-21-new-1.png",
+            "notes.md", "x-long.md", "inbox/2026-12-21-new.md", "inbox/2026-12-21-new-1.png", "inbox2/2026-12-01.md",
             "inbox/resolved/2026-11-06-help.md", "inbox/resolved/2026-11-07-help.md", "inbox/resolved/x.md",
         ]
         for file in files {
@@ -337,10 +338,13 @@ struct FilesPaletteScopeTests {
         func paths(_ query: String, limit: Int = 50) -> [String] {
             FileIndex.matches(entries, session: session, query: query, limit: limit).map(\.entry.relativePath)
         }
-        let found = paths("inbox/2")
-        #expect(Set(found.prefix(2)) == ["inbox/2026-12-21-new.md", "inbox/2026-12-21-new-1.png"])
-        #expect(Set(found.dropFirst(2)) == ["inbox/resolved/2026-11-06-help.md", "inbox/resolved/2026-11-07-help.md"])
+        let found = [
+            "inbox/2026-12-21-new.md", "inbox/2026-12-21-new-1.png",
+            "inbox/resolved/2026-11-06-help.md", "inbox/resolved/2026-11-07-help.md",
+        ]
+        #expect(paths("inbox/2") == found, "not inbox2, whose name only starts with the folder's name")
         #expect(paths("inbox/2", limit: 2) == Array(found.prefix(2)))
+        #expect(paths("inbox/2", limit: 3) == Array(found.prefix(3)), "the limit ends in the deeper entries")
         #expect(paths("inbox/x") == ["inbox/resolved/x.md"], "the names in the folder, not the folder's own name in each path")
         let match = FileIndex.matches(entries, session: session, query: "inbox/help", limit: 1).first
         #expect(match?.highlights == [11, 12, 13, 14], "the text after the slash, in the name")
@@ -351,10 +355,23 @@ struct FilesPaletteScopeTests {
         let entries = try FileIndex.scan(root: makeInboxTree())
         let index = FileIndex.searchIndex(for: entries)
         let session = SearchSession(index: index)
-        for query in ["inb/2", "notes.md/", "/", "nope/x"] {
+        for query in ["inb/2", "notes.md/", "/", "nope/x", "empty/", "empty/x"] {
             let found = FileIndex.matches(entries, session: session, query: query, limit: 50).map(\.entry.relativePath)
             let plain = index.search(SearchQuery(query), limit: 50).map { entries[$0.index].relativePath }
             #expect(found == plain, "\(query)")
+        }
+    }
+
+    @Test
+    func folder_queries_and_plain_queries_share_one_session() throws {
+        let entries = try FileIndex.scan(root: makeInboxTree())
+        let index = FileIndex.searchIndex(for: entries)
+        let session = SearchSession(index: index)
+        for query in ["inbo", "inbox/", "inbox", "inbox/2", "inbox/20", "inbox2", "new"] {
+            let found = FileIndex.matches(entries, session: session, query: query, limit: 50).map(\.entry.relativePath)
+            let fresh = FileIndex.matches(entries, session: SearchSession(index: index), query: query, limit: 50)
+                .map(\.entry.relativePath)
+            #expect(found == fresh, "\(query)")
         }
     }
 

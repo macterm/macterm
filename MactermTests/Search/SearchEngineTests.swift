@@ -94,6 +94,14 @@ struct SearchEngineTests {
         #expect(SearchIndex(titles.map { [$0] }, tieKeys: [5, 5, 5]).search(SearchQuery("x")).map(\.index) == [1, 0, 2])
     }
 
+    @Test
+    func a_search_can_read_only_the_first_fields() {
+        let index = SearchIndex([["other", "macterm"], ["macterm", "other"]])
+        #expect(index.search(SearchQuery("macterm"), fields: 1).map(\.index) == [1])
+        #expect(index.search(SearchQuery("macterm"), among: [0], fields: 1).isEmpty)
+        #expect(index.search(SearchQuery("macterm"), fields: 2).map(\.index) == [1, 0])
+    }
+
     // MARK: - Highlights
 
     @Test

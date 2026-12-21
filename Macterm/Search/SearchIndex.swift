@@ -122,21 +122,21 @@ final class SearchIndex: Sendable {
 
     /// The records `query` matches, best first: by score, then the lower tie
     /// key (`tieKeys`), then the shorter first field (fzf's tiebreak), then
-    /// list order. With `limit`, only the
-    /// best `limit`. `among` restricts the search to those indices (a
-    /// session's last matches).
-    func search(_ query: SearchQuery, limit: Int? = nil, among: [Int]? = nil) -> [SearchMatch] {
-        rank(matchAll(query, among: among), limit: limit)
+    /// list order. With `limit`, only the best `limit`. `among` restricts the
+    /// search to those indices (a session's last matches). `fields` restricts
+    /// it to the first fields of each record: 1 searches the titles only.
+    func search(_ query: SearchQuery, limit: Int? = nil, among: [Int]? = nil, fields: Int? = nil) -> [SearchMatch] {
+        rank(matchAll(query, among: among, fields: fields), limit: limit)
     }
 
     /// Every match, unordered, in parallel when the list is long.
-    func matchAll(_ query: SearchQuery, among: [Int]?) -> [SearchMatch] {
+    func matchAll(_ query: SearchQuery, among: [Int]?, fields: Int? = nil) -> [SearchMatch] {
         let total = among?.count ?? records.count
         if query.isEmpty {
             return (0 ..< total).map { SearchMatch(index: among?[$0] ?? $0, score: 0) }
         }
         guard total >= Self.parallelThreshold else {
-            return Self.matchRange(0 ..< total, query: query, records: records, among: among)
+            return Self.matchRange(0 ..< total, query: query, records: records, among: among, fields: fields)
         }
         let chunkSize = Self.chunkSize(for: total)
         let chunks = (total + chunkSize - 1) / chunkSize
@@ -145,7 +145,7 @@ final class SearchIndex: Sendable {
         DispatchQueue.concurrentPerform(iterations: chunks) { chunk in
             let lower = chunk * chunkSize
             let range = lower ..< min(lower + chunkSize, total)
-            results[chunk] = Self.matchRange(range, query: query, records: records, among: among)
+            results[chunk] = Self.matchRange(range, query: query, records: records, among: among, fields: fields)
         }
         return Array(results.array().joined())
     }
@@ -154,13 +154,15 @@ final class SearchIndex: Sendable {
         _ range: Range<Int>,
         query: SearchQuery,
         records: [[SearchText]],
-        among: [Int]?
+        among: [Int]?,
+        fields: Int?
     ) -> [SearchMatch] {
         let scratch = SearchScratch()
         var out: [SearchMatch] = []
         for position in range {
             let index = among?[position] ?? position
-            if let score = score(query, fields: records[index], scratch: scratch) {
+            let record = fields.map { Array(records[index].prefix($0)) } ?? records[index]
+            if let score = score(query, fields: record, scratch: scratch) {
                 out.append(SearchMatch(index: index, score: score))
             }
         }
