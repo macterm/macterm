@@ -114,6 +114,31 @@ struct V1SessionsTests {
         #expect(me.sid == getsid(0))
     }
 
+    /// A `zmx` that exited and is not collected yet has no argv to read.
+    /// The scan must not fail for it (issue 1050).
+    @Test
+    func the_scan_skips_a_zmx_that_exited() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "v1-zombie-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let zmx = folder.appending(path: "zmx").path
+        try FileManager.default.copyItem(atPath: "/usr/bin/true", toPath: zmx)
+        var pid: pid_t = 0
+        var argv: [UnsafeMutablePointer<CChar>?] = [strdup(zmx), nil]
+        defer { argv.forEach { free($0) } }
+        try #require(posix_spawn(&pid, zmx, nil, nil, &argv, nil) == 0)
+        defer {
+            var status: Int32 = 0
+            waitpid(pid, &status, 0)
+        }
+        // Wait for the exit, and leave the process to collect.
+        var info = siginfo_t()
+        try #require(waitid(P_PID, id_t(pid), &info, WEXITED | WNOWAIT) == 0)
+        #expect(ProcessInspector.argv(pid: pid) == nil)
+        let processes = try #require(V1Sessions.snapshot())
+        #expect(!processes.contains { $0.pid == pid })
+    }
+
     /// The launch sweep ends only the daemons of this app's bundle with a
     /// Macterm name: a zmx of the user and another copy of Macterm keep
     /// theirs.

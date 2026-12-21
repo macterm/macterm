@@ -242,6 +242,12 @@ enum V1Sessions {
     /// of its server with that name). nil when the table or the argv of a
     /// `zmx` process cannot be read: a daemon that was not read is not known
     /// to be gone.
+    ///
+    /// A process that exits (`P_WEXIT`, which a zombie also has) is not in
+    /// the list: it runs no program, and the kernel gives no argv for it
+    /// (`EINVAL`) while `kill(pid, 0)` still finds it. Each `zmx` client
+    /// that ended and that its parent did not collect yet made the scan
+    /// fail (issue 1050).
     static func snapshot() -> [Process]? {
         var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_RUID, Int32(bitPattern: getuid())]
         var table: [kinfo_proc] = []
@@ -262,7 +268,7 @@ enum V1Sessions {
         var processes: [Process] = []
         for info in table {
             let pid = info.kp_proc.p_pid
-            guard pid > 0 else { continue }
+            guard pid > 0, info.kp_proc.p_flag & P_WEXIT == 0 else { continue }
             let comm = withUnsafeBytes(of: info.kp_proc.p_comm) { raw in
                 String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self)
             }
