@@ -260,10 +260,92 @@ struct MarkdownMediaTests {
         view.placeMedia()
         let box = try #require(cell.view as? MarkdownVideoBox)
         #expect(cell.cellSize().height == MarkdownVideoBox.height)
-        let labels = box.contentView?.subviews.compactMap { ($0 as? NSTextField)?.stringValue }
+        let labels = Self.parts(of: box).compactMap { ($0 as? NSTextField)?.stringValue }
         #expect(labels == ["clip.webm"])
-        let buttons = box.contentView?.subviews.compactMap { ($0 as? NSButton)?.title }
+        let buttons = Self.parts(of: box).compactMap { ($0 as? NSButton)?.title }
         #expect(buttons == ["Open in Browser"])
+    }
+
+    @Test
+    func a_long_link_stays_in_its_box() async throws {
+        let name = String(repeating: "0123456789abcdef", count: 8) + ".webm"
+        let cell = try #require(cells("<video src=\"media/\(name)\"></video>").first)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 600, height: 400),
+            styleMask: [.borderless], backing: .buffered, defer: true
+        )
+        window.isReleasedWhenClosed = false
+        let view = MarkdownTextView.make()
+        view.frame = NSRect(x: 0, y: 0, width: 600, height: 400)
+        window.contentView = view
+        let attachment = NSTextAttachment()
+        attachment.attachmentCell = cell
+        view.textStorage?.setAttributedString(NSAttributedString(attachment: attachment))
+        view.placeMedia()
+        let box = try #require(cell.view as? MarkdownVideoBox)
+        // The box takes its space after the label.
+        #expect(try await Self.poll { view.placeMedia()
+            return box.frame.width == 360
+        })
+        window.layoutIfNeeded()
+        let parts = Self.parts(of: box).filter { $0 is NSTextField || $0 is NSButton }
+        #expect(parts.count == 2)
+        for part in parts {
+            let frame = part.convert(part.bounds, to: box)
+            #expect(box.bounds.contains(frame), "\(part) at \(frame) is out of \(box.bounds)")
+        }
+    }
+
+    @Test
+    func a_click_stops_and_plays_a_video_with_no_controls() async throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        _ = try await Self.makeClip(at: folder.appending(path: "clip.mp4"), size: CGSize(width: 64, height: 40))
+        let cell = try #require(cells("<video src=\"clip.mp4\" autoplay loop></video>", document: folder.appending(path: "a.md")).first)
+        let window = NSWindow(
+            contentRect: NSRect(x: -10000, y: -10000, width: 600, height: 400),
+            styleMask: [.borderless], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let view = MarkdownTextView.make()
+        view.frame = NSRect(x: 0, y: 0, width: 600, height: 400)
+        window.contentView = view
+        window.alphaValue = 0
+        window.orderFrontRegardless()
+        view.reduceMotion = { false }
+        view.isWindowVisible = { _ in true }
+        let attachment = NSTextAttachment()
+        attachment.attachmentCell = cell
+        view.textStorage?.setAttributedString(NSAttributedString(attachment: attachment))
+        view.placeMedia()
+        #expect(try await Self.poll { cell.player != nil })
+        view.placeMedia()
+        let player = try #require(cell.player)
+        let playerView = try #require(cell.view as? MarkdownPlayerView)
+        #expect(player.isPlaying)
+
+        // The click goes to the video, not to a view inside the player.
+        let center = playerView.convert(NSPoint(x: playerView.bounds.midX, y: playerView.bounds.midY), to: nil)
+        #expect(window.contentView?.hitTest(view.superview?.convert(center, from: nil) ?? center) === playerView)
+        func click() throws {
+            func event(_ type: NSEvent.EventType) throws -> NSEvent {
+                try #require(NSEvent.mouseEvent(
+                    with: type, location: center, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+                ))
+            }
+            // A view that tracks the click reads the mouse-up from the queue.
+            try window.postEvent(event(.leftMouseUp), atStart: false)
+            try window.sendEvent(event(.leftMouseDown))
+        }
+        try click()
+        #expect(!player.isPlaying)
+        // A draw keeps it stopped.
+        view.placeMedia()
+        #expect(!player.isPlaying)
+        try click()
+        #expect(player.isPlaying)
     }
 
     @Test
@@ -391,6 +473,11 @@ struct MarkdownMediaTests {
     }
 
     // MARK: Helpers
+
+    /// The views inside `view`, at any depth.
+    static func parts(of view: NSView) -> [NSView] {
+        view.subviews.flatMap { [$0] + parts(of: $0) }
+    }
 
     static func writePNG(_ url: URL, size: CGSize) throws {
         let image = NSImage(size: size, flipped: false) { rect in

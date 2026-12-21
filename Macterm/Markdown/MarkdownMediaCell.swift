@@ -263,8 +263,19 @@ final class MarkdownVideoBox: NSBox {
         )
         let row = NSStackView(views: [icon, name, button])
         row.edgeInsets = NSEdgeInsets(top: 6, left: 12, bottom: 6, right: 8)
+        row.translatesAutoresizingMaskIntoConstraints = false
         contentViewMargins = .zero
-        contentView = row
+        // The row has the width of the box, so a long name is cut in the box.
+        // As the content view itself, the row takes the width of its text.
+        let content = NSView()
+        content.addSubview(row)
+        NSLayoutConstraint.activate([
+            row.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            row.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            row.topAnchor.constraint(equalTo: content.topAnchor),
+            row.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+        ])
+        contentView = content
     }
 
     @available(*, unavailable)
