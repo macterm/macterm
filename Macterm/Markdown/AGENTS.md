@@ -37,7 +37,8 @@ This file loads when you work in `Macterm/Markdown/`. The root `AGENTS.md` has t
 - A local image has its size before the first draw. A web image and a video take their space when they arrive. Until then, and when it cannot load, the cell draws its label: the alt text, or the file name of a video. A copy has the label in the place of the cell. Find does not see the label.
 - A paragraph that is only a link to a GitHub video attachment is that video (`MarkdownMedia.isGitHubVideo`). Its label is the link.
 - **`MarkdownVideoPlayer` has the video rules.** A video is muted at the start. `autoplay` with `loop` has no controls, and a click plays or stops it. With Reduce Motion on, nothing plays by itself. A video off screen pauses, and plays again on screen if it played before. A GIF moves only on screen, and not with Reduce Motion.
-- A video that does not play in the text (WebM, or one that does not load) is a `MarkdownVideoBox`: its label and Open in Browser.
+- A video that does not play in the text (WebM, or one that does not load) is a `MarkdownVideoBox`: its label and Open in Browser. The label is cut in the middle and stays in the box. A box under `MarkdownVideoBox.rowWidth` puts the button under the label, so the label always shows.
+- **A video with no controls takes every click itself** (`MarkdownPlayerView.hitTest`). After the first click, AVPlayerView puts views of its own over the video, and they take the next clicks. `MarkdownPaneTests` clicks it through the real pane.
 - A new text of the same file (a reload, a new text size) takes the cells of the text before (`MarkdownBuilder` `reusing:`). A video then plays on, and a web image does not load again. A local image is read again, because the reload can come from a new image.
 
 ## The color of code

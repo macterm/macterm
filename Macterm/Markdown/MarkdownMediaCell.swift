@@ -52,7 +52,10 @@ final class MarkdownMediaCell: NSTextAttachmentCell {
 
     /// The size in the text. With no media yet, it is the size of the label.
     private func size(room: CGFloat) -> CGSize {
-        if isBox { return CGSize(width: min(room, 360 * scale), height: MarkdownVideoBox.height) }
+        if isBox {
+            let width = min(room, 360 * scale)
+            return CGSize(width: width, height: MarkdownVideoBox.height(width: width))
+        }
         guard let natural else {
             let size = label.size()
             return CGSize(width: min(ceil(size.width), room), height: ceil(size.height))
@@ -225,6 +228,14 @@ final class MarkdownPlayerView: AVPlayerView {
         fatalError("init(coder:) is not used")
     }
 
+    /// A video with no controls takes each click itself. The views of
+    /// AVPlayerView inside it take a click after the first one, and the
+    /// click then does nothing (UI review 1054).
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard !video.showsControls else { return super.hitTest(point) }
+        return frame.contains(point) ? self : nil
+    }
+
     override func mouseDown(with event: NSEvent) {
         if video.showsControls { super.mouseDown(with: event) } else { video.click() }
     }
@@ -236,20 +247,22 @@ final class MarkdownPlayerView: AVPlayerView {
 }
 
 /// A video that does not play in the text, such as WebM: its label and
-/// Open in Browser.
+/// Open in Browser. A narrow box puts the button under the name, so the name
+/// always shows (UI review 1054).
 final class MarkdownVideoBox: NSBox {
-    static let height: CGFloat = 44
+    /// Under this width, the button goes under the name.
+    static let rowWidth: CGFloat = 300
+
+    /// The height of a box of `width`: one line, or the name and the button.
+    static func height(width: CGFloat) -> CGFloat {
+        width < rowWidth ? 68 : 44
+    }
 
     private let url: URL
+    private let row: NSStackView
 
     init(_ media: MarkdownMedia) {
         url = media.source.url
-        super.init(frame: .zero)
-        boxType = .custom
-        cornerRadius = 8
-        borderWidth = 0
-        fillColor = .quaternarySystemFill
-        titlePosition = .noTitle
         let icon = NSImageView(image: NSImage(systemSymbolName: "film", accessibilityDescription: nil) ?? NSImage())
         icon.contentTintColor = .secondaryLabelColor
         let name = NSTextField(labelWithString: media.label)
@@ -258,10 +271,19 @@ final class MarkdownVideoBox: NSBox {
         name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let button = NSButton(
             title: String(localized: "Open in Browser", comment: "Button beside a video in a Markdown document that Macterm cannot play"),
-            target: self,
-            action: #selector(openInBrowser)
+            target: nil,
+            action: nil
         )
-        let row = NSStackView(views: [icon, name, button])
+        let title = NSStackView(views: [icon, name])
+        row = NSStackView(views: [title, button])
+        super.init(frame: .zero)
+        button.target = self
+        button.action = #selector(openInBrowser)
+        boxType = .custom
+        cornerRadius = 8
+        borderWidth = 0
+        fillColor = .quaternarySystemFill
+        titlePosition = .noTitle
         row.edgeInsets = NSEdgeInsets(top: 6, left: 12, bottom: 6, right: 8)
         row.translatesAutoresizingMaskIntoConstraints = false
         contentViewMargins = .zero
@@ -274,8 +296,23 @@ final class MarkdownVideoBox: NSBox {
             row.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             row.topAnchor.constraint(equalTo: content.topAnchor),
             row.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+            // Two lines: the name line is never wider than the box.
+            title.widthAnchor.constraint(lessThanOrEqualTo: row.widthAnchor, constant: -(row.edgeInsets.left + row.edgeInsets.right)),
         ])
         contentView = content
+        arrange(width: 0)
+    }
+
+    override func setFrameSize(_ size: NSSize) {
+        super.setFrameSize(size)
+        arrange(width: size.width)
+    }
+
+    private func arrange(width: CGFloat) {
+        let stacked = width < Self.rowWidth
+        row.orientation = stacked ? .vertical : .horizontal
+        row.alignment = stacked ? .leading : .centerY
+        row.spacing = stacked ? 6 : 8
     }
 
     @available(*, unavailable)

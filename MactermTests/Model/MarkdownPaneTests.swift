@@ -367,4 +367,91 @@ struct MarkdownPaneTests {
         let panes = try #require(relaunched.model.tab(tabID)).splitRoot.allPanes()
         #expect(panes.map(\.markdownFile) == [Self.file])
     }
+
+    // MARK: - A click on a video
+
+    /// A click goes through the window, the split tree, the pane's overlays
+    /// and the document to the video, as in the app (UI reviews 1042, 1054).
+    @Test
+    func a_click_in_the_pane_stops_and_plays_a_video_with_no_controls() async throws {
+        let folder = TestModel.folder("markdown-video-click")
+        _ = try await MarkdownMediaTests.makeClip(at: folder.appending(path: "clip.mp4"), size: CGSize(width: 320, height: 180))
+        let file = folder.appending(path: "a.md")
+        try "Text\n\n<video src=\"clip.mp4\" autoplay loop></video>\n\nMore text\n".write(to: file, atomically: true, encoding: .utf8)
+
+        let state = TestModel.appState()
+        let project = TestModel.project(state, name: "p", path: folder.path(percentEncoded: false))
+        let tab = try #require(state.model.tabs(of: project.id).first)
+        let terminal = try #require(tab.splitRoot.allPanes().first)
+        #expect(state.writer.paneReplace(
+            terminal.id,
+            with: Pane(projectPath: folder.path(percentEncoded: false), projectID: project.id, markdown: file.path(percentEncoded: false))
+        ))
+        let document = try #require(state.model.tab(tab.id)?.splitRoot.allPanes().first)
+        let windowID = UUID()
+        let window = NSWindow(
+            contentRect: NSRect(x: -10000, y: -10000, width: 600, height: 500),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = NSHostingView(rootView: SplitTreeView(
+            node: .pane(document),
+            focusedPaneID: document.id,
+            isActiveProject: true,
+            projectID: project.id,
+            isSplit: false,
+            onFocusPane: { _ in },
+            onSplit: { _, _, _ in },
+            onClosePane: { _ in },
+            onAdaptiveBackgroundChange: { _, _ in }
+        ).environment(state).environment(\.paneHost, .window(windowID)))
+        window.alphaValue = 0
+        window.orderFrontRegardless()
+        defer { window.contentView = nil }
+
+        let surface = try #require(SurfaceRegistry.shared.existingSurface(for: document, in: .window(windowID)))
+        #expect(try await MarkdownMediaTests.poll { surface.markdownView?.window === window })
+        let text = try #require(surface.markdownView?.textView)
+        // The window is off screen, so it counts as hidden. Here it counts as
+        // seen.
+        text.isWindowVisible = { _ in true }
+        text.reduceMotion = { false }
+        #expect(try await MarkdownMediaTests.poll {
+            window.displayIfNeeded()
+            text.placeMedia()
+            return text.mediaCells.first?.player?.isPlaying == true
+        })
+        let video = try #require(text.mediaCells.first?.view as? MarkdownPlayerView)
+        let player = video.video
+
+        let center = video.convert(NSPoint(x: video.bounds.midX, y: video.bounds.midY), to: nil)
+        func click() throws {
+            func event(_ type: NSEvent.EventType) throws -> NSEvent {
+                try #require(NSEvent.mouseEvent(
+                    with: type, location: center, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+                ))
+            }
+            try window.postEvent(event(.leftMouseUp), atStart: false)
+            try window.sendEvent(event(.leftMouseDown))
+        }
+        let hit = window.contentView?.hitTest(center)
+        #expect(hit === video, "The click goes to \(String(describing: hit))")
+        try click()
+        window.displayIfNeeded()
+        text.placeMedia()
+        #expect(!player.isPlaying)
+        // AVPlayerView adds a view of its own after a click. The next
+        // clicks go to the video too.
+        #expect(window.contentView?.hitTest(center) === video)
+        try click()
+        window.displayIfNeeded()
+        text.placeMedia()
+        #expect(player.isPlaying)
+        try click()
+        #expect(!player.isPlaying)
+    }
 }

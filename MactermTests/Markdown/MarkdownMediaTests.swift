@@ -259,24 +259,27 @@ struct MarkdownMediaTests {
         view.textStorage?.setAttributedString(NSAttributedString(attachment: attachment))
         view.placeMedia()
         let box = try #require(cell.view as? MarkdownVideoBox)
-        #expect(cell.cellSize().height == MarkdownVideoBox.height)
+        #expect(cell.cellSize().height == MarkdownVideoBox.height(width: 360))
         let labels = Self.parts(of: box).compactMap { ($0 as? NSTextField)?.stringValue }
         #expect(labels == ["clip.webm"])
         let buttons = Self.parts(of: box).compactMap { ($0 as? NSButton)?.title }
         #expect(buttons == ["Open in Browser"])
     }
 
-    @Test
-    func a_long_link_stays_in_its_box() async throws {
+    /// The name stays in the box, cut in the middle, and never goes away
+    /// (UI reviews 1042 and 1054). The widths are of the text: a wide pane,
+    /// a narrow one, and one where the button takes most of the row.
+    @Test(arguments: [600, 300, 200] as [CGFloat])
+    func a_long_name_stays_in_its_box_and_shows(width: CGFloat) async throws {
         let name = String(repeating: "0123456789abcdef", count: 8) + ".webm"
         let cell = try #require(cells("<video src=\"media/\(name)\"></video>").first)
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 600, height: 400),
+            contentRect: NSRect(x: 0, y: 0, width: width, height: 400),
             styleMask: [.borderless], backing: .buffered, defer: true
         )
         window.isReleasedWhenClosed = false
         let view = MarkdownTextView.make()
-        view.frame = NSRect(x: 0, y: 0, width: 600, height: 400)
+        view.frame = NSRect(x: 0, y: 0, width: width, height: 400)
         window.contentView = view
         let attachment = NSTextAttachment()
         attachment.attachmentCell = cell
@@ -284,16 +287,21 @@ struct MarkdownMediaTests {
         view.placeMedia()
         let box = try #require(cell.view as? MarkdownVideoBox)
         // The box takes its space after the label.
-        #expect(try await Self.poll { view.placeMedia()
-            return box.frame.width == 360
+        let room = width - 2 * (view.textContainer?.lineFragmentPadding ?? 0) - 2 * view.textContainerInset.width
+        #expect(try await Self.poll {
+            view.placeMedia()
+            let width = min(360, room)
+            return box.frame.size == CGSize(width: width, height: MarkdownVideoBox.height(width: width))
         })
-        window.layoutIfNeeded()
-        let parts = Self.parts(of: box).filter { $0 is NSTextField || $0 is NSButton }
-        #expect(parts.count == 2)
-        for part in parts {
+        box.layoutSubtreeIfNeeded()
+        let label = try #require(Self.parts(of: box).compactMap { $0 as? NSTextField }.first)
+        let button = try #require(Self.parts(of: box).compactMap { $0 as? NSButton }.first)
+        for part in [label, button] {
             let frame = part.convert(part.bounds, to: box)
             #expect(box.bounds.contains(frame), "\(part) at \(frame) is out of \(box.bounds)")
         }
+        #expect(label.frame.width >= 60, "The name is \(label.frame.width) pt wide in a box of \(box.frame.width) pt")
+        #expect(button.frame.width >= button.fittingSize.width || box.frame.width < 200)
     }
 
     @Test
