@@ -310,12 +310,33 @@ struct GhosttyConfigSourceTests {
         #expect(merged.map { GhosttyConfigText.values(of: "font-size", inConfigText: $0) } == ["2"])
     }
 
-    /// A value that is empty after its `?` is not a clear: libghostty
-    /// ignores it.
+    /// `~/` starts at `$HOME`. A value that is empty after its `?` is not a
+    /// clear: libghostty ignores it. `?` comes before the quotes.
     @Test
-    func a_tilde_include_starts_at_the_home_directory() {
+    func a_tilde_include_starts_at_the_home_directory() throws {
+        let home = try #require(ProcessInfo.processInfo.environment["HOME"])
         var includes: [String] = []
-        GhosttyConfigSource.addIncludes(of: "config-file = ~/x.ghostty\nconfig-file = ?", in: "/c/root", to: &includes)
-        #expect(includes == [("~/x.ghostty" as NSString).expandingTildeInPath])
+        let text = "config-file = ~/x.ghostty\nconfig-file = ?\nconfig-file = ?\"../y z\""
+        GhosttyConfigSource.addIncludes(of: text, in: "/c/d/root", to: &includes)
+        #expect(includes == [(home as NSString).appendingPathComponent("x.ghostty"), "/c/d/../y z"])
+    }
+
+    /// A clear in an include stops the loading: the entries after it go
+    /// in below the index that loads next.
+    @Test
+    func a_clear_in_an_include_stops_the_loading() {
+        let source = GhosttyConfigSource(
+            selection: GhosttyConfigSelection(loadsDefaultFiles: false, customPaths: ["/c/root"]),
+            applicationSupportConfigDirectory: appSupport,
+            xdgConfigDirectory: xdg
+        )
+        let files = [
+            "/c/root": "config-file = a\nconfig-file = b",
+            "/c/a": "font-size = 1\nconfig-file =\nconfig-file = c",
+            "/c/b": "font-size = 2",
+            "/c/c": "font-size = 3",
+        ]
+        let merged = text(of: source, files: files)
+        #expect(merged.map { GhosttyConfigText.values(of: "font-size", inConfigText: $0) } == ["1"])
     }
 }

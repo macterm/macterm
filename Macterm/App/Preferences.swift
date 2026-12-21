@@ -886,16 +886,16 @@ final class Preferences {
     /// copied.
     ///
     /// Only a setting that still has Macterm's default takes the copied
-    /// value (`TerminalSettings.filling`). On a new install that is every
-    /// setting. It also repairs an install where an earlier copy ran under
-    /// `Keys.retiredHasCopiedTerminalSettings`: that copy did not have the
-    /// font family on builds before #1216 and did not read the includes, and
-    /// a value that the user changed in Settings since stays.
+    /// value (`TerminalSettings.filling`). On a new install, that is every
+    /// setting. On an install where the earlier copy ran (flag
+    /// `macterm.terminal.copiedGhosttyConfig`), the copy adds the values that
+    /// the earlier copy did not read: the font family and the values in
+    /// includes. A value that the user changed in Settings stays. The
+    /// earlier flag stays set, so an earlier build does not copy again.
     @discardableResult
     func copyTerminalSettingsOnce(_ copied: () -> TerminalSettings) -> Bool {
         guard !defaults.bool(forKey: Keys.hasCopiedTerminalSettings) else { return false }
         defaults.set(true, forKey: Keys.hasCopiedTerminalSettings)
-        defaults.removeObject(forKey: Keys.retiredHasCopiedTerminalSettings)
         let settings = terminalSettings.filling(from: copied())
         isCopyingTerminalSettings = true
         defer { isCopyingTerminalSettings = false }
@@ -1372,9 +1372,6 @@ final class Preferences {
         }
 
         static let hasCopiedTerminalSettings = "macterm.terminal.copiedWholeGhosttyConfig"
-        /// The flag of the copy before it read the includes and, before
-        /// #1216, the font family (`copyTerminalSettingsOnce`).
-        static let retiredHasCopiedTerminalSettings = "macterm.terminal.copiedGhosttyConfig"
 
         /// A stored theme name that is empty reads as the default.
         private static func themeName(light: Bool) -> @Sendable (String) -> String {

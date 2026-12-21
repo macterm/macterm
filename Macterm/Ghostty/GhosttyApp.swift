@@ -421,6 +421,9 @@ final class GhosttyApp {
     private func copyTerminalSettingsOnce() {
         guard !MactermConfig.isHermetic else { return }
         Preferences.shared.copyTerminalSettingsOnce {
+            // Its init adds `~/.config/macterm/config.ghostty` to the custom
+            // files on the first launch, so the copy reads that file too.
+            _ = MactermConfig.shared
             var ignored: [String] = []
             let userLayers = buildConfig(missingPaths: &ignored, mactermLayers: false)
             defer { userLayers.map(ghostty_config_free) }

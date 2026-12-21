@@ -129,9 +129,9 @@ struct TerminalSettingsTests {
         ))
     }
 
-    /// An install where the earlier copy ran (its flag is set) and left the
-    /// font at the default gets the font, and keeps the size that the user
-    /// changed. The copy then runs no more. The copy sets the values with no
+    /// An install where the earlier copy left the font at the default gets
+    /// the font, and keeps the size that the user changed. The copy then
+    /// runs no more. The copy sets the values with no
     /// config reload, so the test changes them only through it.
     @Test
     func the_copy_repairs_an_install_where_the_earlier_copy_ran() throws {
@@ -144,7 +144,6 @@ struct TerminalSettingsTests {
         store.removeObject(forKey: Preferences.Keys.hasCopiedTerminalSettings)
         preferences.copyTerminalSettingsOnce { changed }
         store.removeObject(forKey: Preferences.Keys.hasCopiedTerminalSettings)
-        store.set(true, forKey: Preferences.Keys.retiredHasCopiedTerminalSettings)
 
         var copied = TerminalSettings.defaults
         copied.fontFamily = "Iosevka Term"
@@ -152,7 +151,6 @@ struct TerminalSettingsTests {
         #expect(preferences.copyTerminalSettingsOnce { copied })
         #expect(preferences.terminalFontFamily == "Iosevka Term")
         #expect(preferences.terminalFontSize == 20)
-        #expect(store.object(forKey: Preferences.Keys.retiredHasCopiedTerminalSettings) == nil)
         #expect(!preferences.copyTerminalSettingsOnce { .defaults })
     }
 

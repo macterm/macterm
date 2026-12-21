@@ -20,7 +20,8 @@ struct GhosttyConfigSelection: Equatable {
     }
 }
 
-/// Loads the selected config and exposes the same root files to raw-text consumers.
+/// Loads the selected config, and gives its text, includes too, to the
+/// readers of raw text.
 struct GhosttyConfigSource {
     struct DefaultFileLocation: Equatable, Identifiable {
         let searchedPath: String
@@ -111,7 +112,8 @@ struct GhosttyConfigSource {
     /// The `config-file` values of one file, as libghostty parses a path
     /// (`Path.parse`, `Path.expand`): a leading `?` (a file that can be
     /// missing) and one pair of quotes are removed, `~/` is the home
-    /// directory, and a relative path starts at the folder of the file.
+    /// directory (`$HOME`, as libghostty's `expandHome`), and a relative path
+    /// starts at the folder of the file.
     static func addIncludes(of text: String, in file: String, to includes: inout [String]) {
         for value in GhosttyConfigText.values(of: "config-file", inConfigText: text) {
             guard !value.isEmpty else {
@@ -124,7 +126,8 @@ struct GhosttyConfigSource {
             }
             guard !path.isEmpty else { continue }
             if path.hasPrefix("~/") {
-                path = (path as NSString).expandingTildeInPath
+                let home = ProcessInfo.processInfo.environment["HOME"].flatMap { $0.isEmpty ? nil : $0 } ?? NSHomeDirectory()
+                path = (home as NSString).appendingPathComponent(String(path.dropFirst(2)))
             } else if !path.hasPrefix("/") {
                 path = ((file as NSString).deletingLastPathComponent as NSString).appendingPathComponent(path)
             }
@@ -176,8 +179,11 @@ struct GhosttyConfigSource {
         } ?? (fallbackXDGConfigDirectory as NSString).expandingTildeInPath
     }
 
+    /// Only a regular file (or a link to one), as libghostty: a FIFO or a
+    /// device would block the read.
     private static func readFile(_ path: String) throws -> String {
-        try String(contentsOfFile: path, encoding: .utf8)
+        guard resolvedRegularFilePath(path) != nil else { throw CocoaError(.fileReadNoPermission) }
+        return try String(contentsOfFile: path, encoding: .utf8)
     }
 
     private static func resolvedRegularFilePath(_ path: String) -> String? {
