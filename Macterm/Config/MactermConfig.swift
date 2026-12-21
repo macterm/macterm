@@ -332,12 +332,12 @@ final class MactermConfig {
         }
 
         overrides.append(contentsOf: animations.overrideLines)
-        // Settings → Appearance → Terminal: Macterm's settings win over the
-        // ghostty config for these keys, with no state where they are not set.
-        overrides.append(contentsOf: terminal.overrideLines)
         // Settings → General → Closing: the setting wins over the ghostty
         // config, as the terminal settings do.
         overrides.append("confirm-close-surface = \(confirmCloseSurface.rawValue)")
+        // Settings → Appearance → Terminal: Macterm's settings win over the
+        // ghostty config for these keys, with no state where they are not set.
+        overrides.append(contentsOf: terminal.overrideLines)
 
         return overrides.joined(separator: "\n") + "\n"
     }

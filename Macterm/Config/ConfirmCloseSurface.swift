@@ -11,7 +11,7 @@
 /// for `true`, because the surface cannot see a remote program.
 ///
 /// The raw values are ghostty's enum tag names.
-enum ConfirmCloseSurface: String, CaseIterable, Identifiable, Sendable {
+enum ConfirmCloseSurface: String, CaseIterable, Identifiable {
     case `false`
     case `true`
     case always
@@ -43,3 +43,5 @@ enum ConfirmCloseSurface: String, CaseIterable, Identifiable, Sendable {
         self == .true
     }
 }
+
+extension ConfirmCloseSurface: PreferenceValue {}

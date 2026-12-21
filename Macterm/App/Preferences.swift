@@ -1470,7 +1470,6 @@ extension SidebarPeekStyle: PreferenceValue {}
 extension WindowGlassStyle: PreferenceValue {}
 extension QuickTerminalAdjustMode: PreferenceValue {}
 extension ScratchTabLifetime: PreferenceValue {}
-extension ConfirmCloseSurface: PreferenceValue {}
 extension SidebarIconSize: PreferenceValue {}
 extension UpdateChannel: PreferenceValue {}
 extension PasswordAutofillAuthentication: PreferenceValue {}

@@ -753,8 +753,10 @@ private struct GeneralSettings: View {
                     }
                 } label: {
                     Text("Ask before closing")
-                    Text("Asks before a close, a quit or a session restart ends a program. The macterm command then refuses the close without --force.")
-                        .settingsDescription()
+                    Text(
+                        "Asks before a close, a quit or a session restart ends a program. The macterm command then needs --force to close."
+                    )
+                    .settingsDescription()
                 }
                 .onChange(of: confirmCloseSurface) { _, v in
                     Preferences.shared.confirmCloseSurface = v
