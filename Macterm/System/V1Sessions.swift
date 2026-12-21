@@ -245,9 +245,11 @@ enum V1Sessions {
     ///
     /// A process that exits (`P_WEXIT`, which a zombie also has) is not in
     /// the list: it runs no program, and the kernel gives no argv for it
-    /// (`EINVAL`) while `kill(pid, 0)` still finds it. Each `zmx` client
-    /// that ended and that its parent did not collect yet made the scan
-    /// fail (issue 1050).
+    /// (`EINVAL`) while `kill(pid, 0)` still finds it. A `zmx` client that
+    /// ended and that its parent did not collect yet made the scan fail
+    /// (issue 1050). A `zmx` can also exit after the read of the table: when
+    /// its argv cannot be read, the scan reads that process again
+    /// (`runs(pid:)`).
     static func snapshot() -> [Process]? {
         var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_RUID, Int32(bitPattern: getuid())]
         var table: [kinfo_proc] = []
@@ -276,8 +278,10 @@ enum V1Sessions {
             if comm == "zmx" {
                 if let read = ProcessInspector.argv(pid: pid) {
                     argv = read
-                } else if kill(pid, 0) == 0 || errno == EPERM {
+                } else if runs(pid: pid) {
                     return nil
+                } else {
+                    continue
                 }
             } else if comm == "server" || comm == "macterm" {
                 argv = ProcessInspector.argv(pid: pid) ?? []
@@ -292,5 +296,15 @@ enum V1Sessions {
             ))
         }
         return processes
+    }
+
+    /// True when `pid` is in the process table and does not exit. A read
+    /// that fails counts as "runs": the scan then fails closed.
+    private static func runs(pid: pid_t) -> Bool {
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        guard sysctl(&mib, 4, &info, &size, nil, 0) == 0 else { return true }
+        return size > 0 && info.kp_proc.p_flag & P_WEXIT == 0
     }
 }
