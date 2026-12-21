@@ -7789,6 +7789,23 @@
         }
       }
     },
+    "Open in Browser" : {
+      "comment" : "Button beside a video in a Markdown document that Macterm cannot play",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "브라우저에서 열기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在浏览器中打开"
+          }
+        }
+      }
+    },
     "Open in Editor" : {
       "localizations" : {
         "ko" : {

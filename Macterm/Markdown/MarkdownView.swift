@@ -232,7 +232,9 @@ final class MarkdownView: NSView {
         let place = textView.firstVisible
         let old = textView.string
         let oldBlocks = codeBlocks
-        let builder = MarkdownBuilder(outline: outline, scale: scale, openSections: openSections)
+        // A new text of the same file keeps its images and videos.
+        let cells = textView.string.isEmpty || builder == nil ? [] : textView.mediaCells
+        let builder = MarkdownBuilder(outline: outline, document: url, scale: scale, openSections: openSections, reusing: cells)
         self.builder = builder
         textView.scale = scale
         let text = builder.build()

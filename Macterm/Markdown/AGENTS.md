@@ -26,8 +26,21 @@ This file loads when you work in `Macterm/Markdown/`. The root `AGENTS.md` has t
 - `MarkdownOutline` finds the headings and the sections before the text exists, because the text of a closed section is not built. Its anchors are those of GitHub.
 - A closed or open `<details>` section replaces only its own text (`MarkdownBuilder.setOpen`, found by the attribute `markdownSections`).
 - Find does not reach the text of a closed section, for the same reason.
-- An image shows its alt text, and a video its file name. `MarkdownBuilder` has one function for each.
 - The emoji names are in `emoji.txt` (gemoji). `MarkdownLicenses.txt` has the licenses of gemoji, swift-cmark and Prism, and the app bundle must include it.
+
+## Images and videos
+
+- **An image or a video is a `MarkdownMediaCell` in the text.** It is a TextKit 1 attachment cell. The cell gives the space.
+- **`MarkdownTextView.placeMedia` puts a real view in that space before each draw**: `MarkdownImageView` (`NSImageView`, which plays a GIF) or `MarkdownPlayerView` (`AVPlayerView`). Never place a view during a draw: it is then missing after a change. Only the cells near the screen have views.
+- **One rule gives the sources** (`MarkdownMedia.Source`): a local file, or `https`. A source that the rule refuses shows the alt text.
+- **The web gets no cookie and no referrer** (`MarkdownMediaLoader`). Its session has no cookie store. A redirect goes only to `https`. The bytes go to a file as they come, and a file over the limit stops: 20 MB for an image, 100 MB for a video.
+- **A video plays only from a local MP4 or QuickTime file** (`MarkdownMediaLoader.videoExtensions`). A web video is first a file of its own. Another type, such as a playlist, would let the player get more from the web by itself.
+- A local image has its size before the first draw. A web image and a video take their space when they arrive. Until then, and when it cannot load, the cell draws its label: the alt text, or the file name of a video. A copy has the label in the place of the cell. Find does not see the label.
+- A paragraph that is only a link to a GitHub video attachment is that video (`MarkdownMedia.isGitHubVideo`). Its label is the link.
+- **`MarkdownVideoPlayer` has the video rules.** A video is muted at the start. `autoplay` with `loop` has no controls, and a click plays or stops it. With Reduce Motion on, nothing plays by itself. A video off screen pauses, and plays again on screen if it played before. A GIF moves only on screen, and not with Reduce Motion.
+- A video that does not play in the text (WebM, or one that does not load) is a `MarkdownVideoBox`: its label and Open in Browser. The label is cut in the middle and stays in the box. A box under `MarkdownVideoBox.rowWidth` puts the button under the label, so the label always shows.
+- **A video with no controls takes every click itself** (`MarkdownPlayerView.hitTest`). After the first click, AVPlayerView puts views of its own over the video, and they take the next clicks. `MarkdownPaneTests` clicks it through the real pane.
+- A new text of the same file (a reload, a new text size) takes the cells of the text before (`MarkdownBuilder` `reusing:`). A video then plays on, and a web image does not load again. A local image is read again, because the reload can come from a new image.
 
 ## The color of code
 

@@ -61,14 +61,29 @@ final class MarkdownBuilder {
     /// Anchors that wait for the next character.
     private var pendingAnchors: [String] = []
 
-    init(outline: MarkdownOutline, scale: CGFloat = 1, openSections: [String: Bool] = [:]) {
+    /// The file of the document. Images and videos are relative to it.
+    private let document: URL
+    /// Cells of the text before, for the same images and videos: a new text
+    /// of the same file keeps a video playing and an image loaded.
+    private var reusable: [MarkdownMediaCell]
+
+    init(
+        outline: MarkdownOutline,
+        document: URL,
+        scale: CGFloat = 1,
+        openSections: [String: Bool] = [:],
+        reusing cells: [MarkdownMediaCell] = []
+    ) {
         self.outline = outline
+        self.document = document
         self.scale = scale
         self.openSections = openSections
+        reusable = cells
     }
 
     func build() -> NSAttributedString {
         let style = Style(size: size(of: .body))
+        defer { reusable = [] }
         return collect {
             walk(outline.root, style)
             endParagraph(style)
@@ -329,6 +344,7 @@ final class MarkdownBuilder {
         var style = outer
         if let anchor = node.attributes["id"] ?? node.attributes["name"] { pendingAnchors.append(anchor) }
         if let alignment = Self.alignments[node.attributes["align"]?.lowercased() ?? ""] { style.alignment = alignment }
+        if node.tag == "p", let video = Self.gitHubVideo(node) { return self.video(video, outer: outer, style) }
         if Self.blocks.contains(node.tag) { return block(node, outer: outer, style) }
         switch node.tag {
         case "h1",
@@ -690,18 +706,76 @@ final class MarkdownBuilder {
 
     // MARK: Images and videos
 
-    /// The place of an image: its alt text.
+    /// An image, or its alt text when the viewer does not load its source.
     private func image(_ node: MarkdownNode, _ style: Style) {
-        add(node.attributes["alt"] ?? "", style)
+        let alt = node.attributes["alt"] ?? ""
+        guard let src = node.attributes["src"], let source = MarkdownMedia.Source(src, from: document) else { return add(alt, style) }
+        let media = MarkdownMedia(
+            kind: .image,
+            source: source,
+            label: alt,
+            width: MarkdownMedia.number(node.attributes["width"]),
+            height: MarkdownMedia.number(node.attributes["height"])
+        )
+        append(cell(media, style))
     }
 
-    /// The place of a video: its file name, because a video has no alt text.
+    /// A video, in a paragraph of its own. Its label is its file name,
+    /// because a video has no alt text. A video with no source that the
+    /// viewer loads shows the text in it.
     private func video(_ node: MarkdownNode, outer: Style, _ style: Style) {
-        guard let source = node.attributes["src"] ?? node.first("source")?.attributes["src"],
-              let name = URL(string: source)?.lastPathComponent
-        else { return block(node, outer: outer, style) }
+        /// libxml2 puts a `<source>` in the one before it, because the tag has
+        /// no end.
+        func sources(in node: MarkdownNode) -> [String?] {
+            node.children.filter { $0.tag == "source" }.flatMap { [$0.attributes["src"]] + sources(in: $0) }
+        }
+        let sources = ([node.attributes["src"]] + sources(in: node))
+            .compactMap { $0.flatMap { MarkdownMedia.Source($0, from: document) } }
+        // A `<source>` that AVFoundation can play comes first.
+        let media = sources.map { source in
+            MarkdownMedia(
+                kind: .video(loops: node.attributes["loop"] != nil, autoplays: node.attributes["autoplay"] != nil),
+                source: source,
+                label: node.attributes["data-macterm-label"] ?? source.url.lastPathComponent,
+                width: MarkdownMedia.number(node.attributes["width"]),
+                height: MarkdownMedia.number(node.attributes["height"])
+            )
+        }
+        guard let media = media.first(where: \.playsInText) ?? media.first else {
+            return block(node, outer: outer, style)
+        }
         endParagraph(outer)
-        add(name, style)
+        append(cell(media, style))
         endParagraph(style)
+    }
+
+    /// A paragraph that is only a link to a video that GitHub keeps, as
+    /// GitHub writes a video: the link becomes the video. Its label is the
+    /// link, which shows when the video does not load (a private one).
+    private static func gitHubVideo(_ node: MarkdownNode) -> MarkdownNode? {
+        let parts = node.children.filter { !($0.tag == MarkdownNode.textTag && $0.text.allSatisfy(\.isWhitespace)) }
+        guard parts.count == 1, parts[0].tag == "a", let href = parts[0].attributes["href"],
+              parts[0].plain.trimmingCharacters(in: .whitespaces) == href,
+              let url = URL(string: href), MarkdownMedia.isGitHubVideo(url)
+        else { return nil }
+        return MarkdownNode(tag: "video", attributes: ["src": href, "controls": "", "data-macterm-label": href])
+    }
+
+    private func cell(_ media: MarkdownMedia, _ style: Style) -> NSAttributedString {
+        let cell: MarkdownMediaCell
+        // A local image is read again, because a reload can come from a new
+        // image.
+        if !(media.kind == .image && media.source.url.isFileURL), let index = reusable.firstIndex(where: { $0.media == media }) {
+            cell = reusable.remove(at: index)
+            cell.scale = scale
+            cell.labelAttributes = attributes(style)
+        } else {
+            cell = MarkdownMediaCell(media, scale: scale, labelAttributes: attributes(style))
+        }
+        let attachment = NSTextAttachment()
+        attachment.attachmentCell = cell
+        let text = NSMutableAttributedString(attachment: attachment)
+        text.addAttributes(attributes(style), range: NSRange(location: 0, length: text.length))
+        return text
     }
 }
