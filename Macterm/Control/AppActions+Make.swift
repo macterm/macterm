@@ -190,7 +190,8 @@ extension AppActions {
         guard file.hasPrefix("/") else {
             throw Failure(code: "invalid_args", message: "the file must be an absolute path", hint: "use a path that starts with /")
         }
-        let path = URL(fileURLWithPath: file).standardizedFileURL.path(percentEncoded: false)
+        // No directory hint: a URL that reads the disk adds a slash to a folder.
+        let path = URL(filePath: file, directoryHint: .notDirectory).standardizedFileURL.path(percentEncoded: false)
         // `stat` follows a link. The view reads only a regular file: a FIFO
         // or a device with a Markdown name is refused here, not in the pane.
         var info = stat()
@@ -201,7 +202,7 @@ extension AppActions {
             }
             throw Failure(code: "not_found", message: "no file at \(path)")
         }
-        guard info.st_mode & S_IFMT == S_IFREG, AppState.isMarkdown(URL(fileURLWithPath: path)) else {
+        guard info.st_mode & S_IFMT == S_IFREG, AppState.isMarkdown(URL(filePath: path, directoryHint: .notDirectory)) else {
             throw Failure(
                 code: "invalid_args",
                 message: "\(path) is not a Markdown file",
