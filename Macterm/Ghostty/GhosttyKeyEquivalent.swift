@@ -5,15 +5,15 @@ import GhosttyKit
 /// menu item of a ghostty action (Copy, Paste, Jump to Top) shows the key that
 /// the loaded config binds to that action.
 ///
-/// `ghostty_config_menu_trigger` (fork patch 0034) gives the trigger. It is
-/// `ghostty_config_trigger` with performable bindings: ghostty's default ⌘C
-/// and ⌘V are performable, and `ghostty_config_trigger` gives only the Copy
-/// and Paste keys of some keyboards for them, which a menu cannot show. The
-/// menu trigger is the trigger of `ghostty_config_trigger` when it has
-/// modifiers. Otherwise it is the last single-key trigger of the action with
-/// modifiers, performable or not. For an action with no binding, a binding
-/// that `unbind` removed, or a binding that is only a sequence (`ctrl+a>c`),
-/// it gives a zero trigger. Each of these shows no key.
+/// `ghostty_config_menu_trigger` (fork patch 0034) gives the last trigger of
+/// the action that has modifiers, else the last trigger. It includes
+/// performable triggers, which `ghostty_config_trigger` leaves out: ghostty's
+/// default ⌘C and ⌘V are performable. It never gives a sequence (`ctrl+a>c`)
+/// or a chain. For an action with no binding, a binding that `unbind`
+/// removed, or a binding that is only a sequence, it gives a zero trigger,
+/// which shows no key. When the trigger that it gives is a key that a menu
+/// cannot show (below), the item shows no key, also if another trigger of the
+/// action can show.
 ///
 /// A context menu's key equivalent acts only while the menu is open. The
 /// pane's own key handling still performs the binding, with its performable
