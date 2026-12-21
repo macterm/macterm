@@ -107,7 +107,8 @@ final class MactermConfig {
                 smoothCursor: Preferences.shared.smoothCursor,
                 cursorMorph: Preferences.shared.cursorMorph,
                 trail: Preferences.shared.cursorTrail
-            )
+            ),
+            terminal: Preferences.shared.terminalSettings
         )
         write(Data(body.utf8), to: overridesURL)
     }
@@ -189,10 +190,10 @@ final class MactermConfig {
     /// `macterm-defaults.conf` (`defaultsBody`, loaded first) and the
     /// commented template of `~/.config/macterm/config.ghostty`
     /// (`MactermConfigFile`), so the two can never drift. The user's Ghostty
-    /// config overrides any line here without needing to know it exists. Three
-    /// kinds of line live in it:
+    /// config overrides any line here without needing to know it exists. Two
+    /// kinds of line live in it (the theme, the font size and the padding are
+    /// Macterm's settings, in the overrides: `TerminalSettings`):
     ///
-    /// - First-launch taste (theme, font size, padding).
     /// - **Macterm's default for a ghostty key Macterm itself applies**, where
     ///   that default departs from ghostty's. Macterm reads `macos-shortcuts`
     ///   `tab-inherit-working-directory` / `split-inherit-working-directory`,
@@ -211,24 +212,8 @@ final class MactermConfig {
     /// keys together. `MactermConfigTests` pins the departures.
     static let defaults: [Default] = [
         .init(
-            line: "theme = eyesclosed",
-            note: "The color theme: the name of a theme that Ghostty bundles, or the path to a theme file."
-        ),
-        .init(
-            line: "font-size = 16",
-            note: "The font size, in points."
-        ),
-        .init(
             line: "macos-option-as-alt = true",
             note: "The Option key sends Alt to the program in the pane. Set false to type special characters with it."
-        ),
-        .init(
-            line: "window-padding-x = 12",
-            note: "The space between the text and the left and right edges of a pane, in points."
-        ),
-        .init(
-            line: "window-padding-y = 12",
-            note: "The space between the text and the top and bottom edges of a pane, in points."
         ),
         // A new tab starts at the project root; ghostty would start it in the
         // focused surface's cwd. Splits keep ghostty's `true`.
@@ -298,7 +283,8 @@ final class MactermConfig {
         windowOpacity: Double,
         userConfigText: String?,
         shimDirectory: String,
-        animations: Animations = .none
+        animations: Animations = .none,
+        terminal: TerminalSettings = .defaults
     ) -> String {
         var overrides = [
             // Macterm composites window translucency at the AppKit level —
@@ -349,6 +335,9 @@ final class MactermConfig {
         }
 
         overrides.append(contentsOf: animations.overrideLines)
+        // Settings → Appearance → Terminal: Macterm's settings win over the
+        // ghostty config for these keys, with no state where they are not set.
+        overrides.append(contentsOf: terminal.overrideLines)
 
         return overrides.joined(separator: "\n") + "\n"
     }

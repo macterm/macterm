@@ -115,6 +115,7 @@ final class GhosttyApp {
         // before the first window can build its toolbar, i.e. here.
         let numericLocale = ProcessLocale.pinNumericToC()
         logger.info("LC_NUMERIC pinned to C (libghostty had set \(numericLocale, privacy: .public))")
+        copyTerminalSettingsOnce()
         let loaded = loadConfig()
         disabledCursorConfig = loaded.disabledCursor
         guard let cfg = loaded.config else {
@@ -301,6 +302,10 @@ final class GhosttyApp {
             return result
         }
         let oldScheme = windowScheme
+        // The new config goes to every surface, so a preview ends here.
+        let preview = themePreview
+        themePreview = nil
+        defer { preview?.free() }
         ghostty_app_update_config(app, newConfig)
         // Also update each existing surface so changes take effect immediately
         for (surface, cursorDisabled) in liveSurfaces() {
@@ -337,17 +342,103 @@ final class GhosttyApp {
     /// which is how Macterm's chrome adopts the new split side (see
     /// `adoptResolvedColors`). (Companion to issue #38.)
     func softReloadConfig() {
-        guard let app, let config else { return }
+        // During a theme preview, the preview's configs.
+        guard let app, let config = themePreview?.config ?? config else { return }
         ghostty_app_update_config(app, config)
         for (surface, cursorDisabled) in liveSurfaces() {
             ghostty_surface_update_config(surface, self.config(disabledCursor: cursorDisabled) ?? config)
         }
     }
 
+    // MARK: - Theme preview (Settings → Appearance → Terminal)
+
+    /// The configs of a theme preview: the app's config with the theme as
+    /// its last layer, and the same with the disabled cursor. In memory only.
+    private struct ThemePreview {
+        var theme: String
+        var config: ghostty_config_t
+        var disabledCursor: ghostty_config_t?
+
+        func free() {
+            ghostty_config_free(config)
+            if let disabledCursor { ghostty_config_free(disabledCursor) }
+        }
+    }
+
+    @ObservationIgnored
+    private var themePreview: ThemePreview?
+
+    /// True while a theme of the Settings menu shows in the app. Followers
+    /// that are slow (the Dock icon) wait for the choice
+    /// (`AdaptiveIconController`).
+    var isPreviewingTheme: Bool {
+        themePreview != nil
+    }
+
+    /// Shows `theme` in every pane and the window frame, in both light and
+    /// dark mode, with no file or preference written: the app's config with
+    /// `theme = <name>` as its last layer goes to the app and to each
+    /// surface. Nil goes back to the app's config, as it was. A reload of
+    /// the config (a choice in the menu saves, and reloads) ends a preview.
+    func previewTheme(_ theme: String?) {
+        guard let app, let config else { return }
+        guard theme != themePreview?.theme else { return }
+        let oldScheme = windowScheme
+        let previous = themePreview
+        if let theme {
+            let layer = "theme = \(TerminalSettings.themeValue(light: theme, dark: theme))\n"
+            guard let previewConfig = self.config(withLastLayer: layer) else {
+                // The preview in use, if any, stays as it is.
+                logger.warning("cannot build the config of the theme preview")
+                return
+            }
+            // Built every time: a remote pane can lose its connection
+            // during the preview.
+            let disabledCursor = self.config(withLastLayer: MactermConfig.disabledCursorBody + layer)
+            themePreview = ThemePreview(theme: theme, config: previewConfig, disabledCursor: disabledCursor)
+            ghostty_app_update_config(app, previewConfig)
+            for (surface, cursorDisabled) in liveSurfaces() {
+                ghostty_surface_update_config(surface, cursorDisabled ? disabledCursor ?? previewConfig : previewConfig)
+            }
+        } else {
+            themePreview = nil
+            softReloadConfig()
+        }
+        // The app and every surface have their new config now.
+        previous?.free()
+        // The window's light or dark look follows the theme in view.
+        if windowScheme != oldScheme {
+            resyncSurfaceScheme()
+        }
+        configVersion += 1
+        NotificationCenter.default.post(name: .mactermConfigDidChange, object: nil)
+    }
+
+    /// The first launch with Macterm's terminal settings copies the theme,
+    /// the font size and the padding of the user's ghostty config into them
+    /// (`TerminalSettings.copied`), so the look does not change at the
+    /// update. One time for this install, never under a hermetic run.
+    private func copyTerminalSettingsOnce() {
+        guard !MactermConfig.isHermetic else { return }
+        Preferences.shared.copyTerminalSettingsOnce {
+            var ignored: [String] = []
+            let userLayers = buildConfig(missingPaths: &ignored, mactermLayers: false)
+            defer { userLayers.map(ghostty_config_free) }
+            let theme = userLayers.flatMap { Keys.theme.read(from: $0) }
+            let settings = TerminalSettings.copied(theme: theme, userConfigText: MactermConfig.userGhosttyConfigText())
+            let summary = "theme \(settings.themeValue), font size \(settings.fontSize), padding \(settings.paddingX) \(settings.paddingY)"
+            logger.info("copied the terminal settings: \(summary, privacy: .public)")
+            return settings
+        }
+    }
+
     /// The config for a surface: the app's, or the one with the disabled
     /// cursor (built with it, `loadConfig`).
     func config(disabledCursor: Bool) -> ghostty_config_t? {
-        disabledCursor ? disabledCursorConfig ?? config : config
+        if let themePreview {
+            return disabledCursor ? themePreview.disabledCursor ?? themePreview.config : themePreview.config
+        }
+        return disabledCursor ? disabledCursorConfig ?? config : config
     }
 
     /// Every live surface: the panes, and the previews of Settings →
@@ -480,7 +571,7 @@ final class GhosttyApp {
     /// needs is the key's own business (`GhosttyConfigKey`); nil when no
     /// config has loaded, the getter fails or the value is unset.
     private func read<T>(_ key: GhosttyConfigKey<T>) -> T? {
-        guard let config else { return nil }
+        guard let config = themePreview?.config ?? config else { return nil }
         return key.read(from: config)
     }
 
@@ -661,21 +752,27 @@ final class GhosttyApp {
 
     /// One finalized config from the layers. `last`: one more file, after
     /// every other layer.
-    private func buildConfig(missingPaths: inout [String], last: String? = nil) -> ghostty_config_t? {
+    /// `mactermLayers` false: the user's files and their includes alone, for
+    /// the copy of their settings (`copyTerminalSettingsOnce`).
+    private func buildConfig(missingPaths: inout [String], mactermLayers: Bool = true, last: String? = nil) -> ghostty_config_t? {
         guard let cfg = ghostty_config_new() else { return nil }
         // Three-layer ghostty config:
-        //   1. Macterm defaults — tasteful first-launch values.
+        //   1. Macterm defaults — Macterm's values where they depart from
+        //      ghostty's.
         //   2. User's Ghostty config files, overriding any default. In automatic
         //      mode, libghostty loads its default roots; the custom files
         //      follow, among them `~/.config/macterm/config.ghostty`
-        //      (`MactermConfigFile`) unless the user removed it.
-        //   3. Macterm overrides — keys Macterm absolutely needs to control,
-        //      currently the background keys for the window-level translucency
-        //      contract (default-background paint, opacity value, blur).
-        //      Loaded last so it overrides the user.
+        //      (`MactermConfigFile`) unless the user removed it. Then the
+        //      `config-file` includes of those files.
+        //   3. Macterm overrides — keys Macterm absolutely needs to control
+        //      (the window-level translucency contract) and the settings of
+        //      Settings → Appearance → Terminal (`TerminalSettings`). Loaded
+        //      after the includes so it overrides the user.
         // libghostty merges last-wins, so this ordering produces:
         //   Macterm defaults < user's Ghostty config < Macterm overrides
-        MactermConfig.shared.defaultsPath.withCString { ghostty_config_load_file(cfg, $0) }
+        if mactermLayers {
+            MactermConfig.shared.defaultsPath.withCString { ghostty_config_load_file(cfg, $0) }
+        }
         let source = GhosttyConfigSource(selection: MactermConfig.userConfigSelection)
         missingPaths = source.load(
             loadDefaultFiles: { ghostty_config_load_default_files(cfg) },
@@ -688,8 +785,13 @@ final class GhosttyApp {
                 return true
             }
         )
-        MactermConfig.shared.overridesPath.withCString { ghostty_config_load_file(cfg, $0) }
+        // The `config-file` includes of the user's files, then the overrides,
+        // so that an include cannot win over a locked key or a setting of
+        // Settings → Appearance → Terminal either.
         ghostty_config_load_recursive_files(cfg)
+        if mactermLayers {
+            MactermConfig.shared.overridesPath.withCString { ghostty_config_load_file(cfg, $0) }
+        }
         last?.withCString { ghostty_config_load_file(cfg, $0) }
         ghostty_config_finalize(cfg)
         return cfg
@@ -746,6 +848,11 @@ final class GhosttyApp {
         resourcesDir.map { GhosttyResourceResolver.terminfoDirectory(forResourcesDir: $0) }
     }
 
+    /// The bundle's themes folder (`TerminalThemeCatalog`).
+    var themesDirectory: String? {
+        resourcesDir.map { ($0 as NSString).appendingPathComponent("themes") }
+    }
+
     // MARK: - Theme split resolution (issue #38)
 
     /// The two sides of the `theme` value that libghostty merged, from the
@@ -789,9 +896,11 @@ final class GhosttyApp {
         return SplitSides(light: light, dark: readSide(sides.dark, baseline: baseline))
     }
 
-    #if DEBUG
-    /// The app's config with `lines` as its last layer, for a debug probe
-    /// (`PaneProbe.capture`). The caller frees it.
+    /// The app's config with `lines` as its last layer: the theme of a
+    /// preview (`previewTheme`), and a debug probe (`PaneProbe.capture`).
+    /// libghostty reads a layer only from a file, so the layer is a file in
+    /// the temporary folder for the time of the load, and nothing reads it
+    /// again. The caller frees the config.
     func config(withLastLayer lines: String) -> ghostty_config_t? {
         let layer = FileManager.default.temporaryDirectory.appendingPathComponent("macterm-probe-\(UUID().uuidString).ghostty")
         defer { try? FileManager.default.removeItem(at: layer) }
@@ -804,7 +913,6 @@ final class GhosttyApp {
         var ignored: [String] = []
         return buildConfig(missingPaths: &ignored, last: layer.path)
     }
-    #endif
 
     /// The colors of the config with `side` as its last layer.
     private func readSide(_ side: String, baseline: ghostty_config_t) -> ResolvedColors? {

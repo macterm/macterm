@@ -793,6 +793,88 @@ final class Preferences {
         }
     }
 
+    // MARK: - Terminal
+
+    /// The theme in light mode (Settings → Appearance → Terminal). With the
+    /// other terminal settings, it wins over the ghostty config
+    /// (`TerminalSettings`).
+    var terminalLightTheme: String {
+        didSet {
+            Keys.terminalLightTheme.write(terminalLightTheme, to: defaults)
+            terminalSettingDidChange()
+        }
+    }
+
+    /// The theme in dark mode.
+    var terminalDarkTheme: String {
+        didSet {
+            Keys.terminalDarkTheme.write(terminalDarkTheme, to: defaults)
+            terminalSettingDidChange()
+        }
+    }
+
+    /// The font size of the panes, in points.
+    var terminalFontSize: Double {
+        didSet {
+            Keys.terminalFontSize.write(terminalFontSize, to: defaults)
+            terminalSettingDidChange()
+        }
+    }
+
+    /// The space between the text and the left and right edges of a pane.
+    var terminalPaddingX: Int {
+        didSet {
+            Keys.terminalPaddingX.write(terminalPaddingX, to: defaults)
+            terminalSettingDidChange()
+        }
+    }
+
+    /// The space between the text and the top and bottom edges of a pane.
+    var terminalPaddingY: Int {
+        didSet {
+            Keys.terminalPaddingY.write(terminalPaddingY, to: defaults)
+            terminalSettingDidChange()
+        }
+    }
+
+    /// True while `copyTerminalSettingsOnce` sets the values, which happens
+    /// before the first config load: no reload then.
+    @ObservationIgnored private var isCopyingTerminalSettings = false
+
+    private func terminalSettingDidChange() {
+        guard !isCopyingTerminalSettings else { return }
+        notifyConfigChanged()
+    }
+
+    var terminalSettings: TerminalSettings {
+        TerminalSettings(
+            lightTheme: terminalLightTheme,
+            darkTheme: terminalDarkTheme,
+            fontSize: terminalFontSize,
+            paddingX: terminalPaddingX,
+            paddingY: terminalPaddingY
+        )
+    }
+
+    /// Copies the theme, the font size and the padding of the user's ghostty
+    /// config into the terminal settings, one time for this install, before
+    /// the first config load (`GhosttyApp`). From then on, those lines of the
+    /// ghostty config do nothing. Returns true when it copied.
+    @discardableResult
+    func copyTerminalSettingsOnce(_ copied: () -> TerminalSettings) -> Bool {
+        guard !defaults.bool(forKey: Keys.hasCopiedTerminalSettings) else { return false }
+        defaults.set(true, forKey: Keys.hasCopiedTerminalSettings)
+        let settings = copied()
+        isCopyingTerminalSettings = true
+        defer { isCopyingTerminalSettings = false }
+        terminalLightTheme = settings.lightTheme
+        terminalDarkTheme = settings.darkTheme
+        terminalFontSize = settings.fontSize
+        terminalPaddingX = settings.paddingX
+        terminalPaddingY = settings.paddingY
+        return true
+    }
+
     // MARK: - Ghostty config
 
     /// The selected source for the user's Ghostty config.
@@ -1030,6 +1112,11 @@ final class Preferences {
         animatedSplits = Keys.animatedSplits.read(defaults)
         sidebarPeekStyle = Keys.sidebarPeekStyle.read(defaults)
         windowOpacity = Keys.windowOpacity.read(defaults)
+        terminalLightTheme = Keys.terminalLightTheme.read(defaults)
+        terminalDarkTheme = Keys.terminalDarkTheme.read(defaults)
+        terminalFontSize = Keys.terminalFontSize.read(defaults)
+        terminalPaddingX = Keys.terminalPaddingX.read(defaults)
+        terminalPaddingY = Keys.terminalPaddingY.read(defaults)
         windowBlurRadius = Keys.windowBlurRadius.read(defaults)
         windowGlassEnabled = Keys.windowGlassEnabled.read(defaults)
         windowGlassStyle = Keys.windowGlassStyle.read(defaults)
@@ -1227,6 +1314,34 @@ final class Preferences {
         static let animatedSplits = PreferenceStorageKey("macterm.terminal.animatedSplits", default: true)
         static let sidebarPeekStyle = PreferenceStorageKey("macterm.sidebar.presentation", default: SidebarPeekStyle.resizeTerminal)
         static let windowOpacity = PreferenceStorageKey("macterm.window.opacity", default: 0.8)
+        static let terminalLightTheme = PreferenceStorageKey(
+            "macterm.terminal.lightTheme", default: TerminalSettings.defaults.lightTheme, normalize: themeName(light: true)
+        )
+        static let terminalDarkTheme = PreferenceStorageKey(
+            "macterm.terminal.darkTheme", default: TerminalSettings.defaults.darkTheme, normalize: themeName(light: false)
+        )
+        static let terminalFontSize = PreferenceStorageKey("macterm.terminal.fontSize", default: TerminalSettings.defaults.fontSize) {
+            min(max($0, TerminalSettings.fontSizeRange.lowerBound), TerminalSettings.fontSizeRange.upperBound)
+        }
+
+        static let terminalPaddingX = PreferenceStorageKey("macterm.terminal.paddingX", default: TerminalSettings.defaults.paddingX) {
+            min(max($0, TerminalSettings.paddingRange.lowerBound), TerminalSettings.paddingRange.upperBound)
+        }
+
+        static let terminalPaddingY = PreferenceStorageKey("macterm.terminal.paddingY", default: TerminalSettings.defaults.paddingY) {
+            min(max($0, TerminalSettings.paddingRange.lowerBound), TerminalSettings.paddingRange.upperBound)
+        }
+
+        static let hasCopiedTerminalSettings = "macterm.terminal.copiedGhosttyConfig"
+
+        /// A stored theme name that is empty reads as the default.
+        private static func themeName(light: Bool) -> @Sendable (String) -> String {
+            { name in
+                guard name.trimmingCharacters(in: .whitespaces).isEmpty else { return name }
+                return light ? TerminalSettings.defaults.lightTheme : TerminalSettings.defaults.darkTheme
+            }
+        }
+
         static let windowBlurRadius = PreferenceStorageKey("macterm.window.blurRadius", default: 50)
         static let windowGlassEnabled = PreferenceStorageKey("macterm.window.glassEnabled", default: false)
         static let windowGlassStyle = PreferenceStorageKey("macterm.window.glassStyle", default: WindowGlassStyle.regular)

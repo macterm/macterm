@@ -467,6 +467,38 @@ extension View {
     // control rather than a broken one.
 }
 
+/// A number with a field and a stepper, as in System Settings. The field
+/// sets the value when the user presses Return or leaves it, clamped to
+/// `range`, so a typed value does not reload the config at each key.
+private struct SettingsNumberField<Value: Strideable & Comparable, Format: ParseableFormatStyle>: View
+    where Format.FormatInput == Value, Format.FormatOutput == String, Value.Stride: ExpressibleByIntegerLiteral
+{
+    let title: LocalizedStringKey
+    @Binding var value: Value
+    let range: ClosedRange<Value>
+    let format: Format
+
+    private var clamped: Binding<Value> {
+        Binding(
+            get: { value },
+            set: { value = min(max($0, range.lowerBound), range.upperBound) }
+        )
+    }
+
+    var body: some View {
+        LabeledContent(title) {
+            HStack(spacing: 4) {
+                TextField(title, value: clamped, format: format)
+                    .labelsHidden()
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 52)
+                Stepper(title, value: clamped, in: range, step: 1)
+                    .labelsHidden()
+            }
+        }
+    }
+}
+
 /// The one shape for a slider row: fixed-width leading label, the track, and
 /// a fixed-width trailing readout. Every slider in Settings renders through
 /// this so all tracks start and end at the same x, across rows *and* panes —
@@ -1306,6 +1338,9 @@ private struct AppearanceSettings: View {
     /// right-click menu (`ToolbarMenu`), and a copy would go stale under an
     /// open Settings window.
     @Bindable private var preferences = Preferences.shared
+    /// The themes of the two theme menus, read when the pane shows, so a
+    /// theme added to the themes folder shows at the next open.
+    @State private var themeCatalog = TerminalThemeCatalog(themes: [])
 
     /// Inverted view of `Preferences.hideTitleBar`: the control reads as
     /// "Show toolbar" (on by default), the preference stores the hide.
@@ -1318,6 +1353,40 @@ private struct AppearanceSettings: View {
 
     var body: some View {
         Form {
+            Section("Terminal") {
+                LabeledContent("Light theme") {
+                    TerminalThemePopUp(isLightSide: true, selection: $preferences.terminalLightTheme, catalog: themeCatalog)
+                        .fixedSize()
+                }
+                LabeledContent("Dark theme") {
+                    TerminalThemePopUp(isLightSide: false, selection: $preferences.terminalDarkTheme, catalog: themeCatalog)
+                        .fixedSize()
+                }
+                SettingsNumberField(
+                    title: "Font size",
+                    value: $preferences.terminalFontSize,
+                    range: TerminalSettings.fontSizeRange,
+                    format: .number.precision(.fractionLength(0 ... 1))
+                )
+                SettingsNumberField(
+                    title: "Horizontal padding",
+                    value: $preferences.terminalPaddingX,
+                    range: TerminalSettings.paddingRange,
+                    format: .number
+                )
+                SettingsNumberField(
+                    title: "Vertical padding",
+                    value: $preferences.terminalPaddingY,
+                    range: TerminalSettings.paddingRange,
+                    format: .number
+                )
+            }
+            .task {
+                // About 900 small files: read off the main thread.
+                let directories = TerminalThemeCatalog.directories
+                themeCatalog = await Task.detached { TerminalThemeCatalog.load(directories: directories) }.value
+            }
+
             Section("Window") {
                 SettingsSlider(
                     label: "Background opacity",
