@@ -10687,22 +10687,6 @@
         }
       }
     },
-    "Settings → Appearance sets the theme, the font size and the window padding. These files do not change them." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "설정 → 스타일에서 테마, 글꼴 크기, 창 여백을 정합니다. 이 파일은 이 값을 바꾸지 않습니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "“设置”→“外观”决定主题、字体大小和窗口边距。这些文件不会更改它们。"
-          }
-        }
-      }
-    },
     "Settings…" : {
       "localizations" : {
         "ko" : {

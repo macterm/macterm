@@ -706,8 +706,6 @@ private struct GeneralSettings: View {
                 }
                 ghosttyConfigFileRows
 
-                Text("Settings → Appearance sets the theme, the font size and the window padding. These files do not change them.")
-                    .settingsSecondaryText()
                 HStack {
                     Text("Macterm loads the files from top to bottom. A later file overrides an earlier file.")
                         .settingsSecondaryText()

@@ -47,6 +47,9 @@ struct TerminalThemePopUp: NSViewRepresentable {
         static let previewDelay: TimeInterval = 0.08
         private var pending: Timer?
         private var didChoose = false
+        /// The menu opens with the current theme highlighted. That
+        /// highlight is no move of the user, so it shows nothing.
+        private var isOpening = false
 
         init(parent: TerminalThemePopUp) {
             self.parent = parent
@@ -87,12 +90,16 @@ struct TerminalThemePopUp: NSViewRepresentable {
 
         func menuWillOpen(_: NSMenu) {
             didChoose = false
+            isOpening = true
         }
 
         /// A header, a separator or a place outside the items gives nil: the
         /// app goes back to its theme.
         func menu(_: NSMenu, willHighlight item: NSMenuItem?) {
-            schedulePreview(item?.representedObject as? String)
+            let name = item?.representedObject as? String
+            defer { isOpening = false }
+            if isOpening, name == parent.selection { return }
+            schedulePreview(name)
         }
 
         /// The action comes after the close, so the way back waits one turn
