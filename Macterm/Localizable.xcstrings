@@ -1408,6 +1408,7 @@
       }
     },
     "Always" : {
+      "comment" : "Ask before closing: ask at every close",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -1649,6 +1650,12 @@
           }
         }
       }
+    },
+    "Ask before closing" : {
+
+    },
+    "Asks before a close, a quit or a session restart ends a program. The macterm command then refuses the close without --force." : {
+
     },
     "Asks for Touch ID, or your login password, before it fills in or shows a saved password." : {
       "localizations" : {
@@ -2778,6 +2785,9 @@
           }
         }
       }
+    },
+    "Closing" : {
+
     },
     "Cmd+1…%lld to switch tabs" : {
       "localizations" : {
@@ -6534,6 +6544,9 @@
           }
         }
       }
+    },
+    "Never" : {
+      "comment" : "Ask before closing: never ask"
     },
     "New Desktop Widget" : {
       "localizations" : {
@@ -13743,6 +13756,9 @@
           }
         }
       }
+    },
+    "When a program runs" : {
+      "comment" : "Ask before closing: ask only when a program runs in the pane"
     },
     "When multiple tabs" : {
       "localizations" : {

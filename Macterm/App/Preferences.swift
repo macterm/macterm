@@ -389,6 +389,23 @@ final class Preferences {
         didSet { Keys.sidebarPeekStyle.write(sidebarPeekStyle, to: defaults) }
     }
 
+    // MARK: - Closing
+
+    /// When a close, a quit or a session restart asks first: ghostty's
+    /// `confirm-close-surface`. Macterm's setting wins over the ghostty
+    /// config: it is a line of the overrides at every load
+    /// (`MactermConfig.overridesBody`), so a line in the ghostty config does
+    /// nothing. Every close guard reads the loaded config
+    /// (`GhosttyApp.confirmCloseSurface`), which this line sets, because
+    /// libghostty applies the same key to the surface's own reading. The
+    /// default, `false`, never asks; ghostty's default is `true`.
+    var confirmCloseSurface: ConfirmCloseSurface {
+        didSet {
+            Keys.confirmCloseSurface.write(confirmCloseSurface, to: defaults)
+            notifyConfigChanged()
+        }
+    }
+
     // MARK: - Scratch Tabs
 
     /// Close a scratch tab that nobody used for this time. Off by default.
@@ -1169,6 +1186,7 @@ final class Preferences {
         tabIconSymbol = Keys.tabIconSymbol.read(defaults)
         sidebarIconSize = Keys.sidebarIconSize.read(defaults)
         scratchTabLifetime = Keys.scratchTabLifetime.read(defaults)
+        confirmCloseSurface = Keys.confirmCloseSurface.read(defaults)
         showTabSwitcherOverlay = Keys.showTabSwitcherOverlay.read(defaults)
         recentTabCandidates = Keys.recentTabCandidates.read(defaults)
         autoAssignProjectColors = Keys.autoAssignProjectColors.read(defaults)
@@ -1389,6 +1407,7 @@ final class Preferences {
         static let activeProjectID = PreferenceStorageKey("macterm.activeProjectID", default: "")
         static let tabIconSymbol = PreferenceStorageKey("macterm.sidebar.tabIcon", default: "terminal")
         static let scratchTabLifetime = PreferenceStorageKey("macterm.scratchTabs.closeAfterHours", default: ScratchTabLifetime.off)
+        static let confirmCloseSurface = PreferenceStorageKey("macterm.closing.confirmCloseSurface", default: ConfirmCloseSurface.false)
         static let sidebarIconSize = PreferenceStorageKey("macterm.sidebar.iconSize", default: SidebarIconSize.medium)
         static let showTabSwitcherOverlay = PreferenceStorageKey("macterm.tabSwitcher.overlay", default: true)
         static let recentTabCandidates = PreferenceStorageKey(
@@ -1451,6 +1470,7 @@ extension SidebarPeekStyle: PreferenceValue {}
 extension WindowGlassStyle: PreferenceValue {}
 extension QuickTerminalAdjustMode: PreferenceValue {}
 extension ScratchTabLifetime: PreferenceValue {}
+extension ConfirmCloseSurface: PreferenceValue {}
 extension SidebarIconSize: PreferenceValue {}
 extension UpdateChannel: PreferenceValue {}
 extension PasswordAutofillAuthentication: PreferenceValue {}

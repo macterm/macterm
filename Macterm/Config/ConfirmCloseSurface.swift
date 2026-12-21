@@ -1,7 +1,9 @@
-/// The user's ghostty `confirm-close-surface`: `true` (ghostty's default)
-/// asks before a close or a quit ends a running program, `false` (Macterm's
-/// default, `MactermConfig.defaults`) never asks, `always` asks at every
-/// close. Every close guard reads it through
+/// ghostty's `confirm-close-surface`: `true` (ghostty's default) asks
+/// before a close or a quit ends a running program, `false` (Macterm's
+/// default) never asks, `always` asks at every close. Macterm's setting
+/// (`Preferences.confirmCloseSurface`, Settings → General → Closing) writes
+/// it in the overrides, so it wins over the ghostty config. Every close
+/// guard reads the loaded config through
 /// `ForegroundPolicy.needsConfirmClose` and `AppState.judgeClose`.
 ///
 /// libghostty applies the key in `ghostty_surface_needs_confirm_quit`, and a
@@ -9,10 +11,21 @@
 /// for `true`, because the surface cannot see a remote program.
 ///
 /// The raw values are ghostty's enum tag names.
-enum ConfirmCloseSurface: String {
+enum ConfirmCloseSurface: String, CaseIterable, Identifiable, Sendable {
     case `false`
     case `true`
     case always
+
+    var id: String { rawValue }
+
+    /// The choice in Settings, in the order of `allCases`.
+    var displayName: String {
+        switch self {
+        case .false: String(localized: "Never", comment: "Ask before closing: never ask")
+        case .true: String(localized: "When a program runs", comment: "Ask before closing: ask only when a program runs in the pane")
+        case .always: String(localized: "Always", comment: "Ask before closing: ask at every close")
+        }
+    }
 
     /// An enum key, so it arrives as a bare tag pointer (`.tag`).
     static let key = GhosttyConfigKey.tag("confirm-close-surface")

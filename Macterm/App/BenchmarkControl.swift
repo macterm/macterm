@@ -20,6 +20,13 @@ enum BenchmarkControl {
     /// one file of its user layer. The `reload-config` command reads it again.
     static let configPath = isEnabled ? ProcessInfo.processInfo.environment["MACTERM_BENCHMARK_CONFIG"] : nil
 
+    /// The `confirm-close-surface` of a scripted run, in memory only, in
+    /// place of `Preferences.confirmCloseSurface`. A line in the config file
+    /// does nothing, because Macterm's setting wins over it. A scripted run
+    /// shares the defaults domain of the Debug app, so the harness must not
+    /// write the preference. nil is the preference.
+    private(set) static var confirmCloseSurface: ConfirmCloseSurface?
+
     /// A scripted run that keeps or ends the v1 sessions that its panes
     /// name, as the first launch after the update from v1 does
     /// (`MACTERM_BENCHMARK_V1_SESSIONS=1`, the e2e test of that update). Its
@@ -59,6 +66,10 @@ enum BenchmarkControl {
         case openProject = "open-project"
         case activate
         case reloadConfig = "reload-config"
+        /// `confirm-close-surface = true` for this run, and back to the
+        /// preference (`confirmCloseSurface`).
+        case confirmCloseTrue = "confirm-close-true"
+        case confirmCloseReset = "confirm-close-reset"
     }
 
     static func install() {
@@ -116,9 +127,21 @@ enum BenchmarkControl {
         case .activate:
             activate()
         case .reloadConfig:
-            GhosttyApp.shared.reloadConfig()
-            logger.info("bench config reloaded")
+            reloadConfig()
+        case .confirmCloseTrue:
+            confirmCloseSurface = .true
+            reloadConfig()
+        case .confirmCloseReset:
+            confirmCloseSurface = nil
+            reloadConfig()
         }
+    }
+
+    /// A load writes the overrides again first, so it takes
+    /// `confirmCloseSurface`. The harness waits for the log line.
+    private static func reloadConfig() {
+        GhosttyApp.shared.reloadConfig()
+        logger.info("bench config reloaded")
     }
 
     /// Take the front, whoever holds it. The harness asks for this after
