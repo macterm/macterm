@@ -13,11 +13,11 @@ This file loads when you work in `Macterm/System/`. The root `AGENTS.md` has the
   - `OnDeviceModel`: Apple's on-device model (FoundationModels), for Explain Output.
   - `ProcessRunner`: runs a short process to its exit and collects its output (Git reads, ssh commands).
   - `ObjCExceptionCatcher`: a trampoline with `@try` and `@catch`. AppKit raises ObjC exceptions that Swift cannot catch.
-  - **The samplers of the built-in cards** (design 021 §3, `SystemSamplers`): `CPUReader`, `MemoryReader` and `NetworkReader` every 2 s, `DiskReader` every 30 s. No card uses them yet.
+  - **The samplers of the built-in cards** (design 021 §3, `SystemSamplers`): `CPUReader`, `MemoryReader` and `NetworkReader` every 2 s, `DiskReader` every 30 s. The CPU, Memory and Network cards use them (`Macterm/Views/AGENTS.md`).
     - **One sampler for each reading, for the whole app** (`SystemSampler`). Disk has one for each volume (`DiskReader.volume`). Two cards of one reading read the system once.
     - **A sampler runs only while it has a user** (`SystemSampler.use`, or `acquire` and `release`): a card on a visible screen, or an open preview of the gallery. The first user starts it, and the last user stops it.
     - **The run gate is the one of extension cards** (`CardRunGate`): Macterm is the active app and the window is on screen. `ExtensionCardSchedule` and each user of a sampler ask it. Do not copy it. With every gate closed, the sampler waits for `CardRunGate.openingNotifications`, with no timer. With no user, it has no task.
     - **A pause leaves a gap, never a guess** (`SampleHistory`). The history holds the samples of the last 2 minutes, at most 60, each with its time, in memory only. A step longer than 1.5 intervals is a gap (`SampleHistory.segments`).
     - A difference (CPU, network) gives no value for its first read. After a pause, the sampler resets the reader (`SystemReader.reset`) and drops the samples older than 2 minutes. A counter that goes down gives no value for that step.
-    - `TopProcessReader` gives the busiest processes of the user from `proc_pid_rusage`, as a percent of one core. Only the Large CPU card uses it (`SystemSamplers.topProcesses`). A process of another user does not answer.
+    - `TopProcessReader` gives the busiest processes of the user from `proc_pid_rusage`, as a percent of one core. Only the Large CPU card uses it (`SystemSamplers.topProcesses`). A process of another user does not answer. The read of every process runs off the main actor.
     - Network reads the 64-bit counters of `NET_RT_IFLIST2`, not the 32-bit `if_data` of `getifaddrs`.

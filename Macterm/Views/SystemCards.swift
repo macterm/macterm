@@ -14,6 +14,11 @@ enum SystemCardText {
     /// The text in place of a value that the sampler does not have yet.
     static let noValue = "—"
 
+    /// A system card in a remote project shows this Mac, not the host.
+    static var thisMac: String {
+        String(localized: "This Mac", comment: "A system card in a remote project: it shows this Mac, not the host")
+    }
+
     static func percent(_ fraction: Double) -> String {
         fraction.formatted(.percent.precision(.fractionLength(0)))
     }
@@ -41,8 +46,13 @@ enum SystemCardText {
         Int64(clamping: count).formatted(.byteCount(style: .memory))
     }
 
+    /// A rate in kB/s or more, with a digit for zero: an idle network is
+    /// "0 kB/s", not "Zero kB/s".
     static func rate(_ bytesPerSecond: Double) -> String {
-        let bytes = Int64(max(bytesPerSecond, 0).rounded()).formatted(.byteCount(style: .decimal))
+        let value = bytesPerSecond.isFinite ? max(bytesPerSecond, 0).rounded() : 0
+        let bytes = Int64(clamping: Int(value)).formatted(
+            .byteCount(style: .decimal, allowedUnits: [.kb, .mb, .gb, .tb], spellsOutZero: false)
+        )
         return String(localized: "\(bytes)/s", comment: "Network card: a rate in bytes each second, for example 3.2 MB/s")
     }
 
@@ -97,6 +107,14 @@ enum SystemCardText {
 
     /// The text value of a chart: its lowest and highest value of the last
     /// two minutes, so that a chart is not only a picture.
+    /// The text value of the Network chart: the down line and the up line.
+    static func networkChartValue(down: [SystemChart.Point], up: [SystemChart.Point]) -> String {
+        String(
+            localized: "Down: \(chartValue(down, format: rate)). Up: \(chartValue(up, format: rate)).",
+            comment: "Network card: the text value of the chart, with a line for the rate down and one for the rate up"
+        )
+    }
+
     static func chartValue(_ points: [SystemChart.Point], format: (Double) -> String) -> String {
         guard let low = points.map(\.value).min(), let high = points.map(\.value).max() else {
             return String(localized: "No values yet", comment: "A chart of a system card with no value")
@@ -125,6 +143,10 @@ enum SystemChart {
     }
 
     static let span: ClosedRange<Double> = -120 ... 0
+    /// The scale of the pressure line (normal 0, warning 1, critical 2),
+    /// with a margin, so that the line at normal shows over the bottom edge
+    /// and is not cut in half.
+    static let pressureDomain: ClosedRange<Double> = -0.25 ... 2.25
     /// The names of the plotted values. The charts ignore them for
     /// accessibility (each chart has its own label and value), so they are
     /// not text that a user reads, and stay out of the catalog.
@@ -203,7 +225,7 @@ struct SystemLineChart: View {
     }
 
     private func style(_ point: SystemChart.Point) -> AnyShapeStyle {
-        point.line == 0 ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.secondary)
+        point.line == 0 ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Color(nsColor: .secondaryLabelColor))
     }
 }
 
@@ -221,16 +243,9 @@ struct SystemCardBox<Content: View>: View {
     var body: some View {
         GroupBox {
             VStack(alignment: .leading, spacing: ExtensionCardMetrics.titleGap) {
-                HStack(spacing: 6) {
-                    Image(systemName: symbol)
-                    Text(verbatim: title)
-                        .lineLimit(1)
-                    Spacer(minLength: 4)
-                    if isRemote {
-                        Text("This Mac", comment: "A system card in a remote project: it shows this Mac, not the host")
-                            .foregroundStyle(.tertiary)
-                            .lineLimit(1)
-                    }
+                ViewThatFits(in: .horizontal) {
+                    titleLine(thisMac: true)
+                    titleLine(thisMac: false)
                 }
                 .foregroundStyle(.secondary)
                 content
@@ -240,6 +255,30 @@ struct SystemCardBox<Content: View>: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: accessibilityLabel))
+    }
+
+    /// The title. "This Mac" goes after the name where the card is wide
+    /// enough, else the symbol of a Mac stands for it (a small card).
+    private func titleLine(thisMac: Bool) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbol)
+            Text(verbatim: title)
+                .lineLimit(1)
+                .fixedSize()
+            Spacer(minLength: 4)
+            if isRemote {
+                if thisMac {
+                    Text(verbatim: SystemCardText.thisMac)
+                        .foregroundStyle(.tertiary)
+                        .fixedSize()
+                } else {
+                    Image(systemName: "desktopcomputer")
+                        .foregroundStyle(.tertiary)
+                        .help(SystemCardText.thisMac)
+                        .accessibilityLabel(Text(verbatim: SystemCardText.thisMac))
+                }
+            }
+        }
     }
 }
 
@@ -439,6 +478,24 @@ struct MemoryCardContent: View {
         ]
     }
 
+    /// The parts as the segments of one bar, each from the end of the one
+    /// before it.
+    static func segments(_ parts: [(name: String, bytes: UInt64)]) -> [Segment] {
+        var start = 0.0
+        return parts.map { part in
+            let end = start + Double(part.bytes)
+            defer { start = end }
+            return Segment(name: part.name, start: start, end: end)
+        }
+    }
+
+    /// One part of the memory bar.
+    struct Segment {
+        let name: String
+        let start: Double
+        let end: Double
+    }
+
     var body: some View {
         switch layout {
         case .small:
@@ -485,9 +542,15 @@ struct MemoryCardContent: View {
 
     private func bar(_ use: MemoryReader.Use) -> some View {
         let parts = Self.parts(use)
-        return Chart(parts, id: \.name) { part in
-            BarMark(x: .value(SystemChart.Plot.bytes, Double(part.bytes)), y: .value(SystemChart.Plot.bar, 0), height: .fixed(8))
-                .foregroundStyle(by: .value(SystemChart.Plot.kind, part.name))
+        let segments = Self.segments(parts)
+        return Chart(segments, id: \.name) { segment in
+            BarMark(
+                xStart: .value(SystemChart.Plot.bytes, segment.start),
+                xEnd: .value(SystemChart.Plot.bytes, segment.end),
+                y: .value(SystemChart.Plot.bar, SystemChart.Plot.bar),
+                height: .fixed(8)
+            )
+            .foregroundStyle(by: .value(SystemChart.Plot.kind, segment.name))
         }
         .chartForegroundStyleScale(domain: parts.map(\.name), range: [
             Color(nsColor: .systemBlue), Color(nsColor: .systemGreen), Color(nsColor: .systemOrange),
@@ -504,7 +567,7 @@ struct MemoryCardContent: View {
     private var pressureChart: some View {
         SystemLineChart(
             points: pressure,
-            yDomain: 0 ... 2,
+            yDomain: SystemChart.pressureDomain,
             accessibilityLabel: String(localized: "Memory pressure", comment: "Memory card: the accessibility label of the chart"),
             accessibilityValue: SystemCardText.chartValue(pressure) { value in
                 SystemCardText.pressureName(value >= 2 ? .critical : value >= 1 ? .warning : .normal)
@@ -560,7 +623,10 @@ struct NetworkCardContent: View {
                 SystemLineChart(
                     points: points,
                     accessibilityLabel: String(localized: "Network rate", comment: "Network card: the accessibility label of the chart"),
-                    accessibilityValue: SystemCardText.chartValue(points.filter { $0.line == 0 }) { SystemCardText.rate($0) }
+                    accessibilityValue: SystemCardText.networkChartValue(
+                        down: points.filter { $0.line == 0 },
+                        up: points.filter { $0.line == 1 }
+                    )
                 )
                 .frame(height: SystemChart.mediumHeight)
             }

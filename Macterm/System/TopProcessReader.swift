@@ -10,6 +10,8 @@ import Foundation
 /// It reads every process of the user, so only the Large CPU card uses it,
 /// and only while it shows (`SystemSamplers.topProcesses`). A process of
 /// another user (root, `_windowserver`) does not answer, and is not listed.
+/// The read of every process runs off the main actor: it is hundreds of
+/// system calls.
 @MainActor
 final class TopProcessReader: SystemReader {
     struct Process: Equatable {
@@ -30,10 +32,10 @@ final class TopProcessReader: SystemReader {
     /// How many processes the card lists.
     nonisolated static let count = 3
 
-    private let source: () -> Read
+    private let source: @Sendable () -> Read
     private var last: (time: ContinuousClock.Instant, usage: Read)?
 
-    init(source: @escaping () -> Read = TopProcessReader.processUsage) {
+    init(source: @escaping @Sendable () -> Read = TopProcessReader.processUsage) {
         self.source = source
     }
 
@@ -42,7 +44,8 @@ final class TopProcessReader: SystemReader {
     }
 
     func read(at now: ContinuousClock.Instant) async -> [Process]? {
-        let usage = source()
+        let source = source
+        let usage = await Task.detached(priority: .utility) { source() }.value
         let previous = last
         last = (now, usage)
         guard let previous else { return nil }
@@ -50,14 +53,14 @@ final class TopProcessReader: SystemReader {
     }
 
     /// The `count` processes that used the most CPU between two reads, most
-    /// first. A process in one read only, or whose time went down (a pid
-    /// that a new process took), is not counted.
+    /// first. A process in one read only, or whose time went down or whose
+    /// name changed (a pid that a new process took), is not counted.
     static func top(from old: Read, to new: Read, over elapsed: Duration, count: Int = count) -> [Process]? {
         let seconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
         guard seconds > 0 else { return nil }
         var processes: [Process] = []
         for (pid, after) in new {
-            guard let before = old[pid], after.cpuNanoseconds >= before.cpuNanoseconds else { continue }
+            guard let before = old[pid], before.name == after.name, after.cpuNanoseconds >= before.cpuNanoseconds else { continue }
             let used = Double(after.cpuNanoseconds - before.cpuNanoseconds) / 1e9
             processes.append(Process(pid: pid, name: after.name, percent: used / seconds * 100))
         }

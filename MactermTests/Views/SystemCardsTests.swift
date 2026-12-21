@@ -14,10 +14,13 @@ struct SystemCardsTests {
         #expect(SystemCardText.percent(0.234) == "23%")
         #expect(SystemCardText.corePercent(212) == "212%")
         #expect(SystemCardText.cores(10) == "Cores: 10")
-        #expect(SystemCardText.loadAverage([4.123, 3.8, 3.02]) == "Load 4.12 3.80 3.02")
+        let load = [4.123, 3.8, 3.02].map { $0.formatted(.number.precision(.fractionLength(2))) }
+        #expect(SystemCardText.loadAverage([4.123, 3.8, 3.02]) == "Load \(load[0]) \(load[1]) \(load[2])")
         #expect(SystemCardText.loadAverage([]) == nil)
-        #expect(SystemCardText.rate(3_200_000) == "3.2 MB/s")
-        #expect(SystemCardText.rate(-5) == "Zero kB/s" || SystemCardText.rate(-5) == "0 bytes/s")
+        #expect(SystemCardText.rate(3_200_000) == "\(3.2.formatted()) MB/s")
+        #expect(SystemCardText.rate(0) == "0 kB/s")
+        #expect(SystemCardText.rate(-5) == "0 kB/s")
+        #expect(SystemCardText.rate(.nan) == "0 kB/s")
         #expect(SystemCardText.bytes(16 * 1024 * 1024 * 1024) == "16 GB")
         #expect(SystemCardText.ofTotal(32 * 1024 * 1024 * 1024) == "of 32 GB")
         #expect(SystemCardText.pressure(.warning) == "Pressure: Warning")
@@ -46,6 +49,27 @@ struct SystemCardsTests {
         let points = [SystemChart.Point(id: 0, age: -4, value: 10, run: 0), SystemChart.Point(id: 1, age: -2, value: 62, run: 0)]
         #expect(SystemCardText.chartValue(points) { SystemCardText.percent($0 / 100) } == "Last 2 minutes: lowest 10%, highest 62%")
         #expect(SystemCardText.chartValue([]) { "\($0)" } == "No values yet")
+    }
+
+    @Test
+    func the_network_chart_value_has_both_lines() {
+        let down = [SystemChart.Point(id: 0, age: -2, value: 2_000_000, run: 0)]
+        let up = [SystemChart.Point(id: 1000, age: -2, value: 500_000, run: 0, line: 1)]
+        #expect(SystemCardText.networkChartValue(down: down, up: up)
+            == "Down: Last 2 minutes: lowest 2 MB/s, highest 2 MB/s. Up: Last 2 minutes: lowest 500 kB/s, highest 500 kB/s.")
+    }
+
+    @Test
+    func the_memory_bar_puts_each_part_after_the_one_before() {
+        let segments = MemoryCardContent.segments([("App", 8), ("Wired", 2), ("Compressed", 3)])
+        #expect(segments.map(\.start) == [0, 8, 10])
+        #expect(segments.map(\.end) == [8, 10, 13])
+    }
+
+    @Test
+    func the_pressure_line_at_normal_is_over_the_bottom_edge() {
+        #expect(SystemChart.pressureDomain.lowerBound < MemoryCardContent.level(.normal))
+        #expect(SystemChart.pressureDomain.upperBound > MemoryCardContent.level(.critical))
     }
 
     // MARK: - Charts

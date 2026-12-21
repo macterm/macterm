@@ -3773,6 +3773,29 @@
         }
       }
     },
+    "Down: %@. Up: %@." : {
+      "comment" : "Network card: the text value of the chart, with a line for the rate down and one for the rate up",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Down: %1$@. Up: %2$@."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다운로드: %1$@. 업로드: %2$@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下载：%1$@。上传：%2$@。"
+          }
+        }
+      }
+    },
     "Downloading…" : {
       "localizations" : {
         "ko" : {

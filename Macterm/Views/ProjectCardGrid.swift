@@ -302,8 +302,10 @@ private struct CardLatticeLines: View {
 }
 
 /// One card in the card's frame. An extension card is a native
-/// `GroupBox`. Macterm's own cards have no box, no fill and no border: only
-/// their content shows (Ethan, UI review 0935). `onLattice` is false while
+/// `GroupBox`. The project card, Shortcuts and Git have no box, no fill and
+/// no border: only their content shows (Ethan, UI review 0935). The CPU,
+/// Memory and Network cards have the box of an extension card
+/// (`SystemCardBox`, design 021). `onLattice` is false while
 /// the cards are stacked at the full width, so a small card then shows
 /// what a medium one does.
 struct ProjectCardView: View {

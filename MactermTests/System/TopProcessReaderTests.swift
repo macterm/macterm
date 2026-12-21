@@ -43,8 +43,23 @@ struct TopProcessReaderTests {
     }
 
     @Test
-    func the_system_lists_this_process() {
-        let usage = TopProcessReader.processUsage()
-        #expect(usage[getpid()] != nil)
+    func a_pid_that_another_process_took_is_not_counted() throws {
+        let old: TopProcessReader.Read = [7: Usage(name: "old", cpuNanoseconds: 1_000_000)]
+        let new: TopProcessReader.Read = [7: Usage(name: "new", cpuNanoseconds: 900_000_000)]
+        let top = try #require(TopProcessReader.top(from: old, to: new, over: .seconds(1)))
+        #expect(top.isEmpty)
+    }
+
+    /// The CPU time of this process, in nanoseconds, matches the clock of
+    /// the process: the timebase conversion is right.
+    @Test
+    func the_cpu_time_of_this_process_is_in_nanoseconds() throws {
+        let before = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)
+        let usage = try #require(TopProcessReader.processUsage()[getpid()])
+        let after = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)
+        // A tick of the rusage can be late by some milliseconds.
+        let slack: UInt64 = 50_000_000
+        #expect(usage.cpuNanoseconds + slack >= before)
+        #expect(usage.cpuNanoseconds <= after + slack)
     }
 }
