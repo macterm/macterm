@@ -1,19 +1,19 @@
 import Foundation
 
-/// The lattice of the panels on the project screen (design 018, Decision):
+/// The lattice of the cards on the project screen (design 018, Decision):
 /// at most `maximumColumns` columns of `cell` with `gap`, and no row limit.
 /// The maximum keeps the grid in the center of a wide window, so a user
-/// cannot put too many panels in one row, and a narrower window reflows
+/// cannot put too many cards in one row, and a narrower window reflows
 /// it to fewer columns (Ethan, issue 0982). Four columns are the width of
-/// Macterm's own wide panels (`PanelSize.wide`), so the maximum cannot be
+/// Macterm's own wide cards (`CardSize.wide`), so the maximum cannot be
 /// lower, and each row lines up with them.
 /// A row is half a cell high (`row`), so that two rows and their gap are
-/// one cell: a 134 pt panel spans 2 rows, and a strip of one line spans 1.
-/// A panel has a stored cell (the top-left of its span) and stays there.
+/// one cell: a 134 pt card spans 2 rows, and a strip of one line spans 1.
+/// A card has a stored cell (the top-left of its span) and stays there.
 /// Pure and in whole cells. The idea is
 /// `DesktopWidgetGrid`'s: spans on one lattice, never two on one cell, and
 /// the nearest free cell in rings of growing distance.
-enum PanelLattice {
+enum CardLattice {
     static let maximumColumns = 4
     /// The width of a column.
     static let cell: CGFloat = 134
@@ -91,11 +91,11 @@ enum PanelLattice {
         return firstFree(span, columns: columns, occupied: occupied)
     }
 
-    /// Where each panel draws in a window of `columns` columns, in the order
-    /// of `stored`. The stored places never change for it. A panel that
+    /// Where each card draws in a window of `columns` columns, in the order
+    /// of `stored`. The stored places never change for it. A card that
     /// fits keeps its stored cell (the first of two that overlap keeps it).
-    /// Each other panel takes the first free cell in reading order, and the
-    /// panels move in the reading order of their stored cells. A span wider
+    /// Each other card takes the first free cell in reading order, and the
+    /// cards move in the reading order of their stored cells. A span wider
     /// than the window is cut to its width.
     static func layout(_ stored: [Area], columns: Int) -> [Area] {
         let columns = max(1, columns)

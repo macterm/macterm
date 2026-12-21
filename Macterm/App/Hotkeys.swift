@@ -18,7 +18,7 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
     case splitAuto = "split_auto"
     case toggleSidebar = "toggle_sidebar"
     case toggleProjectMemory = "toggle_project_memory"
-    case editPanels = "edit_panels"
+    case editCards = "edit_cards"
     case toggleToolbar = "toggle_toolbar"
     case recentTab = "recent_tab"
     case nextProject = "next_project"
@@ -238,8 +238,8 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
         case .autofillPassword: "cmd+opt+f"
         // Unbound by default: ⌥⌘F, the obvious chord, is Autofill Password's.
         case .passwordManager: "none"
-        // Unbound by default: the panels change rarely.
-        case .editPanels: "none"
+        // Unbound by default: the cards change rarely.
+        case .editCards: "none"
         case .files: "none"
         // Unbound by default: the project tree changes rarely, and no
         // chord near the project commands is free.

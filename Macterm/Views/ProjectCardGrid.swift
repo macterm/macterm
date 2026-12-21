@@ -1,20 +1,20 @@
 import AppKit
 import SwiftUI
 
-/// The panels of a project screen (design 018 §1, §2): Macterm's Title,
-/// Folder and Shortcuts and the extension panels, each at its cell of the
-/// arrangement (`PanelLayout`, `ProjectScreenGrid`). Every panel is a
+/// The cards of a project screen (design 018 §1, §2): Macterm's Title,
+/// Folder and Shortcuts and the extension cards, each at its cell of the
+/// arrangement (`CardLayout`, `ProjectScreenGrid`). Every card is a
 /// native `GroupBox` of its lattice size.
 ///
 /// App chrome: system colors and materials, never the terminal theme.
-struct ProjectPanelGrid: View {
+struct ProjectCardGrid: View {
     let project: Project
     let layout: ProjectScreenGrid.Layout
-    /// The extension panels of the screen, by id.
-    let extensionPanels: [String: ExtensionPanel]
+    /// The extension cards of the screen, by id.
+    let extensionCards: [String: ExtensionCard]
     /// The arrangement that the context menu changes (`Screen.editable`).
-    let arrangement: PanelArrangement
-    /// Whether this window edits the panels (`WindowState.panelEdit`).
+    let arrangement: CardArrangement
+    /// Whether this window edits the cards (`WindowState.cardEdit`).
     let isEditing: Bool
 
     @Environment(AppState.self)
@@ -23,31 +23,31 @@ struct ProjectPanelGrid: View {
     private var windowState
     @Environment(\.accessibilityReduceMotion)
     private var reduceMotion
-    /// The panel that the user drags in edit mode, and how far. A gesture
+    /// The card that the user drags in edit mode, and how far. A gesture
     /// state, so a cancelled drag leaves nothing behind.
     @GestureState
-    private var drag: PanelDrag?
+    private var drag: CardDrag?
 
-    private struct PanelDrag: Equatable {
-        let panel: String
+    private struct CardDrag: Equatable {
+        let card: String
         let translation: CGSize
     }
 
-    /// The space of the panels' area: a drag measures in it, not in the
-    /// panel that moves under the pointer.
-    private static let space = "ProjectPanelGrid"
+    /// The space of the cards' area: a drag measures in it, not in the
+    /// card that moves under the pointer.
+    private static let space = "ProjectCardGrid"
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            ForEach(layout.frames, id: \.panel) { frame in
-                let dragged = drag?.panel == frame.panel
-                // The dragged panel draws where its drop puts it, and snaps
+            ForEach(layout.frames, id: \.card) { frame in
+                let dragged = drag?.card == frame.card
+                // The dragged card draws where its drop puts it, and snaps
                 // from cell to cell (Ethan, issue 1036): no outline and no
-                // panel under the pointer.
+                // card under the pointer.
                 let shown = dragged ? dragRect(of: frame) ?? frame.rect : frame.rect
-                ProjectPanelView(
-                    panel: frame.panel,
-                    extensionPanel: extensionPanels[frame.panel],
+                ProjectCardView(
+                    card: frame.card,
+                    extensionCard: extensionCards[frame.card],
                     size: frame.size,
                     project: project,
                     onLattice: layout.columns > 1
@@ -56,22 +56,22 @@ struct ProjectPanelGrid: View {
                 .disabled(isEditing)
                 .allowsHitTesting(!isEditing)
                 .frame(width: frame.rect.width, height: frame.rect.height)
-                // The panel's own shape, before the chrome: a content shape
-                // after it limits every hit to the panel's rect, and only the
-                // quarter of the remove button inside the panel took a click
+                // The card's own shape, before the chrome: a content shape
+                // after it limits every hit to the card's rect, and only the
+                // quarter of the remove button inside the card took a click
                 // (UI review 0970).
                 .contentShape(.rect)
                 .gesture(dragGesture(for: frame), including: canDrag(frame) ? .all : .subviews)
                 .contextMenu { menu(for: frame) }
-                .modifier(PanelEditChrome(
+                .modifier(CardEditChrome(
                     isEditing: isEditing,
-                    isBuiltIn: PanelOffer.owner(of: frame.panel) == PanelOffer.macterm,
-                    title: PanelNames.title(of: frame.panel, extensionPanel: extensionPanels[frame.panel]),
-                    remove: { remove(frame.panel) }
+                    isBuiltIn: CardOffer.owner(of: frame.card) == CardOffer.macterm,
+                    title: CardNames.title(of: frame.card, extensionCard: extensionCards[frame.card]),
+                    remove: { remove(frame.card) }
                 ))
                 .offset(x: shown.minX, y: shown.minY)
                 // Only a snap animates: a change of the width moves no
-                // panel with an animation.
+                // card with an animation.
                 .animation(dragged && !reduceMotion ? .snappy(duration: 0.2) : nil, value: shown)
                 .zIndex(dragged ? 1 : 0)
             }
@@ -80,24 +80,24 @@ struct ProjectPanelGrid: View {
         .coordinateSpace(.named(Self.space))
     }
 
-    /// A drag moves a panel only in edit mode, and only a panel that the
-    /// window holds at its full width (`PanelArrangement.canPlace`).
+    /// A drag moves a card only in edit mode, and only a card that the
+    /// window holds at its full width (`CardArrangement.canPlace`).
     private func canDrag(_ frame: ProjectScreenGrid.Frame) -> Bool {
-        isEditing && PanelArrangement.canPlace(frame.size, columns: layout.columns)
+        isEditing && CardArrangement.canPlace(frame.size, columns: layout.columns)
     }
 
-    /// Where each panel draws now, for the rules of an edit.
-    private var drawn: [String: PanelLattice.Area] {
-        Dictionary(layout.frames.compactMap { frame in frame.area.map { (frame.panel, $0) } }) { first, _ in first }
+    /// Where each card draws now, for the rules of an edit.
+    private var drawn: [String: CardLattice.Area] {
+        Dictionary(layout.frames.compactMap { frame in frame.area.map { (frame.card, $0) } }) { first, _ in first }
     }
 
     private func dragGesture(for frame: ProjectScreenGrid.Frame) -> some Gesture {
         DragGesture(minimumDistance: 4, coordinateSpace: .named(Self.space))
-            .updating($drag) { value, drag, _ in drag = PanelDrag(panel: frame.panel, translation: value.translation) }
+            .updating($drag) { value, drag, _ in drag = CardDrag(card: frame.card, translation: value.translation) }
             .onEnded { value in
                 let target = ProjectScreenGrid.dropCell(of: frame, translation: value.translation)
                 let (columns, drawn) = (layout.columns, drawn)
-                appState.editPanels(in: windowState) { $0.drop(frame.panel, at: target, columns: columns, drawn: drawn) }
+                appState.editCards(in: windowState) { $0.drop(frame.card, at: target, columns: columns, drawn: drawn) }
             }
     }
 
@@ -107,22 +107,22 @@ struct ProjectPanelGrid: View {
         return ProjectScreenGrid.dragRect(of: frame, translation: drag.translation, in: arrangement, columns: layout.columns, drawn: drawn)
     }
 
-    private func remove(_ panel: String) {
-        appState.removePanel(panel, of: project, in: windowState)
+    private func remove(_ card: String) {
+        appState.removeCard(card, of: project, in: windowState)
     }
 
     @ViewBuilder
     private func menu(for frame: ProjectScreenGrid.Frame) -> some View {
         if isEditing {
             // A size wider than the window has no place to check (`canPlace`).
-            let sizes = PanelNames.sizes(of: frame.panel, extensionPanel: extensionPanels[frame.panel])
-                .filter { $0 == frame.size || PanelArrangement.canPlace($0, columns: layout.columns) }
+            let sizes = CardNames.sizes(of: frame.card, extensionCard: extensionCards[frame.card])
+                .filter { $0 == frame.size || CardArrangement.canPlace($0, columns: layout.columns) }
             if sizes.count > 1 {
                 Picker("Size", selection: Binding(
                     get: { frame.size },
                     set: { size in
                         let (columns, drawn) = (layout.columns, drawn)
-                        appState.editPanels(in: windowState) { $0.resize(frame.panel, to: size, columns: columns, drawn: drawn) }
+                        appState.editCards(in: windowState) { $0.resize(frame.card, to: size, columns: columns, drawn: drawn) }
                     }
                 )) {
                     ForEach(sizes, id: \.self) { size in
@@ -132,93 +132,93 @@ struct ProjectPanelGrid: View {
                 .pickerStyle(.inline)
                 Divider()
             }
-            ForEach(PanelMoveDirection.allCases, id: \.self) { direction in
+            ForEach(CardMoveDirection.allCases, id: \.self) { direction in
                 let (columns, drawn) = (layout.columns, drawn)
                 Button(direction.title) {
-                    appState.editPanels(in: windowState) { $0.move(frame.panel, direction, columns: columns, drawn: drawn) }
+                    appState.editCards(in: windowState) { $0.move(frame.card, direction, columns: columns, drawn: drawn) }
                 }
-                .disabled(columns < 2 || arrangement.place(of: frame.panel, moved: direction, columns: columns, drawn: drawn) == nil)
+                .disabled(columns < 2 || arrangement.place(of: frame.card, moved: direction, columns: columns, drawn: drawn) == nil)
             }
             Divider()
         } else {
-            Button("Edit Panels") { appState.beginEditingPanels(in: windowState) }
+            Button("Edit Cards") { appState.beginEditingCards(in: windowState) }
             Divider()
         }
-        Button("Remove Panel") { remove(frame.panel) }
+        Button("Remove Card") { remove(frame.card) }
     }
 
     /// A local project with a folder. A remote project has no extension
-    /// panels (design 017 §4, option A).
-    static func hasExtensionPanels(_ project: Project) -> Bool {
+    /// cards (design 017 §4, option A).
+    static func hasExtensionCards(_ project: Project) -> Bool {
         project.hasFolder && !project.isRemote
     }
 
     /// What the screen of `project` draws and runs, read once for each
-    /// draw of the screen (`ProjectScreenGrid.panels`).
+    /// draw of the screen (`ProjectScreenGrid.cards`).
     struct Screen {
-        /// The panels that draw, in stored order.
-        let placed: [PanelArrangement.Placed]
-        /// The extension panels that draw, by id.
-        let extensionPanels: [String: ExtensionPanel]
-        /// The extension panels that run while the screen shows.
-        let running: [ExtensionPanel]
-        /// Every installed extension panel, for the panel gallery.
-        let installed: [ExtensionPanel]
-        /// The arrangement that an edit starts from (`AppState.beginEditingPanels`).
-        let editable: PanelArrangement
+        /// The cards that draw, in stored order.
+        let placed: [CardArrangement.Placed]
+        /// The extension cards that draw, by id.
+        let extensionCards: [String: ExtensionCard]
+        /// The extension cards that run while the screen shows.
+        let running: [ExtensionCard]
+        /// Every installed extension card, for the card gallery.
+        let installed: [ExtensionCard]
+        /// The arrangement that an edit starts from (`AppState.beginEditingCards`).
+        let editable: CardArrangement
 
-        /// The ids of the panels that draw: the panels that the rules of an
-        /// edit count (`PanelArrangement`, UI review 0970).
-        var shown: Set<String> { Set(placed.map(\.panel)) }
+        /// The ids of the cards that draw: the cards that the rules of an
+        /// edit count (`CardArrangement`, UI review 0970).
+        var shown: Set<String> { Set(placed.map(\.card)) }
     }
 
-    /// The extension panels that draw: each panel of a project that has
-    /// extension panels, whatever its card shows. A panel that cannot run
+    /// The extension cards that draw: each card of a project that has
+    /// extension cards, whatever its card shows. A card that cannot run
     /// shows why, and never hides (Ethan, UI review 0927).
-    static func drawing(_ panels: [ExtensionPanel], eligible: Bool) -> Set<String> {
-        eligible ? Set(panels.map(\.id)) : []
+    static func drawing(_ cards: [ExtensionCard], eligible: Bool) -> Set<String> {
+        eligible ? Set(cards.map(\.id)) : []
     }
 
     /// The screen of `project` in `window`: while the window edits the
-    /// panels of `project`, its draft is the stored arrangement.
+    /// cards of `project`, its draft is the stored arrangement.
     static func screen(for project: Project, appState: AppState, window: WindowState? = nil) -> Screen {
-        let read = ExtensionPanel.read(appState.customPalettes)
-        let eligible = hasExtensionPanels(project)
-        let drawing = drawing(read.panels, eligible: eligible)
-        let draft = window?.panelEdit.flatMap { $0.projectID == project.id ? $0.arrangement : nil }
-        let stored = draft ?? appState.panelLayout.stored
-        let offers = read.panels.map(\.offer)
-        let editable = stored.map { PanelArrangement.resolve(stored: $0, extensionOffers: offers, settled: read.settled) }
-            ?? PanelArrangement.firstEdit(extensionOffers: offers, drawing: drawing)
-        let panels = ProjectScreenGrid.panels(
+        let read = ExtensionCard.read(appState.customPalettes)
+        let eligible = hasExtensionCards(project)
+        let drawing = drawing(read.cards, eligible: eligible)
+        let draft = window?.cardEdit.flatMap { $0.projectID == project.id ? $0.arrangement : nil }
+        let stored = draft ?? appState.cardLayout.stored
+        let offers = read.cards.map(\.offer)
+        let editable = stored.map { CardArrangement.resolve(stored: $0, extensionOffers: offers, settled: read.settled) }
+            ?? CardArrangement.firstEdit(extensionOffers: offers, drawing: drawing)
+        let cards = ProjectScreenGrid.cards(
             stored: stored,
-            installed: (read.panels.map(\.offer), read.settled),
-            extensionPanels: eligible,
+            installed: (read.cards.map(\.offer), read.settled),
+            extensionCards: eligible,
             drawing: drawing
         )
-        let byID = Dictionary(read.panels.map { ($0.id, $0) }) { first, _ in first }
+        let byID = Dictionary(read.cards.map { ($0.id, $0) }) { first, _ in first }
         return Screen(
-            placed: panels.placed,
-            extensionPanels: byID.filter { drawing.contains($0.key) },
-            running: panels.running.compactMap { byID[$0] },
-            installed: read.panels,
+            placed: cards.placed,
+            extensionCards: byID.filter { drawing.contains($0.key) },
+            running: cards.running.compactMap { byID[$0] },
+            installed: read.cards,
             editable: editable
         )
     }
 }
 
 extension View {
-    /// Runs `panels` of `project` for as long as this view shows: one loop
-    /// for each panel (`ExtensionPanelSchedule`). The project screen carries
+    /// Runs `cards` of `project` for as long as this view shows: one loop
+    /// for each card (`ExtensionCardSchedule`). The project screen carries
     /// it, not the grid.
-    func extensionPanelRuns(_ panels: [ExtensionPanel], for project: Project) -> some View {
-        modifier(ExtensionPanelRunsModifier(project: project, panels: panels))
+    func extensionCardRuns(_ cards: [ExtensionCard], for project: Project) -> some View {
+        modifier(ExtensionCardRunsModifier(project: project, cards: cards))
     }
 }
 
-private struct ExtensionPanelRunsModifier: ViewModifier {
+private struct ExtensionCardRunsModifier: ViewModifier {
     let project: Project
-    let panels: [ExtensionPanel]
+    let cards: [ExtensionCard]
 
     @Environment(AppState.self)
     private var appState
@@ -227,25 +227,25 @@ private struct ExtensionPanelRunsModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .task(id: TaskID(project: project.id, panels: panels.map(\.runID))) {
+            .task(id: TaskID(project: project.id, cards: cards.map(\.runID))) {
                 let (appState, windowState, project) = (appState, windowState, project)
-                await ExtensionPanelSchedule.run(
-                    panels,
+                await ExtensionCardSchedule.run(
+                    cards,
                     isActive: { Self.isActive(windowState, in: appState) },
-                    refresh: { panel in
-                        await appState.extensionPanels.refresh(panel, in: project, store: appState.customPalettes)
+                    refresh: { card in
+                        await appState.cardRuns.refresh(card, in: project, store: appState.customPalettes)
                     }
                 )
             }
             .onAppear {
                 appState.customPalettes.reloadIfChanged()
-                appState.panelLayout.reloadIfChanged()
+                appState.cardLayout.reloadIfChanged()
             }
     }
 
     private struct TaskID: Hashable {
         let project: UUID
-        let panels: [String]
+        let cards: [String]
     }
 
     /// Macterm is the active app and this window is on screen: a window
@@ -256,15 +256,15 @@ private struct ExtensionPanelRunsModifier: ViewModifier {
     }
 }
 
-/// One panel in the panel's frame. An extension panel is a native
-/// `GroupBox`. Macterm's own panels have no box, no fill and no border: only
+/// One card in the card's frame. An extension card is a native
+/// `GroupBox`. Macterm's own cards have no box, no fill and no border: only
 /// their content shows (Ethan, UI review 0935). `onLattice` is false while
-/// the panels are stacked at the full width, so a small panel then shows
+/// the cards are stacked at the full width, so a small card then shows
 /// what a medium one does.
-struct ProjectPanelView: View {
-    let panel: String
-    let extensionPanel: ExtensionPanel?
-    let size: PanelSize
+struct ProjectCardView: View {
+    let card: String
+    let extensionCard: ExtensionCard?
+    let size: CardSize
     let project: Project
     let onLattice: Bool
 
@@ -272,11 +272,11 @@ struct ProjectPanelView: View {
     private var projectStore
 
     var body: some View {
-        if let extensionPanel {
-            // Stacked at the full width, a small panel shows what a medium
+        if let extensionCard {
+            // Stacked at the full width, a small card shows what a medium
             // one does: its rows in full, or two stats.
-            ExtensionPanelView(
-                panel: extensionPanel,
+            ExtensionCardView(
+                card: extensionCard,
                 project: project,
                 rowStyle: onLattice && size == .small ? .titleOnly : .full,
                 statsSize: onLattice || size != .small ? size : .medium
@@ -289,23 +289,23 @@ struct ProjectPanelView: View {
 
     @ViewBuilder
     private var content: some View {
-        switch panel {
-        case PanelOffer.project.id:
+        switch card {
+        case CardOffer.project.id:
             // A project with no folder (Scratch Tabs) has no path to show,
             // as the window's subtitle has none.
-            ProjectNamePanel(names: SidebarTree.names(of: project, in: projectStore), path: project.hasFolder ? project.path : nil)
-        case PanelOffer.shortcuts.id:
-            ShortcutsPanel()
+            ProjectNameCard(names: SidebarTree.names(of: project, in: projectStore), path: project.hasFolder ? project.path : nil)
+        case CardOffer.shortcuts.id:
+            ShortcutsCard()
         default:
             EmptyView()
         }
     }
 }
 
-/// The project panel (design 018 §2; Ethan, UI review 0919): the project's
+/// The project card (design 018 §2; Ethan, UI review 0919): the project's
 /// path of names, and its folder under it in one line, cut in the middle. A
 /// remote project's folder is `host:path`.
-struct ProjectNamePanel: View {
+struct ProjectNameCard: View {
     let names: [String]
     let path: String?
 
@@ -332,14 +332,14 @@ struct ProjectNamePanel: View {
 }
 
 /// The four shortcut hints: two in each line where they fit, else one in
-/// each line (the stack, where the panel is 2 rows high,
-/// `PanelOffer.stackedRows`; UI review 1030).
-struct ShortcutsPanel: View {
+/// each line (the stack, where the card is 2 rows high,
+/// `CardOffer.stackedRows`; UI review 1030).
+struct ShortcutsCard: View {
     var body: some View {
         // Both axes: one hint in each line needs the 2 rows of the stack.
         // A strip of 1 row where two hints do not fit (a long translation
         // at 2 columns) keeps two in each line, with cut labels, and draws
-        // over no other panel.
+        // over no other card.
         ViewThatFits {
             ShortcutHints(perLine: 2)
             ShortcutHints(perLine: 1)
@@ -402,17 +402,17 @@ struct ShortcutHints: View {
     }
 }
 
-/// An extension panel: a title line inside the box (the extension's icon
-/// and the panel's name), then as many rows or stats as its size holds
+/// An extension card: a title line inside the box (the extension's icon
+/// and the card's name), then as many rows or stats as its size holds
 /// (design 017 §1, §3; design 018 §1; Ethan, UI review 0935). The title
-/// opens the root screen of the panel's palette (Ethan, inbox 0929). A row
-/// and the stats open the palette at the panel's node.
-private struct ExtensionPanelView: View {
-    let panel: ExtensionPanel
+/// opens the root screen of the card's palette (Ethan, inbox 0929). A row
+/// and the stats open the palette at the card's node.
+private struct ExtensionCardView: View {
+    let card: ExtensionCard
     let project: Project
-    let rowStyle: ExtensionPanelRow.Style
-    /// The size whose stats show (`ExtensionPanelStats.count`).
-    let statsSize: PanelSize
+    let rowStyle: ExtensionCardRow.Style
+    /// The size whose stats show (`ExtensionCardStats.count`).
+    let statsSize: CardSize
 
     @Environment(AppState.self)
     private var appState
@@ -420,36 +420,36 @@ private struct ExtensionPanelView: View {
     private var projectStore
 
     var body: some View {
-        let display = panel.shown(appState.extensionPanels.card(panel, in: project).display)
+        let display = card.shown(appState.cardRuns.card(card, in: project).display)
         GroupBox {
-            VStack(alignment: .leading, spacing: ExtensionPanelMetrics.titleGap) {
-                ExtensionPanelTitle(name: panel.name, icon: panel.icon, problem: oldRowsProblem(display), open: openPalette)
+            VStack(alignment: .leading, spacing: ExtensionCardMetrics.titleGap) {
+                ExtensionCardTitle(name: card.name, icon: card.icon, problem: oldRowsProblem(display), open: openPalette)
                 content(display)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
-            .padding(ExtensionPanelMetrics.padding)
+            .padding(ExtensionCardMetrics.padding)
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(Text(verbatim: panel.name))
+        .accessibilityLabel(Text(verbatim: card.name))
     }
 
     /// The error that the title's warning glyph shows: only a failed run
     /// that kept old rows (Ethan, UI review 0940). With no old rows, the
     /// error is the one line under the title, and the title has no glyph.
-    private func oldRowsProblem(_ display: ExtensionPanelCard.Display) -> String? {
+    private func oldRowsProblem(_ display: ExtensionCardState.Display) -> String? {
         if case let .rows(_, _, problem) = display { return problem }
         return nil
     }
 
     @ViewBuilder
-    private func content(_ display: ExtensionPanelCard.Display) -> some View {
+    private func content(_ display: ExtensionCardState.Display) -> some View {
         switch display {
         case let .rows(rows, _, _):
-            switch panel.template {
+            switch card.template {
             case .list:
-                ExtensionPanelRows(items: items(rows), style: rowStyle, run: run)
+                ExtensionCardRows(items: items(rows), style: rowStyle, run: run)
             case .stats:
-                ExtensionPanelStats(rows: rows, size: statsSize, open: openNode)
+                ExtensionCardStats(rows: rows, size: statsSize, open: openNode)
             }
         case let .problem(problem):
             // In the center of the body, as the palette's notice (Ethan,
@@ -459,17 +459,17 @@ private struct ExtensionPanelView: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .help(problem)
-                .padding(ExtensionPanelRow.insets)
+                .padding(ExtensionCardRow.insets)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .empty:
-            Text(verbatim: ExtensionPanelCard.emptyText)
+            Text(verbatim: ExtensionCardState.emptyText)
                 .foregroundStyle(.tertiary)
                 .lineLimit(1)
-                .padding(ExtensionPanelRow.insets)
+                .padding(ExtensionCardRow.insets)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .loading:
             // The spinner is in the body, under the title (Ethan, UI review
-            // 0894). The panel has a fixed size, so the body does too.
+            // 0894). The card has a fixed size, so the body does too.
             ProgressView()
                 .controlSize(.small)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -483,31 +483,31 @@ private struct ExtensionPanelView: View {
     /// The rows as the palette builds them, so a row here does what the
     /// same palette row does (design 017 §5).
     private func items(_ rows: [CustomPaletteRow]) -> [PaletteItem] {
-        guard let node = appState.customPalettes.palette(id: panel.paletteID)?.nodes[panel.node],
+        guard let node = appState.customPalettes.palette(id: card.paletteID)?.nodes[card.node],
               let listing = node.listing
         else { return [] }
-        let scope = CustomPaletteScope(target: panel.nodeTarget)
+        let scope = CustomPaletteScope(target: card.nodeTarget)
         return rows.enumerated().map { index, row in
             scope.listedItem(row, at: index, listing: listing, nodeIcon: node.fixedIcon, context: context)
         }
     }
 
     private func openNode() {
-        appState.openCommandPalette(scope: .custom(panel.nodeTarget))
+        appState.openCommandPalette(scope: .custom(card.nodeTarget))
     }
 
     private func openPalette() {
-        guard let target = panel.titleTarget(in: appState.customPalettes) else { return }
+        guard let target = card.titleTarget(in: appState.customPalettes) else { return }
         appState.openCommandPalette(scope: .custom(target))
     }
 
     /// A click on a row, in the palette's order: ⌥-click runs its `alt:`,
     /// a row that enters a node opens the palette there with the row's
-    /// exports and the path of its parents (`ExtensionPanel.rowPath`),
+    /// exports and the path of its parents (`ExtensionCard.rowPath`),
     /// else its action. ⌥ comes from the click's own event.
     private func run(_ item: PaletteItem) {
         let option = NSApp.currentEvent?.modifierFlags.contains(.option) == true
-        switch panel.click(on: item, option: option, in: appState.customPalettes) {
+        switch card.click(on: item, option: option, in: appState.customPalettes) {
         case let .alt(alt): alt.action()
         case let .open(path): appState.openCommandPalette(path: path)
         case .action: item.action()
@@ -515,12 +515,12 @@ private struct ExtensionPanelView: View {
     }
 }
 
-/// The insets of an extension panel inside its `GroupBox`: even (Ethan, UI
+/// The insets of an extension card inside its `GroupBox`: even (Ethan, UI
 /// review 0940) and loose (UI review 0947). With the box's own 5 pt, the
 /// content is 15 pt from each of the four edges, and the title and each
 /// row are 10 pt apart: a row has half the gap above and below it
-/// (`ExtensionPanelRow.insets`), so the bottom padding is less by that half.
-enum ExtensionPanelMetrics {
+/// (`ExtensionCardRow.insets`), so the bottom padding is less by that half.
+enum ExtensionCardMetrics {
     static let inset: CGFloat = 10
     static let gap: CGFloat = 10
     /// Half the gap: above and below a row, and under the title.
@@ -530,13 +530,13 @@ enum ExtensionPanelMetrics {
     static let subtitleGap: CGFloat = 2
 }
 
-/// The title line of an extension panel, inside its box: the extension's
-/// icon and the panel's name, muted and not bold (Ethan, UI review 0940),
-/// as a button that opens the root screen of the panel's palette (Ethan,
+/// The title line of an extension card, inside its box: the extension's
+/// icon and the card's name, muted and not bold (Ethan, UI review 0940),
+/// as a button that opens the root screen of the card's palette (Ethan,
 /// inbox 0929). After a failed
 /// run that kept old rows, it has the warning glyph, with the error as its
 /// help text.
-struct ExtensionPanelTitle: View {
+struct ExtensionCardTitle: View {
     let name: String
     let icon: PaletteIcon
     let problem: String?
@@ -568,39 +568,39 @@ struct ExtensionPanelTitle: View {
     }
 }
 
-/// The stats of a panel with `template: stats` (issue 0856): each row as a
+/// The stats of a card with `template: stats` (issue 0856): each row as a
 /// stat, its `detail:` as a large number and its `title:` under it, with
-/// the row's dot. A small panel shows 1 stat, a medium or large panel 2
+/// the row's dot. A small card shows 1 stat, a medium or large card 2
 /// (`count`). A row with no `detail:` is not drawn: a stat with no number
 /// would be a guess. The body is one button that opens the palette at the
-/// panel's node, where each row does what it does in the palette.
-struct ExtensionPanelStats: View {
+/// card's node, where each row does what it does in the palette.
+struct ExtensionCardStats: View {
     let rows: [CustomPaletteRow]
-    let size: PanelSize
+    let size: CardSize
     let open: () -> Void
 
     /// The stats that a size shows, side by side: small 1, medium 2. A
-    /// large panel shows the 2 of a medium one: no extension gives more
+    /// large card shows the 2 of a medium one: no extension gives more
     /// than two counts (the GitHub extension gives pull requests and
-    /// issues). `ProjectPanelGridTests` measures that they fit.
-    static func count(for size: PanelSize) -> Int {
+    /// issues). `ProjectCardGridTests` measures that they fit.
+    static func count(for size: CardSize) -> Int {
         size == .small ? 1 : 2
     }
 
     /// The rows that show: the first rows with a number.
-    static func shown(_ rows: [CustomPaletteRow], size: PanelSize) -> [CustomPaletteRow] {
+    static func shown(_ rows: [CustomPaletteRow], size: CardSize) -> [CustomPaletteRow] {
         Array(rows.filter { $0.detail != nil }.prefix(count(for: size)))
     }
 
     var body: some View {
         Button(action: open) {
-            HStack(alignment: .top, spacing: ExtensionPanelMetrics.gap) {
+            HStack(alignment: .top, spacing: ExtensionCardMetrics.gap) {
                 ForEach(Array(Self.shown(rows, size: size).enumerated()), id: \.offset) { _, row in
-                    ExtensionPanelStat(row: row)
+                    ExtensionCardStat(row: row)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            .padding(.top, ExtensionPanelMetrics.titleGap)
+            .padding(.top, ExtensionCardMetrics.titleGap)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .contentShape(.rect)
         }
@@ -612,11 +612,11 @@ struct ExtensionPanelStats: View {
 /// secondary color, with the row's dot after it. A number that does not
 /// fit shrinks to half its size, then is cut with an ellipsis, so a cut
 /// number never reads as a whole one.
-struct ExtensionPanelStat: View {
+struct ExtensionCardStat: View {
     let row: CustomPaletteRow
 
     var body: some View {
-        VStack(alignment: .leading, spacing: ExtensionPanelMetrics.subtitleGap) {
+        VStack(alignment: .leading, spacing: ExtensionCardMetrics.subtitleGap) {
             Text(verbatim: row.detail ?? "")
                 .font(.largeTitle.weight(.semibold))
                 .monospacedDigit()
@@ -635,12 +635,12 @@ struct ExtensionPanelStat: View {
     }
 }
 
-/// The rows of a list panel: as many as the panel's height holds
+/// The rows of a list card: as many as the card's height holds
 /// (`ViewThatFits` picks the longest list that fits). There is no "N More"
 /// row (Ethan, 2026-12-12): the rest of the list is in the palette.
-struct ExtensionPanelRows: View {
+struct ExtensionCardRows: View {
     let items: [PaletteItem]
-    let style: ExtensionPanelRow.Style
+    let style: ExtensionCardRow.Style
     let run: (PaletteItem) -> Void
 
     var body: some View {
@@ -655,30 +655,30 @@ struct ExtensionPanelRows: View {
     func list(_ count: Int) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(items.prefix(count).enumerated()), id: \.offset) { _, item in
-                ExtensionPanelRow(item: item, style: style, run: run)
+                ExtensionCardRow(item: item, style: style, run: run)
             }
         }
     }
 }
 
-/// A row of a list panel: the palette row's title, subtitle, detail and
-/// state dot, in system colors, as a native button. A small panel shows
-/// the title only. No icon: the panel's title has the extension's icon,
+/// A row of a list card: the palette row's title, subtitle, detail and
+/// state dot, in system colors, as a native button. A small card shows
+/// the title only. No icon: the card's title has the extension's icon,
 /// and on each row it repeated (Ethan, UI review 0877).
-struct ExtensionPanelRow: View {
+struct ExtensionCardRow: View {
     enum Style {
         /// The title, subtitle, detail and state.
         case full
-        /// The title only: the rows of a small panel.
+        /// The title only: the rows of a small card.
         case titleOnly
     }
 
-    /// The insets of every row of a panel: the rows and the error line.
-    /// The panel's padding has the leading and trailing inset
-    /// (`ExtensionPanelMetrics`); the rows touch, so the gap between two
+    /// The insets of every row of a card: the rows and the error line.
+    /// The card's padding has the leading and trailing inset
+    /// (`ExtensionCardMetrics`); the rows touch, so the gap between two
     /// rows is twice `vertical`, the gap under the title.
     static let insets = EdgeInsets(top: vertical, leading: 0, bottom: vertical, trailing: 0)
-    static let vertical: CGFloat = ExtensionPanelMetrics.titleGap
+    static let vertical: CGFloat = ExtensionCardMetrics.titleGap
 
     let item: PaletteItem
     let style: Style
@@ -687,7 +687,7 @@ struct ExtensionPanelRow: View {
     var body: some View {
         Button { run(item) } label: {
             HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: ExtensionPanelMetrics.subtitleGap) {
+                VStack(alignment: .leading, spacing: ExtensionCardMetrics.subtitleGap) {
                     Text(verbatim: item.title)
                         .lineLimit(1)
                     if style == .full, let subtitle = item.subtitle {

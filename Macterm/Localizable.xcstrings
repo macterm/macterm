@@ -1085,6 +1085,22 @@
         }
       }
     },
+    "Add Card" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "카드 추가"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加卡片"
+          }
+        }
+      }
+    },
     "Add Config File" : {
       "localizations" : {
         "ko" : {
@@ -1097,22 +1113,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "添加配置文件"
-          }
-        }
-      }
-    },
-    "Add Panel" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "패널 추가"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "添加面板"
           }
         }
       }
@@ -1439,18 +1439,18 @@
         }
       }
     },
-    "An extension, such as Git or Docker, adds screens to the command palette and panels to the project screen. Install one from the list, or write your own." : {
+    "An extension, such as Git or Docker, adds screens to the command palette and cards to the project screen. Install one from the list, or write your own." : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Git이나 Docker 같은 확장 프로그램은 명령 팔레트에 화면을, 프로젝트 화면에 패널을 추가합니다. 목록에서 설치하거나 직접 만들 수 있습니다."
+            "value" : "Git이나 Docker 같은 확장 프로그램은 명령 팔레트에 화면을, 프로젝트 화면에 카드를 추가합니다. 목록에서 설치하거나 직접 만들 수 있습니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Git 或 Docker 等扩展会向命令面板添加屏幕，并向项目屏幕添加面板。你可以从列表中安装，也可以自己编写。"
+            "value" : "Git 或 Docker 等扩展会向命令面板添加屏幕，并向项目屏幕添加卡片。你可以从列表中安装，也可以自己编写。"
           }
         }
       }
@@ -2022,18 +2022,18 @@
         }
       }
     },
-    "Cannot edit the panels" : {
+    "Cannot edit the cards" : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "패널을 편집할 수 없음"
+            "value" : "카드를 편집할 수 없음"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无法编辑面板"
+            "value" : "无法编辑卡片"
           }
         }
       }
@@ -2108,6 +2108,22 @@
         }
       }
     },
+    "Cannot remove the card" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "카드를 제거할 수 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法移除卡片"
+          }
+        }
+      }
+    },
     "Cannot remove the layout file" : {
       "localizations" : {
         "ko" : {
@@ -2120,22 +2136,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法移除布局文件"
-          }
-        }
-      }
-    },
-    "Cannot remove the panel" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "패널을 제거할 수 없음"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法移除面板"
           }
         }
       }
@@ -2172,18 +2172,18 @@
         }
       }
     },
-    "Cannot save the panels" : {
+    "Cannot save the cards" : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "패널을 저장할 수 없음"
+            "value" : "카드를 저장할 수 없음"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无法存储面板"
+            "value" : "无法存储卡片"
           }
         }
       }
@@ -3530,18 +3530,18 @@
         }
       }
     },
-    "Edit Panels" : {
+    "Edit Cards" : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "패널 편집"
+            "value" : "카드 편집"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "编辑面板"
+            "value" : "编辑卡片"
           }
         }
       }
@@ -6060,7 +6060,7 @@
       }
     },
     "Move Down" : {
-      "comment" : "Context menu item that moves a panel",
+      "comment" : "Context menu item that moves a card",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -6077,7 +6077,7 @@
       }
     },
     "Move Left" : {
-      "comment" : "Context menu item that moves a panel",
+      "comment" : "Context menu item that moves a card",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -6206,7 +6206,7 @@
       }
     },
     "Move Right" : {
-      "comment" : "Context menu item that moves a panel",
+      "comment" : "Context menu item that moves a card",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -6271,7 +6271,7 @@
       }
     },
     "Move Up" : {
-      "comment" : "Context menu item that moves a panel",
+      "comment" : "Context menu item that moves a card",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -6336,7 +6336,7 @@
       }
     },
     "Needs %@" : {
-      "comment" : "A panel card whose programs are not installed. The value is a list of program names.",
+      "comment" : "A card whose programs are not installed. The value is a list of program names.",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -6791,34 +6791,34 @@
         }
       }
     },
-    "No Panels" : {
+    "No Cards" : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "패널 없음"
+            "value" : "카드 없음"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无面板"
+            "value" : "无卡片"
           }
         }
       }
     },
-    "No Panels to Add" : {
+    "No Cards to Add" : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "추가할 패널 없음"
+            "value" : "추가할 카드 없음"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "没有可添加的面板"
+            "value" : "没有可添加的卡片"
           }
         }
       }
@@ -7402,7 +7402,7 @@
       }
     },
     "Nothing to show" : {
-      "comment" : "The one line of an extension panel whose command listed no rows",
+      "comment" : "The one line of an extension card whose command listed no rows",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -9122,7 +9122,7 @@
       }
     },
     "Remove %@" : {
-      "comment" : "Accessibility label of the remove button of a panel; the argument is the panel's name",
+      "comment" : "Accessibility label of the remove button of a card; the argument is the card's name",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -9202,18 +9202,18 @@
         }
       }
     },
-    "Remove Panel" : {
+    "Remove Card" : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "패널 제거"
+            "value" : "카드 제거"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "移除面板"
+            "value" : "移除卡片"
           }
         }
       }
@@ -10622,7 +10622,7 @@
       }
     },
     "Shortcuts" : {
-      "comment" : "Name of the shortcuts panel of the project screen",
+      "comment" : "Name of the shortcuts card of the project screen",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -13629,7 +13629,7 @@
       }
     },
     "Wide" : {
-      "comment" : "Size of a panel",
+      "comment" : "Size of a card",
       "localizations" : {
         "ko" : {
           "stringUnit" : {

@@ -994,9 +994,9 @@ struct StandAsideNotice: View {
     }
 }
 
-/// The project screen (design 018): the panels of the arrangement on the
+/// The project screen (design 018): the cards of the arrangement on the
 /// lattice, centered while they fit, and scrolled when they are taller than
-/// the window. With no panel that draws, a native "No Panels".
+/// the window. With no card that draws, a native "No Cards".
 struct EmptyProjectView: View {
     let project: Project
 
@@ -1008,28 +1008,28 @@ struct EmptyProjectView: View {
     private var showsGallery = false
 
     var body: some View {
-        let screen = ProjectPanelGrid.screen(for: project, appState: appState, window: windowState)
-        let isEditing = windowState.panelEdit?.projectID == project.id
+        let screen = ProjectCardGrid.screen(for: project, appState: appState, window: windowState)
+        let isEditing = windowState.cardEdit?.projectID == project.id
         GeometryReader { geometry in
             Group {
                 if screen.placed.isEmpty {
                     // A `GeometryReader` puts its content at the top left, so
                     // the view fills the screen to be in its center (UI review 0919).
                     ContentUnavailableView {
-                        Label("No Panels", systemImage: "square.grid.2x2")
+                        Label("No Cards", systemImage: "square.grid.2x2")
                     } actions: {
                         if !isEditing {
-                            Button("Edit Panels") { appState.beginEditingPanels(in: windowState) }
+                            Button("Edit Cards") { appState.beginEditingCards(in: windowState) }
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     let layout = ProjectScreenGrid.layout(screen.placed, width: geometry.size.width)
                     ScrollView {
-                        ProjectPanelGrid(
+                        ProjectCardGrid(
                             project: project,
                             layout: layout,
-                            extensionPanels: screen.extensionPanels,
+                            extensionCards: screen.extensionCards,
                             arrangement: screen.editable,
                             isEditing: isEditing
                         )
@@ -1042,34 +1042,34 @@ struct EmptyProjectView: View {
             .contentShape(.rect)
             .contextMenu {
                 if !isEditing {
-                    Button("Edit Panels") { appState.beginEditingPanels(in: windowState) }
+                    Button("Edit Cards") { appState.beginEditingCards(in: windowState) }
                 }
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if let buttons = appState.panelScreenButtons(for: project, in: windowState, hasPanels: !screen.placed.isEmpty) {
-                PanelScreenBar(
+            if let buttons = appState.cardScreenButtons(for: project, in: windowState, hasCards: !screen.placed.isEmpty) {
+                CardScreenBar(
                     buttons: buttons,
                     escapeEnds: !windowState.isCommandPaletteVisible,
-                    customize: { appState.beginEditingPanels(in: windowState) },
+                    customize: { appState.beginEditingCards(in: windowState) },
                     add: { showsGallery = true },
-                    done: { appState.endEditingPanels(in: windowState) }
+                    done: { appState.endEditingCards(in: windowState) }
                 )
             }
         }
         .sheet(isPresented: $showsGallery) {
-            PanelGallery(
+            CardGallery(
                 project: project,
-                installed: ProjectPanelGrid.hasExtensionPanels(project) ? screen.installed : [],
-                onScreen: Set(screen.editable.screen.map(\.panel))
+                installed: ProjectCardGrid.hasExtensionCards(project) ? screen.installed : [],
+                onScreen: Set(screen.editable.screen.map(\.card))
             ) { offer, size in
-                appState.editPanels(in: windowState) { $0.addToScreen(offer, size: size, shown: screen.shown) }
+                appState.editCards(in: windowState) { $0.addToScreen(offer, size: size, shown: screen.shown) }
             }
         }
         // A switch to another project or tab ends the edit (`.id(project.id)`
         // makes a new view for another project).
-        .onDisappear { appState.endEditingPanels(in: windowState) }
-        .extensionPanelRuns(screen.running, for: project)
+        .onDisappear { appState.endEditingCards(in: windowState) }
+        .extensionCardRuns(screen.running, for: project)
     }
 }
 

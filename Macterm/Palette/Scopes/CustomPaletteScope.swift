@@ -362,8 +362,8 @@ final class CustomPaletteScope: PaletteScope {
     }
 
     /// One run of a listing: the command, its rows, and only after a failed
-    /// command the probe of `requires:`. The palette's screen and a panel
-    /// card (`ExtensionPanelRuns`) both list through this.
+    /// command the probe of `requires:`. The palette's screen and a
+    /// card (`ExtensionCardRuns`) both list through this.
     nonisolated static func list(
         _ listing: CustomPalette.Listing,
         requires: [String],
@@ -373,7 +373,7 @@ final class CustomPaletteScope: PaletteScope {
     ) async -> Result<[CustomPaletteRow], ListFailure> {
         var (environment, directory) = place
         // A `query: true` listing always has the variable: empty on a run
-        // for no text, the palette's and a panel's first run.
+        // for no text, the palette's and a card's first run.
         if listing.query, environment[CustomPaletteEnvironment.queryKey] == nil {
             environment[CustomPaletteEnvironment.queryKey] = ""
         }
@@ -505,7 +505,7 @@ final class CustomPaletteScope: PaletteScope {
     }
 
     /// A listing's row as the palette row: what it shows and what a pick
-    /// does. A panel card draws its rows from this too, so a card row does
+    /// does. A card draws its rows from this too, so a card row does
     /// what the same palette row does (design 017 §5).
     func listedItem(
         _ row: CustomPaletteRow,

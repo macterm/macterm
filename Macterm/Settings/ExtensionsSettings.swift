@@ -45,7 +45,7 @@ struct ExtensionsSettings: View {
                     title: String(localized: "Extensions", comment: "Settings pane"),
                     caption: String(
                         localized: """
-                        An extension, such as Git or Docker, adds screens to the command palette and panels to \
+                        An extension, such as Git or Docker, adds screens to the command palette and cards to \
                         the project screen. Install one from the list, or write your own.
                         """
                     ),
@@ -77,7 +77,7 @@ struct ExtensionsSettings: View {
                     LazyVGrid(columns: columns, alignment: .leading, spacing: 24) {
                         ForEach(items) { item in
                             let screenshots = item.screenshots(ref: registry.ref)
-                            ExtensionCard(
+                            ExtensionGalleryCard(
                                 item: item,
                                 screenshots: screenshots,
                                 loader: registry.screenshots,
@@ -231,7 +231,7 @@ private struct RegistryStatus: View {
 /// for, each cut short with an ellipsis so every card is the same size; a
 /// link to its folder on GitHub when it comes from the repository; and a
 /// button saying whether it is installed.
-private struct ExtensionCard: View {
+private struct ExtensionGalleryCard: View {
     @Environment(\.openURL)
     private var openURL
 

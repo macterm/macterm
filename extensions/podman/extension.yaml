@@ -3,7 +3,7 @@ name: Podman
 description: "Follow the logs of running containers and open shells in them"
 icon: icon.png
 authors: [thdxg]
-panels:
+cards:
   - name: Containers
     palette: podman
     node: running

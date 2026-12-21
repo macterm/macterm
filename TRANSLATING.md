@@ -83,6 +83,7 @@ Korean text follows the terms of macOS in Korean, so that the menus of Macterm a
 | palette | 팔레트 | |
 | screen (of the palette) | 화면 | |
 | extension | 확장 프로그램 | |
+| card | 카드 | A box on the project screen and in Project Insights. |
 | keybind | 단축키 | |
 | keymap | 키맵 | |
 | sidebar | 사이드바 | |
@@ -134,6 +135,7 @@ Simplified Chinese (`zh-Hans`) text follows the terms of macOS in Simplified Chi
 | palette | 面板 | |
 | screen (of the palette) | 屏幕 | |
 | extension | 扩展 | |
+| card | 卡片 | A box on the project screen and in Project Insights. Not 面板: that is "palette". |
 | keybind | 快捷键 | |
 | keymap | 键位映射 | |
 | app | App | As in macOS. 应用 is "apply". |

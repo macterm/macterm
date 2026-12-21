@@ -13,7 +13,7 @@ struct QuickTerminalPlacementTests {
     private let screen = NSRect(x: 100, y: 50, width: 1000, height: 800)
 
     @Test
-    func no_stored_position_centers_the_panel() {
+    func no_stored_position_centers_the_card() {
         let frame = QuickTerminalPlacement.frame(
             visibleFrame: screen,
             widthFraction: 0.5,
@@ -80,7 +80,7 @@ struct QuickTerminalPlacementTests {
     }
 
     @Test
-    func full_size_panel_centers_regardless_of_position() {
+    func full_size_card_centers_regardless_of_position() {
         let frame = QuickTerminalPlacement.frame(
             visibleFrame: screen,
             widthFraction: 1.0,
@@ -116,7 +116,7 @@ struct QuickTerminalPlacementTests {
     /// No spare room on an axis (panel as large as the screen) has no
     /// meaningful fraction — it reads as centered instead of dividing by zero.
     @Test
-    func position_of_a_full_size_panel_reads_centered() {
+    func position_of_a_full_size_card_reads_centered() {
         let full = NSRect(x: screen.minX, y: screen.minY, width: screen.width, height: screen.height)
         #expect(QuickTerminalPlacement.position(of: full, in: screen) == CGPoint(x: 0.5, y: 0.5))
     }

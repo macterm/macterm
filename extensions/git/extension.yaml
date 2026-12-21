@@ -3,6 +3,6 @@ name: Git
 description: "Switch, log and diff the branches of the project, and open its worktrees"
 icon: icon.png
 authors: [thdxg]
-panels:
+cards:
   - name: Worktrees
     palette: worktrees

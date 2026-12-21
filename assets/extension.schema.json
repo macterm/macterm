@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://macterm.thdxg.dev/schemas/extension.schema.json",
   "title": "Macterm extension",
-  "description": "extension.yaml: a Macterm extension as a whole. It has what Settings → Extensions shows, and who maintains the extension. The palettes of the extension are next to it in its folder, one YAML file for each palette, in palettes/ (assets/palette.schema.json). The panels key names the listings of those palettes that also show as panels.",
+  "description": "extension.yaml: a Macterm extension as a whole. It has what Settings → Extensions shows, and who maintains the extension. The palettes of the extension are next to it in its folder, one YAML file for each palette, in palettes/ (assets/palette.schema.json). The cards key names the listings of those palettes that also show as cards.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -33,9 +33,9 @@
       },
       "description": "The GitHub usernames of the people who maintain it. Optional for an extension that you write for yourself. Required for an extension in the Macterm repository."
     },
-    "panels": {
+    "cards": {
       "type": "array",
-      "description": "The panels of the extension. A panel shows the rows of one listing node (a node with list:) of one of its palettes, and runs the command again at an interval.",
+      "description": "The cards of the extension. A card shows the rows of one listing node (a node with list:) of one of its palettes, and runs the command again at an interval.",
       "items": {
         "type": "object",
         "additionalProperties": false,
@@ -44,7 +44,7 @@
           "name": {
             "type": "string",
             "pattern": "\\S",
-            "description": "The title of the panel."
+            "description": "The title of the card."
           },
           "palette": {
             "type": "string",
@@ -62,17 +62,17 @@
           "place": {
             "type": "string",
             "enum": ["screen", "insights"],
-            "description": "Where the panel can show: screen (the project screen) or insights (Project Insights). When absent, it can show in both places."
+            "description": "Where the card can show: screen (the project screen) or insights (Project Insights). When absent, it can show in both places."
           },
           "size": {
             "type": "string",
             "enum": ["small", "medium", "large"],
-            "description": "The size that the panel gets on the project screen when Macterm adds it: small (1×1 cell), medium (2×1) or large (2×2). The default is medium."
+            "description": "The size that the card gets on the project screen when Macterm adds it: small (1×1 cell), medium (2×1) or large (2×2). The default is medium."
           },
           "template": {
             "type": "string",
             "enum": ["list", "stats"],
-            "description": "How the panel shows the rows: list (the default) or stats. A stat is a row: its detail: is the number and its title: is the label. The node of a stats panel must have detail:."
+            "description": "How the card shows the rows: list (the default) or stats. A stat is a row: its detail: is the number and its title: is the label. The node of a stats card must have detail:."
           }
         }
       }

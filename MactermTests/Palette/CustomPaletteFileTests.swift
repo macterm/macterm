@@ -268,7 +268,7 @@ struct CustomPaletteFileTests {
         #expect(CustomPaletteFile.conditionKeys == properties(defs["condition"]))
     }
 
-    /// The keys of `extension.yaml` and of each panel are the schema's.
+    /// The keys of `extension.yaml` and of each card are the schema's.
     @Test
     func the_manifest_keys_are_the_schemas() throws {
         let url = URL(fileURLWithPath: #filePath)
@@ -277,9 +277,9 @@ struct CustomPaletteFileTests {
         let schema = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
         let properties = try #require(schema["properties"] as? [String: Any])
         #expect(ExtensionManifest.keys == Set(properties.keys))
-        let panels = try #require(properties["panels"] as? [String: Any])
-        let panel = try #require((panels["items"] as? [String: Any])?["properties"] as? [String: Any])
-        #expect(ExtensionManifest.Panel.keys == Set(panel.keys))
+        let cards = try #require(properties["cards"] as? [String: Any])
+        let card = try #require((cards["items"] as? [String: Any])?["properties"] as? [String: Any])
+        #expect(ExtensionManifest.Card.keys == Set(card.keys))
     }
 
     /// `macterm mcp` serves the schema as `macterm://formats/palette`, and
@@ -611,9 +611,9 @@ struct CustomPaletteFileTests {
                     Issue.record("\(id)/\(path) doesn't read: \(error.localizedDescription)")
                 }
             }
-            // Each panel names a listing node of its own palettes.
+            // Each card names a listing node of its own palettes.
             if let readManifest, palettesByStem.count == palettes.count {
-                let problem = readManifest.panelProblem(palettes: palettesByStem)
+                let problem = readManifest.cardProblem(palettes: palettesByStem)
                 #expect(problem == nil, "\(id): \(problem ?? "")")
             }
             var screenshots = 0

@@ -46,11 +46,11 @@ Define a term only when it is Macterm-specific or when it is ambiguous. Do not d
 | **layout** | A YAML file that lists the tabs, splits and commands of a project. |
 | **remote project** | A project whose folder is on another machine. Its sessions run on that machine. |
 | **quick terminal** | The drop-down terminal that you open with a global keybind. |
-| **desktop widget** | A terminal that Macterm draws on the desktop. Compare **system widget**: a widget from macOS. "Widget" means only these two. Do not use it for a panel. |
+| **desktop widget** | A terminal that Macterm draws on the desktop. Compare **system widget**: a widget from macOS. "Widget" means only these two. Do not use it for a card. |
 | **palette** | The command palette, opened with <kbd>⌘P</kbd>. |
 | **screen** | One list inside the palette. Do not use "screen" for a monitor. Write "display". |
-| **extension** | A folder that you install. It adds one or more palettes, and it can add panels. |
-| **panel** | An extension's view of a palette listing: a card with the rows of one list, on the project screen and in Project Insights. The `panels:` key of `extension.yaml` names them. Do not write "widget" for it. |
+| **extension** | A folder that you install. It adds one or more palettes, and it can add cards. |
+| **card** | A box on the project screen or in Project Insights. An extension's card shows the rows of one palette listing. The `cards:` key of `extension.yaml` names them. Macterm has its own cards too: the project, Shortcuts, and the Summary, Suggested, Git and Recent sections of Project Insights. Do not write "panel" or "widget" for it. In code, "card" is also the preview of a tab in the tab switcher and the box of a failed command in Project Insights. Do not call these "cards" in user text. |
 | **palette file** | A YAML file that defines one palette. |
 | **mirror** | The copy of a tab in a second window. Its panes follow the real panes. |
 | **adaptive icon** | The Dock icon of Macterm in the colors of your terminal theme. Write "Dock icon" for the icon in the Dock, and "app icon" for the icon in general. |
