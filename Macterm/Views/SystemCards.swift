@@ -46,13 +46,16 @@ enum SystemCardText {
         Int64(clamping: count).formatted(.byteCount(style: .memory))
     }
 
-    /// A rate in kB/s or more, with a digit for zero: an idle network is
-    /// "0 kB/s", not "Zero kB/s".
+    /// A rate in kB/s or more: an idle network is "0 kB/s", not
+    /// "Zero kB/s" or "0 bytes/s". The byte count style ignores its allowed
+    /// units under 1 kB, so a rate under 1 kB/s is a measurement in kB.
     static func rate(_ bytesPerSecond: Double) -> String {
         let value = bytesPerSecond.isFinite ? max(bytesPerSecond, 0).rounded() : 0
-        let bytes = Int64(clamping: Int(value)).formatted(
-            .byteCount(style: .decimal, allowedUnits: [.kb, .mb, .gb, .tb], spellsOutZero: false)
-        )
+        let bytes = value < 1000
+            ? Measurement(value: value / 1000, unit: UnitInformationStorage.kilobytes).formatted(
+                .measurement(width: .abbreviated, usage: .asProvided, numberFormatStyle: .number.precision(.fractionLength(0)))
+            )
+            : Int64(clamping: Int(value)).formatted(.byteCount(style: .decimal))
         return String(localized: "\(bytes)/s", comment: "Network card: a rate in bytes each second, for example 3.2 MB/s")
     }
 

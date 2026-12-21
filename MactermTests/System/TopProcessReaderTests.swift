@@ -1,5 +1,6 @@
 import Darwin
 @testable import Macterm
+import os
 import Testing
 
 @MainActor
@@ -8,11 +9,11 @@ struct TopProcessReaderTests {
 
     @Test
     func the_first_read_gives_no_processes() async {
-        var reads: [TopProcessReader.Read] = [
+        let reads = OSAllocatedUnfairLock<[TopProcessReader.Read]>(initialState: [
             [10: Usage(name: "node", cpuNanoseconds: 0)],
             [10: Usage(name: "node", cpuNanoseconds: 1_000_000_000)],
-        ]
-        let reader = TopProcessReader { reads.removeFirst() }
+        ])
+        let reader = TopProcessReader { reads.withLock { $0.removeFirst() } }
         #expect(await reader.read(at: start) == nil)
         let top = await reader.read(at: start + .seconds(2))
         #expect(top == [TopProcessReader.Process(pid: 10, name: "node", percent: 50)])
