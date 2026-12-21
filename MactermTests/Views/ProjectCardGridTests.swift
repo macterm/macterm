@@ -3,14 +3,14 @@ import AppKit
 import SwiftUI
 import Testing
 
-/// How many rows a list panel of each size shows (design 018 §1). The panel
-/// shows the longest list that fits its body (`ExtensionPanelRows`), with no
+/// How many rows a list card of each size shows (design 018 §1). The card
+/// shows the longest list that fits its body (`ExtensionCardRows`), with no
 /// "N More" row. The
 /// test measures each list that `ViewThatFits` can pick and takes the
 /// longest that fits, with rows that have every field. The counts depend on
 /// the system's metrics of a group box and a row.
 @MainActor
-struct ProjectPanelGridTests {
+struct ProjectCardGridTests {
     private static func items(_ count: Int, subtitle: Bool) -> [PaletteItem] {
         (0 ..< count).map { index in
             PaletteItem(
@@ -28,47 +28,47 @@ struct ProjectPanelGridTests {
         NSHostingView(rootView: view).fittingSize.height
     }
 
-    /// The size of the body of a list panel of `size`: the panel less the
-    /// group box's insets, the panel's padding, and the title line inside
+    /// The size of the body of a list card of `size`: the card less the
+    /// group box's insets, the card's padding, and the title line inside
     /// the box with the gap under it (Ethan, UI reviews 0935 and 0940).
-    private static func body(_ size: PanelSize) -> CGSize {
+    private static func body(_ size: CardSize) -> CGSize {
         let inner: CGFloat = 40
         let box = NSHostingView(rootView: GroupBox {
             Color.clear.frame(width: inner, height: inner)
         }).fittingSize
-        let title = NSHostingView(rootView: ExtensionPanelTitle(
+        let title = NSHostingView(rootView: ExtensionCardTitle(
             name: "Containers",
             icon: .symbol("shippingbox"),
             problem: nil,
             open: {}
         )).fittingSize
-        let padding = ExtensionPanelMetrics.padding
+        let padding = ExtensionCardMetrics.padding
         return CGSize(
             width: ProjectScreenGrid.length(size.span.columns) - (box.width - inner) - padding.leading - padding.trailing,
             height: ProjectScreenGrid.height(size.span.rows) - (box.height - inner) - padding.top - padding.bottom
-                - title.height - ExtensionPanelMetrics.titleGap
+                - title.height - ExtensionCardMetrics.titleGap
         )
     }
 
-    /// The rows that a panel of `size` shows of `total` rows. A run gives
-    /// at most `ExtensionPanelCard.rowLimit` rows (`limit`).
+    /// The rows that a card of `size` shows of `total` rows. A run gives
+    /// at most `ExtensionCardState.rowLimit` rows (`limit`).
     private static func shownRows(
-        _ size: PanelSize,
+        _ size: CardSize,
         of total: Int,
         subtitle: Bool = true,
-        limit: Int = ExtensionPanelCard.rowLimit
+        limit: Int = ExtensionCardState.rowLimit
     ) -> Int {
         let body = body(size)
-        let style: ExtensionPanelRow.Style = size == .small ? .titleOnly : .full
+        let style: ExtensionCardRow.Style = size == .small ? .titleOnly : .full
         let given = min(total, limit)
-        let rows = ExtensionPanelRows(items: items(given, subtitle: subtitle), style: style, run: { _ in })
+        let rows = ExtensionCardRows(items: items(given, subtitle: subtitle), style: style, run: { _ in })
         return (0 ... given).reversed().first { count in
             height(rows.list(count).frame(width: body.width)) <= body.height
         } ?? 0
     }
 
-    /// Rows of one line: a small panel 4 (title only), a medium 4, a large
-    /// 10. A panel has no "N More" row (Ethan, 2026-12-12).
+    /// Rows of one line: a small card 4 (title only), a medium 4, a large
+    /// 10. A card has no "N More" row (Ethan, 2026-12-12).
     @Test
     func each_size_shows_its_rows_of_one_line() {
         #expect(Self.shownRows(.small, of: 20, subtitle: false) == 3)
@@ -76,14 +76,14 @@ struct ProjectPanelGridTests {
         #expect(Self.shownRows(.large, of: 20, subtitle: false) == 8)
     }
 
-    /// A large panel holds every row that a run gives.
+    /// A large card holds every row that a run gives.
     @Test
-    func a_run_gives_the_rows_that_a_large_panel_holds() {
-        #expect(Self.shownRows(.large, of: 20, subtitle: false, limit: 20) == ExtensionPanelCard.rowLimit)
+    func a_run_gives_the_rows_that_a_large_card_holds() {
+        #expect(Self.shownRows(.large, of: 20, subtitle: false, limit: 20) == ExtensionCardState.rowLimit)
     }
 
-    /// Rows with a subtitle are two lines: a medium panel 2, a large 6. A
-    /// small panel shows the title only, so it still shows 4.
+    /// Rows with a subtitle are two lines: a medium card 2, a large 6. A
+    /// small card shows the title only, so it still shows 4.
     @Test
     func rows_with_a_subtitle_take_more_height() {
         #expect(Self.shownRows(.small, of: 20) == 3)
@@ -111,25 +111,25 @@ struct ProjectPanelGridTests {
         )
     }
 
-    /// A stats panel shows 1 stat when small and 2 when medium or large,
+    /// A stats card shows 1 stat when small and 2 when medium or large,
     /// and each size holds its stats (issue 0856).
     @Test
     func each_size_holds_its_stats() {
         let rows = (0 ..< 8).map { Self.stat($0) }
-        #expect(ExtensionPanelStats.shown(rows, size: .small).count == 1)
-        #expect(ExtensionPanelStats.shown(rows, size: .medium).count == 2)
-        #expect(ExtensionPanelStats.shown(rows, size: .large).count == 2, "no extension gives more than two counts")
-        for size in PanelSize.extensionSizes {
+        #expect(ExtensionCardStats.shown(rows, size: .small).count == 1)
+        #expect(ExtensionCardStats.shown(rows, size: .medium).count == 2)
+        #expect(ExtensionCardStats.shown(rows, size: .large).count == 2, "no extension gives more than two counts")
+        for size in CardSize.extensionSizes {
             let body = Self.body(size)
-            let stats = ExtensionPanelStats(rows: rows, size: size, open: {})
+            let stats = ExtensionCardStats(rows: rows, size: size, open: {})
             #expect(Self.height(stats.frame(width: body.width)) <= body.height, "\(size) holds its stats")
         }
     }
 
-    /// A five-digit number fits the width of a stat of a small panel at
+    /// A five-digit number fits the width of a stat of a small card at
     /// its full size, so a count does not shrink or get cut.
     @Test
-    func a_five_digit_number_fits_a_small_panel() {
+    func a_five_digit_number_fits_a_small_card() {
         let row = CustomPaletteRow(
             title: "PRs",
             subtitle: nil,
@@ -140,69 +140,69 @@ struct ProjectPanelGridTests {
             exports: [:],
             operand: nil
         )
-        let stat = NSHostingView(rootView: ExtensionPanelStat(row: row).fixedSize()).fittingSize
+        let stat = NSHostingView(rootView: ExtensionCardStat(row: row).fixedSize()).fittingSize
         #expect(stat.width <= Self.body(.small).width)
     }
 
     @Test
     func a_row_with_no_number_draws_no_stat() {
         let rows = [Self.stat(0, detail: nil), Self.stat(1), Self.stat(2)]
-        #expect(ExtensionPanelStats.shown(rows, size: .medium).map(\.title) == ["Open pull requests 1", "Open pull requests 2"])
+        #expect(ExtensionCardStats.shown(rows, size: .medium).map(\.title) == ["Open pull requests 1", "Open pull requests 2"])
     }
 
-    /// A stats panel whose rows have no number shows what an empty result
-    /// shows, or the error of its last run. A list panel shows its rows. No
-    /// panel hides (Ethan, UI review 0927).
+    /// A stats card whose rows have no number shows what an empty result
+    /// shows, or the error of its last run. A list card shows its rows. No
+    /// card hides (Ethan, UI review 0927).
     @Test
-    func a_stats_panel_with_no_number_shows_the_empty_line() {
-        func panel(_ template: PanelTemplate) -> ExtensionPanel {
-            ExtensionPanel(
+    func a_stats_card_with_no_number_shows_the_empty_line() {
+        func card(_ template: CardTemplate) -> ExtensionCard {
+            ExtensionCard(
                 id: "github/Counts", runID: "r", extensionName: "GitHub", icon: .symbol("number"), name: "Counts",
                 paletteID: "github/counts", node: "counts", interval: .seconds(60), places: [.screen], size: .medium,
                 template: template
             )
         }
-        let noNumber: ExtensionPanelCard.Display = .rows([Self.stat(0, detail: nil)], more: 0, problem: nil)
-        #expect(panel(.stats).shown(noNumber) == .empty)
-        let failed: ExtensionPanelCard.Display = .rows([Self.stat(0, detail: nil)], more: 0, problem: "gh failed")
-        #expect(panel(.stats).shown(failed) == .problem("gh failed"))
-        #expect(panel(.list).shown(noNumber) == noNumber)
-        let number: ExtensionPanelCard.Display = .rows([Self.stat(0)], more: 0, problem: nil)
-        #expect(panel(.stats).shown(number) == number)
-        for display in [ExtensionPanelCard.Display.loading, .problem("Needs gh"), .empty] {
-            #expect(panel(.stats).shown(display) == display)
+        let noNumber: ExtensionCardState.Display = .rows([Self.stat(0, detail: nil)], more: 0, problem: nil)
+        #expect(card(.stats).shown(noNumber) == .empty)
+        let failed: ExtensionCardState.Display = .rows([Self.stat(0, detail: nil)], more: 0, problem: "gh failed")
+        #expect(card(.stats).shown(failed) == .problem("gh failed"))
+        #expect(card(.list).shown(noNumber) == noNumber)
+        let number: ExtensionCardState.Display = .rows([Self.stat(0)], more: 0, problem: nil)
+        #expect(card(.stats).shown(number) == number)
+        for display in [ExtensionCardState.Display.loading, .problem("Needs gh"), .empty] {
+            #expect(card(.stats).shown(display) == display)
         }
     }
 
-    /// Every extension panel of a project that has them draws, whatever its
+    /// Every extension card of a project that has them draws, whatever its
     /// card shows (Ethan, UI review 0927). A remote project draws none.
     @Test
-    func every_extension_panel_of_a_local_project_draws() {
-        let panels = ["docker/Containers", "github/Pull Requests"].map { id in
-            ExtensionPanel(
+    func every_extension_card_of_a_local_project_draws() {
+        let cards = ["docker/Containers", "github/Pull Requests"].map { id in
+            ExtensionCard(
                 id: id, runID: id, extensionName: "E", icon: .symbol("number"), name: id, paletteID: id, node: "n",
                 interval: .seconds(60), places: [.screen], size: .medium, template: .list
             )
         }
-        #expect(ProjectPanelGrid.drawing(panels, eligible: true) == ["docker/Containers", "github/Pull Requests"])
-        #expect(ProjectPanelGrid.drawing(panels, eligible: false).isEmpty)
+        #expect(ProjectCardGrid.drawing(cards, eligible: true) == ["docker/Containers", "github/Pull Requests"])
+        #expect(ProjectCardGrid.drawing(cards, eligible: false).isEmpty)
     }
 
-    // MARK: - Macterm's own panels
+    // MARK: - Macterm's own cards
 
-    /// The size that a built-in panel needs: its content alone, because a
-    /// built-in panel has no box (Ethan, UI review 0935).
+    /// The size that a built-in card needs: its content alone, because a
+    /// built-in card has no box (Ethan, UI review 0935).
     private static func fitting(_ content: some View) -> CGSize {
         NSHostingView(rootView: content).fittingSize
     }
 
-    /// The project panel and Shortcuts fit a wide strip (572 × 61 pt) with
+    /// The project card and Shortcuts fit a wide strip (572 × 61 pt) with
     /// no cut line (UI review 0919): two lines of text each. Measured on
-    /// macOS 27: the project panel 187 × 37 pt, Shortcuts 277 × 36 pt.
+    /// macOS 27: the project card 187 × 37 pt, Shortcuts 277 × 36 pt.
     @Test
-    func the_built_in_panels_fit_a_wide_strip() {
+    func the_built_in_cards_fit_a_wide_strip() {
         let strip = CGSize(width: ProjectScreenGrid.length(4), height: ProjectScreenGrid.height(1))
-        let project = Self.fitting(ProjectNamePanel(names: ["Work", "api"], path: "admin@192.0.2.1:/srv/app"))
+        let project = Self.fitting(ProjectNameCard(names: ["Work", "api"], path: "admin@192.0.2.1:/srv/app"))
         let shortcuts = Self.fitting(ShortcutHints(perLine: 2))
         #expect(project.height <= strip.height)
         #expect(shortcuts.height <= strip.height)
@@ -215,7 +215,7 @@ struct ProjectPanelGridTests {
     @Test
     func shortcuts_fit_the_stack_of_a_narrow_window() {
         let layout = ProjectScreenGrid.layout(
-            [PanelArrangement.Placed(panel: PanelOffer.shortcuts.id, size: .wide, cell: PanelLattice.Cell(column: 0, row: 0))],
+            [CardArrangement.Placed(card: CardOffer.shortcuts.id, size: .wide, cell: CardLattice.Cell(column: 0, row: 0))],
             width: 264
         )
         #expect(layout.columns == 1)

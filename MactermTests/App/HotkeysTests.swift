@@ -390,11 +390,11 @@ struct HotkeysTests {
     }
 
     @Test
-    func editPanels_is_an_unbound_window_command() {
-        #expect(HotkeyAction.editPanels.defaultShortcut == "none")
-        #expect(HotkeyAction.editPanels.title == "Edit Panels")
-        #expect(AppCommand.editPanels.hotkeyAction == .editPanels)
-        #expect(AppCommand.editPanels.category == .window)
+    func editCards_is_an_unbound_window_command() {
+        #expect(HotkeyAction.editCards.defaultShortcut == "none")
+        #expect(HotkeyAction.editCards.title == "Edit Cards")
+        #expect(AppCommand.editCards.hotkeyAction == .editCards)
+        #expect(AppCommand.editCards.category == .window)
     }
 
     /// ⌥⌘T, the Show/Hide Toolbar chord of Finder, Mail and Xcode. No other

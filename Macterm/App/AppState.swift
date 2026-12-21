@@ -309,8 +309,8 @@ final class AppState {
     /// table cannot be added without also being torn down here.
     func windowDidClose(_ nsWindow: NSWindow) {
         sidebarTabPreview.dismiss()
-        // A window that closes during Edit Panels keeps its edits.
-        if let window = windowRegistry.state(for: nsWindow) { endEditingPanels(in: window) }
+        // A window that closes during Edit Cards keeps its edits.
+        if let window = windowRegistry.state(for: nsWindow) { endEditingCards(in: window) }
         windowRegistry.state(for: nsWindow)?.forgetPalette()
         WindowAppearance.forgetSidebarWidthRestore(for: nsWindow)
         forgetWindowState(for: nsWindow)
@@ -1298,12 +1298,12 @@ final class AppState {
     /// (`~/.config/macterm/extensions/`). Macterm reads them again when the
     /// palette opens.
     let customPalettes: CustomPaletteStore
-    /// The arrangement of the panels, `~/.config/macterm/panels.yaml`
-    /// (`PanelLayout`).
-    let panelLayout: PanelLayout
-    /// The cards of the extension panels: the last rows and the runs of
-    /// each panel in each project (`ExtensionPanelRuns`).
-    let extensionPanels = ExtensionPanelRuns()
+    /// The arrangement of the cards, `~/.config/macterm/cards.yaml`
+    /// (`CardLayout`).
+    let cardLayout: CardLayout
+    /// The last rows and the runs of each extension card in each
+    /// project (`ExtensionCardRuns`).
+    let cardRuns = ExtensionCardRuns()
     /// The palettes anyone can install, read from Macterm's repository for
     /// Settings → Extensions (`PaletteRegistry`); here so its hourly cache
     /// outlives the Settings window.
@@ -1395,7 +1395,7 @@ final class AppState {
         pinnedLayoutStore = PinnedLayoutStore(directoryURL: projectFiles.configDirectoryURL)
         widgetLayoutStore = WidgetLayoutStore(directoryURL: projectFiles.configDirectoryURL)
         customPalettes = CustomPaletteStore(configDirectoryURL: projectFiles.configDirectoryURL, hotkeys: paletteHotkeys)
-        panelLayout = PanelLayout(store: PanelLayoutStore(directoryURL: projectFiles.configDirectoryURL))
+        cardLayout = CardLayout(store: CardLayoutStore(directoryURL: projectFiles.configDirectoryURL))
         if let quickTerminal { adoptQuickTerminal(quickTerminal) }
         writer.onError = { [weak self] reason in
             self?.presentToast(String(localized: "The change did not apply"), subtitle: reason)

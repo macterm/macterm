@@ -45,7 +45,7 @@ nodes:
     icon: safari
     action: { open: . }
     alt: { title: Copy Link, copy: . }
-  # The Issues panel (extension.yaml). Up to 50 open issues, with the age
+  # The Issues card (extension.yaml). Up to 50 open issues, with the age
   # as the detail. It works alone: it uses no export of another node. A
   # folder with no GitHub repository shows its error in the card (gh.sh).
   open:
@@ -61,7 +61,7 @@ nodes:
           title: "#\(.number) \(.title)",
           author: (.author.login // "")
         }'
-      "$MACTERM_EXTENSION_DIR/gh.sh" --panel issue list --limit 50 --json number,title,author,url,createdAt --jq "$rows"
+      "$MACTERM_EXTENSION_DIR/gh.sh" --card issue list --limit 50 --json number,title,author,url,createdAt --jq "$rows"
     title: .title
     subtitle: .author
     detail: .age

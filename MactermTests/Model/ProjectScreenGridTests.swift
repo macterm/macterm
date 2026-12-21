@@ -7,10 +7,10 @@ import Testing
 /// narrow one, and the stack under 2 columns. A column is 134 pt and a row
 /// 61 pt, with 12 pt gaps.
 struct ProjectScreenGridTests {
-    private typealias Placed = PanelArrangement.Placed
+    private typealias Placed = CardArrangement.Placed
 
-    private static func placed(_ id: String, _ size: PanelSize, _ column: Int, _ row: Int) -> Placed {
-        Placed(panel: id, size: size, cell: PanelLattice.Cell(column: column, row: row))
+    private static func placed(_ id: String, _ size: CardSize, _ column: Int, _ row: Int) -> Placed {
+        Placed(card: id, size: size, cell: CardLattice.Cell(column: column, row: row))
     }
 
     /// The screen width (with the padding) that holds `columns` columns.
@@ -33,14 +33,14 @@ struct ProjectScreenGridTests {
 
     @Test
     func a_row_is_half_a_cell() {
-        #expect(PanelLattice.row == 61)
-        #expect(ProjectScreenGrid.height(2) == PanelLattice.cell)
+        #expect(CardLattice.row == 61)
+        #expect(ProjectScreenGrid.height(2) == CardLattice.cell)
         #expect(ProjectScreenGrid.height(4) == ProjectScreenGrid.length(2))
     }
 
     @Test
     func each_size_has_its_points() {
-        func points(_ size: PanelSize) -> CGSize {
+        func points(_ size: CardSize) -> CGSize {
             CGSize(width: ProjectScreenGrid.length(size.span.columns), height: ProjectScreenGrid.height(size.span.rows))
         }
         #expect(points(.small) == CGSize(width: 134, height: 134))
@@ -51,10 +51,10 @@ struct ProjectScreenGridTests {
 
     @Test
     func the_default_has_the_two_strips_one_under_the_other() {
-        let derived = PanelArrangement.derived(extensionOffers: [])
+        let derived = CardArrangement.derived(extensionOffers: [])
         let layout = ProjectScreenGrid.layout(derived.screen, width: 1200)
         #expect(layout.columns == 4)
-        #expect(layout.frames.map(\.panel) == ["macterm/project", "macterm/shortcuts"])
+        #expect(layout.frames.map(\.card) == ["macterm/project", "macterm/shortcuts"])
         #expect(layout.frames.map(\.rect) == [
             CGRect(x: 0, y: 0, width: 572, height: 61),
             CGRect(x: 0, y: 73, width: 572, height: 61),
@@ -64,7 +64,7 @@ struct ProjectScreenGridTests {
 
     @Test
     func a_strip_is_cut_to_a_narrow_window() {
-        let derived = PanelArrangement.derived(extensionOffers: [])
+        let derived = CardArrangement.derived(extensionOffers: [])
         let layout = ProjectScreenGrid.layout(derived.screen, width: Self.width(columns: 3))
         #expect(layout.frames.map(\.rect) == [
             CGRect(x: 0, y: 0, width: 426, height: 61),
@@ -73,7 +73,7 @@ struct ProjectScreenGridTests {
     }
 
     @Test
-    func a_narrow_window_moves_only_the_panels_that_do_not_fit() {
+    func a_narrow_window_moves_only_the_cards_that_do_not_fit() {
         let stored = [
             Self.placed("a/A", .medium, 0, 0),
             Self.placed("a/B", .medium, 4, 0),
@@ -81,7 +81,7 @@ struct ProjectScreenGridTests {
         ]
         let layout = ProjectScreenGrid.layout(stored, width: Self.width(columns: 4))
         #expect(layout.columns == 4)
-        #expect(layout.frames.map(\.panel) == ["a/A", "a/B", "a/C"])
+        #expect(layout.frames.map(\.card) == ["a/A", "a/B", "a/C"])
         #expect(layout.frames.map(\.rect) == [
             CGRect(x: 0, y: 0, width: 280, height: 134),
             CGRect(x: 292, y: 0, width: 280, height: 134),
@@ -101,11 +101,11 @@ struct ProjectScreenGridTests {
         #expect(narrow.frames.map(\.rect.origin) != ProjectScreenGrid.layout(stored, width: 4000).frames.map(\.rect.origin))
         for width in [Self.width(columns: 4), 4000] {
             let wide = ProjectScreenGrid.layout(stored, width: width)
-            #expect(wide.frames.map(\.panel) == ["docker/Images", "docker/Containers", "docker/Volumes"])
+            #expect(wide.frames.map(\.card) == ["docker/Images", "docker/Containers", "docker/Volumes"])
             #expect(wide.frames.map(\.rect.origin) == [
                 .zero,
                 CGPoint(x: 292, y: 0),
-                // Rows 4 and 5 have no panel, so they close (UI review 0970).
+                // Rows 4 and 5 have no card, so they close (UI review 0970).
                 CGPoint(x: 146, y: 292),
             ])
             #expect(wide.size == CGSize(width: 572, height: 426))
@@ -113,7 +113,7 @@ struct ProjectScreenGridTests {
     }
 
     /// A file of the 6-column lattice (before issue 0982) can name columns
-    /// 4 and 5. Even the widest window has 4 columns now, so such a panel
+    /// 4 and 5. Even the widest window has 4 columns now, so such a card
     /// draws at the first free cell, as in a narrow window.
     @Test
     func a_cell_past_the_maximum_draws_at_the_first_free_cell() {
@@ -123,7 +123,7 @@ struct ProjectScreenGridTests {
             Self.placed("docker/Volumes", .small, 5, 6),
         ]
         let narrow = ProjectScreenGrid.layout(stored, width: Self.width(columns: 2))
-        #expect(narrow.frames.map(\.panel) == ["docker/Images", "docker/Volumes", "docker/Containers"])
+        #expect(narrow.frames.map(\.card) == ["docker/Images", "docker/Volumes", "docker/Containers"])
         #expect(narrow.frames.map(\.rect.origin) == [
             .zero,
             CGPoint(x: 146, y: 0),
@@ -131,7 +131,7 @@ struct ProjectScreenGridTests {
         ])
         let wide = ProjectScreenGrid.layout(stored, width: 4000)
         #expect(wide.columns == 4)
-        #expect(wide.frames.map(\.panel) == ["docker/Images", "docker/Containers", "docker/Volumes"])
+        #expect(wide.frames.map(\.card) == ["docker/Images", "docker/Containers", "docker/Volumes"])
         #expect(wide.frames.map(\.rect.origin) == [
             .zero,
             CGPoint(x: 146, y: 0),
@@ -148,7 +148,7 @@ struct ProjectScreenGridTests {
     }
 
     @Test
-    func under_two_columns_each_panel_is_the_full_width_in_reading_order() {
+    func under_two_columns_each_card_is_the_full_width_in_reading_order() {
         let stored = [
             Self.placed("docker/Containers", .large, 2, 3),
             Self.placed("macterm/shortcuts", .wide, 0, 1),
@@ -157,7 +157,7 @@ struct ProjectScreenGridTests {
         ]
         let layout = ProjectScreenGrid.layout(stored, width: 300)
         #expect(layout.columns == 1)
-        #expect(layout.frames.map(\.panel) == ["macterm/project", "macterm/shortcuts", "docker/Images", "docker/Containers"])
+        #expect(layout.frames.map(\.card) == ["macterm/project", "macterm/shortcuts", "docker/Images", "docker/Containers"])
         #expect(layout.frames.map(\.rect) == [
             CGRect(x: 0, y: 0, width: 236, height: 61),
             // Shortcuts spans 2 rows in the stack: one hint in each line.
@@ -168,18 +168,18 @@ struct ProjectScreenGridTests {
         #expect(layout.size == CGSize(width: 236, height: 645))
     }
 
-    /// A dragged panel draws at its drop place and snaps from cell to cell,
+    /// A dragged card draws at its drop place and snaps from cell to cell,
     /// not under the pointer (Ethan, issue 1036).
     @Test
-    func a_dragged_panel_draws_at_its_drop_place() throws {
-        let arrangement = PanelArrangement(
+    func a_dragged_card_draws_at_its_drop_place() throws {
+        let arrangement = CardArrangement(
             screen: [Self.placed("a/Small", .small, 0, 0), Self.placed("a/Medium", .medium, 1, 0)],
             insights: [],
             seen: []
         )
         let layout = ProjectScreenGrid.layout(arrangement.screen, width: Self.width(columns: 4))
-        let drawn = Dictionary(uniqueKeysWithValues: layout.frames.compactMap { frame in frame.area.map { (frame.panel, $0) } })
-        let small = try #require(layout.frames.first { $0.panel == "a/Small" })
+        let drawn = Dictionary(uniqueKeysWithValues: layout.frames.compactMap { frame in frame.area.map { (frame.card, $0) } })
+        let small = try #require(layout.frames.first { $0.card == "a/Small" })
         func shown(_ dx: CGFloat, _ dy: CGFloat) -> CGRect {
             ProjectScreenGrid.dragRect(
                 of: small,
@@ -190,7 +190,7 @@ struct ProjectScreenGridTests {
             ) ?? small.rect
         }
         let column3 = CGRect(x: 438, y: 0, width: 134, height: 134)
-        // Near column 3, the panel shows at column 3, at each point of the drag.
+        // Near column 3, the card shows at column 3, at each point of the drag.
         #expect(shown(438, 0) == column3)
         #expect(shown(438 + 30, 20) == column3)
         #expect(shown(438 - 30, -20) == column3)
@@ -198,35 +198,35 @@ struct ProjectScreenGridTests {
         #expect(shown(30, 10) == small.rect)
     }
 
-    /// The dragged panel draws at its place before the empty rows close,
-    /// so it never covers a panel that has not moved up yet. The drop then
+    /// The dragged card draws at its place before the empty rows close,
+    /// so it never covers a card that has not moved up yet. The drop then
     /// closes the rows.
     @Test
-    func a_dragged_panel_covers_no_other_panel() throws {
-        var arrangement = PanelArrangement(
+    func a_dragged_card_covers_no_other_card() throws {
+        var arrangement = CardArrangement(
             screen: [Self.placed("a/Top", .small, 0, 0), Self.placed("a/Under", .small, 0, 2)],
             insights: [],
             seen: []
         )
         let layout = ProjectScreenGrid.layout(arrangement.screen, width: Self.width(columns: 4))
-        let drawn = Dictionary(uniqueKeysWithValues: layout.frames.compactMap { frame in frame.area.map { (frame.panel, $0) } })
-        let top = try #require(layout.frames.first { $0.panel == "a/Top" })
-        let under = try #require(layout.frames.first { $0.panel == "a/Under" })
+        let drawn = Dictionary(uniqueKeysWithValues: layout.frames.compactMap { frame in frame.area.map { (frame.card, $0) } })
+        let top = try #require(layout.frames.first { $0.card == "a/Top" })
+        let under = try #require(layout.frames.first { $0.card == "a/Under" })
         // Drag a/Top under a/Under, to row 4.
-        let translation = CGSize(width: 0, height: 4 * (PanelLattice.row + PanelLattice.gap))
+        let translation = CGSize(width: 0, height: 4 * (CardLattice.row + CardLattice.gap))
         let shown = ProjectScreenGrid.dragRect(of: top, translation: translation, in: arrangement, columns: 4, drawn: drawn)
         #expect(shown == CGRect(x: 0, y: 292, width: 134, height: 134))
         #expect(shown?.intersects(under.rect) == false)
         let target = ProjectScreenGrid.dropCell(of: top, translation: translation)
         arrangement.drop("a/Top", at: target, columns: 4, drawn: drawn)
         #expect(arrangement.screen.map(\.cell) == [
-            PanelLattice.Cell(column: 0, row: 2),
-            PanelLattice.Cell(column: 0, row: 0),
+            CardLattice.Cell(column: 0, row: 2),
+            CardLattice.Cell(column: 0, row: 0),
         ])
     }
 
     @Test
-    func no_panels_lay_out_to_nothing() {
+    func no_cards_lay_out_to_nothing() {
         #expect(ProjectScreenGrid.layout([], width: 1200).frames.isEmpty)
         #expect(ProjectScreenGrid.layout([], width: 200).size == CGSize(width: 136, height: 0))
     }

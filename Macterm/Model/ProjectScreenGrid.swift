@@ -1,171 +1,171 @@
 import CoreGraphics
 
-/// Where each panel of the project screen draws at a width (design 018 §1,
+/// Where each card of the project screen draws at a width (design 018 §1,
 /// free positions). Pure, so the rules have unit tests.
 ///
-/// - A window of 2 or more columns draws the lattice (`PanelLattice.layout`):
-///   at most `PanelLattice.maximumColumns` (4) columns of `PanelLattice.cell`, rows of `PanelLattice.row`,
-///   and `PanelLattice.gap` between them. A
-///   panel that fits keeps its stored cell, and each other takes the first
+/// - A window of 2 or more columns draws the lattice (`CardLattice.layout`):
+///   at most `CardLattice.maximumColumns` (4) columns of `CardLattice.cell`, rows of `CardLattice.row`,
+///   and `CardLattice.gap` between them. A
+///   card that fits keeps its stored cell, and each other takes the first
 ///   free cell in reading order. The stored cells never change, so a wide
 ///   window shows the stored layout again.
-/// - A window of fewer than 2 columns draws each panel at the full width,
-///   one under the other, in the reading order of the stored cells. A panel
-///   is as high as on the lattice, or `PanelOffer.stackedRows` high.
+/// - A window of fewer than 2 columns draws each card at the full width,
+///   one under the other, in the reading order of the stored cells. A card
+///   is as high as on the lattice, or `CardOffer.stackedRows` high.
 enum ProjectScreenGrid {
-    /// The space around the panels.
+    /// The space around the cards.
     static let padding: CGFloat = 32
 
     struct Frame: Equatable {
-        let panel: String
-        let size: PanelSize
+        let card: String
+        let size: CardSize
         let rect: CGRect
-        /// The lattice area where it draws; nil while the panels are stacked.
-        var area: PanelLattice.Area?
+        /// The lattice area where it draws; nil while the cards are stacked.
+        var area: CardLattice.Area?
     }
 
     struct Layout: Equatable {
         /// The frames, in reading order, from the top left of `size`.
         let frames: [Frame]
-        /// The size of the panels' area, with no padding.
+        /// The size of the cards' area, with no padding.
         let size: CGSize
-        /// The number of lattice columns; 1 when the panels are stacked.
+        /// The number of lattice columns; 1 when the cards are stacked.
         let columns: Int
     }
 
-    /// The panels of one project's screen.
-    struct Panels: Equatable {
-        /// The panels that draw, in stored order.
-        let placed: [PanelArrangement.Placed]
-        /// The ids of the extension panels that run while the screen shows.
+    /// The cards of one project's screen.
+    struct Cards: Equatable {
+        /// The cards that draw, in stored order.
+        let placed: [CardArrangement.Placed]
+        /// The ids of the extension cards that run while the screen shows.
         let running: [String]
     }
 
-    /// The panels of a project's screen.
+    /// The cards of a project's screen.
     ///
-    /// - `stored`: the arrangement of `panels.yaml`, nil with no file.
-    /// - `installed`: the offers of the installed extension panels and the
-    ///   settled extensions (`ExtensionPanel.read`), for
-    ///   `PanelArrangement.resolve`.
-    /// - `extensionPanels`: false for a remote project and a project with
-    ///   no folder, which draw no extension panel (design 017 §4, option A).
-    /// - `drawing`: the extension panels that draw. For a local project
-    ///   with a folder, that is every installed extension panel: a card
+    /// - `stored`: the arrangement of `cards.yaml`, nil with no file.
+    /// - `installed`: the offers of the installed extension cards and the
+    ///   settled extensions (`ExtensionCard.read`), for
+    ///   `CardArrangement.resolve`.
+    /// - `extensionCards`: false for a remote project and a project with
+    ///   no folder, which draw no extension card (design 017 §4, option A).
+    /// - `drawing`: the extension cards that draw. For a local project
+    ///   with a folder, that is every installed extension card: a card
     ///   that cannot run shows why (Ethan, UI review 0927).
     ///
-    /// Macterm's own panels always draw. With a file, a panel that draws
+    /// Macterm's own cards always draw. With a file, a card that draws
     /// nothing keeps its cells. With no file,
-    /// the derived default is made from the panels that draw, so it has no
-    /// hole, and it has Shortcuts when no extension panel draws.
-    static func panels(
-        stored: PanelArrangement?,
-        installed: (offers: [PanelOffer], settled: Set<String>),
-        extensionPanels: Bool,
+    /// the derived default is made from the cards that draw, so it has no
+    /// hole, and it has Shortcuts when no extension card draws.
+    static func cards(
+        stored: CardArrangement?,
+        installed: (offers: [CardOffer], settled: Set<String>),
+        extensionCards: Bool,
         drawing: Set<String>
-    ) -> Panels {
+    ) -> Cards {
         let offers = installed.offers
-        let screenOffers = extensionPanels ? offers.filter { $0.places.contains(.screen) } : []
-        let arrangement: PanelArrangement
+        let screenOffers = extensionCards ? offers.filter { $0.places.contains(.screen) } : []
+        let arrangement: CardArrangement
         let running: [String]
         if let stored {
-            arrangement = PanelArrangement.resolve(stored: stored, extensionOffers: offers, settled: installed.settled)
-            let onScreen = Set(arrangement.screen.map(\.panel))
+            arrangement = CardArrangement.resolve(stored: stored, extensionOffers: offers, settled: installed.settled)
+            let onScreen = Set(arrangement.screen.map(\.card))
             running = screenOffers.map(\.id).filter(onScreen.contains)
         } else {
-            arrangement = PanelArrangement.derived(extensionOffers: screenOffers.filter { drawing.contains($0.id) })
+            arrangement = CardArrangement.derived(extensionOffers: screenOffers.filter { drawing.contains($0.id) })
             running = screenOffers.map(\.id)
         }
         let runs = Set(running)
-        let placed = arrangement.screen.filter { panel in
-            PanelOffer.owner(of: panel.panel) == PanelOffer.macterm
-                || runs.contains(panel.panel) && drawing.contains(panel.panel)
+        let placed = arrangement.screen.filter { card in
+            CardOffer.owner(of: card.card) == CardOffer.macterm
+                || runs.contains(card.card) && drawing.contains(card.card)
         }
-        return Panels(placed: placed, running: running)
+        return Cards(placed: placed, running: running)
     }
 
     /// The number of lattice columns in `width` points of the screen (the
-    /// padding included), at most `PanelLattice.maximumColumns`.
+    /// padding included), at most `CardLattice.maximumColumns`.
     static func columns(forWidth width: CGFloat) -> Int {
         let content = width - 2 * padding
-        let pitch = PanelLattice.cell + PanelLattice.gap
-        let fit = Int(((content + PanelLattice.gap) / pitch).rounded(.down))
-        return min(PanelLattice.maximumColumns, max(0, fit))
+        let pitch = CardLattice.cell + CardLattice.gap
+        let fit = Int(((content + CardLattice.gap) / pitch).rounded(.down))
+        return min(CardLattice.maximumColumns, max(0, fit))
     }
 
     /// The width of `columns` lattice columns with the gaps between them.
     static func length(_ columns: Int) -> CGFloat {
-        CGFloat(columns) * PanelLattice.cell + CGFloat(max(0, columns - 1)) * PanelLattice.gap
+        CGFloat(columns) * CardLattice.cell + CGFloat(max(0, columns - 1)) * CardLattice.gap
     }
 
     /// The height of `rows` lattice rows with the gaps between them.
     static func height(_ rows: Int) -> CGFloat {
-        CGFloat(rows) * PanelLattice.row + CGFloat(max(0, rows - 1)) * PanelLattice.gap
+        CGFloat(rows) * CardLattice.row + CGFloat(max(0, rows - 1)) * CardLattice.gap
     }
 
-    /// The layout of `placed` (the panels that draw, in stored order) in a
+    /// The layout of `placed` (the cards that draw, in stored order) in a
     /// screen `width` points wide. A row that none of them covers does not
-    /// draw (`PanelArrangement.closingEmptyRows`): a panel that draws
+    /// draw (`CardArrangement.closingEmptyRows`): a card that draws
     /// nothing keeps its stored cell, and leaves no hole (UI review 0970).
-    static func layout(_ placed: [PanelArrangement.Placed], width: CGFloat) -> Layout {
-        let placed = PanelArrangement.closingEmptyRows(placed)
+    static func layout(_ placed: [CardArrangement.Placed], width: CGFloat) -> Layout {
+        let placed = CardArrangement.closingEmptyRows(placed)
         let columns = columns(forWidth: width)
         guard columns >= 2 else { return stack(placed, width: max(0, width - 2 * padding)) }
-        let areas = PanelLattice.layout(placed.map(\.area), columns: columns)
-        let frames = zip(placed, areas).map { panel, area in
-            Frame(panel: panel.panel, size: panel.size, rect: rect(of: area), area: area)
+        let areas = CardLattice.layout(placed.map(\.area), columns: columns)
+        let frames = zip(placed, areas).map { card, area in
+            Frame(card: card.card, size: card.size, rect: rect(of: area), area: area)
         }
         let bottom = frames.map(\.rect.maxY).max() ?? 0
         return Layout(frames: readingOrder(frames), size: CGSize(width: length(columns), height: bottom), columns: columns)
     }
 
-    /// Where `area` draws, from the top left of the panels' area.
-    static func rect(of area: PanelLattice.Area) -> CGRect {
+    /// Where `area` draws, from the top left of the cards' area.
+    static func rect(of area: CardLattice.Area) -> CGRect {
         CGRect(
-            x: CGFloat(area.cell.column) * (PanelLattice.cell + PanelLattice.gap),
-            y: CGFloat(area.cell.row) * (PanelLattice.row + PanelLattice.gap),
+            x: CGFloat(area.cell.column) * (CardLattice.cell + CardLattice.gap),
+            y: CGFloat(area.cell.row) * (CardLattice.row + CardLattice.gap),
             width: length(area.span.columns),
             height: height(area.span.rows)
         )
     }
 
     /// The lattice cell nearest to `point`, a top-left corner in the
-    /// panels' area: where a drag puts a panel.
-    static func cell(nearest point: CGPoint) -> PanelLattice.Cell {
-        PanelLattice.Cell(
-            column: Int((point.x / (PanelLattice.cell + PanelLattice.gap)).rounded()),
-            row: Int((point.y / (PanelLattice.row + PanelLattice.gap)).rounded())
+    /// cards' area: where a drag puts a card.
+    static func cell(nearest point: CGPoint) -> CardLattice.Cell {
+        CardLattice.Cell(
+            column: Int((point.x / (CardLattice.cell + CardLattice.gap)).rounded()),
+            row: Int((point.y / (CardLattice.row + CardLattice.gap)).rounded())
         )
     }
 
     /// The cell where a drag of `frame` by `translation` drops it: the cell
-    /// nearest to the panel's moved top-left corner.
-    static func dropCell(of frame: Frame, translation: CGSize) -> PanelLattice.Cell {
+    /// nearest to the card's moved top-left corner.
+    static func dropCell(of frame: Frame, translation: CGSize) -> CardLattice.Cell {
         cell(nearest: CGPoint(x: frame.rect.minX + translation.width, y: frame.rect.minY + translation.height))
     }
 
     /// Where the dragged `frame` draws while the drag goes on: at the free
-    /// place where its drop puts it (`PanelArrangement.nearestPlace`), so
+    /// place where its drop puts it (`CardArrangement.nearestPlace`), so
     /// it snaps from cell to cell (Ethan, issue 1036). Nil where no drop
     /// is: then it stays at its frame.
     ///
-    /// It is the place before the empty rows close. The other panels draw
+    /// It is the place before the empty rows close. The other cards draw
     /// at their places until the drop, so the place after the close can be
     /// under one of them. The drop then closes the rows, as each edit does.
     static func dragRect(
         of frame: Frame,
         translation: CGSize,
-        in arrangement: PanelArrangement,
+        in arrangement: CardArrangement,
         columns: Int,
-        drawn: [String: PanelLattice.Area]
+        drawn: [String: CardLattice.Area]
     ) -> CGRect? {
-        guard let span = frame.area?.span, PanelArrangement.canPlace(frame.size, columns: columns) else { return nil }
+        guard let span = frame.area?.span, CardArrangement.canPlace(frame.size, columns: columns) else { return nil }
         let target = dropCell(of: frame, translation: translation)
-        let cell = arrangement.nearestPlace(for: frame.panel, size: frame.size, to: target, columns: columns, drawn: drawn)
-        return rect(of: PanelLattice.Area(cell: cell, span: span))
+        let cell = arrangement.nearestPlace(for: frame.card, size: frame.size, to: target, columns: columns, drawn: drawn)
+        return rect(of: CardLattice.Area(cell: cell, span: span))
     }
 
     /// The frames in the order that a reader sees them, so VoiceOver reads
-    /// the panels as they draw.
+    /// the cards as they draw.
     private static func readingOrder(_ frames: [Frame]) -> [Frame] {
         frames.enumerated().sorted { first, second in
             let (a, b) = (first.element.rect.origin, second.element.rect.origin)
@@ -173,8 +173,8 @@ enum ProjectScreenGrid {
         }.map(\.element)
     }
 
-    /// Each panel at `width`, one under the other, in reading order.
-    private static func stack(_ placed: [PanelArrangement.Placed], width: CGFloat) -> Layout {
+    /// Each card at `width`, one under the other, in reading order.
+    private static func stack(_ placed: [CardArrangement.Placed], width: CGFloat) -> Layout {
         let ordered = placed.enumerated().sorted { first, second in
             let (a, b) = (first.element.cell, second.element.cell)
             if a.row != b.row { return a.row < b.row }
@@ -183,11 +183,11 @@ enum ProjectScreenGrid {
         }
         var frames: [Frame] = []
         var y: CGFloat = 0
-        for (_, panel) in ordered {
-            let tall = height(PanelOffer.stackedRows(of: panel.panel, size: panel.size))
-            frames.append(Frame(panel: panel.panel, size: panel.size, rect: CGRect(x: 0, y: y, width: width, height: tall)))
-            y += tall + PanelLattice.gap
+        for (_, card) in ordered {
+            let tall = height(CardOffer.stackedRows(of: card.card, size: card.size))
+            frames.append(Frame(card: card.card, size: card.size, rect: CGRect(x: 0, y: y, width: width, height: tall)))
+            y += tall + CardLattice.gap
         }
-        return Layout(frames: frames, size: CGSize(width: width, height: max(0, y - PanelLattice.gap)), columns: 1)
+        return Layout(frames: frames, size: CGSize(width: width, height: max(0, y - CardLattice.gap)), columns: 1)
     }
 }

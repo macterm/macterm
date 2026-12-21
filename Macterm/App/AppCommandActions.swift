@@ -400,13 +400,13 @@ extension AppCommand {
             // the palette or the menu, and its chord does nothing.
             guard ProjectMemory.isEnabled else { return nil }
             return { ctx.appState.projectMemoryPanelVisible.toggle() }
-        case .editPanels:
+        case .editCards:
             // Only while the key window shows a project screen and does not
             // edit it yet. Done ends the edit.
-            guard let key = ctx.appState.keyWindow, key.panelEdit == nil,
-                  ctx.appState.projectWithPanels(in: key) != nil
+            guard let key = ctx.appState.keyWindow, key.cardEdit == nil,
+                  ctx.appState.projectWithCards(in: key) != nil
             else { return nil }
-            return { ctx.appState.beginEditingPanels(in: key) }
+            return { ctx.appState.beginEditingCards(in: key) }
         case .toggleToolbar:
             // The one preference that View → Hide Toolbar, the toolbar's own
             // menu and Settings → Appearance → Show toolbar all flip. It is

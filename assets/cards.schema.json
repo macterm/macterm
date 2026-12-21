@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://macterm.thdxg.dev/schemas/cards.schema.json",
+  "title": "Macterm cards",
+  "description": "The arrangement of the cards, in ~/.config/macterm/cards.yaml. It is the same for all projects. Macterm writes this file when you change the arrangement. You can edit it. With no file, Macterm uses its default arrangement. The entries of an extension that is not installed stay in the file, so a reinstall brings its cards back at their places.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "screen": {
+      "type": "array",
+      "description": "The cards of the project screen, each at a cell of the grid. The grid has at most 4 columns of 134pt with a 12pt gap, in the center of the screen. A column of 4 or 5 is from an earlier version: such a card draws at the first free cell. A row is 61pt high, half a column, so two rows and their gap are 134pt. A row number is at most 999. A window with fewer columns moves a card that does not fit, but does not change its place in this file.",
+      "items": { "$ref": "#/$defs/screenCard" }
+    },
+    "insights": {
+      "type": "array",
+      "description": "The cards of Project Insights, from top to bottom.",
+      "items": { "$ref": "#/$defs/insightsCard" }
+    },
+    "seen": {
+      "type": "array",
+      "description": "The cards that Macterm already added. Macterm adds a new card to each place where it can show, and adds it here. A card that is here and in no list was removed, and stays removed, also after a reinstall of its extension.",
+      "items": { "$ref": "#/$defs/cardID" }
+    }
+  },
+  "$defs": {
+    "cardID": {
+      "type": "string",
+      "description": "The card: macterm/<name> for a card of Macterm (title, folder, shortcuts, summary, suggested, git, recent), or <extension id>/<name> for a card of an extension, with the name: of its entry in extension.yaml.",
+      "pattern": "^[^/]+/.+$"
+    },
+    "screenCard": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["card", "size", "column", "row"],
+      "properties": {
+        "card": { "$ref": "#/$defs/cardID" },
+        "size": {
+          "type": "string",
+          "enum": ["small", "medium", "large", "wide"],
+          "description": "In columns × rows: small is 1×2 (134×134pt), medium is 2×2 (280×134pt), large is 2×4 (280×280pt) and wide is 4×1 (572×61pt). An extension card is small, medium or large. Macterm's own cards are wide. A size that a card does not have gets the card's own size."
+        },
+        "column": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5,
+          "description": "The column of the top-left cell of the card, from 0 at the left. Macterm writes 0 to 3 for a card that you place or add."
+        },
+        "row": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 999,
+          "description": "The row of the top-left cell of the card, from 0 at the top."
+        }
+      }
+    },
+    "insightsCard": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["card"],
+      "properties": {
+        "card": { "$ref": "#/$defs/cardID" }
+      }
+    }
+  }
+}

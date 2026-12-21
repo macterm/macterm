@@ -193,8 +193,8 @@ final class CustomPaletteStore {
                 "no palettes in \(MactermExtension.palettesFolder)/"
             } else if let iconProblem {
                 "\(MactermExtension.manifestName): \(iconProblem)"
-            } else if let panelProblem = try? manifest.get().panelProblem(palettes: Self.byStem(palettes)) {
-                panelProblem
+            } else if let cardProblem = try? manifest.get().cardProblem(palettes: Self.byStem(palettes)) {
+                cardProblem
             } else {
                 palettes.lazy.compactMap { palette in
                     palette.iconProblems.first
@@ -249,8 +249,8 @@ final class CustomPaletteStore {
         }
     }
 
-    /// The palettes of one extension by file stem, the name that a panel
-    /// gives (`ExtensionManifest.Panel.palette`).
+    /// The palettes of one extension by file stem, the name that a card
+    /// gives (`ExtensionManifest.Card.palette`).
     private static func byStem(_ entries: [Entry]) -> [String: CustomPalette] {
         Dictionary(
             entries.compactMap { entry in entry.palette.map { (MactermExtension.paletteStem(path: entry.fileURL.path), $0) } },

@@ -12,7 +12,7 @@ There is one `XxxTests.swift` for each production type. It mirrors the source pa
 - The coverage targets the model, persistence, palette and hotkey logic, and pure helpers. Nothing unit-tests SwiftUI views and the bindings of libghostty.
   - Another exception: `GhosttyTerminalNSViewDebugProbesTests` reads a selection from a manual surface (`GhosttyTerminalNSView.makeManualSurfaceForTesting`, Debug only), with no pty and no session. The test feeds the text.
   - Another exception: `SidebarKeyResponderTests` hosts the real `SidebarContent` in a window that it does not show, because which view has the keys is a fact of AppKit. It clicks rows and sends keys through `NSApp.sendEvent` to a `KeyRouter` of its own.
-  - Another exception: `PanelEditChromeTests` clicks the remove button of the real project screen in a window that it does not show, because its place and its click target are facts of the laid-out view.
+  - Another exception: `CardEditChromeTests` clicks the remove button of the real project screen in a window that it does not show, because its place and its click target are facts of the laid-out view.
   - Another exception: `MarkdownViewTests` uses the real `MarkdownView` in a window that it does not show, because the scroll place and the find bar are facts of AppKit.
   - Another exception: `MarkdownPaneTests` hosts `SplitTreeView` in a window that it does not show, because only a body shows that a leaf with a Markdown file makes no terminal view.
   - One exception: `CommandPaletteTests` runs `CommandPalettePanel` in a window that it does not show, because the selection of the field is a fact of the AppKit field editor. It types, presses Return and clicks with synthetic events.

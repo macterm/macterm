@@ -18,7 +18,7 @@ The site at `macterm.thdxg.dev` (landing page, docs, changelog, and the proxy of
 
 - `assets/`: the JSON schemas and the icons. The demo clips are in `macterm/website`.
   - **The schemas are served at `https://macterm.thdxg.dev/schemas/<name>.schema.json`.** That is the `$id`, and the `$schema` line that the app writes. The website build copies the files from here, so this folder stays their one source and the unit tests keep reading it.
-  - **The old address `https://raw.githubusercontent.com/macterm/macterm/main/assets/<name>.schema.json` must keep answering.** Files that users and the extensions of the repository wrote name it. Never delete or rename a schema file here. The extensions keep the old line, because a change to a file of an extension makes each installed copy look outdated.
+  - **The old address `https://raw.githubusercontent.com/macterm/macterm/main/assets/<name>.schema.json` must keep answering.** Files that users and the extensions of the repository wrote name it. Never delete or rename a schema file here. `panels.schema.json` stays for the `panels.yaml` files of the time before cards (issue 0964), next to `cards.schema.json`. The extensions keep the old line, because a change to a file of an extension makes each installed copy look outdated.
 
 The docs pages (`docs/*.md`) are in `macterm/website`, with the site that renders them. The site build checks out this repository at `main` and reads `assets/` from it.
 

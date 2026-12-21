@@ -43,10 +43,10 @@ final class WindowState: Identifiable {
     /// Saved as `WindowSnapshot.showsProjectScreen`.
     var showsProjectScreen = false
 
-    /// The arrangement of the panels while this window edits its project
-    /// screen (Edit Panels); nil when it does not. Only in memory: the end
-    /// of the edit writes `panels.yaml` (`AppState.endEditingPanels`).
-    var panelEdit: PanelEditDraft?
+    /// The arrangement of the cards while this window edits its project
+    /// screen (Edit Cards); nil when it does not. Only in memory: the end
+    /// of the edit writes `cards.yaml` (`AppState.endEditingCards`).
+    var cardEdit: CardEditDraft?
 
     /// The rows whose sidebar sections are open in this window: projects of
     /// the tree (design 013). The saved key keeps its old name.
@@ -181,7 +181,7 @@ final class WindowState: Identifiable {
     }
 
     /// Shows `scopes`, root first, as if each was entered from the one
-    /// before it: a click on a row of an extension panel opens its path.
+    /// before it: a click on a row of an extension card opens its path.
     func showPalettePath(_ scopes: [PaletteScopeID]) {
         resetPaletteStack()
         paletteStack = scopes.map { PaletteFrame($0) }

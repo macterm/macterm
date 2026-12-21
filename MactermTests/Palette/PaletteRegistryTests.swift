@@ -308,53 +308,53 @@ struct PaletteRegistryTests {
     }
 
     @Test
-    func a_manifest_takes_panels_and_checks_each_one() throws {
+    func a_manifest_takes_cards_and_checks_each_one() throws {
         let manifest = try ExtensionManifest.parse(yaml: """
         name: Git
         description: D
-        panels:
+        cards:
           - { name: Worktrees, palette: worktrees, node: list, every: 2m }
           - { name: Branches, palette: branches }
         """)
-        #expect(manifest.panels.map(\.name) == ["Worktrees", "Branches"])
-        #expect(manifest.panels[0].node == "list" && manifest.panels[1].node == nil)
-        #expect(manifest.panels[0].interval == 120)
-        #expect(manifest.panels[1].interval == ExtensionManifest.Panel.defaultInterval)
-        #expect(try ExtensionManifest.parse(yaml: "name: K\ndescription: D").panels.isEmpty, "panels are optional")
+        #expect(manifest.cards.map(\.name) == ["Worktrees", "Branches"])
+        #expect(manifest.cards[0].node == "list" && manifest.cards[1].node == nil)
+        #expect(manifest.cards[0].interval == 120)
+        #expect(manifest.cards[1].interval == ExtensionManifest.Card.defaultInterval)
+        #expect(try ExtensionManifest.parse(yaml: "name: K\ndescription: D").cards.isEmpty, "cards are optional")
 
-        func message(_ panel: String) -> String? {
+        func message(_ card: String) -> String? {
             do {
-                _ = try ExtensionManifest.parse(yaml: "name: K\ndescription: D\npanels:\n  - \(panel)\n")
+                _ = try ExtensionManifest.parse(yaml: "name: K\ndescription: D\ncards:\n  - \(card)\n")
                 return nil
             } catch {
                 return (error as? CustomPaletteError)?.errorDescription
             }
         }
         #expect(message("{ name: W, palette: p, every: 15s }") == nil, "15s is the shortest")
-        #expect(message("{ name: W, palette: p, every: 5s }") == "extension.yaml: panels[0]: every: 5s is shorter than 15s")
-        #expect(message("{ name: W, palette: p, every: 60 }") == "extension.yaml: panels[0]: every: 60 is not a time such as 60s or 5m")
-        #expect(message("{ name: W, palette: p, layout: grid }") == "extension.yaml: panels[0]: layout: no such key")
-        #expect(message("{ name: ' ', palette: p }") == "extension.yaml: panels[0]: name: is empty")
-        #expect(message("{ name: W }") != nil, "a panel names its palette")
+        #expect(message("{ name: W, palette: p, every: 5s }") == "extension.yaml: cards[0]: every: 5s is shorter than 15s")
+        #expect(message("{ name: W, palette: p, every: 60 }") == "extension.yaml: cards[0]: every: 60 is not a time such as 60s or 5m")
+        #expect(message("{ name: W, palette: p, layout: grid }") == "extension.yaml: cards[0]: layout: no such key")
+        #expect(message("{ name: ' ', palette: p }") == "extension.yaml: cards[0]: name: is empty")
+        #expect(message("{ name: W }") != nil, "a card names its palette")
         #expect(message("{ name: W, palette: p, place: screen, size: small }") == nil)
         #expect(message("{ name: W, palette: p, place: insights, size: large }") == nil)
-        #expect(message("{ name: W, palette: p, place: sidebar }") == "extension.yaml: panels[0]: place: must be screen or insights")
-        #expect(message("{ name: W, palette: p, size: huge }") == "extension.yaml: panels[0]: size: must be small, medium or large")
+        #expect(message("{ name: W, palette: p, place: sidebar }") == "extension.yaml: cards[0]: place: must be screen or insights")
+        #expect(message("{ name: W, palette: p, size: huge }") == "extension.yaml: cards[0]: size: must be small, medium or large")
         #expect(message("{ name: W, palette: p, template: stats }") == nil)
         #expect(message("{ name: W, palette: p, template: list }") == nil)
-        #expect(message("{ name: W, palette: p, template: gauge }") == "extension.yaml: panels[0]: template: must be list or stats")
+        #expect(message("{ name: W, palette: p, template: gauge }") == "extension.yaml: cards[0]: template: must be list or stats")
         #expect(
             message("{ name: W, palette: p }\n  - { name: W, palette: q }")
-                == "extension.yaml: panels[1]: name: W is also the name of panels[0]",
-            "the name is part of the panel's id"
+                == "extension.yaml: cards[1]: name: W is also the name of cards[0]",
+            "the name is part of the card's id"
         )
         let placed = try ExtensionManifest
-            .parse(yaml: "name: K\ndescription: D\npanels:\n  - { name: W, palette: p, place: insights, size: small }\n")
-        #expect(placed.panels[0].places == [.insights] && placed.panels[0].panelSize == .small)
-        #expect(manifest.panels[0].places == [.screen, .insights] && manifest.panels[0].panelSize == .medium, "both places, medium")
-        #expect(manifest.panels[0].panelTemplate == .list, "a list when absent")
-        let stats = try ExtensionManifest.parse(yaml: "name: K\ndescription: D\npanels:\n  - { name: W, palette: p, template: stats }\n")
-        #expect(stats.panels[0].panelTemplate == .stats)
+            .parse(yaml: "name: K\ndescription: D\ncards:\n  - { name: W, palette: p, place: insights, size: small }\n")
+        #expect(placed.cards[0].places == [.insights] && placed.cards[0].cardSize == .small)
+        #expect(manifest.cards[0].places == [.screen, .insights] && manifest.cards[0].cardSize == .medium, "both places, medium")
+        #expect(manifest.cards[0].cardTemplate == .list, "a list when absent")
+        let stats = try ExtensionManifest.parse(yaml: "name: K\ndescription: D\ncards:\n  - { name: W, palette: p, template: stats }\n")
+        #expect(stats.cards[0].cardTemplate == .stats)
 
         // The old name has no alias: no release had it (issue 0886).
         #expect(throws: CustomPaletteError.self) {
@@ -363,7 +363,7 @@ struct PaletteRegistryTests {
     }
 
     @Test
-    func a_panel_names_a_listing_node_of_its_extension() throws {
+    func a_card_names_a_listing_node_of_its_extension() throws {
         let yaml = """
         name: W
         root: menu
@@ -374,46 +374,46 @@ struct PaletteRegistryTests {
         """
         let worktrees = try CustomPalette(file: CustomPaletteFile.parse(yaml: yaml), id: "git/worktrees")
         let palettes = ["worktrees": worktrees]
-        func problem(_ panel: String) throws -> String? {
-            try ExtensionManifest.parse(yaml: "name: K\ndescription: D\npanels:\n  - \(panel)\n").panelProblem(palettes: palettes)
+        func problem(_ card: String) throws -> String? {
+            try ExtensionManifest.parse(yaml: "name: K\ndescription: D\ncards:\n  - \(card)\n").cardProblem(palettes: palettes)
         }
         #expect(try problem("{ name: W, palette: worktrees, node: all }") == nil)
-        #expect(try problem("{ name: W, palette: worktree }") == "extension.yaml: panels[0]: no palette \"worktree\" in this extension")
+        #expect(try problem("{ name: W, palette: worktree }") == "extension.yaml: cards[0]: no palette \"worktree\" in this extension")
         #expect(try problem("{ name: W, palette: worktrees, node: some }")
-            == "extension.yaml: panels[0]: node \"some\" is not in palette \"worktrees\"")
+            == "extension.yaml: cards[0]: node \"some\" is not in palette \"worktrees\"")
         #expect(
-            try problem("{ name: W, palette: worktrees }") == "extension.yaml: panels[0]: node \"menu\" has no list:",
-            "the root is the node when none is named, and written items alone are not a panel"
+            try problem("{ name: W, palette: worktrees }") == "extension.yaml: cards[0]: node \"menu\" has no list:",
+            "the root is the node when none is named, and written items alone are not a card"
         )
         #expect(try problem("{ name: W, palette: worktrees, node: counts, template: stats }") == nil)
         #expect(
             try problem("{ name: W, palette: worktrees, node: all, template: stats }")
-                == "extension.yaml: panels[0]: node \"all\" has no detail: for the number of a stat",
+                == "extension.yaml: cards[0]: node \"all\" has no detail: for the number of a stat",
             "a stat's number is the row's detail:, never a count of rows"
         )
     }
 
     @Test
-    func a_panel_problem_is_the_problem_of_the_extension() throws {
+    func a_card_problem_is_the_problem_of_the_extension() throws {
         let store = try makeStore()
         let folder = store.extensionsURL.appendingPathComponent("kubernetes", isDirectory: true)
         try FileManager.default.createDirectory(at: folder.appendingPathComponent("palettes"), withIntermediateDirectories: true)
         try Self.pods.write(to: folder.appendingPathComponent("palettes/pods.yaml"), atomically: true, encoding: .utf8)
-        try (Self.manifest + "panels: [{ name: Pods, palette: pod }]\n")
+        try (Self.manifest + "cards: [{ name: Pods, palette: pod }]\n")
             .write(to: folder.appendingPathComponent("extension.yaml"), atomically: true, encoding: .utf8)
         store.reload()
-        #expect(store.installedExtension(id: "kubernetes")?.problem == "extension.yaml: panels[0]: no palette \"pod\" in this extension")
-        try (Self.manifest + "panels: [{ name: Pods, palette: pods }]\n")
+        #expect(store.installedExtension(id: "kubernetes")?.problem == "extension.yaml: cards[0]: no palette \"pod\" in this extension")
+        try (Self.manifest + "cards: [{ name: Pods, palette: pods }]\n")
             .write(to: folder.appendingPathComponent("extension.yaml"), atomically: true, encoding: .utf8)
         store.reload()
         #expect(store.installedExtension(id: "kubernetes")?.problem == nil)
 
-        let broken = Self.entry("kubernetes", manifest: Self.manifest + "panels: [{ name: Pods, palette: pod }]\n")
+        let broken = Self.entry("kubernetes", manifest: Self.manifest + "cards: [{ name: Pods, palette: pod }]\n")
         #expect(
-            broken.failure == .invalid("extension.yaml: panels[0]: no palette \"pod\" in this extension"),
+            broken.failure == .invalid("extension.yaml: cards[0]: no palette \"pod\" in this extension"),
             "and it cannot be installed"
         )
-        #expect(Self.entry("kubernetes", manifest: Self.manifest + "panels: [{ name: Pods, palette: pods }]\n").failure == nil)
+        #expect(Self.entry("kubernetes", manifest: Self.manifest + "cards: [{ name: Pods, palette: pods }]\n").failure == nil)
     }
 
     @Test
