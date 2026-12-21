@@ -71,7 +71,8 @@ enum GitCardContent {
     static func fileLimit(size: CardSize, onLattice: Bool) -> Int? {
         switch size {
         case .small: onLattice ? 0 : nil
-        case .medium, .wide: nil
+        case .medium,
+             .wide: nil
         case .large: largeFileLimit
         }
     }
@@ -79,7 +80,10 @@ enum GitCardContent {
     /// The branch, or the commit of a detached HEAD.
     static func branchText(_ status: GitStatus) -> String {
         if let branch = status.branch { return branch }
-        if let commit = status.detachedAt { return String(localized: "Detached at \(commit)", comment: "Git card: a detached HEAD at a commit") }
+        if let commit = status.detachedAt { return String(
+            localized: "Detached at \(commit)",
+            comment: "Git card: a detached HEAD at a commit"
+        ) }
         return String(localized: "No branch", comment: "Git card: a repository with no branch")
     }
 
