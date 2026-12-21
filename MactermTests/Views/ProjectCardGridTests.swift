@@ -230,3 +230,139 @@ struct ProjectCardGridTests {
         #expect(twoInALine.width <= ProjectScreenGrid.length(2))
     }
 }
+
+/// Edit Cards in the context menu of a card and of the project screen shows
+/// its keybind, and follows a rebind. A closed menu answers no chord, so
+/// `KeyRouter` stays the one owner of the keybind (issue 1083,
+/// `ContextMenuKeybind`). The real project screen runs in a window that is
+/// not shown.
+@MainActor
+@Suite(.serialized)
+struct ProjectCardMenuTests {
+    private struct Harness {
+        let window: NSWindow
+        let view: NSView
+        let windowState: WindowState
+        /// The middle of the first row of cards, from the view's top.
+        let cardY: CGFloat
+    }
+
+    private let action = HotkeyAction.editCards
+
+    private func makeHarness() async throws -> Harness {
+        let state = TestModel.appState()
+        let project = TestModel.project(state)
+        let size = CGSize(width: 900, height: 900)
+        let window = NSWindow(
+            contentRect: NSRect(origin: NSPoint(x: -10000, y: -10000), size: size),
+            styleMask: [.borderless], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        let windowState = state.canonicalWindowState(for: window, proposed: WindowState(activeProjectID: project.id))
+        state.noteKeyWindow(windowState)
+        state.showProjectScreen(project, in: windowState)
+        let view = NSHostingView(
+            rootView: EmptyProjectView(project: project)
+                .environment(state)
+                .environment(windowState)
+                .environment(TestModel.projectStore(state))
+        )
+        window.contentView = view
+        window.alphaValue = 0
+        window.orderFrontRegardless()
+        try await Task.sleep(for: .milliseconds(300))
+        view.layoutSubtreeIfNeeded()
+
+        let screen = ProjectCardGrid.screen(for: project, appState: state, window: windowState)
+        let layout = ProjectScreenGrid.layout(screen.placed, width: size.width)
+        let frame = try #require(layout.frames.first)
+        return Harness(window: window, view: view, windowState: windowState, cardY: ProjectScreenGrid.padding + frame.rect.midY)
+    }
+
+    /// The menu that a right click at `point` (from the view's top left) opens.
+    private func menu(at point: CGPoint, in harness: Harness) -> NSMenu? {
+        let location = harness.view.convert(point, to: nil)
+        guard let event = NSEvent.mouseEvent(
+            with: .rightMouseDown, location: location, modifierFlags: [], timestamp: 0,
+            windowNumber: harness.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+        ) else { return nil }
+        return harness.view.menu(for: event)
+    }
+
+    /// The menu of the first card in the first row. The grid is centered,
+    /// so the card's left edge is found and not calculated.
+    private func cardMenu(in harness: Harness) -> NSMenu? {
+        for x in stride(from: CGFloat(0), to: harness.view.bounds.width, by: 10) {
+            if let menu = menu(at: CGPoint(x: x, y: harness.cardY), in: harness),
+               menu.items.contains(where: { $0.title == "Remove Card" }) {
+                return menu
+            }
+        }
+        return nil
+    }
+
+    /// The menu of the screen, under the cards.
+    private func screenMenu(in harness: Harness) -> NSMenu? {
+        menu(at: CGPoint(x: harness.view.bounds.midX, y: harness.view.bounds.maxY - 20), in: harness)
+    }
+
+    private func editCards(in menu: NSMenu?) throws -> NSMenuItem {
+        try #require(menu?.items.first { $0.title == "Edit Cards" })
+    }
+
+    /// Sets the binding of Edit Cards for one test, and puts back the
+    /// binding from before.
+    private func withBinding(_ shortcut: String, _ body: () async throws -> Void) async throws {
+        let prior = Preferences.defaults.string(forKey: action.defaultsKey)
+        defer {
+            HotkeyRegistry.setShortcutString(prior ?? action.defaultShortcut, for: action)
+            if prior == nil { Preferences.defaults.removeObject(forKey: action.defaultsKey) }
+        }
+        HotkeyRegistry.setShortcutString(shortcut, for: action)
+        try await body()
+    }
+
+    @Test
+    func edit_cards_shows_its_keybind_and_answers_no_chord() async throws {
+        try await withBinding("cmd+opt+e") {
+            let harness = try await makeHarness()
+            defer { harness.window.close() }
+
+            let card = try editCards(in: cardMenu(in: harness))
+            #expect(card.keyEquivalent == "e")
+            #expect(card.keyEquivalentModifierMask == [.command, .option])
+            let screenMenu = screenMenu(in: harness)
+            #expect(screenMenu?.items.contains { $0.title == "Remove Card" } == false)
+            let screen = try editCards(in: screenMenu)
+            #expect(screen.keyEquivalent == "e")
+            #expect(screen.keyEquivalentModifierMask == [.command, .option])
+
+            // The menus are closed: the chord reaches no item.
+            let chord = try #require(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [.command, .option], timestamp: 0,
+                windowNumber: harness.window.windowNumber, context: nil, characters: "e",
+                charactersIgnoringModifiers: "e", isARepeat: false, keyCode: 14
+            ))
+            #expect(!harness.window.performKeyEquivalent(with: chord))
+            #expect(harness.windowState.cardEdit == nil)
+        }
+    }
+
+    @Test
+    func edit_cards_follows_a_rebind_and_a_clear() async throws {
+        try await withBinding("cmd+opt+e") {
+            let harness = try await makeHarness()
+            defer { harness.window.close() }
+
+            HotkeyRegistry.setShortcutString("cmd+opt+j", for: action)
+            try await Task.sleep(for: .milliseconds(300))
+            #expect(try editCards(in: cardMenu(in: harness)).keyEquivalent == "j")
+            #expect(try editCards(in: screenMenu(in: harness)).keyEquivalent == "j")
+
+            HotkeyRegistry.setShortcutString("none", for: action)
+            try await Task.sleep(for: .milliseconds(300))
+            #expect(try editCards(in: cardMenu(in: harness)).keyEquivalent.isEmpty)
+            #expect(try editCards(in: screenMenu(in: harness)).keyEquivalent.isEmpty)
+        }
+    }
+}

@@ -71,7 +71,32 @@ private struct KeyboardShortcutForCommand: ViewModifier {
     let command: AppCommand?
 
     func body(content: Content) -> some View {
-        if let command, let shortcut = swiftUIShortcut(for: command) {
+        if let action = command?.hotkeyAction, let shortcut = swiftUIShortcut(for: action) {
+            content.keyboardShortcut(shortcut.key, modifiers: shortcut.modifiers)
+        } else {
+            content
+        }
+    }
+}
+
+/// The keybind of `action` on a `Button` in a SwiftUI `.contextMenu`, as it
+/// is now, for the menu to show at the right edge (issue 1083).
+///
+/// A `.keyboardShortcut` on an item of a closed `.contextMenu` answers no
+/// chord, so `KeyRouter` stays the one owner of the keybind. Measured on
+/// macOS 27 with a hosted window, key and not key, before and after an open:
+/// `performKeyEquivalent` of the chord is false and the action does not run,
+/// while a plain `Button` with a shortcut in the same window runs.
+/// `ContextMenuKeybindTests` keeps that true.
+///
+/// SwiftUI keeps the menu that the last body made, so the modifier reads
+/// `Preferences.hotkeyVersion`: a rebind draws the item again with the new key.
+struct ContextMenuKeybind: ViewModifier {
+    let action: HotkeyAction
+
+    func body(content: Content) -> some View {
+        let _ = Preferences.shared.hotkeyVersion
+        if let shortcut = swiftUIShortcut(for: action) {
             content.keyboardShortcut(shortcut.key, modifiers: shortcut.modifiers)
         } else {
             content
@@ -80,12 +105,11 @@ private struct KeyboardShortcutForCommand: ViewModifier {
 }
 
 /// Maps Macterm's stringly-typed shortcut (e.g. `cmd+shift+l`) to SwiftUI's
-/// `KeyEquivalent` + `EventModifiers`. Returns nil when the command has no
-/// hotkey, no current binding, or the binding can't be expressed as a single
-/// key (e.g. function keys aren't in Macterm's hotkey grammar yet).
+/// `KeyEquivalent` + `EventModifiers`. Returns nil when the action has no
+/// current binding, or the binding can't be expressed as a single key (e.g.
+/// function keys aren't in Macterm's hotkey grammar yet).
 @MainActor
-private func swiftUIShortcut(for command: AppCommand) -> (key: KeyEquivalent, modifiers: EventModifiers)? {
-    guard let action = command.hotkeyAction else { return nil }
+private func swiftUIShortcut(for action: HotkeyAction) -> (key: KeyEquivalent, modifiers: EventModifiers)? {
     let raw = HotkeyRegistry.selectedShortcutString(for: action)
     let cleaned = raw.lowercased().replacingOccurrences(of: " ", with: "")
     if cleaned.isEmpty || cleaned == "disabled" || cleaned == "none" { return nil }
