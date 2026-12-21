@@ -3530,6 +3530,23 @@
         }
       }
     },
+    "Edit" : {
+      "comment" : "Pill of a Markdown pane: open the file in the editor",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "편집"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "编辑"
+          }
+        }
+      }
+    },
     "Edit Panels" : {
       "localizations" : {
         "ko" : {
@@ -7868,6 +7885,22 @@
         }
       }
     },
+    "Open the file in the editor" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "편집기에서 파일 열기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在编辑器中打开文件"
+          }
+        }
+      }
+    },
     "Open with Default App" : {
       "localizations" : {
         "ko" : {
@@ -8374,22 +8407,6 @@
         }
       }
     },
-    "Preview Markdown" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Markdown 미리 보기"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "预览 Markdown"
-          }
-        }
-      }
-    },
     "Preview Markdown File…" : {
       "localizations" : {
         "ko" : {
@@ -8402,6 +8419,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "预览 Markdown 文件…"
+          }
+        }
+      }
+    },
+    "Preview Markdown files" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Markdown 파일 미리 보기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "预览 Markdown 文件"
           }
         }
       }
@@ -10907,6 +10940,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在另一个窗口中显示"
+          }
+        }
+      }
+    },
+    "Shows a Markdown file that you open with Macterm in a preview pane, not in the editor." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm으로 연 Markdown 파일을 편집기 대신 미리 보기 페인에 표시합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在预览窗格（而不是编辑器）中显示用 Macterm 打开的 Markdown 文件。"
           }
         }
       }

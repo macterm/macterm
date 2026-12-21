@@ -128,4 +128,49 @@ struct AppStateTextFilesTests {
         #expect(projectTabs.tabs.count == 2)
         #expect(projectTabs.activeTab?.focusedPaneID == newID)
     }
+
+    // MARK: - Preview Markdown files (issue 1039)
+
+    @Test
+    func a_markdown_file_opened_with_macterm_goes_to_the_editor_with_the_setting_off() throws {
+        let state = makeAppState(placement: .split)
+        state.previewsMarkdownFiles = { false }
+        let project = seedProject(state, path: "/proj")
+        let tab = try #require(state.liveTabs[project.id]?.activeTab)
+
+        let newID = try #require(state.openFileOpenedWithMacterm("/proj/README.md", inProject: project.id, projects: [project]))
+
+        let pane = try #require(tab.splitRoot.findPane(id: newID))
+        #expect(pane.markdownFile == nil)
+        #expect(pane.env == [TextFileEditor.fileVariable: "/proj/README.md"])
+    }
+
+    @Test
+    func a_markdown_file_opened_with_macterm_shows_in_a_markdown_pane_with_the_setting_on() throws {
+        let state = makeAppState(placement: .split)
+        state.previewsMarkdownFiles = { true }
+        let project = seedProject(state, path: "/proj")
+        let tab = try #require(state.liveTabs[project.id]?.activeTab)
+
+        let newID = try #require(state.openFileOpenedWithMacterm("/proj/README.md", inProject: project.id, projects: [project]))
+
+        let pane = try #require(tab.splitRoot.findPane(id: newID))
+        #expect(pane.markdownFile == "/proj/README.md")
+        #expect(pane.env == nil)
+        #expect(tab.focusedPaneID == newID)
+    }
+
+    @Test
+    func the_setting_leaves_every_other_text_file_to_the_editor() throws {
+        let state = makeAppState(placement: .split)
+        state.previewsMarkdownFiles = { true }
+        let project = seedProject(state, path: "/proj")
+        let tab = try #require(state.liveTabs[project.id]?.activeTab)
+
+        let newID = try #require(state.openFileOpenedWithMacterm("/proj/a.go", inProject: project.id, projects: [project]))
+
+        let pane = try #require(tab.splitRoot.findPane(id: newID))
+        #expect(pane.markdownFile == nil)
+        #expect(pane.env == [TextFileEditor.fileVariable: "/proj/a.go"])
+    }
 }

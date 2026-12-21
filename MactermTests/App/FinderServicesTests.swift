@@ -150,4 +150,40 @@ struct FinderServicesTests {
         #expect((entry["NSRequiredContext"] as? [String: String])?["NSTextContent"] == "FilePath")
         #expect((entry["NSSendTypes"] as? [String])?.contains("NSFilenamesPboardType") == true)
     }
+
+    // MARK: - Preview Markdown files (issue 1039)
+
+    @Test
+    func a_markdown_file_from_a_cold_launch_keeps_the_preview_setting() throws {
+        let state = makeAppState()
+        state.previewsMarkdownFiles = { true }
+        let store = makeProjectStore(state)
+        let provider = FinderServiceProvider()
+
+        provider.openTextFiles(["/Users/me/proj/README.md"], openedWithMacterm: true)
+        provider.attach(appState: state, projectStore: store)
+        state.restoreWindows(adopting: WindowState())
+
+        let project = try #require(store.projects.first)
+        let panes = try #require(state.liveTabs[project.id]).tabs.flatMap { $0.splitRoot.allPanes() }
+        #expect(panes.contains { $0.markdownFile == "/Users/me/proj/README.md" })
+        #expect(!panes.contains { $0.env?[TextFileEditor.fileVariable] != nil })
+    }
+
+    @Test
+    func a_markdown_file_from_another_caller_opens_the_editor_with_the_setting_on() throws {
+        let state = makeAppState()
+        state.previewsMarkdownFiles = { true }
+        let store = makeProjectStore(state)
+        let provider = FinderServiceProvider()
+        provider.attach(appState: state, projectStore: store)
+        state.restoreWindows(adopting: WindowState())
+
+        provider.openTextFiles(["/Users/me/proj/README.md"])
+
+        let project = try #require(store.projects.first)
+        let panes = try #require(state.liveTabs[project.id]).tabs.flatMap { $0.splitRoot.allPanes() }
+        #expect(!panes.contains { $0.markdownFile != nil })
+        #expect(panes.contains { $0.env?[TextFileEditor.fileVariable] == "/Users/me/proj/README.md" })
+    }
 }

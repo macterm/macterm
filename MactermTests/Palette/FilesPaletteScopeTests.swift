@@ -329,13 +329,13 @@ struct FilesPaletteScopeTests {
         ])
         #expect(all.map(\.subtitle) == [nil, nil, nil, nil, "docs", "src", "src", "src/palette", "src/palette"])
         #expect(all.map(\.icon) == ["folder", "doc", "doc", "folder", "doc", "doc", "folder", "doc", "doc"])
-        // A Markdown file opens in the Markdown view (design/019 §3).
+        // A Markdown file is a text file like any other (issue 1039).
         #expect(all.map(\.alt?.title) == [
             "Open with Default App",
             "Open with Default App",
-            "Preview Markdown",
             "Open with Default App",
-            "Preview Markdown",
+            "Open with Default App",
+            "Open with Default App",
             "Open with Default App",
             "Open with Default App",
             "Open with Default App",
@@ -452,7 +452,7 @@ struct FilesPaletteScopeTests {
         let readme = try #require(rows.first { $0.title == "README.md" })
         let src = try #require(rows.first { $0.title == "src" })
         #expect(clip.alt == nil)
-        #expect(readme.alt?.title == "Preview Markdown")
+        #expect(readme.alt?.title == "Open with Default App")
         #expect(src.alt?.title == "Open with Default App")
     }
 
