@@ -59,14 +59,20 @@ enum ProcessInspector {
     /// the shell, or the `login` that started it. nil when the process
     /// group's leader is gone.
     static func foreground(ofShell shellPID: pid_t) -> SessionForeground? {
-        guard let pid = foregroundGroup(ofLeader: shellPID), let name = execPath(pid: pid) ?? comm(pid: pid) else { return nil }
-        let isShell = isShellProcess(pid: pid)
-        let isLoginShell = isShell && comm(pid: shellPID) == "login" && parentPID(of: pid) == shellPID
+        guard let pid = foregroundGroup(ofLeader: shellPID), let path = execPath(pid: pid) ?? comm(pid: pid) else { return nil }
+        let shellRuns = isShellProcess(pid: pid)
+        let isLoginShell = shellRuns && comm(pid: shellPID) == "login" && parentPID(of: pid) == shellPID
+        let isIdle = pid == shellPID || isLoginShell
+        let args = argv(pid: pid)
+        // A shell that runs a script is named by the script, as the
+        // session's report does (`man` is a `/bin/sh` script).
+        let script = shellRuns && !isIdle ? args.flatMap(scriptPath(ofShellInvocation:)) : nil
+        let name = script ?? path
         return SessionForeground(
             comm: name,
-            isIdle: pid == shellPID || isLoginShell,
-            isShell: isShell,
-            command: argv(pid: pid)?.joined(separator: " ")
+            isIdle: isIdle,
+            isShell: script == nil ? shellRuns : isShellProcessName(name),
+            command: args?.joined(separator: " ")
         )
     }
 
@@ -310,6 +316,38 @@ enum ProcessInspector {
         guard let first = argv.first, isShell(first) else { return false }
         return !shellInvocationRunsCommand(argv)
     }
+
+    /// The script that a shell runs, from the shell's argv: the first word
+    /// after the options. nil for a shell at a prompt, a login shell, a `-c`
+    /// or `-s` command, and a script from stdin (`-`). `-o`, `--rcfile`,
+    /// `--init-file` and nushell's `--execute` take the next word. It names
+    /// the tab: `/bin/sh /usr/bin/man less` runs `man`. `scriptPath` in
+    /// `server/src/foreground.zig` has the same rule, for the session's
+    /// report. The idle rule (`isIdleShellInvocation`) is apart from it.
+    nonisolated static func scriptPath(ofShellInvocation argv: [String]) -> String? {
+        var words = argv.dropFirst().makeIterator()
+        while let word = words.next() {
+            if word == "--" {
+                guard let script = words.next(), !script.isEmpty else { return nil }
+                return script
+            }
+            if word.isEmpty || word == "-" { return nil }
+            guard word.hasPrefix("-") || word.hasPrefix("+") else { return word }
+            if word.hasPrefix("--") {
+                if word == "--command" || word == "--commands" { return nil }
+            } else if word.hasPrefix("-"), word.dropFirst().contains(where: { $0 == "c" || $0 == "s" }) {
+                return nil
+            }
+            if scriptOptionsWithValue.contains(word) {
+                guard words.next() != nil else { return nil }
+            }
+        }
+        return nil
+    }
+
+    nonisolated private static let scriptOptionsWithValue: Set<String> = [
+        "-o", "+o", "-O", "+O", "--rcfile", "--init-file", "--execute",
+    ]
 
     private static func shellInvocationRunsCommand(_ argv: [String]) -> Bool {
         guard argv.count > 1 else { return false }

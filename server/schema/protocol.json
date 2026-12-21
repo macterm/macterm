@@ -7430,7 +7430,7 @@
           "type": "bin",
           "optional": false,
           "since": 1,
-          "doc": "The name of the process: the executable path on macOS, the kernel comm on Linux."
+          "doc": "The name of the process: the executable path on macOS, the kernel comm on Linux. For a shell that runs a script and is not the own shell of the session, the path of the script."
         },
         {
           "name": "args",

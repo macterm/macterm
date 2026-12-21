@@ -1279,17 +1279,30 @@ const Session = struct {
         var comm_buf: [std.fs.max_path_bytes]u8 = undefined;
         var args_buf: [foreground.args_max]u8 = undefined;
         var scratch: [8192]u8 = undefined;
-        const process = foreground.readProcess(s.gpa, pgrp, &comm_buf, &args_buf, &scratch, ' ') orelse {
+        const process = foreground.readProcess(s.gpa, pgrp, &comm_buf, &args_buf, &scratch, 0) orelse {
             std.log.info("session {s}: foreground pgid={d} has no readable leader", .{ s.name, pgrp });
             return;
         };
         const idle = s.isShellGroup(pgrp);
         if (idle) s.noteShellProgram(pgrp, process.comm);
+        // A shell that runs a script is named by the script (`man` is a
+        // `/bin/sh` script). The session's own shell keeps its name.
+        var comm = process.comm;
+        if (!idle) {
+            if (s.etc_shells) |shells| {
+                if (foreground.isListedShell(shells, comm)) {
+                    if (foreground.scriptPath(process.args)) |script| comm = script;
+                }
+            }
+        }
+        // The report joins the arguments with spaces.
+        const args = args_buf[0..process.args.len];
+        std.mem.replaceScalar(u8, args, 0, ' ');
         const msg: m.Foreground = .{
             .idle = idle,
-            .shell = if (s.etc_shells) |shells| foreground.isListedShell(shells, process.comm) else null,
-            .comm = .{ .bytes = process.comm },
-            .args = .{ .bytes = process.args },
+            .shell = if (s.etc_shells) |shells| foreground.isListedShell(shells, comm) else null,
+            .comm = .{ .bytes = comm },
+            .args = .{ .bytes = args },
         };
         var hasher: std.hash.Wyhash = .init(0);
         std.hash.autoHashStrat(&hasher, msg, .Deep);

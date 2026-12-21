@@ -89,6 +89,38 @@ struct ProcessInspectorTests {
         #expect(!ProcessInspector.isIdleShellInvocation(["/bin/bash", "-lc", "sleep 10"]))
     }
 
+    /// A shell that runs a script names the tab after the script: `man` is a
+    /// `/bin/sh` script. The server's `scriptPath` has the same cases.
+    @Test(arguments: [
+        (["/bin/sh", "/usr/bin/man", "less"], "/usr/bin/man"),
+        (["bash", "-e", "./deploy.sh"], "./deploy.sh"),
+        (["bash", "-o", "pipefail", "x.sh"], "x.sh"),
+        (["bash", "--rcfile", "rc", "x.sh"], "x.sh"),
+        (["sh", "--", "-x.sh"], "-x.sh"),
+        (["nu", "--execute", "use ghostty *", "run.nu"], "run.nu"),
+    ])
+    func scriptPath_names_the_script_that_a_shell_runs(argv: [String], script: String) {
+        #expect(ProcessInspector.scriptPath(ofShellInvocation: argv) == script)
+    }
+
+    @Test(arguments: [
+        ["-zsh"],
+        ["/bin/zsh", "-l"],
+        ["bash", "--login", "-i"],
+        ["sh", "-c", "echo hi"],
+        ["bash", "-ec", "echo hi"],
+        ["bash", "-s", "arg"],
+        ["sh", "-"],
+        ["sh", "--"],
+        ["fish", "--command", "ls"],
+        ["nu", "--execute", "use ghostty *"],
+        ["bash", "-o"],
+        [],
+    ])
+    func scriptPath_is_nil_for_a_shell_that_runs_no_script(argv: [String]) {
+        #expect(ProcessInspector.scriptPath(ofShellInvocation: argv) == nil)
+    }
+
     /// Every nushell pane runs the exact argv below — ghostty's command-wrapper
     /// injects `--execute 'use ghostty *'` to load shell integration. Unlike
     /// `-c`, nushell's `--execute` runs its code and THEN enters the

@@ -34,7 +34,10 @@
 //!     when it is not, and empty when the host has no `/etc/shells`. A
 //!     terminal multiplexer never counts (Debian lists tmux and screen).
 //!   - `comm` is the process name: the executable path on macOS, the kernel
-//!     `comm` on Linux. The last field, `args`, is the command line. Both
+//!     `comm` on Linux. When the leader is a shell of `/etc/shells` that
+//!     runs a script and is not the session's shell, `comm` is the path of
+//!     the script as the shell got it (`scriptPath`), and `shell` is for it:
+//!     `man` is a `/bin/sh` script, and the tab must say `man`, not `bash`. The last field, `args`, is the command line. Both
 //!     have every control byte replaced by a space, `comm` has `;` replaced
 //!     too, and `args` is cut at `args_max`, so the sequence always ends
 //!     where the client ends it.
@@ -124,6 +127,41 @@ pub fn isListedShell(etc_shells: []const u8, comm: []const u8) bool {
         {
             return true;
         }
+    }
+    return false;
+}
+
+/// The script that a shell runs, from the shell's arguments: `argv` is the
+/// command line with a NUL between two arguments, the shell first. null for
+/// a shell at a prompt, a login shell, a `-c` or `-s` command, and a script
+/// from stdin (`-`). The options of the shell come before the script, and
+/// `-o`, `--rcfile`, `--init-file` and nushell's `--execute` take the next
+/// argument. A name for the tab: `/bin/sh /usr/bin/man less` runs `man`.
+/// `ProcessInspector.scriptPath` in the app has the same rule.
+pub fn scriptPath(argv: []const u8) ?[]const u8 {
+    var words = std.mem.splitScalar(u8, argv, 0);
+    _ = words.next() orelse return null;
+    while (words.next()) |word| {
+        if (std.mem.eql(u8, word, "--")) {
+            const script = words.next() orelse return null;
+            return if (script.len > 0) script else null;
+        }
+        if (word.len == 0 or std.mem.eql(u8, word, "-")) return null;
+        if (word[0] != '-' and word[0] != '+') return word;
+        if (std.mem.startsWith(u8, word, "--")) {
+            if (std.mem.eql(u8, word, "--command") or std.mem.eql(u8, word, "--commands")) return null;
+            if (takesValue(word)) _ = words.next() orelse return null;
+            continue;
+        }
+        if (word[0] == '-' and (std.mem.indexOfAny(u8, word[1..], "cs") != null)) return null;
+        if (takesValue(word)) _ = words.next() orelse return null;
+    }
+    return null;
+}
+
+fn takesValue(option: []const u8) bool {
+    for ([_][]const u8{ "-o", "+o", "-O", "+O", "--rcfile", "--init-file", "--execute" }) |o| {
+        if (std.mem.eql(u8, option, o)) return true;
     }
     return false;
 }
@@ -338,6 +376,34 @@ test "foreground: isListedShell matches the basename against /etc/shells" {
     try testing.expect(!isListedShell(shells, ""));
     // Listed, but a multiplexer is a program to report.
     try testing.expect(!isListedShell(shells, "tmux"));
+}
+
+test "foreground: scriptPath names the script that a shell runs" {
+    try testing.expectEqualStrings("/usr/bin/man", scriptPath("/bin/sh\x00/usr/bin/man\x00less").?);
+    try testing.expectEqualStrings("./deploy.sh", scriptPath("bash\x00-e\x00./deploy.sh").?);
+    try testing.expectEqualStrings("x.sh", scriptPath("bash\x00-o\x00pipefail\x00x.sh").?);
+    try testing.expectEqualStrings("x.sh", scriptPath("bash\x00--rcfile\x00rc\x00x.sh").?);
+    try testing.expectEqualStrings("-x.sh", scriptPath("sh\x00--\x00-x.sh").?);
+    try testing.expectEqualStrings("run.nu", scriptPath("nu\x00--execute\x00use ghostty *\x00run.nu").?);
+}
+
+test "foreground: scriptPath is null for a shell that runs no script" {
+    for ([_][]const u8{
+        "-zsh",
+        "/bin/zsh\x00-l",
+        "bash\x00--login\x00-i",
+        "sh\x00-c\x00echo hi",
+        "bash\x00-ec\x00echo hi",
+        "bash\x00-s\x00arg",
+        "sh\x00-",
+        "sh\x00--",
+        "fish\x00--command\x00ls",
+        "nu\x00--execute\x00use ghostty *",
+        "bash\x00-o",
+        "",
+    }) |argv| {
+        try testing.expectEqual(@as(?[]const u8, null), scriptPath(argv));
+    }
 }
 
 test "foreground: parseProcArgs2 joins argv after the executable path" {

@@ -29,3 +29,28 @@ want = (os.environ["RT"] + "/waiter one two").encode()
 c.wait(lambda: c.messages("foreground")[-1]["a"]["args"] == want, what="the waiter's args")
 PY
 }
+
+@test "foreground: a shell that runs a script is named by the script" {
+  "$ZMX" _internal create-session s1 -- /bin/sh
+  python3 - <<'PY'
+import os
+from v2client import Client
+script = os.environ["RT"] + "/tab-script.sh"
+with open(script, "w") as f:
+    # Not the last command: a shell can exec its last command.
+    f.write("sleep 30\necho done\n")
+c = Client("s1")
+c.attach(foreground=True)
+assert c.wait_msg("foreground")["idle"] is True
+c.type(f"sh {script}\r")
+def last():
+    return c.messages("foreground")[-1]["a"]
+c.wait(lambda: last()["comm"] == script.encode(), what="the script's foreground")
+assert last()["idle"] is False, last()
+assert last()["shell"] is not True, last()
+assert last()["args"] == f"sh {script}".encode(), last()
+c.type(b"\x03")
+c.wait(lambda: last()["idle"] is True, what="the idle foreground")
+assert last()["comm"] != script.encode(), last()
+PY
+}
