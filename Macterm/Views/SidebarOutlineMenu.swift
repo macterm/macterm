@@ -14,10 +14,18 @@ enum SidebarOutlineMenu {
         return selection.contains(clicked) ? selection : [clicked]
     }
 
-    /// An item that runs `action` when the user picks it.
-    static func item(_ title: String, isEnabled: Bool = true, action: @escaping @MainActor () -> Void) -> NSMenuItem {
+    /// An item that runs `action` when the user picks it. With `hotkey`, the
+    /// item shows the current binding of that action at the right edge, as
+    /// the menu bar does.
+    static func item(
+        _ title: String,
+        isEnabled: Bool = true,
+        hotkey: HotkeyAction? = nil,
+        action: @escaping @MainActor () -> Void
+    ) -> NSMenuItem {
         let handler = Handler(action)
         let item = NSMenuItem(title: title, action: #selector(Handler.runAction(_:)), keyEquivalent: "")
+        if let hotkey { HotkeyMenuSync.apply(hotkey, to: item) }
         // The item keeps its handler: `target` is weak.
         item.representedObject = handler
         item.target = handler
