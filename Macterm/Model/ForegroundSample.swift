@@ -60,6 +60,20 @@ enum ForegroundPolicy {
         return remoteNeedsConfirmClose(sample: sample, executionState: executionState) ?? surfaceBusy()
     }
 
+    /// Whether a restart of the pane's session (the Outdated pill, Restart
+    /// Session) must ask first because a program runs. It reads only the
+    /// session's own reports, never `confirm-close-surface`: with `false`
+    /// (Macterm's default), the close verdict calls every pane idle, and a
+    /// click on a status pill must not end a build with no question (issue
+    /// 1061). A pane with no report asks: never silently kill an unknown
+    /// foreground.
+    static func restartNeedsConfirm(
+        sample: ForegroundSample?,
+        executionState: TerminalExecutionState
+    ) -> Bool {
+        remoteNeedsConfirmClose(sample: sample, executionState: executionState) ?? true
+    }
+
     /// The verdict for a pane on a host with no server (a plain shell,
     /// 0494). It has no sample. libghostty reads it as busy when the host's
     /// shell sends no OSC 133 prompt mark. So the close asks the host first

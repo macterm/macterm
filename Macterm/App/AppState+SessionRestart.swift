@@ -84,12 +84,15 @@ extension AppState {
     }
 
     /// Restart the older sessions of a tab. A busy pane (a program in front)
-    /// asks first: the restart ends that program.
+    /// asks first: the restart ends that program. The verdict is
+    /// `Pane.restartNeedsConfirm`, not `paneNeedsConfirmClose`: a restart
+    /// asks whatever `confirm-close-surface` says, and a close follows that
+    /// key (issue 1061).
     func requestRestartSessions(tabID: UUID, projectID: UUID, paneID: UUID? = nil) {
         guard let tab = model.tabs(of: projectID).first(where: { $0.id == tabID }) else { return }
         let panes = panesToRestart(in: tab, paneID: paneID)
         guard !panes.isEmpty else { return }
-        guard panes.contains(where: paneNeedsConfirmClose) else {
+        guard panes.contains(where: \.restartNeedsConfirm) else {
             restartSessions(tabID: tabID, projectID: projectID, paneID: paneID)
             return
         }

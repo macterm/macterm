@@ -387,6 +387,16 @@ final class Pane: Identifiable {
         link?.runsV1Session ?? false
     }
 
+    /// Whether a restart of this pane's session must ask first:
+    /// `ForegroundPolicy.restartNeedsConfirm` over the session's own reports.
+    /// For a kept v1 pane, the report is the foreground of the v1 shell
+    /// (`ProcessInspector.foreground(ofShell:)`). Nothing runs in a pane with
+    /// no session.
+    var restartNeedsConfirm: Bool {
+        guard sessionName != nil else { return false }
+        return ForegroundPolicy.restartNeedsConfirm(sample: foregroundSample, executionState: executionState)
+    }
+
     /// `needsConfirmClose` for a pane that runs a plain shell, after its
     /// host answered (0494, `ForegroundPolicy.plainShellNeedsConfirmClose`).
     /// nil when the pane runs none.

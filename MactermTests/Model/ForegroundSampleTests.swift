@@ -188,4 +188,17 @@ struct ForegroundSampleTests {
             sample: nil, executionState: .running
         ) == true)
     }
+
+    /// A restart reads only the session's reports, never `confirm-close-surface`
+    /// (issue 1061). No report asks.
+    @Test
+    func a_restart_asks_when_a_program_runs_or_nothing_is_known() {
+        let shell = sample(name: "zsh", isIdleShell: true)
+        let program = sample(name: "make")
+        #expect(!ForegroundPolicy.restartNeedsConfirm(sample: shell, executionState: .idle))
+        #expect(!ForegroundPolicy.restartNeedsConfirm(sample: shell, executionState: .done))
+        #expect(ForegroundPolicy.restartNeedsConfirm(sample: shell, executionState: .running))
+        #expect(ForegroundPolicy.restartNeedsConfirm(sample: program, executionState: .idle))
+        #expect(ForegroundPolicy.restartNeedsConfirm(sample: nil, executionState: .idle))
+    }
 }

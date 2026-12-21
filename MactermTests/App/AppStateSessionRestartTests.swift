@@ -9,6 +9,11 @@ struct AppStateSessionRestartTests {
         TestModel.appState()
     }
 
+    /// A foreground report of the pane's session, as its link gives it.
+    private func report(_ pane: Pane, _ comm: String, idle: Bool) {
+        pane.applyForeground(SessionForeground(comm: comm, isIdle: idle, isShell: idle, command: comm))
+    }
+
     private func command(_ state: AppState) -> (@MainActor () -> Void)? {
         AppCommand.restartSession.action(in: AppCommandContext(appState: state, projectStore: TestModel.projectStore(state)))
     }
@@ -38,13 +43,13 @@ struct AppStateSessionRestartTests {
     @Test
     func a_restart_replaces_only_the_older_panes() throws {
         let state = makeState()
-        state.paneNeedsConfirmClose = { _ in false }
         let project = TestModel.project(state, name: "p")
         state.splitPane(direction: .horizontal, projectID: project.id, projects: [project])
         let tab = try #require(state.liveTabs[project.id]?.activeTab)
         let panes = tab.splitRoot.allPanes()
         #expect(panes.count == 2)
         let old = panes[0], kept = panes[1]
+        report(old, "zsh", idle: true)
         state.writer.paneFocus(old.id)
         state.outdatedSessions = [old.session]
 
@@ -63,13 +68,18 @@ struct AppStateSessionRestartTests {
         #expect(state.pendingDialog == nil)
     }
 
+    /// A restart asks whatever `confirm-close-surface` says: with `false`
+    /// (Macterm's default), a close calls every pane idle, but a click on
+    /// the Outdated pill must not end a build with no question (issue 1061).
     @Test
-    func a_busy_pane_asks_before_the_restart() throws {
+    func a_busy_pane_asks_before_the_restart_also_when_a_close_would_not() throws {
         let state = makeState()
-        state.paneNeedsConfirmClose = { _ in true }
+        state.confirmCloseSurface = { .false }
+        state.paneNeedsConfirmClose = { _ in false }
         let project = TestModel.project(state, name: "p")
         let tab = try #require(state.liveTabs[project.id]?.activeTab)
         let old = try #require(tab.splitRoot.allPanes().first)
+        report(old, "make", idle: false)
         state.outdatedSessions = [old.session]
 
         state.requestRestartSessions(tabID: tab.id, projectID: project.id)
@@ -79,6 +89,38 @@ struct AppStateSessionRestartTests {
 
         state.confirmPendingDialog()
         #expect(tab.splitRoot.allPanes().first?.id != old.id)
+    }
+
+    @Test
+    func a_running_command_asks_before_the_restart() throws {
+        let state = makeState()
+        let project = TestModel.project(state, name: "p")
+        let tab = try #require(state.liveTabs[project.id]?.activeTab)
+        let old = try #require(tab.splitRoot.allPanes().first)
+        report(old, "zsh", idle: true)
+        old.receiveLinkEvent(.status(MactermProtocol.Status(state: .running)))
+        #expect(old.executionState == .running)
+        state.outdatedSessions = [old.session]
+
+        state.requestRestartSessions(tabID: tab.id, projectID: project.id)
+
+        #expect(state.pendingDialog?.kind == .restartSessions(tabID: tab.id, projectID: project.id, paneID: nil))
+    }
+
+    /// Never silently kill an unknown foreground: a pane with no report asks.
+    @Test
+    func a_pane_with_no_report_asks_before_the_restart() throws {
+        let state = makeState()
+        let project = TestModel.project(state, name: "p")
+        let tab = try #require(state.liveTabs[project.id]?.activeTab)
+        let old = try #require(tab.splitRoot.allPanes().first)
+        #expect(old.foregroundSample == nil)
+        state.outdatedSessions = [old.session]
+
+        state.requestRestartSession(of: old)
+
+        #expect(state.pendingDialog?.kind == .restartSessions(tabID: tab.id, projectID: project.id, paneID: old.id))
+        #expect(tab.splitRoot.allPanes().first?.id == old.id)
     }
 
     @Test
@@ -116,11 +158,11 @@ struct AppStateSessionRestartTests {
     @Test
     func the_badge_click_restarts_only_that_pane() throws {
         let state = makeState()
-        state.paneNeedsConfirmClose = { _ in false }
         let project = TestModel.project(state, name: "p")
         state.splitPane(direction: .horizontal, projectID: project.id, projects: [project])
         let tab = try #require(state.liveTabs[project.id]?.activeTab)
         let panes = tab.splitRoot.allPanes()
+        report(panes[0], "zsh", idle: true)
         state.outdatedSessions = Set(panes.map(\.session))
 
         state.requestRestartSession(of: panes[0])
@@ -179,12 +221,13 @@ struct AppStateSessionRestartTests {
     @Test
     func a_restart_of_a_kept_v1_pane_ends_the_v1_session_after_the_replace() async throws {
         let (state, ended) = makeV1State()
-        state.paneNeedsConfirmClose = { _ in false }
         let project = TestModel.project(state, name: "p")
         state.splitPane(direction: .horizontal, projectID: project.id, projects: [project])
         let tab = try #require(state.liveTabs[project.id]?.activeTab)
         let panes = tab.splitRoot.allPanes()
         let v1 = panes[0], older = panes[1]
+        report(v1, "zsh", idle: true)
+        report(older, "zsh", idle: true)
         state.keptV1Sessions.keep([v1.session])
         state.outdatedSessions = [older.session]
 
@@ -205,10 +248,12 @@ struct AppStateSessionRestartTests {
     @Test
     func a_kept_v1_pane_that_runs_a_program_asks_before_the_restart() throws {
         let (state, ended) = makeV1State()
-        state.paneNeedsConfirmClose = { _ in true }
+        state.paneNeedsConfirmClose = { _ in false }
         let project = TestModel.project(state, name: "p")
         let tab = try #require(state.liveTabs[project.id]?.activeTab)
         let pane = try #require(tab.splitRoot.allPanes().first)
+        // The report of the v1 shell's foreground (`ProcessInspector.foreground(ofShell:)`).
+        report(pane, "cargo", idle: false)
         state.keptV1Sessions.keep([pane.session])
 
         state.requestRestartSession(of: pane)
