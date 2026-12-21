@@ -107,6 +107,17 @@ struct TerminalSettingsTests {
         #expect(TerminalSettings.copied(theme: nil, userConfigText: "font-size = 20\nfont-size =\n") == .defaults)
     }
 
+    /// A padding above the slider's top is copied as the top (issue 1093).
+    @Test
+    func a_padding_above_the_range_is_copied_as_its_top() {
+        let text = "window-padding-x = 200\nwindow-padding-y = 41,41\n"
+        let settings = TerminalSettings.copied(theme: nil, userConfigText: text)
+        #expect(settings.paddingX == 40)
+        #expect(settings.paddingY == 40)
+        #expect(TerminalSettings.copied(theme: nil, userConfigText: "window-padding-x = 40\n").paddingX == 40)
+        #expect(TerminalSettings.copied(theme: nil, userConfigText: "window-padding-x = -1\n").paddingX == 12)
+    }
+
     // MARK: - The stored values
 
     @Test
@@ -114,12 +125,13 @@ struct TerminalSettingsTests {
         let defaults = IsolatedDefaults.make()
         defaults.set(1000.0, forKey: Preferences.Keys.terminalFontSize.name)
         defaults.set(-3, forKey: Preferences.Keys.terminalPaddingX.name)
+        defaults.set(200, forKey: Preferences.Keys.terminalPaddingY.name)
         defaults.set("  ", forKey: Preferences.Keys.terminalDarkTheme.name)
         defaults.set("A \"B\"", forKey: Preferences.Keys.terminalFontFamily.name)
         #expect(Preferences.Keys.terminalFontSize.read(defaults) == 128)
         #expect(Preferences.Keys.terminalPaddingX.read(defaults) == 0)
         #expect(Preferences.Keys.terminalDarkTheme.read(defaults) == "eyesclosed")
         #expect(Preferences.Keys.terminalFontFamily.read(defaults).isEmpty)
-        #expect(Preferences.Keys.terminalPaddingY.read(defaults) == 12)
+        #expect(Preferences.Keys.terminalPaddingY.read(defaults) == 40)
     }
 }

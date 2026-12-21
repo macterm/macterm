@@ -518,6 +518,9 @@ private struct SettingsSlider: View {
     /// The slider's description. A slider row has no native subtitle, so it
     /// goes under the row in the same style.
     var description: String?
+    /// Called with true when a drag (or a click on the track) starts and
+    /// with false when it ends.
+    var onEditingChanged: ((Bool) -> Void)?
 
     @State private var host = HostWindow()
 
@@ -551,11 +554,58 @@ private struct SettingsSlider: View {
     /// `SettingsWindowChrome.refreshWindowDrag`. Deferred a turn so the
     /// slider's tracking loop has fully unwound first.
     private func editingChanged(_ editing: Bool) {
+        onEditingChanged?(editing)
         guard !editing else { return }
         DispatchQueue.main.async {
             guard let window = host.window else { return }
             SettingsWindowChrome.refreshWindowDrag(of: window)
         }
+    }
+}
+
+/// A slider row for one terminal padding (`TerminalSettings.paddingRange`,
+/// in points). The value beside the track follows the drag, and the panes
+/// take the new padding when the drag ends: each change reloads the whole
+/// ghostty config on the main thread and gives it to every surface, about
+/// 8 ms plus 3 ms for each pane (52 ms with 16 panes), so a live drag stutters
+/// in a large session. A change that is not a drag (the arrow keys,
+/// VoiceOver) applies at once.
+private struct TerminalPaddingSlider: View {
+    let label: LocalizedStringKey
+    @Binding var value: Int
+
+    @State private var draft: Double?
+    @State private var isDragging = false
+
+    private var shown: Binding<Double> {
+        Binding(
+            get: { draft ?? Double(value) },
+            set: { newValue in
+                draft = newValue
+                if !isDragging { commit() }
+            }
+        )
+    }
+
+    var body: some View {
+        SettingsSlider(
+            label: label,
+            value: shown,
+            range: Double(TerminalSettings.paddingRange.lowerBound) ... Double(TerminalSettings.paddingRange.upperBound),
+            step: 1,
+            display: { String(Int($0.rounded())) },
+            onEditingChanged: { editing in
+                isDragging = editing
+                if !editing { commit() }
+            }
+        )
+    }
+
+    private func commit() {
+        guard let draft else { return }
+        self.draft = nil
+        let rounded = Int(draft.rounded())
+        if rounded != value { value = rounded }
     }
 }
 
@@ -1374,18 +1424,8 @@ private struct AppearanceSettings: View {
                     range: TerminalSettings.fontSizeRange,
                     format: .number.precision(.fractionLength(0 ... 1))
                 )
-                SettingsNumberField(
-                    title: "Horizontal padding",
-                    value: $preferences.terminalPaddingX,
-                    range: TerminalSettings.paddingRange,
-                    format: .number
-                )
-                SettingsNumberField(
-                    title: "Vertical padding",
-                    value: $preferences.terminalPaddingY,
-                    range: TerminalSettings.paddingRange,
-                    format: .number
-                )
+                TerminalPaddingSlider(label: "Horizontal padding", value: $preferences.terminalPaddingX)
+                TerminalPaddingSlider(label: "Vertical padding", value: $preferences.terminalPaddingY)
             }
             .task {
                 // About 900 small files: read off the main thread.
