@@ -192,9 +192,9 @@ final class MactermConfig {
     /// commented template of `~/.config/macterm/config.ghostty`
     /// (`MactermConfigFile`), so the two can never drift. The user's Ghostty
     /// config overrides any line here without needing to know it exists. Two
-    /// kinds of line live in it (the theme, the font size, the padding and
-    /// `confirm-close-surface` are Macterm's settings, in the overrides:
-    /// `TerminalSettings`, `Preferences.confirmCloseSurface`):
+    /// kinds of line live in it (the theme, the font, the font size, the
+    /// padding and `confirm-close-surface` are Macterm's settings, in the
+    /// overrides: `TerminalSettings`, `Preferences.confirmCloseSurface`):
     ///
     /// - **Macterm's default for a ghostty key Macterm itself applies**, where
     ///   that default departs from ghostty's. Macterm reads `macos-shortcuts`

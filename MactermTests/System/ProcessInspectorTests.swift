@@ -89,6 +89,36 @@ struct ProcessInspectorTests {
         #expect(!ProcessInspector.isIdleShellInvocation(["/bin/bash", "-lc", "sleep 10"]))
     }
 
+    private struct ScriptFixtures: Decodable {
+        struct Script: Decodable {
+            var argv: [String]
+            var script: String
+        }
+
+        var script: [Script]
+        var none: [[String]]
+    }
+
+    /// A shell that runs a script names the tab after the script: `man` is a
+    /// `/bin/sh` script. The server's `scriptPath` reads the same cases.
+    @Test
+    func scriptPath_passes_the_fixtures_that_the_server_shares() throws {
+        let file = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent() // System
+            .deletingLastPathComponent() // MactermTests
+            .deletingLastPathComponent() // repo root
+            .appendingPathComponent("server/src/fixtures/shell_script.json")
+        let f = try JSONDecoder().decode(ScriptFixtures.self, from: Data(contentsOf: file))
+        // An empty list would check nothing.
+        #expect(!f.script.isEmpty && !f.none.isEmpty)
+        for c in f.script {
+            #expect(ProcessInspector.scriptPath(ofShellInvocation: c.argv) == c.script, "\(c.argv)")
+        }
+        for argv in f.none {
+            #expect(ProcessInspector.scriptPath(ofShellInvocation: argv) == nil, "\(argv)")
+        }
+    }
+
     /// Every nushell pane runs the exact argv below — ghostty's command-wrapper
     /// injects `--execute 'use ghostty *'` to load shell integration. Unlike
     /// `-c`, nushell's `--execute` runs its code and THEN enters the

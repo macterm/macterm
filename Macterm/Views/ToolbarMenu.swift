@@ -79,7 +79,7 @@ final class ToolbarMenu: NSObject, NSMenuDelegate {
         hide.target = self
         // Shown, not handled: a pop-up menu takes no key equivalents while it
         // is closed. The chord is what brings the toolbar back, so say it here.
-        HotkeyMenuSync.apply(HotkeyRegistry.selectedShortcutString(for: .toggleToolbar), to: hide)
+        HotkeyMenuSync.apply(.toggleToolbar, to: hide)
         menu.addItem(hide)
         menu.addItem(.separator())
 

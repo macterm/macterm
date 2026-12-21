@@ -415,7 +415,7 @@ final class GhosttyApp {
     }
 
     /// The first launch with Macterm's terminal settings copies the theme,
-    /// the font size and the padding of the user's ghostty config into them
+    /// the font family, the font size and the padding of the user's ghostty config into them
     /// (`TerminalSettings.copied`), so the look does not change at the
     /// update. Then the same for `confirm-close-surface`
     /// (`ConfirmCloseSurface.copied`), with a flag of its own, so a user who
