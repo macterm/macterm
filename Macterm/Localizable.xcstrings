@@ -1052,22 +1052,6 @@
         }
       }
     },
-    "Adaptive icon" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "적응형 아이콘"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "自适应图标"
-          }
-        }
-      }
-    },
     "Add" : {
       "comment" : "Settings → General: the button of the open panel that adds Ghostty config files",
       "localizations" : {
@@ -2823,6 +2807,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "颜色"
+          }
+        }
+      }
+    },
+    "Color theme" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "색상 테마"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "颜色主题"
           }
         }
       }
@@ -11673,18 +11673,18 @@
         }
       }
     },
-    "The Dock icon shows the colors of your terminal theme. This has no effect in the Clear or Tinted icon style." : {
+    "The Dock icon has these colors while Macterm runs. This has no effect in the Clear or Tinted icon style." : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dock 아이콘이 터미널 테마의 색상으로 표시됩니다. 투명 또는 색조 아이콘 스타일에서는 효과가 없습니다."
+            "value" : "Macterm이 실행되는 동안 Dock 아이콘이 이 색상으로 표시됩니다. 투명 또는 색조 아이콘 스타일에서는 효과가 없습니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "程序坞图标会显示终端主题的颜色。在“透明”或“着色”图标样式下不起作用。"
+            "value" : "Macterm 运行时，程序坞图标使用这些颜色。在“透明”或“着色”图标样式下不起作用。"
           }
         }
       }
@@ -14186,6 +14186,102 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "显示"
+          }
+        }
+      }
+    },
+    "iconTheme.black" : {
+      "comment" : "An app icon color theme.",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Black"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "블랙"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "黑色"
+          }
+        }
+      }
+    },
+    "iconTheme.fromYourTheme" : {
+      "comment" : "An app icon color theme: the colors of the user's terminal theme.",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "From Your Theme"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "내 테마에서"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "来自你的主题"
+          }
+        }
+      }
+    },
+    "iconTheme.original" : {
+      "comment" : "An app icon color theme: the icon as designed.",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Original"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "오리지널"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "原始"
+          }
+        }
+      }
+    },
+    "iconTheme.white" : {
+      "comment" : "An app icon color theme.",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "White"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "화이트"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "白色"
           }
         }
       }
