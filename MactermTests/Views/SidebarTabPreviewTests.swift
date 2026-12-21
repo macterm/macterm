@@ -387,7 +387,9 @@ struct SidebarTabPreviewTests {
         #expect(card.closes == 0)
         try await waitForGrace()
         #expect(card.closes == 1)
-        #expect(card.moved.isEmpty)
+        // The card went to the row with its own pictures (issue 1103).
+        #expect(card.moved == [first.id])
+        #expect(card.movedTo == [blankRow])
         #expect(preview.shownTabID == nil)
 
         // The tab still waits, and its first picture opens the card.
@@ -762,7 +764,7 @@ struct SidebarTabPreviewTests {
 
         preview.hasPictures = { _ in true }
         cycler.onLiveSample?()
-        #expect(card.moved == [second.id])
+        #expect(card.moved == [first.id, second.id])
         #expect(card.closes == 0)
         preview.dismiss()
     }
