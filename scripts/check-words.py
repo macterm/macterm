@@ -70,6 +70,7 @@ ALLOWED_FILES = {
     "Macterm/App/AppState+Import.swift": "v1 import",
     "MactermTests/Persistence/V1TabsSerializerTests.swift": "v1 import",
     "MactermTests/Model/ModelConversionTests.swift": "v1 import",
+    "scripts/e2e/test_v1_update.py": "v1 import",
     # The server reads a model.json of version 1, which has `workspaces`.
     "server/src/model/file.zig": "version 1 of model.json",
     "server/src/model/tests.zig": "version 1 of model.json",
