@@ -36,6 +36,18 @@ struct CardLayoutTests {
         #expect(layout.stored == nil)
     }
 
+    /// The app moves a `panels.yaml` of the time before cards when it
+    /// starts, so the first project screen draws its arrangement.
+    @Test
+    func the_start_moves_the_old_file() throws {
+        try "screen:\n  - { panel: macterm/title, size: small, column: 3, row: 1 }\ninsights:\n  - panel: macterm/recent\n"
+            .write(to: store.oldFileURL, atomically: true, encoding: .utf8)
+        let layout = CardLayout(store: store)
+        #expect(layout.stored?.screen == Self.moved.screen)
+        #expect(layout.stored?.insights == Self.moved.insights)
+        #expect(!FileManager.default.fileExists(atPath: store.oldFileURL.path))
+    }
+
     @Test
     func a_file_is_read_when_it_changes() throws {
         let layout = CardLayout(store: store)
