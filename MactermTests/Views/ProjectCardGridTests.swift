@@ -231,11 +231,9 @@ struct ProjectCardGridTests {
     }
 }
 
-/// Edit Cards in the context menu of a card and of the project screen shows
-/// its keybind, and follows a rebind. A closed menu answers no chord, so
-/// `KeyRouter` stays the one owner of the keybind (issue 1083,
-/// `ContextMenuKeybind`). The real project screen runs in a window that is
-/// not shown.
+/// Edit Cards in the context menus of the project screen shows its keybind
+/// and follows a rebind. A closed menu answers no chord (`ContextMenuKeybind`).
+/// The real project screen runs in a window that is not shown.
 @MainActor
 @Suite(.serialized)
 struct ProjectCardMenuTests {
@@ -243,6 +241,7 @@ struct ProjectCardMenuTests {
         let window: NSWindow
         let view: NSView
         let windowState: WindowState
+        let control: ControlCount
         /// The middle of the first card, from the view's top left.
         let card: CGPoint
     }
@@ -250,6 +249,12 @@ struct ProjectCardMenuTests {
     /// The menu that began tracking, from the observer of the notification.
     private final class OpenedMenu: @unchecked Sendable {
         var menu: NSMenu?
+    }
+
+    /// The runs of the control button: a plain button with a shortcut, in
+    /// the same window, shows that the window answers a chord.
+    private final class ControlCount: @unchecked Sendable {
+        var runs = 0
     }
 
     private let action = HotkeyAction.editCards
@@ -267,16 +272,21 @@ struct ProjectCardMenuTests {
         let windowState = state.canonicalWindowState(for: window, proposed: WindowState(activeProjectID: project.id))
         state.noteKeyWindow(windowState)
         state.showProjectScreen(project, in: windowState)
+        let control = ControlCount()
         let view = NSHostingView(
             rootView: EmptyProjectView(project: project)
                 .environment(state)
                 .environment(windowState)
                 .environment(TestModel.projectStore(state))
+                .background {
+                    Button("Control") { control.runs += 1 }
+                        .keyboardShortcut("k", modifiers: [.command, .option])
+                        .opacity(0)
+                }
         )
         window.contentView = view
         window.alphaValue = 0
         window.orderFrontRegardless()
-        try await Task.sleep(for: .milliseconds(300))
         view.layoutSubtreeIfNeeded()
 
         let screen = ProjectCardGrid.screen(for: project, appState: state, window: windowState)
@@ -286,7 +296,13 @@ struct ProjectCardMenuTests {
         // a few points of width, far less than half a card.
         let left = (size.width - layout.size.width) / 2
         let card = CGPoint(x: left + frame.rect.midX, y: ProjectScreenGrid.padding + frame.rect.midY)
-        return Harness(window: window, view: view, windowState: windowState, card: card)
+        let harness = Harness(window: window, view: view, windowState: windowState, control: control, card: card)
+        // The first draw comes on a later turn of the main loop.
+        let deadline = ContinuousClock.now + .seconds(5)
+        while cardMenu(in: harness) == nil, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        return harness
     }
 
     /// The menu that opens at a right click at `point` (from the view's top
@@ -310,7 +326,10 @@ struct ProjectCardMenuTests {
             // The menu posts on the main thread, inside its tracking loop.
             nonisolated(unsafe) let menu = note.object as? NSMenu
             MainActor.assumeIsolated {
-                guard opened.menu == nil, let menu else { return }
+                // Only a menu of the project screen: a suite that runs at
+                // the same time can open a menu of its own.
+                guard opened.menu == nil, let menu, menu.items.contains(where: { $0.title == "Edit Cards" })
+                else { return }
                 opened.menu = menu
                 menu.cancelTrackingWithoutAnimation()
             }
@@ -341,7 +360,9 @@ struct ProjectCardMenuTests {
     private func keys(in harness: Harness, becoming key: String) async throws -> [String] {
         let deadline = ContinuousClock.now + .seconds(5)
         while true {
-            let keys = try [cardMenu(in: harness), screenMenu(in: harness)].map { try editCards(in: $0).keyEquivalent }
+            let keys = [cardMenu(in: harness), screenMenu(in: harness)].map { menu in
+                menu?.items.first { $0.title == "Edit Cards" }?.keyEquivalent ?? "no menu"
+            }
             if keys.allSatisfy({ $0 == key }) || ContinuousClock.now > deadline { return keys }
             try await Task.sleep(for: .milliseconds(100))
         }
@@ -376,13 +397,18 @@ struct ProjectCardMenuTests {
             #expect(screen.keyEquivalent == "e")
             #expect(screen.keyEquivalentModifierMask == [.command, .option])
 
-            // The menus are closed: the chord reaches no item.
-            let chord = try #require(NSEvent.keyEvent(
-                with: .keyDown, location: .zero, modifierFlags: [.command, .option], timestamp: 0,
-                windowNumber: harness.window.windowNumber, context: nil, characters: "e",
-                charactersIgnoringModifiers: "e", isARepeat: false, keyCode: 14
-            ))
-            #expect(!harness.window.performKeyEquivalent(with: chord))
+            /// The menus are closed: their chord reaches no item, while the
+            /// chord of a plain button in the same window runs it.
+            func chord(_ key: String, _ keyCode: UInt16) throws -> NSEvent {
+                try #require(NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: [.command, .option], timestamp: 0,
+                    windowNumber: harness.window.windowNumber, context: nil, characters: key,
+                    charactersIgnoringModifiers: key, isARepeat: false, keyCode: keyCode
+                ))
+            }
+            #expect(try harness.window.performKeyEquivalent(with: chord("k", 40)))
+            #expect(harness.control.runs == 1)
+            #expect(try !harness.window.performKeyEquivalent(with: chord("e", 14)))
             #expect(harness.windowState.cardEdit == nil)
         }
     }

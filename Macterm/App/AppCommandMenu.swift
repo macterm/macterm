@@ -79,18 +79,12 @@ private struct KeyboardShortcutForCommand: ViewModifier {
     }
 }
 
-/// The keybind of `action` on a `Button` in a SwiftUI `.contextMenu`, as it
-/// is now, for the menu to show at the right edge (issue 1083).
+/// The current keybind of `action` on a `Button` in a SwiftUI `.contextMenu`
+/// (issue 1083). A closed `.contextMenu` answers no chord, so `KeyRouter`
+/// stays the one owner of the keybind. `ProjectCardMenuTests` checks it.
 ///
-/// A `.keyboardShortcut` on an item of a closed `.contextMenu` answers no
-/// chord, so `KeyRouter` stays the one owner of the keybind. Measured on
-/// macOS 27 with a hosted window, key and not key, before and after an open:
-/// `performKeyEquivalent` of the chord is false and the action does not run,
-/// while a plain `Button` with a shortcut in the same window runs.
-/// `ProjectCardMenuTests` keeps that true.
-///
-/// SwiftUI keeps the menu that the last body made, so the modifier reads
-/// `Preferences.hotkeyVersion`: a rebind draws the item again with the new key.
+/// SwiftUI keeps the menu of the last draw. The modifier reads
+/// `Preferences.hotkeyVersion`, so a rebind draws the item again.
 struct ContextMenuKeybind: ViewModifier {
     let action: HotkeyAction
 
