@@ -195,7 +195,7 @@ const pane_quicklook_command: Command = .{
 const pane_command: Command = .{
     .name = "pane",
     .abstract = "List, inspect, split, focus and close panes, and run commands in them.",
-    .subcommands = &.{ &model_verbs.pane_list_command, &pane_inspect_command, &pane_dump_command, &make_verbs.pane_split_command, &model_verbs.pane_focus_command, &model_verbs.pane_close_command, &pane_run_command, &pane_key_command, &model_verbs.pane_zoom_command, &model_verbs.pane_resize_split_command, &debug_verbs.pane_resize_command, &debug_verbs.pane_password_command, &debug_verbs.pane_copy_mode_command, &debug_verbs.pane_read_only_command, &pane_pinch_command, &pane_capture_command, &pane_hit_command, &pane_scroll_command, &pane_explain_command, &pane_quicklook_command, &pane_type_command },
+    .subcommands = &.{ &model_verbs.pane_list_command, &pane_inspect_command, &pane_dump_command, &make_verbs.pane_split_command, &model_verbs.pane_focus_command, &model_verbs.pane_close_command, &pane_run_command, &pane_key_command, &model_verbs.pane_zoom_command, &model_verbs.pane_resize_split_command, &debug_verbs.pane_resize_command, &debug_verbs.pane_password_command, &debug_verbs.pane_copy_mode_command, &debug_verbs.pane_read_only_command, &debug_verbs.pane_restart_command, &pane_pinch_command, &pane_capture_command, &pane_hit_command, &pane_scroll_command, &pane_explain_command, &pane_quicklook_command, &pane_type_command },
     .default = &model_verbs.pane_list_command,
 };
 
@@ -2040,7 +2040,7 @@ fn collapse(arena: std.mem.Allocator, text: []const u8) ![]const u8 {
 /// not check (`copy-mode` takes a key since design/011 §8), `pane type`, and
 /// `skills`, which v2 replaced with a notice (design 014 step H). The
 /// contract has no line for them, or a line that no longer holds.
-const new_in_v2 = [_]*const Command{ &api_command, &mcp_command, &skills_command, &pane_pinch_command, &pane_capture_command, &pane_hit_command, &pane_scroll_command, &pane_explain_command, &pane_quicklook_command, &pane_type_command, &debug_verbs.pane_copy_mode_command, &model_verbs.project_move_command };
+const new_in_v2 = [_]*const Command{ &api_command, &mcp_command, &skills_command, &pane_pinch_command, &pane_capture_command, &pane_hit_command, &pane_scroll_command, &pane_explain_command, &pane_quicklook_command, &pane_type_command, &debug_verbs.pane_copy_mode_command, &debug_verbs.pane_restart_command, &model_verbs.project_move_command };
 
 fn expectCommandMatchesContract(arena: std.mem.Allocator, spec: contract.Contract, path: []const *const Command) !void {
     const c = path[path.len - 1];
@@ -2303,6 +2303,7 @@ const debug_verb_methods = .{
     .{ &debug_verbs.pane_password_command, "pane.password", "pane.password" },
     .{ &debug_verbs.pane_copy_mode_command, "pane.copy_mode", "pane.copy-mode" },
     .{ &debug_verbs.pane_read_only_command, "pane.read_only", "pane.read-only" },
+    .{ &debug_verbs.pane_restart_command, "pane.restart", "pane.restart" },
     .{ &debug_verbs.pane_resize_command, "pane.resize", "pane.resize" },
     .{ &debug_verbs.host_connect_command, "host.connect", "host.connect" },
     .{ &debug_verbs.host_server_command, "host.server", "host.server" },
@@ -4147,6 +4148,22 @@ test "pane read-only sends pane.read_only and prints the pane's row" {
     try testing.expectEqualStrings("macterm-x", (try decodedArgs(a, m.PaneReadOnly, r)).id);
 }
 
+test "pane restart sends pane.restart and prints the session of the new pane" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    const stub = try withState(a, try okStub(a, m.PaneRestart, .{ .id = "macterm-y" }), try testModel(a), &.{});
+
+    const r = try runStub(a, stub, &.{ "pane", "restart", "--session", "macterm-x" }, &.{});
+    try testing.expectEqual(0, r.exit);
+    try testing.expectEqualStrings("macterm-y\n", r.out);
+    try testing.expectEqualStrings("macterm-x", (try decodedArgs(a, m.PaneRestart, r)).id);
+
+    const j = try runStub(a, stub, &.{ "pane", "restart", "--session", "macterm-x", "--json" }, &.{});
+    try testing.expectEqual(0, j.exit);
+    try testing.expect(std.mem.indexOf(u8, j.out, "\"session\" : \"macterm-y\"") != null);
+}
+
 test "project memory sends the project's id and the changes, and prints v1's state" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
@@ -4203,7 +4220,7 @@ test "the debug verbs of v1 are hidden, and a Release app refuses them" {
     for ([_][]const *const Command{ &.{ &root, &pane_command }, &.{ &root, &model_verbs.project_command } }) |path| {
         var help: std.Io.Writer.Allocating = .init(a);
         try command.writeHelp(&help.writer, path);
-        for ([_][]const u8{ "password", "copy-mode", "read-only", "memory" }) |verb|
+        for ([_][]const u8{ "password", "copy-mode", "read-only", "restart", "memory" }) |verb|
             try testing.expect(std.mem.indexOf(u8, help.written(), verb) == null);
     }
 
@@ -4214,6 +4231,7 @@ test "the debug verbs of v1 are hidden, and a Release app refuses them" {
         .{ &.{ "pane", "copy-mode", "--session", "macterm-x" }, "pane.copy_mode" },
         .{ &.{ "pane", "type", "x", "--session", "macterm-x" }, "pane.type" },
         .{ &.{ "pane", "read-only", "--session", "macterm-x" }, "pane.read_only" },
+        .{ &.{ "pane", "restart", "--session", "macterm-x" }, "pane.restart" },
         .{ &.{ "project", "memory", "api" }, "project.memory" },
     };
     for (lines) |line| {

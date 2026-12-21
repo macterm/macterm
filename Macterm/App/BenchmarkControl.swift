@@ -20,6 +20,13 @@ enum BenchmarkControl {
     /// one file of its user layer. The `reload-config` command reads it again.
     static let configPath = isEnabled ? ProcessInfo.processInfo.environment["MACTERM_BENCHMARK_CONFIG"] : nil
 
+    /// A scripted run that keeps or ends the v1 sessions that its panes
+    /// name, as the first launch after the update from v1 does
+    /// (`MACTERM_BENCHMARK_V1_SESSIONS=1`, the e2e test of that update). Its
+    /// model has only the panes of its own v1 files. Any other hermetic run
+    /// leaves v1 sessions alone (`AppState.OnceFlag.preferences`).
+    static let handlesV1Sessions = isEnabled && ProcessInfo.processInfo.environment["MACTERM_BENCHMARK_V1_SESSIONS"] == "1"
+
     // Strong references are fine here: both objects live for the app's
     // lifetime, and a scripted run never releases them.
     private static var appState: AppState?

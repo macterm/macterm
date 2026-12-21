@@ -2204,6 +2204,28 @@ pub const PaneReadOnly = struct {
     pub const Result = struct {};
 };
 
+/// A debug action: only a Debug build of the app does it. A Release build
+/// answers `unknown_method`. The e2e test of the update from v1 restarts a
+/// kept v1 pane with it, because no other verb clicks the pill.
+pub const PaneRestart = struct {
+    pub const name = "pane.restart";
+    pub const doc = "Debug builds only. Restarts the session of a pane that runs an older build in a new shell, as a click on its Outdated pill and Restart in the dialog do.";
+    pub const debug_only = true;
+    pub const since = 4;
+    pub const senders: []const Trust = &.{.local};
+
+    pub const Args = struct {
+        pub const field_doc = .{ .id = "The id of the session." };
+
+        id: []const u8,
+    };
+    pub const Result = struct {
+        pub const field_doc = .{ .id = "The id of the session of the new pane." };
+
+        id: []const u8,
+    };
+};
+
 /// One command that Project Insights recorded.
 pub const MemoryEntry = struct {
     pub const since = 3;
@@ -2948,7 +2970,7 @@ pub const app_actions = .{
     PaneSurface,    ProjectView,  PanePinch,    WindowSelect,  PaneReveal,  ProjectNew,  TabNew,
     PaneNew,        Grid,         PaneCapture,  PaneHit,       PaneScroll,  PaneExplain, PaneQuickLook,
     PanePassword,   PaneCopyMode, PaneReadOnly, ProjectMemory, PaneResize,  HostConnect, HostServer,
-    HostDisconnect, PaneType,     CloseJudge,   SshAskpass,
+    HostDisconnect, PaneType,     CloseJudge,   SshAskpass,  PaneRestart,
 };
 
 pub fn isAppAction(comptime M: type) bool {
@@ -2970,7 +2992,7 @@ pub const methods = .{
     LayoutSave,     PaneSurface,    ProjectView,    PanePinch,     WindowSelect,  PaneReveal,   ProjectNew,
     TabNew,         PaneNew,        Grid,           PaneCapture,   PaneHit,       PaneScroll,   PaneExplain,
     PaneQuickLook,  PanePassword,   PaneCopyMode,   PaneReadOnly,  ProjectMemory, PaneResize,   HostConnect,
-    HostServer,     HostDisconnect, AppInfo,        PaneType,      CloseJudge,    SshAskpass,
+    HostServer,     HostDisconnect, AppInfo,        PaneType,      CloseJudge,    SshAskpass,    PaneRestart,
 };
 
 /// The methods that change the model. The server answers one of them sent
