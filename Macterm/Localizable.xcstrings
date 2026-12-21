@@ -1408,7 +1408,6 @@
       }
     },
     "Always" : {
-      "comment" : "Ask before closing: ask at every close",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
@@ -1667,18 +1666,18 @@
         }
       }
     },
-    "Asks before a close, a quit or a session restart ends a program. The macterm command then needs --force to close." : {
+    "Asks before a close, a quit or a restart ends a program. Then the macterm command needs --force to close it." : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "닫기, 종료 또는 세션 다시 시작으로 프로그램이 끝나기 전에 확인합니다. 이때 macterm 명령은 닫으려면 --force가 필요합니다."
+            "value" : "닫기, 종료 또는 다시 시작으로 프로그램이 끝나기 전에 확인합니다. 이때 macterm 명령으로 닫으려면 --force가 필요합니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在关闭、退出或重启会话结束程序之前询问。此时 macterm 命令需要 --force 才能关闭。"
+            "value" : "在关闭、退出或重启结束程序之前询问。此时 macterm 命令需要 --force 才能关闭它。"
           }
         }
       }
