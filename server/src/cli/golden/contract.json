@@ -32,6 +32,7 @@
         "palette",
         "pane",
         "grid",
+        "preview",
         "session",
         "layout",
         "tutor",
@@ -421,7 +422,7 @@
       "hidden" : false,
       "options" : [
         {
-          "abstract" : "Remove even if a pane of one of them has a running program. While the app runs, you need this only if confirm-close-surface is true or always in the Ghostty config.",
+          "abstract" : "Remove even if a pane of one of them has a running program. While the app runs, you need this only if Ask before closing is When a program runs or Always in Settings.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -1014,7 +1015,7 @@
           "value" : "project"
         },
         {
-          "abstract" : "Close even if a pane has a running program. While the app runs, you need this only if confirm-close-surface is true or always in the Ghostty config.",
+          "abstract" : "Close even if a pane has a running program. While the app runs, you need this only if Ask before closing is When a program runs or Always in Settings.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -1091,7 +1092,7 @@
           "value" : "project"
         },
         {
-          "abstract" : "Close even if a pane has a running program. While the app runs, you need this only if confirm-close-surface is true or always in the Ghostty config.",
+          "abstract" : "Close even if a pane has a running program. While the app runs, you need this only if Ask before closing is When a program runs or Always in Settings.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -1840,7 +1841,7 @@
       "hidden" : false,
       "options" : [
         {
-          "abstract" : "Remove even if a program is running in it. While the app runs, you need this only if confirm-close-surface is true or always in the Ghostty config.",
+          "abstract" : "Remove even if a program is running in it. While the app runs, you need this only if Ask before closing is When a program runs or Always in Settings.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -2604,7 +2605,7 @@
           "value" : "session"
         },
         {
-          "abstract" : "Close even if a program is running. While the app runs, you need this only if confirm-close-surface is true or always in the Ghostty config.",
+          "abstract" : "Close even if a program is running. While the app runs, you need this only if Ask before closing is When a program runs or Always in Settings.",
           "debug" : false,
           "hidden" : false,
           "names" : [
@@ -3829,6 +3830,157 @@
 
       ],
       "usage" : "macterm grid <shape> [--run <run>] [--project <project>] [--tab <tab>] [--pane <pane>] [--session <session>] [--socket <socket>] [--json]"
+    },
+    {
+      "abstract" : "Show files in preview panes.",
+      "arguments" : [
+
+      ],
+      "debug" : false,
+      "hidden" : false,
+      "options" : [
+        {
+          "abstract" : "Show help information.",
+          "debug" : false,
+          "hidden" : false,
+          "names" : [
+            "-h",
+            "--help"
+          ],
+          "optional" : true,
+          "repeating" : false
+        }
+      ],
+      "path" : [
+        "preview"
+      ],
+      "subcommands" : [
+        "open"
+      ],
+      "usage" : "macterm preview <subcommand>"
+    },
+    {
+      "abstract" : "Show a file in a preview pane, beside the focused pane or the pane that you are in.",
+      "arguments" : [
+        {
+          "abstract" : "File to show, absolute or relative to the current folder.",
+          "hidden" : false,
+          "name" : "file",
+          "optional" : false,
+          "repeating" : false
+        }
+      ],
+      "debug" : false,
+      "discussion" : "The file must be on this Mac. Only Markdown files (.md or .markdown) can show now. When a pane of the tab shows the file already, that pane gets the focus and no pane is added. A project with no tab gets a new tab.",
+      "hidden" : false,
+      "options" : [
+        {
+          "abstract" : "right, left, down, up, or auto (longer on-screen axis).",
+          "debug" : false,
+          "default" : "auto",
+          "hidden" : false,
+          "names" : [
+            "--direction"
+          ],
+          "optional" : true,
+          "repeating" : false,
+          "value" : "direction"
+        },
+        {
+          "abstract" : "Do not change the focus or the zoom.",
+          "debug" : false,
+          "hidden" : false,
+          "names" : [
+            "--no-focus"
+          ],
+          "optional" : true,
+          "repeating" : false
+        },
+        {
+          "abstract" : "Project scope (name, UUID, or index). The default is the active project.",
+          "debug" : false,
+          "hidden" : false,
+          "names" : [
+            "--project"
+          ],
+          "optional" : true,
+          "repeating" : false,
+          "value" : "project"
+        },
+        {
+          "abstract" : "Tab scope (title, UUID, or index).",
+          "debug" : false,
+          "hidden" : false,
+          "names" : [
+            "--tab"
+          ],
+          "optional" : true,
+          "repeating" : false,
+          "value" : "tab"
+        },
+        {
+          "abstract" : "Target pane by UUID, or index within the tab (pane:2).",
+          "debug" : false,
+          "hidden" : false,
+          "names" : [
+            "--pane"
+          ],
+          "optional" : true,
+          "repeating" : false,
+          "value" : "pane"
+        },
+        {
+          "abstract" : "Target pane by zmx session name (restart-stable).",
+          "debug" : false,
+          "hidden" : false,
+          "names" : [
+            "--session"
+          ],
+          "optional" : true,
+          "repeating" : false,
+          "value" : "session"
+        },
+        {
+          "abstract" : "Server socket path. It overrides discovery.",
+          "debug" : false,
+          "hidden" : false,
+          "names" : [
+            "--socket"
+          ],
+          "optional" : true,
+          "repeating" : false,
+          "value" : "socket"
+        },
+        {
+          "abstract" : "Print the raw JSON payload instead of a table.",
+          "debug" : false,
+          "hidden" : false,
+          "names" : [
+            "--json"
+          ],
+          "optional" : true,
+          "repeating" : false
+        },
+        {
+          "abstract" : "Show help information.",
+          "debug" : false,
+          "hidden" : false,
+          "names" : [
+            "-h",
+            "--help"
+          ],
+          "optional" : true,
+          "repeating" : false
+        }
+      ],
+      "path" : [
+        "preview",
+        "open"
+      ],
+      "subcommands" : [
+
+      ],
+      "usage" : "macterm preview open <file> [--direction <direction>] [--no-focus] [--project <project>] [--tab <tab>] [--pane <pane>] [--session <session>] [--socket <socket>] [--json]"
     },
     {
       "abstract" : "Inspect and kill terminal sessions that zmx runs.",

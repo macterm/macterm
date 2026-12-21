@@ -1052,22 +1052,6 @@
         }
       }
     },
-    "Adaptive icon" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "적응형 아이콘"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "自适应图标"
-          }
-        }
-      }
-    },
     "Add" : {
       "comment" : "Settings → General: the button of the open panel that adds Ghostty config files",
       "localizations" : {
@@ -1662,6 +1646,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "询问"
+          }
+        }
+      }
+    },
+    "Ask before closing" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "닫기 전에 확인"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭前询问"
+          }
+        }
+      }
+    },
+    "Asks before a close, a quit or a restart ends a program." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "닫기, 종료 또는 다시 시작으로 프로그램이 끝나기 전에 확인합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在关闭、退出或重启结束程序之前询问。"
           }
         }
       }
@@ -2795,6 +2811,22 @@
         }
       }
     },
+    "Closing" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "닫기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭"
+          }
+        }
+      }
+    },
     "Cmd+1…%lld to switch tabs" : {
       "localizations" : {
         "ko" : {
@@ -2823,6 +2855,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "颜色"
+          }
+        }
+      }
+    },
+    "Color theme" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "색상 테마"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "颜色主题"
           }
         }
       }
@@ -3344,6 +3392,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "深色"
+          }
+        }
+      }
+    },
+    "Dark Themes" : {
+      "comment" : "A header in the theme menus of Settings.",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "어두운 테마"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "深色主题"
+          }
+        }
+      }
+    },
+    "Dark theme" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "어두운 테마"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "深色主题"
           }
         }
       }
@@ -4182,6 +4263,38 @@
         }
       }
     },
+    "Font" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "글꼴"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字体"
+          }
+        }
+      }
+    },
+    "Font size" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "글꼴 크기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字体大小"
+          }
+        }
+      }
+    },
     "Foreground Process" : {
       "localizations" : {
         "ko" : {
@@ -4566,6 +4679,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "隐藏工具栏"
+          }
+        }
+      }
+    },
+    "Horizontal padding" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "가로 여백"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "水平边距"
           }
         }
       }
@@ -5200,6 +5329,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "浅色"
+          }
+        }
+      }
+    },
+    "Light Themes" : {
+      "comment" : "A header in the theme menus of Settings.",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "밝은 테마"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "浅色主题"
+          }
+        }
+      }
+    },
+    "Light theme" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "밝은 테마"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "浅色主题"
           }
         }
       }
@@ -6465,6 +6627,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "需要登录"
+          }
+        }
+      }
+    },
+    "Never" : {
+      "comment" : "Ask before closing: never ask",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "안 함"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从不"
           }
         }
       }
@@ -11607,18 +11786,18 @@
         }
       }
     },
-    "The Dock icon shows the colors of your terminal theme. This has no effect in the Clear or Tinted icon style." : {
+    "The Dock icon has these colors while Macterm runs. This has no effect in the Clear or Tinted icon style." : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dock 아이콘이 터미널 테마의 색상으로 표시됩니다. 투명 또는 색조 아이콘 스타일에서는 효과가 없습니다."
+            "value" : "Macterm이 실행되는 동안 Dock 아이콘이 이 색상으로 표시됩니다. 투명 또는 색조 아이콘 스타일에서는 효과가 없습니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "程序坞图标会显示终端主题的颜色。在“透明”或“着色”图标样式下不起作用。"
+            "value" : "Macterm 运行时，程序坞图标使用这些颜色。在“透明”或“着色”图标样式下不起作用。"
           }
         }
       }
@@ -12875,34 +13054,34 @@
         }
       }
     },
-    "This session is from an older version of Macterm. Click to restart it." : {
+    "This session is from an older version of Macterm. Some new features may not work. Click to restart it." : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "이 세션은 이전 버전의 Macterm에서 시작되었습니다. 클릭하여 다시 시작하십시오."
+            "value" : "이 세션은 이전 버전의 Macterm에서 시작되었습니다. 일부 새 기능이 작동하지 않을 수 있습니다. 클릭하여 다시 시작하십시오."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此会话来自旧版 Macterm。点按以重新启动。"
+            "value" : "此会话来自旧版 Macterm。部分新功能可能无法使用。点按以重新启动。"
           }
         }
       }
     },
-    "This session is from an older version of Macterm. Programs in it can fail to open protected folders, such as Documents. Click to restart it in a new shell." : {
+    "This session is from an older version of Macterm. Some new features may not work. Programs in it can fail to open protected folders, such as Documents. Click to restart it in a new shell." : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "이 세션은 이전 버전의 Macterm에서 시작되었습니다. 이 세션의 프로그램이 문서 등 보호된 폴더를 열지 못할 수 있습니다. 클릭하여 새 셸에서 다시 시작하십시오."
+            "value" : "이 세션은 이전 버전의 Macterm에서 시작되었습니다. 일부 새 기능이 작동하지 않을 수 있습니다. 이 세션의 프로그램이 문서 등 보호된 폴더를 열지 못할 수 있습니다. 클릭하여 새 셸에서 다시 시작하십시오."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此会话来自旧版 Macterm。其中的程序可能无法打开受保护的文件夹，例如“文稿”。点按以在新的 shell 中重新启动。"
+            "value" : "此会话来自旧版 Macterm。部分新功能可能无法使用。其中的程序可能无法打开受保护的文件夹，例如“文稿”。点按以在新的 shell 中重新启动。"
           }
         }
       }
@@ -13558,6 +13737,22 @@
         }
       }
     },
+    "Vertical padding" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "세로 여백"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "垂直边距"
+          }
+        }
+      }
+    },
     "Visual" : {
       "comment" : "Pill on a pane in Vim visual mode",
       "localizations" : {
@@ -13723,6 +13918,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Macterm 的新功能"
+          }
+        }
+      }
+    },
+    "When a program runs" : {
+      "comment" : "Ask before closing: ask only when a program runs in the pane",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프로그램이 실행 중일 때"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "有程序运行时"
           }
         }
       }
@@ -14169,6 +14381,102 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "显示"
+          }
+        }
+      }
+    },
+    "iconTheme.black" : {
+      "comment" : "An app icon color theme.",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Black"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "블랙"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "黑色"
+          }
+        }
+      }
+    },
+    "iconTheme.fromYourTheme" : {
+      "comment" : "An app icon color theme: the colors of the user's terminal theme.",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "From Your Theme"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "내 테마에서"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "来自你的主题"
+          }
+        }
+      }
+    },
+    "iconTheme.original" : {
+      "comment" : "An app icon color theme: the icon as designed.",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Original"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "오리지널"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "原始"
+          }
+        }
+      }
+    },
+    "iconTheme.white" : {
+      "comment" : "An app icon color theme.",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "White"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "화이트"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "白色"
           }
         }
       }

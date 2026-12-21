@@ -1,0 +1,26 @@
+OVERVIEW: Show a file in a preview pane, beside the focused pane or the pane
+that you are in.
+
+The file must be on this Mac. Only Markdown files (.md or .markdown) can show
+now. When a pane of the tab shows the file already, that pane gets the focus
+and no pane is added. A project with no tab gets a new tab.
+
+USAGE: macterm preview open <file> [--direction <direction>] [--no-focus] [--project <project>] [--tab <tab>] [--pane <pane>] [--session <session>] [--socket <socket>] [--json]
+
+ARGUMENTS:
+  <file>                  File to show, absolute or relative to the current
+                          folder.
+
+OPTIONS:
+  --direction <direction> right, left, down, up, or auto (longer on-screen
+                          axis). (default: auto)
+  --no-focus              Do not change the focus or the zoom.
+  --project <project>     Project scope (name, UUID, or index). The default is
+                          the active project.
+  --tab <tab>             Tab scope (title, UUID, or index).
+  --pane <pane>           Target pane by UUID, or index within the tab (pane:2).
+  --session <session>     Target pane by zmx session name (restart-stable).
+  --socket <socket>       Server socket path. It overrides discovery.
+  --json                  Print the raw JSON payload instead of a table.
+  -h, --help              Show help information.
+

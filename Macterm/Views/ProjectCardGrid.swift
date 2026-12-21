@@ -38,13 +38,30 @@ struct ProjectCardGrid: View {
     private static let space = "ProjectCardGrid"
 
     var body: some View {
+        // The dragged card draws where its drop puts it, and snaps from
+        // cell to cell (Ethan, issue 1036): no outline and no card under
+        // the pointer. The cards that it pushes aside draw at their new
+        // places (issue 1047).
+        let moved = dragRects
+        let covered = layout.frames.map { moved[$0.card] ?? $0.rect }
+        // Only a drag animates: a change of the width moves no card with an
+        // animation.
+        let motion: Animation? = drag != nil && !reduceMotion ? .snappy(duration: 0.2) : nil
         ZStack(alignment: .topLeading) {
+            if isEditing, layout.columns >= 2 {
+                // Down to the lowest card of a drag too. The frame keeps its
+                // height until the drop, so the cards do not move under the
+                // pointer.
+                CardLatticeLines(
+                    columns: layout.columns,
+                    rows: ProjectScreenGrid.rows(forHeight: max(layout.size.height, covered.map(\.maxY).max() ?? 0)),
+                    covered: covered,
+                    motion: motion
+                )
+            }
             ForEach(layout.frames, id: \.card) { frame in
                 let dragged = drag?.card == frame.card
-                // The dragged card draws where its drop puts it, and snaps
-                // from cell to cell (Ethan, issue 1036): no outline and no
-                // card under the pointer.
-                let shown = dragged ? dragRect(of: frame) ?? frame.rect : frame.rect
+                let shown = moved[frame.card] ?? frame.rect
                 ProjectCardView(
                     card: frame.card,
                     extensionCard: extensionCards[frame.card],
@@ -70,9 +87,7 @@ struct ProjectCardGrid: View {
                     remove: { remove(frame.card) }
                 ))
                 .offset(x: shown.minX, y: shown.minY)
-                // Only a snap animates: a change of the width moves no
-                // card with an animation.
-                .animation(dragged && !reduceMotion ? .snappy(duration: 0.2) : nil, value: shown)
+                .animation(motion, value: shown)
                 .zIndex(dragged ? 1 : 0)
             }
         }
@@ -101,10 +116,11 @@ struct ProjectCardGrid: View {
             }
     }
 
-    /// Where the dragged `frame` draws now (`ProjectScreenGrid.dragRect`).
-    private func dragRect(of frame: ProjectScreenGrid.Frame) -> CGRect? {
-        guard let drag else { return nil }
-        return ProjectScreenGrid.dragRect(of: frame, translation: drag.translation, in: arrangement, columns: layout.columns, drawn: drawn)
+    /// Where the cards of a drag draw now (`ProjectScreenGrid.dragRects`):
+    /// the dragged card and the cards that it pushes aside.
+    private var dragRects: [String: CGRect] {
+        guard let drag, let frame = layout.frames.first(where: { $0.card == drag.card }) else { return [:] }
+        return ProjectScreenGrid.dragRects(of: frame, translation: drag.translation, in: arrangement, columns: layout.columns, drawn: drawn)
     }
 
     private func remove(_ card: String) {
@@ -231,7 +247,7 @@ private struct ExtensionCardRunsModifier: ViewModifier {
                 let (appState, windowState, project) = (appState, windowState, project)
                 await ExtensionCardSchedule.run(
                     cards,
-                    isActive: { Self.isActive(windowState, in: appState) },
+                    isActive: { CardRunGate.isOpen(appState.windowRegistry.nsWindow(for: windowState)) },
                     refresh: { card in
                         await appState.cardRuns.refresh(card, in: project, store: appState.customPalettes)
                     }
@@ -247,12 +263,41 @@ private struct ExtensionCardRunsModifier: ViewModifier {
         let project: UUID
         let cards: [String]
     }
+}
 
-    /// Macterm is the active app and this window is on screen: a window
-    /// that is minimized, on another space or covered runs nothing.
-    private static func isActive(_ windowState: WindowState, in appState: AppState) -> Bool {
-        guard NSApp.isActive, let window = appState.windowRegistry.nsWindow(for: windowState) else { return false }
-        return window.occlusionState.contains(.visible)
+/// The gridlines of edit mode (Ethan, issue 1047): an outline of each
+/// free lattice cell of the window, so the user sees the column limit and
+/// where a card can go. A cell under a card has no outline: a card's box
+/// is not opaque, and lines through it read as clutter. A quiet line in the
+/// separator color. It takes no mouse input, and VoiceOver does not read
+/// it.
+private struct CardLatticeLines: View {
+    let columns: Int
+    let rows: Int
+    /// Where the cards draw now, the cards of a drag included.
+    let covered: [CGRect]
+    /// The animation of the cards: an outline fades as a card comes or
+    /// goes, at the same time.
+    let motion: Animation?
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(0 ..< rows * columns, id: \.self) { index in
+                let cell = ProjectScreenGrid.rect(of: CardLattice.Area(
+                    cell: CardLattice.Cell(column: index % columns, row: index / columns),
+                    span: DesktopWidgetSpan(columns: 1, rows: 1)
+                ))
+                let isFree = !covered.contains { $0.intersects(cell.insetBy(dx: 1, dy: 1)) }
+                RoundedRectangle(cornerRadius: 6)
+                    .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1)
+                    .frame(width: cell.width, height: cell.height)
+                    .offset(x: cell.minX, y: cell.minY)
+                    .opacity(isFree ? 1 : 0)
+                    .animation(motion, value: isFree)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

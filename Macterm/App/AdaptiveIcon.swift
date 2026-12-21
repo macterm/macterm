@@ -161,12 +161,12 @@ enum AdaptiveIcon {
         }
     }
 
-    /// Why the Dock shows the bundled icon and not the adaptive icon.
+    /// Why the Dock shows the bundled icon.
     enum StandIn: Equatable {
-        /// `Preferences.adaptiveIcon` is off.
-        case disabled
-        /// This run cannot render: before macOS 26, a hermetic run, a render
-        /// that failed, a theme color or a catalog that cannot be read.
+        /// The color theme is Original (`Preferences.appIconTheme`).
+        case original
+        /// This run cannot show the theme: a hermetic run, a render that
+        /// failed, a theme color, a catalog or an image that cannot be read.
         case unavailable
         /// The system's icon style is Clear, Tinted, or a value we do not know.
         case iconStyle
@@ -174,13 +174,12 @@ enum AdaptiveIcon {
         case noLidGray
 
         /// The last line of the App Icon section in Settings, nil where none is
-        /// needed: the toggle says that the setting is off, and its
-        /// description says that it has no effect in a Clear or Tinted icon
-        /// style. A run that cannot render shows the bundled icon with no
-        /// error text.
+        /// needed: the row shows Original, and its description says that a
+        /// theme has no effect in a Clear or Tinted icon style. A run that
+        /// cannot render shows the bundled icon with no error text.
         var previewLine: String? {
             switch self {
-            case .disabled,
+            case .original,
                  .unavailable,
                  .iconStyle: nil
             case .noLidGray: String(localized: "Your theme has no gray color to paint the icon with.")
@@ -192,33 +191,44 @@ enum AdaptiveIcon {
     enum Decision: Equatable {
         /// The bundled icon, and why.
         case bundled(StandIn)
+        /// The image of a fixed theme for this stack (`AppIconTheme.image`).
+        case image(AppIconTheme, AdaptiveIconRequest.Appearance)
         /// The bundled icon, repainted in the theme for this stack.
         case adaptive(AdaptiveIconRequest.Appearance)
     }
 
     /// - Parameters:
-    ///   - enabled: `Preferences.adaptiveIcon`.
-    ///   - supported: whether this run can render at all (`isSupported`).
-    ///   - systemScheme: read only after the setting and the support allow
-    ///     the adaptive icon. The caller reads it
-    ///     from `GhosttyApp.shared`, and a run with the icon off (a unit test
-    ///     that flips the setting) must not start libghostty for it.
+    ///   - theme: `Preferences.appIconTheme`.
+    ///   - drawsGlass: `systemDrawsGlassIcons`. Before macOS 26, From Your
+    ///     Theme shows Original, and a fixed theme shows its light image:
+    ///     the system has no dark icon there.
+    ///   - renders: false once a render failed in this run.
+    ///   - systemScheme: read only after the theme allows an icon. The
+    ///     caller reads it from `GhosttyApp.shared`. A hermetic run
+    ///     (`isHermetic`) keeps the bundled icon and does not call this.
     static func decide(
-        enabled: Bool,
-        supported: Bool,
+        theme: AppIconTheme,
+        drawsGlass: Bool,
+        renders: Bool,
         iconStyle: String?,
         systemScheme: () -> ThemeResolver.Scheme
     ) -> Decision {
-        guard enabled else { return .bundled(.disabled) }
-        guard supported else { return .bundled(.unavailable) }
-        guard let appearance = appearance(iconStyle: iconStyle, systemScheme: systemScheme()) else {
-            return .bundled(.iconStyle)
+        let shown = theme.shown(drawsGlass: drawsGlass)
+        guard shown != .original else { return .bundled(.original) }
+        var side = AdaptiveIconRequest.Appearance.light
+        if drawsGlass {
+            guard let appearance = appearance(iconStyle: iconStyle, systemScheme: systemScheme()) else {
+                return .bundled(.iconStyle)
+            }
+            side = appearance
         }
-        return .adaptive(appearance)
+        guard shown == .fromYourTheme else { return .image(shown, side) }
+        guard renders else { return .bundled(.unavailable) }
+        return .adaptive(side)
     }
 
-    /// The stacks that the preview in Settings shows for an adaptive icon,
-    /// light first: the one the Dock shows, and the other one where the
+    /// The stacks that the preview in Settings shows for a theme, light
+    /// first: the one the Dock shows, and the other one where the
     /// system draws both. That is an icon style that follows the system
     /// appearance. The controller drops the other one when its colors cannot
     /// be read with certainty (`GhosttyApp.splitThemeColors`).
@@ -232,14 +242,15 @@ enum AdaptiveIcon {
         return [.light, .dark]
     }
 
-    /// The icon is Liquid Glass, which only macOS 26 and later draw. Hermetic
-    /// runs (tests, `MACTERM_BENCHMARK=1`) keep the bundled icon, so that no
-    /// helper process runs inside a measurement.
-    static var isSupported: Bool {
-        systemDrawsGlassIcons && !Preferences.isTestRun && ProcessInfo.processInfo.environment["MACTERM_BENCHMARK"] != "1"
+    /// Hermetic runs (tests, `MACTERM_BENCHMARK=1`) keep the bundled icon,
+    /// so that no helper process runs inside a measurement and a test does
+    /// not change the Dock.
+    static var isHermetic: Bool {
+        Preferences.isTestRun || ProcessInfo.processInfo.environment["MACTERM_BENCHMARK"] == "1"
     }
 
-    /// macOS 26 and later. Settings shows the setting only there.
+    /// macOS 26 and later: the icon is Liquid Glass, and only there can the
+    /// helper draw From Your Theme, and the system show a dark icon.
     static var systemDrawsGlassIcons: Bool {
         if #available(macOS 26, *) { true } else { false }
     }

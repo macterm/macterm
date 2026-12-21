@@ -43,7 +43,7 @@ persistent zmx session. A window shows one project at a time.
   default Macterm does not refuse. First read `macterm pane inspect` for each pane: the foreground process
   is the shell itself when nothing runs. If a program runs there that you did not start, ask the user.
 - **`busy` means ask.** Closing a pane, a tab or a project answers `busy` while a program runs there, if
-  the user set `confirm-close-surface = true` in the Ghostty config. `layout apply` answers `busy` each
+  the user set Ask before closing to When a program runs or Always in Macterm's Settings (General → Closing). `layout apply` answers `busy` each
   time that it would close a pane. Nothing changed at that point. Ask the user before you try again with
   `--force`. That flag closes them anyway and ends the programs that run in them.
 - **Results.** Exit 0 is success. Exit 1 means that Macterm refused the command (stderr says why). Exit 2
@@ -109,6 +109,9 @@ macterm tab rename --project api 2 server
   panes and their sessions go with it. Add a slot (`3 1 --to-project web`) to make it the first tab of
   `web`. In `macterm tab list --json`, the `parent` and the `parentID` of a tab name its project.
 - `macterm tab remove --project api 3` is the same as `macterm tab close --project api 3`.
+- `macterm preview open docs/plan.md` shows a Markdown file of this Mac in a preview pane beside the focused
+  pane, or the pane that you are in. It takes the `--direction`, `--no-focus` and target options of
+  `pane split`. When a pane of that tab shows the file already, that pane gets the focus.
 
 Add `--no-focus` to `tab new` or `pane split` to start the new terminal with no change to the
 selection, the focus history or the zoom. If the app is too old for `--no-focus`, the command fails

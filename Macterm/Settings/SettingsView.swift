@@ -402,7 +402,7 @@ private enum SettingsWindowChrome {
 /// while the control faded. Reading `\.isEnabled` here (the same value the
 /// built-in controls consult) lets the text follow its group's state. It sets
 /// the color only: in a control's label, the grouped form gives the font.
-private struct SettingsDescription: ViewModifier {
+struct SettingsDescription: ViewModifier {
     /// The space above a control's description, under its title. A section's
     /// footnote does not get it.
     static let gap: CGFloat = 2
@@ -465,6 +465,38 @@ extension View {
     // The API landed in macOS 15; on 14 the pinned `columnVisibility` already
     // makes the button inert, so the older system keeps a harmless no-op
     // control rather than a broken one.
+}
+
+/// A number with a field and a stepper, as in System Settings. The field
+/// sets the value when the user presses Return or leaves it, clamped to
+/// `range`, so a typed value does not reload the config at each key.
+private struct SettingsNumberField<Value: Strideable & Comparable, Format: ParseableFormatStyle>: View
+    where Format.FormatInput == Value, Format.FormatOutput == String, Value.Stride: ExpressibleByIntegerLiteral
+{
+    let title: LocalizedStringKey
+    @Binding var value: Value
+    let range: ClosedRange<Value>
+    let format: Format
+
+    private var clamped: Binding<Value> {
+        Binding(
+            get: { value },
+            set: { value = min(max($0, range.lowerBound), range.upperBound) }
+        )
+    }
+
+    var body: some View {
+        LabeledContent(title) {
+            HStack(spacing: 4) {
+                TextField(title, value: clamped, format: format)
+                    .labelsHidden()
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 52)
+                Stepper(title, value: clamped, in: range, step: 1)
+                    .labelsHidden()
+            }
+        }
+    }
 }
 
 /// The one shape for a slider row: fixed-width leading label, the track, and
@@ -587,6 +619,7 @@ private struct GeneralSettings: View {
     @State private var previewMarkdownFiles: Bool = Preferences.shared.previewMarkdownFiles
     @State private var appLanguage: String? = Preferences.shared.appLanguage
     @State private var scratchTabLifetime: ScratchTabLifetime = Preferences.shared.scratchTabLifetime
+    @State private var confirmCloseSurface: ConfirmCloseSurface = Preferences.shared.confirmCloseSurface
 
     /// The text file types that Set Macterm as Default App sets, and the ones whose default
     /// app is another app. Read again on activation, because Finder's Get Info
@@ -710,6 +743,23 @@ private struct GeneralSettings: View {
                 }
                 .onChange(of: autoTilingEnabled) { _, v in
                     Preferences.shared.autoTilingEnabled = v
+                }
+            }
+
+            Section("Closing") {
+                Picker(selection: $confirmCloseSurface) {
+                    ForEach(ConfirmCloseSurface.allCases) { option in
+                        Text(option.displayName).tag(option)
+                    }
+                } label: {
+                    Text("Ask before closing")
+                    Text(
+                        "Asks before a close, a quit or a restart ends a program."
+                    )
+                    .settingsDescription()
+                }
+                .onChange(of: confirmCloseSurface) { _, v in
+                    Preferences.shared.confirmCloseSurface = v
                 }
             }
 
@@ -1306,6 +1356,11 @@ private struct AppearanceSettings: View {
     /// right-click menu (`ToolbarMenu`), and a copy would go stale under an
     /// open Settings window.
     @Bindable private var preferences = Preferences.shared
+    /// The themes of the two theme menus, read when the pane shows, so a
+    /// theme added to the themes folder shows at the next open.
+    @State private var themeCatalog = TerminalThemeCatalog(themes: [])
+    /// The monospaced font families of the Mac, read when the pane shows.
+    @State private var fontCatalog = TerminalFontCatalog(families: [])
 
     /// Inverted view of `Preferences.hideTitleBar`: the control reads as
     /// "Show toolbar" (on by default), the preference stores the hide.
@@ -1318,6 +1373,47 @@ private struct AppearanceSettings: View {
 
     var body: some View {
         Form {
+            Section("Terminal") {
+                LabeledContent("Light theme") {
+                    TerminalThemePopUp(isLightSide: true, selection: $preferences.terminalLightTheme, catalog: themeCatalog)
+                        .fixedSize()
+                }
+                LabeledContent("Dark theme") {
+                    TerminalThemePopUp(isLightSide: false, selection: $preferences.terminalDarkTheme, catalog: themeCatalog)
+                        .fixedSize()
+                }
+                LabeledContent("Font") {
+                    TerminalFontPopUp(selection: $preferences.terminalFontFamily, catalog: fontCatalog)
+                        .fixedSize()
+                }
+                SettingsNumberField(
+                    title: "Font size",
+                    value: $preferences.terminalFontSize,
+                    range: TerminalSettings.fontSizeRange,
+                    format: .number.precision(.fractionLength(0 ... 1))
+                )
+                SettingsNumberField(
+                    title: "Horizontal padding",
+                    value: $preferences.terminalPaddingX,
+                    range: TerminalSettings.paddingRange,
+                    format: .number
+                )
+                SettingsNumberField(
+                    title: "Vertical padding",
+                    value: $preferences.terminalPaddingY,
+                    range: TerminalSettings.paddingRange,
+                    format: .number
+                )
+            }
+            .task {
+                // About 900 small files: read off the main thread.
+                let directories = TerminalThemeCatalog.directories
+                themeCatalog = await Task.detached { TerminalThemeCatalog.load(directories: directories) }.value
+            }
+            .task {
+                fontCatalog = await Task.detached { TerminalFontCatalog.load() }.value
+            }
+
             Section("Window") {
                 SettingsSlider(
                     label: "Background opacity",
@@ -1369,19 +1465,10 @@ private struct AppearanceSettings: View {
                 }
             }
 
-            // The icon is Liquid Glass, which only macOS 26 and later draw.
-            if AdaptiveIcon.systemDrawsGlassIcons {
-                Section("App Icon") {
-                    AdaptiveIconPreview()
-
-                    Toggle(isOn: $preferences.adaptiveIcon) {
-                        Text("Adaptive icon")
-                        Text("The Dock icon shows the colors of your terminal theme. This has no effect in the Clear or Tinted icon style.")
-                            .settingsDescription()
-                    }
-
-                    AdaptiveIconPreview.Footnote()
-                }
+            Section("App Icon") {
+                AdaptiveIconPreview()
+                AdaptiveIconPreview.ThemePicker(preferences: preferences)
+                AdaptiveIconPreview.Footnote()
             }
 
             Section("Sidebar") {

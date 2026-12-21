@@ -55,6 +55,11 @@ struct SearchMatch: Equatable {
 /// only what the last one matched.
 final class SearchIndex: Sendable {
     let records: [[SearchText]]
+    /// For each record, a key that breaks a tie of score before the length
+    /// of the first field: the lower key first. Empty when the list has no
+    /// such key. The Files screen gives the depth of each path, so a match
+    /// near the project's top comes before the same match deep in it.
+    let tieKeys: [Int32]
 
     /// A record's later fields cost this much per position after the first,
     /// so a title match outranks the same match in a subtitle or a path.
@@ -64,7 +69,9 @@ final class SearchIndex: Sendable {
     /// Prepares every record's fields — across cores past
     /// `parallelThreshold`, since a plugin's list can be long and this is the
     /// one pass over its full text.
-    init(_ records: [[String]]) {
+    init(_ records: [[String]], tieKeys: [Int32] = []) {
+        precondition(tieKeys.isEmpty || tieKeys.count == records.count, "one tie key for each record")
+        self.tieKeys = tieKeys
         guard records.count >= Self.parallelThreshold else {
             self.records = records.map { $0.map(SearchText.init) }
             return
@@ -84,8 +91,10 @@ final class SearchIndex: Sendable {
         max(1024, total / (ProcessInfo.processInfo.activeProcessorCount * 4))
     }
 
-    init(prepared: [[SearchText]]) {
+    init(prepared: [[SearchText]], tieKeys: [Int32] = []) {
+        precondition(tieKeys.isEmpty || tieKeys.count == prepared.count, "one tie key for each record")
         records = prepared
+        self.tieKeys = tieKeys
     }
 
     var count: Int { records.count }
@@ -111,22 +120,23 @@ final class SearchIndex: Sendable {
         return total
     }
 
-    /// The records `query` matches, best first: by score, then the shorter
-    /// first field (fzf's tiebreak), then list order. With `limit`, only the
-    /// best `limit`. `among` restricts the search to those indices (a
-    /// session's last matches).
-    func search(_ query: SearchQuery, limit: Int? = nil, among: [Int]? = nil) -> [SearchMatch] {
-        rank(matchAll(query, among: among), limit: limit)
+    /// The records `query` matches, best first: by score, then the lower tie
+    /// key (`tieKeys`), then the shorter first field (fzf's tiebreak), then
+    /// list order. With `limit`, only the best `limit`. `among` restricts the
+    /// search to those indices (a session's last matches). `fields` restricts
+    /// it to the first fields of each record: 1 searches the titles only.
+    func search(_ query: SearchQuery, limit: Int? = nil, among: [Int]? = nil, fields: Int? = nil) -> [SearchMatch] {
+        rank(matchAll(query, among: among, fields: fields), limit: limit)
     }
 
     /// Every match, unordered, in parallel when the list is long.
-    func matchAll(_ query: SearchQuery, among: [Int]?) -> [SearchMatch] {
+    func matchAll(_ query: SearchQuery, among: [Int]?, fields: Int? = nil) -> [SearchMatch] {
         let total = among?.count ?? records.count
         if query.isEmpty {
             return (0 ..< total).map { SearchMatch(index: among?[$0] ?? $0, score: 0) }
         }
         guard total >= Self.parallelThreshold else {
-            return Self.matchRange(0 ..< total, query: query, records: records, among: among)
+            return Self.matchRange(0 ..< total, query: query, records: records, among: among, fields: fields)
         }
         let chunkSize = Self.chunkSize(for: total)
         let chunks = (total + chunkSize - 1) / chunkSize
@@ -135,7 +145,7 @@ final class SearchIndex: Sendable {
         DispatchQueue.concurrentPerform(iterations: chunks) { chunk in
             let lower = chunk * chunkSize
             let range = lower ..< min(lower + chunkSize, total)
-            results[chunk] = Self.matchRange(range, query: query, records: records, among: among)
+            results[chunk] = Self.matchRange(range, query: query, records: records, among: among, fields: fields)
         }
         return Array(results.array().joined())
     }
@@ -144,13 +154,15 @@ final class SearchIndex: Sendable {
         _ range: Range<Int>,
         query: SearchQuery,
         records: [[SearchText]],
-        among: [Int]?
+        among: [Int]?,
+        fields: Int?
     ) -> [SearchMatch] {
         let scratch = SearchScratch()
         var out: [SearchMatch] = []
         for position in range {
             let index = among?[position] ?? position
-            if let score = score(query, fields: records[index], scratch: scratch) {
+            let record = fields.map { Array(records[index].prefix($0)) } ?? records[index]
+            if let score = score(query, fields: record, scratch: scratch) {
                 out.append(SearchMatch(index: index, score: score))
             }
         }
@@ -159,8 +171,11 @@ final class SearchIndex: Sendable {
 
     /// `matches` best first (see `search`), the best `limit` only when given.
     func rank(_ matches: [SearchMatch], limit: Int?) -> [SearchMatch] {
-        let ordered: (SearchMatch, SearchMatch) -> Bool = { [records] lhs, rhs in
+        let ordered: (SearchMatch, SearchMatch) -> Bool = { [records, tieKeys] lhs, rhs in
             if lhs.score != rhs.score { return lhs.score > rhs.score }
+            if !tieKeys.isEmpty, tieKeys[lhs.index] != tieKeys[rhs.index] {
+                return tieKeys[lhs.index] < tieKeys[rhs.index]
+            }
             let lhsLength = records[lhs.index].first?.length ?? 0
             let rhsLength = records[rhs.index].first?.length ?? 0
             if lhsLength != rhsLength { return lhsLength < rhsLength }

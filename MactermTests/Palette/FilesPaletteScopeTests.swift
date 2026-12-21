@@ -295,6 +295,96 @@ struct FilesPaletteScopeTests {
         #expect(paths("zzz").isEmpty)
     }
 
+    /// A tree with a folder of new files and a subfolder of old files, as
+    /// the pm folder's `inbox/` (issue 1089).
+    private func makeInboxTree() throws -> URL {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("macterm-files-inbox-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("empty"), withIntermediateDirectories: true)
+        let files = [
+            "notes.md", "x-long.md", "inbox/2026-12-21-new.md", "inbox/2026-12-21-new-1.png", "inbox2/2026-12-01.md",
+            "inbox/resolved/2026-11-06-help.md", "inbox/resolved/2026-11-07-help.md", "inbox/resolved/x.md",
+        ]
+        for file in files {
+            let url = root.appendingPathComponent(file)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try "x".write(to: url, atomically: true, encoding: .utf8)
+        }
+        return root
+    }
+
+    @Test
+    func a_query_that_ends_in_a_slash_lists_the_folder_with_its_direct_children_first() throws {
+        let entries = try FileIndex.scan(root: makeInboxTree())
+        let session = SearchSession(index: FileIndex.searchIndex(for: entries))
+        func paths(_ query: String, limit: Int = 50) -> [String] {
+            FileIndex.matches(entries, session: session, query: query, limit: limit).map(\.entry.relativePath)
+        }
+        let inbox = [
+            "inbox/2026-12-21-new-1.png", "inbox/2026-12-21-new.md", "inbox/resolved",
+            "inbox/resolved/2026-11-06-help.md", "inbox/resolved/2026-11-07-help.md", "inbox/resolved/x.md",
+        ]
+        #expect(paths("inbox/") == inbox)
+        #expect(paths("INBOX/") == inbox, "the folder's name is folded as the engine folds text")
+        #expect(paths("inbox/", limit: 2) == Array(inbox.prefix(2)))
+        #expect(paths("inbox/resolved/") == Array(inbox.suffix(3)))
+        #expect(paths("inbox/resolved") == ["inbox/resolved"], "no slash at the end: a search in inbox")
+    }
+
+    @Test
+    func text_after_the_slash_searches_the_folder_with_its_direct_children_first() throws {
+        let entries = try FileIndex.scan(root: makeInboxTree())
+        let session = SearchSession(index: FileIndex.searchIndex(for: entries))
+        func paths(_ query: String, limit: Int = 50) -> [String] {
+            FileIndex.matches(entries, session: session, query: query, limit: limit).map(\.entry.relativePath)
+        }
+        let found = [
+            "inbox/2026-12-21-new.md", "inbox/2026-12-21-new-1.png",
+            "inbox/resolved/2026-11-06-help.md", "inbox/resolved/2026-11-07-help.md",
+        ]
+        #expect(paths("inbox/2") == found, "not inbox2, whose name only starts with the folder's name")
+        #expect(paths("inbox/2", limit: 2) == Array(found.prefix(2)))
+        #expect(paths("inbox/2", limit: 3) == Array(found.prefix(3)), "the limit ends in the deeper entries")
+        #expect(paths("inbox/x") == ["inbox/resolved/x.md"], "the names in the folder, not the folder's own name in each path")
+        let match = FileIndex.matches(entries, session: session, query: "inbox/help", limit: 1).first
+        #expect(match?.highlights == [11, 12, 13, 14], "the text after the slash, in the name")
+    }
+
+    @Test
+    func a_query_whose_folder_part_names_no_folder_is_an_ordinary_search() throws {
+        let entries = try FileIndex.scan(root: makeInboxTree())
+        let index = FileIndex.searchIndex(for: entries)
+        let session = SearchSession(index: index)
+        for query in ["inb/2", "notes.md/", "/", "nope/x", "empty/", "empty/x"] {
+            let found = FileIndex.matches(entries, session: session, query: query, limit: 50).map(\.entry.relativePath)
+            let plain = index.search(SearchQuery(query), limit: 50).map { entries[$0.index].relativePath }
+            #expect(found == plain, "\(query)")
+        }
+    }
+
+    @Test
+    func folder_queries_and_plain_queries_share_one_session() throws {
+        let entries = try FileIndex.scan(root: makeInboxTree())
+        let index = FileIndex.searchIndex(for: entries)
+        let session = SearchSession(index: index)
+        for query in ["inbo", "inbox/", "inbox", "inbox/2", "inbox/20", "inbox2", "new"] {
+            let found = FileIndex.matches(entries, session: session, query: query, limit: 50).map(\.entry.relativePath)
+            let fresh = FileIndex.matches(entries, session: SearchSession(index: index), query: query, limit: 50)
+                .map(\.entry.relativePath)
+            #expect(found == fresh, "\(query)")
+        }
+    }
+
+    @Test
+    func the_shallower_path_wins_a_tie_of_score() throws {
+        let entries = try FileIndex.scan(root: makeInboxTree())
+        let session = SearchSession(index: FileIndex.searchIndex(for: entries))
+        let found = FileIndex.matches(entries, session: session, query: "x", limit: 2).map(\.entry.relativePath)
+        // The two names start with x and score the same; the shorter name
+        // is deeper, so the depth decides before the length.
+        #expect(found == ["x-long.md", "inbox/resolved/x.md"])
+    }
+
     @Test
     func the_screen_indexes_once_shows_rows_with_an_alt_action_and_filters_by_path() async throws {
         let root = try makeTree()

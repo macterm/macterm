@@ -116,6 +116,12 @@ struct GhosttyConfigSource {
         (applicationSupportConfigDirectory as NSString).expandingTildeInPath
     }
 
+    /// The user's ghostty themes folder, where libghostty looks for a theme
+    /// name before the bundle (`TerminalThemeCatalog`).
+    static var userThemesDirectory: String {
+        (expandedXDGConfigDirectory as NSString).appendingPathComponent("themes")
+    }
+
     private static var expandedXDGConfigDirectory: String {
         ProcessInfo.processInfo.environment["XDG_CONFIG_HOME"].flatMap { directory in
             guard !directory.isEmpty else { return nil }

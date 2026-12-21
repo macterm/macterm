@@ -240,33 +240,58 @@ struct AdaptiveIconTests {
 
     // MARK: - Decision
 
+    private func decide(
+        _ theme: AppIconTheme = .fromYourTheme,
+        drawsGlass: Bool = true,
+        renders: Bool = true,
+        style: String? = nil,
+        systemScheme: () -> ThemeResolver.Scheme = { .dark }
+    ) -> AdaptiveIcon.Decision {
+        AdaptiveIcon.decide(
+            theme: theme,
+            drawsGlass: drawsGlass,
+            renders: renders,
+            iconStyle: style,
+            systemScheme: systemScheme
+        )
+    }
+
     @Test
-    func theAdaptiveIconNeedsTheSettingSupportAndARegularIconStyle() {
-        func decide(
-            enabled: Bool = true,
-            supported: Bool = true,
-            style: String? = nil
-        ) -> AdaptiveIcon.Decision {
-            AdaptiveIcon.decide(
-                enabled: enabled,
-                supported: supported,
-                iconStyle: style,
-                systemScheme: { .dark }
-            )
-        }
+    func fromYourThemeNeedsARenderAndARegularIconStyle() {
         #expect(decide() == .adaptive(.dark))
-        #expect(decide(enabled: false) == .bundled(.disabled))
-        #expect(decide(supported: false) == .bundled(.unavailable))
+        #expect(decide(renders: false) == .bundled(.unavailable))
         #expect(decide(style: "TintedDark") == .bundled(.iconStyle))
+        #expect(decide(style: "RegularLight") == .adaptive(.light))
+    }
+
+    /// Original is the bundled icon. A fixed theme is its image for the
+    /// side, also after a render failed, and steps aside for Clear and Tinted.
+    @Test
+    func aFixedThemeShowsItsImage() {
+        #expect(decide(.original) == .bundled(.original))
+        #expect(decide(.black) == .image(.black, .dark))
+        #expect(decide(.white, style: "RegularLight") == .image(.white, .light))
+        #expect(decide(.black, renders: false) == .image(.black, .dark))
+        #expect(decide(.white, style: "ClearDark") == .bundled(.iconStyle))
+    }
+
+    /// Before macOS 26 the system has no dark icon, and the helper cannot
+    /// draw From Your Theme: it shows Original, and a fixed theme shows its
+    /// light image.
+    @Test
+    func beforeMacOS26AFixedThemeIsLightAndFromYourThemeIsOriginal() {
+        #expect(decide(.fromYourTheme, drawsGlass: false) == .bundled(.original))
+        #expect(decide(.black, drawsGlass: false) == .image(.black, .light))
+        #expect(decide(.white, drawsGlass: false, style: "TintedDark") == .image(.white, .light))
     }
 
     // MARK: - Preview
 
-    /// The preview shows a line only for an exception that the toggle does
+    /// The preview shows a line only for an exception that the row does
     /// not explain. A run that cannot render shows no error text.
     @Test
     func thePreviewExplainsOnlyTheExceptions() {
-        #expect(AdaptiveIcon.StandIn.disabled.previewLine == nil)
+        #expect(AdaptiveIcon.StandIn.original.previewLine == nil)
         #expect(AdaptiveIcon.StandIn.unavailable.previewLine == nil)
         #expect(AdaptiveIcon.StandIn.iconStyle.previewLine == nil)
         #expect(AdaptiveIcon.StandIn.noLidGray.previewLine == "Your theme has no gray color to paint the icon with.")
@@ -307,26 +332,27 @@ struct AdaptiveIconTests {
         #expect(AdaptiveIcon.ThemeColors(noHighEntry) != nil)
     }
 
-    /// The controller reads the system scheme from `GhosttyApp.shared`. With
-    /// the adaptive icon off, `decide` must not ask for it, so that a test
-    /// that flips the setting never starts libghostty.
+    /// The controller reads the system scheme from `GhosttyApp.shared`. For
+    /// Original and before macOS 26, `decide` must not ask
+    /// for it, so that a test that changes the setting never starts
+    /// libghostty.
     @Test
-    func theSystemSchemeIsReadOnlyForAnAdaptiveIcon() {
+    func theSystemSchemeIsReadOnlyForAThemedIcon() {
         var reads = 0
         let scheme: () -> ThemeResolver.Scheme = {
             reads += 1
             return .dark
         }
-        _ = AdaptiveIcon.decide(enabled: false, supported: true, iconStyle: nil, systemScheme: scheme)
-        _ = AdaptiveIcon.decide(enabled: true, supported: false, iconStyle: nil, systemScheme: scheme)
+        _ = decide(.original, systemScheme: scheme)
+        _ = decide(.white, drawsGlass: false, systemScheme: scheme)
         #expect(reads == 0)
-        #expect(AdaptiveIcon.decide(enabled: true, supported: true, iconStyle: nil, systemScheme: scheme) == .adaptive(.dark))
+        #expect(decide(.black, systemScheme: scheme) == .image(.black, .dark))
         #expect(reads == 1)
     }
 
-    /// Tests never start the helper on their own.
+    /// Tests keep the bundled icon: no helper, and no change to the Dock.
     @Test
-    func runsAreNotSupported() {
-        #expect(!AdaptiveIcon.isSupported)
+    func runsAreHermetic() {
+        #expect(AdaptiveIcon.isHermetic)
     }
 }

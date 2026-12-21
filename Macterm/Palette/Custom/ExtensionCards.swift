@@ -301,8 +301,8 @@ final class ExtensionCardRuns {
     }
 }
 
-/// When a card runs (design 017 §3): while it may run (`isActive`:
-/// Macterm is the active app and the window is on screen), at once, then
+/// When a card runs (design 017 §3): while it may run (`isActive`, the
+/// gate of every card, `CardRunGate`), at once, then
 /// after each `interval`. It runs again at once when it may run again after
 /// a time when it could not: Macterm became active, the window came back.
 /// The loop checks each `tick`, so that one loop owns all three triggers.

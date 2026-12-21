@@ -389,6 +389,39 @@ final class Preferences {
         didSet { Keys.sidebarPeekStyle.write(sidebarPeekStyle, to: defaults) }
     }
 
+    // MARK: - Closing
+
+    /// When a close, a quit or a session restart asks first: ghostty's
+    /// `confirm-close-surface`. Macterm's setting wins over the ghostty
+    /// config: it is a line of the overrides at every load
+    /// (`MactermConfig.overridesBody`), so a line in the ghostty config does
+    /// nothing. Every close guard reads the loaded config
+    /// (`GhosttyApp.confirmCloseSurface`), which this line sets, because
+    /// libghostty applies the same key to the surface's own reading. The
+    /// default, `false`, never asks; ghostty's default is `true`.
+    var confirmCloseSurface: ConfirmCloseSurface {
+        didSet {
+            Keys.confirmCloseSurface.write(confirmCloseSurface, to: defaults)
+            terminalSettingDidChange()
+        }
+    }
+
+    /// Copies the `confirm-close-surface` of the user's ghostty config into
+    /// the setting, one time for this install, before the first config load
+    /// (`GhosttyApp`). A user who set it to ask keeps the question. With no
+    /// value, the setting keeps its default. Returns true when it copied.
+    @discardableResult
+    func copyConfirmCloseSurfaceOnce(_ copied: () -> ConfirmCloseSurface?) -> Bool {
+        guard !defaults.bool(forKey: Keys.hasCopiedConfirmCloseSurface) else { return false }
+        defaults.set(true, forKey: Keys.hasCopiedConfirmCloseSurface)
+        guard let value = copied() else { return false }
+        // Before the first load: no reload, as `copyTerminalSettingsOnce`.
+        isCopyingTerminalSettings = true
+        defer { isCopyingTerminalSettings = false }
+        confirmCloseSurface = value
+        return true
+    }
+
     // MARK: - Scratch Tabs
 
     /// Close a scratch tab that nobody used for this time. Off by default.
@@ -782,16 +815,30 @@ final class Preferences {
         }
     }
 
-    /// The adaptive icon: the Dock icon repainted in the terminal theme's
-    /// colors (`AdaptiveIcon`, `AdaptiveIconController`). On by default — the
-    /// icon was designed to take the theme — and inert before macOS 26 and
-    /// while the system's icon style is Clear or Tinted. Any render failure
-    /// shows the bundled icon instead.
-    var adaptiveIcon: Bool {
+    /// The color theme of the Dock icon (`AppIconTheme`, design 020). From
+    /// Your Theme by default: the icon in the terminal theme's colors
+    /// (`AdaptiveIcon`, `AdaptiveIconController`), on macOS 26 and later
+    /// only. No theme has an effect while the system's icon style is Clear or
+    /// Tinted.
+    var appIconTheme: AppIconTheme {
         didSet {
-            Keys.adaptiveIcon.write(adaptiveIcon, to: defaults)
+            Keys.appIconTheme.write(appIconTheme, to: defaults)
             AdaptiveIconController.shared.refresh()
         }
+    }
+
+    /// The stored theme, and the one-time step from the old Adaptive icon
+    /// toggle (`macterm.window.adaptiveIcon`): off becomes Original, the icon
+    /// that the toggle showed. The step runs when the old key is there and no
+    /// theme is stored, and it removes the old key. A name that this build
+    /// does not know reads as From Your Theme.
+    static func readAppIconTheme(from defaults: UserDefaults) -> AppIconTheme {
+        let legacy = Keys.legacyAdaptiveIcon.readStored(defaults)
+        Keys.legacyAdaptiveIcon.remove(from: defaults)
+        guard defaults.object(forKey: Keys.appIconTheme.name) == nil else { return Keys.appIconTheme.read(defaults) }
+        guard legacy == false else { return Keys.appIconTheme.defaultValue }
+        Keys.appIconTheme.write(.original, to: defaults)
+        return .original
     }
 
     /// Hide the window's title bar entirely: the toolbar (sidebar toggle, tab
@@ -808,6 +855,98 @@ final class Preferences {
         didSet {
             Keys.hideTitleBar.write(hideTitleBar, to: defaults)
         }
+    }
+
+    // MARK: - Terminal
+
+    /// The theme in light mode (Settings → Appearance → Terminal). With the
+    /// other terminal settings, it wins over the ghostty config
+    /// (`TerminalSettings`).
+    var terminalLightTheme: String {
+        didSet {
+            Keys.terminalLightTheme.write(terminalLightTheme, to: defaults)
+            terminalSettingDidChange()
+        }
+    }
+
+    /// The theme in dark mode.
+    var terminalDarkTheme: String {
+        didSet {
+            Keys.terminalDarkTheme.write(terminalDarkTheme, to: defaults)
+            terminalSettingDidChange()
+        }
+    }
+
+    /// The font family of the panes. Empty is libghostty's built-in font.
+    var terminalFontFamily: String {
+        didSet {
+            Keys.terminalFontFamily.write(terminalFontFamily, to: defaults)
+            terminalSettingDidChange()
+        }
+    }
+
+    /// The font size of the panes, in points.
+    var terminalFontSize: Double {
+        didSet {
+            Keys.terminalFontSize.write(terminalFontSize, to: defaults)
+            terminalSettingDidChange()
+        }
+    }
+
+    /// The space between the text and the left and right edges of a pane.
+    var terminalPaddingX: Int {
+        didSet {
+            Keys.terminalPaddingX.write(terminalPaddingX, to: defaults)
+            terminalSettingDidChange()
+        }
+    }
+
+    /// The space between the text and the top and bottom edges of a pane.
+    var terminalPaddingY: Int {
+        didSet {
+            Keys.terminalPaddingY.write(terminalPaddingY, to: defaults)
+            terminalSettingDidChange()
+        }
+    }
+
+    /// True while `copyTerminalSettingsOnce` sets the values, which happens
+    /// before the first config load: no reload then.
+    @ObservationIgnored private var isCopyingTerminalSettings = false
+
+    private func terminalSettingDidChange() {
+        guard !isCopyingTerminalSettings else { return }
+        notifyConfigChanged()
+    }
+
+    var terminalSettings: TerminalSettings {
+        TerminalSettings(
+            lightTheme: terminalLightTheme,
+            darkTheme: terminalDarkTheme,
+            fontFamily: terminalFontFamily,
+            fontSize: terminalFontSize,
+            paddingX: terminalPaddingX,
+            paddingY: terminalPaddingY
+        )
+    }
+
+    /// Copies the theme, the font family, the font size and the padding of the user's ghostty
+    /// config into the terminal settings, one time for this install, before
+    /// the first config load (`GhosttyApp`). From then on, those lines of the
+    /// ghostty config do nothing. Returns true when it copied.
+    @discardableResult
+    func copyTerminalSettingsOnce(_ copied: () -> TerminalSettings) -> Bool {
+        guard !defaults.bool(forKey: Keys.hasCopiedTerminalSettings) else { return false }
+        defaults.set(true, forKey: Keys.hasCopiedTerminalSettings)
+        let settings = copied()
+        isCopyingTerminalSettings = true
+        defer { isCopyingTerminalSettings = false }
+        terminalLightTheme = settings.lightTheme
+        terminalDarkTheme = settings.darkTheme
+        terminalFontFamily = settings.fontFamily
+        terminalFontSize = settings.fontSize
+        terminalPaddingX = settings.paddingX
+        terminalPaddingY = settings.paddingY
+        return true
     }
 
     // MARK: - Ghostty config
@@ -1047,11 +1186,17 @@ final class Preferences {
         animatedSplits = Keys.animatedSplits.read(defaults)
         sidebarPeekStyle = Keys.sidebarPeekStyle.read(defaults)
         windowOpacity = Keys.windowOpacity.read(defaults)
+        terminalLightTheme = Keys.terminalLightTheme.read(defaults)
+        terminalDarkTheme = Keys.terminalDarkTheme.read(defaults)
+        terminalFontFamily = Keys.terminalFontFamily.read(defaults)
+        terminalFontSize = Keys.terminalFontSize.read(defaults)
+        terminalPaddingX = Keys.terminalPaddingX.read(defaults)
+        terminalPaddingY = Keys.terminalPaddingY.read(defaults)
         windowBlurRadius = Keys.windowBlurRadius.read(defaults)
         windowGlassEnabled = Keys.windowGlassEnabled.read(defaults)
         windowGlassStyle = Keys.windowGlassStyle.read(defaults)
         adaptiveTerminalChromeEnabled = Keys.adaptiveTerminalChromeEnabled.read(defaults)
-        adaptiveIcon = Keys.adaptiveIcon.read(defaults)
+        appIconTheme = Self.readAppIconTheme(from: defaults)
         hideTitleBar = Keys.hideTitleBar.read(defaults)
         ghosttyConfigSelection = Self.readGhosttyConfigSelection(from: defaults)
         passthroughPrograms = Keys.passthroughPrograms.read(defaults)
@@ -1085,6 +1230,7 @@ final class Preferences {
         tabIconSymbol = Keys.tabIconSymbol.read(defaults)
         sidebarIconSize = Keys.sidebarIconSize.read(defaults)
         scratchTabLifetime = Keys.scratchTabLifetime.read(defaults)
+        confirmCloseSurface = Keys.confirmCloseSurface.read(defaults)
         showTabSwitcherOverlay = Keys.showTabSwitcherOverlay.read(defaults)
         recentTabCandidates = Keys.recentTabCandidates.read(defaults)
         autoAssignProjectColors = Keys.autoAssignProjectColors.read(defaults)
@@ -1244,12 +1390,48 @@ final class Preferences {
         static let animatedSplits = PreferenceStorageKey("macterm.terminal.animatedSplits", default: true)
         static let sidebarPeekStyle = PreferenceStorageKey("macterm.sidebar.presentation", default: SidebarPeekStyle.resizeTerminal)
         static let windowOpacity = PreferenceStorageKey("macterm.window.opacity", default: 0.8)
+        static let terminalLightTheme = PreferenceStorageKey(
+            "macterm.terminal.lightTheme", default: TerminalSettings.defaults.lightTheme, normalize: themeName(light: true)
+        )
+        static let terminalDarkTheme = PreferenceStorageKey(
+            "macterm.terminal.darkTheme", default: TerminalSettings.defaults.darkTheme, normalize: themeName(light: false)
+        )
+        static let terminalFontFamily = PreferenceStorageKey(
+            "macterm.terminal.fontFamily", default: TerminalSettings.defaults.fontFamily,
+            normalize: TerminalSettings.normalized(fontFamily:)
+        )
+
+        static let terminalFontSize = PreferenceStorageKey("macterm.terminal.fontSize", default: TerminalSettings.defaults.fontSize) {
+            min(max($0, TerminalSettings.fontSizeRange.lowerBound), TerminalSettings.fontSizeRange.upperBound)
+        }
+
+        static let terminalPaddingX = PreferenceStorageKey("macterm.terminal.paddingX", default: TerminalSettings.defaults.paddingX) {
+            min(max($0, TerminalSettings.paddingRange.lowerBound), TerminalSettings.paddingRange.upperBound)
+        }
+
+        static let terminalPaddingY = PreferenceStorageKey("macterm.terminal.paddingY", default: TerminalSettings.defaults.paddingY) {
+            min(max($0, TerminalSettings.paddingRange.lowerBound), TerminalSettings.paddingRange.upperBound)
+        }
+
+        static let hasCopiedTerminalSettings = "macterm.terminal.copiedGhosttyConfig"
+        static let hasCopiedConfirmCloseSurface = "macterm.closing.copiedGhosttyConfig"
+
+        /// A stored theme name that is empty reads as the default.
+        private static func themeName(light: Bool) -> @Sendable (String) -> String {
+            { name in
+                guard name.trimmingCharacters(in: .whitespaces).isEmpty else { return name }
+                return light ? TerminalSettings.defaults.lightTheme : TerminalSettings.defaults.darkTheme
+            }
+        }
+
         static let windowBlurRadius = PreferenceStorageKey("macterm.window.blurRadius", default: 50)
         static let windowGlassEnabled = PreferenceStorageKey("macterm.window.glassEnabled", default: false)
         static let windowGlassStyle = PreferenceStorageKey("macterm.window.glassStyle", default: WindowGlassStyle.regular)
         static let adaptiveTerminalChromeEnabled = PreferenceStorageKey("macterm.window.adaptiveTerminalChromeEnabled", default: false)
         static let hideTitleBar = PreferenceStorageKey("macterm.window.hideTitleBar", default: false)
-        static let adaptiveIcon = PreferenceStorageKey("macterm.window.adaptiveIcon", default: true)
+        static let appIconTheme = PreferenceStorageKey("macterm.window.appIconTheme", default: AppIconTheme.default)
+        /// The retired Adaptive icon toggle (`readAppIconTheme`).
+        static let legacyAdaptiveIcon = PreferenceStorageKey("macterm.window.adaptiveIcon", default: true)
         static let passthroughPrograms = PreferenceStorageKey("macterm.hotkey.passthroughPrograms", default: "")
         static let quickTerminalWidth = PreferenceStorageKey("macterm.quickTerminal.width", default: 0.6) {
             clampFraction($0, fallback: 0.6)
@@ -1275,6 +1457,7 @@ final class Preferences {
         static let activeProjectID = PreferenceStorageKey("macterm.activeProjectID", default: "")
         static let tabIconSymbol = PreferenceStorageKey("macterm.sidebar.tabIcon", default: "terminal")
         static let scratchTabLifetime = PreferenceStorageKey("macterm.scratchTabs.closeAfterHours", default: ScratchTabLifetime.off)
+        static let confirmCloseSurface = PreferenceStorageKey("macterm.closing.confirmCloseSurface", default: ConfirmCloseSurface.false)
         static let sidebarIconSize = PreferenceStorageKey("macterm.sidebar.iconSize", default: SidebarIconSize.medium)
         static let showTabSwitcherOverlay = PreferenceStorageKey("macterm.tabSwitcher.overlay", default: true)
         static let recentTabCandidates = PreferenceStorageKey(

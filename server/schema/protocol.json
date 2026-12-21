@@ -1128,6 +1128,18 @@
       "result": "PaneRestart.Result",
       "doc": "Debug builds only. Restarts the session of a pane that runs an older build. It does what a click on the Outdated pill does, then confirms Restart.",
       "debug_only": true
+    },
+    {
+      "name": "preview.open",
+      "type": "PreviewOpen",
+      "since": 4,
+      "senders": [
+        "local"
+      ],
+      "args": "PreviewOpen.Args",
+      "result": "PreviewOpen.Result",
+      "doc": "Shows a file of this Mac in a preview pane, beside a pane. Only Markdown files can show now. When a pane of that tab shows the file, it gets the focus and no pane is added. A project with no tab gets a new tab.",
+      "debug_only": false
     }
   ],
   "events": [
@@ -6789,6 +6801,79 @@
       "variants": []
     },
     {
+      "name": "PreviewOpen.Args",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "file",
+          "type": "str",
+          "optional": false,
+          "since": 4,
+          "doc": "The absolute path of the file. It must end in .md or .markdown."
+        },
+        {
+          "name": "project",
+          "type": "str",
+          "optional": true,
+          "since": 4,
+          "doc": "The project: its name, UUID or index from 1. Null is the active project."
+        },
+        {
+          "name": "tab",
+          "type": "str",
+          "optional": true,
+          "since": 4,
+          "doc": "The tab: its title, UUID or index from 1. Null is the active tab."
+        },
+        {
+          "name": "pane",
+          "type": "str",
+          "optional": true,
+          "since": 4,
+          "doc": "The pane: its UUID, or its index from 1 in the tab. Null is the focused pane."
+        },
+        {
+          "name": "session",
+          "type": "str",
+          "optional": true,
+          "since": 4,
+          "doc": "The session of the pane. It finds the pane in any project."
+        },
+        {
+          "name": "direction",
+          "type": "str",
+          "optional": true,
+          "since": 4,
+          "doc": "right, left, down, up, or auto (the longer axis on the screen). Null is auto."
+        },
+        {
+          "name": "focus",
+          "type": "bool",
+          "optional": false,
+          "default": "true",
+          "since": 4,
+          "doc": "If false, the focus and the zoom do not change."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
+      "name": "PreviewOpen.Result",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "str",
+          "optional": false,
+          "since": 4,
+          "doc": "The id of the pane that shows the file: a new pane, or the pane that showed it already."
+        }
+      ],
+      "cases": [],
+      "variants": []
+    },
+    {
       "name": "SessionExit",
       "kind": "struct",
       "fields": [
@@ -7423,14 +7508,14 @@
           "type": "bool",
           "optional": true,
           "since": 1,
-          "doc": "True: comm is in /etc/shells of the host. Null when the host has no /etc/shells."
+          "doc": "True: the leader of the foreground group is in /etc/shells of the host, also when comm names its script. Null when the host has no /etc/shells."
         },
         {
           "name": "comm",
           "type": "bin",
           "optional": false,
           "since": 1,
-          "doc": "The name of the process: the executable path on macOS, the kernel comm on Linux."
+          "doc": "The name of the process: the executable path on macOS, the kernel comm on Linux. For a shell that runs a script and is not the session's shell, the path of the script."
         },
         {
           "name": "args",

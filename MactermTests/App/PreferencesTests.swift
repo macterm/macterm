@@ -179,6 +179,49 @@ struct PreferencesTests {
         ))
     }
 
+    /// A new user gets From Your Theme.
+    @Test
+    func app_icon_theme_defaults_to_from_your_theme() {
+        let defaults = IsolatedDefaults.make()
+        #expect(Preferences.readAppIconTheme(from: defaults) == .fromYourTheme)
+    }
+
+    /// The old Adaptive icon toggle maps once: off is Original, on is From
+    /// Your Theme. The old key is gone after the read.
+    @Test(arguments: [(false, AppIconTheme.original), (true, AppIconTheme.fromYourTheme)])
+    func app_icon_theme_maps_the_old_toggle(adaptive: Bool, theme: AppIconTheme) {
+        let defaults = IsolatedDefaults.make()
+        defaults.set(adaptive, forKey: Preferences.Keys.legacyAdaptiveIcon.name)
+
+        #expect(Preferences.readAppIconTheme(from: defaults) == theme)
+        #expect(defaults.object(forKey: Preferences.Keys.legacyAdaptiveIcon.name) == nil)
+        #expect(Preferences.readAppIconTheme(from: defaults) == theme)
+    }
+
+    /// A stored theme wins over the old toggle, and a name that this build
+    /// does not know reads as From Your Theme.
+    @Test
+    func app_icon_theme_keeps_a_stored_name() {
+        let defaults = IsolatedDefaults.make()
+        defaults.set("black", forKey: Preferences.Keys.appIconTheme.name)
+        defaults.set(false, forKey: Preferences.Keys.legacyAdaptiveIcon.name)
+        #expect(Preferences.readAppIconTheme(from: defaults) == .black)
+
+        defaults.set("midnight", forKey: Preferences.Keys.appIconTheme.name)
+        #expect(Preferences.readAppIconTheme(from: defaults) == .fromYourTheme)
+
+        // A name from a later build, and the old toggle off from before it.
+        defaults.set(false, forKey: Preferences.Keys.legacyAdaptiveIcon.name)
+        #expect(Preferences.readAppIconTheme(from: defaults) == .fromYourTheme)
+    }
+
+    /// The keys are stored names: never rename one.
+    @Test
+    func app_icon_theme_keys_are_stable() {
+        #expect(Preferences.Keys.appIconTheme.name == "macterm.window.appIconTheme")
+        #expect(Preferences.Keys.legacyAdaptiveIcon.name == "macterm.window.adaptiveIcon")
+    }
+
     /// Two runs at the same time must not share the test domain: the run
     /// holds the lock of its slot, and the domain has the slot in its name.
     @Test
