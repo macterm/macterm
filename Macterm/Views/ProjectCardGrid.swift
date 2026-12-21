@@ -407,8 +407,9 @@ struct ShortcutHints: View {
 }
 
 /// An extension card: a title line inside the box (the extension's icon
-/// and the card's name), then as many rows or stats as its size holds
-/// (design 017 §1, §3; design 018 §1; Ethan, UI review 0935). The title
+/// and the card's name), then as many rows or stats as its size holds, or,
+/// in Project Insights, all of its rows (design 017 §1, §3; design 018 §1,
+/// §4; Ethan, UI review 0935). The title
 /// opens the root screen of the card's palette (Ethan, inbox 0929). A row
 /// and the stats open the palette at the card's node.
 struct ExtensionCardView: View {

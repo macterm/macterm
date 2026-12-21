@@ -165,7 +165,38 @@ struct AppStateCardEditingTests {
         }
         #expect(stored(state) == nil)
         state.endEditingCards(in: window)
-        #expect(stored(state)?.insights.first == CardOffer.recent.id)
+        #expect(stored(state)?.insights == [CardOffer.recent.id, CardOffer.summary.id, CardOffer.suggested.id, CardOffer.git.id])
+    }
+
+    @Test
+    func a_switch_to_another_project_ends_an_insights_edit() {
+        let (state, _, window) = insights()
+        state.beginEditingCards(in: window)
+        state.editCards(in: window) { $0.removeFromInsights(CardOffer.recent.id) }
+        let other = TestModel.project(state, name: "other")
+        window.activeProjectID = other.id
+        state.endEditingCardsIfHidden(in: window)
+        #expect(window.cardEdit == nil)
+        #expect(stored(state)?.insights.contains(CardOffer.recent.id) == false)
+    }
+
+    @Test
+    func an_insights_edit_does_not_move_the_screen_cards() {
+        let (state, _, window) = insights()
+        // A stored screen with an empty row above Shortcuts.
+        let stored = CardArrangement(
+            screen: [
+                .init(card: CardOffer.project.id, size: .wide, cell: .init(column: 0, row: 0)),
+                .init(card: CardOffer.shortcuts.id, size: .wide, cell: .init(column: 0, row: 3)),
+            ],
+            insights: [CardOffer.summary.id, CardOffer.git.id],
+            seen: CardOffer.builtIn.map(\.id)
+        )
+        try? state.cardLayout.write(stored)
+        state.beginEditingCards(in: window)
+        state.editCards(in: window) { $0.removeFromInsights(CardOffer.git.id) }
+        state.endEditingCards(in: window)
+        #expect(self.stored(state)?.screen == stored.screen)
     }
 
     @Test

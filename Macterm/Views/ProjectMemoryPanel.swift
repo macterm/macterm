@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The size of the Project Insights panel. Apart from the panel, which is
-/// macOS 26 only, so that the card gallery can size an Insights preview.
+/// The size of the Project Insights panel. These values are outside the
+/// panel, which is macOS 26 only, so that the card gallery can use them.
 enum InsightsPanelMetrics {
     static let width: CGFloat = 320
     /// The panel's padding.
@@ -245,7 +245,10 @@ struct ProjectMemoryPanel: View {
                     .disabled(isEditing)
                     .allowsHitTesting(!isEditing)
                     .contentShape(.rect)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heights[id] = $0 }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                        // A write of the same height would draw the panel again.
+                        if heights[id] != height { heights[id] = height }
+                    }
                     .gesture(dragGesture(for: id, shown: shown), including: isEditing ? .all : .subviews)
                     .contextMenu { menu(for: id, shown: shown, isEditing: isEditing) }
                     .modifier(CardEditChrome(
@@ -261,9 +264,6 @@ struct ProjectMemoryPanel: View {
         .animation(drag != nil && !reduceMotion ? .snappy(duration: 0.2) : nil, value: drawn)
     }
 
-    /// One card: a section of Macterm, or an extension card at the width of
-    /// the column with the rows that it has (at most 8). A section with
-    /// nothing to say shows its name only, in edit mode.
     /// What Macterm's own sections show, read once for each draw.
     private struct Sections {
         let summary: ProjectMemorySummary
@@ -272,6 +272,9 @@ struct ProjectMemoryPanel: View {
         let gates: InsightsSectionGates
     }
 
+    /// One card: a section of Macterm, or an extension card at the width of
+    /// the column with the rows that it has (at most 8). A section with
+    /// nothing to say shows its name only, in edit mode.
     @ViewBuilder
     private func card(_ id: String, extensionCard: ExtensionCard?, sections: Sections) -> some View {
         if let extensionCard {

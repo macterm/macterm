@@ -48,9 +48,13 @@ extension AppState {
         }
         // The draft starts with the rows that the screen draws: a card that
         // draws nothing covers no row (`CardArrangement.closeEmptyRows`).
+        // Only while the window shows the screen: an edit of Insights alone
+        // must not move the screen's cards.
         let screen = ProjectCardGrid.screen(for: project, appState: self)
         var editable = screen.editable
-        editable.closeEmptyRows(counting: screen.shown)
+        if projectWithCards(in: window)?.id == project.id {
+            editable.closeEmptyRows(counting: screen.shown)
+        }
         window.cardEdit = CardEditDraft(projectID: project.id, arrangement: editable)
     }
 

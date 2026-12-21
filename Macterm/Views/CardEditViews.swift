@@ -295,8 +295,8 @@ private struct CardGalleryItem: View {
         // went out of the sheet (UI review 0961).
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                if place == .insights {
-                    Text(verbatim: CardNames.title(of: offer.id, extensionCard: extensionCard))
+                if place == .insights, extensionCard == nil {
+                    Text(verbatim: CardNames.title(of: offer.id, extensionCard: nil))
                         .font(.headline)
                 } else if offer.sizes.count > 1 {
                     Picker("Size", selection: Binding(get: { size }, set: { self.size = $0 })) {
