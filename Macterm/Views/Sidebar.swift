@@ -548,12 +548,14 @@ struct SidebarContent: View {
             // Right-click on empty space.
             return [
                 SidebarOutlineMenu.submenu(String(localized: "New Project"), items: [
-                    SidebarOutlineMenu.item(String(localized: "Local Folder…")) { openNewProjectScreen() },
+                    SidebarOutlineMenu.item(String(localized: "Local Folder…"), hotkey: .openProject) { openNewProjectScreen() },
                     SidebarOutlineMenu.item(String(localized: "Remote Machine…")) {
                         appState.openCommandPalette(scope: .remoteHosts)
                     },
                 ]),
-                SidebarOutlineMenu.item(String(localized: "New Scratch Tab")) { appState.createScratchTab() },
+                SidebarOutlineMenu.item(String(localized: "New Scratch Tab"), hotkey: .newScratchTab) {
+                    appState.createScratchTab()
+                },
             ]
         }
         return rows.compactMap(outlineMenuItem)
@@ -565,7 +567,9 @@ struct SidebarContent: View {
         case .divider:
             return .separator()
         case let .command(command):
-            return SidebarOutlineMenu.item(row.title, isEnabled: row.isEnabled) { run(command, on: row.items) }
+            return SidebarOutlineMenu.item(row.title, isEnabled: row.isEnabled, hotkey: row.hotkey) {
+                run(command, on: row.items)
+            }
         case let .move(_, destinations):
             let targets = destinations.compactMap { id in
                 projectStore.row(id).map { target in
@@ -582,7 +586,9 @@ struct SidebarContent: View {
                 }
             }
         case .remove:
-            return SidebarOutlineMenu.item(row.title) { removeSelection(Set(row.items)) }
+            return SidebarOutlineMenu.item(row.title, hotkey: row.hotkey) {
+                removeSelection(Set(row.items))
+            }
         case .color:
             guard let project = project(of: row) else { return nil }
             return SidebarOutlineMenu.colorItem(selection: project.color) { color in

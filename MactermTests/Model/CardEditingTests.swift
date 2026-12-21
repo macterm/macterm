@@ -3,10 +3,10 @@ import Foundation
 @testable import Macterm
 import Testing
 
-/// The edits of Edit Cards (design 018 §3 and its Decision): a drop goes to
-/// the nearest free place, a narrow window writes only the card that moved,
-/// a size that does not fit moves the card, and a removed card stays in
-/// `seen`.
+/// The edits of Edit Cards (design 018 §3 and its Decision): a drop takes
+/// the place under the pointer and pushes the cards there aside (issue
+/// 1047), a narrow window writes only the cards that moved, a size that
+/// does not fit moves the card, and a removed card stays in `seen`.
 struct CardEditingTests {
     private typealias Placed = CardArrangement.Placed
     private typealias Cell = CardLattice.Cell
@@ -94,11 +94,96 @@ struct CardEditingTests {
     }
 
     @Test
-    func a_drop_on_another_card_goes_to_the_nearest_free_place() {
+    func a_drop_on_another_card_takes_its_place_and_pushes_it_aside() {
         var arrangement = Self.arrangement
-        // On the medium card: the nearest free place is beside it.
+        // On the right half of the medium card: the small card takes that
+        // cell, and the medium card takes the place that the small card left.
         arrangement.drop("a/Small", at: Cell(column: 1, row: 1), columns: 6, drawn: Self.drawn(arrangement, columns: 6))
-        #expect(Self.cell(arrangement, "a/Small") == Cell(column: 2, row: 1))
+        #expect(Self.cell(arrangement, "a/Small") == Cell(column: 1, row: 1))
+        #expect(Self.cell(arrangement, "a/Medium") == Cell(column: 4, row: 1))
+        #expect(Self.cell(arrangement, "macterm/project") == Cell(column: 0, row: 0))
+        #expect(!Self.overlaps(arrangement))
+    }
+
+    /// As on the iOS home screen (Ethan, issue 1047): two cards of the same
+    /// size change places.
+    @Test
+    func a_drop_on_a_card_of_the_same_size_swaps_the_two() {
+        var arrangement = CardArrangement(
+            screen: [Self.placed("a/One", .small, 0, 0), Self.placed("a/Two", .small, 1, 0), Self.placed("a/Three", .small, 2, 0)],
+            insights: [],
+            seen: []
+        )
+        arrangement.drop("a/One", at: Cell(column: 1, row: 0), columns: 4, drawn: Self.drawn(arrangement, columns: 4))
+        #expect(arrangement.screen.map(\.cell) == [Cell(column: 1, row: 0), Cell(column: 0, row: 0), Cell(column: 2, row: 0)])
+    }
+
+    @Test
+    func a_drop_on_the_card_under_it_swaps_the_two() {
+        var arrangement = CardArrangement(
+            screen: [Self.placed("a/One", .small, 0, 0), Self.placed("a/Two", .small, 0, 2)],
+            insights: [],
+            seen: []
+        )
+        arrangement.drop("a/One", at: Cell(column: 0, row: 2), columns: 4, drawn: Self.drawn(arrangement, columns: 4))
+        #expect(arrangement.screen.map(\.cell) == [Cell(column: 0, row: 2), Cell(column: 0, row: 0)])
+    }
+
+    /// A pushed card that does not fit in the place that the dragged card
+    /// left goes to the free place nearest to where it draws, and two
+    /// pushed cards never take one place.
+    @Test
+    func a_pushed_card_that_does_not_fit_the_left_place_goes_to_the_nearest_free_place() {
+        var arrangement = CardArrangement(
+            screen: [Self.placed("a/Small", .small, 0, 0), Self.placed("a/One", .medium, 1, 0), Self.placed("a/Two", .small, 3, 0)],
+            insights: [],
+            seen: []
+        )
+        // The small card on the medium card. The medium card does not fit
+        // at column 0 beside the small card.
+        arrangement.drop("a/Small", at: Cell(column: 1, row: 0), columns: 4, drawn: Self.drawn(arrangement, columns: 4))
+        #expect(Self.cell(arrangement, "a/Small") == Cell(column: 1, row: 0))
+        #expect(Self.cell(arrangement, "a/One") == Cell(column: 1, row: 2))
+        #expect(Self.cell(arrangement, "a/Two") == Cell(column: 3, row: 0))
+        #expect(!Self.overlaps(arrangement))
+    }
+
+    @Test
+    func a_large_card_pushes_each_card_that_it_covers() {
+        var arrangement = CardArrangement(
+            screen: [Self.placed("a/One", .small, 0, 0), Self.placed("a/Two", .small, 1, 0), Self.placed("a/Large", .large, 2, 0)],
+            insights: [],
+            seen: []
+        )
+        arrangement.drop("a/Large", at: Cell(column: 0, row: 0), columns: 4, drawn: Self.drawn(arrangement, columns: 4))
+        // The two small cards take the place that the large card left, in
+        // reading order.
+        #expect(arrangement.screen.map(\.cell) == [Cell(column: 2, row: 0), Cell(column: 3, row: 0), Cell(column: 0, row: 0)])
+        #expect(!Self.overlaps(arrangement))
+    }
+
+    @Test
+    func a_drop_on_a_free_place_pushes_no_card() throws {
+        let arrangement = Self.arrangement
+        let cells = try #require(arrangement.dropCells(
+            of: "a/Small",
+            at: Cell(column: 5, row: 2),
+            columns: 6,
+            drawn: Self.drawn(arrangement, columns: 6)
+        ))
+        #expect(cells == ["a/Small": Cell(column: 5, row: 2)])
+    }
+
+    /// A card that the window draws cut to its width cannot move, so a
+    /// drop does not push it: the dropped card goes to the free place
+    /// nearest to the pointer.
+    @Test
+    func a_card_wider_than_the_window_is_not_pushed() {
+        var arrangement = Self.arrangement
+        let drawn = Self.drawn(arrangement, columns: 3)
+        arrangement.drop("a/Medium", at: Cell(column: 0, row: 0), columns: 3, drawn: drawn)
+        #expect(Self.cell(arrangement, "macterm/project") == Cell(column: 0, row: 0))
+        #expect(Self.cell(arrangement, "a/Medium") == Cell(column: 0, row: 1))
         #expect(!Self.overlaps(arrangement))
     }
 
@@ -127,23 +212,98 @@ struct CardEditingTests {
     }
 
     @Test
-    func a_narrow_window_writes_only_the_card_that_moved() throws {
+    func a_narrow_window_writes_only_the_cards_that_moved() throws {
         let arrangement = Self.arrangement
         // In 4 columns the small card at column 4 draws at the first free
         // cell: column 2, row 1.
         let drawn = Self.drawn(arrangement, columns: 4)
         #expect(drawn["a/Small"]?.cell == Cell(column: 2, row: 1))
         var edited = arrangement
-        edited.drop("a/Medium", at: Cell(column: 2, row: 1), columns: 4, drawn: drawn)
+        edited.drop("a/Medium", at: Cell(column: 2, row: 3), columns: 4, drawn: drawn)
         // The others keep their stored cells.
+        #expect(Self.cell(edited, "a/Medium") == Cell(column: 2, row: 3))
         #expect(Self.cell(edited, "a/Small") == Cell(column: 4, row: 1))
         #expect(Self.cell(edited, "macterm/project") == Cell(column: 0, row: 0))
-        // The new place is free where the small card draws now and where
-        // it is stored.
         let moved = try #require(edited.screen.first { $0.card == "a/Medium" }?.area)
         #expect(try !moved.overlaps(#require(drawn["a/Small"])))
         #expect(!Self.overlaps(edited))
         #expect(moved.fits(columns: 4))
+    }
+
+    /// A pushed card gets a cell of the window where it draws, so the
+    /// window shows what the drag showed.
+    @Test
+    func a_narrow_window_writes_a_pushed_card_where_it_draws() {
+        let arrangement = Self.arrangement
+        let drawn = Self.drawn(arrangement, columns: 4)
+        var edited = arrangement
+        // On the small card, where it draws in 4 columns.
+        edited.drop("a/Medium", at: Cell(column: 2, row: 1), columns: 4, drawn: drawn)
+        #expect(Self.cell(edited, "a/Medium") == Cell(column: 2, row: 1))
+        #expect(Self.cell(edited, "a/Small") == Cell(column: 0, row: 1), "the place that the medium card left")
+        #expect(Self.cell(edited, "macterm/project") == Cell(column: 0, row: 0))
+        #expect(!Self.overlaps(edited))
+        for card in edited.screen {
+            #expect(card.area.fits(columns: 4), "\(card.card)")
+        }
+    }
+
+    /// A short drag that ends on the card's own cell writes no cell, also
+    /// in a narrow window where other cards draw away from their stored
+    /// cells.
+    @Test
+    func a_drop_at_the_cell_where_the_card_draws_changes_nothing() throws {
+        let arrangement = CardArrangement(
+            screen: [Self.placed("a/A", .small, 0, 0), Self.placed("a/B", .medium, 1, 0), Self.placed("a/C", .small, 3, 0)],
+            insights: [],
+            seen: []
+        )
+        let drawn = Self.drawn(arrangement, columns: 2)
+        let here = try #require(drawn["a/C"]?.cell)
+        var edited = arrangement
+        edited.drop("a/C", at: here, columns: 2, drawn: drawn)
+        #expect(edited == arrangement)
+    }
+
+    /// In a narrow window a card can draw away from its stored cell. A drop
+    /// that covers only its stored cell gives it the cell where it draws:
+    /// the window shows no change, and a wide window shows no overlap.
+    @Test
+    func a_card_covered_only_at_its_stored_cell_keeps_the_cell_where_it_draws() throws {
+        var arrangement = CardArrangement(
+            screen: [
+                Self.placed("a/B", .small, 0, 0),
+                Self.placed("a/A", .small, 1, 0),
+                Self.placed("a/C", .small, 0, 2),
+                Self.placed("a/M", .medium, 2, 0),
+            ],
+            insights: [],
+            seen: []
+        )
+        // In 3 columns the medium card at column 2 does not fit.
+        let drawn = Self.drawn(arrangement, columns: 3)
+        let shown = try #require(drawn["a/M"]?.cell)
+        #expect(shown != Cell(column: 2, row: 0))
+        arrangement.drop("a/C", at: Cell(column: 2, row: 0), columns: 3, drawn: drawn)
+        #expect(Self.cell(arrangement, "a/C") == Cell(column: 2, row: 0))
+        #expect(Self.cell(arrangement, "a/M") == shown)
+        #expect(Self.cell(arrangement, "a/A") == Cell(column: 1, row: 0))
+        #expect(Self.cell(arrangement, "a/B") == Cell(column: 0, row: 0))
+        #expect(!Self.overlaps(arrangement))
+    }
+
+    /// A card that draws nothing is not pushed and keeps its cell.
+    @Test
+    func a_card_that_draws_nothing_is_not_pushed() {
+        var arrangement = CardArrangement(
+            screen: [Self.placed("a/One", .small, 0, 0), Self.placed("gone/Hidden", .small, 1, 0), Self.placed("a/Two", .small, 2, 0)],
+            insights: [],
+            seen: []
+        )
+        var drawn = Self.drawn(arrangement, columns: 4)
+        drawn["gone/Hidden"] = nil
+        arrangement.drop("a/One", at: Cell(column: 1, row: 0), columns: 4, drawn: drawn)
+        #expect(arrangement.screen.map(\.cell) == [Cell(column: 1, row: 0), Cell(column: 1, row: 0), Cell(column: 2, row: 0)])
     }
 
     // MARK: - Size

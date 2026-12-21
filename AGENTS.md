@@ -198,7 +198,7 @@ The GUI text is in three String Catalogs: `Macterm/Localizable.xcstrings` (the a
 
 **A feature request starts with the question "does ghostty already do this?" The answer goes to the user before you write any code**. The config surface of libghostty is large. An implementation in Macterm of something that a ghostty key already expresses is a second answer. It disagrees with the first, and the user must find it. #393 deleted the scroll-speed slider and the whole wheel path of Macterm after someone tried `mouse-scroll-multiplier`. It also deleted two Settings controls that `tab-inherit-working-directory` and `macos-shortcuts` had answered all along. Read the config reference of ghostty and `ghostty.h` first. Then choose one of these:
 
-- **A ghostty key covers it**. Read the key live from the loaded config (see `Macterm/Config/AGENTS.md`) and add **no Settings UI**. Where the default of Macterm must be different from the default of ghostty, that departure is a line in `MactermConfig.defaultsBody`. It is never a fallback in `Preferences`. Naming the key can be the whole answer. Say so, and do not build. The exception is the keys of `TerminalSettings` (the theme, the font size and the window padding): Ethan wants them in Settings, where they win over the ghostty config.
+- **A ghostty key covers it**. Read the key live from the loaded config (see `Macterm/Config/AGENTS.md`) and add **no Settings UI**. Where the default of Macterm must be different from the default of ghostty, that departure is a line in `MactermConfig.defaultsBody`. It is never a fallback in `Preferences`. Naming the key can be the whole answer. Say so, and do not build. The exception is the keys of `TerminalSettings` (the theme, the font family, the font size and the window padding): Ethan wants them in Settings, where they win over the ghostty config.
 - **Ghostty can express it as a custom shader or a fork patch**. Prefer that to a reimplementation in Swift. Land it in Settings → Animations first, off by default.
 - **It is a concept of Macterm itself** (projects, tabs for each project, the sidebar, layouts, windows, the CLI, sessions). Build it here and follow *Adding a new setting*.
 
@@ -212,7 +212,7 @@ A feature that changes what a user reads in the docs also gets a docs PR in `mac
 
 ### Adding a new setting
 
-Macterm-side settings go through `Preferences`. Settings that have the shape of ghostty belong in the ghostty config of the user, with no UI. The exception is `TerminalSettings` (the theme of each side, the font size and the window padding). Settings → Appearance → Terminal sets them, and they win over the ghostty config (`Macterm/Config/AGENTS.md`).
+Macterm-side settings go through `Preferences`. Settings that have the shape of ghostty belong in the ghostty config of the user, with no UI. The exception is `TerminalSettings` (the theme of each side, the font family, the font size and the window padding). Settings → Appearance → Terminal sets them, and they win over the ghostty config (`Macterm/Config/AGENTS.md`).
 
 1. Add a `Preferences` property with a `didSet` that writes UserDefaults.
 2. Only if libghostty must be forced: add `notifyConfigChanged()` in `didSet` and a line in `MactermConfig.regenerate()`.

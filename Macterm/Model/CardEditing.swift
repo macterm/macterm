@@ -40,8 +40,9 @@ enum CardMoveDirection: CaseIterable {
 /// The edits of the project screen's arrangement (design 018 §3 and its
 /// Decision, free positions). Pure, so the rules have unit tests.
 ///
-/// A move, a drop and a size change write only the cell and size of the
-/// card that the user changed. The place comes from the window that edits:
+/// A move and a size change write only the cell and size of the card that
+/// the user changed. A drop also writes the cells of the cards that it
+/// pushes aside (`dropCells`). The place comes from the window that edits:
 /// `columns` is its number of lattice columns and `drawn` has the area where
 /// each card draws in it (`CardLattice.layout`). A narrow window draws some
 /// cards away from their stored cells, so the new place must be free there
@@ -144,7 +145,7 @@ extension CardArrangement {
     }
 
     /// The free place nearest to `target` for the card `id` at `size`, in
-    /// a window of `columns` columns: where a drop or a size change puts it.
+    /// a window of `columns` columns: where a size change puts it.
     func nearestPlace(
         for id: String,
         size: CardSize,
@@ -155,16 +156,81 @@ extension CardArrangement {
         CardLattice.nearestFree(size.span, to: target, columns: columns, occupied: occupied(besides: id, drawn: drawn))
     }
 
-    /// Drops the card `id` at the free place nearest to `target`.
+    /// Drops the card `id` at `target` (`dropCells`), and closes the empty
+    /// rows.
     mutating func drop(_ id: String, at target: CardLattice.Cell, columns: Int, drawn: [String: CardLattice.Area]) {
-        guard let index = screen.firstIndex(where: { $0.card == id }),
-              Self.canPlace(screen[index].size, columns: columns)
-        else { return }
-        self = placing(
-            id,
-            at: nearestPlace(for: id, size: screen[index].size, to: target, columns: columns, drawn: drawn),
-            shown: Self.shown(drawn)
-        )
+        guard let cells = dropCells(of: id, at: target, columns: columns, drawn: drawn) else { return }
+        for index in screen.indices {
+            if let cell = cells[screen[index].card] { screen[index].cell = cell }
+        }
+        closeEmptyRows(counting: Self.shown(drawn))
+    }
+
+    /// The new cells of a drop of the card `id` at `target`, before the
+    /// empty rows close: the dropped card's cell and the cell of each card
+    /// that it pushes aside (Ethan, issue 1047: as a widget on the iOS home
+    /// screen). Nil when the card cannot move (`canPlace`).
+    ///
+    /// - The dropped card takes `target`, moved into the window. A card
+    ///   that cannot move (wider than the window) cannot be pushed either,
+    ///   so the dropped card takes the free place nearest to `target`
+    ///   among such cards.
+    /// - A drop at the cell where the card draws changes nothing. A short
+    ///   drag back to the start therefore writes no cell.
+    /// - Each other card that the dropped card covers moves, in the reading
+    ///   order of where it draws. It takes the place that the dropped card
+    ///   left when it fits there, so two cards of the same size change
+    ///   places. Else it goes to the free place nearest to where it draws.
+    ///   A pushed card never takes the place of a card that moved before it.
+    /// - A card also moves when the dropped card covers only its stored
+    ///   cell (a narrow window draws it at another cell). It then gets the
+    ///   cell where it draws, so the window shows no change, and a wide
+    ///   window shows no overlap.
+    /// - No other card gets a new cell. The drag draws the layout after the
+    ///   drop (`ProjectScreenGrid.dragRects`), so it shows what the drop
+    ///   gives.
+    func dropCells(
+        of id: String,
+        at target: CardLattice.Cell,
+        columns: Int,
+        drawn: [String: CardLattice.Area]
+    ) -> [String: CardLattice.Cell]? {
+        guard let card = screen.first(where: { $0.card == id }), Self.canPlace(card.size, columns: columns) else { return nil }
+        let others = screen.filter { $0.card != id && drawn[$0.card] != nil }
+        func areas(of other: Placed) -> [CardLattice.Area] {
+            [other.area] + (drawn[other.card].map { [$0] } ?? [])
+        }
+        let fixed = others.filter { !Self.canPlace($0.size, columns: columns) }
+        let cell = CardLattice.nearestFree(card.size.span, to: target, columns: columns, occupied: fixed.flatMap(areas(of:)))
+        let left = drawn[id]?.cell ?? card.cell
+        guard cell != left else { return [id: card.cell] }
+        let dropped = CardLattice.Area(cell: cell, span: card.size.span)
+        let fixedIDs = Set(fixed.map(\.card))
+        let pushed = others.enumerated()
+            .filter { !fixedIDs.contains($0.element.card) && areas(of: $0.element).contains(where: dropped.overlaps) }
+            .sorted { first, second in
+                let (a, b) = (
+                    drawn[first.element.card]?.cell ?? first.element.cell,
+                    drawn[second.element.card]?.cell ?? second.element.cell
+                )
+                return (a.row, a.column, first.offset) < (b.row, b.column, second.offset)
+            }
+            .map(\.element)
+        let pushedIDs = Set(pushed.map(\.card))
+        var occupied = others.filter { !pushedIDs.contains($0.card) }.flatMap(areas(of:)) + [dropped]
+        var cells = [id: cell]
+        for other in pushed {
+            let start = drawn[other.card]?.cell ?? other.cell
+            // Where it draws, when the drop covers only its stored cell;
+            // else the place that the dropped card left.
+            let candidates = [start, left].map { CardLattice.Area(cell: $0, span: other.size.span) }
+            let place = candidates.first { area in
+                area.fits(columns: columns) && !occupied.contains(where: area.overlaps)
+            }?.cell ?? CardLattice.nearestFree(other.size.span, to: start, columns: columns, occupied: occupied)
+            cells[other.card] = place
+            occupied.append(CardLattice.Area(cell: place, span: other.size.span))
+        }
+        return cells
     }
 
     /// Where a drop of the card `id` at `target` puts it, after the empty

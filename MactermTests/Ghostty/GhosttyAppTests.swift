@@ -149,14 +149,25 @@ struct GhosttyAppTests {
 
     /// Macterm's settings are the overrides, which load after the user's
     /// files and their includes: a `theme` or a `font-size` line of the
-    /// user's config does nothing.
+    /// user's config does nothing. libghostty has no getter for the font
+    /// lists, so for them the test checks only that the lines load.
     @Test
     func theSettingsWinOverTheUsersFilesAndIncludes() throws {
         defer { try? FileManager.default.removeItem(at: directory) }
         let split = try makeSplit()
-        _ = try write("included.conf", "theme = \(split.light)\nfont-size = 30\n")
-        let user = try write("root", "config-file = included.conf\ntheme = \(split.dark)\nfont-size = 20\n")
-        let settings = TerminalSettings(lightTheme: split.light, darkTheme: split.dark, fontSize: 11, paddingX: 1, paddingY: 2)
+        _ = try write("included.conf", "theme = \(split.light)\nfont-size = 30\nfont-family = Monaco\n")
+        let user = try write(
+            "root",
+            "config-file = included.conf\ntheme = \(split.dark)\nfont-size = 20\nfont-family = Menlo\nfont-family-bold = Courier New\n"
+        )
+        let settings = TerminalSettings(
+            lightTheme: split.light,
+            darkTheme: split.dark,
+            fontFamily: "PT Mono",
+            fontSize: 11,
+            paddingX: 1,
+            paddingY: 2
+        )
         let overrides = try write(
             "overrides",
             MactermConfig.overridesBody(windowOpacity: 1, userConfigText: nil, shimDirectory: "/x", terminal: settings)
@@ -179,8 +190,8 @@ struct GhosttyAppTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let name = "Paper Crane: Midnight Ink"
         for settings in [
-            TerminalSettings(lightTheme: name, darkTheme: name, fontSize: 16, paddingX: 12, paddingY: 12),
-            TerminalSettings(lightTheme: name, darkTheme: "eyesclosed", fontSize: 16, paddingX: 12, paddingY: 12),
+            TerminalSettings(lightTheme: name, darkTheme: name, fontFamily: "", fontSize: 16, paddingX: 12, paddingY: 12),
+            TerminalSettings(lightTheme: name, darkTheme: "eyesclosed", fontFamily: "", fontSize: 16, paddingX: 12, paddingY: 12),
         ] {
             let overrides = try write(
                 "overrides",
@@ -200,7 +211,14 @@ struct GhosttyAppTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let split = try makeSplit()
         let user = try write("root", "theme = \(split.light)\npalette = 1=#abcdef\n")
-        let settings = TerminalSettings(lightTheme: split.dark, darkTheme: split.dark, fontSize: 16, paddingX: 12, paddingY: 12)
+        let settings = TerminalSettings(
+            lightTheme: split.dark,
+            darkTheme: split.dark,
+            fontFamily: "",
+            fontSize: 16,
+            paddingX: 12,
+            paddingY: 12
+        )
         let overrides = try write(
             "overrides",
             MactermConfig.overridesBody(windowOpacity: 1, userConfigText: nil, shimDirectory: "/x", terminal: settings)

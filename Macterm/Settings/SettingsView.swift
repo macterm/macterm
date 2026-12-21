@@ -1341,6 +1341,8 @@ private struct AppearanceSettings: View {
     /// The themes of the two theme menus, read when the pane shows, so a
     /// theme added to the themes folder shows at the next open.
     @State private var themeCatalog = TerminalThemeCatalog(themes: [])
+    /// The monospaced font families of the Mac, read when the pane shows.
+    @State private var fontCatalog = TerminalFontCatalog(families: [])
 
     /// Inverted view of `Preferences.hideTitleBar`: the control reads as
     /// "Show toolbar" (on by default), the preference stores the hide.
@@ -1360,6 +1362,10 @@ private struct AppearanceSettings: View {
                 }
                 LabeledContent("Dark theme") {
                     TerminalThemePopUp(isLightSide: false, selection: $preferences.terminalDarkTheme, catalog: themeCatalog)
+                        .fixedSize()
+                }
+                LabeledContent("Font") {
+                    TerminalFontPopUp(selection: $preferences.terminalFontFamily, catalog: fontCatalog)
                         .fixedSize()
                 }
                 SettingsNumberField(
@@ -1385,6 +1391,9 @@ private struct AppearanceSettings: View {
                 // About 900 small files: read off the main thread.
                 let directories = TerminalThemeCatalog.directories
                 themeCatalog = await Task.detached { TerminalThemeCatalog.load(directories: directories) }.value
+            }
+            .task {
+                fontCatalog = await Task.detached { TerminalFontCatalog.load() }.value
             }
 
             Section("Window") {

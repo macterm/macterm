@@ -266,25 +266,32 @@ enum MarkdownPaneMenu {
         })
         menu.addItem(ActionMenuItem(String(localized: "Reload")) { [weak view] in view?.reload() })
         menu.addItem(.separator())
-        menu.addItem(ActionMenuItem(String(localized: "Split Right")) { onSplit(.horizontal, .second) })
+        menu.addItem(ActionMenuItem(String(localized: "Split Right"), hotkey: .splitRight) { onSplit(.horizontal, .second) })
         menu.addItem(ActionMenuItem(String(localized: "Split Left")) { onSplit(.horizontal, .first) })
-        menu.addItem(ActionMenuItem(String(localized: "Split Down")) { onSplit(.vertical, .second) })
+        menu.addItem(ActionMenuItem(String(localized: "Split Down"), hotkey: .splitDown) { onSplit(.vertical, .second) })
         menu.addItem(ActionMenuItem(String(localized: "Split Up")) { onSplit(.vertical, .first) })
         menu.addItem(.separator())
-        menu.addItem(ActionMenuItem(isZoomed ? String(localized: "Restore Pane") : String(localized: "Zoom Pane"), action: onZoom))
+        menu.addItem(ActionMenuItem(
+            isZoomed ? String(localized: "Restore Pane") : String(localized: "Zoom Pane"),
+            hotkey: .zoomPane,
+            action: onZoom
+        ))
         return menu
     }
 }
 
 /// A menu item that runs a closure.
+@MainActor
 final class ActionMenuItem: NSMenuItem {
     private let run: () -> Void
 
-    init(_ title: String, enabled: Bool = true, action run: @escaping () -> Void) {
+    /// `hotkey` shows the current binding of that action at the right edge.
+    init(_ title: String, enabled: Bool = true, hotkey: HotkeyAction? = nil, action run: @escaping () -> Void) {
         self.run = run
         super.init(title: title, action: #selector(runAction), keyEquivalent: "")
         target = self
         isEnabled = enabled
+        if let hotkey { HotkeyMenuSync.apply(hotkey, to: self) }
     }
 
     @available(*, unavailable)
