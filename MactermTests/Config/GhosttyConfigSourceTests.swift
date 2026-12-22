@@ -360,7 +360,7 @@ struct GhosttyConfigSourceIncludesTests {
         let order: [String]
     }
 
-    static let trees = [
+    nonisolated static let trees = [
         Tree(
             testDescription: "the includes of every root load after the last root",
             roots: ["one/root", "two/root"],
@@ -414,11 +414,11 @@ struct GhosttyConfigSourceIncludesTests {
         Tree(
             testDescription: "two spellings of a relative path are one file",
             files: [
-                "root": "config-file = sub/a\nconfig-file = b\nconfig-file = ./sub/../sub/a",
-                "sub/a": "config-file = ../b\nconfig-file = ../c",
-                "b": "", "c": "",
+                "root": "config-file = a\nconfig-file = sub/b\nconfig-file = ./sub/../a",
+                "sub/b": "config-file = ../a",
+                "a": "",
             ],
-            order: ["root", "sub/a", "b", "c"]
+            order: ["root", "a", "sub/b"]
         ),
         Tree(
             testDescription: "an absolute path keeps its spelling",
