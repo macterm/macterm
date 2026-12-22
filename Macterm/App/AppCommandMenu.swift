@@ -18,9 +18,8 @@ struct AppCommandMenuItem: View {
     var carriesKeybind = true
 
     /// The binding of this moment. A rebind bumps the version, so the body
-    /// runs again with the new shortcut. Without it, SwiftUI kept the
-    /// shortcut of the launch and put it back at each update of the item,
-    /// over the key that `HotkeyMenuSync` had set (issue 1143).
+    /// runs again and SwiftUI keeps the new key at its next update of the
+    /// item (issue 1143).
     private var shortcut: KeyboardShortcut? {
         _ = Preferences.shared.hotkeyVersion
         return carriesKeybind ? menuShortcut(for: command) : nil
@@ -68,54 +67,20 @@ struct ProjectInsightsMenuItem: View {
     }
 }
 
-/// The current binding of `command` (e.g. `cmd+shift+l`) as a SwiftUI
-/// `KeyboardShortcut`. Returns nil when the command has no hotkey, no current
-/// binding, or the binding can't be expressed as a single key (e.g. function
-/// keys aren't in Macterm's hotkey grammar yet). A nil shortcut is no key in
-/// the menu, so the item's view keeps one shape for a rebind and a clear.
+/// The current binding of `command` as a SwiftUI `KeyboardShortcut`, from
+/// the same parse that `HotkeyMenuSync` writes to the item, so the two give
+/// one key. nil, no key in the menu, when the command has no hotkey, no
+/// binding, or a binding that a menu cannot show.
 @MainActor
-func menuShortcut(for command: AppCommand) -> KeyboardShortcut? {
-    guard let action = command.hotkeyAction else { return nil }
-    let raw = HotkeyRegistry.selectedShortcutString(for: action)
-    let cleaned = raw.lowercased().replacingOccurrences(of: " ", with: "")
-    if cleaned.isEmpty || cleaned == "disabled" || cleaned == "none" { return nil }
-
-    let tokens = cleaned.split(separator: "+").map(String.init)
-    guard let keyToken = tokens.last else { return nil }
-
+private func menuShortcut(for command: AppCommand) -> KeyboardShortcut? {
+    guard let action = command.hotkeyAction,
+          let parsed = HotkeyRegistry.parseShortcut(HotkeyRegistry.selectedShortcutString(for: action)),
+          let key = HotkeyMenuSync.keyEquivalentString(for: parsed.keyToken).flatMap(\.first)
+    else { return nil }
     var modifiers: EventModifiers = []
-    for token in tokens.dropLast() {
-        switch token {
-        case "cmd",
-             "command",
-             "⌘": modifiers.insert(.command)
-        case "ctrl",
-             "control",
-             "⌃": modifiers.insert(.control)
-        case "shift",
-             "⇧": modifiers.insert(.shift)
-        case "opt",
-             "option",
-             "alt",
-             "⌥": modifiers.insert(.option)
-        default: return nil
-        }
-    }
-
-    let key: KeyEquivalent? = switch keyToken {
-    case "return",
-         "enter": .return
-    case "tab": .tab
-    case "space": .space
-    case "escape": .escape
-    case "delete": .delete
-    case "left": .leftArrow
-    case "right": .rightArrow
-    case "up": .upArrow
-    case "down": .downArrow
-    default:
-        keyToken.count == 1 ? KeyEquivalent(Character(keyToken)) : nil
-    }
-    guard let key else { return nil }
-    return KeyboardShortcut(key, modifiers: modifiers)
+    if parsed.modifiers.contains(.command) { modifiers.insert(.command) }
+    if parsed.modifiers.contains(.control) { modifiers.insert(.control) }
+    if parsed.modifiers.contains(.shift) { modifiers.insert(.shift) }
+    if parsed.modifiers.contains(.option) { modifiers.insert(.option) }
+    return KeyboardShortcut(KeyEquivalent(key), modifiers: modifiers)
 }

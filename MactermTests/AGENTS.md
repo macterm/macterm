@@ -15,6 +15,7 @@ There is one `XxxTests.swift` for each production type. It mirrors the source pa
   - Another exception: `CardEditChromeTests` clicks the remove button of the real project screen in a window that it does not show, because its place and its click target are facts of the laid-out view.
   - Another exception: `MarkdownViewTests` uses the real `MarkdownView` in a window that it does not show, because the scroll place and the find bar are facts of AppKit.
   - Another exception: `MarkdownPaneTests` hosts `SplitTreeView` in a window that it does not show, because only a body shows that a leaf with a Markdown file makes no terminal view.
+  - Another exception: `AppCommandMenuTests` reads the real menu bar of the test host, because the key of an item is what SwiftUI writes to the `NSMenuItem` at an update of the menu.
   - One exception: `CommandPaletteTests` runs `CommandPalettePanel` in a window that it does not show, because the selection of the field is a fact of the AppKit field editor. It types, presses Return and clicks with synthetic events.
 - A wait that polls for a condition must sleep. Do not use `Task.yield()` in a loop with a fixed count.
 - An `AppState` of a test does not poll (`AppState.pollsPanes`, set in `TestModel.appState` and `TestModel.relaunch`). A test calls the poll's steps itself (`settleAllPanes`, `notePinnedForegroundChangesIfNeeded`).

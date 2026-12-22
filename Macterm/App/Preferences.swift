@@ -664,11 +664,8 @@ final class Preferences {
     /// `WelcomeView`/`EmptyProjectView`) read this to register a dependency and
     /// refresh on rebind.
     ///
-    /// `AppCommandMenuItem` reads it too, so SwiftUI's own copy of a menu bar
-    /// item's shortcut follows a rebind. SwiftUI applies that copy only when
-    /// it updates the menu (at an open), so `HotkeyMenuSync` also sets the
-    /// live `NSMenuItem` at once, for a chord while the menu is closed
-    /// (issue 1143).
+    /// `AppCommandMenuItem` reads it too, so a menu bar item keeps a rebind
+    /// at SwiftUI's next update of the menu (`HotkeyMenuSync` sets it before).
     private(set) var hotkeyVersion = 0
 
     /// Not persisted — the version only orders rebuilds within a launch.

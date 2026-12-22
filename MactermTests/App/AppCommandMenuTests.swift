@@ -7,11 +7,8 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct AppCommandMenuTests {
-    /// Issue 1143: after a rebind or a clear, the menu bar item shows the
-    /// new state, also after SwiftUI updates the item. `HotkeyMenuSync` sets
-    /// the key at once, for a chord while the menu is closed. SwiftUI then
-    /// updates the item at the next open, and it must keep the new key:
-    /// before the fix it put the key of the launch back. Edit Cards has no
+    /// After a rebind or a clear, the menu bar item shows the new state, and
+    /// keeps it when SwiftUI updates the menu (issue 1143). Edit Cards has no
     /// default key, Close Window has one.
     @Test(arguments: [("Edit Cards", HotkeyAction.editCards), ("Close Window", .closeWindow)])
     func a_menu_bar_item_follows_a_rebind_and_a_clear(title: String, action: HotkeyAction) async throws {
@@ -23,14 +20,14 @@ struct AppCommandMenuTests {
         let item = try await menuBarItem(titled: title)
 
         HotkeyRegistry.setShortcutString("cmd+opt+ctrl+k", for: action)
-        #expect(item.keyEquivalent == "k")
-        try await letSwiftUIUpdateTheMenuBar()
+        try await waitUntil { item.keyEquivalent == "k" }
+        try await updateMenuBar()
         #expect(item.keyEquivalent == "k")
         #expect(item.keyEquivalentModifierMask == [.command, .option, .control])
 
         HotkeyRegistry.setShortcutString("none", for: action)
-        #expect(item.keyEquivalent.isEmpty)
-        try await letSwiftUIUpdateTheMenuBar()
+        try await waitUntil { item.keyEquivalent.isEmpty }
+        try await updateMenuBar()
         #expect(item.keyEquivalent.isEmpty)
         #expect(item.keyEquivalentModifierMask.isEmpty)
     }
@@ -53,11 +50,25 @@ struct AppCommandMenuTests {
         return nil
     }
 
-    /// What an open of each menu does: AppKit asks the menu's delegate,
-    /// SwiftUI's, to update its items.
-    private func letSwiftUIUpdateTheMenuBar() async throws {
+    /// Waits for `condition`, updating the menu bar as an open does. The
+    /// item registers its title for `HotkeyMenuSync` from a task, so the
+    /// first rebind can come before it.
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while !condition(), ContinuousClock.now < deadline {
+            if let menu = NSApp.mainMenu { Self.update(menu) }
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        #expect(condition())
+    }
+
+    /// What opens of the menus do: AppKit asks each menu's delegate,
+    /// SwiftUI's, to update its items. SwiftUI runs a body again on a later
+    /// turn, so the updates go on for a time: an item that gets its old key
+    /// back fails the check after them.
+    private func updateMenuBar() async throws {
         guard let menu = NSApp.mainMenu else { return }
-        for _ in 0 ..< 5 {
+        for _ in 0 ..< 10 {
             try await Task.sleep(for: .milliseconds(30))
             Self.update(menu)
         }

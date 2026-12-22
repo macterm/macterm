@@ -49,7 +49,7 @@ These rules make many windows work over one model:
 
 `HotkeyAction` and `HotkeyRegistry` hold the bindings. The defaults are in `Hotkeys.swift`. Overrides are at `macterm.hotkey.<action_id>`. `KeyRouter` installs one `NSEvent.addLocalMonitorForEvents`. It dispatches through the ordered `KeyResponder` chain in `Responders.swift`. `isAppShortcut` in `GhosttyTerminalNSView` lets registered shortcuts pass the terminal.
 
-**A menu bar item follows a rebind with no restart** (issue 1143). `AppCommandMenuItem` reads `Preferences.hotkeyVersion` and gives SwiftUI the binding of that moment (`menuShortcut(for:)`). SwiftUI writes the key to the `NSMenuItem` only when it updates the menu, so `HotkeyMenuSync.sync()` also sets it at once, for a chord while the menu is closed. The two write the same key. A shortcut that SwiftUI does not get again comes back at each update of the item, over the sync. `AppCommandMenuTests` checks it in the real menu bar of the test host.
+**A menu bar item follows a rebind with no restart** (issue 1143). `AppCommandMenuItem` reads `Preferences.hotkeyVersion` and gives SwiftUI the binding of that moment. If it does not, SwiftUI writes the old key back at its next update of the item. SwiftUI writes keys only at an update of the menu, so `HotkeyMenuSync.sync()` also sets the live items at once.
 
 **A context menu item shows the keybind of its action** as a native key equivalent. A Macterm action takes its binding through `HotkeyMenuSync.apply(_:to:)` when the menu is built. A ghostty action takes its trigger from the loaded config (`GhosttyKeyEquivalent`). A sidebar row shows a key only when the key acts on the rows that the menu acts on (`SidebarMenu.hotkey(for:tabTarget:projectTarget:)`).
 
