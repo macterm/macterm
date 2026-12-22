@@ -71,6 +71,11 @@ ALLOWED_FILES = {
     "MactermTests/Persistence/V1TabsSerializerTests.swift": "v1 import",
     "MactermTests/Model/ModelConversionTests.swift": "v1 import",
     "scripts/e2e/test_v1_update.py": "v1 import",
+    # What's New reads the v1 tabs to find the v1 host sessions.
+    "Macterm/App/AppState+WhatsNew.swift": "v1 import",
+    "Macterm/Remote/V1HostSessions.swift": "v1 import",
+    "MactermTests/App/AppStateWhatsNewTests.swift": "v1 import",
+    "MactermTests/Remote/V1HostSessionsTests.swift": "v1 import",
     # The server reads a model.json of version 1, which has `workspaces`.
     "server/src/model/file.zig": "version 1 of model.json",
     "server/src/model/tests.zig": "version 1 of model.json",

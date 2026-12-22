@@ -292,7 +292,10 @@ struct MarkdownPaneTests {
         let pane = Pane(projectPath: "/tmp", projectID: UUID(), markdown: Self.file)
         #expect(pane.localMarkdownURL?.path == Self.file)
         #expect(pane.liveLocalWorkingDirectory() == "/src/api/docs")
-        #expect(Pane(projectPath: "/tmp", projectID: UUID(), markdown: "macterm:whats-new").localMarkdownURL == nil)
+        // What's New is a file of the app: a split starts in the project's folder.
+        let whatsNew = Pane(projectPath: "/tmp", projectID: UUID(), markdown: "macterm:whats-new")
+        #expect(whatsNew.localMarkdownURL == WhatsNew.fileURL())
+        #expect(whatsNew.liveLocalWorkingDirectory() == nil)
         #expect(Pane(projectPath: "me@box:/src", projectID: UUID(), markdown: Self.file).localMarkdownURL == nil)
     }
 
