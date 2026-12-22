@@ -37,8 +37,8 @@ struct AppActionsTests {
         #expect(writable.cellWidthPx == nil)
         #expect(writable.contentScale == nil)
 
-        SurfaceRegistry.shared.preferredSurface(of: pane).isReadOnly = true
-        defer { SurfaceRegistry.shared.preferredSurface(of: pane).isReadOnly = false }
+        SurfaceRegistry.shared.preferredSurface(of: pane).terminal?.isReadOnly = true
+        defer { SurfaceRegistry.shared.preferredSurface(of: pane).terminal?.isReadOnly = false }
         let readOnly = try await actions.respond(to: Proto.Request(
             id: 4,
             method: Proto.PaneSurface.self,

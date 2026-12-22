@@ -3,26 +3,26 @@ import SwiftUI
 
 /// A pane that shows a Markdown file (design/019 §2): the document view of
 /// issue 1006, in place of a terminal. It splits, zooms, moves and closes as
-/// a terminal pane does. The surface of this host owns the view
-/// (`PaneSurface.ensureMarkdownView`), so a tab switch keeps its place.
+/// a terminal pane does. The content of this host owns the view
+/// (`DocumentContent`), so a tab switch keeps its place.
 struct MarkdownPane: View {
     let pane: Pane
+    let surface: PaneSurface
+    let document: DocumentContent
     let focused: Bool
     let isZoomed: Bool
     let onFocus: () -> Void
     let onSplitRequest: (SplitDirection, SplitPosition) -> Void
     let onZoomRequest: () -> Void
-    @Environment(\.paneHost)
-    private var host
     @Environment(\.accessibilityReduceMotion)
     private var reduceMotion
 
     var body: some View {
-        let surface = SurfaceRegistry.shared.surface(for: pane, in: host)
         if let url = pane.localMarkdownURL {
             MarkdownDocument(
                 pane: pane,
                 surface: surface,
+                document: document,
                 url: url,
                 focused: focused,
                 isZoomed: isZoomed,
@@ -38,16 +38,16 @@ struct MarkdownPane: View {
                         title: String(localized: "Edit", comment: "Pill of a Markdown pane: open the file in the editor"),
                         systemImage: "pencil",
                         help: String(localized: "Open the file in the editor")
-                    ) { [weak surface] in
-                        surface?.markdownView?.edit()
+                    ) { [weak document] in
+                        document?.markdownView?.edit()
                     }
-                    if surface.markdownCanGoBack {
+                    if document.canGoBack {
                         ModePill(
                             title: String(localized: "Back", comment: "Pill of a Markdown pane after a link"),
                             systemImage: "chevron.backward",
                             help: String(localized: "Go back to the earlier file")
-                        ) { [weak surface] in
-                            surface?.markdownView?.goBack()
+                        ) { [weak document] in
+                            document?.markdownView?.goBack()
                         }
                         .transition(.opacity)
                     }
@@ -58,7 +58,7 @@ struct MarkdownPane: View {
                 }
                 .modifier(PanePillRow())
                 .padding(8)
-                .animation(reduceMotion ? nil : PaletteMotion.animation, value: surface.markdownCanGoBack)
+                .animation(reduceMotion ? nil : PaletteMotion.animation, value: document.canGoBack)
             }
         } else {
             MarkdownPanePlaceholder(file: pane.markdownFile ?? "", onFocus: onFocus)
@@ -84,10 +84,11 @@ private struct MarkdownPanePlaceholder: View {
 }
 
 /// The document view of one host, in a container that SwiftUI can make and
-/// drop: the view itself belongs to the surface.
+/// drop: the view itself belongs to the content.
 private struct MarkdownDocument: NSViewRepresentable {
     let pane: Pane
     let surface: PaneSurface
+    let document: DocumentContent
     let url: URL
     let focused: Bool
     let isZoomed: Bool
@@ -111,7 +112,7 @@ private struct MarkdownDocument: NSViewRepresentable {
 
     func makeNSView(context: Context) -> MarkdownHostView {
         let host = MarkdownHostView()
-        guard let view = surface.ensureMarkdownView() else { return host }
+        guard let view = document.ensureMarkdownView() else { return host }
         configure(view)
         host.adopt(view)
         context.coordinator.wasFocused = focused
@@ -123,7 +124,7 @@ private struct MarkdownDocument: NSViewRepresentable {
     }
 
     func updateNSView(_ host: MarkdownHostView, context: Context) {
-        guard let view = surface.ensureMarkdownView() else { return }
+        guard let view = document.ensureMarkdownView() else { return }
         configure(view)
         host.adopt(view)
         // Another window followed a link in this pane, or a client changed
@@ -131,9 +132,9 @@ private struct MarkdownDocument: NSViewRepresentable {
         if view.url != url {
             view.open(url)
             // Not in this update: the pill of the body reads the value.
-            DispatchQueue.main.async { [weak view, weak surface] in
+            DispatchQueue.main.async { [weak view, weak document] in
                 guard let view else { return }
-                surface?.markdownCanGoBack = view.canGoBack
+                document?.canGoBack = view.canGoBack
             }
         }
         host.updateBackground()
@@ -146,7 +147,7 @@ private struct MarkdownDocument: NSViewRepresentable {
     }
 
     static func dismantleNSView(_: MarkdownHostView, coordinator _: Coordinator) {
-        // The surface owns the document view; `PaneSurface.destroy` ends it.
+        // The content owns the document view; `PaneSurface.destroy` ends it.
     }
 
     private func configure(_ view: MarkdownView) {
@@ -155,9 +156,9 @@ private struct MarkdownDocument: NSViewRepresentable {
             if let window = view?.window { FocusRestoration.terminalTookKeys(in: window) }
             onFocus()
         }
-        view.onNavigate = { [weak view, weak surface, weak writer] in
+        view.onNavigate = { [weak view, weak document, weak writer] in
             guard let view else { return }
-            surface?.markdownCanGoBack = view.canGoBack
+            document?.canGoBack = view.canGoBack
             writer?.paneSet(pane.id, markdown: view.url.path(percentEncoded: false))
         }
         view.openInEditor = { [weak appState, weak projectStore] url in

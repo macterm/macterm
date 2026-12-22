@@ -106,7 +106,9 @@ enum PanePreviewCapture {
         capture(SurfaceRegistry.shared.preferredSurface(of: pane), reusing: previous, longEdge: longEdge, fillsBackground: fillsBackground)
     }
 
-    /// The frame of one window's view of a pane.
+    /// The picture of one host's view of a pane, through its content
+    /// (`PaneContent.preview`): the frame of a terminal, a bitmap of a
+    /// document.
     @MainActor
     static func capture(
         _ surface: PaneSurface,
@@ -114,14 +116,22 @@ enum PanePreviewCapture {
         longEdge: CGFloat? = thumbnailLongEdge,
         fillsBackground: Bool = true
     ) -> PanePreview {
-        let background = background(of: surface)
-        if surface.nsView == nil, let document = surface.markdownView {
-            return snapshot(of: document, over: fillsBackground ? background : nil, longEdge: longEdge)
-        }
-        guard let view = surface.nsView else {
-            return PanePreview(image: nil, background: background, aspectRatio: nil)
-        }
+        surface.content.preview(
+            reusing: previous, background: background(of: surface), longEdge: longEdge, fillsBackground: fillsBackground
+        )
+    }
 
+    /// The last frame of a terminal view. When the IOSurface on the layer is
+    /// the one that `previous` was sampled from, nothing was drawn since, and
+    /// `previous` comes back as it is.
+    @MainActor
+    static func frame(
+        of view: GhosttyTerminalNSView,
+        reusing previous: PanePreview?,
+        background: NSColor,
+        longEdge: CGFloat?,
+        fillsBackground: Bool
+    ) -> PanePreview {
         let surface = view.layer?.contents as? IOSurface
         if let surface, let previous, previous.image != nil,
            previous.frameID == IOSurfaceGetID(surface), previous.background == background
@@ -170,11 +180,11 @@ enum PanePreviewCapture {
         return union.width / union.height
     }
 
-    /// A picture of a Markdown pane's document view (design/019 §2): AppKit
-    /// draws the view into a bitmap, at the size it has on screen. The view
-    /// draws no background, so `background` goes under it, as under a frame.
+    /// A bitmap of a view that AppKit draws, such as a document
+    /// (`DocumentContent`), at the size it has in its window. The view draws
+    /// no background, so `background` goes under it, as under a frame.
     @MainActor
-    private static func snapshot(of view: NSView, over background: NSColor?, longEdge: CGFloat?) -> PanePreview {
+    static func snapshot(of view: NSView, over background: NSColor?, longEdge: CGFloat?) -> PanePreview {
         let fill = background ?? .clear
         let bounds = view.bounds
         guard bounds.width > 0, bounds.height > 0, let rep = view.bitmapImageRepForCachingDisplay(in: bounds) else {

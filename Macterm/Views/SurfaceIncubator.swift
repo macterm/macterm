@@ -1,6 +1,8 @@
 import AppKit
 
-/// Starts a pane's shell process *before* its tab is ever viewed.
+/// Gives a pane a view *before* its tab is ever viewed: a terminal starts its
+/// shell, and a document reads its file, so both have a picture for the
+/// previews.
 ///
 /// A pane's shell spawns only when its `GhosttyTerminalNSView.createSurface()`
 /// succeeds, which needs the view to be in a window with a non-zero size. SwiftUI
@@ -10,9 +12,11 @@ import AppKit
 /// The incubator is a single never-shown `NSWindow` that gives those off-screen
 /// panes a real window + size, so `createSurface()` succeeds and the shell runs.
 /// Surface *creation* is enough to start the process — rendering stays lazy. When
-/// the tab is finally viewed, SwiftUI adopts the same pane-owned scroll view; the
-/// `TerminalSurface` representable removes it from the incubator first (a view
-/// can't live in two superviews), and the already-created surface is reused.
+/// the tab is finally viewed, SwiftUI adopts the same surface-owned view; the
+/// representable removes it from the incubator first (a view can't live in two
+/// superviews), and the already-created surface is reused.
+///
+/// Each content decides what it does here (`PaneContent.incubate`).
 @MainActor
 final class SurfaceIncubator {
     static let shared = SurfaceIncubator()
@@ -34,23 +38,12 @@ final class SurfaceIncubator {
 
     private init() {}
 
-    /// Start `pane`'s surface (and thus its shell) off-screen if it isn't running
-    /// yet. Idempotent: a no-op once the surface exists. The pane's scroll view is
-    /// parked in the incubator window only long enough for `createSurface()` to
-    /// succeed; `TerminalSurface.makeNSView` pulls it back out when the tab is
-    /// viewed. A pane with no session has no shell, so it gets no view.
+    /// Give `pane`'s content a view off-screen if it has none yet
+    /// (`PaneContent.incubate`): a terminal starts its shell, a document
+    /// reads its file. Idempotent.
     func warm(_ pane: Pane) {
-        guard pane.sessionName != nil else { return }
-        guard SurfaceRegistry.shared.view(of: pane)?.surface == nil else { return }
-        let scroll = SurfaceRegistry.shared.ensureScrollView(of: pane)
         guard let content = window.contentView else { return }
-        scroll.frame = content.bounds
-        content.addSubview(scroll)
-        scroll.layoutSubtreeIfNeeded()
-        // The pane connected the view's callbacks when it made the view
-        // (`Pane.connectViewCallbacks`). AppState's shared `warmPane` connects
-        // `onProcessExit` after every warm, so never-viewed panes close too.
-        SurfaceRegistry.shared.view(of: pane)?.createSurface()
+        SurfaceRegistry.shared.preferredSurface(of: pane).content.incubate(in: content)
     }
 }
 

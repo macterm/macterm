@@ -90,14 +90,73 @@ struct MarkdownPaneTests {
     // MARK: - No shell and no view
 
     @Test
-    func no_document_is_warmed() throws {
+    func a_document_is_warmed_as_a_terminal_is() throws {
         let (state, _, _, terminal, document) = try host()
         var warmed: [UUID] = []
         state.incubatePane = { warmed.append($0.id) }
         state.warmStaggered([document])
-        #expect(warmed.isEmpty)
         state.warmStaggered([terminal])
-        #expect(warmed == [terminal.id])
+        #expect(warmed == [document.id, terminal.id])
+    }
+
+    /// A Markdown pane of a tab that no window shows gets its view in the
+    /// incubator, so the previews have a picture of it, and no terminal view.
+    @Test
+    func the_incubator_gives_a_document_a_view_and_a_picture() throws {
+        let folder = TestModel.folder("markdown-incubator")
+        let url = folder.appending(path: "a.md")
+        try Data("# Title\n\nText.".utf8).write(to: url)
+        let pane = Pane(projectPath: "/tmp", projectID: UUID(), markdown: url.path(percentEncoded: false))
+        defer { SurfaceRegistry.shared.destroySurfaces(of: pane) }
+        SurfaceIncubator.shared.warm(pane)
+        let surface = SurfaceRegistry.shared.preferredSurface(of: pane)
+        let view = try #require(surface.contentView)
+        #expect(view === surface.document?.markdownView)
+        #expect(view.window is SurfaceIncubatorWindow)
+        #expect(SurfaceRegistry.shared.view(of: pane) == nil)
+        // A second warm keeps the view.
+        SurfaceIncubator.shared.warm(pane)
+        #expect(surface.contentView === view)
+        let preview = PanePreviewCapture.capture(pane)
+        #expect(preview.image != nil)
+        #expect(preview.background == PanePreviewCapture.background(of: surface))
+    }
+
+    /// A window's host takes the view out of the incubator, as
+    /// `TerminalSurface` takes a warmed terminal.
+    @Test
+    func a_host_in_a_window_takes_the_view_from_the_incubator() throws {
+        let folder = TestModel.folder("markdown-adopt")
+        let url = folder.appending(path: "a.md")
+        try Data("# Title".utf8).write(to: url)
+        let pane = Pane(projectPath: "/tmp", projectID: UUID(), markdown: url.path(percentEncoded: false))
+        defer { SurfaceRegistry.shared.destroySurfaces(of: pane) }
+        SurfaceIncubator.shared.warm(pane)
+        let view = try #require(SurfaceRegistry.shared.preferredSurface(of: pane).document?.markdownView)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 400, height: 200),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let host = MarkdownHostView(frame: NSRect(x: 0, y: 0, width: 400, height: 200))
+        window.contentView?.addSubview(host)
+        host.adopt(view)
+        #expect(view.superview === host)
+        #expect(view.window === window)
+    }
+
+    /// The preview wake goes through the content, and a document has no
+    /// renderer to wake.
+    @Test
+    func a_document_has_no_renderer_to_wake() {
+        let pane = document(UUID())
+        defer { SurfaceRegistry.shared.destroySurfaces(of: pane) }
+        let content = SurfaceRegistry.shared.preferredSurface(of: pane).content
+        content.rendersForPreview = true
+        #expect(!content.rendersForPreview)
     }
 
     @Test
@@ -304,7 +363,7 @@ struct MarkdownPaneTests {
         let pane = Pane(projectPath: "/tmp", projectID: UUID(), markdown: url.path(percentEncoded: false))
         let surface = SurfaceRegistry.shared.surface(for: pane, in: .window(UUID()))
         defer { SurfaceRegistry.shared.destroySurfaces(of: pane) }
-        let view = try #require(surface.ensureMarkdownView())
+        let view = try #require(surface.document?.ensureMarkdownView())
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 400, height: 200),
             styleMask: .borderless,
@@ -413,8 +472,8 @@ struct MarkdownPaneTests {
         defer { window.contentView = nil }
 
         let surface = try #require(SurfaceRegistry.shared.existingSurface(for: document, in: .window(windowID)))
-        #expect(try await MarkdownMediaTests.poll { surface.markdownView?.window === window })
-        let text = try #require(surface.markdownView?.textView)
+        #expect(try await MarkdownMediaTests.poll { surface.document?.markdownView?.window === window })
+        let text = try #require(surface.document?.markdownView?.textView)
         // The window is off screen, so it counts as hidden. Here it counts as
         // seen.
         text.isWindowVisible = { _ in true }
