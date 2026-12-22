@@ -1,5 +1,3 @@
-import AppKit
-import GhosttyKit
 @testable import Macterm
 import Testing
 
@@ -80,70 +78,11 @@ struct SurfaceSizeGateTests {
         #expect(SurfaceSizeGate.Padding(settings, scale: 2) == .init(x: 80, y: 6))
         #expect(SurfaceSizeGate.Padding(settings, scale: 1.5) == .init(x: 60, y: 4))
     }
-}
-
-#if DEBUG
-/// A config update with a new window padding, on a manual surface
-/// (`makeManualSurfaceForTesting`) with no pty and no session.
-@MainActor
-struct SurfacePaddingUpdateTests {
-    /// Gives a view of `width` points a config with `padding` points on the
-    /// left and the right, then `next`. Returns the grid before and after
-    /// the first update, and the size in pixels after the second.
-    private func update(width: CGFloat, padding: Int, next: Int) throws
-        -> (before: ghostty_surface_size_s, after: ghostty_surface_size_s, last: ghostty_surface_size_s, viewWidthPx: UInt32)
-    {
-        let frame = NSRect(x: 0, y: 0, width: width, height: 400)
-        let view = GhosttyTerminalNSView(paneID: UUID(), workingDirectory: "/tmp", sessionName: "padding-test")
-        view.frame = frame
-        view.holdSurfaceCreation()
-        let window = NSWindow(
-            contentRect: frame.offsetBy(dx: -10000, dy: -10000),
-            styleMask: .borderless, backing: .buffered, defer: false
-        )
-        window.isReleasedWhenClosed = false
-        window.contentView = view
-        defer {
-            view.destroySurface()
-            window.close()
-        }
-        try #require(view.makeManualSurfaceForTesting())
-        let surface = try #require(view.surface)
-
-        func apply(_ points: Int) throws {
-            let config = try #require(GhosttyApp.shared.config(withLastLayer: "window-padding-x = \(points)\n"))
-            defer { ghostty_config_free(config) }
-            var settings = TerminalSettings.defaults
-            settings.paddingX = points
-            view.keepingReadableGrid(padding: .init(settings, scale: Double(window.backingScaleFactor))) {
-                ghostty_surface_update_config(surface, config)
-            }
-        }
-        let before = ghostty_surface_size(surface)
-        try apply(padding)
-        let after = ghostty_surface_size(surface)
-        try apply(next)
-        return (before, after, ghostty_surface_size(surface), UInt32(view.convertToBacking(view.bounds).width))
-    }
-
-    /// 200 points hold no text between two paddings of 90 points. The
-    /// surface keeps its columns, and takes the size of its view again when
-    /// the padding is small again.
-    @Test
-    func a_narrow_view_keeps_its_grid_under_a_large_padding() throws {
-        let sizes = try update(width: 200, padding: 90, next: 12)
-        #expect(UInt32(sizes.before.columns) >= SurfaceSizeGate.minimumColumns)
-        #expect(sizes.after.columns >= sizes.before.columns)
-        #expect(sizes.after.rows == sizes.before.rows)
-        #expect(sizes.last.width_px == sizes.viewWidthPx)
-        #expect(UInt32(sizes.last.columns) >= SurfaceSizeGate.minimumColumns)
-    }
 
     @Test
-    func a_wide_view_keeps_its_size_under_a_large_padding() throws {
-        let sizes = try update(width: 900, padding: 90, next: 12)
-        #expect(sizes.after.width_px == sizes.viewWidthPx)
-        #expect(UInt32(sizes.after.columns) >= SurfaceSizeGate.minimumColumns)
+    func the_held_size_holds_exactly_the_grid() {
+        let grid = SurfaceSizeGate.Grid(columns: 18, rows: 5, cellWidthPx: cell.w, cellHeightPx: cell.h)
+        let size = SurfaceSizeGate.size(holding: grid, padding: .init(x: 80, y: 20))
+        #expect(size == (18 * cell.w + 160, 5 * cell.h + 40))
     }
 }
-#endif

@@ -145,7 +145,7 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
             widthPx: UInt32(backing.width), heightPx: UInt32(backing.height),
             cellWidthPx: GhosttyTerminalNSView.lastMeasuredCellSize.width,
             cellHeightPx: GhosttyTerminalNSView.lastMeasuredCellSize.height,
-            padding: .init(Preferences.shared.terminalSettings, scale: config.scale_factor)
+            padding: .zero
         ) {
             config.initial_width_px = UInt32(backing.width)
             config.initial_height_px = UInt32(backing.height)
@@ -184,13 +184,15 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
         layer?.contentsScale = CGFloat(scale)
         ghostty_surface_set_content_scale(surface, scale, scale)
         // Gated as every pane resize is (`SurfaceSizeGate`): a sliver would
-        // reflow the rows into fragments.
+        // reflow the rows into fragments. The padding does not count: the
+        // cursor preview is a few rows high, and a preview has no scrollback
+        // to protect.
         let backing = convertToBacking(bounds).size
         let cells = ghostty_surface_size(surface)
         guard SurfaceSizeGate.admits(
             widthPx: UInt32(backing.width), heightPx: UInt32(backing.height),
             cellWidthPx: cells.cell_width_px, cellHeightPx: cells.cell_height_px,
-            padding: .init(Preferences.shared.terminalSettings, scale: scale)
+            padding: .zero
         )
         else { return }
         ghostty_surface_set_size(surface, UInt32(backing.width), UInt32(backing.height))

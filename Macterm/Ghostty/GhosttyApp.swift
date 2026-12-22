@@ -310,7 +310,8 @@ final class GhosttyApp {
         // Also update each existing surface so changes take effect immediately
         for view in GhosttyTerminalNSView.allLiveViews() {
             guard let surface = view.surface else { continue }
-            // The window padding can be new.
+            // The window padding can be new here, and only here: the other
+            // updates give the same settings again.
             view.keepingReadableGrid(padding: view.sizeGatePadding) {
                 ghostty_surface_update_config(surface, view.isCursorDisabled ? newDisabledCursor ?? newConfig : newConfig)
             }

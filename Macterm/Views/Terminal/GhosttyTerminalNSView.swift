@@ -1111,7 +1111,7 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         applySurfaceSize(scaledSize)
     }
 
-    /// The one path to `ghostty_surface_set_size`. A size that would leave
+    /// The one path from a view's size to `ghostty_surface_set_size`. A size that would leave
     /// the grid degenerate is refused (see `SurfaceSizeGate`): libghostty
     /// reflows scrollback into whatever grid it is given, and a two-column
     /// grid — a split animation's first frame, a window shrunk to the
@@ -1126,7 +1126,7 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     /// non-empty size.
     private(set) static var lastMeasuredCellSize: (width: UInt32, height: UInt32) = (0, 0)
 
-    private func applySurfaceSize(_ backingSize: CGSize) {
+    private func applySurfaceSize(_ backingSize: CGSize, padding: SurfaceSizeGate.Padding? = nil) {
         guard let surface else { return }
         let widthPx = UInt32(backingSize.width)
         let heightPx = UInt32(backingSize.height)
@@ -1137,7 +1137,7 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         guard SurfaceSizeGate.admits(
             widthPx: widthPx, heightPx: heightPx,
             cellWidthPx: cells.cell_width_px, cellHeightPx: cells.cell_height_px,
-            padding: sizeGatePadding
+            padding: padding ?? sizeGatePadding
         )
         else {
             let size = "\(widthPx)x\(heightPx)"
@@ -1151,15 +1151,17 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         }
     }
 
-    /// The padding of the settings at this view's scale, for the size gate.
+    /// The padding of the settings at the surface's scale, for the size gate.
+    /// A view with no window has the scale of its last window on its layer.
     var sizeGatePadding: SurfaceSizeGate.Padding {
-        .init(Preferences.shared.terminalSettings, scale: Double(window?.backingScaleFactor ?? 2.0))
+        .init(Preferences.shared.terminalSettings, scale: Double(window?.backingScaleFactor ?? layer?.contentsScale ?? 2.0))
     }
 
     /// Runs `update`, which gives the surface a config whose window padding is
     /// `padding`. Where the view has no room for the smallest grid with that
     /// padding, the surface keeps its grid and draws clipped, as for a view
-    /// that is too small (`SurfaceSizeGate`).
+    /// that is too small (`SurfaceSizeGate`). A new font size in the same
+    /// update is not held: libghostty applies it inside `update`.
     func keepingReadableGrid(padding: SurfaceSizeGate.Padding, during update: () -> Void) {
         guard let surface else { return }
         let before = ghostty_surface_size(surface)
@@ -1183,8 +1185,8 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
                 padding: padding
             )
         }
-        // The room for a larger padding comes before the padding, so the grid
-        // never gets smaller on the way.
+        // The room for a larger padding comes before the padding. The grid is
+        // then larger for a moment, but never smaller.
         if !viewIsAdmitted(before) {
             let held = heldSize(before)
             ghostty_surface_set_size(surface, max(held.widthPx, before.width_px), max(held.heightPx, before.height_px))
@@ -1193,10 +1195,19 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         let after = ghostty_surface_size(surface)
         if viewIsAdmitted(after) {
             // A surface that kept its grid until now takes its view's size.
-            applySurfaceSize(view)
-        } else {
-            let held = heldSize(after)
-            ghostty_surface_set_size(surface, held.widthPx, held.heightPx)
+            applySurfaceSize(view, padding: padding)
+            return
+        }
+        let held = heldSize(after)
+        ghostty_surface_set_size(surface, held.widthPx, held.heightPx)
+        // A libghostty without fork patch 0035 gives an open surface no new
+        // padding, so the held size has more columns than before. The old
+        // size holds the grid then.
+        let result = ghostty_surface_size(surface)
+        if result.cell_width_px == before.cell_width_px, result.cell_height_px == before.cell_height_px,
+           result.columns > before.columns || result.rows > before.rows
+        {
+            ghostty_surface_set_size(surface, before.width_px, before.height_px)
         }
     }
 
