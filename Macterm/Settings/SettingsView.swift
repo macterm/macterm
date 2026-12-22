@@ -564,10 +564,13 @@ private struct SettingsSlider: View {
 }
 
 /// A slider row for one terminal padding (`TerminalSettings.paddingRange`,
-/// in points). The value beside the track follows the drag. The panes take
-/// the new padding when the drag ends. Each change reloads the whole ghostty
-/// config for every surface on the main thread: about 8 ms with 1 pane and
-/// 52 ms with 16 panes. A change that is not a drag applies at once.
+/// in points). The value beside the track follows the drag. The setting
+/// changes when the drag ends. Each change reloads the whole ghostty config
+/// for every surface on the main thread: about 8 ms with 1 pane and 52 ms
+/// with 16 panes. A change that is not a drag applies at once. Ghostty
+/// applies `window-padding-x/y` only to a new surface
+/// (`Surface.updateConfig` does not set the padding again), so an open pane
+/// keeps its padding.
 private struct TerminalPaddingSlider: View {
     let label: LocalizedStringKey
     @Binding var value: Int
@@ -579,7 +582,7 @@ private struct TerminalPaddingSlider: View {
         Binding(
             get: { draft ?? Double(value) },
             set: { newValue in
-                draft = newValue
+                draft = newValue.rounded()
                 if !isDragging { commit() }
             }
         )
@@ -590,7 +593,9 @@ private struct TerminalPaddingSlider: View {
             label: label,
             value: shown,
             range: Double(TerminalSettings.paddingRange.lowerBound) ... Double(TerminalSettings.paddingRange.upperBound),
-            step: 1,
+            // No step: a stepped slider draws a tick mark for each point.
+            // The binding rounds to a whole point.
+            step: nil,
             display: { String(Int($0.rounded())) },
             onEditingChanged: { editing in
                 isDragging = editing
