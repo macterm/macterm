@@ -151,7 +151,7 @@ struct MainWindow: View {
             .onGeometryChange(for: CGFloat.self) { proxy in
                 proxy.size.width
             } action: { width in
-                // Below the column's 140 minimum means mid-collapse; keep
+                // Below the column's minimum means mid-collapse; keep
                 // the last open width for the peek's exit threshold.
                 if width >= 100 { recordNativeSidebarWidth(width) }
             }
@@ -571,10 +571,14 @@ struct MainWindow: View {
             } catch {
                 return
             }
+            // Until the column has the width: a move while the column still
+            // animates open does nothing (UI review 1147).
             guard windowState.sidebarVisible || activePeekStyle == .resizeTerminal,
                   let window = attachedWindow,
-                  WindowAppearance.setSidebarWidth(targetWidth, window: window)
+                  await WindowAppearance.applySidebarWidth(targetWidth, window: window)
             else {
+                // A cancel already ended this handoff, and a new one can run.
+                if Task.isCancelled { return }
                 // Nothing applied the target, so nothing will ever measure it.
                 sidebarWidthHandoffTask = nil
                 sidebarWidthHandoff.endNativeHandoff()

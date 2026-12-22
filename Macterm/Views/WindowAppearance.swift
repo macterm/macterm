@@ -645,6 +645,45 @@ enum WindowAppearance {
         return true
     }
 
+    /// Move the divider to `width` until the column has it (UI review 1147).
+    ///
+    /// A `setPosition` while the column animates open does nothing, and the
+    /// column then keeps the width that AppKit chose. A toolbar item of the
+    /// sidebar column makes that animation slower, so one call at a fixed time
+    /// lost the saved width after a launch with the sidebar collapsed. Each
+    /// try waits `interval`. A window too narrow for the width clamps the
+    /// divider, and the tries stop at `tries`. Returns false when the column
+    /// is not there or is collapsed, or when the task is cancelled.
+    static func applySidebarWidth(
+        _ width: CGFloat,
+        window: NSWindow,
+        tries: Int = 20,
+        interval: Duration = .milliseconds(50)
+    ) async -> Bool {
+        let range = Preferences.sidebarWidthRange
+        let target = min(max(width, CGFloat(range.lowerBound)), CGFloat(range.upperBound))
+        for _ in 0 ..< tries {
+            guard setSidebarWidth(target, window: window),
+                  let current = sidebarWidth(window: window)
+            else { return false }
+            if abs(current - target) < 0.5 { return true }
+            do {
+                try await Task.sleep(for: interval)
+            } catch {
+                return false
+            }
+        }
+        return true
+    }
+
+    /// The width of the sidebar column, or nil when the window has none.
+    static func sidebarWidth(window: NSWindow) -> CGFloat? {
+        guard let split = window.contentView?.firstSplitView,
+              split.arrangedSubviews.count > 1
+        else { return nil }
+        return split.arrangedSubviews[0].frame.width
+    }
+
     /// Cap the sidebar column at `Preferences.sidebarWidthRange`'s upper bound.
     ///
     /// `navigationSplitViewColumnWidth`'s `max:` is as much a preference as its
