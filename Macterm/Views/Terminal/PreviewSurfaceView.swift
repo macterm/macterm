@@ -144,7 +144,8 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
         if SurfaceSizeGate.admits(
             widthPx: UInt32(backing.width), heightPx: UInt32(backing.height),
             cellWidthPx: GhosttyTerminalNSView.lastMeasuredCellSize.width,
-            cellHeightPx: GhosttyTerminalNSView.lastMeasuredCellSize.height
+            cellHeightPx: GhosttyTerminalNSView.lastMeasuredCellSize.height,
+            padding: .init(Preferences.shared.terminalSettings, scale: config.scale_factor)
         ) {
             config.initial_width_px = UInt32(backing.width)
             config.initial_height_px = UInt32(backing.height)
@@ -188,7 +189,8 @@ final class PreviewSurfaceView: NSView, ScrollbarSurface {
         let cells = ghostty_surface_size(surface)
         guard SurfaceSizeGate.admits(
             widthPx: UInt32(backing.width), heightPx: UInt32(backing.height),
-            cellWidthPx: cells.cell_width_px, cellHeightPx: cells.cell_height_px
+            cellWidthPx: cells.cell_width_px, cellHeightPx: cells.cell_height_px,
+            padding: .init(Preferences.shared.terminalSettings, scale: scale)
         )
         else { return }
         ghostty_surface_set_size(surface, UInt32(backing.width), UInt32(backing.height))

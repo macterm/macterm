@@ -11,6 +11,7 @@ There is one `XxxTests.swift` for each production type. It mirrors the source pa
 - A test that needs a defaults suite gets it from `IsolatedDefaults`. Do not put a `UUID` in a suite name.
 - The coverage targets the model, persistence, palette and hotkey logic, and pure helpers. Nothing unit-tests SwiftUI views and the bindings of libghostty.
   - Another exception: `GhosttyTerminalNSViewDebugProbesTests` reads a selection from a manual surface (`GhosttyTerminalNSView.makeManualSurfaceForTesting`, Debug only), with no pty and no session. The test feeds the text.
+  - Another exception: `SurfacePaddingUpdateTests` gives a manual surface a config with a new window padding, because the grid that a surface keeps is a fact of libghostty.
   - Another exception: `SidebarKeyResponderTests` hosts the real `SidebarContent` in a window that it does not show, because which view has the keys is a fact of AppKit. It clicks rows and sends keys through `NSApp.sendEvent` to a `KeyRouter` of its own.
   - Another exception: `CardEditChromeTests` clicks the remove button of the real project screen in a window that it does not show, because its place and its click target are facts of the laid-out view.
   - Another exception: `MarkdownViewTests` uses the real `MarkdownView` in a window that it does not show, because the scroll place and the find bar are facts of AppKit.

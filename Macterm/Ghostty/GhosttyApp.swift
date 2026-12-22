@@ -308,8 +308,16 @@ final class GhosttyApp {
         defer { preview?.free() }
         ghostty_app_update_config(app, newConfig)
         // Also update each existing surface so changes take effect immediately
-        for (surface, cursorDisabled) in liveSurfaces() {
-            ghostty_surface_update_config(surface, cursorDisabled ? newDisabledCursor ?? newConfig : newConfig)
+        for view in GhosttyTerminalNSView.allLiveViews() {
+            guard let surface = view.surface else { continue }
+            // The window padding can be new.
+            view.keepingReadableGrid(padding: view.sizeGatePadding) {
+                ghostty_surface_update_config(surface, view.isCursorDisabled ? newDisabledCursor ?? newConfig : newConfig)
+            }
+        }
+        for view in PreviewSurfaceView.allLiveViews() {
+            guard let surface = view.surface else { continue }
+            ghostty_surface_update_config(surface, newConfig)
         }
         if let old = config { ghostty_config_free(old) }
         config = newConfig

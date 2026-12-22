@@ -684,7 +684,8 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         let initialHeightPx = UInt32(backingSize.height)
         if SurfaceSizeGate.admits(
             widthPx: initialWidthPx, heightPx: initialHeightPx,
-            cellWidthPx: Self.lastMeasuredCellSize.width, cellHeightPx: Self.lastMeasuredCellSize.height
+            cellWidthPx: Self.lastMeasuredCellSize.width, cellHeightPx: Self.lastMeasuredCellSize.height,
+            padding: sizeGatePadding
         ) {
             config.initial_width_px = initialWidthPx
             config.initial_height_px = initialHeightPx
@@ -1135,7 +1136,8 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         }
         guard SurfaceSizeGate.admits(
             widthPx: widthPx, heightPx: heightPx,
-            cellWidthPx: cells.cell_width_px, cellHeightPx: cells.cell_height_px
+            cellWidthPx: cells.cell_width_px, cellHeightPx: cells.cell_height_px,
+            padding: sizeGatePadding
         )
         else {
             let size = "\(widthPx)x\(heightPx)"
@@ -1146,6 +1148,55 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         if !hasReportedSurfaceSize {
             hasReportedSurfaceSize = true
             onSurfaceSized?()
+        }
+    }
+
+    /// The padding of the settings at this view's scale, for the size gate.
+    var sizeGatePadding: SurfaceSizeGate.Padding {
+        .init(Preferences.shared.terminalSettings, scale: Double(window?.backingScaleFactor ?? 2.0))
+    }
+
+    /// Runs `update`, which gives the surface a config whose window padding is
+    /// `padding`. Where the view has no room for the smallest grid with that
+    /// padding, the surface keeps its grid and draws clipped, as for a view
+    /// that is too small (`SurfaceSizeGate`).
+    func keepingReadableGrid(padding: SurfaceSizeGate.Padding, during update: () -> Void) {
+        guard let surface else { return }
+        let before = ghostty_surface_size(surface)
+        guard before.cell_width_px > 0, before.cell_height_px > 0 else { return update() }
+        let view = convertToBacking(bounds).size
+        /// With no window, the backing size of the view is not known. The
+        /// next window gives the surface its size.
+        func viewIsAdmitted(_ cells: ghostty_surface_size_s) -> Bool {
+            window != nil && SurfaceSizeGate.admits(
+                widthPx: UInt32(view.width), heightPx: UInt32(view.height),
+                cellWidthPx: cells.cell_width_px, cellHeightPx: cells.cell_height_px,
+                padding: padding
+            )
+        }
+        func heldSize(_ cells: ghostty_surface_size_s) -> (widthPx: UInt32, heightPx: UInt32) {
+            SurfaceSizeGate.size(
+                holding: .init(
+                    columns: UInt32(before.columns), rows: UInt32(before.rows),
+                    cellWidthPx: cells.cell_width_px, cellHeightPx: cells.cell_height_px
+                ),
+                padding: padding
+            )
+        }
+        // The room for a larger padding comes before the padding, so the grid
+        // never gets smaller on the way.
+        if !viewIsAdmitted(before) {
+            let held = heldSize(before)
+            ghostty_surface_set_size(surface, max(held.widthPx, before.width_px), max(held.heightPx, before.height_px))
+        }
+        update()
+        let after = ghostty_surface_size(surface)
+        if viewIsAdmitted(after) {
+            // A surface that kept its grid until now takes its view's size.
+            applySurfaceSize(view)
+        } else {
+            let held = heldSize(after)
+            ghostty_surface_set_size(surface, held.widthPx, held.heightPx)
         }
     }
 
