@@ -1,60 +1,24 @@
 import AppKit
 import SwiftUI
 
-/// The first row of Settings → Appearance → App Icon, above the Color theme
-/// row: the icon that the Dock shows for the current setting, theme and
-/// system state.
-///
-/// The images are the ones the app gives the Dock (`AdaptiveIconController`),
-/// never a copy drawn here. While a side renders, its tile keeps its last
-/// image, with no spinner. `AdaptiveIconPreview.Footnote` is the line that
-/// says why the icon is not in the theme's colors.
-struct AdaptiveIconPreview: View {
-    private let controller = AdaptiveIconController.shared
-
-    /// The icon's side on screen, in points.
-    static let iconSize: CGFloat = 96
-
-    var body: some View {
-        let preview = controller.preview
-        HStack(spacing: 24) {
-            ForEach(Array(preview.icons.enumerated()), id: \.offset) { _, icon in
-                VStack(spacing: 4) {
-                    Group {
-                        if let image = icon.image {
-                            Image(nsImage: image).resizable().interpolation(.high).accessibilityHidden(true)
-                        } else {
-                            Color.clear
-                        }
-                    }
-                    .frame(width: Self.iconSize, height: Self.iconSize)
-                    if preview.icons.count > 1, let appearance = icon.appearance {
-                        label(for: appearance).settingsSecondaryText()
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(Text("App icon preview"))
-        .onAppear { controller.previewShown = true }
-        .onDisappear { controller.previewShown = false }
-    }
-
-    private func label(for appearance: AdaptiveIconRequest.Appearance) -> Text {
-        switch appearance {
-        case .light: Text("Light", comment: "Under the light version of the app icon in Settings → Appearance.")
-        case .dark: Text("Dark", comment: "Under the dark version of the app icon in Settings → Appearance.")
-        }
-    }
-
-    /// The Color theme row: a picture of each theme over its name, in the
-    /// system's appearance (`AdaptiveIconController.Preview.pictures`). A
-    /// gray ring is around the chosen picture, and its name is bold. Each
-    /// choice is a button with the selected trait. The row takes the focus
-    /// as one control, and the Left and Right Arrow keys select the next
-    /// theme. Before macOS 26 a stored From Your Theme selects Original
-    /// (`AppIconTheme.shown`).
+/// The App Icon section of Settings → Appearance: the Color theme row
+/// (`ThemePicker`) and the line that says why the Dock shows the bundled
+/// icon (`Footnote`). The pictures of the row are the preview: the section
+/// has no other picture of the icon.
+enum AdaptiveIconPreview {
+    /// The Color theme row, in the shape of the Appearance row of System
+    /// Settings: the title on the leading side, a picture of each theme over
+    /// its name on the trailing side, and the description on a line of its
+    /// own under them. The pictures are in the system's appearance
+    /// (`AdaptiveIconController.Preview.pictures`). A gray ring is around the
+    /// chosen picture, and its name is bold. Each choice is a button with the
+    /// selected trait.
+    ///
+    /// The choices are one focus stop that takes the focus as a button does
+    /// (`focusable(interactions: .activate)`): through keyboard navigation
+    /// only, so a click shows no focus ring. While the row has the focus, the
+    /// Left and Right Arrow keys select the next theme. Before macOS 26 a
+    /// stored From Your Theme selects Original (`AppIconTheme.shown`).
     struct ThemePicker: View {
         private let controller = AdaptiveIconController.shared
         @Bindable var preferences: Preferences
@@ -69,38 +33,45 @@ struct AdaptiveIconPreview: View {
         static let bodySize = pictureSize * bodyFraction
         static let ringWidth: CGFloat = 4
         static let ringGap: CGFloat = 1
-        /// The space inside each choice around its picture and name. The
-        /// focus ring of the row is drawn around the choices, not around
-        /// the row, so this is the space between the names and the ring.
-        static let choiceInset = EdgeInsets(top: 4, leading: 8, bottom: 8, trailing: 8)
+        /// The width of each choice. The four choices and the title fit in
+        /// the narrowest Settings window, so a long name takes two lines
+        /// ("From Your" over "Theme").
+        static let choiceWidth: CGFloat = 74
+        /// The space inside each choice above its picture and below its
+        /// name. The focus ring of the row is drawn around the choices, so
+        /// this is the space between the names and the ring.
+        static let choiceInset = EdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0)
 
         var body: some View {
             let selected = preferences.appIconTheme.shown()
             let themes = AppIconTheme.available()
             VStack(alignment: .leading, spacing: 2 + SettingsDescription.gap) {
-                Text("Color theme")
+                HStack(alignment: .top, spacing: 8) {
+                    Text("Color theme")
+                    Spacer(minLength: 0)
+                    HStack(alignment: .top, spacing: 0) {
+                        ForEach(themes) { theme in
+                            choice(theme, isSelected: theme == selected)
+                        }
+                    }
+                    .focusable(interactions: .activate)
+                    .onMoveCommand { direction in
+                        let step = switch direction {
+                        case .left: -1
+                        case .right: 1
+                        default: 0
+                        }
+                        if let next = Self.theme(after: selected, in: themes, by: step) {
+                            preferences.appIconTheme = next
+                        }
+                    }
+                    .accessibilityElement(children: .contain)
+                }
                 Text("The Dock icon has these colors while Macterm runs. This has no effect in the Clear or Tinted icon style.")
                     .settingsSecondaryText()
-                HStack(alignment: .top, spacing: 0) {
-                    ForEach(themes) { theme in
-                        choice(theme, isSelected: theme == selected)
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.top, 8)
-                .focusable()
-                .onMoveCommand { direction in
-                    let step = switch direction {
-                    case .left: -1
-                    case .right: 1
-                    default: 0
-                    }
-                    if let next = Self.theme(after: selected, in: themes, by: step) {
-                        preferences.appIconTheme = next
-                    }
-                }
-                .accessibilityElement(children: .contain)
             }
+            .onAppear { controller.previewShown = true }
+            .onDisappear { controller.previewShown = false }
         }
 
         private func choice(_ theme: AppIconTheme, isSelected: Bool) -> some View {
@@ -120,11 +91,12 @@ struct AdaptiveIconPreview: View {
                     Text(theme.displayName)
                         .fontWeight(isSelected ? .bold : .regular)
                         .foregroundStyle(isSelected ? .primary : .secondary)
-                        .lineLimit(1)
-                        .fixedSize()
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(Self.choiceInset)
-                .frame(minWidth: 84)
+                .frame(width: Self.choiceWidth)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -152,7 +124,7 @@ struct AdaptiveIconPreview: View {
         }
     }
 
-    /// The last row of the section: why the preview is not in the theme's
+    /// The last row of the section: why the Dock icon is not in the theme's
     /// colors (`AdaptiveIcon.StandIn.previewLine`), or nothing.
     struct Footnote: View {
         private let controller = AdaptiveIconController.shared
