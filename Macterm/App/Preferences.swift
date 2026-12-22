@@ -912,15 +912,24 @@ final class Preferences {
         )
     }
 
-    /// Copies the theme, the font family, the font size and the padding of the user's ghostty
-    /// config into the terminal settings, one time for this install, before
-    /// the first config load (`GhosttyApp`). From then on, those lines of the
-    /// ghostty config do nothing. Returns true when it copied.
+    /// Copies the theme, the font family, the font size and the padding of
+    /// the user's ghostty config into the terminal settings, one time for
+    /// this install, before the first config load (`GhosttyApp`). From then
+    /// on, those lines of the ghostty config do nothing. Returns true when it
+    /// copied.
+    ///
+    /// Only a setting that still has Macterm's default takes the copied
+    /// value (`TerminalSettings.filling`). On a new install, that is every
+    /// setting. On an install where the earlier copy ran (flag
+    /// `macterm.terminal.copiedGhosttyConfig`), the copy adds the values that
+    /// the earlier copy did not read: the font family and the values in
+    /// includes. A value that the user changed in Settings stays. The
+    /// earlier flag stays set, so an earlier build does not copy again.
     @discardableResult
     func copyTerminalSettingsOnce(_ copied: () -> TerminalSettings) -> Bool {
         guard !defaults.bool(forKey: Keys.hasCopiedTerminalSettings) else { return false }
         defaults.set(true, forKey: Keys.hasCopiedTerminalSettings)
-        let settings = copied()
+        let settings = terminalSettings.filling(from: copied())
         isCopyingTerminalSettings = true
         defer { isCopyingTerminalSettings = false }
         terminalLightTheme = settings.lightTheme
@@ -1396,7 +1405,7 @@ final class Preferences {
             min(max($0, TerminalSettings.paddingRange.lowerBound), TerminalSettings.paddingRange.upperBound)
         }
 
-        static let hasCopiedTerminalSettings = "macterm.terminal.copiedGhosttyConfig"
+        static let hasCopiedTerminalSettings = "macterm.terminal.copiedWholeGhosttyConfig"
         static let hasCopiedConfirmCloseSurface = "macterm.closing.copiedGhosttyConfig"
 
         /// A stored theme name that is empty reads as the default.
