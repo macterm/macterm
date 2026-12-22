@@ -3,7 +3,19 @@ name: GitHub
 description: "Show the pull requests and the issues of the project, and check out a pull request"
 icon: icon.png
 authors: [thdxg]
+# Each count card comes before its list, so that a default screen puts the
+# count near its list.
 cards:
+  - name: Open Issues
+    palette: issues
+    node: count
+    size: small
+    template: stats
+  - name: Open PRs
+    palette: pull-requests
+    node: count
+    size: small
+    template: stats
   - name: Pull Requests
     palette: pull-requests
     node: open
