@@ -258,33 +258,29 @@ struct SidebarTabPreviewTests {
     }
 
     @Test
-    func the_card_takes_the_aspect_of_the_tab_from_its_pictures() {
-        let image = NSImage(size: NSSize(width: 4, height: 4))
-        func preview(_ aspect: CGFloat) -> PanePreview {
-            PanePreview(image: image, background: .black, aspectRatio: aspect)
-        }
-        let one = build(pane("a")).tree
-        let a = one.allPanes()[0]
-        #expect(PaneMosaic.aspect(of: one, previews: [:]) == nil)
-        #expect(PaneMosaic.aspect(of: one, previews: [a.id: preview(2)]) == 2)
+    func the_card_has_the_pane_area_of_the_hovered_window_from_its_first_frame() {
+        let (preview, cycler, _, anchor, window, _) = cardFixture(enabled: true)
+        defer { window.close() }
+        preview.liveDelay = 60
+        var aspectAtPresent: CGFloat?
+        preview.present = { _, _ in aspectAtPresent = cycler.paneContainerAspect }
+        preview.pointerEntered(tab(), anchor: anchor, aspect: 2)
+        #expect(aspectAtPresent == 2)
+        preview.dismiss()
+    }
 
-        // Side by side at half: the region is twice as wide as the left pane.
-        let split = build(H(pane("l"), pane("r"))).tree
-        let left = split.allPanes()[0]
-        let right = split.allPanes()[1]
-        #expect(PaneMosaic.aspect(of: split, previews: [left.id: preview(0.8), right.id: preview(0.8)]) == 1.6)
-        // A pane with no picture gives no aspect: no guess for half a split.
-        #expect(PaneMosaic.aspect(of: split, previews: [left.id: preview(0.8)]) == nil)
-        #expect(PaneMosaic.aspect(of: split, previews: [
-            left.id: PanePreview(image: nil, background: .black, aspectRatio: 0.8), right.id: preview(0.8),
-        ]) == nil)
-
-        // One over the other, the top at a quarter: the region is a quarter
-        // as wide, in proportion, as the top pane.
-        let stack = build(V(pane("t"), pane("b"), ratio: 0.25)).tree
-        let top = stack.allPanes()[0]
-        let bottom = stack.allPanes()[1]
-        #expect(PaneMosaic.aspect(of: stack, previews: [top.id: preview(8), bottom.id: preview(8.0 / 3)]) == 2)
+    @Test
+    func every_card_has_the_size_of_the_window_pane_area() {
+        // A wide pane area: the width limit decides.
+        #expect(SidebarTabPreview.mosaicSize(paneAspect: 2) == CGSize(width: 400, height: 200))
+        // A tall pane area: the height limit decides.
+        #expect(SidebarTabPreview.mosaicSize(paneAspect: 1) == CGSize(width: 300, height: 300))
+        // No pane area measured yet: the fallback aspect.
+        let fallback = SidebarTabPreview.mosaicSize(paneAspect: nil)
+        #expect(fallback.width == 400)
+        #expect(abs(fallback.height - 400 / PaneMosaic.fallbackAspect) < 0.001)
+        // A size of zero never gets through.
+        #expect(SidebarTabPreview.mosaicSize(paneAspect: 0).height > 0)
     }
 
     private func waitUntil(_ isDone: () -> Bool) async throws {
