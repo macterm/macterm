@@ -12,6 +12,7 @@ When you hold the Recent Tab chord, `TabSwitcherOverlay` shows one card for each
 - Hover never scrolls the rows (`HoverSelectionTracker`, shared with the palette).
 - Do not bring back a foreground copy-poll or a renderer that uses text as a stand-in. We removed both when we could sample panes that are off screen.
 - The picture of a pane comes from its content (`PaneContent.preview`). A pane that shows a Markdown file has no IOSurface. Its preview is a bitmap of its view (`PanePreviewCapture.snapshot`, `cacheDisplay`), and the same background goes under it. The preview code has no rule for a kind of pane.
+- **The bitmap takes the system colors from the view's window.** The incubator's window has the look of the main windows (`MactermTheme.appearance`) and follows each change of the theme (`SurfaceIncubator.followTheme`). SwiftUI gives that look only to the windows that it shows. With the system's look, a tab that no window showed drew black text on a dark theme (UI review 1122).
 
 ## The sidebar tab preview (issue 0972)
 

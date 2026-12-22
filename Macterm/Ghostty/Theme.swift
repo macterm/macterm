@@ -83,4 +83,13 @@ enum MactermTheme {
     static var colorScheme: ColorScheme {
         GhosttyApp.shared.windowScheme == .dark ? .dark : .light
     }
+
+    /// `colorScheme` as an AppKit appearance, for a window that SwiftUI
+    /// does not show and so does not get `.preferredColorScheme`
+    /// (`SurfaceIncubator`). A view in that window resolves the system
+    /// colors as a view in a main window does.
+    @MainActor
+    static var appearance: NSAppearance? {
+        NSAppearance(named: GhosttyApp.shared.windowScheme == .dark ? .darkAqua : .aqua)
+    }
 }

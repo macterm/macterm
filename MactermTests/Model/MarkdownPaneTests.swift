@@ -131,6 +131,52 @@ struct MarkdownPaneTests {
         #expect(drawn)
     }
 
+    /// The picture of a document that no window showed has the text color of
+    /// the theme's look, not of the system's look (UI review 1122), in dark
+    /// and in light, and again after a change of the theme.
+    @Test
+    func a_document_that_no_window_showed_draws_the_text_color_of_the_theme() async throws {
+        let folder = TestModel.folder("markdown-incubator-appearance")
+        let url = folder.appending(path: "a.md")
+        try Data("# Title\n\nText text text text.".utf8).write(to: url)
+        let pane = Pane(projectPath: "/tmp", projectID: UUID(), markdown: url.path(percentEncoded: false))
+        defer { SurfaceRegistry.shared.destroySurfaces(of: pane) }
+        SurfaceIncubator.shared.warm(pane)
+        let surface = SurfaceRegistry.shared.preferredSurface(of: pane)
+        let view = try #require(surface.document?.markdownView)
+        await view.waitForLoad()
+        #expect(view.window is SurfaceIncubatorWindow)
+
+        /// The mean brightness of the opaque pixels: the text.
+        func textBrightness() throws -> CGFloat {
+            let image = try #require(PanePreviewCapture.capture(pane, fillsBackground: false).image)
+            let rep = try #require(image.cgImage(forProposedRect: nil, context: nil, hints: nil).map(NSBitmapImageRep.init))
+            var sum: CGFloat = 0
+            var count = 0
+            for y in 0 ..< rep.pixelsHigh {
+                for x in 0 ..< rep.pixelsWide {
+                    guard let color = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB), color.alphaComponent > 0.5 else { continue }
+                    sum += color.brightnessComponent
+                    count += 1
+                }
+            }
+            try #require(count > 0)
+            return sum / CGFloat(count)
+        }
+
+        // No await from here: no other test sees the override.
+        let app = GhosttyApp.shared
+        let before = app.windowThemeOverride
+        defer { app.setWindowThemeOverride(before) }
+        for side in [WindowTheme.Override.dark, .light, .dark] {
+            app.setWindowThemeOverride(side)
+            let dark = side == .dark
+            #expect(SurfaceIncubator.shared.appearance?.name == (dark ? .darkAqua : .aqua))
+            let brightness = try textBrightness()
+            #expect(dark ? brightness > 0.7 : brightness < 0.3, "\(side): \(brightness)")
+        }
+    }
+
     /// A window's host takes the view out of the incubator, as
     /// `TerminalSurface` takes a warmed terminal.
     @Test
