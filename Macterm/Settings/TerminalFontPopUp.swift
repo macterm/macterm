@@ -36,6 +36,10 @@ struct TerminalFontPopUp: NSViewRepresentable {
         }
     }
 
+    func sizeThatFits(_: ProposedViewSize, nsView button: NSPopUpButton, context _: Context) -> CGSize? {
+        button.sizeFittingSelection
+    }
+
     @MainActor
     final class Coordinator: NSObject, NSMenuDelegate {
         var parent: TerminalFontPopUp

@@ -22,7 +22,8 @@ struct AppCommandMenuItem: View {
     /// item (issue 1143).
     private var shortcut: KeyboardShortcut? {
         _ = Preferences.shared.hotkeyVersion
-        return carriesKeybind ? menuShortcut(for: command) : nil
+        guard carriesKeybind, let action = command.hotkeyAction else { return nil }
+        return menuShortcut(for: action)
     }
 
     var body: some View {
@@ -67,14 +68,32 @@ struct ProjectInsightsMenuItem: View {
     }
 }
 
-/// The current binding of `command` as a SwiftUI `KeyboardShortcut`, from
-/// the same parse that `HotkeyMenuSync` writes to the item, so the two give
-/// one key. nil, no key in the menu, when the command has no hotkey, no
-/// binding, or a binding that a menu cannot show.
+/// The current keybind of `action` on a `Button` in a SwiftUI `.contextMenu`
+/// (issue 1083). A closed `.contextMenu` answers no chord, so `KeyRouter`
+/// stays the one owner of the keybind. `ProjectCardMenuTests` checks it.
+///
+/// SwiftUI keeps the menu of the last draw. The modifier reads
+/// `Preferences.hotkeyVersion`, so a rebind draws the item again.
+struct ContextMenuKeybind: ViewModifier {
+    let action: HotkeyAction
+
+    func body(content: Content) -> some View {
+        content.keyboardShortcut(shortcut)
+    }
+
+    private var shortcut: KeyboardShortcut? {
+        _ = Preferences.shared.hotkeyVersion
+        return menuShortcut(for: action)
+    }
+}
+
+/// The current binding of `action` as a SwiftUI `KeyboardShortcut`, from
+/// the same parse that `HotkeyMenuSync` writes to a menu item, so the two
+/// give one key. nil, no key in the menu, when the action has no binding,
+/// or a binding that a menu cannot show.
 @MainActor
-private func menuShortcut(for command: AppCommand) -> KeyboardShortcut? {
-    guard let action = command.hotkeyAction,
-          let parsed = HotkeyRegistry.parseShortcut(HotkeyRegistry.selectedShortcutString(for: action)),
+private func menuShortcut(for action: HotkeyAction) -> KeyboardShortcut? {
+    guard let parsed = HotkeyRegistry.parseShortcut(HotkeyRegistry.selectedShortcutString(for: action)),
           let key = HotkeyMenuSync.keyEquivalentString(for: parsed.keyToken).flatMap(\.first)
     else { return nil }
     var modifiers: EventModifiers = []
