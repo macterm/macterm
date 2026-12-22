@@ -125,7 +125,9 @@ struct MainWindow: View {
         // fullSizeContentView window, not something we do separately. Read in
         // body so flipping the setting re-applies live.
         let chromeHidden = preferences.hideTitleBar
-        let showsSidebarAddButton = preferences.showSidebarAddButton
+        // Hidden with the sidebar: a collapsed column moves its items to the
+        // toolbar's overflow menu (UI review 1113).
+        let showsSidebarAddButton = preferences.showSidebarAddButton && windowState.sidebarVisible
         return NavigationSplitView(columnVisibility: $columnVisibility) {
             SidebarContent(
                 presentation: sidebarPresentation,
@@ -158,8 +160,8 @@ struct MainWindow: View {
             // rows actually start at the window's top edge.
             .ignoresSafeArea(chromeHidden ? .container : [], edges: .top)
             // A toolbar item of the sidebar column, left of the sidebar
-            // toggle: AppKit hides it with the column (issue 1057). The
-            // Settings toggle removes the item and leaves no empty slot.
+            // toggle (issue 1057). It is hidden while the sidebar is
+            // collapsed or the setting is off.
             .modifier(SidebarAddToolbar(isShown: showsSidebarAddButton, appState: appState, projectStore: projectStore))
         } detail: {
             ZStack {

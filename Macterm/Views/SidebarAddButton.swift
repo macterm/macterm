@@ -11,29 +11,35 @@ struct SidebarAddButton: View {
     let projectStore: ProjectStore
 
     var body: some View {
-        Button {
+        // The toolbar's own form of a button (a title and a symbol), as the
+        // Project Insights button: the toolbar draws it as one round button.
+        // A `Label` with `.iconOnly` in the item drew a wide pill whose right
+        // half did nothing (UI review 1113).
+        Button(
+            String(
+                localized: "sidebar.addButton.label",
+                defaultValue: "Add",
+                comment: "Accessibility label of the plus button of the sidebar's toolbar"
+            ),
+            systemImage: "plus"
+        ) {
             SidebarAddMenu.popUp(in: AppCommandContext(appState: appState, projectStore: projectStore))
-        } label: {
-            Label(
-                String(
-                    localized: "sidebar.addButton.label",
-                    defaultValue: "Add",
-                    comment: "Accessibility label of the plus button of the sidebar's toolbar"
-                ),
-                systemImage: "plus"
-            )
-            .labelStyle(.iconOnly)
         }
     }
 }
 
 /// The toolbar of the sidebar column: the plus button, left of the sidebar
 /// toggle (Ethan, UI review 1087). The `.automatic` placement keeps it in the
-/// sidebar's part of the toolbar, so AppKit hides it with the column;
-/// `.navigation` puts it at the leading edge of the window's toolbar, outside
-/// that part. On macOS 26 and later the toggle is declared after it, so the
-/// order is the plus button, then the toggle. Before macOS 26 SwiftUI cannot
-/// move the toggle, and AppKit decides the order.
+/// sidebar's part of the toolbar; `.navigation` puts it at the leading edge of
+/// the window's toolbar, outside that part. On macOS 26 and later the toggle
+/// is declared after it, so the order is the plus button, then the toggle.
+/// Before macOS 26 SwiftUI cannot move the toggle, and AppKit decides the order.
+///
+/// `isShown` is false while the sidebar is collapsed or the setting is off.
+/// The item itself is then hidden (`ToolbarContent.hidden`, macOS 15 and
+/// later), not its content: an item with no content left a sliver left of the
+/// toggle, and a collapsed sidebar moved the item to the `>>` overflow menu
+/// (UI review 1113). On macOS 14 the item leaves the toolbar.
 struct SidebarAddToolbar: ViewModifier {
     let isShown: Bool
     let appState: AppState
@@ -42,21 +48,23 @@ struct SidebarAddToolbar: ViewModifier {
     func body(content: Content) -> some View {
         if #available(macOS 26.0, *) {
             content.toolbar {
-                if isShown {
-                    ToolbarItem(placement: .automatic) {
-                        SidebarAddButton(appState: appState, projectStore: projectStore)
-                    }
-                }
+                item.hidden(!isShown)
                 DefaultToolbarItem(kind: .sidebarToggle, placement: .automatic)
+            }
+        } else if #available(macOS 15.0, *) {
+            content.toolbar {
+                item.hidden(!isShown)
             }
         } else {
             content.toolbar {
-                if isShown {
-                    ToolbarItem(placement: .automatic) {
-                        SidebarAddButton(appState: appState, projectStore: projectStore)
-                    }
-                }
+                if isShown { item }
             }
+        }
+    }
+
+    private var item: some ToolbarContent {
+        ToolbarItem(placement: .automatic) {
+            SidebarAddButton(appState: appState, projectStore: projectStore)
         }
     }
 }
