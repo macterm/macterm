@@ -19,7 +19,7 @@ struct MarkdownPane: View {
 
     var body: some View {
         let surface = SurfaceRegistry.shared.surface(for: pane, in: host)
-        if let url = pane.localMarkdownURL {
+        if let url = pane.markdownURL {
             MarkdownDocument(
                 pane: pane,
                 surface: surface,
@@ -66,8 +66,7 @@ struct MarkdownPane: View {
     }
 }
 
-/// A file that this Mac cannot read yet: a file on a host (issue 1011) or
-/// What's New (issue 1010). The pane shows the path, and a click focuses it.
+/// A file that the view cannot read yet: What's New (issue 1010). The pane shows the path, and a click focuses it.
 private struct MarkdownPanePlaceholder: View {
     let file: String
     let onFocus: () -> Void
@@ -260,10 +259,13 @@ enum MarkdownPaneMenu {
             view?.textView.copy(nil)
         })
         menu.addItem(ActionMenuItem(String(localized: "Open in Editor")) { [weak view] in view?.edit() })
-        menu.addItem(ActionMenuItem(String(localized: "Open with Default App")) { [weak view] in
-            guard let view else { return }
-            NSWorkspace.shared.open(view.url)
-        })
+        // An app of this Mac cannot open a file on a host.
+        if view.url.isFileURL {
+            menu.addItem(ActionMenuItem(String(localized: "Open with Default App")) { [weak view] in
+                guard let view else { return }
+                NSWorkspace.shared.open(view.url)
+            })
+        }
         menu.addItem(ActionMenuItem(String(localized: "Reload")) { [weak view] in view?.reload() })
         menu.addItem(.separator())
         menu.addItem(ActionMenuItem(String(localized: "Split Right"), hotkey: .splitRight) { onSplit(.horizontal, .second) })

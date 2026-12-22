@@ -60,6 +60,18 @@ final class Pane: Identifiable {
         return URL(fileURLWithPath: markdownFile)
     }
 
+    /// The Markdown file that the document view reads: on this Mac, or on
+    /// the host of a remote pane (`RemoteFile`).
+    var markdownURL: URL? {
+        localMarkdownURL ?? remoteMarkdownFile?.url
+    }
+
+    /// The Markdown file of a remote pane, on its host.
+    var remoteMarkdownFile: RemoteFile? {
+        guard let markdownFile, markdownFile.hasPrefix("/"), let target = RemoteHosts.Target(self) else { return nil }
+        return RemoteFile(destination: target.destination, path: markdownFile)
+    }
+
     /// What the pane shows. Only the file can change (`showMarkdown`).
     private(set) var content: Content
     /// The raw slug this pane's session was named under, so a split-off

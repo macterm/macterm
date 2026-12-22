@@ -17,6 +17,8 @@ final class MarkdownMediaCell: NSTextAttachmentCell {
     /// The size changed: the text needs a new layout around the cell.
     var onSize: () -> Void = {}
     var loader = MarkdownMediaLoader.shared
+    /// Reads the files of the document's host.
+    var files: RemoteFileReader?
 
     /// The size of the image or the video, once it is there.
     private(set) var natural: CGSize?
@@ -136,26 +138,47 @@ final class MarkdownMediaCell: NSTextAttachmentCell {
         isLoaded = true
         switch media.kind {
         case .image:
-            guard case let .web(url) = media.source else { return }
-            Task { [weak self, loader] in
-                guard let image = await loader.image(url) else { return }
+            Task { [weak self, loader, files, media] in
+                let image: NSImage?
+                switch media.source {
+                case .file: return
+                case let .web(url): image = await loader.image(url)
+                case let .host(file):
+                    do {
+                        image = try await files?.data(file.path, limit: MarkdownMediaLoader.imageLimit).asImage
+                    } catch RemoteFileReader.Failure.notConnected {
+                        // The next draw tries again. The view draws when
+                        // the host connects.
+                        self?.isLoaded = false
+                        return
+                    } catch {
+                        return
+                    }
+                }
+                guard let image else { return }
                 self?.show(image)
                 self?.onSize()
             }
         case let .video(loops, autoplays):
             if !media.playsInText { return showBox() }
-            Task { [weak self, loader, media] in
-                let file: URL? = switch media.source {
-                case let .file(url): url
-                case let .web(url): await loader.video(url)
+            Task { [weak self, loader, files, media] in
+                var remote: MarkdownRemoteVideo?
+                let asset: AVURLAsset?
+                switch media.source {
+                case let .file(url): asset = AVURLAsset(url: url)
+                case let .web(url): asset = await loader.video(url).map { AVURLAsset(url: $0) }
+                case let .host(file):
+                    if let files { remote = await MarkdownRemoteVideo.open(file, files: files) }
+                    asset = remote?.asset
                 }
-                guard let file, let size = await Self.videoSize(file) else {
+                guard let asset, let size = await Self.videoSize(asset) else {
                     self?.showBox()
                     return
                 }
                 guard let self else { return }
                 let player = MarkdownVideoPlayer(
-                    url: file,
+                    asset: asset,
+                    remote: remote,
                     loops: loops,
                     autoplays: autoplays,
                     reduceMotion: reduceMotion
@@ -184,8 +207,7 @@ final class MarkdownMediaCell: NSTextAttachmentCell {
     }
 
     /// The size of a video that AVFoundation can play, or nil.
-    nonisolated private static func videoSize(_ url: URL) async -> CGSize? {
-        let asset = AVURLAsset(url: url)
+    nonisolated private static func videoSize(_ asset: AVURLAsset) async -> CGSize? {
         guard await (try? asset.load(.isPlayable)) == true,
               let track = try? await asset.loadTracks(withMediaType: .video).first,
               let (size, transform) = try? await track.load(.naturalSize, .preferredTransform)
@@ -194,6 +216,10 @@ final class MarkdownMediaCell: NSTextAttachmentCell {
         let result = CGSize(width: abs(turned.width), height: abs(turned.height))
         return result.width > 0 && result.height > 0 ? result : nil
     }
+}
+
+private extension Data {
+    var asImage: NSImage? { NSImage(data: self) }
 }
 
 /// A click on an image belongs to the text: a link, or a selection.
@@ -249,7 +275,8 @@ final class MarkdownPlayerView: AVPlayerView {
 }
 
 /// A video that does not play in the text, such as WebM: its label and
-/// Open in Browser. A narrow box puts the button under the name, so the name
+/// Open in Browser. A video on a host has only its label, because no browser
+/// can read it. A narrow box puts the button under the name, so the name
 /// always shows (UI review 1054).
 final class MarkdownVideoBox: NSBox {
     /// Under this width, the button goes under the name.
@@ -277,6 +304,7 @@ final class MarkdownVideoBox: NSBox {
             action: nil
         )
         let title = NSStackView(views: [icon, name])
+        if case .host = media.source { button.isHidden = true }
         row = NSStackView(views: [title, button])
         super.init(frame: .zero)
         button.target = self

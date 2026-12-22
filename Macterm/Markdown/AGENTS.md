@@ -10,7 +10,7 @@ This file loads when you work in `Macterm/Markdown/`. The root `AGENTS.md` has t
 - **One function opens a file** (`AppState.openMarkdown`): the pane of the tab that shows the file gets the focus, else a split beside the focused pane, else a new tab. Preview Markdown File… (`AppCommand.previewMarkdownFile`, ⌘⇧M) calls it. A file that Finder opens with Macterm and a Files pick call it while Preview Markdown files is on (`AppState.openPreviewedMarkdown`, `Preferences.previewMarkdownFiles`, on by default). With the setting off, Return in Files opens the editor. Option-Return always opens the default app.
 - **A link, Back and Forward write the file to the model** (`ModelWriter.paneSet` with `markdown`), so the CLI and the other windows see it. A change from the model opens the file in the view (`MarkdownView.open`), which calls no `onNavigate`.
 - The focus goes to the view through `FocusRestoration`, as for a terminal (`surface.contentView`). A click in the view focuses the pane (`MarkdownView.onFocus`).
-- A file on a host and `macterm:whats-new` show their path until the view can read them (`Pane.localMarkdownURL` is nil).
+- `macterm:whats-new` shows its path until the view can read it (`Pane.markdownURL` is nil).
 - The context menu is `MarkdownPaneMenu`: Back, Forward, Copy, Open in Editor, Open with Default App, Reload, then the splits and Zoom.
 - **Edit is one function** (`MarkdownView.edit`): the Edit pill of the pane (a `ModePill` as the other pills, the first of the row: Edit, Back, Zoomed), ⌘E, Open in Editor of the menu and the button of an empty state. It opens the file where a ⌘-click on the path would open it (`AppState.openInEditor`).
 - The pane draws the system text background only where the window's background gives the text a contrast under 4.5 (`MarkdownHostView.needsTextBackground`).
@@ -32,7 +32,7 @@ This file loads when you work in `Macterm/Markdown/`. The root `AGENTS.md` has t
 
 - **An image or a video is a `MarkdownMediaCell` in the text.** It is a TextKit 1 attachment cell. The cell gives the space.
 - **`MarkdownTextView.placeMedia` puts a real view in that space before each draw**: `MarkdownImageView` (`NSImageView`, which plays a GIF) or `MarkdownPlayerView` (`AVPlayerView`). Never place a view during a draw: it is then missing after a change. Only the cells near the screen have views.
-- **One rule gives the sources** (`MarkdownMedia.Source`): a local file, or `https`. A source that the rule refuses shows the alt text.
+- **One rule gives the sources** (`MarkdownMedia.Source`): a local file, a file on the document's host, or `https`. A source that the rule refuses shows the alt text.
 - **The web gets no cookie and no referrer** (`MarkdownMediaLoader`). Its session has no cookie store. A redirect goes only to `https`. The bytes go to a file as they come, and a file over the limit stops: 20 MB for an image, 100 MB for a video.
 - **A video plays only from a local MP4 or QuickTime file** (`MarkdownMediaLoader.videoExtensions`). A web video is first a file of its own. Another type, such as a playlist, would let the player get more from the web by itself.
 - A local image has its size before the first draw. A web image and a video take their space when they arrive. Until then, and when it cannot load, the cell draws its label: the alt text, or the file name of a video. A copy has the label in the place of the cell.
@@ -44,6 +44,19 @@ This file loads when you work in `Macterm/Markdown/`. The root `AGENTS.md` has t
 - A video that does not play in the text (WebM, or one that does not load) is a `MarkdownVideoBox`: its label and Open in Browser. The label is cut in the middle and stays in the box. A box under `MarkdownVideoBox.rowWidth` puts the button under the label, so the label always shows.
 - **A video with no controls takes every click itself** (`MarkdownPlayerView.hitTest`). After the first click, AVPlayerView puts views of its own over the video, and they take the next clicks. `MarkdownPaneTests` clicks it through the real pane.
 - A new text of the same file (a reload, a new text size) takes the cells of the text before (`MarkdownBuilder` `reusing:`). A video then plays on, and a web image does not load again. A local image is read again, because the reload can come from a new image.
+
+## A file on a host
+
+A pane with a `host` shows a file of that host (design 019 §5). A ⌘-click on a Markdown path in a remote pane opens it (`AppState.openClickedLink`).
+
+- **Its URL is a `RemoteFile`**, with a scheme of its own. A link, an image and a video of the document are on the same host. No code gives such a URL to `FileManager`, Finder or an app of this Mac.
+- **`RemoteFileReader` reads it with `file.read`**, one request at a time. A request is 1 MiB at most, and it starts smaller: a large answer on a slow link holds back the panes and the ping of the link. The blocks of videos take 64 MiB of memory at most for each view.
+- **The view never connects by itself** (`RemoteHost.fileAccess`). Only the Connect button can ask for a login or install the server. The view reads by itself when the host connects.
+- A text on screen stays when the connection ends. An image that waits for the connection loads after it, and so does a video (`MarkdownRemoteVideo`).
+- The file does not reload by itself. Reload reads it again, with its images and videos.
+- The spinner shows after 0.3 s, and only with no text on screen.
+- The empty states and the tooltip of the tab show `host:path` (`RemoteFile.displayPath`).
+- Edit opens the editor of the host, in a remote pane (`TextFileEditor.typedCommand(hostPath:)`). The menu has no Open with Default App.
 
 ## The color of code
 
@@ -59,8 +72,8 @@ This file loads when you work in `Macterm/Markdown/`. The root `AGENTS.md` has t
 - **The view draws no background.** The host's shows through. The light or dark look is the appearance of the host.
 - **The keys of the view are in `MarkdownView.Key`.** ⌘← and ⌘→ are Back and Forward, and go on when there is nothing to go to. AppKit asks every view of a window for a key equivalent, so the view answers only while it has the keys. They are fixed and are not `AppCommand`s. In a terminal window, `KeyRouter` sees each key first. ⌘[ (Previous Project) and ⌘R (Rename Tab) are not keys of the view.
 - Escape closes the find bar. With none, it goes to the host.
-- **A link never runs a file** (`MarkdownLink`). Web and mail addresses go to their default app, Markdown files open in the same view, and any other local file shows in Finder. All other schemes do nothing.
-- The file reloads at each change (`MarkdownFileWatcher`), and the text on screen stays on screen (`MarkdownView.index(_:from:to:)`). A file that is gone keeps its last text, because an editor can replace the file.
+- **A link never runs a file** (`MarkdownLink`). Web and mail addresses go to their default app, Markdown files open in the same view, and any other local file shows in Finder. Another file on a host does nothing. All other schemes do nothing.
+- A local file reloads at each change (`MarkdownFileWatcher`), and the text on screen stays on screen (`MarkdownView.index(_:from:to:)`). A file that is gone keeps its last text, because an editor can replace the file.
 
 ## Tests
 

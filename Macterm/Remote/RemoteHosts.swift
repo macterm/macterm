@@ -338,6 +338,19 @@ final class RemoteHosts {
         return HostCommands.processFolder(code: result.code, output: String(decoding: result.output.bytes, as: UTF8.self))
     }
 
+    /// `path` with its `~` replaced by the home folder on the host, for a
+    /// ⌘-click on a path. It uses only a connection that is up: the host's
+    /// server, or ssh on a host with none. nil when neither answers.
+    func expand(_ path: String, destination: String, timeout: Duration = .seconds(2)) async -> String? {
+        var output: String?
+        if let result = await run(HostCommands.expandArgv(path: path), destination: destination, timeout: timeout) {
+            output = String(decoding: result.output.bytes, as: UTF8.self)
+        } else if SSHConnections.isValidDestination(destination), let command = HostCommands.expandCommand(path: path) {
+            output = try? await connections.run(destination, command, login: false, timeout: timeout).stdout
+        }
+        return output.flatMap(HostCommands.expandedPath)
+    }
+
     /// What `directory` is on the host, for a remote folder field as the
     /// user types (`HostFolderLister.check`). Over the host's ssh
     /// connection, only one that is up, as `listFolders`: a keystroke never

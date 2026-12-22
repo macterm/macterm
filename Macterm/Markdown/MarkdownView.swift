@@ -95,8 +95,21 @@ final class MarkdownView: NSView {
     var highlighter = MarkdownHighlighter.shared
     private var coloring: Task<Void, Never>?
 
-    init(url: URL) {
+    // A file on a host.
+    private let hosts: RemoteHosts
+    /// The host of the file, and the reader of its files.
+    private var remote: (host: RemoteHost, files: RemoteFileReader)?
+    private var isReadingRemote = false
+    /// The connection of the host changed during a read.
+    private var hostChangedInRead = false
+    private var spinner: Task<Void, Never>?
+    private weak var spinnerView: NSView?
+    /// A read that takes longer shows a spinner.
+    static let spinnerDelay: Duration = .milliseconds(300)
+
+    init(url: URL, hosts: RemoteHosts = .shared) {
         self.url = url
+        self.hosts = hosts
         super.init(frame: NSRect(x: 0, y: 0, width: 820, height: 800))
         scrollView.hasVerticalScroller = true
         scrollView.drawsBackground = false
@@ -148,6 +161,16 @@ final class MarkdownView: NSView {
         if event.keyCode == 53 { cancelOperation(nil) } else { super.keyDown(with: event) }
     }
 
+    /// A click on an empty state gives it the keys.
+    override func mouseDown(with event: NSEvent) {
+        guard scrollView.superview == nil else { return super.mouseDown(with: event) }
+        focus()
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        scrollView.superview == nil ? contextMenu?(self) : super.menu(for: event)
+    }
+
     /// Escape closes the find bar. With none, the host decides.
     override func cancelOperation(_: Any?) {
         if scrollView.isFindBarVisible {
@@ -175,13 +198,30 @@ final class MarkdownView: NSView {
         self.url = url
         content = nil
         target = (position, openSections)
-        watcher = MarkdownFileWatcher(url: url) { [weak self] in self?.reload() }
+        spinner?.cancel()
+        isReadingRemote = false
+        if let file = RemoteFile(url) {
+            watcher = nil
+            follow(host: file.destination)
+        } else {
+            watcher = MarkdownFileWatcher(url: url) { [weak self] in self?.reload() }
+            remote = nil
+        }
         read()
     }
 
     /// Reads the file again and keeps the place. A change during the first
     /// read starts that read again, for the same place.
     func reload() {
+        if remote != nil {
+            // An empty state can come between the two texts, so the place is
+            // kept here.
+            if case .text = content {
+                let visit = visit
+                target = (visit.position, visit.openSections)
+            }
+            return read()
+        }
         if content != nil { target = (nil, [:]) }
         read()
     }
@@ -189,6 +229,7 @@ final class MarkdownView: NSView {
     /// Reads and parses the file, not on the main thread, then shows it.
     private func read() {
         reading?.cancel()
+        if let remote, let file = RemoteFile(url) { return read(file, remote.host, remote.files) }
         let url = url
         let shown = content
         reading = Task { [weak self] in
@@ -206,6 +247,111 @@ final class MarkdownView: NSView {
         }
     }
 
+    // MARK: A file on a host
+
+    /// Reads the file over the host's link that is up. It never connects by
+    /// itself: only the user's click on Connect can ask for a login.
+    private func read(_ file: RemoteFile, _ host: RemoteHost, _ files: RemoteFileReader) {
+        isReadingRemote = false
+        switch host.fileAccess {
+        case .notConnected: return showRemote(.notConnected, outline: nil)
+        case .needsServer: return showRemote(.needsServer, outline: nil)
+        case .connecting: return showSpinner()
+        case .ready: break
+        }
+        showSpinner()
+        isReadingRemote = true
+        hostChangedInRead = false
+        reading = Task { [weak self] in
+            let (content, outline) = await Task.detached(priority: .userInitiated) {
+                let content = await MarkdownFile.read(file.path, from: files)
+                guard case let .text(text) = content else { return (content, MarkdownOutline?.none) }
+                return (content, MarkdownOutline(MarkdownParser.parse(text)))
+            }.value
+            guard !Task.isCancelled, let self else { return }
+            isReadingRemote = false
+            // The old link ended, and the host has a new one or connects.
+            if content == .notConnected, hostChangedInRead { return read(file, host, files) }
+            showRemote(content, outline: outline)
+        }
+    }
+
+    private func showRemote(_ content: MarkdownFileContent, outline: MarkdownOutline?) {
+        spinner?.cancel()
+        // Images and videos of the text before are not used again: Reload
+        // reads them from the host.
+        builder = nil
+        self.content = content
+        show(content, outline: outline)
+    }
+
+    /// Shows a spinner after a time, unless a text is on screen.
+    private func showSpinner() {
+        spinner?.cancel()
+        if case .text = content { return }
+        spinner = Task { [weak self] in
+            try? await Task.sleep(for: Self.spinnerDelay)
+            guard !Task.isCancelled, let self else { return }
+            let view = NSHostingView(rootView: ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity))
+            view.sizingOptions = []
+            spinnerView = view
+            show(view)
+        }
+    }
+
+    /// Whether the spinner is on screen.
+    var showsSpinner: Bool { spinnerView?.superview === self }
+
+    private func follow(host destination: String) {
+        guard remote?.host.destination != destination else { return }
+        let host = hosts.host(destination)
+        let files = RemoteFileReader { [weak host] in
+            guard case let .ready(link) = host?.fileAccess else { return nil }
+            return link
+        }
+        remote = (host, files)
+        observe(host)
+    }
+
+    private func observe(_ host: RemoteHost) {
+        withObservationTracking {
+            _ = host.fileAccess
+        } onChange: { [weak self, weak host] in
+            Task { @MainActor in
+                guard let self, let host, self.remote?.host === host else { return }
+                self.observe(host)
+                self.hostDidChange()
+            }
+        }
+    }
+
+    /// A file that waits for the host is read when the host connects. A text
+    /// on screen stays, and only its images that wait are read.
+    private func hostDidChange() {
+        if isReadingRemote {
+            hostChangedInRead = true
+            return
+        }
+        switch content {
+        case nil,
+             .notConnected,
+             .needsServer: read()
+        case .text: textView.needsDisplay = true
+        default: break
+        }
+    }
+
+    /// The Connect button of an empty state.
+    func connect() {
+        guard let host = remote?.host else { return }
+        Task { [weak self] in
+            await host.connectForFiles()
+            guard let self, remote?.host === host, !isReadingRemote else { return }
+            if case .text = content { return }
+            read()
+        }
+    }
+
     /// Waits for the read of the file that runs now.
     func waitForLoad() async {
         await reading?.value
@@ -216,9 +362,13 @@ final class MarkdownView: NSView {
         guard let outline else {
             logger.info("cannot show the file: \(String(describing: content), privacy: .public)")
             builder = nil
-            let view = NSHostingView(rootView: MarkdownProblemView(content: content, url: url) { [weak self] in
-                self?.edit()
-            })
+            let view = NSHostingView(rootView: MarkdownProblemView(
+                content: content,
+                url: url,
+                openInEditor: { [weak self] in self?.edit() },
+                connect: { [weak self] in self?.connect() },
+                reload: { [weak self] in self?.reload() }
+            ))
             view.sizingOptions = []
             show(view)
             return
@@ -235,6 +385,7 @@ final class MarkdownView: NSView {
         // A new text of the same file keeps its images and videos.
         let cells = textView.string.isEmpty || builder == nil ? [] : textView.mediaCells
         let builder = MarkdownBuilder(outline: outline, document: url, scale: scale, openSections: openSections, reusing: cells)
+        builder.files = remote?.files
         self.builder = builder
         textView.scale = scale
         let text = builder.build()
@@ -378,13 +529,17 @@ final class MarkdownView: NSView {
         case let .web(url):
             NSWorkspace.shared.open(url)
         case let .document(url, anchor):
-            guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { return NSSound.beep() }
+            // A file on a host has no check: its empty state says that it
+            // is not there.
+            guard !url.isFileURL || FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else {
+                return NSSound.beep()
+            }
             back.append(visit)
             forward = []
             load(url, at: anchor.map(Position.anchor) ?? .top)
             onNavigate()
         case let .file(url):
-            guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { return NSSound.beep() }
+            guard url.isFileURL, FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { return NSSound.beep() }
             NSWorkspace.shared.activateFileViewerSelecting([url])
         case .none:
             NSSound.beep()
@@ -502,22 +657,42 @@ struct MarkdownProblemView: View {
     let content: MarkdownFileContent
     let url: URL
     let openInEditor: () -> Void
+    let connect: () -> Void
+    let reload: () -> Void
 
     var body: some View {
         ContentUnavailableView {
-            Label(title, systemImage: "doc.text")
+            Label(title, systemImage: needsHost ? "network.slash" : "doc.text")
         } description: {
+            if content == .needsServer {
+                Text("Macterm needs its server on the host to show this file.")
+            }
             Text(verbatim: detail)
         } actions: {
-            if content != .unreadable {
+            if needsHost {
+                Button(String(
+                    localized: "markdown.connect",
+                    defaultValue: "Connect",
+                    comment: "Button of a Markdown pane whose file is on an ssh host with no connection: connect to the host"
+                ), action: connect)
+            } else if content != .unreadable {
                 Button("Open in Editor", action: openInEditor)
+            } else if RemoteFile(url) != nil {
+                // A file on a host does not reload by itself.
+                Button("Reload", action: reload)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    private var needsHost: Bool {
+        content == .notConnected || content == .needsServer
+    }
+
     private var title: String {
         switch content {
+        case .notConnected,
+             .needsServer: String(localized: "Not Connected", comment: "Title of a Markdown pane whose file is on an ssh host")
         case .tooLarge: String(localized: "This File Is Too Large")
         case .notText: String(localized: "This File Is Not Text")
         case .unreadable,
@@ -529,8 +704,7 @@ struct MarkdownProblemView: View {
         switch content {
         case .tooLarge: String(localized: "Macterm shows Markdown files of 5 MB or less.")
         case .notText: String(localized: "Macterm shows Markdown files in UTF-8 only.")
-        case .unreadable,
-             .text: (url.path(percentEncoded: false) as NSString).abbreviatingWithTildeInPath
+        default: RemoteFile(url)?.displayPath ?? (url.path(percentEncoded: false) as NSString).abbreviatingWithTildeInPath
         }
     }
 }

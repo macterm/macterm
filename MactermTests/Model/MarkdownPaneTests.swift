@@ -293,7 +293,12 @@ struct MarkdownPaneTests {
         #expect(pane.localMarkdownURL?.path == Self.file)
         #expect(pane.liveLocalWorkingDirectory() == "/src/api/docs")
         #expect(Pane(projectPath: "/tmp", projectID: UUID(), markdown: "macterm:whats-new").localMarkdownURL == nil)
-        #expect(Pane(projectPath: "me@box:/src", projectID: UUID(), markdown: Self.file).localMarkdownURL == nil)
+        let remote = Pane(projectPath: "me@box:/src", projectID: UUID(), markdown: Self.file)
+        #expect(remote.localMarkdownURL == nil)
+        #expect(remote.liveLocalWorkingDirectory() == nil)
+        #expect(remote.markdownURL == RemoteFile(destination: "me@box", path: Self.file).url)
+        #expect(remote.remoteMarkdownFile?.displayPath == "box:" + Self.file)
+        #expect(Pane(projectPath: "me@box:/src", projectID: UUID()).markdownURL == nil)
     }
 
     @Test

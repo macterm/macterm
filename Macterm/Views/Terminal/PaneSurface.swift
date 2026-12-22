@@ -133,12 +133,11 @@ final class PaneSurface: Identifiable {
     var contentView: NSView? { _nsView ?? _markdownView }
 
     /// The document view of a Markdown pane, made at the first ask. Nil for
-    /// a terminal pane, after `destroy`, and for a file that this Mac cannot
-    /// read: a file of a remote host or `macterm:whats-new` (issues 1010 and
-    /// 1011 add them).
+    /// a terminal pane, after `destroy`, and for `macterm:whats-new` (issue
+    /// 1010 adds it).
     func ensureMarkdownView() -> MarkdownView? {
         if let existing = _markdownView { return existing }
-        guard !isDestroyed, let url = pane.localMarkdownURL else { return nil }
+        guard !isDestroyed, let url = pane.markdownURL else { return nil }
         let view = MarkdownView(url: url)
         _markdownView = view
         return view
