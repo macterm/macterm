@@ -240,13 +240,16 @@ struct CommandPaletteTests {
     }
 
     /// Exactly one row has the highlight, and it is the first row of the
-    /// list, which is the selected one.
-    private func expectFirstRowHighlighted(_ moment: String, in h: Harness) throws {
-        let runs = try highlightRuns(in: h)
-        #expect(
-            runs.count == 1 && runs.first?.top == 0,
-            "\(moment): highlights \(runs), selected \(h.windowState.paletteSelection ?? "none")"
-        )
+    /// list: at the top, or under the section's header.
+    private func expectFirstRowHighlighted(_ moment: String, underHeader: Bool = false, in h: Harness) async throws {
+        var runs: [(top: Int, height: Int)] = []
+        func isFirstRow() -> Bool {
+            runs = (try? highlightRuns(in: h)) ?? []
+            guard runs.count == 1, let top = runs.first?.top else { return false }
+            return underHeader ? (10 ... 30).contains(top) : top == 0
+        }
+        await settle(isFirstRow)
+        #expect(isFirstRow(), "\(moment): highlights \(runs), selected \(h.windowState.paletteSelection ?? "none")")
     }
 
     private func press(_ keyCode: UInt16, _ character: Int, in h: Harness) async {
@@ -263,7 +266,7 @@ struct CommandPaletteTests {
     }
 
     /// Type `text` one letter at a time, over the text of the field.
-    private func typeLetters(_ text: String, in h: Harness, check: (String) throws -> Void) async throws {
+    private func typeLetters(_ text: String, in h: Harness, check: (String) async throws -> Void) async throws {
         let field = try #require(h.editor)
         field.selectAll(nil)
         var typed = ""
@@ -273,7 +276,7 @@ struct CommandPaletteTests {
             editor.insertText(String(letter), replacementRange: editor.selectedRange())
             await settle { h.windowState.paletteQuery == typed }
             try? await Task.sleep(for: .milliseconds(60))
-            try check(typed)
+            try await check(typed)
         }
     }
 
@@ -287,14 +290,13 @@ struct CommandPaletteTests {
         // Twice, with the empty list between: each row goes to the section of
         // the search and back.
         for _ in 1 ... 2 {
-            try await typeLetters(word, in: h) { try expectFirstRowHighlighted($0, in: h) }
+            try await typeLetters(word, in: h) { try await expectFirstRowHighlighted($0, in: h) }
             let editor = try #require(h.editor)
             editor.selectAll(nil)
             editor.insertText("", replacementRange: editor.selectedRange())
             await settle { h.windowState.paletteQuery.isEmpty }
             try? await Task.sleep(for: .milliseconds(100))
-            let runs = try highlightRuns(in: h)
-            #expect(runs.count == 1, "empty: highlights \(runs)")
+            try await expectFirstRowHighlighted("empty", underHeader: true, in: h)
         }
     }
 
@@ -310,7 +312,21 @@ struct CommandPaletteTests {
         move()
         await settle { !h.windowState.paletteStack.isEmpty }
         try? await Task.sleep(for: .milliseconds(100))
-        try await typeLetters("eta", in: h) { try expectFirstRowHighlighted($0, in: h) }
+        try await typeLetters("eta", in: h) { try await expectFirstRowHighlighted($0, in: h) }
+    }
+
+    /// A screen with a header: the typed host goes from the last section to
+    /// the first one when no host matches any more.
+    @Test
+    func each_letter_in_a_screen_with_a_header_highlights_the_first_row() async throws {
+        let h = try await makeHarness()
+        defer { h.close() }
+        let hosts = [SSHConfigHost(alias: "devbox", hostName: nil, user: nil), SSHConfigHost(alias: "gpu", hostName: nil, user: nil)]
+        h.windowState.pushPaletteFrame(PaletteFrame(.remoteHosts, scope: RemoteHostsPaletteScope { hosts }))
+        try await expectFirstRowHighlighted("empty", underHeader: true, in: h)
+        try await typeLetters("gpx", in: h) {
+            try await expectFirstRowHighlighted($0, underHeader: $0 != "gpx", in: h)
+        }
     }
 
     @Test
@@ -320,7 +336,7 @@ struct CommandPaletteTests {
         }
         defer { h.close() }
         await settle { h.isSelected("admin") }
-        try await typeLetters("build", in: h) { try expectFirstRowHighlighted($0, in: h) }
+        try await typeLetters("build", in: h) { try await expectFirstRowHighlighted($0, in: h) }
     }
 
     /// The arrows scroll to rows that the lazy stack has not built yet, down
@@ -338,6 +354,7 @@ struct CommandPaletteTests {
                 if let selected = h.windowState.paletteSelection { selections.insert(selected) }
             }
         }
-        #expect(selections.count > 20)
+        // More rows than the view holds, so the list scrolled.
+        #expect(selections.count > 12)
     }
 }

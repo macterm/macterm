@@ -1114,7 +1114,8 @@ enum PaletteListEntry: Identifiable {
     case header(section: Int, title: String)
     case item(PaletteItem, index: Int)
 
-    /// Also the id that `scrollTo` finds a row by.
+    /// Also the id that `scrollTo` finds a row by. A row's id is its item's
+    /// id, never its index.
     enum ID: Hashable {
         case header(Int)
         case item(String)
