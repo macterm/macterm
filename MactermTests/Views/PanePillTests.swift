@@ -165,10 +165,84 @@ struct PanePillTests {
         )
         window.contentView = host
         host.layoutSubtreeIfNeeded()
-        func find(_ view: NSView) -> [ArrowCursorArea.CursorView] {
-            (view as? ArrowCursorArea.CursorView).map { [$0] } ?? view.subviews.flatMap(find)
+        return arrowViews(in: host)
+    }
+
+    static func arrowViews(in view: NSView) -> [ArrowCursorArea.CursorView] {
+        (view as? ArrowCursorArea.CursorView).map { [$0] } ?? view.subviews.flatMap(arrowViews(in:))
+    }
+
+    /// The text of a Markdown pane in its scroll view, under a pill.
+    struct TextUnderPill: NSViewRepresentable {
+        let text: MarkdownTextView
+        func makeNSView(context _: Context) -> NSScrollView {
+            let scroll = NSScrollView()
+            scroll.documentView = text
+            return scroll
         }
-        return find(host)
+
+        func updateNSView(_: NSScrollView, context _: Context) {}
+    }
+
+    /// The arrow stays while the pointer moves on a pill over the text of a
+    /// Markdown pane (UI review 1106). The text sets its cursor at each move
+    /// in its tracking area, and the arrow showed only at the entry. On the
+    /// text, the text still sets its cursor.
+    @Test
+    func the_arrow_stays_while_the_pointer_moves_on_a_pill_over_text() throws {
+        let text = MarkdownTextView.make()
+        text.frame = NSRect(x: 0, y: 0, width: 400, height: 300)
+        text.string = String(repeating: "Some text under the pill. ", count: 200)
+        let view = TextUnderPill(text: text)
+            .overlay(alignment: .topTrailing) {
+                ModePill(title: "Edit", systemImage: "pencil", help: "") {}.padding(8)
+            }
+            .frame(width: 400, height: 300)
+        let host = NSHostingView(rootView: view)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.orderFrontRegardless()
+        defer { window.close() }
+        host.layoutSubtreeIfNeeded()
+
+        let arrow = try #require(Self.arrowViews(in: host).first)
+        let pill = arrow.convert(arrow.bounds, to: nil)
+        let onText = NSPoint(x: 100, y: 100)
+        func event(_ type: NSEvent.EventType, at point: NSPoint) throws -> NSEvent {
+            switch type {
+            case .mouseMoved:
+                try #require(NSEvent.mouseEvent(
+                    with: type, location: point, modifierFlags: [], timestamp: 0,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0
+                ))
+            default:
+                try #require(NSEvent.enterExitEvent(
+                    with: type, location: point, modifierFlags: [], timestamp: 0,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil
+                ))
+            }
+        }
+
+        // The text sets its cursor on the text, or this test proves nothing.
+        NSCursor.arrow.set()
+        try text.mouseEntered(with: event(.mouseEntered, at: onText))
+        try text.mouseMoved(with: event(.mouseMoved, at: onText))
+        #expect(NSCursor.current != NSCursor.arrow)
+
+        // The cursor rect gives the arrow at the entry. Each next move keeps it.
+        NSCursor.arrow.set()
+        for share in [0.3, 0.5, 0.7] {
+            let point = NSPoint(x: pill.minX + pill.width * share, y: pill.midY)
+            try text.mouseMoved(with: event(.mouseMoved, at: point))
+            try text.cursorUpdate(with: event(.cursorUpdate, at: point))
+            #expect(NSCursor.current == NSCursor.arrow, "at \(share) of the pill")
+        }
     }
 
     /// A pill that takes clicks has the arrow over it (issue 1080), and the
