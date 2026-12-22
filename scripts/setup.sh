@@ -96,7 +96,10 @@ XCFRAMEWORK_DIR="GhosttyKit.xcframework"
 # manual surface keeps its prompt lines at a resize until the app calls
 # `ghostty_surface_set_prompt_redraw` with true. New C API only. The app does
 # not call it (issue 0860).
-GHOSTTYKIT_TAG="${GHOSTTYKIT_TAG:-build-2026-12-08-32a7125}"
+# build-2026-12-21-f958b12: + downstream patch 0034 (macterm/ghostty#64):
+# `ghostty_config_menu_trigger` returns the trigger of an action that a menu
+# can show, performable triggers included. New C API only.
+GHOSTTYKIT_TAG="${GHOSTTYKIT_TAG:-build-2026-12-21-f958b12}"
 # Which tag the on-disk fork artifacts actually came from. Without this the
 # presence checks below would keep a stale copy forever after a pin bump — the
 # same silent-staleness trap that makes symlinking these artifacts a bad idea.
