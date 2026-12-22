@@ -520,6 +520,8 @@ final class AppState {
         alignKeyWindowTab()
         // The user now looks at the focused pane of this window's tab.
         markActiveTabSeenOnActivation()
+        // What's New that the launch had no window for.
+        openPendingWhatsNew()
     }
 
     /// Point a window at a project, and the app with it when that window is
@@ -1228,6 +1230,39 @@ final class AppState {
     /// when Finder or Files opens a file. Injectable for the same reason.
     @ObservationIgnored
     var previewsMarkdownFiles: () -> Bool = { Preferences.shared.previewMarkdownFiles }
+
+    /// What What's New keeps across launches (`WhatsNew.Store`). Observed:
+    /// the bar of What's New goes away when the user ends the sessions.
+    var whatsNewStore = WhatsNew.Store.live()
+
+    /// The import of this launch found the files of v1: the launch is the
+    /// update to v2, never a fresh install (`AppState.isFreshInstall`).
+    @ObservationIgnored
+    var importedV1Files = false
+
+    /// This launch seeded the first run (`seedFirstRunIfNeeded`): a fresh
+    /// install, which What's New does not open at (`WhatsNew.launchAction`).
+    @ObservationIgnored
+    var seededFreshInstall = false
+
+    /// The launch had to open What's New and had no window. The first
+    /// window that becomes key opens it (`openPendingWhatsNew`).
+    @ObservationIgnored
+    var opensWhatsNewAtKeyWindow = false
+
+    /// The pinned tabs that showed only What's New at the last save. One
+    /// that leaves the model loses its record (`forgetClosedWhatsNewRecords`).
+    @ObservationIgnored
+    var liveWhatsNewPinnedTabIDs: Set<UUID> = []
+
+    /// The v1 sessions on remote hosts (`V1HostSessions`), read from the v1
+    /// files the first time that What's New asks. Tests set it.
+    @ObservationIgnored
+    var v1HostSessionHosts: [V1HostSessions.Host]?
+
+    /// Runs the end of the v1 host sessions. Tests hand in their own.
+    @ObservationIgnored
+    var endV1HostSessionsRun: V1HostSessions.Run = V1HostSessions.liveRun
 
     /// Whether Launch Services opens a clicked file with this app — the one
     /// case a click keeps its line. Injectable for the same reason.
@@ -2847,15 +2882,25 @@ final class AppState {
         // Closing a tab that has a pinned record is an unload, not a
         // removal: sessions end, the record (and its pinned.yaml entry)
         // stays as a dimmed row, and the next launch eager-starts it again.
-        // Unpin is the removal path.
-        if pinnedRecord(tabID) != nil {
+        // Unpin is the removal path. What's New is the exception: it has no
+        // session, and it must not open again by itself.
+        guard model.tabs(of: projectID).contains(where: { $0.id == tabID }) else {
+            if pinnedRecord(tabID) != nil { unloadPinnedTab(tabID) }
+            return
+        }
+        if closesPinnedTabForGood(tabID) {
+            removePinnedRecord(forTab: tabID)
+        } else if pinnedRecord(tabID) != nil {
             unloadPinnedTab(tabID)
             return
         }
-        guard model.tabs(of: projectID).contains(where: { $0.id == tabID }) else { return }
         logger.debug("closeTab: \(tabID, privacy: .public) project=\(projectID, privacy: .public)")
+        let returning = windowsReturning(from: tabID, projectID: projectID)
         // The server ends the sessions of the tab's panes.
         writer.tabClose(tabID)
+        for (window, earlier) in returning {
+            showEarlierSelection(earlier, in: window)
+        }
     }
 
     func closeTab(_ tabID: UUID, projectID: UUID) {
@@ -3534,11 +3579,18 @@ final class AppState {
         }
     }
 
+    /// The question of Close Pane names the pane, the action that the user
+    /// started. Close Pane on the last pane of a tab also closes the tab
+    /// (`closePane`), so then the question says so: the user sees the tab go
+    /// (issue 1109). Close Tab has its own question (`confirmCloseTab`).
     private func confirmClosePane(_ paneID: UUID, projectID: UUID) {
+        let closesTab = model.locate(pane: paneID).map { $0.tab.splitRoot.allPanes().count <= 1 } ?? false
         present(PendingDialog(
             kind: .closePane(paneID: paneID, projectID: projectID),
             title: String(localized: "Close running process?"),
-            message: String(localized: "A process is still running in this pane. Close the pane anyway?"),
+            message: closesTab
+                ? String(localized: "A process is still running in this pane. Closing the pane ends it and closes the tab.")
+                : String(localized: "A process is still running in this pane. Close the pane anyway?"),
             confirmTitle: String(localized: "Close"),
             host: .mainWindow
         ) { [weak self] in self?.closePane(paneID, projectID: projectID) })

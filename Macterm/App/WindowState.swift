@@ -234,6 +234,19 @@ final class WindowState: Identifiable {
     /// Manager adding an entry.
     var passwordEditor: PasswordEditorRequest?
 
+    /// A tab that opened in this window on its own, and what the window
+    /// showed before it (`AppState.showWhatsNew`). When the tab closes, the
+    /// window shows that again (`AppState.closeTabWithoutSaving`).
+    @ObservationIgnored
+    var tabOfItsOwn: TabOfItsOwn?
+
+    struct TabOfItsOwn: Equatable {
+        var tabID: UUID
+        var earlierProjectID: UUID?
+        var earlierTabID: UUID?
+        var earlierShowedProjectScreen: Bool
+    }
+
     init(activeProjectID: UUID? = nil, sidebarWidth: Double? = nil) {
         self.activeProjectID = activeProjectID
         self.sidebarWidth = sidebarWidth ?? Preferences.shared.sidebarWidth

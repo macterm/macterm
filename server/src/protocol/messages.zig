@@ -3563,8 +3563,8 @@ pub const Foreground = struct {
     pub const field_doc = .{
         .idle = "True: the foreground group is the own shell of the session.",
         .shell = "True: the leader of the foreground group is in /etc/shells of the host, also when comm names its script. Null when the host has no /etc/shells.",
-        .comm = "The name of the process: the executable path on macOS, the kernel comm on Linux. For a shell that runs a script and is not the session's shell, the path of the script.",
-        .args = "The command line, with its arguments joined by spaces.",
+        .comm = "The name of the process: the executable path on macOS, the kernel comm on Linux. For a shell that runs a script and is not the session's shell, the path of the script. For sudo, the name of the command that it runs, or sudo while it runs none.",
+        .args = "The command line of the leader, with its arguments joined by spaces. When comm names the command of a sudo whose command line cannot be read, the path of that sudo.",
     };
 };
 

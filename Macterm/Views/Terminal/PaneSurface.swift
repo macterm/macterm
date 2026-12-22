@@ -406,6 +406,9 @@ extension Pane {
     func liveLocalWorkingDirectory() -> String? {
         guard !isRemote else { return nil }
         if markdownFile != nil {
+            // What's New is in the app: a split from it starts where a new
+            // tab of its project starts (home for the pinned project).
+            guard !showsWhatsNew else { return nil }
             return localMarkdownURL.map { $0.deletingLastPathComponent().path(percentEncoded: false) }
                 .map(ProjectPath.normalizedForStorage)
         }

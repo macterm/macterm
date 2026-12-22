@@ -71,7 +71,7 @@ private struct KeyboardShortcutForCommand: ViewModifier {
     let command: AppCommand?
 
     func body(content: Content) -> some View {
-        if let command, let shortcut = swiftUIShortcut(for: command) {
+        if let action = command?.hotkeyAction, let shortcut = swiftUIShortcut(for: action) {
             content.keyboardShortcut(shortcut.key, modifiers: shortcut.modifiers)
         } else {
             content
@@ -79,13 +79,31 @@ private struct KeyboardShortcutForCommand: ViewModifier {
     }
 }
 
+/// The current keybind of `action` on a `Button` in a SwiftUI `.contextMenu`
+/// (issue 1083). A closed `.contextMenu` answers no chord, so `KeyRouter`
+/// stays the one owner of the keybind. `ProjectCardMenuTests` checks it.
+///
+/// SwiftUI keeps the menu of the last draw. The modifier reads
+/// `Preferences.hotkeyVersion`, so a rebind draws the item again.
+struct ContextMenuKeybind: ViewModifier {
+    let action: HotkeyAction
+
+    func body(content: Content) -> some View {
+        content.keyboardShortcut(shortcut)
+    }
+
+    private var shortcut: KeyboardShortcut? {
+        _ = Preferences.shared.hotkeyVersion
+        return swiftUIShortcut(for: action).map { KeyboardShortcut($0.key, modifiers: $0.modifiers) }
+    }
+}
+
 /// Maps Macterm's stringly-typed shortcut (e.g. `cmd+shift+l`) to SwiftUI's
-/// `KeyEquivalent` + `EventModifiers`. Returns nil when the command has no
-/// hotkey, no current binding, or the binding can't be expressed as a single
-/// key (e.g. function keys aren't in Macterm's hotkey grammar yet).
+/// `KeyEquivalent` + `EventModifiers`. Returns nil when the action has no
+/// current binding, or the binding can't be expressed as a single key (e.g.
+/// function keys aren't in Macterm's hotkey grammar yet).
 @MainActor
-private func swiftUIShortcut(for command: AppCommand) -> (key: KeyEquivalent, modifiers: EventModifiers)? {
-    guard let action = command.hotkeyAction else { return nil }
+private func swiftUIShortcut(for action: HotkeyAction) -> (key: KeyEquivalent, modifiers: EventModifiers)? {
     let raw = HotkeyRegistry.selectedShortcutString(for: action)
     let cleaned = raw.lowercased().replacingOccurrences(of: " ", with: "")
     if cleaned.isEmpty || cleaned == "disabled" || cleaned == "none" { return nil }

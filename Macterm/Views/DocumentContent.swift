@@ -31,8 +31,8 @@ final class DocumentContent: PaneContent {
     var view: NSView? { markdownView }
 
     /// The document view, made at the first ask. Nil after `destroy`, and
-    /// for a file that this Mac cannot read: a file of a remote host or
-    /// `macterm:whats-new` (issues 1010 and 1011 add them).
+    /// for a file that this Mac cannot read: a file of a remote host (issue
+    /// 1011 adds it).
     func ensureMarkdownView() -> MarkdownView? {
         if let existing = markdownView { return existing }
         guard surface?.isDestroyed == false, let url = pane.localMarkdownURL else { return nil }

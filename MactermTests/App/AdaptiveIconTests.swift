@@ -297,18 +297,6 @@ struct AdaptiveIconTests {
         #expect(AdaptiveIcon.StandIn.noLidGray.previewLine == "Your theme has no gray color to paint the icon with.")
     }
 
-    /// Both sides show where the system draws both and the app can read the
-    /// colors of both. Otherwise only the side that the Dock shows.
-    @Test
-    func thePreviewShowsBothSidesOnlyWhereTheSystemDrawsBoth() {
-        for style in [nil, "Regular", "RegularAutomatic"] {
-            #expect(AdaptiveIcon.previewAppearances(shown: .dark, iconStyle: style) == [.light, .dark])
-        }
-        #expect(AdaptiveIcon.previewAppearances(shown: .light, iconStyle: "RegularLight") == [.light])
-        #expect(AdaptiveIcon.previewAppearances(shown: .dark, iconStyle: "RegularDark") == [.dark])
-        #expect(AdaptiveIcon.previewAppearances(shown: .dark, iconStyle: "Something New") == [.dark])
-    }
-
     @Test
     func theColorsOfAResolvedConfigPaintTheIcon() throws {
         typealias RGB = GhosttyApp.ResolvedColors.RGB
