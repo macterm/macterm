@@ -108,7 +108,8 @@ final class MactermConfig {
                 cursorMorph: Preferences.shared.cursorMorph,
                 trail: Preferences.shared.cursorTrail
             ),
-            terminal: Preferences.shared.terminalSettings
+            terminal: Preferences.shared.terminalSettings,
+            confirmCloseSurface: BenchmarkControl.confirmCloseSurface ?? Preferences.shared.confirmCloseSurface
         )
         write(Data(body.utf8), to: overridesURL)
     }
@@ -191,14 +192,15 @@ final class MactermConfig {
     /// commented template of `~/.config/macterm/config.ghostty`
     /// (`MactermConfigFile`), so the two can never drift. The user's Ghostty
     /// config overrides any line here without needing to know it exists. Two
-    /// kinds of line live in it (the theme, the font, the font size and the padding are
-    /// Macterm's settings, in the overrides: `TerminalSettings`):
+    /// kinds of line live in it (the theme, the font, the font size, the
+    /// padding and `confirm-close-surface` are Macterm's settings, in the
+    /// overrides: `TerminalSettings`, `Preferences.confirmCloseSurface`):
     ///
     /// - **Macterm's default for a ghostty key Macterm itself applies**, where
     ///   that default departs from ghostty's. Macterm reads `macos-shortcuts`
-    ///   `tab-inherit-working-directory` / `split-inherit-working-directory`,
-    ///   the notification keys and `confirm-close-surface`
-    ///   for its own behavior and has no Settings UI for them; when its
+    ///   `tab-inherit-working-directory` / `split-inherit-working-directory`
+    ///   and the notification keys for its own behavior and has no Settings
+    ///   UI for them; when its
     ///   behavior should differ from ghostty's by default, the difference is a
     ///   line here — never a fallback in `Preferences` — so the user changes
     ///   it the same way as any other key.
@@ -264,11 +266,6 @@ final class MactermConfig {
             line: "clipboard-paste-protection = false",
             note: "Macterm pastes text with no question, also text that can run a command. Set true to ask first."
         ),
-        .init(
-            line: "confirm-close-surface = false",
-            note: "A close ends a running program with no question. Set true to ask first, as Ghostty does.\n"
-                + "With true, the macterm command also refuses to close a running program without --force."
-        ),
     ]
 
     /// The full text of `macterm-defaults.conf`, the first config layer: the
@@ -284,7 +281,8 @@ final class MactermConfig {
         userConfigText: String?,
         shimDirectory: String,
         animations: Animations = .none,
-        terminal: TerminalSettings = .defaults
+        terminal: TerminalSettings = .defaults,
+        confirmCloseSurface: ConfirmCloseSurface = .false
     ) -> String {
         var overrides = [
             // Macterm composites window translucency at the AppKit level —
@@ -335,6 +333,9 @@ final class MactermConfig {
         }
 
         overrides.append(contentsOf: animations.overrideLines)
+        // Settings → General → Closing: the setting wins over the ghostty
+        // config, as the terminal settings do.
+        overrides.append("confirm-close-surface = \(confirmCloseSurface.rawValue)")
         // Settings → Appearance → Terminal: Macterm's settings win over the
         // ghostty config for these keys, with no state where they are not set.
         overrides.append(contentsOf: terminal.overrideLines)
@@ -367,9 +368,9 @@ final class MactermConfig {
             .appendingPathComponent("ssh-bridge", isDirectory: true).path
     }
 
-    /// The user's Ghostty root-config text in load order, read for merging
-    /// their `shell-integration-features` value into the overrides. nil when
-    /// no file is selected or none of the selected files is readable.
+    /// The text of the user's Ghostty config in load order: the root files
+    /// and their `config-file` includes (`GhosttyConfigSource.mergedText`).
+    /// nil when no file is selected or none of the selected files is readable.
     ///
     /// Static so anything else that must consult the user's *stated* config
     /// reads it the same way — `RemoteTerminfo`'s gate deliberately reads this
