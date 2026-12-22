@@ -123,7 +123,8 @@ struct ProcessInspectorTests {
         struct Process: Decodable {
             var pid: pid_t
             var ppid: pid_t
-            var name: String
+            /// nil: the process cannot be read.
+            var name: String?
         }
 
         var `case`: String
@@ -145,7 +146,7 @@ struct ProcessInspectorTests {
         for c in cases {
             let command = ProcessInspector.sudoCommand(
                 of: c.processes[0].pid,
-                isSudo: { pid in c.processes.first { $0.pid == pid }.map { $0.name == "sudo" } },
+                isSudo: { pid in c.processes.first { $0.pid == pid }?.name.map { $0 == "sudo" } },
                 onlyChild: { pid in
                     let children = c.processes.filter { $0.ppid == pid }
                     return children.count == 1 ? children[0].pid : nil

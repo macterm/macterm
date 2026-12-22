@@ -67,5 +67,21 @@
       { "pid": 12, "ppid": 11, "name": "btop" }
     ],
     "command": null
+  },
+  {
+    "case": "the command cannot be read",
+    "processes": [
+      { "pid": 10, "ppid": 1, "name": "sudo" },
+      { "pid": 11, "ppid": 10, "name": null }
+    ],
+    "command": null
+  },
+  {
+    "case": "a chain with no end",
+    "processes": [
+      { "pid": 10, "ppid": 11, "name": "sudo" },
+      { "pid": 11, "ppid": 10, "name": "sudo" }
+    ],
+    "command": null
   }
 ]

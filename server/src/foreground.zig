@@ -205,6 +205,28 @@ pub fn sudoCommand(leader: lib_posix.pid_t, processes: anytype) ?lib_posix.pid_t
 /// read must end.
 const sudo_depth_max = 16;
 
+/// The name and the command line that a report gives for the leader of the
+/// foreground group. `command` is the process that sudo runs
+/// (`sudoCommand`). A shell that runs a script is named by the script
+/// (`man` is a `/bin/sh` script on macOS), and the session's own shell
+/// (`idle`) keeps its name. `args` is the leader's. When the leader is sudo
+/// and its arguments cannot be read (macOS, root's process), `args` is
+/// its path: it says that the program in front is sudo, not `comm`. The
+/// fields are slices of the arguments, and the `args` have a NUL between
+/// two arguments, as `scriptPath` needs them.
+pub fn displayed(leader: Process, command: ?Process, idle: bool, etc_shells: ?[]const u8) Process {
+    const named = command orelse leader;
+    var shown: Process = .{ .comm = named.comm, .args = leader.args };
+    if (command != null and leader.args.len == 0) shown.args = leader.comm;
+    if (idle) return shown;
+    if (etc_shells) |shells| {
+        if (isListedShell(shells, named.comm)) {
+            if (scriptPath(named.args)) |script| shown.comm = script;
+        }
+    }
+    return shown;
+}
+
 /// The process table of this host, for `sudoCommand`. sudo and its command
 /// run as another user, so this reads only what every user can read.
 pub const LiveProcesses = struct {
@@ -495,10 +517,11 @@ test "foreground: sudoCommand passes the fixtures that the app's tests share" {
     const Table = struct {
         processes: []const Entry,
 
-        const Entry = struct { pid: lib_posix.pid_t, ppid: lib_posix.pid_t, name: []const u8 };
+        /// A process with no name cannot be read.
+        const Entry = struct { pid: lib_posix.pid_t, ppid: lib_posix.pid_t, name: ?[]const u8 };
 
         pub fn isSudo(t: @This(), pid: lib_posix.pid_t) ?bool {
-            for (t.processes) |p| if (p.pid == pid) return std.mem.eql(u8, p.name, "sudo");
+            for (t.processes) |p| if (p.pid == pid) return std.mem.eql(u8, p.name orelse return null, "sudo");
             return null;
         }
 
@@ -520,6 +543,31 @@ test "foreground: sudoCommand passes the fixtures that the app's tests share" {
         errdefer std.debug.print("case: {s}\n", .{c.case});
         const table: Table = .{ .processes = c.processes };
         try testing.expectEqual(c.command, sudoCommand(c.processes[0].pid, table));
+    }
+}
+
+test "foreground: displayed names sudo by its command, and the command's shell by its script" {
+    const shells = "/bin/sh\n/bin/zsh\n";
+    const sudo: Process = .{ .comm = "/usr/bin/sudo", .args = "sudo\x00x" };
+    const Case = struct { leader: Process, command: ?Process, idle: bool = false, comm: []const u8, args: []const u8 };
+    for ([_]Case{
+        .{ .leader = sudo, .command = .{ .comm = "/bin/btop", .args = "btop" }, .comm = "/bin/btop", .args = sudo.args },
+        // The password prompt.
+        .{ .leader = sudo, .command = null, .comm = sudo.comm, .args = sudo.args },
+        // Root's processes on macOS: no arguments.
+        .{ .leader = .{ .comm = sudo.comm, .args = "" }, .command = .{ .comm = "/bin/btop", .args = "" }, .comm = "/bin/btop", .args = sudo.comm },
+        .{ .leader = .{ .comm = sudo.comm, .args = "" }, .command = null, .comm = sudo.comm, .args = "" },
+        // The script rule comes after the sudo rule.
+        .{ .leader = sudo, .command = .{ .comm = "/bin/sh", .args = "sh\x00./deploy.sh" }, .comm = "./deploy.sh", .args = sudo.args },
+        // `sudo -s`.
+        .{ .leader = sudo, .command = .{ .comm = "/bin/zsh", .args = "/bin/zsh" }, .comm = "/bin/zsh", .args = sudo.args },
+        .{ .leader = .{ .comm = "/bin/sh", .args = "sh\x00x.sh" }, .command = null, .comm = "x.sh", .args = "sh\x00x.sh" },
+        // The session's own shell.
+        .{ .leader = .{ .comm = "/bin/sh", .args = "sh\x00x.sh" }, .command = null, .idle = true, .comm = "/bin/sh", .args = "sh\x00x.sh" },
+    }) |c| {
+        const shown = displayed(c.leader, c.command, c.idle, shells);
+        try testing.expectEqualStrings(c.comm, shown.comm);
+        try testing.expectEqualStrings(c.args, shown.args);
     }
 }
 
