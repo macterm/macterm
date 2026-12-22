@@ -17,6 +17,15 @@ struct AppCommandMenuItem: View {
     /// same command does not, so that one chord has one menu item.
     var carriesKeybind = true
 
+    /// The binding of this moment. A rebind bumps the version, so the body
+    /// runs again with the new shortcut. Without it, SwiftUI kept the
+    /// shortcut of the launch and put it back at each update of the item,
+    /// over the key that `HotkeyMenuSync` had set (issue 1143).
+    private var shortcut: KeyboardShortcut? {
+        _ = Preferences.shared.hotkeyVersion
+        return carriesKeybind ? menuShortcut(for: command) : nil
+    }
+
     var body: some View {
         let ctx = AppCommandContext(appState: appState, projectStore: projectStore)
         let action = command.action(in: ctx)
@@ -25,7 +34,7 @@ struct AppCommandMenuItem: View {
             action?()
         }
         .disabled(action == nil)
-        .modifier(KeyboardShortcutForCommand(command: carriesKeybind ? command : nil))
+        .keyboardShortcut(shortcut)
         // Record the rendered title so `HotkeyMenuSync` can find this item's
         // NSMenuItem later. Registering the same string that titles the Button
         // is what keeps the two from drifting — a `titleOverride` added at a
@@ -59,32 +68,13 @@ struct ProjectInsightsMenuItem: View {
     }
 }
 
-/// Applies the command's keyboard shortcut as it stands *at launch*.
-///
-/// This only ever runs when SwiftUI builds the menu, which happens once —
-/// a `.commands` tree is not re-evaluated from observable state the way an
-/// ordinary view body is. Keeping a rebind in sync is therefore not possible
-/// here; `HotkeyMenuSync` patches the live `NSMenuItem`s instead. Setting the
-/// shortcut here still matters: it's what gives the item its correct initial
-/// key equivalent before any rebind happens.
-private struct KeyboardShortcutForCommand: ViewModifier {
-    let command: AppCommand?
-
-    func body(content: Content) -> some View {
-        if let command, let shortcut = swiftUIShortcut(for: command) {
-            content.keyboardShortcut(shortcut.key, modifiers: shortcut.modifiers)
-        } else {
-            content
-        }
-    }
-}
-
-/// Maps Macterm's stringly-typed shortcut (e.g. `cmd+shift+l`) to SwiftUI's
-/// `KeyEquivalent` + `EventModifiers`. Returns nil when the command has no
-/// hotkey, no current binding, or the binding can't be expressed as a single
-/// key (e.g. function keys aren't in Macterm's hotkey grammar yet).
+/// The current binding of `command` (e.g. `cmd+shift+l`) as a SwiftUI
+/// `KeyboardShortcut`. Returns nil when the command has no hotkey, no current
+/// binding, or the binding can't be expressed as a single key (e.g. function
+/// keys aren't in Macterm's hotkey grammar yet). A nil shortcut is no key in
+/// the menu, so the item's view keeps one shape for a rebind and a clear.
 @MainActor
-private func swiftUIShortcut(for command: AppCommand) -> (key: KeyEquivalent, modifiers: EventModifiers)? {
+func menuShortcut(for command: AppCommand) -> KeyboardShortcut? {
     guard let action = command.hotkeyAction else { return nil }
     let raw = HotkeyRegistry.selectedShortcutString(for: action)
     let cleaned = raw.lowercased().replacingOccurrences(of: " ", with: "")
@@ -127,5 +117,5 @@ private func swiftUIShortcut(for command: AppCommand) -> (key: KeyEquivalent, mo
         keyToken.count == 1 ? KeyEquivalent(Character(keyToken)) : nil
     }
     guard let key else { return nil }
-    return (key, modifiers)
+    return KeyboardShortcut(key, modifiers: modifiers)
 }

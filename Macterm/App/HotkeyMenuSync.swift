@@ -5,13 +5,12 @@ private let logger = Logger(subsystem: appBundleID, category: "HotkeyMenuSync")
 
 /// Keeps the menu bar's key equivalents in sync with the user's keybinds.
 ///
-/// SwiftUI builds a `.commands` tree exactly once. Unlike an ordinary view
-/// body it is not re-evaluated when observable state changes, so a
-/// `.keyboardShortcut` reflects whatever the binding was at launch and nothing
-/// in the view layer can update it — verified against a running app: after
-/// clearing a binding the defaults value was `disabled` while the live
-/// `NSMenuItem` still carried the old key equivalent, and it stayed stale
-/// across menu opens.
+/// `AppCommandMenuItem` gives SwiftUI the current binding at each run of its
+/// body (it reads `Preferences.hotkeyVersion`), but SwiftUI writes it to the
+/// `NSMenuItem` only when it updates the menu, at an open. A chord typed while
+/// the menu is closed meets the item before that, so `sync()` sets it at once.
+/// The two write the same key. Before issue 1143, SwiftUI kept the binding of
+/// the launch and put it back over this sync at the next update of the item.
 ///
 /// That staleness was user-visible as a keybind that "didn't hot reload":
 /// AppKit matches menu key equivalents *before* `KeyRouter`'s local event
