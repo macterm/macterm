@@ -116,12 +116,12 @@ struct ProjectCardGridTests {
     @Test
     func each_size_holds_its_stats() {
         let rows = (0 ..< 8).map { Self.stat($0) }
-        #expect(ExtensionCardStats.shown(rows, size: .small).count == 1)
-        #expect(ExtensionCardStats.shown(rows, size: .medium).count == 2)
-        #expect(ExtensionCardStats.shown(rows, size: .large).count == 2, "no extension gives more than two counts")
+        #expect(ExtensionCardStats.shownIndices(rows, size: .small).count == 1)
+        #expect(ExtensionCardStats.shownIndices(rows, size: .medium).count == 2)
+        #expect(ExtensionCardStats.shownIndices(rows, size: .large).count == 2, "no extension gives more than two counts")
         for size in CardSize.extensionSizes {
             let body = Self.body(size)
-            let stats = ExtensionCardStats(rows: rows, size: size, open: {})
+            let stats = ExtensionCardStats(rows: rows, cardName: "Counts", size: size, pick: { _ in })
             #expect(Self.height(stats.frame(width: body.width)) <= body.height, "\(size) holds its stats")
         }
     }
@@ -140,14 +140,70 @@ struct ProjectCardGridTests {
             exports: [:],
             operand: nil
         )
-        let stat = NSHostingView(rootView: ExtensionCardStat(row: row).fixedSize()).fittingSize
-        #expect(stat.width <= Self.body(.small).width)
+        for label in [row.title, nil] {
+            let stat = NSHostingView(rootView: ExtensionCardStat(row: row, label: label).fixedSize()).fittingSize
+            #expect(stat.width <= Self.body(.small).width, "label: \(label ?? "none")")
+        }
     }
 
     @Test
     func a_row_with_no_number_draws_no_stat() {
         let rows = [Self.stat(0, detail: nil), Self.stat(1), Self.stat(2)]
-        #expect(ExtensionCardStats.shown(rows, size: .medium).map(\.title) == ["Open pull requests 1", "Open pull requests 2"])
+        #expect(ExtensionCardStats.shownIndices(rows, size: .medium) == [1, 2])
+        #expect(ExtensionCardStats.shownIndices(rows, size: .small) == [1])
+    }
+
+    /// A stat with no label (the GitHub counts) has the number and its dot
+    /// on one line, and fits a small card.
+    @Test
+    func a_stat_with_no_label_fits_a_small_card() {
+        let row = Self.stat(0)
+        let body = Self.body(.small)
+        let stat = NSHostingView(rootView: ExtensionCardStat(row: row, label: nil).fixedSize()).fittingSize
+        let labelled = NSHostingView(rootView: ExtensionCardStat(row: row, label: row.title).fixedSize()).fittingSize
+        #expect(stat.width <= body.width)
+        #expect(stat.height < labelled.height, "no label line")
+    }
+
+    /// A stat's label that is the card's name does not draw: the title line
+    /// shows it already (Ethan, UI review 1073).
+    @Test
+    func a_label_that_repeats_the_card_name_does_not_draw() {
+        let row = Self.stat(0)
+        #expect(ExtensionCardStats.label(of: row, cardName: row.title) == nil)
+        #expect(ExtensionCardStats.label(of: row, cardName: "Counts") == row.title)
+    }
+
+    /// The error wraps, so a small card shows "Not a git repository" whole
+    /// (UI review 1073). A small card holds the most lines of an error.
+    @Test
+    func a_small_card_holds_the_lines_of_an_error() {
+        let body = Self.body(.small)
+        func height(_ text: String) -> CGFloat {
+            Self.height(ExtensionCardProblem(text: text).frame(width: body.width))
+        }
+        let one = height("Not")
+        #expect(height("Not a git repository") > one, "it wraps to a second line")
+        #expect(height("Not a git repository") <= body.height)
+        #expect(height(String(repeating: "Not a git repository ", count: 6)) <= body.height)
+    }
+
+    /// With the warning glyph, a small card's title keeps its whole name:
+    /// the glyph takes the place of the icon (UI review 1073, "Open I…").
+    /// The line with the icon does not fit "Open Issues".
+    @Test
+    func a_small_card_title_with_the_warning_keeps_its_name() {
+        let width = Self.body(.small).width
+        for name in ["Open Issues", "Open PRs"] {
+            let title = ExtensionCardTitle(name: name, icon: .symbol("number"), problem: "gh failed", open: {})
+            func fitting(_ view: some View) -> CGFloat {
+                NSHostingView(rootView: view.fixedSize()).fittingSize.width
+            }
+            #expect(fitting(title.line(glyphFirst: true)) <= width, "\(name) fits with the glyph in the icon's place")
+            if name == "Open Issues" {
+                #expect(fitting(title.line(glyphFirst: false)) > width, "the line with the icon does not fit")
+            }
+        }
     }
 
     /// A stats card whose rows have no number shows what an empty result

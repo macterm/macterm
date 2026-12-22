@@ -208,6 +208,19 @@ struct ExtensionCardsTests {
         }
         #expect(rootPath == [.custom(root), .custom(screen)])
 
+        // A stats card's node is not in the path: its screen only repeats
+        // the card's numbers (Ethan, UI review 1073).
+        let stats = ExtensionCard(
+            id: images.id, runID: images.runID, extensionName: images.extensionName, icon: images.icon,
+            name: images.name, paletteID: images.paletteID, node: images.node, interval: images.interval,
+            places: images.places, size: .small, template: .stats
+        )
+        guard case let .open(statsPath) = stats.click(on: item, option: false, in: store) else {
+            Issue.record("a stat that enters a node opens the palette")
+            return
+        }
+        #expect(statsPath == [.custom(root), .custom(screen)])
+
         // ⌥ on a row with no alt: opens the path, as a plain click does.
         guard case let .open(optionPath) = images.click(on: item, option: true, in: store) else {
             Issue.record("⌥ on a row with no alt: opens the palette")
@@ -434,7 +447,7 @@ struct ExtensionCardsTests {
     /// runs. Kubernetes has no `when:`: its listing says "Needs kubectl".
     @Test(arguments: [
         "claude-code/Sessions", "docker/Containers", "podman/Containers", "git/Worktrees", "github/Pull Requests",
-        "github/Issues",
+        "github/Issues", "github/Open PRs", "github/Open Issues",
     ])
     func a_repository_card_whose_when_fails_shows_its_reason(id: String) async throws {
         let store = Self.repositoryStore()
@@ -501,9 +514,13 @@ struct ExtensionCardsTests {
 
     /// A GitHub card in a folder with no GitHub repository fails with one
     /// short line, so the card shows it (gh.sh).
+    /// The count cards ask `gh api`, which puts the field that needs the
+    /// repository before the line.
     @Test(arguments: [
         "no git remotes found",
         "none of the git remotes configured for this repository point to a known GitHub host",
+        "error parsing \"owner\" value: no git remotes found",
+        "error parsing \"owner\" value: none of the git remotes configured for this repository point to a known GitHub host",
     ])
     func a_github_card_with_no_repository_fails_with_one_line(message: String) throws {
         let folder = URL(fileURLWithPath: #filePath)
@@ -518,6 +535,75 @@ struct ExtensionCardsTests {
         )
         #expect(result.status != 0)
         #expect(result.stderr == "Not a GitHub repository")
+    }
+
+    /// Each GitHub count card asks GitHub for the total count of the open
+    /// items of the project's repository in one call, not for a list
+    /// (issue 0928). Its filter gives the count as the row's detail, and
+    /// no row when the answer has no count.
+    @Test(arguments: [
+        (palette: "github/pull-requests", field: "pullRequests", label: "Open PRs"),
+        (palette: "github/issues", field: "issues", label: "Open Issues"),
+    ])
+    func a_github_count_card_asks_for_the_total_count(palette id: String, field: String, label: String) throws {
+        let folder = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("extensions/github", isDirectory: true)
+        let palette = try #require(Self.repositoryStore().palette(id: id))
+        let node = try #require(palette.nodes["count"])
+        let command = try #require(node.listing?.command)
+        let arguments = FileManager.default.temporaryDirectory.appendingPathComponent("macterm-gh-args-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: arguments) }
+        let bin = try Self.stubBin("gh", body: "printf '%s\\0' \"$@\" > '\(arguments.path)'")
+        defer { try? FileManager.default.removeItem(at: bin) }
+        let result = try Self.runListing(command, bin: bin, environment: ["MACTERM_EXTENSION_DIR": folder.path])
+        #expect(result.status == 0)
+        let asked = try String(contentsOf: arguments, encoding: .utf8)
+            .split(separator: "\0", omittingEmptySubsequences: false).dropLast().map(String.init)
+        #expect(Array(asked.prefix(2)) == ["api", "graphql"])
+        #expect(asked.contains { $0.contains("\(field)(states: OPEN) { totalCount }") })
+        #expect(asked.contains("owner={owner}"))
+        #expect(asked.contains("name={repo}"))
+        let jqIndex = try #require(asked.firstIndex(of: "--jq"))
+        let filter = asked[jqIndex + 1]
+        let count = "{\"data\":{\"repository\":{\"\(field)\":{\"totalCount\":1104}}}}"
+        #expect(try Self.jq(filter, count) == "{\"title\":\"\(label)\",\"count\":\"1104\"}")
+        #expect(try Self.jq(filter, "{\"data\":{\"repository\":null}}").isEmpty)
+        // The label is the card's name, so the card does not draw it twice
+        // (`ExtensionCardStats.label`, UI review 1073).
+        let card = try #require(ExtensionCard.all(in: Self.repositoryStore()).first { $0.paletteID == id && $0.node == "count" })
+        #expect(card.name == label)
+    }
+
+    /// The output of `jq -c` with `filter` on `input`, as `gh --jq` gives it.
+    private static func jq(_ filter: String, _ input: String) throws -> String {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/jq")
+        process.arguments = ["-c", filter]
+        let stdin = Pipe(), stdout = Pipe()
+        process.standardInput = stdin
+        process.standardOutput = stdout
+        try process.run()
+        stdin.fileHandleForWriting.write(Data(input.utf8))
+        try stdin.fileHandleForWriting.close()
+        let text = String(decoding: stdout.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        process.waitUntilExit()
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// With no file and with GitHub's cards alone, the default screen puts
+    /// each count card beside its list (issue 0928).
+    @Test
+    func with_githubs_cards_alone_each_count_card_is_beside_its_list() {
+        let offers = ExtensionCard.all(in: Self.repositoryStore())
+            .filter { $0.id.hasPrefix("github/") }
+            .map(\.offer)
+        let screen = CardArrangement.derived(extensionOffers: offers).screen
+        let cells = Dictionary(uniqueKeysWithValues: screen.map { ($0.card, $0.cell) })
+        #expect(cells["github/Open Issues"] == CardLattice.Cell(column: 0, row: 1))
+        #expect(cells["github/Issues"] == CardLattice.Cell(column: 0, row: 3))
+        #expect(cells["github/Open PRs"] == CardLattice.Cell(column: 1, row: 1))
+        #expect(cells["github/Pull Requests"] == CardLattice.Cell(column: 2, row: 1))
     }
 
     /// The `when:` of claude-code passes for `claude` on the PATH and for

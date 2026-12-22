@@ -79,6 +79,9 @@ struct OpenFolderTests {
         delegate.finderServices.attach(appState: state, projectStore: store)
 
         state.textFilePlacement = { .split }
+        // This test is about the routing to a project: the Markdown file
+        // goes to the editor (AppStateTextFilesTests has the preview).
+        state.previewsMarkdownFiles = { false }
         delegate.application(NSApplication.shared, open: [file, dir])
 
         // The folder's project, which the file then opens in: no second

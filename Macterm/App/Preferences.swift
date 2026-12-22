@@ -524,10 +524,10 @@ final class Preferences {
         didSet { Keys.textFilePlacement.write(textFilePlacement, to: defaults) }
     }
 
-    /// Whether a Markdown file that Finder or `open -a` opens with Macterm
-    /// shows in a Markdown pane, not in the editor (Settings → General →
-    /// Opening Text Files). Off by default, as every other text file opens
-    /// in the editor (issue 1039).
+    /// Whether a Markdown file that Finder or `open -a` opens with Macterm,
+    /// or that the Files palette opens, shows in a Markdown pane, not in the
+    /// editor (Settings → General → Opening Text Files,
+    /// `AppState.openPreviewedMarkdown`). On by default (Ethan, issue 1079).
     var previewMarkdownFiles: Bool {
         didSet { Keys.previewMarkdownFiles.write(previewMarkdownFiles, to: defaults) }
     }
@@ -1471,7 +1471,7 @@ final class Preferences {
         static let showProjectNewTabButton = PreferenceStorageKey("macterm.sidebar.showProjectNewTabButton", default: true)
         static let reconnectRemotePanes = PreferenceStorageKey("macterm.remote.reconnectDroppedPanes", default: true)
         static let textFilePlacement = PreferenceStorageKey("macterm.textFiles.placement", default: TextFilePlacement.split)
-        static let previewMarkdownFiles = PreferenceStorageKey("macterm.textFiles.previewMarkdown", default: false)
+        static let previewMarkdownFiles = PreferenceStorageKey("macterm.textFiles.previewMarkdown", default: true)
         /// The key of the "Offer to save passwords" toggle this replaced, so a
         /// user who switched that off finds the whole feature off, never on.
         static let passwordManagerEnabled = PreferenceStorageKey("macterm.passwords.offerToSave", default: true)

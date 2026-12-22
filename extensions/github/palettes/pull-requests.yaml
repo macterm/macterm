@@ -102,3 +102,15 @@ nodes:
     export: { NUMBER: .number, URL: .url }
     enter: pull
     alt: { title: Open in Browser, open: .url }
+  # The Open PRs card (extension.yaml, template: stats). GitHub's
+  # totalCount gives the exact number of open pull requests in one call. An
+  # answer with no count gives no row. A click on the number opens the list
+  # (open).
+  count:
+    list: |
+      query='query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { pullRequests(states: OPEN) { totalCount } } }'
+      "$MACTERM_EXTENSION_DIR/gh.sh" --card api graphql -f query="$query" -F owner='{owner}' -F name='{repo}' \
+        --jq '.data.repository.pullRequests.totalCount | numbers | {title: "Open PRs", count: tostring}'
+    title: .title
+    detail: .count
+    enter: open
