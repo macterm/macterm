@@ -3533,11 +3533,18 @@ final class AppState {
         }
     }
 
+    /// The question of Close Pane names the pane, the action that the user
+    /// started. Close Pane on the last pane of a tab also closes the tab
+    /// (`closePane`), so then the question says so: the user sees the tab go
+    /// (issue 1109). Close Tab has its own question (`confirmCloseTab`).
     private func confirmClosePane(_ paneID: UUID, projectID: UUID) {
+        let closesTab = model.locate(pane: paneID).map { $0.tab.splitRoot.allPanes().count <= 1 } ?? false
         present(PendingDialog(
             kind: .closePane(paneID: paneID, projectID: projectID),
             title: String(localized: "Close running process?"),
-            message: String(localized: "A process is still running in this pane. Close the pane anyway?"),
+            message: closesTab
+                ? String(localized: "A process is still running in this pane. Closing the pane ends it and closes the tab.")
+                : String(localized: "A process is still running in this pane. Close the pane anyway?"),
             confirmTitle: String(localized: "Close"),
             host: .mainWindow
         ) { [weak self] in self?.closePane(paneID, projectID: projectID) })
