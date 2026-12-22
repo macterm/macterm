@@ -119,6 +119,53 @@ struct TerminalSettingsTests {
         #expect(TerminalSettings.copied(theme: nil, userConfigText: "window-padding-x = -1\n").paddingX == 12)
     }
 
+    /// A family that CoreText does not mark as monospaced (a `.ttc`
+    /// collection such as Iosevka Term) is not in the Font menu's catalog,
+    /// but libghostty finds it by its name, so it is copied.
+    @Test
+    func a_family_outside_the_catalog_is_copied() {
+        #expect(TerminalSettings.copied(theme: nil, userConfigText: "font-family = Iosevka Term\n").fontFamily == "Iosevka Term")
+        #expect(TerminalSettings.copied(theme: nil, userConfigText: "font-family = \"No Such Family\"\n").fontFamily == "No Such Family")
+    }
+
+    /// Only a value that is still Macterm's default takes the copied value.
+    @Test
+    func filling_keeps_each_value_the_user_changed() {
+        let copied = TerminalSettings(lightTheme: "L", darkTheme: "D", fontFamily: "Iosevka Term", fontSize: 13, paddingX: 4, paddingY: 5)
+        #expect(TerminalSettings.defaults.filling(from: copied) == copied)
+        var changed = TerminalSettings.defaults
+        changed.darkTheme = "Mine"
+        changed.fontSize = 20
+        #expect(changed.filling(from: copied) == TerminalSettings(
+            lightTheme: "L", darkTheme: "Mine", fontFamily: "Iosevka Term", fontSize: 20, paddingX: 4, paddingY: 5
+        ))
+    }
+
+    /// An install where the earlier copy left the font at the default gets
+    /// the font, and keeps the size that the user changed. The copy then
+    /// runs no more. The copy sets the values with no
+    /// config reload, so the test changes them only through it.
+    @Test
+    func the_copy_repairs_an_install_where_the_earlier_copy_ran() throws {
+        let preferences = Preferences.shared
+        let store = Preferences.defaults
+        try #require(preferences.terminalSettings == .defaults)
+        defer { store.set(true, forKey: Preferences.Keys.hasCopiedTerminalSettings) }
+        var changed = TerminalSettings.defaults
+        changed.fontSize = 20
+        store.removeObject(forKey: Preferences.Keys.hasCopiedTerminalSettings)
+        preferences.copyTerminalSettingsOnce { changed }
+        store.removeObject(forKey: Preferences.Keys.hasCopiedTerminalSettings)
+
+        var copied = TerminalSettings.defaults
+        copied.fontFamily = "Iosevka Term"
+        copied.fontSize = 14
+        #expect(preferences.copyTerminalSettingsOnce { copied })
+        #expect(preferences.terminalFontFamily == "Iosevka Term")
+        #expect(preferences.terminalFontSize == 20)
+        #expect(!preferences.copyTerminalSettingsOnce { .defaults })
+    }
+
     // MARK: - The stored values
 
     @Test

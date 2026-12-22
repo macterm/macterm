@@ -368,9 +368,9 @@ final class MactermConfig {
             .appendingPathComponent("ssh-bridge", isDirectory: true).path
     }
 
-    /// The user's Ghostty root-config text in load order, read for merging
-    /// their `shell-integration-features` value into the overrides. nil when
-    /// no file is selected or none of the selected files is readable.
+    /// The text of the user's Ghostty config in load order: the root files
+    /// and their `config-file` includes (`GhosttyConfigSource.mergedText`).
+    /// nil when no file is selected or none of the selected files is readable.
     ///
     /// Static so anything else that must consult the user's *stated* config
     /// reads it the same way — `RemoteTerminfo`'s gate deliberately reads this
