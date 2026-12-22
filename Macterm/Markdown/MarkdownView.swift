@@ -87,6 +87,11 @@ final class MarkdownView: NSView {
     /// The character of each heading of the outline in the text, or nil for
     /// a heading in a closed section.
     private var headingPlaces: [Int?] = []
+    /// The heading of the last click on the outline, and the top of the
+    /// clip view after its scroll. Near the end of a file the text cannot
+    /// scroll the heading to the top, so the scroll alone would mark the
+    /// heading before it. The click marks it until the text scrolls.
+    private var pickedHeading: (index: Int, top: CGFloat)?
 
     /// The state of the file on screen. Nil until the first read ends.
     private(set) var content: MarkdownFileContent?
@@ -234,6 +239,7 @@ final class MarkdownView: NSView {
 
     private func show(_ content: MarkdownFileContent, outline: MarkdownOutline?) {
         self.outline = outline
+        if outlineView.headings != outline?.headings ?? [] { pickedHeading = nil }
         outlineView.headings = outline?.headings ?? []
         guard let outline else {
             logger.info("cannot show the file: \(String(describing: content), privacy: .public)")
@@ -364,6 +370,12 @@ final class MarkdownView: NSView {
         // The bounds of the clip view start above the text by the top
         // inset (the find bar).
         let clip = scrollView.contentView
+        if let picked = pickedHeading {
+            if abs(clip.bounds.minY - picked.top) < 1, headingPlaces.indices.contains(picked.index) {
+                return outlineView.current = picked.index
+            }
+            pickedHeading = nil
+        }
         let index = textView.character(atY: clip.bounds.minY + clip.contentInsets.top + Self.currentSectionDepth)
         outlineView.current = MarkdownOutline.current(at: index, places: headingPlaces)
     }
@@ -372,20 +384,29 @@ final class MarkdownView: NSView {
     /// find bar is a top inset of the clip view, which the scroll view sets
     /// when it tiles, with no notification.
     private func placeOutline() {
-        guard shownView === scrollView else { return outlineView.area = .zero }
         let clip = scrollView.contentView
+        guard shownView === scrollView, clip.frame.width >= Self.outlineMinimumWidth else { return outlineView.area = .zero }
         var area = convert(clip.frame, from: scrollView)
         area.size.height -= clip.contentInsets.top + clip.contentInsets.bottom
         if !isFlipped { area.origin.y += clip.contentInsets.bottom }
         outlineView.area = area.insetBy(dx: 8, dy: 12)
     }
 
+    /// A pane narrower than this has no outline. The open panel is 160 pt
+    /// wide at least, and the text keeps a column of about 50 characters
+    /// beside it only from this width.
+    static let outlineMinimumWidth: CGFloat = 420
+
     /// A click on a name of the outline. A closed section around the heading
-    /// opens first.
+    /// opens first. The heading stays marked until the text scrolls.
     func goToHeading(_ index: Int) {
         guard let headings = outline?.headings, headings.indices.contains(index) else { return }
         let heading = headings[index]
         scroll(toAnchor: heading.anchor)
+        if headingPlaces.indices.contains(index), headingPlaces[index] != nil {
+            pickedHeading = (index, scrollView.contentView.bounds.minY)
+            outlineView.current = index
+        }
         focus()
     }
 

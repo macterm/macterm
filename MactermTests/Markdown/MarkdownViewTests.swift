@@ -787,6 +787,72 @@ struct MarkdownViewTests {
         await wait { view.outlineView.headings.count == 3 && view.outlineView.headings[0].title == "A" }
         #expect(view.outlineView.headings.map(\.title) == ["A", "B", "C"])
     }
+
+    @Test
+    func aNarrowPaneHasNoOutline() async throws {
+        let view = try await view(sections)
+        defer { close() }
+        view.frame.size.width = MarkdownView.outlineMinimumWidth - 20
+        view.layoutSubtreeIfNeeded()
+        #expect(view.outlineView.isHidden)
+        view.frame.size.width = MarkdownView.outlineMinimumWidth + 20
+        view.layoutSubtreeIfNeeded()
+        #expect(!view.outlineView.isHidden)
+    }
+
+    @Test
+    func aClickNearTheEndMarksTheClickedHeadingUntilTheTextScrolls() async throws {
+        let view = try await view(sections + "\n\n## Last\n\nShort.")
+        defer { close() }
+        view.goToHeading(3)
+        #expect(view.outlineView.current == 3)
+        // The text could not scroll "Last" to the top.
+        let clip = view.textView.enclosingScrollView?.contentView
+        let lastTop = view.textView.top(ofCharacterAt: (view.textView.string as NSString).range(of: "Last").location)
+        #expect(lastTop > (clip?.bounds.minY ?? 0) + MarkdownView.currentSectionDepth)
+        scroll(view, to: "Text 10")
+        #expect(view.outlineView.current == 0)
+    }
+
+    @Test
+    func theNamesReadInDarkAndLightAndTheRowUnderThePointerIsHighlighted() async throws {
+        let view = try await view(sections)
+        defer { close() }
+        let outline = view.outlineView
+        outline.setOpen(true)
+        let rows = outline.subviews.flatMap(\.descendants).compactMap { $0 as? NSButton }
+        let colors = rows.map { $0.attributedTitle.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor }
+        #expect(colors == [.controlAccentColor, .labelColor, .labelColor])
+        let event = try #require(NSEvent.mouseEvent(
+            with: .mouseMoved, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0
+        ))
+        let center = rows[1].convert(NSPoint(x: rows[1].bounds.midX, y: rows[1].bounds.midY), to: nil)
+        outline.pointerLocation = { _ in center }
+        outline.mouseMoved(with: event)
+        #expect(outline.hovered == 1)
+        outline.pointerLocation = { _ in NSPoint(x: 700, y: 100) }
+        outline.mouseMoved(with: event)
+        #expect(outline.hovered == nil)
+    }
+
+    @Test
+    func aLongOpenOutlineKeepsItsLeftInsetAfterAScroll() async throws {
+        let many = (0 ..< 400).map { "## Heading \($0)\n\ntext" }.joined(separator: "\n\n")
+        let view = try await view(many)
+        defer { close() }
+        let outline = view.outlineView
+        outline.setOpen(true)
+        let list = try #require(outline.subviews.flatMap(\.descendants).compactMap { $0 as? NSScrollView }.first)
+        let names = try #require(list.documentView)
+        #expect(names.frame.width <= list.contentSize.width)
+        names.scroll(NSPoint(x: 40, y: 2000))
+        #expect(list.contentView.bounds.minX == 0)
+        let row = try #require(names.subviews.compactMap { $0 as? NSButton }.first)
+        #expect(row.frame.minX >= 6)
+        // The names have the width of the panel, not of the closed column.
+        #expect(row.frame.width > 100)
+    }
 }
 
 private extension NSView {
