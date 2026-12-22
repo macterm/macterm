@@ -128,6 +128,10 @@ final class PaneSurface: Identifiable {
     /// after each change of the file.
     var markdownCanGoBack = false
 
+    /// The height of the find bar of this window's document, 0 with none. The
+    /// pills of the pane are below it.
+    private(set) var markdownFindBarHeight: CGFloat = 0
+
     /// The view of what the pane shows in this host: its terminal or its
     /// document. Nil before the first draw.
     var contentView: NSView? { _nsView ?? _markdownView }
@@ -140,6 +144,7 @@ final class PaneSurface: Identifiable {
         if let existing = _markdownView { return existing }
         guard !isDestroyed, let url = pane.localMarkdownURL else { return nil }
         let view = MarkdownView(url: url)
+        view.onFindBarHeight = { [weak self] in self?.markdownFindBarHeight = $0 }
         _markdownView = view
         return view
     }
@@ -270,6 +275,8 @@ final class PaneSurface: Identifiable {
         if let document = _markdownView {
             _markdownView = nil
             markdownCanGoBack = false
+            markdownFindBarHeight = 0
+            document.onFindBarHeight = { _ in }
             document.onNavigate = {}
             document.onFocus = {}
             document.openInEditor = { _ in }

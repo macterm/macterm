@@ -173,7 +173,6 @@ struct TerminalPane: View {
                     }
                 }
                 .modifier(PanePillRow())
-                .padding(8)
                 // The row's place in the corner animates too, so that no
                 // badge jumps when the remote-link or copy-mode badge comes
                 // or goes.
@@ -219,10 +218,37 @@ private struct LinkHoverBanner: View {
     }
 }
 
-/// The glass pills of one badge row share one `GlassEffectContainer`, so
+/// The chrome and the place of the badge row of a pane, a terminal or a
+/// document. The glass pills of one row share one `GlassEffectContainer`, so
 /// that they sample what is behind them as one.
 struct PanePillRow: ViewModifier {
+    /// The space from the row to the top of the pane, and to its scroll bar.
+    static let topPadding: CGFloat = 8
+    static let scrollerGap: CGFloat = 4
+
+    /// The space from the row to the right edge of the pane. The scroll bar is
+    /// always clear, also while it does not show, so the row does not move.
+    static var trailingPadding: CGFloat {
+        let widths = [NSScroller.Style.overlay, .legacy].map {
+            NSScroller.scrollerWidth(for: .regular, scrollerStyle: $0)
+        }
+        return (widths.max() ?? 0) + scrollerGap
+    }
+
+    /// The height of a bar that the pane draws over its own top: the find bar
+    /// of a document. The search bar of a terminal is not in the overlay of
+    /// the row, so it needs none.
+    var barHeight: CGFloat = 0
+
     func body(content: Content) -> some View {
+        chrome(content)
+            .padding(.top, barHeight + Self.topPadding)
+            .padding(.trailing, Self.trailingPadding)
+            .padding([.leading, .bottom], Self.topPadding)
+    }
+
+    @ViewBuilder
+    private func chrome(_ content: Content) -> some View {
         if #available(macOS 26.0, *), WindowAppearance.glassSupported {
             GlassEffectContainer(spacing: 0) { content }
         } else {

@@ -58,6 +58,9 @@ final class MarkdownView: NSView {
     var onEscape: () -> Void = {}
     /// The document took the keys: a click in it, or `focus()`.
     var onFocus: () -> Void = {}
+    /// The find bar over the text opened, closed or changed its height. The
+    /// height is 0 with no find bar on screen.
+    var onFindBarHeight: (CGFloat) -> Void = { _ in }
     /// The menu of a right click in the text. Nil keeps the text view's own.
     var contextMenu: ((MarkdownView) -> NSMenu?)?
 
@@ -78,7 +81,8 @@ final class MarkdownView: NSView {
 
     private(set) var url: URL
     let textView = MarkdownTextView.make()
-    private let scrollView = NSScrollView()
+    private let scrollView = MarkdownScrollView()
+    private var findBarHeight: CGFloat = 0
 
     /// The state of the file on screen. Nil until the first read ends.
     private(set) var content: MarkdownFileContent?
@@ -103,6 +107,7 @@ final class MarkdownView: NSView {
         scrollView.documentView = textView
         textView.delegate = self
         textView.onFocus = { [weak self] in self?.onFocus() }
+        scrollView.onFindBarChange = { [weak self] in self?.updateFindBarHeight() }
         show(scrollView)
         textView.frame = NSRect(origin: .zero, size: scrollView.contentSize)
         load(url, at: .top)
@@ -166,7 +171,17 @@ final class MarkdownView: NSView {
         view.frame = bounds
         view.autoresizingMask = [.width, .height]
         addSubview(view)
+        updateFindBarHeight()
         if hadFocus { focus() }
+    }
+
+    /// An empty state takes the find bar off the screen with the text.
+    private func updateFindBarHeight() {
+        let bar = scrollView.superview != nil && scrollView.isFindBarVisible ? scrollView.findBarView : nil
+        let height = bar?.frame.height ?? 0
+        guard height != findBarHeight else { return }
+        findBarHeight = height
+        onFindBarHeight(height)
     }
 
     // MARK: Documents
@@ -477,6 +492,22 @@ final class MarkdownView: NSView {
         guard scale != self.scale else { return }
         self.scale = scale
         if let outline { build(outline, openSections: builder?.openSections ?? [:], at: nil) }
+    }
+}
+
+/// The scroll view of the document. It tells when its find bar changes, which
+/// AppKit does not: the text finder sets these members of the
+/// `NSTextFinderBarContainer`.
+private final class MarkdownScrollView: NSScrollView {
+    var onFindBarChange: () -> Void = {}
+
+    override var isFindBarVisible: Bool {
+        didSet { onFindBarChange() }
+    }
+
+    override func findBarViewDidChangeHeight() {
+        super.findBarViewDidChangeHeight()
+        onFindBarChange()
     }
 }
 

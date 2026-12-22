@@ -56,9 +56,9 @@ struct MarkdownPane: View {
                             .transition(.opacity)
                     }
                 }
-                .modifier(PanePillRow())
-                .padding(8)
+                .modifier(PanePillRow(barHeight: surface.markdownFindBarHeight))
                 .animation(reduceMotion ? nil : PaletteMotion.animation, value: surface.markdownCanGoBack)
+                .animation(reduceMotion ? nil : PaletteMotion.animation, value: surface.markdownFindBarHeight)
             }
         } else {
             MarkdownPanePlaceholder(file: pane.markdownFile ?? "", onFocus: onFocus)
