@@ -1,8 +1,8 @@
-<h1 align="center">
-  <img src="../icon.png" width="128" alt="" />
-  <br />
-  What's New in Macterm
-</h1>
+<p align="center">
+  <img src="../icon.png" width="80" alt="" />
+</p>
+
+<h1 align="center">What's New in Macterm</h1>
 
 <p align="center">
   The new features and changes of this version.

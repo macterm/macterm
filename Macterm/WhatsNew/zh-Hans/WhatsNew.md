@@ -1,8 +1,8 @@
-<h1 align="center">
-  <img src="../icon.png" width="128" alt="" />
-  <br />
-  Macterm 的新功能
-</h1>
+<p align="center">
+  <img src="../icon.png" width="80" alt="" />
+</p>
+
+<h1 align="center">Macterm 的新功能</h1>
 
 <p align="center">
   此版本的新功能和变更。

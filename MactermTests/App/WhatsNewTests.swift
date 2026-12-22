@@ -46,18 +46,25 @@ struct WhatsNewTests {
     }
 
     /// The lines with words: not empty and not only a tag.
-    private static func words(_ text: String) -> [Substring] {
-        text.split(separator: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("<") }
+    /// The text of each line, with no HTML tags, so that a title in a tag
+    /// line counts and a tag alone does not.
+    private static func words(_ text: String) -> [String] {
+        text.split(separator: "\n")
+            .map { $0.replacing(#/<[^>]*>/#, with: "").trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
     }
 
     /// The title block of each file is the README's: the app icon, the
-    /// title and one line, centered (Ethan, UI review of issue 1010).
+    /// title and one line, centered (Ethan, UI review of issue 1010). The
+    /// icon is a paragraph of its own, so that the paragraph space is
+    /// between it and the title (UI review 1108).
     @Test(arguments: WhatsNew.languages)
     func each_file_starts_with_the_centered_icon_and_title(_ language: String) throws {
         let lines = try Self.text(language).split(separator: "\n", omittingEmptySubsequences: false)
-        #expect(lines.first == #"<h1 align="center">"#)
-        #expect(lines.dropFirst().first == #"  <img src="../icon.png" width="128" alt="" />"#)
-        #expect(lines.contains(#"<p align="center">"#))
+        #expect(Array(lines.prefix(3)) == [#"<p align="center">"#, #"  <img src="../icon.png" width="80" alt="" />"#, "</p>"])
+        let title = try #require(lines.dropFirst(3).first { !$0.isEmpty })
+        #expect(title.hasPrefix(#"<h1 align="center">"#) && title.hasSuffix("</h1>"))
+        #expect(lines.dropFirst(4).contains(#"<p align="center">"#))
     }
 
     @Test
