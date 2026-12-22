@@ -1043,6 +1043,7 @@ struct EmptyProjectView: View {
             .contextMenu {
                 if !isEditing {
                     Button("Edit Cards") { appState.beginEditingCards(in: windowState) }
+                        .modifier(ContextMenuKeybind(action: .editCards))
                 }
             }
         }
