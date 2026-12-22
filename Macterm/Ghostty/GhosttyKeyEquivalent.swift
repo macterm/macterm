@@ -5,16 +5,19 @@ import GhosttyKit
 /// menu item of a ghostty action (Copy, Paste, Jump to Top) shows the key that
 /// the loaded config binds to that action.
 ///
-/// `ghostty_config_trigger` gives the last single-key trigger of an action.
-/// For an action with no binding, a binding that `unbind` removed, or a
-/// binding that is only a sequence (`ctrl+a>c`), it gives a zero trigger. Each
-/// of these shows no key.
+/// `ghostty_config_menu_trigger` (fork patch 0034) gives the last trigger of
+/// the action that has modifiers, else the last trigger. It includes
+/// performable triggers, which `ghostty_config_trigger` leaves out: ghostty's
+/// default ⌘C and ⌘V are performable. It never gives a sequence (`ctrl+a>c`)
+/// or a chain. For an action with no binding, a binding that `unbind`
+/// removed, or a binding that is only a sequence, it gives a zero trigger,
+/// which shows no key. When the trigger that it gives is a key that a menu
+/// cannot show (below), the item shows no key, also if another trigger of the
+/// action can show.
 ///
-/// ghostty does not put performable bindings in its reverse map. Its default
-/// ⌘C and ⌘V are performable. For Copy and Paste it gives the Copy and Paste
-/// keys of some keyboards, and a menu cannot show them. With the default
-/// config, Copy and Paste therefore show no key, as in the Edit menu of
-/// Ghostty.app.
+/// A context menu's key equivalent acts only while the menu is open. The
+/// pane's own key handling still performs the binding, with its performable
+/// rule.
 ///
 /// A physical key of the writing system (a letter, a digit, a punctuation
 /// key) types a different character on each layout. Ghostty.app translates it
@@ -30,7 +33,7 @@ enum GhosttyKeyEquivalent {
             clear(item)
             return
         }
-        apply(ghostty_config_trigger(config, action, UInt(action.utf8.count)), to: item)
+        apply(ghostty_config_menu_trigger(config, action, UInt(action.utf8.count)), to: item)
     }
 
     static func apply(_ trigger: ghostty_input_trigger_s, to item: NSMenuItem) {

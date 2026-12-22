@@ -40,6 +40,7 @@ extension AppState {
         // Record before doing anything: a seed that half-succeeds must not be
         // retried on the next launch on top of what it did manage to create.
         Preferences.shared.hasSeededFirstRun = true
+        seededFreshInstall = true
 
         guard let project = projectStore.create(name: FirstRunSeed.projectName, path: FirstRunSeed.projectPath) else { return false }
         // The project's first tab is a plain shell with no `run:`, the same

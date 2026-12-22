@@ -64,17 +64,68 @@ enum ProcessInspector {
         let isLoginShell = isShell && comm(pid: shellPID) == "login" && parentPID(of: pid) == shellPID
         let isIdle = pid == shellPID || isLoginShell
         let args = argv(pid: pid)
-        // A shell that runs a script is named by the script, as in the
-        // session's report (`man` is a `/bin/sh` script). `isShell` stays
-        // the verdict for the leader.
-        let script = isShell && !isIdle ? args.flatMap(scriptPath(ofShellInvocation:)) : nil
-        let name = script ?? path
+        // sudo is named by the command that it runs, and a shell that runs a
+        // script by the script, as in the session's report (`man` is a
+        // `/bin/sh` script). `isShell` stays the verdict for the leader.
+        var name = path
+        var isSudo = false
+        if !isIdle {
+            var named = pid
+            if let command = sudoCommand(of: pid), let commandPath = executablePath(pid: command) {
+                named = command
+                name = commandPath
+                isSudo = true
+            }
+            if isShellProcess(pid: named), let script = argv(pid: named).flatMap(scriptPath(ofShellInvocation:)) {
+                name = script
+            }
+        }
+        // macOS does not show the arguments of root's sudo. The leader's name
+        // then says that the program in front is sudo, not `comm`.
         return SessionForeground(
             comm: name,
             isIdle: isIdle,
             isShell: isShell,
-            command: args?.joined(separator: " ")
+            command: args?.joined(separator: " ") ?? (isSudo ? path : nil)
         )
+    }
+
+    /// The process that sudo runs for `leader`, or nil when `leader` is not
+    /// sudo, or runs no command yet: it asks for the password.
+    static func sudoCommand(of leader: pid_t) -> pid_t? {
+        sudoCommand(
+            of: leader,
+            isSudo: { executablePath(pid: $0).map { ($0 as NSString).lastPathComponent == "sudo" } },
+            onlyChild: onlyChild(of:)
+        )
+    }
+
+    /// With `use_pty`, sudo runs the command on a second pty under a second
+    /// sudo process, and without it the command is sudo's own child. So this
+    /// goes from each sudo to its only child, to the first process that is
+    /// not sudo. It fails closed: nil for a sudo with more than one child, or
+    /// one that cannot be read. `sudoCommand` in `server/src/foreground.zig`
+    /// has the same rule, and `server/src/fixtures/sudo_command.json` holds
+    /// the cases of the two.
+    static func sudoCommand(of leader: pid_t, isSudo: (pid_t) -> Bool?, onlyChild: (pid_t) -> pid_t?) -> pid_t? {
+        var pid = leader
+        // A chain that changes while it is read must end.
+        for depth in 0 ..< 16 {
+            guard let sudo = isSudo(pid) else { return nil }
+            guard sudo else { return depth == 0 ? nil : pid }
+            guard let child = onlyChild(pid) else { return nil }
+            pid = child
+        }
+        return nil
+    }
+
+    /// The child of `pid`, of any user, or nil when it has none or more than
+    /// one.
+    private static func onlyChild(of pid: pid_t) -> pid_t? {
+        var pids: [pid_t] = [0, 0]
+        let size = Int32(MemoryLayout<pid_t>.size)
+        let count = proc_listpids(UInt32(PROC_PPID_ONLY), UInt32(pid), &pids, size * 2)
+        return count == size ? pids[0] : nil
     }
 
     /// The command running in the pane's foreground, or nil if the pane is idle

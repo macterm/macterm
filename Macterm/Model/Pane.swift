@@ -52,11 +52,14 @@ final class Pane: Identifiable {
         if case let .markdown(file) = content { file } else { nil }
     }
 
-    /// The Markdown file of a local pane, as a URL of this Mac. Nil for a
-    /// terminal pane, a remote pane (the path is on the host) and a fixed
-    /// name such as `macterm:whats-new`.
+    /// The Markdown file of a local pane, as a URL of this Mac:
+    /// `macterm:whats-new` is the file of the app in the user's language
+    /// (`WhatsNew.fileURL`). Nil for a terminal pane and a remote pane (the
+    /// path is on the host).
     var localMarkdownURL: URL? {
-        guard !isRemote, let markdownFile, markdownFile.hasPrefix("/") else { return nil }
+        guard !isRemote, let markdownFile else { return nil }
+        if markdownFile == Self.whatsNewFile { return WhatsNew.fileURL() }
+        guard markdownFile.hasPrefix("/") else { return nil }
         return URL(fileURLWithPath: markdownFile)
     }
 
@@ -71,6 +74,10 @@ final class Pane: Identifiable {
         guard let markdownFile, markdownFile.hasPrefix("/"), let target = RemoteHosts.Target(self) else { return nil }
         return RemoteFile(destination: target.destination, path: markdownFile)
     }
+
+    /// The pane shows What's New in Macterm: a file of the app, which the
+    /// user does not edit.
+    var showsWhatsNew: Bool { markdownFile == Self.whatsNewFile }
 
     /// What the pane shows. Only the file can change (`showMarkdown`).
     private(set) var content: Content
@@ -733,6 +740,9 @@ final class Pane: Identifiable {
     /// when one is live (see `programTitle`), else the process name. For a
     /// Markdown file, its file name.
     var displayTitle: String {
+        // Short, so that the pinned row shows it whole at the default
+        // sidebar width. The menu item and the file's title keep "in Macterm".
+        if showsWhatsNew { return String(localized: "What's New", comment: "The name of the What's New tab in the sidebar.") }
         if let markdownFile { return (markdownFile as NSString).lastPathComponent }
         if let title = programTitle, !title.isEmpty { return title }
         return processTitle

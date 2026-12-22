@@ -286,3 +286,213 @@ struct ProjectCardGridTests {
         #expect(twoInALine.width <= ProjectScreenGrid.length(2))
     }
 }
+
+/// Edit Cards in the context menus of the project screen shows its keybind
+/// and follows a rebind. A closed menu answers no chord (`ContextMenuKeybind`).
+/// The real project screen runs in a window that is not shown.
+@MainActor
+@Suite(.serialized)
+struct ProjectCardMenuTests {
+    private struct Harness {
+        let window: NSWindow
+        let view: NSView
+        let windowState: WindowState
+        let control: ControlCount
+        /// The middle of the first card, from the view's top left.
+        let card: CGPoint
+    }
+
+    /// The menus that began tracking, from the observer of the notification.
+    private final class OpenedMenu: @unchecked Sendable {
+        /// The menu of the project screen.
+        var menu: NSMenu?
+        /// The menu that tracks now, of any kind.
+        var tracking: NSMenu?
+    }
+
+    /// The runs of the control button: a plain button with a shortcut, in
+    /// the same window, shows that the window answers a chord.
+    private final class ControlCount: @unchecked Sendable {
+        var runs = 0
+    }
+
+    private let action = HotkeyAction.editCards
+
+    private func makeHarness() async throws -> Harness {
+        let state = TestModel.appState()
+        let project = TestModel.project(state)
+        // Lower than the cards, so the grid starts at the top with its padding.
+        let size = CGSize(width: 900, height: 170)
+        let window = NSWindow(
+            contentRect: NSRect(origin: NSPoint(x: -10000, y: -10000), size: size),
+            styleMask: [.borderless], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        let windowState = state.canonicalWindowState(for: window, proposed: WindowState(activeProjectID: project.id))
+        state.noteKeyWindow(windowState)
+        state.showProjectScreen(project, in: windowState)
+        let control = ControlCount()
+        let view = NSHostingView(
+            rootView: EmptyProjectView(project: project)
+                .environment(state)
+                .environment(windowState)
+                .environment(TestModel.projectStore(state))
+                .background {
+                    Button("Control") { control.runs += 1 }
+                        .keyboardShortcut("k", modifiers: [.command, .option])
+                        .opacity(0)
+                }
+        )
+        window.contentView = view
+        window.alphaValue = 0
+        window.orderFrontRegardless()
+        view.layoutSubtreeIfNeeded()
+
+        let screen = ProjectCardGrid.screen(for: project, appState: state, window: windowState)
+        let layout = ProjectScreenGrid.layout(screen.placed, width: size.width)
+        let frame = try #require(layout.frames.first)
+        // The grid is centered. A scroller (a Mac with no trackpad) takes
+        // a few points of width, far less than half a card.
+        let left = (size.width - layout.size.width) / 2
+        let card = CGPoint(x: left + frame.rect.midX, y: ProjectScreenGrid.padding + frame.rect.midY)
+        let harness = Harness(window: window, view: view, windowState: windowState, control: control, card: card)
+        // The first draw comes on a later turn of the main loop.
+        let deadline = ContinuousClock.now + .seconds(5)
+        while cardMenu(in: harness) == nil, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        return harness
+    }
+
+    /// The menu that opens at a right click at `point` (from the view's top
+    /// left). The click goes to the window, as a user's does: SwiftUI picks
+    /// the menu of the innermost view, which `menu(for:)` of the hosting view
+    /// does not. The menu closes as soon as it opens.
+    private func menu(at point: CGPoint, in harness: Harness) -> NSMenu? {
+        let location = harness.view.convert(point, to: nil)
+        func click(_ type: NSEvent.EventType) -> NSEvent? {
+            NSEvent.mouseEvent(
+                with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: harness.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+                pressure: type == .rightMouseDown ? 1 : 0
+            )
+        }
+        guard let down = click(.rightMouseDown), let up = click(.rightMouseUp) else { return nil }
+        let opened = OpenedMenu()
+        let observer = NotificationCenter.default.addObserver(
+            forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil
+        ) { note in
+            // The menu posts on the main thread, inside its tracking loop.
+            nonisolated(unsafe) let menu = note.object as? NSMenu
+            MainActor.assumeIsolated {
+                opened.tracking = menu
+                menu?.cancelTrackingWithoutAnimation()
+                if opened.menu == nil, let menu, menu.items.contains(where: { $0.title == "Edit Cards" }) {
+                    opened.menu = menu
+                }
+            }
+        }
+        // A cancel in the notification can come before the loop takes it, and
+        // then the click blocks until a real event comes (a CI runner gets
+        // none). The timer fires in the tracking loop and cancels again.
+        let timer = Timer(timeInterval: 0.1, repeats: true) { _ in
+            MainActor.assumeIsolated { opened.tracking?.cancelTrackingWithoutAnimation() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        RunLoop.main.add(timer, forMode: .eventTracking)
+        defer {
+            timer.invalidate()
+            NotificationCenter.default.removeObserver(observer)
+        }
+        harness.window.sendEvent(down)
+        harness.window.sendEvent(up)
+        return opened.menu
+    }
+
+    /// The menu of the first card.
+    private func cardMenu(in harness: Harness) -> NSMenu? {
+        menu(at: harness.card, in: harness)
+    }
+
+    /// The menu of the screen, in the padding above the cards.
+    private func screenMenu(in harness: Harness) -> NSMenu? {
+        menu(at: CGPoint(x: 2, y: 2), in: harness)
+    }
+
+    private func editCards(in menu: NSMenu?) throws -> NSMenuItem {
+        try #require(menu?.items.first { $0.title == "Edit Cards" })
+    }
+
+    /// The key of Edit Cards in the card's menu and in the screen's menu,
+    /// read until both are `key` or 5 seconds pass: a rebind draws the
+    /// menus again on a later turn of the main loop.
+    private func keys(in harness: Harness, becoming key: String) async throws -> [String] {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while true {
+            let keys = [cardMenu(in: harness), screenMenu(in: harness)].map { menu in
+                menu?.items.first { $0.title == "Edit Cards" }?.keyEquivalent ?? "no menu"
+            }
+            if keys.allSatisfy({ $0 == key }) || ContinuousClock.now > deadline { return keys }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+    }
+
+    /// Sets the binding of Edit Cards for one test, and puts back the
+    /// binding from before.
+    private func withBinding(_ shortcut: String, _ body: () async throws -> Void) async throws {
+        let prior = Preferences.defaults.string(forKey: action.defaultsKey)
+        defer {
+            HotkeyRegistry.setShortcutString(prior ?? action.defaultShortcut, for: action)
+            if prior == nil { Preferences.defaults.removeObject(forKey: action.defaultsKey) }
+        }
+        HotkeyRegistry.setShortcutString(shortcut, for: action)
+        try await body()
+    }
+
+    @Test
+    func edit_cards_shows_its_keybind_and_answers_no_chord() async throws {
+        try await withBinding("cmd+opt+e") {
+            let harness = try await makeHarness()
+            defer { harness.window.close() }
+
+            let cardMenu = cardMenu(in: harness)
+            #expect(cardMenu?.items.contains { $0.title == "Remove Card" } == true)
+            let card = try editCards(in: cardMenu)
+            #expect(card.keyEquivalent == "e")
+            #expect(card.keyEquivalentModifierMask == [.command, .option])
+            let screenMenu = screenMenu(in: harness)
+            #expect(screenMenu?.items.contains { $0.title == "Remove Card" } == false)
+            let screen = try editCards(in: screenMenu)
+            #expect(screen.keyEquivalent == "e")
+            #expect(screen.keyEquivalentModifierMask == [.command, .option])
+
+            /// The menus are closed: their chord reaches no item, while the
+            /// chord of a plain button in the same window runs it.
+            func chord(_ key: String, _ keyCode: UInt16) throws -> NSEvent {
+                try #require(NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: [.command, .option], timestamp: 0,
+                    windowNumber: harness.window.windowNumber, context: nil, characters: key,
+                    charactersIgnoringModifiers: key, isARepeat: false, keyCode: keyCode
+                ))
+            }
+            #expect(try harness.window.performKeyEquivalent(with: chord("k", 40)))
+            #expect(harness.control.runs == 1)
+            #expect(try !harness.window.performKeyEquivalent(with: chord("e", 14)))
+            #expect(harness.windowState.cardEdit == nil)
+        }
+    }
+
+    @Test
+    func edit_cards_follows_a_rebind_and_a_clear() async throws {
+        try await withBinding("cmd+opt+e") {
+            let harness = try await makeHarness()
+            defer { harness.window.close() }
+
+            HotkeyRegistry.setShortcutString("cmd+opt+j", for: action)
+            #expect(try await keys(in: harness, becoming: "j") == ["j", "j"])
+
+            HotkeyRegistry.setShortcutString("none", for: action)
+            #expect(try await keys(in: harness, becoming: "") == ["", ""])
+        }
+    }
+}

@@ -133,8 +133,8 @@ final class PaneSurface: Identifiable {
     var contentView: NSView? { _nsView ?? _markdownView }
 
     /// The document view of a Markdown pane, made at the first ask. Nil for
-    /// a terminal pane, after `destroy`, and for `macterm:whats-new` (issue
-    /// 1010 adds it).
+    /// a terminal pane, after `destroy`, and for a file with no URL
+    /// (`Pane.markdownURL`).
     func ensureMarkdownView() -> MarkdownView? {
         if let existing = _markdownView { return existing }
         guard !isDestroyed, let url = pane.markdownURL else { return nil }
@@ -587,6 +587,9 @@ extension Pane {
     func liveLocalWorkingDirectory() -> String? {
         guard !isRemote else { return nil }
         if markdownFile != nil {
+            // What's New is in the app: a split from it starts where a new
+            // tab of its project starts (home for the pinned project).
+            guard !showsWhatsNew else { return nil }
             return localMarkdownURL.map { $0.deletingLastPathComponent().path(percentEncoded: false) }
                 .map(ProjectPath.normalizedForStorage)
         }
