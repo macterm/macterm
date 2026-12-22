@@ -1523,8 +1523,7 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     /// owns the pointer where it is; a shielded widget's program must not hear
     /// the pointer move any more than it hears a click.
     private func ownsPointer(_ event: NSEvent) -> Bool {
-        guard let hit = window?.contentView?.hitTest(event.locationInWindow) else { return false }
-        return hit === self || hit.isDescendant(of: self)
+        ownsPointer(at: event.locationInWindow)
     }
 
     /// Ghostty's `focus-follows-mouse`: the pointer moving over a pane of the

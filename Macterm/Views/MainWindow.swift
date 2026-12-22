@@ -1398,6 +1398,11 @@ struct PanePill<Icon: View>: View {
             // A pill that always shows its title has no hover.
             if !showsTitle { RowHoverTracker(isHovered: revealBinding) }
         }
+        .background {
+            // A pill that takes clicks has the arrow. A status pill keeps
+            // the cursor of the pane.
+            if action != nil { ArrowCursorArea() }
+        }
     }
 
     private var label: some View {
@@ -1497,6 +1502,64 @@ struct PanePillLabel<Icon: View>: View {
         .clipped()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(accessibilityLabel ?? title))
+    }
+}
+
+/// The arrow over a pill that takes clicks: a cursor rect behind the pill. It
+/// takes no clicks. A pane view under the pill must not set its own cursor
+/// there (`ownsPointer(at:)`).
+struct ArrowCursorArea: NSViewRepresentable {
+    func makeNSView(context _: Context) -> CursorView {
+        CursorView()
+    }
+
+    func updateNSView(_: CursorView, context _: Context) {}
+
+    final class CursorView: NSView {
+        /// Transparent to the mouse: the pill's button gets the clicks.
+        override func hitTest(_: NSPoint) -> NSView? {
+            nil
+        }
+
+        override func resetCursorRects() {
+            for rect in Self.capsuleRects(in: bounds) {
+                addCursorRect(rect, cursor: .arrow)
+            }
+        }
+
+        /// The capsule of the pill as rows of `rowHeight`, each as wide as the
+        /// capsule at its middle. The click area of the pill is the capsule,
+        /// so at a corner of the bounds the pane keeps the pointer, and its
+        /// cursor too.
+        static func capsuleRects(in bounds: NSRect) -> [NSRect] {
+            let radius = min(bounds.width, bounds.height) / 2
+            guard radius > 0 else { return [] }
+            var rects: [NSRect] = []
+            var y = bounds.minY
+            while y < bounds.maxY {
+                let height = min(rowHeight, bounds.maxY - y)
+                let fromAxis = abs(bounds.midY - (y + height / 2))
+                let inset = radius - (radius * radius - fromAxis * fromAxis).squareRoot()
+                rects.append(NSRect(x: bounds.minX + inset, y: y, width: bounds.width - 2 * inset, height: height))
+                y += height
+            }
+            return rects
+        }
+
+        static let rowHeight: CGFloat = 1
+
+        /// The pill changes its size when it shows its title, and its place
+        /// when a pill comes or goes. The rect follows each change of the frame
+        /// of this view.
+        override func setFrameSize(_ newSize: NSSize) {
+            super.setFrameSize(newSize)
+            window?.invalidateCursorRects(for: self)
+        }
+
+        override func setFrameOrigin(_ newOrigin: NSPoint) {
+            super.setFrameOrigin(newOrigin)
+            window?.invalidateCursorRects(for: self)
+        }
     }
 }
 

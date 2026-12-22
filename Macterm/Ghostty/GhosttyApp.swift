@@ -423,13 +423,17 @@ final class GhosttyApp {
     /// never under a hermetic run.
     private func copyTerminalSettingsOnce() {
         guard !MactermConfig.isHermetic else { return }
+        // Its init adds `~/.config/macterm/config.ghostty` to the custom
+        // files on the first launch, so the copies read that file too.
+        _ = MactermConfig.shared
         Preferences.shared.copyTerminalSettingsOnce {
             var ignored: [String] = []
             let userLayers = buildConfig(missingPaths: &ignored, mactermLayers: false)
             defer { userLayers.map(ghostty_config_free) }
             let theme = userLayers.flatMap { Keys.theme.read(from: $0) }
             let settings = TerminalSettings.copied(theme: theme, userConfigText: MactermConfig.userGhosttyConfigText())
-            let summary = "theme \(settings.themeValue), font size \(settings.fontSize), padding \(settings.paddingX) \(settings.paddingY)"
+            let summary = "theme \(settings.themeValue), font family \(settings.fontFamily), "
+                + "font size \(settings.fontSize), padding \(settings.paddingX) \(settings.paddingY)"
             logger.info("copied the terminal settings: \(summary, privacy: .public)")
             return settings
         }
