@@ -426,6 +426,24 @@ class MactermHarness:
 
         wait_for(reloaded, timeout=30, interval=1, message="the app to reload its config")
 
+    def set_confirm_close(self, ask):
+        """Make `confirm-close-surface = true` this run's setting (`ask`), or
+        give the setting back to the preference, and wait until the app has
+        loaded it. A line in the config file does nothing: Macterm's setting
+        wins over it. The value is in memory only, because a scripted run
+        shares the defaults domain of the Debug app."""
+        command = "confirm-close-true" if ask else "confirm-close-reset"
+        marker = "bench config reloaded"
+        before = self.app_log().count(marker)
+
+        def reloaded():
+            if self.app_log().count(marker) > before:
+                return True
+            notify(command)
+            return False
+
+        wait_for(reloaded, timeout=30, interval=1, message="the app to load the close setting")
+
     def pane_type(self, text, pane):
         """Type `text` through the pane's surface, as the keyboard does
         (the debug action `pane type`). A newline ends the line. Use it where

@@ -171,7 +171,9 @@ final class MarkdownMediaCell: NSTextAttachmentCell {
     private func show(_ image: NSImage) {
         let view = MarkdownImageView(image: image)
         view.toolTip = media.label.isEmpty ? nil : media.label
-        view.setAccessibilityLabel(media.label)
+        // VoiceOver reads the label in the text (`markdownMediaLabel`), not
+        // a second time on the view.
+        view.setAccessibilityElement(false)
         natural = image.size
         self.view = view
     }
