@@ -7,8 +7,8 @@ private let logger = Logger(subsystem: appBundleID, category: "TextFiles")
 /// `$EDITOR`; Settings → General → Opening Text Files picks a split or a tab) — a
 /// ⌘-click on a path in a pane, or a file opened WITH Macterm from Finder,
 /// the Dock or `open -a` (`FinderServiceProvider`). With Preview Markdown
-/// files on, a Markdown file of the second kind shows in a Markdown pane
-/// (`openFileOpenedWithMacterm`).
+/// files on, a Markdown file of the second kind, or one picked in Files,
+/// shows in a Markdown pane (`openPreviewedMarkdown`).
 ///
 /// Macterm is the file's editor only where the user made it so: `Info.plist`
 /// declares text files at `Alternate` rank, so it is never anyone's default
@@ -80,17 +80,29 @@ extension AppState {
     }
 
     /// A file that Finder, the Dock or `open -a` opens with Macterm, in
-    /// `projectID`: a Markdown pane when the setting asks for it and the file
-    /// is Markdown, else the editor (`openTextFile`). Returns the new pane.
+    /// `projectID`: a Markdown pane when Preview Markdown files is on and the
+    /// file is Markdown (`openPreviewedMarkdown`), else the editor
+    /// (`openTextFile`). Returns the new pane.
     @discardableResult
     func openFileOpenedWithMacterm(_ path: String, inProject projectID: UUID, projects: [Project]) -> UUID? {
-        if previewsMarkdownFiles(), Self.isMarkdown(URL(fileURLWithPath: path)) {
-            logger.info("open: \(path, privacy: .public) in a Markdown pane")
-            if let pane = openMarkdown(path, projectID: projectID) { return pane }
-            // The server refused the pane: the file still opens.
+        openPreviewedMarkdown(path, inProject: projectID)
+            ?? openTextFile(path, line: nil, inProject: projectID, projects: projects)
+    }
+
+    /// The one test of Preview Markdown files, for a file opened with
+    /// Macterm and for a Files pick: with the setting on, a Markdown file
+    /// shows in a Markdown pane of `projectID` (`openMarkdown`). Returns nil
+    /// when the setting is off, the file is not Markdown or the server
+    /// refused the pane; the caller then opens the editor, so the file
+    /// still opens.
+    func openPreviewedMarkdown(_ path: String, inProject projectID: UUID) -> UUID? {
+        guard previewsMarkdownFiles(), Self.isMarkdown(URL(fileURLWithPath: path)) else { return nil }
+        logger.info("open: \(path, privacy: .public) in a Markdown pane")
+        guard let pane = openMarkdown(path, projectID: projectID) else {
             logger.info("open: no Markdown pane for \(path, privacy: .public), the editor opens it")
+            return nil
         }
-        return openTextFile(path, line: nil, inProject: projectID, projects: projects)
+        return pane
     }
 
     /// Open in Editor of a pane that shows a Markdown file (design/019 §2):

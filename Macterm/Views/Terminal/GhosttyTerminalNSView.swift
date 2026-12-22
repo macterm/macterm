@@ -1523,8 +1523,7 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     /// owns the pointer where it is; a shielded widget's program must not hear
     /// the pointer move any more than it hears a click.
     private func ownsPointer(_ event: NSEvent) -> Bool {
-        guard let hit = window?.contentView?.hitTest(event.locationInWindow) else { return false }
-        return hit === self || hit.isDescendant(of: self)
+        ownsPointer(at: event.locationInWindow)
     }
 
     /// Ghostty's `focus-follows-mouse`: the pointer moving over a pane of the
@@ -1743,11 +1742,13 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         if let surface, ghostty_surface_has_selection(surface) {
             let copy = NSMenuItem(title: String(localized: "Copy"), action: #selector(handleCopy), keyEquivalent: "")
             copy.target = self
+            GhosttyKeyEquivalent.apply(action: "copy_to_clipboard", in: GhosttyApp.shared.config, to: copy)
             menu.addItem(copy)
         }
         let paste = NSMenuItem(title: String(localized: "Paste"), action: #selector(handlePaste), keyEquivalent: "")
         paste.target = self
         paste.isEnabled = GhosttyCallbacks.hasPasteboardContent()
+        GhosttyKeyEquivalent.apply(action: "paste_from_clipboard", in: GhosttyApp.shared.config, to: paste)
         menu.addItem(paste)
         if OnDeviceModel.availability == .available {
             let hasSelection = surface.map(ghostty_surface_has_selection) ?? false
@@ -1757,14 +1758,15 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
                 keyEquivalent: ""
             )
             explain.target = self
+            HotkeyMenuSync.apply(.explainOutput, to: explain)
             menu.addItem(explain)
         }
         menu.addItem(.separator())
         addScrollNavigationItems(menu)
         menu.addItem(.separator())
-        addSplitItem(menu, String(localized: "Split Right"), .horizontal, .second)
+        addSplitItem(menu, String(localized: "Split Right"), .horizontal, .second, hotkey: .splitRight)
         addSplitItem(menu, String(localized: "Split Left"), .horizontal, .first)
-        addSplitItem(menu, String(localized: "Split Down"), .vertical, .second)
+        addSplitItem(menu, String(localized: "Split Down"), .vertical, .second, hotkey: .splitDown)
         addSplitItem(menu, String(localized: "Split Up"), .vertical, .first)
         if onZoomRequest != nil {
             menu.addItem(.separator())
@@ -1774,12 +1776,14 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
                 keyEquivalent: ""
             )
             zoom.target = self
+            HotkeyMenuSync.apply(.zoomPane, to: zoom)
             menu.addItem(zoom)
         }
         if pictureZoom.isZoomed {
             if onZoomRequest == nil { menu.addItem(.separator()) }
             let reset = NSMenuItem(title: String(localized: "Reset Zoom"), action: #selector(handleResetZoom), keyEquivalent: "")
             reset.target = self
+            HotkeyMenuSync.apply(.resetZoom, to: reset)
             menu.addItem(reset)
         }
         return menu
@@ -1809,11 +1813,13 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         let jumpToTop = NSMenuItem(title: String(localized: "Jump to Top"), action: #selector(handleJumpToTop), keyEquivalent: "")
         jumpToTop.target = self
         jumpToTop.isEnabled = lastScrollbarSnapshot?.canScrollUp ?? false
+        GhosttyKeyEquivalent.apply(action: "scroll_to_top", in: GhosttyApp.shared.config, to: jumpToTop)
         menu.addItem(jumpToTop)
 
         let jumpToBottom = NSMenuItem(title: String(localized: "Jump to Bottom"), action: #selector(handleJumpToBottom), keyEquivalent: "")
         jumpToBottom.target = self
         jumpToBottom.isEnabled = lastScrollbarSnapshot?.canScrollDown ?? false
+        GhosttyKeyEquivalent.apply(action: "scroll_to_bottom", in: GhosttyApp.shared.config, to: jumpToBottom)
         menu.addItem(jumpToBottom)
     }
 
@@ -1837,9 +1843,16 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         }
     }
 
-    private func addSplitItem(_ menu: NSMenu, _ title: String, _ dir: SplitDirection, _ pos: SplitPosition) {
+    private func addSplitItem(
+        _ menu: NSMenu,
+        _ title: String,
+        _ dir: SplitDirection,
+        _ pos: SplitPosition,
+        hotkey: HotkeyAction? = nil
+    ) {
         let item = NSMenuItem(title: title, action: #selector(handleSplit(_:)), keyEquivalent: "")
         item.target = self
+        if let hotkey { HotkeyMenuSync.apply(hotkey, to: item) }
         item.representedObject = ContextSplit(direction: dir, position: pos)
         menu.addItem(item)
     }

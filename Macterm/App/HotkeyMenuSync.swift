@@ -60,6 +60,13 @@ enum HotkeyMenuSync {
         return nil
     }
 
+    /// Set (or clear) an item's key equivalent from the current binding of
+    /// `action`. A context menu is built at each open, so its items get the
+    /// binding of that moment and need no `sync()`.
+    static func apply(_ action: HotkeyAction, to item: NSMenuItem) {
+        apply(HotkeyRegistry.selectedShortcutString(for: action), to: item)
+    }
+
     /// Set (or clear) an item's key equivalent from a Macterm shortcut string.
     /// An empty `keyEquivalent` is AppKit's "no shortcut" — that's what makes a
     /// cleared binding stop firing from the menu.

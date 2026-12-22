@@ -63,3 +63,27 @@ struct HotkeyMenuSyncTests {
         #expect(item.keyEquivalentModifierMask.isEmpty)
     }
 }
+
+@MainActor
+struct ContextMenuKeybindTests {
+    /// A context menu is built at each open, so an item made after a rebind
+    /// shows the new binding, and an item made after a clear shows none.
+    @Test
+    func a_context_menu_item_shows_the_binding_of_the_moment() {
+        let action = HotkeyAction.newScratchTab
+        let prior = Preferences.defaults.string(forKey: action.defaultsKey)
+        defer {
+            HotkeyRegistry.setShortcutString(prior ?? action.defaultShortcut, for: action)
+            if prior == nil { Preferences.defaults.removeObject(forKey: action.defaultsKey) }
+        }
+        HotkeyRegistry.setShortcutString("cmd+opt+k", for: action)
+        let bound = SidebarOutlineMenu.item("New Scratch Tab", hotkey: action) {}
+        #expect(bound.keyEquivalent == "k")
+        #expect(bound.keyEquivalentModifierMask == [.command, .option])
+
+        HotkeyRegistry.setShortcutString("none", for: action)
+        let cleared = SidebarOutlineMenu.item("New Scratch Tab", hotkey: action) {}
+        #expect(cleared.keyEquivalent.isEmpty)
+        #expect(cleared.keyEquivalentModifierMask.isEmpty)
+    }
+}

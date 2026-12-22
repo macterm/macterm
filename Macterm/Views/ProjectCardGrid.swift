@@ -461,7 +461,7 @@ struct ShortcutHints: View {
 /// and the card's name), then as many rows or stats as its size holds
 /// (design 017 §1, §3; design 018 §1; Ethan, UI review 0935). The title
 /// opens the root screen of the card's palette (Ethan, inbox 0929). A row
-/// and the stats open the palette at the card's node.
+/// and a stat do what the same palette row does (`ExtensionCard.click`).
 private struct ExtensionCardView: View {
     let card: ExtensionCard
     let project: Project
@@ -490,7 +490,8 @@ private struct ExtensionCardView: View {
 
     /// The error that the title's warning glyph shows: only a failed run
     /// that kept old rows (Ethan, UI review 0940). With no old rows, the
-    /// error is the one line under the title, and the title has no glyph.
+    /// error is in the body (`ExtensionCardProblem`), and the title has
+    /// no glyph.
     private func oldRowsProblem(_ display: ExtensionCardState.Display) -> String? {
         if case let .rows(_, _, problem) = display { return problem }
         return nil
@@ -504,18 +505,17 @@ private struct ExtensionCardView: View {
             case .list:
                 ExtensionCardRows(items: items(rows), style: rowStyle, run: run)
             case .stats:
-                ExtensionCardStats(rows: rows, size: statsSize, open: openNode)
+                ExtensionCardStats(rows: rows, cardName: card.name, size: statsSize) { index in
+                    // The store can lose the palette after the draw: then
+                    // there is no row to pick.
+                    let items = items(rows)
+                    if items.indices.contains(index) { run(items[index]) }
+                }
             }
         case let .problem(problem):
             // In the center of the body, as the palette's notice (Ethan,
             // UI review 0967).
-            Text(verbatim: problem)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .help(problem)
-                .padding(ExtensionCardRow.insets)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            ExtensionCardProblem(text: problem)
         case .empty:
             Text(verbatim: ExtensionCardState.emptyText)
                 .foregroundStyle(.tertiary)
@@ -547,10 +547,6 @@ private struct ExtensionCardView: View {
         }
     }
 
-    private func openNode() {
-        appState.openCommandPalette(scope: .custom(card.nodeTarget))
-    }
-
     private func openPalette() {
         guard let target = card.titleTarget(in: appState.customPalettes) else { return }
         appState.openCommandPalette(scope: .custom(target))
@@ -570,6 +566,24 @@ private struct ExtensionCardView: View {
     }
 }
 
+/// The error of a card with no rows to keep, in the center of the body,
+/// as the palette's notice (Ethan, UI review 0967). It wraps, so a small
+/// card shows "Not a git repository" whole (UI review 1073).
+struct ExtensionCardProblem: View {
+    let text: String
+
+    var body: some View {
+        Text(verbatim: text)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .lineLimit(ExtensionCardMetrics.problemLines)
+            .truncationMode(.tail)
+            .help(text)
+            .padding(ExtensionCardRow.insets)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
 /// The insets of an extension card inside its `GroupBox`: even (Ethan, UI
 /// review 0940) and loose (UI review 0947). With the box's own 5 pt, the
 /// content is 15 pt from each of the four edges, and the title and each
@@ -583,14 +597,19 @@ enum ExtensionCardMetrics {
     static let padding = EdgeInsets(top: inset, leading: inset, bottom: inset - titleGap, trailing: inset)
     /// The space between the title and the subtitle of a row.
     static let subtitleGap: CGFloat = 2
+    /// The most lines of the error in a card's body. The body of a small
+    /// card holds 3 (`ProjectCardGridTests`), so a longer error than
+    /// "Not a git repository" also shows whole.
+    static let problemLines = 3
 }
 
 /// The title line of an extension card, inside its box: the extension's
 /// icon and the card's name, muted and not bold (Ethan, UI review 0940),
 /// as a button that opens the root screen of the card's palette (Ethan,
-/// inbox 0929). After a failed
-/// run that kept old rows, it has the warning glyph, with the error as its
-/// help text.
+/// inbox 0929). After a failed run that kept old rows, it has the warning
+/// glyph, with the error as its help text. The glyph is at the trailing
+/// edge. Where the line does not fit, the glyph takes the place of the
+/// icon, so a small card keeps its name (UI review 1073).
 struct ExtensionCardTitle: View {
     let name: String
     let icon: PaletteIcon
@@ -598,10 +617,20 @@ struct ExtensionCardTitle: View {
     let open: () -> Void
 
     var body: some View {
+        ViewThatFits(in: .horizontal) {
+            line(glyphFirst: false)
+            if problem != nil { line(glyphFirst: true) }
+        }
+    }
+
+    /// The line with the icon, the name, and the glyph at the trailing
+    /// edge; or with the glyph in the place of the icon (`glyphFirst`).
+    func line(glyphFirst: Bool) -> some View {
         HStack(spacing: 6) {
+            if glyphFirst { warning }
             Button(action: open) {
                 HStack(spacing: 6) {
-                    PaletteIconImage(icon: icon)
+                    if !glyphFirst { PaletteIconImage(icon: icon) }
                     Text(verbatim: name)
                         .lineLimit(1)
                 }
@@ -611,14 +640,19 @@ struct ExtensionCardTitle: View {
             .buttonStyle(.plain)
             .accessibilityHint(Text("Opens the palette"))
             Spacer(minLength: 0)
-            if let problem {
-                // The glyph that a palette row with a problem has: the last
-                // run failed, and the old rows are under it.
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(Color(nsColor: .systemRed))
-                    .help(problem)
-                    .accessibilityLabel(problem)
-            }
+            if !glyphFirst { warning }
+        }
+    }
+
+    /// The glyph that a palette row with a problem has: the last run
+    /// failed, and the old rows are under it.
+    @ViewBuilder
+    private var warning: some View {
+        if let problem {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(Color(nsColor: .systemRed))
+                .help(problem)
+                .accessibilityLabel(problem)
         }
     }
 }
@@ -627,66 +661,91 @@ struct ExtensionCardTitle: View {
 /// stat, its `detail:` as a large number and its `title:` under it, with
 /// the row's dot. A small card shows 1 stat, a medium or large card 2
 /// (`count`). A row with no `detail:` is not drawn: a stat with no number
-/// would be a guess. The body is one button that opens the palette at the
-/// card's node, where each row does what it does in the palette.
+/// would be a guess. A click on a stat does what a click on its row does
+/// in a list card (`pick`, with the row's index, UI review 1073).
 struct ExtensionCardStats: View {
     let rows: [CustomPaletteRow]
+    /// The card's name: a stat's label that is the same text does not draw
+    /// (`label(of:cardName:)`).
+    let cardName: String
     let size: CardSize
-    let open: () -> Void
+    let pick: (Int) -> Void
 
     /// The stats that a size shows, side by side: small 1, medium 2. A
     /// large card shows the 2 of a medium one: no extension gives more
-    /// than two counts (the GitHub extension gives pull requests and
-    /// issues). `ProjectCardGridTests` measures that they fit.
+    /// than two counts in one card. `ProjectCardGridTests` measures that
+    /// they fit.
     static func count(for size: CardSize) -> Int {
         size == .small ? 1 : 2
     }
 
-    /// The rows that show: the first rows with a number.
-    static func shown(_ rows: [CustomPaletteRow], size: CardSize) -> [CustomPaletteRow] {
-        Array(rows.filter { $0.detail != nil }.prefix(count(for: size)))
+    /// The indices of the rows that show: the first rows with a number.
+    static func shownIndices(_ rows: [CustomPaletteRow], size: CardSize) -> [Int] {
+        Array(rows.indices.filter { rows[$0].detail != nil }.prefix(count(for: size)))
+    }
+
+    /// The label under a stat's number: the row's `title:`. It is nil when
+    /// it is the card's name, because the title line shows the name (UI
+    /// review 1073).
+    static func label(of row: CustomPaletteRow, cardName: String) -> String? {
+        row.title == cardName ? nil : row.title
     }
 
     var body: some View {
-        Button(action: open) {
-            HStack(alignment: .top, spacing: ExtensionCardMetrics.gap) {
-                ForEach(Array(Self.shown(rows, size: size).enumerated()), id: \.offset) { _, row in
-                    ExtensionCardStat(row: row)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+        HStack(alignment: .top, spacing: ExtensionCardMetrics.gap) {
+            ForEach(Self.shownIndices(rows, size: size), id: \.self) { index in
+                Button {
+                    pick(index)
+                } label: {
+                    ExtensionCardStat(row: rows[index], label: Self.label(of: rows[index], cardName: cardName))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .contentShape(.rect)
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(verbatim: "\(rows[index].detail ?? "") \(rows[index].title)"))
             }
-            .padding(.top, ExtensionCardMetrics.titleGap)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .padding(.top, ExtensionCardMetrics.titleGap)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 
 /// One stat: the number in large type, and the label under it in the
-/// secondary color, with the row's dot after it. A number that does not
-/// fit shrinks to half its size, then is cut with an ellipsis, so a cut
-/// number never reads as a whole one.
+/// secondary color, with the row's dot after it. With no label, the dot
+/// is after the number. A number that does not fit shrinks to half its
+/// size, then is cut with an ellipsis, so a cut number never reads as a
+/// whole one.
 struct ExtensionCardStat: View {
     let row: CustomPaletteRow
+    let label: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: ExtensionCardMetrics.subtitleGap) {
-            Text(verbatim: row.detail ?? "")
-                .font(.largeTitle.weight(.semibold))
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-            HStack(spacing: 4) {
-                Text(verbatim: row.title)
-                    .foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(verbatim: row.detail ?? "")
+                    .font(.largeTitle.weight(.semibold))
+                    .monospacedDigit()
                     .lineLimit(1)
-                if let state = row.state {
-                    PaletteRowStateDot(state: state)
+                    .minimumScaleFactor(0.5)
+                if label == nil { dot }
+            }
+            if let label {
+                HStack(spacing: 4) {
+                    Text(verbatim: label)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    dot
                 }
             }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private var dot: some View {
+        if let state = row.state {
+            PaletteRowStateDot(state: state)
+        }
     }
 }
 

@@ -1701,6 +1701,38 @@
         }
       }
     },
+    "Ask before closing" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "닫기 전에 확인"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭前询问"
+          }
+        }
+      }
+    },
+    "Asks before a close, a quit or a restart ends a program." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "닫기, 종료 또는 다시 시작으로 프로그램이 끝나기 전에 확인합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在关闭、退出或重启结束程序之前询问。"
+          }
+        }
+      }
+    },
     "Asks for Touch ID, or your login password, before it fills in or shows a saved password." : {
       "localizations" : {
         "ko" : {
@@ -2950,6 +2982,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "关闭在此时间内未使用的草稿标签页。有程序正在运行的标签页会保持打开。"
+          }
+        }
+      }
+    },
+    "Closing" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "닫기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭"
           }
         }
       }
@@ -4461,6 +4509,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ 上的文件夹"
+          }
+        }
+      }
+    },
+    "Font" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "글꼴"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字体"
           }
         }
       }
@@ -7008,6 +7072,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "网络，尚无数值"
+          }
+        }
+      }
+    },
+    "Never" : {
+      "comment" : "Ask before closing: never ask",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "안 함"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从不"
           }
         }
       }
@@ -11655,18 +11736,18 @@
         }
       }
     },
-    "Shows a Markdown file that you open with Macterm in a preview pane, not in the editor." : {
+    "Shows a Markdown file that you open with Macterm or from the Files screen in a preview pane, not in the editor." : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Macterm으로 연 Markdown 파일을 편집기 대신 미리 보기 페인에 표시합니다."
+            "value" : "Macterm으로 열거나 파일 화면에서 연 Markdown 파일을 편집기 대신 미리 보기 페인에 표시합니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在预览窗格（而不是编辑器）中显示用 Macterm 打开的 Markdown 文件。"
+            "value" : "在预览窗格（而不是编辑器）中显示用 Macterm 或从“文件”屏幕打开的 Markdown 文件。"
           }
         }
       }
@@ -14387,6 +14468,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "警告"
+          }
+        }
+      }
+    },
+    "When a program runs" : {
+      "comment" : "Ask before closing: ask only when a program runs in the pane",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프로그램이 실행 중일 때"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "有程序运行时"
           }
         }
       }

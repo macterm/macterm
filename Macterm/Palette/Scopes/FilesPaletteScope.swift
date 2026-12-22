@@ -246,10 +246,11 @@ enum FileIndex {
     /// The search index over `entries` (`Macterm/Search/`, built for long
     /// lists): the name is the title field, the relative path the second, so
     /// `pal/eng` finds `Palette/PaletteEngine.swift` and a match on the name
-    /// outranks the same match deep in a path. Prepared once per scan, off
-    /// the main actor like the scan itself.
+    /// outranks the same match deep in a path. Of two matches with the same
+    /// score, the shallower path comes first (the depth is the tie key).
+    /// Prepared once per scan, off the main actor like the scan itself.
     static func searchIndex(for entries: [FileIndexEntry]) -> SearchIndex {
-        SearchIndex(entries.map { [$0.name, $0.relativePath] })
+        SearchIndex(entries.map { [$0.name, $0.relativePath] }, tieKeys: entries.map { Int32($0.depth) })
     }
 
     /// A match: the entry, the engine's score (higher is better) and the
@@ -261,14 +262,73 @@ enum FileIndex {
     }
 
     /// The best `limit` entries for `query`, the engine's order; the first
-    /// `limit` entries, in listing order, for an empty query. Searched
-    /// through `session`, so a keystroke that narrows the query searches
-    /// only the last one's matches.
+    /// `limit` entries, in listing order (the top of the project first), for
+    /// an empty query. A query whose text before its last `/` names a
+    /// directory of the index lists that directory (`folderMatches`). Other
+    /// queries are searched through `session`, so a keystroke that narrows
+    /// the query searches only the last one's matches.
     static func matches(_ entries: [FileIndexEntry], session: SearchSession, query: String, limit: Int) -> [Match] {
+        if let folder = FolderQuery(query, in: entries) {
+            return folderMatches(folder, entries: entries, index: session.index, limit: limit)
+        }
         let search = SearchQuery(query)
         guard !search.isEmpty else { return entries.prefix(limit).map { Match(entry: $0, score: 0, highlights: []) } }
         return session.search(query, limit: limit).map { match in
             Match(entry: entries[match.index], score: match.score, highlights: session.index.highlights(search, at: match.index))
+        }
+    }
+
+    /// A query that names a directory of the index before its last `/`
+    /// (`inbox/`, `inbox/2`): the entries under the directory, and the text
+    /// after the `/`, which searches them. The name of the directory is
+    /// matched whole, from the project's top, folded as the engine folds
+    /// text. The query is an ordinary search (nil) in two cases. The text
+    /// before the `/` names no directory. Or the directory has no entries in
+    /// the index: an empty folder, a link or a package, which the scan does
+    /// not enter.
+    struct FolderQuery {
+        /// The entries directly in the directory, in listing order.
+        let children: [Int]
+        /// The entries deeper in the directory, in listing order.
+        let deeper: [Int]
+        /// The text after the last `/`.
+        let rest: SearchQuery
+
+        init?(_ query: String, in entries: [FileIndexEntry]) {
+            guard let slash = query.lastIndex(of: "/") else { return nil }
+            let typed = SearchText.foldedScalars(query[..<slash])
+            guard !typed.isEmpty,
+                  let directory = entries.first(where: { $0.isDirectory && SearchText.foldedScalars($0.relativePath) == typed })
+            else { return nil }
+            let prefix = directory.relativePath + "/"
+            var children: [Int] = []
+            var deeper: [Int] = []
+            for (index, entry) in entries.enumerated() where entry.relativePath.hasPrefix(prefix) {
+                if entry.depth == directory.depth + 1 { children.append(index) } else { deeper.append(index) }
+            }
+            guard !children.isEmpty else { return nil }
+            self.children = children
+            self.deeper = deeper
+            rest = SearchQuery(String(query[query.index(after: slash)...]))
+        }
+    }
+
+    /// The entries of a folder query: its direct children first, then the
+    /// entries deeper in it. With no text after the `/`, each group is in
+    /// listing order. With text, the text searches the names of each group
+    /// (the title field), in the engine's order (the shallower path first on
+    /// a tie). It does not search the paths: each path has the folder's name,
+    /// so every entry would match the letters of the folder.
+    static func folderMatches(_ folder: FolderQuery, entries: [FileIndexEntry], index: SearchIndex, limit: Int) -> [Match] {
+        guard !folder.rest.isEmpty else {
+            return (folder.children + folder.deeper).prefix(limit).map { Match(entry: entries[$0], score: 0, highlights: []) }
+        }
+        let children = index.search(folder.rest, limit: limit, among: folder.children, fields: 1)
+        let deeper = children.count < limit
+            ? index.search(folder.rest, limit: limit - children.count, among: folder.deeper, fields: 1)
+            : []
+        return (children + deeper).map { match in
+            Match(entry: entries[match.index], score: match.score, highlights: index.highlights(folder.rest, at: match.index))
         }
     }
 }
@@ -428,7 +488,9 @@ final class FilesPaletteScope: PaletteScope {
 
 /// Opening a Files pick: a split beside the project's focused pane (a new
 /// tab when it has none), as a shell in the directory or the terminal editor
-/// on a text file. Any other file opens with its default app.
+/// on a text file. With Preview Markdown files on, a Markdown file shows in
+/// a Markdown pane (`AppState.openPreviewedMarkdown`). Any other file opens
+/// with its default app.
 @MainActor
 enum FilesPaletteActions {
     /// Whether Return opens the file with its default app, not in the editor.
@@ -464,6 +526,9 @@ enum FilesPaletteActions {
         // A directory URL's path ends in `/`; stored as every project path
         // is, without it (a trailing slash in `$PWD` is fatal to nushell).
         let path = ProjectPath.normalizedForStorage(url.path(percentEncoded: false))
+        // With Preview Markdown files on, a Markdown file shows in a
+        // Markdown pane, as one that Finder opens with Macterm.
+        if !isDirectory, appState.openPreviewedMarkdown(path, inProject: project.id) != nil { return }
         let command: PaneStartCommand? = isDirectory ? nil : .typed(TextFileEditor.typedCommand)
         let env: [String: String]? = isDirectory ? nil : TextFileEditor.environment(path: path, line: nil)
         let directory = isDirectory ? path : nil
