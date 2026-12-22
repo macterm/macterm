@@ -37,7 +37,7 @@ enum TextFileEditor {
 
     /// The same line for a file on a host. A remote session gets no
     /// environment from the app, so the path is an argument. It goes in the
-    /// quotes that every login shell reads as they are. nil for a path that
+    /// quotes that every login shell reads as they are, but for a `!` in csh. nil for a path that
     /// neither kind of quote can hold.
     static func typedCommand(hostPath path: String) -> String? {
         guard !path.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains), !path.contains("\\") else { return nil }

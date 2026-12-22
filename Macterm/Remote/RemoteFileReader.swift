@@ -58,9 +58,8 @@ struct RemoteFile: Hashable {
 /// - One request runs at a time. The panes of the host share its link, and
 ///   a large answer holds back their output.
 /// - A request starts small and grows only while the host answers fast
-///   (`nextLength`). On a slow link, a 1 MiB answer would hold the ping of
-///   the link for more than its 3 s (`LinkHeartbeat`), and the link would
-///   close.
+///   (`nextLength`). At less than about 3 Mbit/s, a 1 MiB answer takes more
+///   than the 3 s that a ping of the link waits (`LinkHeartbeat`).
 /// - A document and an image are read whole and not kept here. A video is
 ///   read in blocks of 1 MiB, and at most 64 MiB of them stay in memory.
 actor RemoteFileReader {

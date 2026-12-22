@@ -87,6 +87,28 @@ struct RemoteFileReaderTests {
     }
 
     @Test
+    func a_cancelled_read_sends_no_more_requests() async throws {
+        add("/a.md", pattern(4 << 20))
+        add("/b.md", Data("# B".utf8))
+        host.mutate { $0.onRead = { _ in Thread.sleep(forTimeInterval: 0.05) } }
+        let reader = reader()
+        let read = Task { try await reader.data("/a.md", limit: 5_000_000) }
+        #expect(try await MarkdownMediaTests.poll { !host.value.reads.isEmpty })
+        read.cancel()
+        #expect(try await reader.data("/b.md", limit: 10) == Data("# B".utf8))
+        await #expect(throws: CancellationError.self) { try await read.value }
+        #expect(host.value.reads.count <= 4)
+    }
+
+    @Test
+    func a_video_that_waits_for_the_host_stops_with_its_cell() async {
+        let reader = RemoteFileReader { nil }
+        let open = Task { await MarkdownRemoteVideo.open(RemoteFile(destination: "box", path: "/a.mp4"), files: reader) }
+        open.cancel()
+        #expect(await open.value == nil)
+    }
+
+    @Test
     func a_request_grows_on_a_fast_link_and_shrinks_on_a_slow_one() {
         typealias Reader = RemoteFileReader
         #expect(Reader.nextLength(after: 128 << 10, took: .milliseconds(10)) == 256 << 10)

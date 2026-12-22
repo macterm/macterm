@@ -102,6 +102,8 @@ final class MarkdownView: NSView {
     private var isReadingRemote = false
     /// The connection of the host changed during a read.
     private var hostChangedInRead = false
+    /// A read waits until the host connects, with a text on screen.
+    private var readsWhenConnected = false
     private var spinner: Task<Void, Never>?
     private weak var spinnerView: NSView?
     /// A read that takes longer shows a spinner.
@@ -253,21 +255,27 @@ final class MarkdownView: NSView {
     /// itself: only the user's click on Connect can ask for a login.
     private func read(_ file: RemoteFile, _ host: RemoteHost, _ files: RemoteFileReader) {
         isReadingRemote = false
+        readsWhenConnected = false
         switch host.fileAccess {
         case .notConnected: return showRemote(.notConnected, outline: nil)
         case .needsServer: return showRemote(.needsServer, outline: nil)
-        case .connecting: return showSpinner()
+        case .connecting:
+            readsWhenConnected = true
+            return showSpinner()
         case .ready: break
         }
         showSpinner()
         isReadingRemote = true
         hostChangedInRead = false
         reading = Task { [weak self] in
-            let (content, outline) = await Task.detached(priority: .userInitiated) {
+            let work = Task.detached(priority: .userInitiated) {
                 let content = await MarkdownFile.read(file.path, from: files)
                 guard case let .text(text) = content else { return (content, MarkdownOutline?.none) }
                 return (content, MarkdownOutline(MarkdownParser.parse(text)))
-            }.value
+            }
+            // The end of this read must also end its requests: the next
+            // file waits for them.
+            let (content, outline) = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
             guard !Task.isCancelled, let self else { return }
             isReadingRemote = false
             // The old link ended, and the host has a new one or connects.
@@ -332,6 +340,7 @@ final class MarkdownView: NSView {
             hostChangedInRead = true
             return
         }
+        if readsWhenConnected { return read() }
         switch content {
         case nil,
              .notConnected,
@@ -350,6 +359,11 @@ final class MarkdownView: NSView {
             if case .text = content { return }
             read()
         }
+    }
+
+    deinit {
+        reading?.cancel()
+        spinner?.cancel()
     }
 
     /// Waits for the read of the file that runs now.

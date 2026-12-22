@@ -133,17 +133,29 @@ struct AppStateTextFilesTests {
 
     @Test
     func a_host_path_takes_the_first_folder_that_is_known() async {
-        func path(_ path: String, reported: String? = nil, process: String? = nil, project: String = "~/app") async -> String? {
-            await AppState.hostPath(path, reported: reported, process: { process }, project: project, expand: {
+        func path(_ path: String, reported: String? = nil, process: String? = nil) async -> String? {
+            await AppState.hostPath(path, reported: reported, process: { process }, expand: {
                 $0.replacingOccurrences(of: "~", with: "/home/me")
             })
         }
-        #expect(await path("a.md", reported: "/r", process: "/p") == "/r/a.md")
-        #expect(await path("a.md", process: "/p") == "/p/a.md")
-        #expect(await path("./a.md") == "/home/me/app/a.md")
-        #expect(await path("a.md", project: "app") == "/home/me/app/a.md")
-        #expect(await path("~/a.md", reported: "/r") == "/home/me/a.md")
-        #expect(await AppState.hostPath("a.md", reported: nil, process: { nil }, project: "~", expand: { _ in nil }) == nil)
+        #expect(await path("a.md", reported: "/r", process: "/p") == "/p/a.md")
+        #expect(await path("./a.md", reported: "/r") == "/r/a.md")
+        #expect(await path("a.md") == nil)
+        #expect(await path("~/a.md", process: "/p") == "/home/me/a.md")
+        #expect(await AppState.hostPath("~/a.md", reported: nil, process: { nil }, expand: { _ in nil }) == nil)
+    }
+
+    @Test
+    func the_same_path_on_this_mac_and_on_a_host_is_two_panes() throws {
+        let state = makeAppState(placement: .split)
+        let project = seedProject(state, path: "me@host:/srv/app")
+        let tab = try #require(state.liveTabs[project.id]?.activeTab)
+        let clicked = try #require(tab.focusedPane)
+        let local = try #require(state.openMarkdown("/tmp/a.md", projectID: project.id))
+        #expect(state.openClickedLink("/tmp/a.md", in: clicked, projects: [project]))
+        let remote = try #require(tab.focusedPane)
+        #expect(remote.id != local && remote.remoteDestination == "me@host")
+        #expect(state.openMarkdown("/tmp/a.md", projectID: project.id) == local)
     }
 
     @Test

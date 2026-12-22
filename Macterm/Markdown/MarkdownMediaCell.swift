@@ -25,6 +25,9 @@ final class MarkdownMediaCell: NSTextAttachmentCell {
     private(set) var view: NSView?
     private(set) var player: MarkdownVideoPlayer?
     private var isLoaded = false
+    /// The load of a file on a host. It ends with the cell, so an old text
+    /// holds back no read of the next one.
+    private var hostLoad: Task<Void, Never>?
 
     init(_ media: MarkdownMedia, scale: CGFloat, labelAttributes: [NSAttributedString.Key: Any]) {
         self.media = media
@@ -133,12 +136,16 @@ final class MarkdownMediaCell: NSTextAttachmentCell {
         view?.removeFromSuperview()
     }
 
+    deinit {
+        hostLoad?.cancel()
+    }
+
     private func load(reduceMotion: Bool) {
         guard !isLoaded else { return }
         isLoaded = true
         switch media.kind {
         case .image:
-            Task { [weak self, loader, files, media] in
+            let task = Task { [weak self, loader, files, media] in
                 let image: NSImage?
                 switch media.source {
                 case .file: return
@@ -159,9 +166,10 @@ final class MarkdownMediaCell: NSTextAttachmentCell {
                 self?.show(image)
                 self?.onSize()
             }
+            if case .host = media.source { hostLoad = task }
         case let .video(loops, autoplays):
             if !media.playsInText { return showBox() }
-            Task { [weak self, loader, files, media] in
+            let task = Task { [weak self, loader, files, media] in
                 var remote: MarkdownRemoteVideo?
                 let asset: AVURLAsset?
                 switch media.source {
@@ -188,6 +196,7 @@ final class MarkdownMediaCell: NSTextAttachmentCell {
                 view = MarkdownPlayerView(player)
                 onSize()
             }
+            if case .host = media.source { hostLoad = task }
         }
     }
 

@@ -70,7 +70,6 @@ extension AppState {
                     guard let pid else { return nil }
                     return await RemoteHosts.shared.processFolder(pid: pid, destination: target.destination)
                 },
-                project: target.directory,
                 expand: { await RemoteHosts.shared.expand($0, destination: target.destination) }
             )
             guard let file else {
@@ -83,25 +82,23 @@ extension AppState {
     }
 
     /// The absolute path on the host of a path that is not absolute. It
-    /// starts at the home folder (`~`), at the folder that the shell
-    /// reported, at the folder of the shell's process, or at the folder of
-    /// the project, in this order. nil when the host gives no home folder.
+    /// starts at the home folder (`~`), at the folder of the shell's
+    /// process, or at the folder that the shell reported, in this order. A
+    /// report can be old: a shell without the integration sends none after a
+    /// `cd`. nil when the host gives no folder: another folder can have a
+    /// file with the same name.
     static func hostPath(
         _ path: String,
         reported: String?,
         process: () async -> String?,
-        project: String,
         expand: (String) async -> String?
     ) async -> String? {
         var full = path
         if !path.hasPrefix("~") {
-            var folder = reported.flatMap { HostCommands.isSafeHostFolder($0) ? $0 : nil }
-            if folder == nil { folder = await process() }
-            full = (folder ?? (project.isEmpty ? "~" : project)) + "/" + path
-        }
-        if !full.hasPrefix("/") {
-            // A project folder can be relative to the home folder.
-            guard let expanded = await expand(full.hasPrefix("~") ? full : "~/" + full) else { return nil }
+            guard let folder = await process() ?? reported, folder.hasPrefix("/") else { return nil }
+            full = folder + "/" + path
+        } else {
+            guard let expanded = await expand(path) else { return nil }
             full = expanded
         }
         return RemoteFile.path(full, in: "/")

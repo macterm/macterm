@@ -179,6 +179,25 @@ struct MarkdownRemoteViewTests {
     }
 
     @Test
+    func a_reload_while_the_host_connects_reads_the_file_after_it() async throws {
+        try await withHost { host in
+            await host.host.connectAsking()
+            let view = try MarkdownView(url: host.write("# A"), hosts: host.hosts)
+            await view.waitForLoad()
+            host.host.drop()
+            host.holds = true
+            let connect = Task { await host.host.connectAsking() }
+            try await until { host.host.state.isTrying }
+            _ = try host.write("# B")
+            view.reload()
+            #expect(text(view) == "# A")
+            host.holds = false
+            await connect.value
+            try await until { text(view) == "# B" }
+        }
+    }
+
+    @Test
     func a_file_that_is_not_there_cannot_be_opened() async throws {
         try await withHost { host in
             await host.host.connectAsking()
