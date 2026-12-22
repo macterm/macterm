@@ -111,9 +111,10 @@ enum SidebarTree {
     /// The path of names of a project as a plain GUI string shows it
     /// (`Work › api`, `Project.displayPathText`): an alert, a menu item, a
     /// VoiceOver label, Spotlight and Shortcuts. A view draws `names(of:in:)`
-    /// with `ProjectPathText`, which draws the separator dim.
+    /// with `ProjectPathText`, which draws the separator dim. A hidden
+    /// project has its localized name (`Project.displayName`).
     static func pathName(of project: Project, in store: ProjectStore) -> String {
-        Project.displayPathText(names(of: project, in: store))
+        Project.displayPathText(names(of: project, in: store).dropLast() + [project.displayName])
     }
 
     /// The path of names of a project as a user types it (`Work > api`,

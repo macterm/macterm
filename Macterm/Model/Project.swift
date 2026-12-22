@@ -133,6 +133,24 @@ extension Project {
 }
 
 extension Project {
+    /// The name that the GUI shows: the localized name of Pinned, Scratch Tabs
+    /// and the quick terminal, else `name`. The CLI, the protocol and the logs
+    /// use `name`, which is English for those three.
+    var displayName: String {
+        Self.localizedName(alias: alias).map { String(localized: $0) } ?? name
+    }
+
+    /// The name of the hidden project with `alias`, in the user's language.
+    /// nil for a project with the name that a user gave it.
+    static func localizedName(alias: String?) -> LocalizedStringResource? {
+        switch alias {
+        case PinnedTabs.alias: "Pinned"
+        case ScratchTabs.alias: "Scratch Tabs"
+        case QuickTerminalService.alias: "Quick Terminal"
+        default: nil
+        }
+    }
+
     /// A row of the sidebar tree: the projects that `project list`, the
     /// palette, Spotlight and Settings → Projects show (design/010 §11, §2).
     /// Only a tree project can hold child projects or be dragged as a

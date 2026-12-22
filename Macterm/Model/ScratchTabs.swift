@@ -12,9 +12,9 @@ import Foundation
 /// difference from a pinned tab is the lifecycle: closing a scratch tab
 /// closes it for good, and nothing declares it in a YAML file.
 enum ScratchTabs {
-    /// The sidebar header and the window title. Not localized, like
-    /// `PinnedTabs.displayName`: it is also the name the CLI resolves.
-    static let displayName = "Scratch Tabs"
+    /// The stored name. Not localized, like `PinnedTabs.name`: it is also
+    /// the name the CLI resolves. The GUI shows `Project.displayName`.
+    static let name = "Scratch Tabs"
 
     /// The alias of the scratch project, and the short selector the CLI
     /// also accepts: `--project scratch`.
@@ -33,12 +33,12 @@ enum ScratchTabs {
     /// to padding, as `PinnedTabs.reservesName`.
     static func reservesName(_ name: String) -> Bool {
         let folded = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return folded == displayName.lowercased() || folded == shortName
+        return folded == Self.name.lowercased() || folded == shortName
     }
 
     /// Why a typed name was refused, as the app says it.
     static let reservedNameMessage = String(
-        localized: "“\(displayName)” is a reserved name for the tabs without a project. Select another name."
+        localized: "“\(name)” is a reserved name for the tabs without a project. Select another name."
     )
 
     /// Where a new scratch tab starts: the user's home, as a pinned tab does.
@@ -48,12 +48,12 @@ enum ScratchTabs {
 
     /// The request of the scratch project (design/010 §11, §2).
     static func newProject(id: String) -> MactermProtocol.Project {
-        .init(id: id, name: displayName, path: "", sidebar: .bottom, removable: false, alias: alias)
+        .init(id: id, name: name, path: "", sidebar: .bottom, removable: false, alias: alias)
     }
 
     /// The scratch project as the app makes it: a new id.
     static func newProject() -> Project {
-        var project = Project(id: UUID(), name: displayName, path: "")
+        var project = Project(id: UUID(), name: name, path: "")
         project.sidebar = .bottom
         project.removable = false
         project.alias = alias
