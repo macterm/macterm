@@ -152,6 +152,26 @@ struct SystemSamplerTests {
         sampler.release(id)
     }
 
+    /// A pause shorter than the time rule of the history is a gap too: the
+    /// sampler marks the first sample after it.
+    @Test
+    func a_short_pause_leaves_a_gap_in_the_history() async throws {
+        let sampler = makeSampler()
+        var open = true
+        let id = sampler.acquire { open }
+        try await waitFor { sampler.reads == 1 && clock.sleeping == 1 }
+        try await step(sampler)
+        open = false
+        clock.advance(by: .seconds(2))
+        try await waitFor { sampler.isWaiting }
+        open = true
+        sampler.gateMayHaveOpened()
+        try await waitFor { sampler.reads == 3 && clock.sleeping == 1 }
+        try await step(sampler)
+        #expect(sampler.history.segments.map { $0.map(\.value) } == [[1, 2], [3, 4]])
+        sampler.release(id)
+    }
+
     @Test
     func a_new_user_wakes_a_sampler_whose_gates_are_closed() async throws {
         let sampler = makeSampler()

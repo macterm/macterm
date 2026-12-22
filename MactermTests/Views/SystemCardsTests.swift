@@ -67,9 +67,13 @@ struct SystemCardsTests {
     }
 
     @Test
-    func the_pressure_line_at_normal_is_over_the_bottom_edge() {
-        #expect(SystemChart.pressureDomain.lowerBound < MemoryCardContent.level(.normal))
-        #expect(SystemChart.pressureDomain.upperBound > MemoryCardContent.level(.critical))
+    func the_memory_line_is_the_used_memory_in_percent_of_the_total() {
+        let half = MemoryReader.Use(total: 200, app: 60, wired: 20, compressed: 20, free: 100, pressure: .normal)
+        #expect(MemoryCardContent.usedPercent(half) == 50)
+        let none = MemoryReader.Use(total: 0, app: 1, wired: 0, compressed: 0, free: 0, pressure: nil)
+        #expect(MemoryCardContent.usedPercent(none) == nil)
+        let over = MemoryReader.Use(total: 10, app: 20, wired: 0, compressed: 0, free: 0, pressure: nil)
+        #expect(MemoryCardContent.usedPercent(over) == 100)
     }
 
     // MARK: - Charts
@@ -111,7 +115,6 @@ struct SystemCardsTests {
     func the_used_memory_is_app_wired_and_compressed() {
         let use = MemoryReader.Use(total: 100, app: 10, wired: 20, compressed: 30, free: 5, pressure: nil)
         #expect(MemoryCardContent.parts(use).map(\.bytes) == [10, 20, 30])
-        #expect(MemoryCardContent.level(.critical) == 2)
     }
 
     @Test
@@ -158,7 +161,7 @@ struct SystemCardsTests {
 
     @Test(arguments: [CardSize.small, .medium, .large])
     func the_memory_card_fits_each_size(size: CardSize) {
-        let content = MemoryCardContent(use: Self.use, pressure: Self.points, layout: SystemCardLayout(size: size, onLattice: true))
+        let content = MemoryCardContent(use: Self.use, usedPercent: Self.points, layout: SystemCardLayout(size: size, onLattice: true))
         let (needed, card) = Self.height(content, size: size)
         #expect(needed <= card, "Memory \(size): \(needed) pt of \(card) pt")
     }

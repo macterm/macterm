@@ -146,10 +146,6 @@ enum SystemChart {
     }
 
     static let span: ClosedRange<Double> = -120 ... 0
-    /// The scale of the pressure line (normal 0, warning 1, critical 2),
-    /// with a margin, so that the line at normal shows over the bottom edge
-    /// and is not cut in half.
-    static let pressureDomain: ClosedRange<Double> = -0.25 ... 2.25
     /// The names of the plotted values. The charts ignore them for
     /// accessibility (each chart has its own label and value), so they are
     /// not text that a user reads, and stay out of the catalog.
@@ -433,7 +429,8 @@ struct CPUCardContent: View {
 
 /// The Memory card. Small: the used memory of the total, with a gauge.
 /// Medium: the used memory, the pressure, and a bar of app, wired and
-/// compressed memory. Large: the same, and a 2-minute line of the pressure.
+/// compressed memory. Large: the same, and a 2-minute line of the used
+/// memory in percent of the total, with an axis.
 struct MemoryCard: View {
     let project: Project
     let size: CardSize
@@ -450,7 +447,7 @@ struct MemoryCard: View {
         ) {
             MemoryCardContent(
                 use: use,
-                pressure: SystemChart.points(sampler.history, at: .now) { $0.pressure.map(MemoryCardContent.level) },
+                usedPercent: SystemChart.points(sampler.history, at: .now) { MemoryCardContent.usedPercent($0) },
                 layout: SystemCardLayout(size: size, onLattice: onLattice)
             )
         }
@@ -460,16 +457,17 @@ struct MemoryCard: View {
 
 struct MemoryCardContent: View {
     let use: MemoryReader.Use?
-    let pressure: [SystemChart.Point]
+    let usedPercent: [SystemChart.Point]
     let layout: SystemCardLayout
 
-    /// The value of a pressure level on the chart.
-    static func level(_ pressure: MemoryReader.Pressure) -> Double {
-        switch pressure {
-        case .normal: 0
-        case .warning: 1
-        case .critical: 2
-        }
+    /// The value of a sample on the Large chart: the used memory in percent
+    /// of the total, on a scale of 0 to 100. The design had a line of the
+    /// pressure level, but the level is "Normal" almost all the time, so
+    /// that line lay flat on the bottom edge of an empty chart (UI review
+    /// 1100). The pressure stays in the text over the bar.
+    static func usedPercent(_ use: MemoryReader.Use) -> Double? {
+        guard use.total > 0 else { return nil }
+        return min(Double(use.used) / Double(use.total), 1) * 100
     }
 
     /// The parts of the used memory, in the order of the bar.
@@ -517,7 +515,7 @@ struct MemoryCardContent: View {
         case .large:
             VStack(alignment: .leading, spacing: 8) {
                 summary
-                pressureChart
+                usedChart
             }
         }
     }
@@ -567,14 +565,16 @@ struct MemoryCardContent: View {
         .accessibilityLabel(Text(verbatim: parts.map { "\($0.name) \(SystemCardText.bytes($0.bytes))" }.joined(separator: ", ")))
     }
 
-    private var pressureChart: some View {
+    private var usedChart: some View {
         SystemLineChart(
-            points: pressure,
-            yDomain: SystemChart.pressureDomain,
-            accessibilityLabel: String(localized: "Memory pressure", comment: "Memory card: the accessibility label of the chart"),
-            accessibilityValue: SystemCardText.chartValue(pressure) { value in
-                SystemCardText.pressureName(value >= 2 ? .critical : value >= 1 ? .warning : .normal)
-            }
+            points: usedPercent,
+            yDomain: 0 ... 100,
+            showsAxis: true,
+            accessibilityLabel: String(
+                localized: "Memory used",
+                comment: "Memory card: the accessibility label of the chart of the used memory"
+            ),
+            accessibilityValue: SystemCardText.chartValue(usedPercent) { SystemCardText.percent($0 / 100) }
         )
     }
 }

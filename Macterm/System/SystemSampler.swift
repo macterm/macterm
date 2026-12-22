@@ -176,6 +176,9 @@ final class SystemSampler<Reader: SystemReader> {
         // Whether the last step read: a read after a pause starts a new
         // difference.
         var sampling = false
+        // Whether the next sample starts a new run of the chart: after a
+        // pause, and after a read with no value.
+        var startsRun = true
         while !Task.isCancelled, !users.isEmpty {
             guard users.values.contains(where: { $0() }) else {
                 sampling = false
@@ -189,12 +192,18 @@ final class SystemSampler<Reader: SystemReader> {
                 // no value.
                 reader.reset()
                 history.prune(at: now)
+                startsRun = true
             }
             sampling = true
             reads += 1
             let value = await reader.read(at: now)
             if Task.isCancelled { return }
-            if let value { history.append(value, at: now) }
+            if let value {
+                history.append(value, at: now, startsRun: startsRun)
+                startsRun = false
+            } else {
+                startsRun = true
+            }
             do { try await timeSource.sleep(for: cadence) } catch { return }
         }
     }

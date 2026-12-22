@@ -6376,19 +6376,19 @@
         }
       }
     },
-    "Memory pressure" : {
-      "comment" : "Memory card: the accessibility label of the chart",
+    "Memory used" : {
+      "comment" : "Memory card: the accessibility label of the chart of the used memory",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "메모리 압력"
+            "value" : "사용된 메모리"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "内存压力"
+            "value" : "已用内存"
           }
         }
       }

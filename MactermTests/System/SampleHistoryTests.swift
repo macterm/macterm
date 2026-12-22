@@ -20,12 +20,31 @@ struct SampleHistoryTests {
     }
 
     @Test
-    func a_step_longer_than_one_and_a_half_cadences_is_a_gap() {
+    func a_step_longer_than_two_and_a_half_cadences_is_a_gap() {
         var history = SampleHistory<Int>(cadence: .seconds(2))
         history.append(1, at: time(0))
-        history.append(2, at: time(3))
-        history.append(3, at: time(7))
-        history.append(4, at: time(9))
+        history.append(2, at: time(4))
+        history.append(3, at: time(10))
+        history.append(4, at: time(12))
+        #expect(history.segments.map { $0.map(\.value) } == [[1, 2], [3, 4]])
+    }
+
+    @Test
+    func a_late_tick_is_no_gap() {
+        var history = SampleHistory<Int>(cadence: .seconds(2))
+        for (index, second) in [0, 3, 6, 8, 11].enumerated() {
+            history.append(index, at: time(second))
+        }
+        #expect(history.segments.count == 1)
+    }
+
+    @Test
+    func a_sample_that_starts_a_run_is_a_gap_at_any_step() {
+        var history = SampleHistory<Int>(cadence: .seconds(2))
+        history.append(1, at: time(0))
+        history.append(2, at: time(2))
+        history.append(3, at: time(4), startsRun: true)
+        history.append(4, at: time(6))
         #expect(history.segments.map { $0.map(\.value) } == [[1, 2], [3, 4]])
     }
 
