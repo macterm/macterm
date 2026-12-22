@@ -134,16 +134,16 @@ struct AppStateTextFilesTests {
     @Test
     func a_host_path_takes_the_first_folder_that_is_known() async {
         func path(_ path: String, reported: String? = nil, process: String? = nil, project: String = "~/app") async -> String? {
-            await AppState.hostPath(path, reported: reported, process: { process }, project: project) { path in
-                path.replacingOccurrences(of: "~", with: "/home/me")
-            }
+            await AppState.hostPath(path, reported: reported, process: { process }, project: project, expand: {
+                $0.replacingOccurrences(of: "~", with: "/home/me")
+            })
         }
         #expect(await path("a.md", reported: "/r", process: "/p") == "/r/a.md")
         #expect(await path("a.md", process: "/p") == "/p/a.md")
         #expect(await path("./a.md") == "/home/me/app/a.md")
         #expect(await path("a.md", project: "app") == "/home/me/app/a.md")
         #expect(await path("~/a.md", reported: "/r") == "/home/me/a.md")
-        #expect(await AppState.hostPath("a.md", reported: nil, process: { nil }, project: "~") { _ in nil } == nil)
+        #expect(await AppState.hostPath("a.md", reported: nil, process: { nil }, project: "~", expand: { _ in nil }) == nil)
     }
 
     @Test

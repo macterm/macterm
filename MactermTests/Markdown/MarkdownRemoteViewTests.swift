@@ -247,7 +247,7 @@ struct MarkdownRemoteViewTests {
     }
 
     @Test
-    func a_host_file_has_no_open_with_default_app() throws {
+    func a_host_file_has_no_open_with_default_app() {
         let hosts = RemoteHosts(connections: .shared, servers: .shared, configuration: .init(key: "k", declines: .memory()))
         func titles(_ url: URL) -> [String] {
             MarkdownPaneMenu.make(

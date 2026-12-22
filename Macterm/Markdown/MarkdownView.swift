@@ -95,7 +95,7 @@ final class MarkdownView: NSView {
     var highlighter = MarkdownHighlighter.shared
     private var coloring: Task<Void, Never>?
 
-    // A file on a host.
+    /// A file on a host.
     private let hosts: RemoteHosts
     /// The host of the file, and the reader of its files.
     private var remote: (host: RemoteHost, files: RemoteFileReader)?
@@ -670,11 +670,7 @@ struct MarkdownProblemView: View {
             Text(verbatim: detail)
         } actions: {
             if needsHost {
-                Button(String(
-                    localized: "markdown.connect",
-                    defaultValue: "Connect",
-                    comment: "Button of a Markdown pane whose file is on an ssh host with no connection: connect to the host"
-                ), action: connect)
+                Button("Connect", action: connect)
             } else if content != .unreadable {
                 Button("Open in Editor", action: openInEditor)
             } else if RemoteFile(url) != nil {

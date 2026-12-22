@@ -196,7 +196,9 @@ struct RemoteFileReaderTests {
     @Test
     func a_link_and_an_image_of_a_host_file_stay_on_its_host() {
         let document = RemoteFile(destination: "me@box", path: "/srv/docs/a.md").url
-        func file(_ path: String) -> RemoteFile { RemoteFile(destination: "me@box", path: path) }
+        func file(_ path: String) -> RemoteFile {
+            RemoteFile(destination: "me@box", path: path)
+        }
         #expect(MarkdownLink("../b.md#c", from: document) == .document(file("/srv/b.md").url, anchor: "c"))
         #expect(MarkdownLink("file:///etc/x.txt", from: document) == .file(file("/etc/x.txt").url))
         #expect(MarkdownMedia.Source("a%20b.png", from: document) == .host(file("/srv/docs/a b.png")))

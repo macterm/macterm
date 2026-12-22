@@ -17,24 +17,29 @@ struct RemoteFile: Hashable {
 
     /// Nil for any other URL.
     init?(_ url: URL) {
-        guard url.scheme == Self.scheme, let destination = url.host(percentEncoded: false) else { return nil }
+        guard url.scheme == Self.scheme, let host = url.host(percentEncoded: false) else { return nil }
+        let destination = HostCommands.destination(user: url.user(percentEncoded: false), host: host)
         self.init(destination: destination, path: url.path(percentEncoded: false))
     }
 
     var url: URL {
         var parts = URLComponents()
         parts.scheme = Self.scheme
-        parts.percentEncodedHost = destination.addingPercentEncoding(withAllowedCharacters: .alphanumerics)
+        parts.host = host
+        if host != destination { parts.user = String(destination.dropLast(host.count + 1)) }
         parts.path = path
-        // The parts are always valid: the host is encoded, and the path
-        // starts with `/`.
+        // The parts are always valid: a destination is one that ssh takes,
+        // and the path starts with `/`.
         return parts.url ?? URL(filePath: "/dev/null")
     }
 
     /// `host:path`, with no user name.
     var displayPath: String {
-        let host = destination.split(separator: "@", maxSplits: 1).last.map(String.init) ?? destination
-        return "\(host):\(path)"
+        "\(host):\(path)"
+    }
+
+    private var host: String {
+        destination.split(separator: "@").last.map(String.init) ?? destination
     }
 
     /// `path` from `folder`, with no `.` and no `..`. It reads no disk:
