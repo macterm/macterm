@@ -1348,6 +1348,9 @@ private final class SidebarWidthHold {
     private weak var window: NSWindow?
     private let shouldContinue: @MainActor () -> Bool
     private(set) var isStopped = false
+    /// A move posts a resize at once, before the column has the new width.
+    /// The step that the resize calls must not move again: it recursed.
+    private var isMoving = false
 
     init(target: CGFloat, window: NSWindow, shouldContinue: @escaping @MainActor () -> Bool) {
         self.target = target
@@ -1355,10 +1358,9 @@ private final class SidebarWidthHold {
         self.shouldContinue = shouldContinue
     }
 
-    /// Move the column back to `target`, or stop. A move posts a resize,
-    /// which comes back here with the column at `target`.
+    /// Move the column back to `target`, or stop.
     func step() {
-        guard !isStopped else { return }
+        guard !isStopped, !isMoving else { return }
         guard let window, shouldContinue(), NSEvent.pressedMouseButtons & 1 == 0 else {
             isStopped = true
             return
@@ -1367,6 +1369,8 @@ private final class SidebarWidthHold {
               abs(current - target) >= 0.5
         else { return }
         // A collapsed column takes no width yet: the next step tries again.
+        isMoving = true
+        defer { isMoving = false }
         WindowAppearance.setSidebarWidth(target, window: window)
     }
 }
