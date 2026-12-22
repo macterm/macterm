@@ -1360,7 +1360,10 @@ struct PanePill<Icon: View>: View {
                 Button(action: action ?? {}) {
                     label
                         .font(Self.font)
-                        .contentShape([.interaction, .focusEffect], Capsule())
+                        // The click area is the cursor rect of the arrow
+                        // (`ArrowCursorArea`), so the corners are the pill's.
+                        .contentShape(.interaction, Rectangle())
+                        .contentShape(.focusEffect, Capsule())
                 }
                 .buttonStyle(.plain)
                 .glassEffect(.regular.interactive(action != nil), in: .capsule)
@@ -1369,7 +1372,10 @@ struct PanePill<Icon: View>: View {
                     label
                         .font(Self.font)
                         .modifier(FlatPillChrome())
-                        .contentShape([.interaction, .focusEffect], Capsule())
+                        // The click area is the cursor rect of the arrow
+                        // (`ArrowCursorArea`), so the corners are the pill's.
+                        .contentShape(.interaction, Rectangle())
+                        .contentShape(.focusEffect, Capsule())
                 }
                 .buttonStyle(.plain)
             }
@@ -1392,8 +1398,8 @@ struct PanePill<Icon: View>: View {
             if !showsTitle { RowHoverTracker(isHovered: revealBinding) }
         }
         .background {
-            // A status pill passes the pointer to the pane, so the pane's
-            // cursor stays there.
+            // A pill that takes clicks has the arrow. A status pill keeps
+            // the cursor of the pane.
             if action != nil { ArrowCursorArea() }
         }
     }
@@ -1498,10 +1504,9 @@ struct PanePillLabel<Icon: View>: View {
     }
 }
 
-/// The arrow over a pill that takes clicks (issue 1080). The pane under the
-/// pill sets its cursor with cursor rects, so the I-beam of the text showed
-/// over the pill. This view adds an arrow rect over the pill. It is after the
-/// pane in the view tree, so its rect wins. It takes no clicks.
+/// The arrow over a pill that takes clicks: a cursor rect behind the pill. It
+/// takes no clicks. A pane view under the pill must not set its own cursor
+/// there (`ownsPointer(at:)`).
 struct ArrowCursorArea: NSViewRepresentable {
     func makeNSView(context _: Context) -> CursorView {
         CursorView()
@@ -1519,8 +1524,9 @@ struct ArrowCursorArea: NSViewRepresentable {
             addCursorRect(bounds, cursor: .arrow)
         }
 
-        /// The pill changes its width when it shows its title, and moves
-        /// when a pill comes or goes in the row. The rect follows.
+        /// The pill changes its size when it shows its title, and its place
+        /// when a pill comes or goes. The rect follows each change of the frame
+        /// of this view.
         override func setFrameSize(_ newSize: NSSize) {
             super.setFrameSize(newSize)
             window?.invalidateCursorRects(for: self)

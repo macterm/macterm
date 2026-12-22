@@ -182,10 +182,8 @@ extension NSView {
         visibleRect.contains(convert(windowPoint, from: nil))
     }
 
-    /// Whether the pointer at this point is over this view, not over a view
-    /// that covers it (a pill, a shield, a resize band). A tracking area fires
-    /// by geometry alone, so a view that acts on the pointer asks the window's
-    /// hit test.
+    /// Whether the window's hit test at this point gives this view or a view
+    /// in it, and not a view that covers it (a pill, a shield, a resize band).
     func ownsPointer(at windowPoint: NSPoint) -> Bool {
         guard let hit = window?.contentView?.hitTest(windowPoint) else { return false }
         return hit === self || hit.isDescendant(of: self)

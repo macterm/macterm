@@ -184,12 +184,12 @@ struct PanePillTests {
         func updateNSView(_: NSScrollView, context _: Context) {}
     }
 
-    /// The arrow stays while the pointer moves on a pill over the text of a
-    /// Markdown pane (UI review 1106). The text sets its cursor at each move
-    /// in its tracking area, and the arrow showed only at the entry. On the
-    /// text, the text still sets its cursor.
+    /// The Markdown text sets no cursor anywhere in the arrow rect of a pill,
+    /// its corners too, on an entry, on each move and on a cursor update. So
+    /// the arrow that the rect gives at the entry stays. On the text, the text
+    /// sets its cursor.
     @Test
-    func the_arrow_stays_while_the_pointer_moves_on_a_pill_over_text() throws {
+    func the_text_sets_no_cursor_in_the_arrow_rect_of_a_pill() throws {
         let text = MarkdownTextView.make()
         text.frame = NSRect(x: 0, y: 0, width: 400, height: 300)
         text.string = String(repeating: "Some text under the pill. ", count: 200)
@@ -235,17 +235,30 @@ struct PanePillTests {
         try text.mouseMoved(with: event(.mouseMoved, at: onText))
         #expect(NSCursor.current != NSCursor.arrow)
 
-        // The cursor rect gives the arrow at the entry. Each next move keeps it.
+        // The rect gives the arrow at the entry. Nothing on the pill changes it.
         NSCursor.arrow.set()
-        for share in [0.3, 0.5, 0.7] {
-            let point = NSPoint(x: pill.minX + pill.width * share, y: pill.midY)
+        let inset: CGFloat = 1
+        let points = [
+            NSPoint(x: pill.midX, y: pill.midY),
+            NSPoint(x: pill.minX + pill.width * 0.3, y: pill.midY),
+            NSPoint(x: pill.minX + pill.width * 0.7, y: pill.midY),
+            NSPoint(x: pill.minX + inset, y: pill.minY + inset),
+            NSPoint(x: pill.maxX - inset, y: pill.maxY - inset),
+        ]
+        try text.mouseEntered(with: event(.mouseEntered, at: points[0]))
+        for point in points {
             try text.mouseMoved(with: event(.mouseMoved, at: point))
             try text.cursorUpdate(with: event(.cursorUpdate, at: point))
-            #expect(NSCursor.current == NSCursor.arrow, "at \(share) of the pill")
+            #expect(NSCursor.current == NSCursor.arrow, "at \(point) in the pill \(pill)")
         }
+
+        // Back on the text, the text sets its cursor again.
+        try text.mouseMoved(with: event(.mouseMoved, at: onText))
+        try text.cursorUpdate(with: event(.cursorUpdate, at: onText))
+        #expect(NSCursor.current != NSCursor.arrow)
     }
 
-    /// A pill that takes clicks has the arrow over it (issue 1080), and the
+    /// A pill that takes clicks has the arrow over it, and the
     /// arrow takes no clicks. A status pill has none, so the pane's cursor
     /// stays.
     @Test

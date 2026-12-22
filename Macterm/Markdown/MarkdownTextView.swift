@@ -50,10 +50,14 @@ final class MarkdownTextView: NSTextView {
         return view
     }
 
-    /// The text sets its cursor (the I-beam, the hand on a link) at each move
-    /// in its tracking area, also where a pill of the pane covers it, and the
-    /// pill's arrow showed only as the pointer entered (issue 1080). The text
-    /// sets the cursor only where it owns the pointer.
+    /// NSTextView sets its cursor (the I-beam, the hand on a link) on these
+    /// events in its whole tracking area. The text sets it only where it owns
+    /// the pointer, so the arrow of a pill over the text stays.
+    override func mouseEntered(with event: NSEvent) {
+        guard ownsPointer(at: event.locationInWindow) else { return }
+        super.mouseEntered(with: event)
+    }
+
     override func mouseMoved(with event: NSEvent) {
         guard ownsPointer(at: event.locationInWindow) else { return }
         super.mouseMoved(with: event)
