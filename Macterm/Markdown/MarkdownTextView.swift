@@ -50,6 +50,24 @@ final class MarkdownTextView: NSTextView {
         return view
     }
 
+    /// NSTextView sets its cursor (the I-beam, the hand on a link) on these
+    /// events in its whole tracking area. The text sets it only where it owns
+    /// the pointer, so the arrow of a pill over the text stays.
+    override func mouseEntered(with event: NSEvent) {
+        guard ownsPointer(at: event.locationInWindow) else { return }
+        super.mouseEntered(with: event)
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        guard ownsPointer(at: event.locationInWindow) else { return }
+        super.mouseMoved(with: event)
+    }
+
+    override func cursorUpdate(with event: NSEvent) {
+        guard ownsPointer(at: event.locationInWindow) else { return }
+        super.cursorUpdate(with: event)
+    }
+
     override func setFrameSize(_ size: NSSize) {
         let side = max(Self.margin, (size.width - Self.lineWidth * scale) / 2)
         if abs(textContainerInset.width - side) > 0.5 { textContainerInset = NSSize(width: side, height: Self.margin) }
