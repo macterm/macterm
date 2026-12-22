@@ -52,6 +52,7 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
     case reloadGhosttyConfig = "reload_ghostty_config"
     /// The raw value is the name from before the rename. Stored keybinds and Shortcuts use it.
     case openGhosttyConfig = "open_macterm_config"
+    case whatsNew = "whats_new"
     case toggleQuickTerminal = "toggle_quick_terminal"
     case renameTab = "rename_tab"
     case renameProject = "rename_project"
@@ -195,6 +196,7 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
         // Unbound by default: it opens an editor pane, which is a palette
         // action rather than a reflex, and ⌘, already belongs to Settings.
         case .openGhosttyConfig: "none"
+        case .whatsNew: "none"
         case .toggleQuickTerminal: "ctrl+`"
         case .renameTab: "cmd+r"
         case .renameProject: "none"

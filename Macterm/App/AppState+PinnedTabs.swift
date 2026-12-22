@@ -16,7 +16,9 @@ private let logger = Logger(subsystem: appBundleID, category: "PinnedTabs")
 ///   "Remove from Pinned" is the one killing action (busy-confirmed).
 /// - CLOSING a tab with a record is an UNLOAD, never a removal: sessions
 ///   end, the record — and its `pinned.yaml` entry — stays as a dimmed row,
-///   and the next launch eager-starts it again. The same unload happens when
+///   and the next launch eager-starts it again. What's New is the one
+///   exception: its close removes the record (`closesPinnedTabForGood`).
+///   The same unload happens when
 ///   a tab's own sessions die (`paneProcessExited`). Selecting an unloaded
 ///   record rebuilds the tab from its declaration, re-running its `run:`
 ///   commands.
@@ -451,6 +453,7 @@ extension AppState {
     /// from every `persistState()`, so it must stay cheap on the steady
     /// path: a set compare when nothing moved.
     func syncPinnedRecordsWithModel() {
+        forgetClosedWhatsNewRecords()
         let tabs = pinnedTabs
         let known = Set(pinnedRecords.map(\.id))
         for tab in tabs where !known.contains(tab.id) {

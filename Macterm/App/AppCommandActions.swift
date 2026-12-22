@@ -472,6 +472,8 @@ extension AppCommand {
             return { ctx.appState.toggleCommandPalette(scope: .files) }
         case .capturePaletteScreenshot:
             return { PaletteScreenshot.capture(appState: ctx.appState) }
+        case .whatsNew:
+            return { ctx.appState.showWhatsNew() }
         case .checkForUpdate:
             // Always present in the palette; the guard only no-ops when a check
             // is already in flight (canCheckForUpdates flips false during one).

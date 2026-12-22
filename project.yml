@@ -74,6 +74,15 @@ targets:
           # The maps of the code for agents, not resources.
           - "**/AGENTS.md"
           - "**/CLAUDE.md"
+          # What's New: a folder of its own, below.
+          - "WhatsNew"
+      # What's New in Macterm (design 019 §6): a file for each language and
+      # the clips that the files share. A folder reference keeps the folders,
+      # so each file finds the clips at ../clips, and the three files of one
+      # name do not collide.
+      - path: Macterm/WhatsNew
+        type: folder
+        buildPhase: resources
       # Ghostty resources (themes + shell-integration), downloaded by setup.sh.
       # Folder reference (not the default "group") because the contents are
       # extensionless files Xcode would otherwise skip. Lands at

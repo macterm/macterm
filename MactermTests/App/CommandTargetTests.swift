@@ -239,6 +239,37 @@ struct CommandTargetTests {
     }
 
     @Test
+    func close_tab_and_close_pane_ask_about_what_they_close() throws {
+        let f = try Fixture()
+        f.state.paneNeedsConfirmClose = { _ in true }
+        let tab = try #require(f.state.selectedTab(for: f.a.id, in: f.window))
+
+        let closeTab = try #require(AppCommand.closeTab.action(in: f.ctx))
+        closeTab()
+        #expect(f.state.pendingDialog?.kind == .closeTab(tabID: tab.id, projectID: f.a.id))
+        #expect(f.state.pendingDialog?.message == "A process is still running in this tab. Closing the tab ends it.")
+        f.state.dismissPendingDialog()
+
+        // Close Pane on the last pane also closes the tab.
+        let pane = try #require(tab.splitRoot.allPanes().first)
+        let closePane = try #require(AppCommand.closePane.action(in: f.ctx))
+        closePane()
+        #expect(f.state.pendingDialog?.kind == .closePane(paneID: pane.id, projectID: f.a.id))
+        #expect(
+            f.state.pendingDialog?.message
+                == "A process is still running in this pane. Closing the pane ends it and closes the tab."
+        )
+        f.state.dismissPendingDialog()
+
+        // With a split, only the pane goes.
+        f.state.splitPane(direction: .vertical, projectID: f.a.id, projects: f.store.projects)
+        #expect(tab.splitRoot.allPanes().count == 2)
+        let closeSplitPane = try #require(AppCommand.closePane.action(in: f.ctx))
+        closeSplitPane()
+        #expect(f.state.pendingDialog?.message == "A process is still running in this pane. Close the pane anyway?")
+    }
+
+    @Test
     func remove_on_the_project_screen_asks_with_the_counts_of_the_project() throws {
         let f = try Fixture()
         f.state.paneNeedsConfirmClose = { _ in true }

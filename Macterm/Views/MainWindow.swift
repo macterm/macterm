@@ -365,6 +365,7 @@ struct MainWindow: View {
             // window adopts the first saved entry and opens the rest (#345).
             appState.restoreWindows(adopting: windowState)
             appState.presentUpdateNoticeIfNeeded()
+            appState.openWhatsNewAtLaunchIfNeeded()
         }
         .onContinuousHover(coordinateSpace: .local) { phase in
             handleSidebarPeekHover(phase)
@@ -1054,6 +1055,7 @@ struct EmptyProjectView: View {
             .contextMenu {
                 if !isEditing {
                     Button("Edit Cards") { appState.beginEditingCards(in: windowState) }
+                        .modifier(ContextMenuKeybind(action: .editCards))
                 }
             }
         }

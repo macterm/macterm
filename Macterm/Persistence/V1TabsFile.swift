@@ -256,6 +256,10 @@ final class V1TabsStore {
         self.fileURL = fileURL
     }
 
+    /// The file is there: v1 ran on this Mac (What's New,
+    /// `AppState.importV1Files`).
+    var fileExists: Bool { FileManager.default.fileExists(atPath: fileURL.path(percentEncoded: false)) }
+
     /// What `load()` recovered: the ordinary per-project snapshots plus the
     /// pinned section (empty for pre-v5 files).
     struct Loaded {
