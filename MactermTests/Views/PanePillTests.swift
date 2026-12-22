@@ -184,12 +184,12 @@ struct PanePillTests {
         func updateNSView(_: NSScrollView, context _: Context) {}
     }
 
-    /// The Markdown text sets no cursor anywhere in the arrow rect of a pill,
-    /// its corners too, on an entry, on each move and on a cursor update. So
-    /// the arrow that the rect gives at the entry stays. On the text, the text
-    /// sets its cursor.
+    /// The Markdown text sets no cursor in the arrow rects of a pill, on an
+    /// entry, on each move and on a cursor update. So the arrow that the rects
+    /// give at the entry stays. On the text, and at a corner of the pill's
+    /// bounds (out of its capsule), the text sets its cursor.
     @Test
-    func the_text_sets_no_cursor_in_the_arrow_rect_of_a_pill() throws {
+    func the_text_sets_no_cursor_in_the_arrow_rects_of_a_pill() throws {
         let text = MarkdownTextView.make()
         text.frame = NSRect(x: 0, y: 0, width: 400, height: 300)
         text.string = String(repeating: "Some text under the pill. ", count: 200)
@@ -235,22 +235,30 @@ struct PanePillTests {
         try text.mouseMoved(with: event(.mouseMoved, at: onText))
         #expect(NSCursor.current != NSCursor.arrow)
 
-        // The rect gives the arrow at the entry. Nothing on the pill changes it.
+        // The rects give the arrow at the entry. Nothing in them changes it.
         NSCursor.arrow.set()
-        let inset: CGFloat = 1
+        let rects = ArrowCursorArea.CursorView.capsuleRects(in: arrow.bounds).map { arrow.convert($0, to: nil) }
         let points = [
             NSPoint(x: pill.midX, y: pill.midY),
-            NSPoint(x: pill.minX + pill.width * 0.3, y: pill.midY),
-            NSPoint(x: pill.minX + pill.width * 0.7, y: pill.midY),
-            NSPoint(x: pill.minX + inset, y: pill.minY + inset),
-            NSPoint(x: pill.maxX - inset, y: pill.maxY - inset),
+            NSPoint(x: pill.minX + 2, y: pill.midY),
+            NSPoint(x: pill.maxX - 2, y: pill.midY),
+            NSPoint(x: pill.midX, y: pill.minY + 1),
+            NSPoint(x: pill.midX, y: pill.maxY - 1),
         ]
         try text.mouseEntered(with: event(.mouseEntered, at: points[0]))
         for point in points {
+            #expect(rects.contains { $0.contains(point) }, "\(point) has the arrow")
             try text.mouseMoved(with: event(.mouseMoved, at: point))
             try text.cursorUpdate(with: event(.cursorUpdate, at: point))
             #expect(NSCursor.current == NSCursor.arrow, "at \(point) in the pill \(pill)")
         }
+
+        // A corner of the bounds is out of the capsule: no arrow, the text's cursor.
+        let corner = NSPoint(x: pill.minX + 1, y: pill.maxY - 1)
+        #expect(!rects.contains { $0.contains(corner) })
+        try text.cursorUpdate(with: event(.cursorUpdate, at: corner))
+        #expect(NSCursor.current != NSCursor.arrow)
+        NSCursor.arrow.set()
 
         // Back on the text, the text sets its cursor again.
         try text.mouseMoved(with: event(.mouseMoved, at: onText))
