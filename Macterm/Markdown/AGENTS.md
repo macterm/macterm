@@ -13,6 +13,7 @@ This file loads when you work in `Macterm/Markdown/`. The root `AGENTS.md` has t
 - A file on a host and `macterm:whats-new` show their path until the view can read them (`Pane.localMarkdownURL` is nil).
 - The context menu is `MarkdownPaneMenu`: Back, Forward, Copy, Open in Editor, Open with Default App, Reload, then the splits and Zoom.
 - **Edit is one function** (`MarkdownView.edit`): the Edit pill of the pane (a `ModePill` as the other pills, the first of the row: Edit, Back, Zoomed), ⌘E, Open in Editor of the menu and the button of an empty state. It opens the file where a ⌘-click on the path would open it (`AppState.openInEditor`).
+- **The text sets its cursor only where it owns the pointer** (`MarkdownTextView.mouseMoved`, `ownsPointer(at:)`), so the arrow of a pill over the text stays. NSTextView sets its cursor on an entry, a move and a cursor update in its whole tracking area.
 - The pane draws the system text background only where the window's background gives the text a contrast under 4.5 (`MarkdownHostView.needsTextBackground`).
 - The previews (tab switcher, Capture Pane, the fade on close) are a bitmap of the view (`PanePreviewCapture`).
 
