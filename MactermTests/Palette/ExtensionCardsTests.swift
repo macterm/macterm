@@ -286,11 +286,12 @@ struct ExtensionCardsTests {
     }
 
     @Test
-    func a_card_shows_at_most_eight_rows_and_counts_the_rest() {
+    func a_card_gets_at_most_the_row_limit_and_counts_the_rest() {
         var card = ExtensionCardState()
-        let rows = (1 ... 10).map { Self.row("c\($0)") }
+        let limit = ExtensionCardState.rowLimit
+        let rows = (1 ... limit + 2).map { Self.row("c\($0)") }
         card.apply(.rows(rows))
-        #expect(card.display == .rows(Array(rows.prefix(8)), more: 2, problem: nil))
+        #expect(card.display == .rows(Array(rows.prefix(limit)), more: 2, problem: nil))
     }
 
     /// A card always draws its card (Ethan, UI review 0927).
