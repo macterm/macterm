@@ -47,8 +47,10 @@ import SwiftUI
 ///   or `contentSize` changes, also with `animates`. In an
 ///   `NSAnimationContext` group with `allowsImplicitAnimation`, it slides
 ///   the popover and its arrow, and a new move during a slide starts from
-///   where the card is. The move and the change of size are one group. With
-///   Reduce Motion, nothing animates.
+///   where the card is. The move and the change of size are one group. The
+///   content has the size of the card in each step of the slide
+///   (`SidebarTabPreviewController`), so each step shows the whole card.
+///   With Reduce Motion, nothing animates.
 ///
 /// Only the tab of the row under the pointer has its renderers awake. Every
 /// way that a hover ends goes through `stopWaiting`, which parks them.
@@ -450,16 +452,20 @@ private final class SidebarTabPreviewPopover {
             rootView: AnyView(SidebarTabPreviewContent(model: model).environment(appState))
         )
         host.sizingOptions = .preferredContentSize
+        let controller = SidebarTabPreviewController(host: host)
         let popover = NSPopover()
         popover.behavior = .applicationDefined
         popover.animates = Self.animates
         // The content reaches the popover's outline, with its arrow. AppKit
         // clips it.
         popover.hasFullSizeContent = true
-        popover.contentViewController = host
+        popover.contentViewController = controller
         let base = Self.positioningView(for: anchor)
         positioningView = base
         popover.show(relativeTo: base.convert(anchor.bounds, from: anchor), of: base, preferredEdge: .maxX)
+        // The safe area of the popover exists only from the show, and the
+        // first size misses it. This size goes in before the first frame.
+        popover.contentSize = controller.fittedSize()
         // The preview takes no click: a click goes to what is under it.
         popover.contentViewController?.view.window?.ignoresMouseEvents = true
         self.popover = popover
@@ -472,8 +478,11 @@ private final class SidebarTabPreviewPopover {
     /// them otherwise (issue 1103). The hosting controller lays out the new
     /// tab in the group, and its size goes to the popover there: its own
     /// update of the popover comes after the group and does not animate.
+    /// The content follows the popover's frame in each step of the slide
+    /// (`SidebarTabPreviewController`).
     func move(_ tab: TerminalTab, to anchor: NSView) {
-        guard let popover, popover.isShown, let host = popover.contentViewController,
+        guard let popover, popover.isShown,
+              let controller = popover.contentViewController as? SidebarTabPreviewController,
               let base = positioningView, base === Self.positioningView(for: anchor)
         else {
             show(tab, at: anchor)
@@ -484,8 +493,7 @@ private final class SidebarTabPreviewPopover {
         NSAnimationContext.runAnimationGroup { context in
             context.allowsImplicitAnimation = Self.animates
             model.tab = tab
-            host.view.layoutSubtreeIfNeeded()
-            popover.contentSize = host.preferredContentSize
+            popover.contentSize = controller.fittedSize()
             popover.positioningRect = rect
         }
     }
@@ -505,6 +513,89 @@ private final class SidebarTabPreviewPopover {
     func close() {
         popover?.close()
         popover = nil
+    }
+}
+
+/// The content controller of the popover. It keeps the hosted content the
+/// size of the popover in each step of a slide (Ethan, UI review of issue
+/// 1103).
+///
+/// - AppKit gives the content view of a popover its end size at once, and
+///   animates the frame of the popover around it. The content then showed
+///   the next tab at its end size in a card of another size: cut off, with
+///   bands, or the wrong part.
+/// - The view of this controller (`SidebarTabPreviewFollowingView`) takes
+///   the size of the popover's frame view, not the size that AppKit gives
+///   it. The hosting view fills it, with constraints.
+/// - The content fills the size that it gets (`SidebarTabPreviewFrame`), so
+///   each step shows the whole card. This is no animation of our own: AppKit
+///   animates the popover, and the content takes the popover's size.
+@MainActor
+private final class SidebarTabPreviewController: NSViewController {
+    private let host: NSHostingController<AnyView>
+
+    init(host: NSHostingController<AnyView>) {
+        self.host = host
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    override func loadView() {
+        let view = SidebarTabPreviewFollowingView()
+        addChild(host)
+        host.view.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(host.view)
+        NSLayoutConstraint.activate([
+            host.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            host.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            host.view.topAnchor.constraint(equalTo: view.topAnchor),
+            host.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
+        self.view = view
+        preferredContentSize = host.preferredContentSize
+    }
+
+    override func preferredContentSizeDidChange(for viewController: NSViewController) {
+        preferredContentSize = viewController.preferredContentSize
+    }
+
+    /// The size of the content for the model as it is now, with the
+    /// popover's safe area.
+    func fittedSize() -> NSSize {
+        host.view.layoutSubtreeIfNeeded()
+        return host.preferredContentSize
+    }
+}
+
+/// A view that has the size of its superview (the popover's frame view) in
+/// each step of the popover's animation, whatever size AppKit gives it.
+private final class SidebarTabPreviewFollowingView: NSView {
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(superview?.bounds.size ?? newSize)
+    }
+
+    override func resize(withOldSuperviewSize _: NSSize) {
+        if let superview { frame = superview.bounds }
+    }
+}
+
+/// Asks for `size`, and gives its content the size that it gets: during a
+/// slide, the size of the card in that step.
+private struct SidebarTabPreviewFrame: Layout {
+    let size: CGSize
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews _: Subviews, cache _: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions(by: size)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+        for subview in subviews {
+            subview.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+        }
     }
 }
 
@@ -539,12 +630,13 @@ private struct SidebarTabPreviewContent: View {
                 0.2
             )
             let width = min(SidebarTabPreview.maxPreviewWidth, SidebarTabPreview.maxPreviewHeight * aspect)
-            PaneMosaic(node: tab.splitRoot, fillsSafeArea: true)
-                .frame(width: width, height: width / aspect)
-                .safeAreaPadding(Self.padding)
-                .background(Color(nsColor: .separatorColor))
-                // The row already has the tab's title.
-                .accessibilityHidden(true)
+            SidebarTabPreviewFrame(size: CGSize(width: width, height: width / aspect)) {
+                PaneMosaic(node: tab.splitRoot, fillsSafeArea: true)
+            }
+            .safeAreaPadding(Self.padding)
+            .background(Color(nsColor: .separatorColor))
+            // The row already has the tab's title.
+            .accessibilityHidden(true)
         }
     }
 }
