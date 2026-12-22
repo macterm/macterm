@@ -241,6 +241,8 @@ final class MarkdownView: NSView {
         self.outline = outline
         if outlineView.headings != outline?.headings ?? [] { pickedHeading = nil }
         outlineView.headings = outline?.headings ?? []
+        // The width that the outline needs changes with its names.
+        placeOutline()
         guard let outline else {
             logger.info("cannot show the file: \(String(describing: content), privacy: .public)")
             builder = nil
@@ -371,7 +373,9 @@ final class MarkdownView: NSView {
         // inset (the find bar).
         let clip = scrollView.contentView
         if let picked = pickedHeading {
-            if abs(clip.bounds.minY - picked.top) < 1, headingPlaces.indices.contains(picked.index) {
+            if abs(clip.bounds.minY - picked.top) < 1, headingPlaces.indices.contains(picked.index),
+               headingPlaces[picked.index] != nil
+            {
                 return outlineView.current = picked.index
             }
             pickedHeading = nil
@@ -385,18 +389,24 @@ final class MarkdownView: NSView {
     /// when it tiles, with no notification.
     private func placeOutline() {
         let clip = scrollView.contentView
-        guard shownView === scrollView, clip.frame.width >= Self.outlineMinimumWidth else { return outlineView.area = .zero }
+        guard shownView === scrollView, clip.frame.width >= outlineMinimumWidth else { return outlineView.area = .zero }
         var area = convert(clip.frame, from: scrollView)
         area.size.height -= clip.contentInsets.top + clip.contentInsets.bottom
         if !isFlipped { area.origin.y += clip.contentInsets.bottom }
-        outlineView.area = area.insetBy(dx: 8, dy: 12)
+        outlineView.area = area.insetBy(dx: Self.outlineInset.width, dy: Self.outlineInset.height)
     }
 
-    /// A pane narrower than this has no outline. Beside the narrowest open
-    /// panel (8 pt in, 160 pt wide) and the right margin of the text (28 pt),
-    /// this width keeps 284 pt of text: about 45 characters of body text,
-    /// the shortest line that reads well.
-    static let outlineMinimumWidth: CGFloat = 480
+    private static let outlineInset = NSSize(width: 8, height: 12)
+
+    /// About 45 characters of body text at the text size 1: the shortest
+    /// line that reads well.
+    static let readableTextWidth: CGFloat = 280
+
+    /// A pane narrower than this has no outline: the text beside the open
+    /// panel keeps `readableTextWidth`, at the text size of the view.
+    var outlineMinimumWidth: CGFloat {
+        Self.outlineInset.width + outlineView.panelWidth + Self.readableTextWidth * textView.scale + MarkdownTextView.margin
+    }
 
     /// A click on a name of the outline. A closed section around the heading
     /// opens first. The heading stays marked until the text scrolls.

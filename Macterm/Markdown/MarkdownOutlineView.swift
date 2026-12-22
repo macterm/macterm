@@ -59,7 +59,7 @@ final class MarkdownOutlineView: NSView {
 
     private let lines = Lines()
     private let panel: NSView
-    private let list = RowList()
+    private let list = FlippedView()
     private let scroller = ListScrollView()
     private var rows: [NSButton] = []
     private var tracking: NSTrackingArea?
@@ -92,13 +92,6 @@ final class MarkdownOutlineView: NSView {
         scroller.documentView = list
         scroller.autoresizingMask = [.width, .height]
         scroller.onScrollWheel = { [weak self] event in self?.onScrollWheel(event) }
-        scroller.contentView.postsBoundsChangedNotifications = true
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(listScrolled),
-            name: NSView.boundsDidChangeNotification,
-            object: scroller.contentView
-        )
         panel.isHidden = true
         addSubview(lines)
         addSubview(panel)
@@ -142,12 +135,10 @@ final class MarkdownOutlineView: NSView {
     private func place() {
         isHidden = headings.count < Self.minimumHeadings || area.width < Self.lineColumnWidth || area.height < Self.lineStep.upperBound * 2
         if isHidden, isOpen { setOpen(false) }
-        let size: NSSize
-        if isOpen {
-            let listHeight = CGFloat(headings.count) * Self.rowHeight + Self.panelInset * 2
-            size = NSSize(width: min(panelWidth, area.width), height: min(listHeight, area.height))
+        let size = if isOpen {
+            NSSize(width: min(panelWidth, area.width), height: min(listHeight, area.height))
         } else {
-            size = NSSize(width: Self.lineColumnWidth, height: min(CGFloat(headings.count) * step, area.height))
+            NSSize(width: Self.lineColumnWidth, height: min(CGFloat(headings.count) * step, area.height))
         }
         let top = superview?.isFlipped == true ? area.minY : area.maxY - size.height
         frame = NSRect(origin: NSPoint(x: area.minX, y: top), size: size)
@@ -157,18 +148,22 @@ final class MarkdownOutlineView: NSView {
         // gets the new size only at its layout.
         panel.layoutSubtreeIfNeeded()
         if let holder = scroller.superview { scroller.frame = holder.bounds }
+        // The list gets its height first: a legacy scroller shows only for a
+        // list that does not fit, and takes width from it. Then the list is
+        // as wide as the space beside the scroller, so it never scrolls to
+        // the side and the rows keep their left inset.
+        list.frame.size.height = listHeight
         scroller.tile()
-        // The list is as wide as the space beside the scroller, so it never
-        // scrolls to the side and the rows keep their left inset.
         let listWidth = scroller.contentSize.width
-        list.frame = NSRect(x: 0, y: 0, width: listWidth, height: CGFloat(headings.count) * Self.rowHeight + Self.panelInset * 2)
+        list.frame = NSRect(x: 0, y: 0, width: listWidth, height: listHeight)
         scroller.contentView.scroll(to: NSPoint(x: 0, y: scroller.contentView.bounds.minY))
+        scroller.reflectScrolledClipView(scroller.contentView)
         for (index, row) in rows.enumerated() {
             let left = Self.panelInset + 4 + CGFloat(depth(headings[index])) * Self.indent
             row.frame = NSRect(
                 x: left,
                 y: Self.panelInset + CGFloat(index) * Self.rowHeight,
-                width: max(0, listWidth - left - Self.panelInset - 4),
+                width: max(0, listWidth - left - Self.panelInset),
                 height: Self.rowHeight
             )
             // Only a name that the row cuts has a tooltip.
@@ -178,14 +173,19 @@ final class MarkdownOutlineView: NSView {
         window?.invalidateCursorRects(for: self)
     }
 
-    /// As wide as the longest name, in the limits of `panelWidth`.
-    private var panelWidth: CGFloat {
+    private var listHeight: CGFloat {
+        CGFloat(headings.count) * Self.rowHeight + Self.panelInset * 2
+    }
+
+    /// The width of the open panel: as wide as the longest name, in the
+    /// limits of `panelWidth`.
+    var panelWidth: CGFloat {
         let widest = headings.map { heading in
             (heading.title as NSString).size(withAttributes: [.font: Self.font]).width + CGFloat(depth(heading)) * Self.indent
         }.max() ?? 0
-        // A scroller that takes space (not an overlay one) is added, so the
-        // names keep their width beside it.
-        let scrollerWidth = NSScroller.preferredScrollerStyle == .legacy
+        // A scroller that takes space (not an overlay one) and shows (the
+        // names do not fit) is added, so the names keep their width beside it.
+        let scrollerWidth = scroller.scrollerStyle == .legacy && listHeight > area.height
             ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
         let width = widest + (Self.panelInset + 4) * 2 + 8 + scrollerWidth
         return min(max(width, Self.panelWidth.lowerBound), Self.panelWidth.upperBound)
@@ -194,12 +194,14 @@ final class MarkdownOutlineView: NSView {
     // MARK: Rows
 
     private func makeRows() {
-        hovered = nil
         rows.forEach { $0.removeFromSuperview() }
         rows = headings.indices.map { index in
             let row = NSButton(title: headings[index].title, target: self, action: #selector(pick(_:)))
             row.tag = index
-            row.isBordered = false
+            // The bezel shows only under the pointer: the highlight of the
+            // row that a click takes.
+            row.bezelStyle = .recessed
+            row.showsBorderOnlyWhileMouseInside = true
             row.alignment = .left
             row.lineBreakMode = .byTruncatingTail
             row.cell?.lineBreakMode = .byTruncatingTail
@@ -211,13 +213,13 @@ final class MarkdownOutlineView: NSView {
     }
 
     /// Every name is in the label color, so it reads on the panel in dark
-    /// and light. The current heading is semibold in the accent color.
+    /// and light. The current heading is semibold.
     private func styleRows() {
         for (index, row) in rows.enumerated() {
             let isCurrent = index == current
             row.attributedTitle = NSAttributedString(string: headings[index].title, attributes: [
                 .font: isCurrent ? NSFont.systemFont(ofSize: Self.font.pointSize, weight: .semibold) : Self.font,
-                .foregroundColor: isCurrent ? NSColor.controlAccentColor : NSColor.labelColor,
+                .foregroundColor: NSColor.labelColor,
             ])
             row.setAccessibilityValue(isCurrent ? String(
                 localized: "Current section",
@@ -237,7 +239,7 @@ final class MarkdownOutlineView: NSView {
         if let tracking { removeTrackingArea(tracking) }
         let area = NSTrackingArea(
             rect: .zero,
-            options: [.mouseEnteredAndExited, .mouseMoved, .cursorUpdate, .activeInActiveApp, .inVisibleRect],
+            options: [.mouseEnteredAndExited, .cursorUpdate, .activeInActiveApp, .inVisibleRect],
             owner: self
         )
         addTrackingArea(area)
@@ -247,32 +249,6 @@ final class MarkdownOutlineView: NSView {
 
     override func mouseEntered(with _: NSEvent) {
         setOpen(true)
-        updateHover()
-    }
-
-    override func mouseMoved(with _: NSEvent) {
-        updateHover()
-    }
-
-    /// The row under the pointer, which the panel highlights.
-    private(set) var hovered: Int? {
-        didSet { if hovered != oldValue { list.highlight = hovered.map { rows[$0].frame } } }
-    }
-
-    /// Finds the row under the pointer. The list can scroll under a pointer
-    /// that does not move.
-    private func updateHover() {
-        guard isOpen, let window else { return hovered = nil }
-        let point = list.convert(pointerLocation(window), from: nil)
-        let index = Int(floor((point.y - Self.panelInset) / Self.rowHeight))
-        let clip = scroller.contentView
-        let inside = clip.bounds.contains(clip.convert(point, from: list)) && point.y >= Self.panelInset
-        hovered = inside && rows.indices.contains(index) ? index : nil
-    }
-
-    @objc
-    private func listScrolled() {
-        updateHover()
     }
 
     /// The real place of the pointer decides: AppKit can report an exit late.
@@ -293,7 +269,6 @@ final class MarkdownOutlineView: NSView {
     func setOpen(_ open: Bool) {
         guard open != isOpen, !open || !isHidden else { return }
         isOpen = open
-        if !open { hovered = nil }
         lines.isHidden = open
         panel.isHidden = !open
         place()
@@ -363,21 +338,8 @@ private final class Lines: NSView {
     }
 }
 
-/// The names of the open outline. It draws the highlight of the row under
-/// the pointer, as a menu does.
-private final class RowList: NSView {
-    var highlight: NSRect? {
-        didSet { needsDisplay = true }
-    }
-
+private final class FlippedView: NSView {
     override var isFlipped: Bool { true }
-
-    override func draw(_: NSRect) {
-        guard let highlight else { return }
-        let rect = NSRect(x: 4, y: highlight.minY, width: bounds.width - 8, height: highlight.height)
-        NSColor.tertiarySystemFill.setFill()
-        NSBezierPath(roundedRect: rect, xRadius: 5, yRadius: 5).fill()
-    }
 }
 
 /// The scroll view of the names. While all names fit, a scroll goes to the

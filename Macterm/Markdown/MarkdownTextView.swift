@@ -6,7 +6,7 @@ import AppKit
 /// blocks, so AppKit would go back to TextKit 1 at the first one.
 final class MarkdownTextView: NSTextView {
     /// The margin around the text.
-    private static let margin: CGFloat = 28
+    static let margin: CGFloat = 28
     /// The widest line of text, at the actual size.
     private static let lineWidth: CGFloat = 720
 

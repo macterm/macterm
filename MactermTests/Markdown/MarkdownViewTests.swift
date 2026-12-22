@@ -792,10 +792,15 @@ struct MarkdownViewTests {
     func aNarrowPaneHasNoOutline() async throws {
         let view = try await view(sections)
         defer { close() }
-        view.frame.size.width = MarkdownView.outlineMinimumWidth - 20
+        let minimum = view.outlineMinimumWidth
+        // The open panel and a readable column of text fit side by side.
+        #expect(minimum >= view.outlineView.panelWidth + MarkdownView.readableTextWidth + 28)
+        view.outlineView.setOpen(true)
+        view.frame.size.width = minimum - 20
         view.layoutSubtreeIfNeeded()
         #expect(view.outlineView.isHidden)
-        view.frame.size.width = MarkdownView.outlineMinimumWidth + 20
+        #expect(!view.outlineView.isOpen)
+        view.frame.size.width = minimum + 20
         view.layoutSubtreeIfNeeded()
         #expect(!view.outlineView.isHidden)
     }
@@ -821,19 +826,25 @@ struct MarkdownViewTests {
         let outline = view.outlineView
         outline.setOpen(true)
         let rows = outline.subviews.flatMap(\.descendants).compactMap { $0 as? NSButton }
-        let colors = rows.map { $0.attributedTitle.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor }
-        #expect(colors == [.controlAccentColor, .labelColor, .labelColor])
-        let event = try #require(NSEvent.mouseEvent(
-            with: .mouseMoved, location: .zero, modifierFlags: [], timestamp: 0,
-            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0
-        ))
-        let center = rows[1].convert(NSPoint(x: rows[1].bounds.midX, y: rows[1].bounds.midY), to: nil)
-        outline.pointerLocation = { _ in center }
-        outline.mouseMoved(with: event)
-        #expect(outline.hovered == 1)
-        outline.pointerLocation = { _ in NSPoint(x: 700, y: 100) }
-        outline.mouseMoved(with: event)
-        #expect(outline.hovered == nil)
+        let colors = rows.compactMap { $0.attributedTitle.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor }
+        #expect(colors.count == 3)
+        /// Every name, current or not, is near white in dark and near black
+        /// in light.
+        func brightness(_ color: NSColor, _ name: NSAppearance.Name) throws -> CGFloat {
+            var value: CGFloat = 0
+            try #require(NSAppearance(named: name)).performAsCurrentDrawingAppearance {
+                value = color.usingColorSpace(.sRGB)?.brightnessComponent ?? 0
+            }
+            return value
+        }
+        for color in colors {
+            #expect(try brightness(color, .darkAqua) > 0.8)
+            #expect(try brightness(color, .aqua) < 0.2)
+        }
+        // AppKit draws the bezel of a row only while the pointer is on it.
+        #expect(rows.allSatisfy { $0.isBordered && $0.showsBorderOnlyWhileMouseInside })
+        outline.setOpen(false)
+        #expect(!outline.isOpen)
     }
 
     @Test
@@ -842,8 +853,11 @@ struct MarkdownViewTests {
         let view = try await view(many)
         defer { close() }
         let outline = view.outlineView
-        outline.setOpen(true)
         let list = try #require(outline.subviews.flatMap(\.descendants).compactMap { $0 as? NSScrollView }.first)
+        // A scroller that takes space, as with a mouse.
+        list.scrollerStyle = .legacy
+        outline.setOpen(true)
+        #expect(list.hasVerticalScroller && list.verticalScroller?.isHidden == false)
         let names = try #require(list.documentView)
         #expect(names.frame.width <= list.contentSize.width)
         names.scroll(NSPoint(x: 40, y: 2000))
