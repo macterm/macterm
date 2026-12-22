@@ -15,8 +15,8 @@ protocol PaneContent: AnyObject {
     /// The view of the content, nil before `ensureView` and after `destroy`.
     var view: NSView? { get }
 
-    /// The view, made at the first ask. Nil when the content cannot have one:
-    /// after `destroy`, or for a file that this Mac cannot read.
+    /// Make the view if it does not exist, and return it. Return nil after
+    /// `destroy`, and for a file that this Mac cannot read.
     @discardableResult
     func ensureView() -> NSView?
 

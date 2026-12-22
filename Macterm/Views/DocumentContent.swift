@@ -59,11 +59,15 @@ final class DocumentContent: PaneContent {
 
     /// A bitmap of the view, drawn now. The view draws no background, so
     /// `background` goes under it, as under a frame of a terminal. Each ask
-    /// draws again: the view has no frame identity that tells a new picture
-    /// from the last one.
+    /// draws again: the view has no frame identity, as an IOSurface is for a
+    /// terminal. A scroll, a find match, a GIF or a video changes the picture
+    /// with no change that the content sees, so a kept picture could be
+    /// wrong.
     func preview(reusing _: PanePreview?, background: NSColor, longEdge: CGFloat?, fillsBackground: Bool) -> PanePreview {
         guard let markdownView else { return PanePreview(image: nil, background: background, aspectRatio: nil) }
-        return PanePreviewCapture.snapshot(of: markdownView, over: fillsBackground ? background : nil, longEdge: longEdge)
+        return PanePreviewCapture.snapshot(
+            of: markdownView, background: background, fillsBackground: fillsBackground, longEdge: longEdge
+        )
     }
 
     func focus(in _: NSWindow) {

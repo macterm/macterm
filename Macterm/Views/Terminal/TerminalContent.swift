@@ -90,10 +90,9 @@ final class TerminalContent: PaneContent {
 
     /// Start the shell off-screen: the view needs a window with a size for
     /// `createSurface()` to succeed. `TerminalSurface.makeNSView` takes the
-    /// scroll view back out when a window draws the pane. A pane with no
-    /// session has no shell, so it gets no view.
+    /// scroll view back out when a window draws the pane.
     func incubate(in container: NSView) {
-        guard !isDestroyed, pane.sessionName != nil, nsView?.surface == nil else { return }
+        guard !isDestroyed, nsView?.surface == nil else { return }
         let scroll = ensureScrollView()
         scroll.frame = container.bounds
         container.addSubview(scroll)

@@ -184,11 +184,12 @@ enum PanePreviewCapture {
     /// (`DocumentContent`), at the size it has in its window. The view draws
     /// no background, so `background` goes under it, as under a frame.
     @MainActor
-    static func snapshot(of view: NSView, over background: NSColor?, longEdge: CGFloat?) -> PanePreview {
-        let fill = background ?? .clear
+    static func snapshot(
+        of view: NSView, background: NSColor, fillsBackground: Bool, longEdge: CGFloat?
+    ) -> PanePreview {
         let bounds = view.bounds
         guard bounds.width > 0, bounds.height > 0, let rep = view.bitmapImageRepForCachingDisplay(in: bounds) else {
-            return PanePreview(image: nil, background: fill, aspectRatio: nil)
+            return PanePreview(image: nil, background: background, aspectRatio: nil)
         }
         view.cacheDisplay(in: bounds, to: rep)
         let scale = view.window?.backingScaleFactor ?? 1
@@ -196,7 +197,7 @@ enum PanePreviewCapture {
         let shrink = longEdge.map { min(1, $0 * scale / max(pixels.width, pixels.height)) } ?? 1
         let size = CGSize(width: (pixels.width * shrink).rounded(), height: (pixels.height * shrink).rounded())
         let image = NSImage(size: size, flipped: false) { rect in
-            if let background {
+            if fillsBackground {
                 background.setFill()
                 rect.fill()
             }
@@ -205,7 +206,7 @@ enum PanePreviewCapture {
         }
         return PanePreview(
             image: image,
-            background: fill,
+            background: background,
             aspectRatio: size.width / max(size.height, 1),
             pixelsPerPoint: scale * shrink
         )

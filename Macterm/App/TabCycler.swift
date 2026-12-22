@@ -66,6 +66,9 @@ final class TabCycler {
     /// without a surface.
     @ObservationIgnored
     var setRendersForPreview: (Pane, Bool) -> Void = { pane, on in
+        // Make no surface for a pane that has none, such as a pane that
+        // closed during the cycle.
+        guard SurfaceRegistry.shared.contentView(of: pane) != nil else { return }
         SurfaceRegistry.shared.preferredSurface(of: pane).content.rendersForPreview = on
     }
 

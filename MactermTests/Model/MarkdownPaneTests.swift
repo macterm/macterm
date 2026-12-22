@@ -102,7 +102,7 @@ struct MarkdownPaneTests {
     /// A Markdown pane of a tab that no window shows gets its view in the
     /// incubator, so the previews have a picture of it, and no terminal view.
     @Test
-    func the_incubator_gives_a_document_a_view_and_a_picture() throws {
+    func the_incubator_gives_a_document_a_view_and_a_picture() async throws {
         let folder = TestModel.folder("markdown-incubator")
         let url = folder.appending(path: "a.md")
         try Data("# Title\n\nText.".utf8).write(to: url)
@@ -117,9 +117,18 @@ struct MarkdownPaneTests {
         // A second warm keeps the view.
         SurfaceIncubator.shared.warm(pane)
         #expect(surface.contentView === view)
-        let preview = PanePreviewCapture.capture(pane)
-        #expect(preview.image != nil)
+        // The view reads its file off the main actor.
+        await surface.document?.markdownView?.waitForLoad()
+        let preview = PanePreviewCapture.capture(pane, fillsBackground: false)
         #expect(preview.background == PanePreviewCapture.background(of: surface))
+        // The view in the hidden window draws its text: the picture has
+        // pixels that are not clear.
+        let image = try #require(preview.image)
+        let rep = try #require(image.cgImage(forProposedRect: nil, context: nil, hints: nil).map(NSBitmapImageRep.init))
+        let drawn = (0 ..< rep.pixelsHigh).contains { y in
+            (0 ..< rep.pixelsWide).contains { x in (rep.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.5 }
+        }
+        #expect(drawn)
     }
 
     /// A window's host takes the view out of the incubator, as

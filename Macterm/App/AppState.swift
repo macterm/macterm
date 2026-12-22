@@ -1005,9 +1005,9 @@ final class AppState {
     var pinnedDeclarationPersistWork: DispatchWorkItem?
 
     /// Gives a background pane its view off-screen (the incubator): a shell
-    /// starts, or a document reads its file. A seam so
-    /// unit tests of the eager pinned-tab launch never create real ghostty
-    /// surfaces (and thus never spawn shells) inside the test host.
+    /// starts, or a document reads its file. A seam so unit tests of the
+    /// eager pinned-tab launch never create real ghostty surfaces (and thus
+    /// never spawn shells) inside the test host.
     @ObservationIgnored
     var incubatePane: (Pane) -> Void = { SurfaceIncubator.shared.warm($0) }
     /// The one dialog awaiting the user — a staged confirmation or a notice.
