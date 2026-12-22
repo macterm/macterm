@@ -38,7 +38,11 @@
 //!     session's shell runs a script, `comm` is the path of the script
 //!     (`scriptPath`): `man` is a `/bin/sh` script, so the tab says `man`,
 //!     not `sh`. `shell` stays the verdict for the leader, the shell.
-//!   - The last field, `args`, is the command line. `comm` and `args`
+//!     When sudo leads, `comm` is the name of the command that sudo runs
+//!     (`sudoCommand`), then of the script if that command is a shell.
+//!   - The last field, `args`, is the command line of the leader, or, when
+//!     `comm` names the command of a sudo whose command line cannot be read
+//!     (macOS), the path of that sudo. `comm` and `args`
 //!     have every control byte replaced by a space, `comm` has `;` replaced
 //!     too, and `args` is cut at `args_max`, so the sequence always ends
 //!     where the client ends it.
@@ -177,6 +181,70 @@ fn isPosixShell(name: []const u8) bool {
     return false;
 }
 
+/// The process that sudo runs for `leader`, or null when `leader` is not
+/// sudo, or runs no command yet: it asks for the password. With `use_pty`,
+/// sudo runs the command on a second pty under a second sudo process, and
+/// without it the command is sudo's own child. So this goes from each sudo to
+/// its only child, to the first process that is not sudo. That also gives the
+/// command of a sudo that sudo runs. It fails closed: null for a sudo with
+/// more than one child, or one that cannot be read. `processes` has
+/// `isSudo(pid)` and `onlyChild(pid)` (`LiveProcesses`). The app's
+/// `ProcessInspector.sudoCommand(of:isSudo:onlyChild:)` has the same rule,
+/// and `fixtures/sudo_command.json` holds the cases of the two.
+pub fn sudoCommand(leader: lib_posix.pid_t, processes: anytype) ?lib_posix.pid_t {
+    var pid = leader;
+    for (0..sudo_depth_max) |depth| {
+        const is_sudo = processes.isSudo(pid) orelse return null;
+        if (!is_sudo) return if (depth == 0) null else pid;
+        pid = processes.onlyChild(pid) orelse return null;
+    }
+    return null;
+}
+
+/// How many processes `sudoCommand` reads: a chain that changes while it is
+/// read must end.
+const sudo_depth_max = 16;
+
+/// The process table of this host, for `sudoCommand`. sudo and its command
+/// run as another user, so this reads only what every user can read.
+pub const LiveProcesses = struct {
+    /// Whether the program of `pid` is named `sudo`. null when it cannot be
+    /// read.
+    pub fn isSudo(_: LiveProcesses, pid: lib_posix.pid_t) ?bool {
+        var buf: [std.fs.max_path_bytes]u8 = undefined;
+        const comm = readComm(pid, &buf) orelse return null;
+        return std.mem.eql(u8, std.fs.path.basename(comm), "sudo");
+    }
+
+    /// The child of `pid`, or null when it has none, has more than one, or
+    /// cannot be read. Linux lists the children only in a kernel with
+    /// `CONFIG_PROC_CHILDREN`, which the usual distributions have.
+    pub fn onlyChild(_: LiveProcesses, pid: lib_posix.pid_t) ?lib_posix.pid_t {
+        switch (builtin.os.tag) {
+            .macos => {
+                var pids: [2]c_int = undefined;
+                const n = macos.proc_listpids(macos.PROC_PPID_ONLY, @intCast(pid), &pids, @sizeOf(@TypeOf(pids)));
+                return if (n == @sizeOf(c_int)) @intCast(pids[0]) else null;
+            },
+            .linux => {
+                var path_buf: [64]u8 = undefined;
+                const path = std.fmt.bufPrint(&path_buf, "/proc/{d}/task/{d}/children", .{ pid, pid }) catch return null;
+                var buf: [64]u8 = undefined;
+                return parseOnlyChild(readFile(path, &buf) orelse return null);
+            },
+            else => return null,
+        }
+    }
+};
+
+/// The pid of a `/proc/<pid>/task/<tid>/children` file that has one.
+fn parseOnlyChild(raw: []const u8) ?lib_posix.pid_t {
+    var words = std.mem.tokenizeAny(u8, raw, " \n");
+    const child = words.next() orelse return null;
+    if (words.next() != null) return null;
+    return std.fmt.parseInt(lib_posix.pid_t, child, 10) catch null;
+}
+
 /// Reads `/etc/shells` into `buf`, or null when the host has none (or it
 /// is unreadable, which means the same to a report).
 pub fn readEtcShells(buf: []u8) ?[]const u8 {
@@ -199,27 +267,37 @@ pub const Process = struct {
 /// empty `args`, and the next read gives both. `sep` goes between two
 /// arguments: a space for a report, NUL to split them again.
 pub fn readProcess(gpa: std.mem.Allocator, pid: lib_posix.pid_t, comm_buf: []u8, args_buf: []u8, scratch: []u8, sep: u8) ?Process {
+    const comm = readComm(pid, comm_buf) orelse return null;
     switch (builtin.os.tag) {
-        .macos => {
-            const n = macos.proc_pidpath(@intCast(pid), comm_buf.ptr, @intCast(comm_buf.len));
-            if (n <= 0) return null;
-            const comm = comm_buf[0..@intCast(n)];
-            return .{ .comm = comm, .args = macos.procArgs(gpa, pid, args_buf, scratch, sep) };
-        },
+        .macos => return .{ .comm = comm, .args = macos.procArgs(gpa, pid, args_buf, scratch, sep) },
         .linux => {
             var path_buf: [64]u8 = undefined;
-            const comm_path = std.fmt.bufPrint(&path_buf, "/proc/{d}/comm", .{pid}) catch return null;
-            const comm_raw = readFile(comm_path, comm_buf) orelse return null;
-            const comm = std.mem.trimEnd(u8, comm_raw, "\n");
-            if (comm.len == 0) return null;
             const cmdline_path = std.fmt.bufPrint(&path_buf, "/proc/{d}/cmdline", .{pid}) catch return null;
             const args = if (readFile(cmdline_path, scratch)) |raw| joinCmdline(raw, args_buf, sep) else "";
             return .{ .comm = comm, .args = args };
         },
         else => {
-            _ = .{ gpa, pid, comm_buf, args_buf, scratch, sep };
+            _ = .{ gpa, args_buf, scratch, sep };
             return null;
         },
+    }
+}
+
+/// The name of `pid`: the executable path on macOS, the kernel `comm` on
+/// Linux. null when the process is gone or cannot be read.
+fn readComm(pid: lib_posix.pid_t, buf: []u8) ?[]const u8 {
+    switch (builtin.os.tag) {
+        .macos => {
+            const n = macos.proc_pidpath(@intCast(pid), buf.ptr, @intCast(buf.len));
+            return if (n > 0) buf[0..@intCast(n)] else null;
+        },
+        .linux => {
+            var path_buf: [64]u8 = undefined;
+            const path = std.fmt.bufPrint(&path_buf, "/proc/{d}/comm", .{pid}) catch return null;
+            const comm = std.mem.trimEnd(u8, readFile(path, buf) orelse return null, "\n");
+            return if (comm.len > 0) comm else null;
+        },
+        else => return null,
     }
 }
 
@@ -263,6 +341,9 @@ const macos = struct {
         rfu: u32,
     };
     extern "c" fn proc_pidinfo(pid: c_int, flavor: c_int, arg: u64, buffer: *anyopaque, buffersize: c_int) c_int;
+    /// The children of a process, of any user (<sys/proc_info.h>).
+    const PROC_PPID_ONLY: u32 = 6;
+    extern "c" fn proc_listpids(type: u32, typeinfo: u32, buffer: *anyopaque, buffersize: c_int) c_int;
     const CTL_KERN: c_int = 1;
     const KERN_PROCARGS2: c_int = 49;
     extern "c" fn proc_pidpath(pid: c_int, buffer: [*]u8, buffersize: u32) c_int;
@@ -408,6 +489,51 @@ test "foreground: scriptPath passes the fixtures that the app's tests share" {
         defer testing.allocator.free(argv);
         try testing.expectEqual(@as(?[]const u8, null), scriptPath(argv));
     }
+}
+
+test "foreground: sudoCommand passes the fixtures that the app's tests share" {
+    const Table = struct {
+        processes: []const Entry,
+
+        const Entry = struct { pid: lib_posix.pid_t, ppid: lib_posix.pid_t, name: []const u8 };
+
+        pub fn isSudo(t: @This(), pid: lib_posix.pid_t) ?bool {
+            for (t.processes) |p| if (p.pid == pid) return std.mem.eql(u8, p.name, "sudo");
+            return null;
+        }
+
+        pub fn onlyChild(t: @This(), pid: lib_posix.pid_t) ?lib_posix.pid_t {
+            var child: ?lib_posix.pid_t = null;
+            for (t.processes) |p| {
+                if (p.ppid != pid) continue;
+                if (child != null) return null;
+                child = p.pid;
+            }
+            return child;
+        }
+    };
+    const Case = struct { case: []const u8, processes: []const Table.Entry, command: ?lib_posix.pid_t };
+    const parsed = try std.json.parseFromSlice([]const Case, testing.allocator, @embedFile("fixtures/sudo_command.json"), .{});
+    defer parsed.deinit();
+    try testing.expect(parsed.value.len > 0);
+    for (parsed.value) |c| {
+        errdefer std.debug.print("case: {s}\n", .{c.case});
+        const table: Table = .{ .processes = c.processes };
+        try testing.expectEqual(c.command, sudoCommand(c.processes[0].pid, table));
+    }
+}
+
+test "foreground: a process that is not sudo runs no sudo command" {
+    if (!supported) return error.SkipZigTest;
+    const live: LiveProcesses = .{};
+    try testing.expectEqual(false, live.isSudo(std.c.getpid()).?);
+    try testing.expectEqual(null, sudoCommand(std.c.getpid(), live));
+}
+
+test "foreground: parseOnlyChild reads one pid" {
+    try testing.expectEqual(11667, parseOnlyChild("11667 ").?);
+    try testing.expectEqual(null, parseOnlyChild(""));
+    try testing.expectEqual(null, parseOnlyChild("11667 11668 "));
 }
 
 test "foreground: parseProcArgs2 joins argv after the executable path" {

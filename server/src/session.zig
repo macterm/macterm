@@ -1285,20 +1285,31 @@ const Session = struct {
         };
         const idle = s.isShellGroup(pgrp);
         if (idle) s.noteShellProgram(pgrp, process.comm);
-        // A shell that runs a script is named by the script (`man` is a
-        // `/bin/sh` script). The session's own shell keeps its name, and
-        // `shell` stays the verdict for the leader.
+        // sudo is named by the command that it runs, and a shell that runs a
+        // script by the script (`man` is a `/bin/sh` script). The session's
+        // own shell keeps its name, and `shell` stays the verdict for the
+        // leader.
+        var command_comm_buf: [std.fs.max_path_bytes]u8 = undefined;
+        var command_args_buf: [foreground.args_max]u8 = undefined;
+        var named = process;
         var comm = process.comm;
         if (!idle) {
+            if (foreground.sudoCommand(pgrp, foreground.LiveProcesses{})) |pid| {
+                if (foreground.readProcess(s.gpa, pid, &command_comm_buf, &command_args_buf, &scratch, 0)) |command| named = command;
+            }
+            comm = named.comm;
             if (s.etc_shells) |shells| {
                 if (foreground.isListedShell(shells, comm)) {
-                    if (foreground.scriptPath(process.args)) |script| comm = script;
+                    if (foreground.scriptPath(named.args)) |script| comm = script;
                 }
             }
         }
         // The report joins the arguments with spaces.
-        const args = args_buf[0..process.args.len];
-        std.mem.replaceScalar(u8, args, 0, ' ');
+        const joined = args_buf[0..process.args.len];
+        std.mem.replaceScalar(u8, joined, 0, ' ');
+        // macOS does not show the arguments of root's sudo. The leader's name
+        // then says that the program in front is sudo, not `comm`.
+        const args: []const u8 = if (joined.len == 0 and named.comm.ptr != process.comm.ptr) process.comm else joined;
         const msg: m.Foreground = .{
             .idle = idle,
             .shell = if (s.etc_shells) |shells| foreground.isListedShell(shells, process.comm) else null,

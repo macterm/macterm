@@ -1,0 +1,71 @@
+[
+  {
+    "case": "use_pty: sudo, sudo, command",
+    "processes": [
+      { "pid": 10, "ppid": 1, "name": "sudo" },
+      { "pid": 11, "ppid": 10, "name": "sudo" },
+      { "pid": 12, "ppid": 11, "name": "btop" }
+    ],
+    "command": 12
+  },
+  {
+    "case": "no use_pty: sudo, command",
+    "processes": [
+      { "pid": 10, "ppid": 1, "name": "sudo" },
+      { "pid": 11, "ppid": 10, "name": "btop" }
+    ],
+    "command": 11
+  },
+  {
+    "case": "the command's own children do not count",
+    "processes": [
+      { "pid": 10, "ppid": 1, "name": "sudo" },
+      { "pid": 11, "ppid": 10, "name": "make" },
+      { "pid": 12, "ppid": 11, "name": "cc" },
+      { "pid": 13, "ppid": 11, "name": "cc" }
+    ],
+    "command": 11
+  },
+  {
+    "case": "sudo runs sudo",
+    "processes": [
+      { "pid": 10, "ppid": 1, "name": "sudo" },
+      { "pid": 11, "ppid": 10, "name": "sudo" },
+      { "pid": 12, "ppid": 11, "name": "sudo" },
+      { "pid": 13, "ppid": 12, "name": "sudo" },
+      { "pid": 14, "ppid": 13, "name": "btop" }
+    ],
+    "command": 14
+  },
+  {
+    "case": "the password prompt: no child yet",
+    "processes": [{ "pid": 10, "ppid": 1, "name": "sudo" }],
+    "command": null
+  },
+  {
+    "case": "the second sudo has no command yet",
+    "processes": [
+      { "pid": 10, "ppid": 1, "name": "sudo" },
+      { "pid": 11, "ppid": 10, "name": "sudo" }
+    ],
+    "command": null
+  },
+  {
+    "case": "two children",
+    "processes": [
+      { "pid": 10, "ppid": 1, "name": "sudo" },
+      { "pid": 11, "ppid": 10, "name": "btop" },
+      { "pid": 12, "ppid": 10, "name": "helper" }
+    ],
+    "command": null
+  },
+  {
+    "case": "the leader is not sudo",
+    "processes": [
+      { "pid": 10, "ppid": 1, "name": "make" },
+      { "pid": 11, "ppid": 10, "name": "sudo" },
+      { "pid": 12, "ppid": 11, "name": "btop" }
+    ],
+    "command": null
+  }
+]
