@@ -828,6 +828,22 @@
         }
       }
     },
+    "A process is still running in this pane. Closing the pane ends it and closes the tab." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 페인에서 프로세스가 아직 실행 중입니다. 페인을 닫으면 프로세스가 종료되고 탭도 닫힙니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此窗格中仍有进程正在运行。关闭窗格会结束该进程并关闭标签页。"
+          }
+        }
+      }
+    },
     "A process is still running in this session. Restarting the session ends it." : {
       "localizations" : {
         "ko" : {
@@ -1500,22 +1516,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "App 图标"
-          }
-        }
-      }
-    },
-    "App icon preview" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "앱 아이콘 미리보기"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "App 图标预览"
           }
         }
       }
@@ -3375,23 +3375,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "青色"
-          }
-        }
-      }
-    },
-    "Dark" : {
-      "comment" : "Under the dark version of the app icon in Settings → Appearance.",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "다크"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "深色"
           }
         }
       }
@@ -5296,23 +5279,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "左"
-          }
-        }
-      }
-    },
-    "Light" : {
-      "comment" : "Under the light version of the app icon in Settings → Appearance.",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "라이트"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "浅色"
           }
         }
       }
