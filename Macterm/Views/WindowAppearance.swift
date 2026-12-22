@@ -645,35 +645,56 @@ enum WindowAppearance {
         return true
     }
 
-    /// Move the divider to `width` until the column has it (UI review 1147).
+    /// Hold the sidebar column at `width` for `duration` after it shows
+    /// (UI review 1147).
     ///
     /// A `setPosition` while the column animates open does nothing, and the
     /// column then keeps the width that AppKit chose. A toolbar item of the
-    /// sidebar column makes that animation slower, so one call at a fixed time
+    /// sidebar column makes that animation slower, so one move at a fixed time
     /// lost the saved width after a launch with the sidebar collapsed. Each
-    /// try waits `interval`. A window too narrow for the width clamps the
-    /// divider, and the tries stop at `tries`. Returns false when the column
-    /// is not there or is collapsed, or when the task is cancelled.
-    static func applySidebarWidth(
+    /// resize of the column (`didResizeSubviewsNotification`) therefore moves
+    /// it back to `width`, until `duration` ends. A check each `interval` also
+    /// covers a column that is still collapsed and posts no resize.
+    ///
+    /// The hold stops, and returns false, when `shouldContinue` is false (the
+    /// sidebar hides), when a mouse button is down (the user drags the
+    /// divider, and that width wins), or when the task is cancelled. It
+    /// returns true when the column has `width` at the end. A window too
+    /// narrow for `width` clamps the divider, and the result is false.
+    static func holdSidebarWidth(
         _ width: CGFloat,
         window: NSWindow,
-        tries: Int = 20,
-        interval: Duration = .milliseconds(50)
+        duration: Duration,
+        interval: Duration = .milliseconds(50),
+        shouldContinue: @escaping @MainActor () -> Bool
     ) async -> Bool {
+        guard let split = window.contentView?.firstSplitView else { return false }
         let range = Preferences.sidebarWidthRange
-        let target = min(max(width, CGFloat(range.lowerBound)), CGFloat(range.upperBound))
-        for _ in 0 ..< tries {
-            guard setSidebarWidth(target, window: window),
-                  let current = sidebarWidth(window: window)
-            else { return false }
-            if abs(current - target) < 0.5 { return true }
+        let hold = SidebarWidthHold(
+            target: min(max(width, CGFloat(range.lowerBound)), CGFloat(range.upperBound)),
+            window: window,
+            shouldContinue: shouldContinue
+        )
+        let observer = NotificationCenter.default.addObserver(
+            forName: NSSplitView.didResizeSubviewsNotification,
+            object: split,
+            queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { hold.step() }
+        }
+        defer { NotificationCenter.default.removeObserver(observer) }
+        let end = ContinuousClock.now.advanced(by: duration)
+        hold.step()
+        while !hold.isStopped, ContinuousClock.now < end {
             do {
                 try await Task.sleep(for: interval)
             } catch {
                 return false
             }
+            hold.step()
         }
-        return true
+        guard !hold.isStopped, let current = sidebarWidth(window: window) else { return false }
+        return abs(current - hold.target) < 0.5
     }
 
     /// The width of the sidebar column, or nil when the window has none.
@@ -1317,5 +1338,35 @@ enum WindowAppearance {
         }
         if String(describing: type(of: root)) == "NSTitlebarContainerView" { return root }
         return root.firstDescendant(withClassName: "NSTitlebarContainerView")
+    }
+}
+
+/// The state of one `WindowAppearance.holdSidebarWidth`.
+@MainActor
+private final class SidebarWidthHold {
+    let target: CGFloat
+    private weak var window: NSWindow?
+    private let shouldContinue: @MainActor () -> Bool
+    private(set) var isStopped = false
+
+    init(target: CGFloat, window: NSWindow, shouldContinue: @escaping @MainActor () -> Bool) {
+        self.target = target
+        self.window = window
+        self.shouldContinue = shouldContinue
+    }
+
+    /// Move the column back to `target`, or stop. A move posts a resize,
+    /// which comes back here with the column at `target`.
+    func step() {
+        guard !isStopped else { return }
+        guard let window, shouldContinue(), NSEvent.pressedMouseButtons & 1 == 0 else {
+            isStopped = true
+            return
+        }
+        guard let current = WindowAppearance.sidebarWidth(window: window),
+              abs(current - target) >= 0.5
+        else { return }
+        // A collapsed column takes no width yet: the next step tries again.
+        WindowAppearance.setSidebarWidth(target, window: window)
     }
 }

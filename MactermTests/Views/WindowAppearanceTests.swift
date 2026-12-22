@@ -23,10 +23,8 @@ struct WindowAppearanceTests {
         #expect(WindowAppearance.titleAppearanceName(background: light, titlebarBackgroundShown: true) == nil)
     }
 
-    /// The saved width lands also when the column still animates open, where
-    /// one move of the divider does nothing (UI review 1147).
-    @Test
-    func theSidebarWidthLandsWhileTheColumnOpens() async {
+    /// A window with a sidebar column that starts collapsed.
+    private func collapsedSidebarWindow() -> (NSWindow, NSSplitViewItem) {
         let controller = NSSplitViewController()
         let sidebar = NSSplitViewItem(sidebarWithViewController: NSViewController())
         sidebar.viewController.view = NSView()
@@ -47,39 +45,62 @@ struct WindowAppearanceTests {
         window.setFrame(NSRect(x: 0, y: 0, width: 900, height: 500), display: false)
         sidebar.isCollapsed = true
         controller.view.layoutSubtreeIfNeeded()
-
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.3
-            sidebar.animator().isCollapsed = false
-        }
-        let applied = await WindowAppearance.applySidebarWidth(260, window: window)
-
-        #expect(applied)
-        #expect(abs((WindowAppearance.sidebarWidth(window: window) ?? 0) - 260) < 0.5)
-        window.close()
+        return (window, sidebar)
     }
 
-    /// A collapsed column takes no width.
+    /// The saved width lands also when the column still animates open, where
+    /// one move of the divider does nothing (UI review 1147).
     @Test
-    func aCollapsedSidebarTakesNoWidth() async {
-        let controller = NSSplitViewController()
-        let sidebar = NSSplitViewItem(sidebarWithViewController: NSViewController())
-        sidebar.viewController.view = NSView()
-        let content = NSSplitViewItem(viewController: NSViewController())
-        content.viewController.view = NSView()
-        controller.addSplitViewItem(sidebar)
-        controller.addSplitViewItem(content)
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 900, height: 500),
-            styleMask: [.titled, .resizable],
-            backing: .buffered,
-            defer: false
-        )
-        window.isReleasedWhenClosed = false
-        window.contentViewController = controller
-        sidebar.isCollapsed = true
+    func theSidebarWidthLandsWhileTheColumnOpens() async {
+        let (window, sidebar) = collapsedSidebarWindow()
+        defer { window.close() }
 
-        #expect(await WindowAppearance.applySidebarWidth(260, window: window) == false)
-        window.close()
+        // Not awaited: the hold runs while the column still opens.
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = 0.3
+            sidebar.animator().isCollapsed = false
+        }, completionHandler: nil)
+        let landed = await WindowAppearance.holdSidebarWidth(
+            260, window: window, duration: .milliseconds(600), interval: .milliseconds(10)
+        ) { true }
+
+        #expect(landed)
+        #expect(abs((WindowAppearance.sidebarWidth(window: window) ?? 0) - 260) < 0.5)
+    }
+
+    /// A column that is still collapsed when the hold starts gets the width
+    /// when it opens: the hold does not end at its first look.
+    @Test
+    func aColumnThatOpensLateGetsTheWidth() async {
+        let (window, sidebar) = collapsedSidebarWindow()
+        defer { window.close() }
+
+        let hold = Task { @MainActor in
+            await WindowAppearance.holdSidebarWidth(
+                250, window: window, duration: .milliseconds(600), interval: .milliseconds(10)
+            ) { true }
+        }
+        try? await Task.sleep(for: .milliseconds(100))
+        sidebar.isCollapsed = false
+
+        #expect(await hold.value)
+        #expect(abs((WindowAppearance.sidebarWidth(window: window) ?? 0) - 250) < 0.5)
+    }
+
+    /// When the sidebar hides, the hold stops and moves nothing.
+    @Test
+    func aHiddenSidebarStopsTheHold() async {
+        let (window, sidebar) = collapsedSidebarWindow()
+        defer { window.close() }
+        sidebar.isCollapsed = false
+        window.contentViewController?.view.layoutSubtreeIfNeeded()
+        let before = WindowAppearance.sidebarWidth(window: window)
+
+        let landed = await WindowAppearance.holdSidebarWidth(
+            320, window: window, duration: .milliseconds(200), interval: .milliseconds(10)
+        ) { false }
+
+        #expect(!landed)
+        #expect(WindowAppearance.sidebarWidth(window: window) == before)
     }
 }

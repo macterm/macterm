@@ -662,7 +662,8 @@ final class Preferences {
     /// The minimum holds the window buttons and the toolbar's bubble of the
     /// plus button and the sidebar toggle (`SidebarAddToolbar`). At 168 pt and
     /// less the toolbar moved the toggle to its `>>` menu, and at 181 pt the
-    /// bubble fit (UI review 1147, macOS 27.2). 190 pt keeps a margin.
+    /// bubble fit (UI review 1147, macOS 27.2). 190 pt keeps a margin. The
+    /// overlay sidebar has the same bounds: it shows the same width.
     nonisolated static let sidebarWidthRange: ClosedRange<Double> = 190 ... 400
     nonisolated static let defaultSidebarWidth: Double = 220
 
