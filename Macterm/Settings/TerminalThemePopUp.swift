@@ -40,6 +40,10 @@ struct TerminalThemePopUp: NSViewRepresentable {
         if changed { coordinator.fill(button) }
     }
 
+    func sizeThatFits(_: ProposedViewSize, nsView button: NSPopUpButton, context _: Context) -> CGSize? {
+        button.sizeFittingSelection
+    }
+
     @MainActor
     final class Coordinator: NSObject, NSMenuDelegate {
         var parent: TerminalThemePopUp
