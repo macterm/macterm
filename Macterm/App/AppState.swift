@@ -3538,7 +3538,7 @@ final class AppState {
     /// (`closePane`), so then the question says so: the user sees the tab go
     /// (issue 1109). Close Tab has its own question (`confirmCloseTab`).
     private func confirmClosePane(_ paneID: UUID, projectID: UUID) {
-        let closesTab = (model.locate(pane: paneID)?.tab.splitRoot.allPanes().count ?? 0) <= 1
+        let closesTab = model.locate(pane: paneID).map { $0.tab.splitRoot.allPanes().count <= 1 } ?? false
         present(PendingDialog(
             kind: .closePane(paneID: paneID, projectID: projectID),
             title: String(localized: "Close running process?"),
