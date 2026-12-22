@@ -246,9 +246,12 @@ struct ProjectCardMenuTests {
         let card: CGPoint
     }
 
-    /// The menu that began tracking, from the observer of the notification.
+    /// The menus that began tracking, from the observer of the notification.
     private final class OpenedMenu: @unchecked Sendable {
+        /// The menu of the project screen.
         var menu: NSMenu?
+        /// The menu that tracks now, of any kind.
+        var tracking: NSMenu?
     }
 
     /// The runs of the control button: a plain button with a shortcut, in
@@ -326,15 +329,25 @@ struct ProjectCardMenuTests {
             // The menu posts on the main thread, inside its tracking loop.
             nonisolated(unsafe) let menu = note.object as? NSMenu
             MainActor.assumeIsolated {
-                // Only a menu of the project screen: a suite that runs at
-                // the same time can open a menu of its own.
-                guard opened.menu == nil, let menu, menu.items.contains(where: { $0.title == "Edit Cards" })
-                else { return }
-                opened.menu = menu
-                menu.cancelTrackingWithoutAnimation()
+                opened.tracking = menu
+                menu?.cancelTrackingWithoutAnimation()
+                if opened.menu == nil, let menu, menu.items.contains(where: { $0.title == "Edit Cards" }) {
+                    opened.menu = menu
+                }
             }
         }
-        defer { NotificationCenter.default.removeObserver(observer) }
+        // A cancel in the notification can come before the loop takes it, and
+        // then the click blocks until a real event comes (a CI runner gets
+        // none). The timer fires in the tracking loop and cancels again.
+        let timer = Timer(timeInterval: 0.1, repeats: true) { _ in
+            MainActor.assumeIsolated { opened.tracking?.cancelTrackingWithoutAnimation() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        RunLoop.main.add(timer, forMode: .eventTracking)
+        defer {
+            timer.invalidate()
+            NotificationCenter.default.removeObserver(observer)
+        }
         harness.window.sendEvent(down)
         harness.window.sendEvent(up)
         return opened.menu
