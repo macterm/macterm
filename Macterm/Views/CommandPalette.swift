@@ -202,13 +202,6 @@ struct CommandPalettePanel: View {
 
     private var flatItems: [PaletteItem] { sections.flatMap(\.items) }
 
-    /// `PaletteItem.id → flat index`, built once per body build. Replaces the
-    /// per-row `flatItems.firstIndex(where:)` (O(n) over a freshly-flattened
-    /// array each call → O(n²) across all rows).
-    private var flatIndexByID: [String: Int] {
-        Dictionary(flatItems.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
-    }
-
     private var placeholderText: String {
         if let scope { return scope.placeholder }
         // Path mode's own test, so a remote spec (`devbox:~/api`) reads as
@@ -247,8 +240,7 @@ struct CommandPalettePanel: View {
 
             // Results
             ScrollViewReader { proxy in
-                // Build the id→index map ONCE per body, not per row.
-                let indexByID = flatIndexByID
+                let entries = PaletteListEntry.entries(of: sections)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         // The point that each new list scrolls to (see below).
@@ -264,22 +256,18 @@ struct CommandPalettePanel: View {
                                 PaletteNoticeView(notice: notice) { scope?.retry() }
                                     .frame(maxWidth: .infinity, minHeight: sections.isEmpty ? viewportHeight : 0)
                             }
-                            ForEach(Array(sections.enumerated()), id: \.offset) { sectionIndex, section in
-                                if let header = section.header {
-                                    Text(header)
+                            ForEach(entries) { entry in
+                                switch entry {
+                                case let .header(section, title):
+                                    Text(title)
                                         .font(.system(size: 11, weight: .semibold))
                                         .foregroundStyle(.secondary)
                                         .padding(.horizontal, PaletteRowInsets.text)
-                                        .padding(.top, sectionIndex == 0 ? 8 : 12)
+                                        .padding(.top, section == 0 ? 8 : 12)
                                         .padding(.bottom, 4)
-                                }
-                                ForEach(section.items) { item in
-                                    let idx = indexByID[item.id] ?? 0
+                                case let .item(item, idx):
                                     Button {
-                                        // Read the index at the click. SwiftUI can keep the
-                                        // action of a row whose item did not change.
-                                        guard let index = flatIndexByID[item.id] else { return }
-                                        selectedIndex = index
+                                        selectedIndex = idx
                                         if let inputScope {
                                             runInputRow(inputScope)
                                         } else {
@@ -289,7 +277,6 @@ struct CommandPalettePanel: View {
                                         CommandPaletteRow(item: item, isSelected: idx == selectedIndex, optionHeld: optionHeld)
                                     }
                                     .buttonStyle(.plain)
-                                    .id(RowScrollTarget(itemID: item.id))
                                     // Publish each row's Y-extent so a single hover
                                     // region on the ScrollView can map the pointer to
                                     // a row. Per-row tracking areas (`.onHover` /
@@ -655,7 +642,7 @@ struct CommandPalettePanel: View {
     private func scrollSelectionIntoView(_ idx: Int, from old: Int, proxy: ScrollViewProxy) {
         guard flatItems.indices.contains(idx) else { return }
         guard viewportHeight > 0 else {
-            proxy.scrollTo(RowScrollTarget(itemID: flatItems[idx].id))
+            proxy.scrollTo(PaletteListEntry.ID.item(flatItems[idx].id))
             return
         }
         let pad = Self.scrollPadding
@@ -675,17 +662,7 @@ struct CommandPalettePanel: View {
         // `scrollTo` aligns the row's anchor fraction to the same fraction of the
         // viewport, so anchoring `pad` in from an edge leaves that gap.
         let anchor = UnitPoint(x: 0, y: towardTop ? pad / viewportHeight : 1 - pad / viewportHeight)
-        proxy.scrollTo(RowScrollTarget(itemID: flatItems[idx].id), anchor: anchor)
-    }
-
-    /// A row's scroll id. Its own type, because the sections are keyed by
-    /// their Int offset, and `scrollTo` with a bare row index found the
-    /// section with that offset. It carries the item's id and never the row
-    /// index: an index id replaces the identity of the `ForEach`, and the lazy
-    /// stack then reused the row at that index with the content of an older
-    /// list, so a search showed rows that did not match.
-    private struct RowScrollTarget: Hashable {
-        let itemID: String
+        proxy.scrollTo(PaletteListEntry.ID.item(flatItems[idx].id), anchor: anchor)
     }
 
     /// Return or a click on an input screen: the action row and a choice
@@ -1122,6 +1099,45 @@ struct PaletteNoticeView: View {
                 }
             }
         }
+    }
+}
+
+// MARK: - List
+
+/// One view of the results: the header of a section, or a row with its index
+/// among all the rows. The list is one flat `ForEach` over these. Never nest a
+/// `ForEach` for each section, and never add an `.id` to a row: a search moves
+/// an item to another section, and `LazyVStack` then showed the row of the old
+/// section, which gets no updates. That row had no highlight, no matched
+/// letters and an old index (`CommandPaletteTests`).
+enum PaletteListEntry: Identifiable {
+    case header(section: Int, title: String)
+    case item(PaletteItem, index: Int)
+
+    /// Also the id that `scrollTo` finds a row by.
+    enum ID: Hashable {
+        case header(Int)
+        case item(String)
+    }
+
+    var id: ID {
+        switch self {
+        case let .header(section, _): .header(section)
+        case let .item(item, _): .item(item.id)
+        }
+    }
+
+    static func entries(of sections: [PaletteSection]) -> [PaletteListEntry] {
+        var entries: [PaletteListEntry] = []
+        var index = 0
+        for (section, content) in sections.enumerated() {
+            if let title = content.header { entries.append(.header(section: section, title: title)) }
+            for item in content.items {
+                entries.append(.item(item, index: index))
+                index += 1
+            }
+        }
+        return entries
     }
 }
 
