@@ -298,10 +298,8 @@ private struct CardGalleryItem: View {
                 Button("Add") { add(size) }
             }
             ProjectCardView(card: offer.id, extensionCard: extensionCard, size: size, project: project, onLattice: true)
-                .disabled(true)
-                .allowsHitTesting(false)
+                .modifier(StillCard(isStill: true, title: CardNames.title(of: offer.id, extensionCard: extensionCard)))
                 .frame(width: rect.width, height: rect.height)
-                .accessibilityLabel(Text(verbatim: CardNames.title(of: offer.id, extensionCard: extensionCard)))
         }
         .task(id: extensionCard?.runID) {
             guard let extensionCard else { return }

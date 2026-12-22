@@ -13,6 +13,7 @@ There is one `XxxTests.swift` for each production type. It mirrors the source pa
   - Another exception: `GhosttyTerminalNSViewDebugProbesTests` reads a selection from a manual surface (`GhosttyTerminalNSView.makeManualSurfaceForTesting`, Debug only), with no pty and no session. The test feeds the text.
   - Another exception: `SidebarKeyResponderTests` hosts the real `SidebarContent` in a window that it does not show, because which view has the keys is a fact of AppKit. It clicks rows and sends keys through `NSApp.sendEvent` to a `KeyRouter` of its own.
   - Another exception: `CardEditChromeTests` clicks the remove button of the real project screen in a window that it does not show, because its place and its click target are facts of the laid-out view.
+  - Another exception: `StillCardTests` draws the parts of a card in a window that it does not show, because the look of a card that runs nothing, and that no click reaches it, are facts of SwiftUI.
   - Another exception: `ProjectCardMenuTests` right-clicks the real project screen in a window that it does not show, because which menu opens, the key that it shows, and that a closed menu answers no chord are facts of SwiftUI and AppKit.
   - Another exception: `MarkdownViewTests` uses the real `MarkdownView` in a window that it does not show, because the scroll place and the find bar are facts of AppKit.
   - Another exception: `PanePillTests` moves the pointer over a pill on the real `MarkdownTextView` in a window that it shows, because the text sets its cursor only in a window on screen.

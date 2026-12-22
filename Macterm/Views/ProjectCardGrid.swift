@@ -69,9 +69,10 @@ struct ProjectCardGrid: View {
                     project: project,
                     onLattice: layout.columns > 1
                 )
-                // `disabled` also stops VoiceOver and the keyboard.
-                .disabled(isEditing)
-                .allowsHitTesting(!isEditing)
+                .modifier(StillCard(
+                    isStill: isEditing,
+                    title: CardNames.title(of: frame.card, extensionCard: extensionCards[frame.card])
+                ))
                 .frame(width: frame.rect.width, height: frame.rect.height)
                 // The card's own shape, before the chrome: a content shape
                 // after it limits every hit to the card's rect, and only the
@@ -299,6 +300,63 @@ private struct CardLatticeLines: View {
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+/// A card that runs nothing and looks as it does on the project screen: a
+/// preview of the card gallery, and a card in Edit Cards (issue 1150). It
+/// takes no mouse input, its buttons are only their labels
+/// (`CardButtonStyle`), so the keyboard has nothing to focus, and VoiceOver
+/// reads one element with the card's name. Never `disabled`: SwiftUI draws
+/// the label of a disabled button faint.
+struct StillCard: ViewModifier {
+    let isStill: Bool
+    let title: String
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.isStillCard, isStill)
+            .allowsHitTesting(!isStill)
+            .accessibilityHidden(isStill)
+            .background {
+                // The one element, beside the hidden card: only values
+                // change on the card, so it keeps its view when an edit
+                // starts.
+                if isStill {
+                    Color.clear
+                        .accessibilityElement()
+                        .accessibilityLabel(Text(verbatim: title))
+                        .accessibilityAddTraits(.isStaticText)
+                }
+            }
+    }
+}
+
+extension EnvironmentValues {
+    /// Whether the card around a view runs nothing (`StillCard`).
+    @Entry var isStillCard = false
+}
+
+/// The style of every button in a card: the native plain button, or only its
+/// label in a card that runs nothing (`StillCard`).
+struct CardButtonStyle: PrimitiveButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        CardButton(configuration: configuration)
+    }
+
+    private struct CardButton: View {
+        let configuration: Configuration
+
+        @Environment(\.isStillCard)
+        private var isStill
+
+        var body: some View {
+            if isStill {
+                configuration.label
+            } else {
+                Button(configuration).buttonStyle(.plain)
+            }
+        }
     }
 }
 
@@ -628,7 +686,7 @@ struct ExtensionCardTitle: View {
                 .foregroundStyle(.secondary)
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(CardButtonStyle())
             .accessibilityHint(Text("Opens the palette"))
             Spacer(minLength: 0)
             if !glyphFirst { warning }
@@ -692,7 +750,7 @@ struct ExtensionCardStats: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                         .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(CardButtonStyle())
                 .accessibilityLabel(Text(verbatim: "\(rows[index].detail ?? "") \(rows[index].title)"))
             }
         }
@@ -821,6 +879,6 @@ struct ExtensionCardRow: View {
             .padding(Self.insets)
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(CardButtonStyle())
     }
 }
