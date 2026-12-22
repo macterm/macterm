@@ -102,7 +102,7 @@ struct GhosttyConfigSource {
         while index < includes.count {
             let path = includes[index]
             index += 1
-            guard loaded.insert(path).inserted, let text = try? read(path) else { continue }
+            guard !path.isEmpty, loaded.insert(path).inserted, let text = try? read(path) else { continue }
             texts.append(text)
             Self.addIncludes(of: text, in: path, to: &includes)
         }
@@ -131,15 +131,31 @@ struct GhosttyConfigSource {
                 let home = ProcessInfo.processInfo.environment["HOME"].flatMap { $0.isEmpty ? nil : $0 } ?? NSHomeDirectory()
                 path = home + path.dropFirst()
             } else if !path.hasPrefix("/") {
-                path = ((file as NSString).deletingLastPathComponent as NSString).appendingPathComponent(path)
-                // A path that does not resolve has no file to load.
-                if let resolved = realpath(path, nil) {
-                    path = String(cString: resolved)
-                    free(resolved)
-                }
+                path = resolved(((file as NSString).deletingLastPathComponent as NSString).appendingPathComponent(path))
             }
             includes.append(path)
         }
+    }
+
+    /// The real path, with the system calls of libghostty's `Path.expand`
+    /// (`realpath` and `URL` accept `file/../a`, which does not open). When
+    /// a part does not exist, `.` and `..` are removed by their text, so
+    /// `gone/../a` is `a`. Empty after another error: the entry stays in the
+    /// list and loads nothing.
+    private static func resolved(_ path: String) -> String {
+        let descriptor = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
+        if descriptor >= 0 {
+            defer { close(descriptor) }
+            var buffer = [UInt8](repeating: 0, count: Int(MAXPATHLEN))
+            guard fcntl(descriptor, F_GETPATH, &buffer) == 0 else { return "" }
+            return String(decoding: buffer.prefix { $0 != 0 }, as: UTF8.self)
+        }
+        guard errno == ENOENT else { return "" }
+        var parts: [Substring] = []
+        for part in path.split(separator: "/") where part != "." {
+            if part == ".." { _ = parts.popLast() } else { parts.append(part) }
+        }
+        return "/" + parts.joined(separator: "/")
     }
 
     static func defaultFilePaths(
@@ -190,8 +206,14 @@ struct GhosttyConfigSource {
     /// device would block the read. libghostty reads bytes and skips a byte
     /// order mark, so text that is not UTF-8 does not hide the file.
     private static func readFile(_ path: String) throws -> String {
-        guard resolvedRegularFilePath(path) != nil else { throw CocoaError(.fileReadNoPermission) }
-        let text = try String(decoding: Data(contentsOf: URL(fileURLWithPath: path)), as: UTF8.self)
+        let descriptor = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
+        guard descriptor >= 0 else { throw CocoaError(.fileReadUnknown) }
+        let file = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        var status = stat()
+        guard fstat(descriptor, &status) == 0, status.st_mode & S_IFMT == S_IFREG else {
+            throw CocoaError(.fileReadUnknown)
+        }
+        let text = try String(decoding: file.readToEnd() ?? Data(), as: UTF8.self)
         return text.hasPrefix("\u{FEFF}") ? String(text.unicodeScalars.dropFirst()) : text
     }
 

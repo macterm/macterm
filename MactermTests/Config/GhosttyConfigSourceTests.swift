@@ -319,7 +319,7 @@ struct GhosttyConfigSourceTests {
         var includes: [String] = []
         let text = "config-file = ~/x.ghostty\nconfig-file = ?\nconfig-file = ?\"../y z\""
         GhosttyConfigSource.addIncludes(of: text, in: "/c/d/root", to: &includes)
-        #expect(includes == [(home as NSString).appendingPathComponent("x.ghostty"), "/c/d/../y z"])
+        #expect(includes == [(home as NSString).appendingPathComponent("x.ghostty"), "/c/y z"])
     }
 
     /// A clear in an include stops the loading: the entries after it go
@@ -343,16 +343,17 @@ struct GhosttyConfigSourceTests {
 }
 
 /// `GhosttyConfigSource.mergedText` is a copy in Swift of libghostty's
-/// `loadRecursiveFiles`. These load one tree of real files through both and
-/// compare the order that the files load in, so a change of libghostty fails
-/// here.
+/// `loadRecursiveFiles`. Each test loads a tree of real files through both
+/// and compares the order that the files load in, so a change of libghostty
+/// fails here.
 @MainActor
 struct GhosttyConfigSourceIncludesTests {
     /// The names of `files` are paths under the test's directory.
     struct Tree: CustomTestStringConvertible {
         let testDescription: String
         var roots = ["root"]
-        /// `DIR` in a text is the directory of the test.
+        /// In a text, `DIR` is the directory of the test, and `HOMEDIR` is
+        /// its path from the home directory.
         let files: [String: String]
         /// Link to target, both under the test's directory.
         var links: [String: String] = [:]
@@ -446,8 +447,25 @@ struct GhosttyConfigSourceIncludesTests {
             order: ["dotfiles/real", "more"]
         ),
         Tree(
-            testDescription: "a path from the home directory, and a folder",
-            files: ["root": "config-file = sub\nconfig-file = ~/HOMEDIR/sub/a", "sub/a": ""],
+            testDescription: "a path from the home directory keeps its spelling, and a folder does not load",
+            files: [
+                "root": "config-file = sub\nconfig-file = ~/HOMEDIR/sub/a\nconfig-file = b\nconfig-file = ~//HOMEDIR/sub/a",
+                "sub/a": "", "b": "",
+            ],
+            order: ["root", "b", "sub/a"]
+        ),
+        Tree(
+            testDescription: "a relative path goes up from a missing folder, and not from a file",
+            files: [
+                "root": "config-file = gone/../a\nconfig-file = a/../b\nconfig-file = DIR/a/../b\nconfig-file = c",
+                "a": "", "b": "", "c": "",
+            ],
+            order: ["root", "a", "c"]
+        ),
+        Tree(
+            testDescription: "a root that is missing or a folder does not stop the others",
+            roots: ["gone", "sub", "root"],
+            files: ["root": "config-file = sub/a", "sub/a": ""],
             order: ["root", "sub/a"]
         ),
         Tree(
@@ -519,8 +537,8 @@ struct GhosttyConfigSourceIncludesTests {
         return includes + "\n" + Self.marker(name: name, index: index, count: tree.files.count)
     }
 
-    /// The lines that show the load order. `title` has the name of the file,
-    /// for the text. libghostty's API gives only the last value of a key, so
+    /// The lines that show the load order. `mergedOrder` reads the names from
+    /// `title`. libghostty's API gives only the last value of a key, so
     /// each pair of files has one palette entry that both set: the file that
     /// loads later wins it. The entry of a file with itself says that it
     /// loaded.
