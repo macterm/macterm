@@ -8,8 +8,8 @@ ARGUMENTS:
 OPTIONS:
   --project <project>     Project scope. The default is the active project.
   --force                 Close even if a pane has a running program. While the
-                          app runs, you need this only if confirm-close-surface
-                          is true or always in the Ghostty config.
+                          app runs, you need this only if Ask before closing is
+                          When a program runs or Always in Settings.
   --socket <socket>       Server socket path. It overrides discovery.
   --json                  Print the raw JSON payload instead of a table.
   -h, --help              Show help information.

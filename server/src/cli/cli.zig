@@ -306,7 +306,7 @@ const widget_done_command: Command = .{
 const widget_remove_command: Command = .{
     .name = "remove",
     .abstract = "Remove a desktop widget and end its shell and session.",
-    .options = &([_]Option{.{ .names = &.{"--force"}, .abstract = "Remove even if a program is running in it. While the app runs, you need this only if confirm-close-surface is true or always in the Ghostty config." }} ++ connection_options),
+    .options = &([_]Option{.{ .names = &.{"--force"}, .abstract = "Remove even if a program is running in it. While the app runs, you need this only if Ask before closing is When a program runs or Always in Settings." }} ++ connection_options),
     .arguments = &.{widget_argument},
 };
 

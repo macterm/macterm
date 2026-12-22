@@ -14,6 +14,10 @@ extension NSAttributedString.Key {
     static let markdownCode = NSAttributedString.Key("macterm.markdown.code")
     /// The background of inline code or of a key has a thin edge.
     static let markdownKeyCap = NSAttributedString.Key("macterm.markdown.keyCap")
+    /// The label of an image or a video (`true`), in the text right after its
+    /// cell (issue 1043). It draws no glyph and takes no space, so the cell is
+    /// the one thing on screen, but Find and VoiceOver read it as text.
+    static let markdownMediaLabel = NSAttributedString.Key("macterm.markdown.mediaLabel")
 }
 
 /// Names as the value of a text attribute. An array is not a good value: its
@@ -125,6 +129,36 @@ final class MarkdownLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
         }
         guard let color else { return attributes }
         return attributes.merging([.foregroundColor: color]) { own, _ in own }
+    }
+
+    /// The label of an image or a video has no glyph (`markdownMediaLabel`).
+    /// AppKit gives the parameters.
+    func layoutManager( // swiftlint:disable:this function_parameter_count
+        _ layoutManager: NSLayoutManager,
+        shouldGenerateGlyphs glyphs: UnsafePointer<CGGlyph>,
+        properties: UnsafePointer<NSLayoutManager.GlyphProperty>,
+        characterIndexes: UnsafePointer<Int>,
+        font: NSFont,
+        forGlyphRange range: NSRange
+    ) -> Int {
+        guard let textStorage, range.length > 0 else { return 0 }
+        let first = characterIndexes[0]
+        let characters = NSRange(location: first, length: characterIndexes[range.length - 1] - first + 1)
+        var hasLabel = false
+        textStorage.enumerateAttribute(.markdownMediaLabel, in: characters) { value, _, stop in
+            guard value != nil else { return }
+            hasLabel = true
+            stop.pointee = true
+        }
+        guard hasLabel else { return 0 }
+        var changed = Array(UnsafeBufferPointer(start: properties, count: range.length))
+        for index in 0 ..< range.length
+            where textStorage.attribute(.markdownMediaLabel, at: characterIndexes[index], effectiveRange: nil) != nil
+        {
+            changed[index] = .null
+        }
+        layoutManager.setGlyphs(glyphs, properties: changed, characterIndexes: characterIndexes, font: font, forGlyphRange: range)
+        return range.length
     }
 
     override func fillBackgroundRectArray(
