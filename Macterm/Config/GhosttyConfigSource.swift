@@ -114,7 +114,7 @@ struct GhosttyConfigSource {
     /// missing) and one pair of quotes are removed, `~/` is the home
     /// directory (`$HOME`, as libghostty's `expandHome`), and a relative path
     /// starts at the folder of the file. Only a relative path is resolved
-    /// (`realpath`), so two spellings of it are one file, and the relative
+    /// (`resolved`), so two spellings of it are one file, and the relative
     /// paths of a linked file start at the folder of its target.
     static func addIncludes(of text: String, in file: String, to includes: inout [String]) {
         for value in GhosttyConfigText.values(of: "config-file", inConfigText: text) {
