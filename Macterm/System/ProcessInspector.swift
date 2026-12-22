@@ -122,10 +122,8 @@ enum ProcessInspector {
     /// The child of `pid`, of any user, or nil when it has none or more than
     /// one.
     private static func onlyChild(of pid: pid_t) -> pid_t? {
-        var pids: [pid_t] = [0, 0]
-        let size = Int32(MemoryLayout<pid_t>.size)
-        let count = proc_listpids(UInt32(PROC_PPID_ONLY), UInt32(pid), &pids, size * 2)
-        return count == size ? pids[0] : nil
+        guard let children = processes(PROC_PPID_ONLY, pid), children.count == 1 else { return nil }
+        return children[0]
     }
 
     /// The command running in the pane's foreground, or nil if the pane is idle
@@ -167,44 +165,54 @@ enum ProcessInspector {
         return passwordAsker(pid: pid)
     }
 
+    /// `passwordAsker(forPane:)` for the leader of the foreground group.
     static func passwordAsker(pid: pid_t) -> PasswordAsker {
-        guard let path = executablePath(pid: pid) else { return .unknown }
+        let path = executablePath(pid: pid)
         return passwordAsker(
             path: path,
             argv: argv(pid: pid),
-            isProtected: isProtectedExecutable(atPath: path),
-            hasNoChild: { hasNoChild(pid: pid) }
+            isProtected: path.map(isProtectedExecutable(atPath:)) ?? false,
+            isAlone: { isAloneInFront(pid: pid) }
         )
     }
 
     /// The rule of `passwordAsker(forPane:)`. macOS does not show the
-    /// arguments of root's process (`KERN_PROCARGS2` fails with `EINVAL`), and
-    /// the real sudo is one. It needs none: its entry is the bare word. Its
-    /// path comes from the kernel, so no argument can make another program
-    /// pass for it.
+    /// arguments of a process of root (`KERN_PROCARGS2` fails with `EINVAL`),
+    /// and the real sudo is such a process. Its entry is `sudo` alone, so it
+    /// needs no arguments.
     ///
-    /// sudo asks only while it runs no command. After that, the command can
-    /// ask on the same tty (`sudo ssh prod`), with sudo still in front. That
-    /// prompt is `.unknown`, so it never gets the login password. Every other
-    /// program whose arguments cannot be read (`su`) is `.unknown` too.
-    static func passwordAsker(path: String, argv: [String]?, isProtected: Bool, hasNoChild: () -> Bool) -> PasswordAsker {
-        if isProtected, (path as NSString).lastPathComponent == "sudo" {
-            guard hasNoChild() else { return .unknown }
-            return .program(path: path, command: path, isProtected: true)
+    /// The path names the leader of the foreground group, and another process
+    /// can ask on the same tty: a command that sudo runs (`sudo ssh prod`), or
+    /// a member of its group (`sudo -S true | ./fake`). So sudo is the asker
+    /// only while it is alone (`isAloneInFront`). Else the prompt is
+    /// `.unknown`. This does not prove who reads the tty: the kernel does not
+    /// say it, and a process of another session can open the tty by its path.
+    static func passwordAsker(path: String?, argv: [String]?, isProtected: Bool, isAlone: () -> Bool) -> PasswordAsker {
+        if let path, isProtected, (path as NSString).lastPathComponent == "sudo" {
+            return isAlone() ? .program(path: path, command: path, isProtected: true) : .unknown
         }
         guard let argv, !argv.isEmpty else { return .unknown }
         if isIdleShellInvocation(argv) { return .shell }
-        guard let command = displayCommand([path] + argv.dropFirst()) else { return .unknown }
+        guard let path, let command = displayCommand([path] + argv.dropFirst()) else { return .unknown }
         return .program(path: path, command: command, isProtected: isProtected)
     }
 
-    /// True only when the kernel answers that `pid` has no child, of any
-    /// user. `proc_listpids` returns 0 for an error too, so `errno` decides.
-    static func hasNoChild(pid: pid_t) -> Bool {
-        var child: pid_t = 0
+    /// True only when the kernel answers that `pid` has no child and is the
+    /// one member of the process group that it leads.
+    static func isAloneInFront(pid: pid_t) -> Bool {
+        processes(PROC_PPID_ONLY, pid)?.isEmpty == true && processes(PROC_PGRP_ONLY, pid) == [pid]
+    }
+
+    /// The first two processes, of any user, that match the filter, or nil
+    /// for an error. `proc_listpids` returns 0 for an error too, so `errno`
+    /// decides.
+    private static func processes(_ filter: Int32, _ value: pid_t) -> [pid_t]? {
+        var pids: [pid_t] = [0, 0]
+        let size = MemoryLayout<pid_t>.size
         errno = 0
-        let count = proc_listpids(UInt32(PROC_PPID_ONLY), UInt32(pid), &child, Int32(MemoryLayout<pid_t>.size))
-        return count == 0 && errno == 0
+        let bytes = proc_listpids(UInt32(filter), UInt32(value), &pids, Int32(size * pids.count))
+        guard bytes > 0 || (bytes == 0 && errno == 0) else { return nil }
+        return Array(pids.prefix(Int(bytes) / size))
     }
 
     /// Whether no process running as this user can have replaced or changed

@@ -288,17 +288,17 @@ struct ProcessInspectorTests {
     @Test
     func the_real_sudo_is_named_without_its_arguments() {
         let path = "/usr/bin/sudo"
-        let asker = ProcessInspector.passwordAsker(path: path, argv: nil, isProtected: true, hasNoChild: { true })
+        let asker = ProcessInspector.passwordAsker(path: path, argv: nil, isProtected: true, isAlone: { true })
         #expect(asker == .program(path: path, command: path, isProtected: true))
         #expect(PasswordPromptIdentity.entryID(prompt: "Password:", asker: asker)
             == PasswordEntryID(command: "sudo", prompt: "Password:"))
     }
 
     @Test
-    func a_command_that_sudo_runs_does_not_ask_as_sudo() {
+    func another_process_next_to_sudo_does_not_ask_as_sudo() {
         for argv in [nil, ["sudo", "ssh", "prod"]] {
             #expect(ProcessInspector.passwordAsker(
-                path: "/usr/bin/sudo", argv: argv, isProtected: true, hasNoChild: { false }
+                path: "/usr/bin/sudo", argv: argv, isProtected: true, isAlone: { false }
             ) == .unknown)
         }
     }
@@ -306,37 +306,85 @@ struct ProcessInspectorTests {
     @Test
     func only_the_real_sudo_is_named_without_its_arguments() {
         #expect(ProcessInspector.passwordAsker(
-            path: "/opt/homebrew/bin/sudo", argv: nil, isProtected: false, hasNoChild: { true }
+            path: "/opt/homebrew/bin/sudo", argv: nil, isProtected: false, isAlone: { true }
         ) == .unknown)
         #expect(ProcessInspector.passwordAsker(
-            path: "/usr/bin/su", argv: nil, isProtected: true, hasNoChild: { true }
+            path: "/usr/bin/su", argv: nil, isProtected: true, isAlone: { true }
         ) == .unknown)
         // argv[0] does not make a program sudo.
         #expect(ProcessInspector.passwordAsker(
-            path: "/usr/bin/ssh", argv: ["sudo", "prod"], isProtected: true, hasNoChild: { true }
+            path: "/usr/bin/ssh", argv: ["sudo", "prod"], isProtected: true, isAlone: { true }
         ) == .program(path: "/usr/bin/ssh", command: "/usr/bin/ssh prod", isProtected: true))
     }
 
-    /// `/usr/bin/top` is setuid root, as sudo is, and asks for nothing. The
-    /// kernel hides its arguments and shows its path and its children.
+    /// An update can delete the file of a shell that runs. The shell still
+    /// asks as a shell.
     @Test
-    func root_s_process_shows_its_path_and_not_its_arguments() async throws {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/top")
-        process.arguments = ["-l", "0", "-s", "30"]
-        process.standardOutput = FileHandle.nullDevice
-        try process.run()
-        defer { process.terminate() }
-        let pid = process.processIdentifier
-        // The spawn returns before the program is in place on some systems.
-        for _ in 0 ..< 100 where ProcessInspector.executablePath(pid: pid) != "/usr/bin/top" {
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        #expect(ProcessInspector.executablePath(pid: pid) == "/usr/bin/top")
+    func an_idle_shell_with_no_path_is_still_the_shell() {
+        #expect(ProcessInspector.passwordAsker(path: nil, argv: ["-zsh"], isProtected: false, isAlone: { true }) == .shell)
+        #expect(ProcessInspector.passwordAsker(path: nil, argv: ["ssh", "prod"], isProtected: false, isAlone: { true })
+            == .unknown)
+    }
+
+    /// `/usr/bin/top` is setuid root, as sudo is, and asks for nothing. The
+    /// kernel hides its arguments and shows its path, children and group.
+    @Test
+    func a_process_of_root_shows_its_path_and_not_its_arguments() async throws {
+        let pid = try spawnGroupLeader(["/usr/bin/top", "-l", "0", "-s", "30"])
+        defer { endGroup(pid) }
+        #expect(await becomesTrue { ProcessInspector.executablePath(pid: pid) == "/usr/bin/top" })
         #expect(ProcessInspector.argv(pid: pid) == nil)
-        #expect(ProcessInspector.hasNoChild(pid: pid))
+        #expect(ProcessInspector.isAloneInFront(pid: pid))
         #expect(ProcessInspector.passwordAsker(pid: pid) == .unknown)
-        #expect(!ProcessInspector.hasNoChild(pid: getpid()), "this process has a child")
+    }
+
+    @Test
+    func a_leader_with_company_is_not_alone() async throws {
+        // sh stays the leader, with sleep as its child.
+        let parent = try spawnGroupLeader(["/bin/sh", "-c", "sleep 30; true"])
+        defer { endGroup(parent) }
+        #expect(await becomesTrue { !ProcessInspector.isAloneInFront(pid: parent) })
+        // A member that is not a child: this process put it into the group.
+        let leader = try spawnGroupLeader(["/bin/sleep", "30"])
+        defer { endGroup(leader) }
+        #expect(ProcessInspector.isAloneInFront(pid: leader))
+        let member = try spawnGroupLeader(["/bin/sleep", "30"], group: leader)
+        defer { waitpid(member, nil, 0) }
+        #expect(!ProcessInspector.isAloneInFront(pid: leader))
+        kill(member, SIGKILL)
+    }
+
+    /// Starts a program in its own process group, as a shell does, or in
+    /// `group`.
+    private func spawnGroupLeader(_ command: [String], group: pid_t = 0) throws -> pid_t {
+        var attributes: posix_spawnattr_t?
+        posix_spawnattr_init(&attributes)
+        defer { posix_spawnattr_destroy(&attributes) }
+        posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_SETPGROUP))
+        posix_spawnattr_setpgroup(&attributes, group)
+        var actions: posix_spawn_file_actions_t?
+        posix_spawn_file_actions_init(&actions)
+        defer { posix_spawn_file_actions_destroy(&actions) }
+        posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0)
+        var argv = command.map { strdup($0) }
+        argv.append(nil)
+        defer { argv.forEach { free($0) } }
+        var pid: pid_t = 0
+        try #require(posix_spawn(&pid, command[0], &actions, &attributes, argv, environ) == 0)
+        return pid
+    }
+
+    private func endGroup(_ leader: pid_t) {
+        kill(-leader, SIGKILL)
+        waitpid(leader, nil, 0)
+    }
+
+    private func becomesTrue(_ condition: () -> Bool) async -> Bool {
+        for _ in 0 ..< 500 {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        return condition()
     }
 
     @Test

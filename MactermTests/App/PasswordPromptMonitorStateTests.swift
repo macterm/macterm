@@ -504,7 +504,7 @@ struct PasswordPromptMonitorStateTests {
         let h = Harness()
         #expect(h.vault.save("login-password", for: PasswordEntryID(command: "sudo", prompt: "Password:")))
         h.world.asker = ProcessInspector.passwordAsker(
-            path: "/usr/bin/sudo", argv: nil, isProtected: true, hasNoChild: { true }
+            path: "/usr/bin/sudo", argv: nil, isProtected: true, isAlone: { true }
         )
         h.prompt("Password:")
         h.advance(0.25)
@@ -514,15 +514,34 @@ struct PasswordPromptMonitorStateTests {
     }
 
     @Test
-    func a_prompt_of_the_command_that_sudo_runs_gets_no_login_password() {
+    func a_prompt_next_to_a_busy_sudo_gets_no_login_password() {
         let h = Harness()
         #expect(h.vault.save("login-password", for: PasswordEntryID(command: "sudo", prompt: "Password:")))
         h.world.asker = ProcessInspector.passwordAsker(
-            path: "/usr/bin/sudo", argv: nil, isProtected: true, hasNoChild: { false }
+            path: "/usr/bin/sudo", argv: nil, isProtected: true, isAlone: { false }
         )
         h.prompt("Password:")
         h.advance(0.25)
         #expect(h.state.phase == "sighted")
+        #expect(h.state.bubble == nil)
+    }
+
+    /// sudo took the password from the keyboard and started its command while
+    /// Touch ID was up, and the command asks on the same tty.
+    @Test
+    func autofill_types_nothing_when_another_program_asks_after_authentication() async {
+        let h = Harness()
+        #expect(h.vault.save("login-password", for: PasswordEntryID(command: "sudo", prompt: "Password:")))
+        h.world.asker = .program(path: "/usr/bin/sudo", command: "/usr/bin/sudo", isProtected: true)
+        h.prompt("Password:")
+        h.advance(0.25)
+        #expect(h.state.bubble == "autofill")
+        #expect(h.monitor.answer(.autofill, in: h.view))
+        h.world.asker = .unknown
+        for _ in 0 ..< 20 where h.state.phase == "prompting" {
+            await Task.yield()
+        }
+        #expect(h.state.phase == "sighted", "verifying means that the password was typed")
         #expect(h.state.bubble == nil)
     }
 
