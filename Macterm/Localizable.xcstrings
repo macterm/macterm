@@ -4651,6 +4651,23 @@
         }
       }
     },
+    "Hide Sidebar" : {
+      "comment" : "The sidebar toggle of the toolbar, while the sidebar shows",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사이드바 가리기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隐藏边栏"
+          }
+        }
+      }
+    },
     "Hide Toolbar" : {
       "localizations" : {
         "ko" : {
@@ -10928,6 +10945,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "显示项目洞察按钮"
+          }
+        }
+      }
+    },
+    "Show Sidebar" : {
+      "comment" : "The sidebar toggle of the toolbar, while the sidebar is hidden",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사이드바 보기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示边栏"
           }
         }
       }

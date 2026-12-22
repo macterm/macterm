@@ -31,27 +31,32 @@ struct SidebarAddButton: View {
 /// The toolbar of the sidebar column: the plus button and the sidebar toggle
 /// in one glass bubble, plus on the left (Ethan, UI review 1137).
 ///
-/// On macOS 26 and later the toggle is our own button, in one
-/// `ToolbarItemGroup` with the plus button, and the system's toggle is
-/// removed, so there is one toggle. It runs the Toggle Sidebar command, the
-/// same as Cmd-backslash. The toolbar never puts the system's toggle in one
-/// bubble with an item of ours, in either order. And
-/// `DefaultToolbarItem(kind: .sidebarToggle)` in the sidebar column adds an
-/// empty item 10 pt wide, which joined the plus button's bubble: the wide pill
-/// and the sliver of UI reviews 1113 and 1137. A probe app on macOS 27.3
-/// measured both. The flexible `ToolbarSpacer` puts the bubble at the
-/// trailing edge of the sidebar, where the system's toggle was. With the
-/// sidebar collapsed, SwiftUI puts the group next to the window buttons, and
-/// only the toggle shows.
+/// On macOS 26 and later the toggle is our own button. It is in one
+/// `ToolbarItemGroup` with the plus button. `.toolbar(removing:)` removes the
+/// system's toggle, so there is one toggle. The flexible `ToolbarSpacer` puts
+/// the bubble at the trailing edge of the sidebar, where the system's toggle
+/// was. With the sidebar collapsed or the setting off, the group has only the
+/// toggle. Collapsed, SwiftUI puts the group next to the window buttons, with
+/// no `>>` item.
+///
+/// A probe app on macOS 27.3 measured these routes:
+/// - The system's toggle always has a bubble of its own. An item of ours
+///   before or after it gets a second bubble.
+/// - `DefaultToolbarItem(kind: .sidebarToggle)` in the sidebar column adds an
+///   empty item 10 pt wide. It joined the plus button's bubble, and made the
+///   wide pill and the sliver of UI reviews 1113 and 1137.
+/// - Our own group is one bubble of 77 pt while the sidebar is open, also at
+///   its minimum width. Collapsed, it is the toggle alone, in a 36 pt bubble.
 ///
 /// Before macOS 26 the toolbar has no bubbles. The system's toggle stays, and
 /// the plus button is an item of its own. `isShown` is false while the
 /// sidebar is collapsed or the setting is off. The item itself is then hidden
-/// (`ToolbarContent.hidden`, macOS 15), because a collapsed sidebar moves an
-/// item of the column to the `>>` overflow menu (UI review 1113). On macOS 14
-/// the item leaves the toolbar.
+/// (`ToolbarContent.hidden`, macOS 15): AppKit moves an item of a collapsed
+/// column to the `>>` overflow menu (UI review 1113). On macOS 14 the item
+/// leaves the toolbar.
 struct SidebarAddToolbar: ViewModifier {
     let isShown: Bool
+    let windowState: WindowState
     let appState: AppState
     let projectStore: ProjectStore
 
@@ -63,7 +68,7 @@ struct SidebarAddToolbar: ViewModifier {
                     ToolbarSpacer(.flexible)
                     ToolbarItemGroup(placement: .automatic) {
                         if isShown { SidebarAddButton(appState: appState, projectStore: projectStore) }
-                        SidebarToggleButton(appState: appState, projectStore: projectStore)
+                        SidebarToggleButton(windowState: windowState)
                     }
                 }
         } else if #available(macOS 15.0, *) {
@@ -84,19 +89,25 @@ struct SidebarAddToolbar: ViewModifier {
     }
 }
 
-/// The sidebar toggle of `SidebarAddToolbar` on macOS 26 and later: the
-/// Toggle Sidebar command, with the symbol of the system's toggle.
+/// The sidebar toggle of `SidebarAddToolbar` on macOS 26 and later. It
+/// changes the sidebar of its own window, as the Project Insights button does,
+/// not the sidebar of the key window. Its title says what a click does, as
+/// the system's toggle says.
 struct SidebarToggleButton: View {
-    let appState: AppState
-    let projectStore: ProjectStore
+    let windowState: WindowState
 
     var body: some View {
-        let context = AppCommandContext(appState: appState, projectStore: projectStore)
-        let title = AppCommand.toggleSidebar.title(in: context)
+        let title = Self.title(sidebarVisible: windowState.sidebarVisible)
         Button(title, systemImage: "sidebar.left") {
-            AppCommand.toggleSidebar.action(in: context)?()
+            windowState.sidebarVisible.toggle()
         }
         .help(title)
+    }
+
+    static func title(sidebarVisible: Bool) -> String {
+        sidebarVisible
+            ? String(localized: "Hide Sidebar", comment: "The sidebar toggle of the toolbar, while the sidebar shows")
+            : String(localized: "Show Sidebar", comment: "The sidebar toggle of the toolbar, while the sidebar is hidden")
     }
 }
 

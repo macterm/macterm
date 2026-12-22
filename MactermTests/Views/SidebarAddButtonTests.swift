@@ -48,4 +48,10 @@ struct SidebarAddButtonTests {
         #expect(menu.delegate == nil)
         #expect(menu.supermenu == nil)
     }
+
+    @Test
+    func toggle_title_says_what_a_click_does() {
+        #expect(SidebarToggleButton.title(sidebarVisible: true) == "Hide Sidebar")
+        #expect(SidebarToggleButton.title(sidebarVisible: false) == "Show Sidebar")
+    }
 }

@@ -162,7 +162,11 @@ struct MainWindow: View {
             // The plus button, left of the sidebar toggle (issue 1057), in
             // one bubble with it on macOS 26 and later (UI review 1137). It
             // is hidden while the sidebar is collapsed or the setting is off.
-            .modifier(SidebarAddToolbar(isShown: showsSidebarAddButton, appState: appState, projectStore: projectStore))
+            .modifier(SidebarAddToolbar(
+                isShown: showsSidebarAddButton,
+                windowState: windowState,
+                appState: appState, projectStore: projectStore
+            ))
         } detail: {
             ZStack {
                 // The window's NSWindow.backgroundColor (set by WindowAppearance)
