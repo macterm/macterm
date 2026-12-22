@@ -488,7 +488,9 @@ final class FilesPaletteScope: PaletteScope {
 
 /// Opening a Files pick: a split beside the project's focused pane (a new
 /// tab when it has none), as a shell in the directory or the terminal editor
-/// on a text file. Any other file opens with its default app.
+/// on a text file. With Preview Markdown files on, a Markdown file shows in
+/// a Markdown pane (`AppState.openPreviewedMarkdown`). Any other file opens
+/// with its default app.
 @MainActor
 enum FilesPaletteActions {
     /// Whether Return opens the file with its default app, not in the editor.
@@ -524,6 +526,9 @@ enum FilesPaletteActions {
         // A directory URL's path ends in `/`; stored as every project path
         // is, without it (a trailing slash in `$PWD` is fatal to nushell).
         let path = ProjectPath.normalizedForStorage(url.path(percentEncoded: false))
+        // With Preview Markdown files on, a Markdown file shows in a
+        // Markdown pane, as one that Finder opens with Macterm.
+        if !isDirectory, appState.openPreviewedMarkdown(path, inProject: project.id) != nil { return }
         let command: PaneStartCommand? = isDirectory ? nil : .typed(TextFileEditor.typedCommand)
         let env: [String: String]? = isDirectory ? nil : TextFileEditor.environment(path: path, line: nil)
         let directory = isDirectory ? path : nil

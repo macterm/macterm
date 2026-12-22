@@ -119,6 +119,15 @@ def ghostty_config(app):
 
 
 @pytest.fixture
+def confirm_close(app):
+    """`confirm_close()` sets `confirm-close-surface = true` for this test,
+    in place of the setting. Without it, the app has Macterm's default,
+    `false`."""
+    yield lambda: app.set_confirm_close(True)
+    app.set_confirm_close(False)
+
+
+@pytest.fixture
 def fresh_tab(app):
     """A new tab for the test to own. `tab new` makes it active with keyboard
     focus on its single pane, so untargeted pane verbs act on it."""

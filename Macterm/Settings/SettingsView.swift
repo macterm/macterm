@@ -619,6 +619,7 @@ private struct GeneralSettings: View {
     @State private var previewMarkdownFiles: Bool = Preferences.shared.previewMarkdownFiles
     @State private var appLanguage: String? = Preferences.shared.appLanguage
     @State private var scratchTabLifetime: ScratchTabLifetime = Preferences.shared.scratchTabLifetime
+    @State private var confirmCloseSurface: ConfirmCloseSurface = Preferences.shared.confirmCloseSurface
 
     /// The text file types that Set Macterm as Default App sets, and the ones whose default
     /// app is another app. Read again on activation, because Finder's Get Info
@@ -745,6 +746,23 @@ private struct GeneralSettings: View {
                 }
             }
 
+            Section("Closing") {
+                Picker(selection: $confirmCloseSurface) {
+                    ForEach(ConfirmCloseSurface.allCases) { option in
+                        Text(option.displayName).tag(option)
+                    }
+                } label: {
+                    Text("Ask before closing")
+                    Text(
+                        "Asks before a close, a quit or a restart ends a program."
+                    )
+                    .settingsDescription()
+                }
+                .onChange(of: confirmCloseSurface) { _, v in
+                    Preferences.shared.confirmCloseSurface = v
+                }
+            }
+
             Section("Scratch Tabs") {
                 Picker(selection: $scratchTabLifetime) {
                     ForEach(ScratchTabLifetime.allCases) { option in
@@ -771,7 +789,7 @@ private struct GeneralSettings: View {
                 }
                 Toggle(isOn: $previewMarkdownFiles) {
                     Text("Preview Markdown files")
-                    Text("Shows a Markdown file that you open with Macterm in a preview pane, not in the editor.")
+                    Text("Shows a Markdown file that you open with Macterm or from the Files screen in a preview pane, not in the editor.")
                         .settingsDescription()
                 }
                 .onChange(of: previewMarkdownFiles) { _, v in
