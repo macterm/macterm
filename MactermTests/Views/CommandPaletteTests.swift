@@ -243,7 +243,10 @@ struct CommandPaletteTests {
     /// list, which is the selected one.
     private func expectFirstRowHighlighted(_ moment: String, in h: Harness) throws {
         let runs = try highlightRuns(in: h)
-        #expect(runs.count == 1 && runs.first?.top == 0, "\(moment): highlights \(runs), selected \(h.windowState.paletteSelection ?? "none")")
+        #expect(
+            runs.count == 1 && runs.first?.top == 0,
+            "\(moment): highlights \(runs), selected \(h.windowState.paletteSelection ?? "none")"
+        )
     }
 
     private func press(_ keyCode: UInt16, _ character: Int, in h: Harness) async {
@@ -337,26 +340,4 @@ struct CommandPaletteTests {
         }
         #expect(selections.count > 20)
     }
-
-    /// A hover selects the row under the pointer after the rows moved.
-    @Test
-    func a_hover_after_a_search_selects_the_row_under_the_pointer() async throws {
-        let h = try await makeHarness()
-        defer { h.close() }
-        try await typeLetters("new", in: h) { _ in }
-        let content = try #require(h.window.contentView)
-        let list = try #require(Self.scrollView(in: content))
-        let frame = list.convert(list.bounds, to: nil)
-        for (y, row) in [(CGFloat(51), "row 1"), (17, "row 0")] {
-            let event = try #require(NSEvent.mouseEvent(
-                with: .mouseMoved, location: NSPoint(x: frame.minX + 60, y: frame.maxY - y), modifierFlags: [],
-                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: h.window.windowNumber, context: nil,
-                eventNumber: 0, clickCount: 0, pressure: 0
-            ))
-            content.mouseMoved(with: event)
-            try? await Task.sleep(for: .milliseconds(100))
-            print("PROBE hover y=\(y) sel=\(h.windowState.paletteSelection ?? "nil") runs=\(try highlightRuns(in: h)) \(row)")
-        }
-    }
 }
-
