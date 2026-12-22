@@ -465,7 +465,7 @@ private final class SidebarTabPreviewPopover {
         popover.show(relativeTo: base.convert(anchor.bounds, from: anchor), of: base, preferredEdge: .maxX)
         // The safe area of the popover exists only from the show, and the
         // first size misses it. This size goes in before the first frame.
-        popover.contentSize = controller.fittedSize()
+        if let size = controller.fittedSize() { popover.contentSize = size }
         // The preview takes no click: a click goes to what is under it.
         popover.contentViewController?.view.window?.ignoresMouseEvents = true
         self.popover = popover
@@ -493,7 +493,7 @@ private final class SidebarTabPreviewPopover {
         NSAnimationContext.runAnimationGroup { context in
             context.allowsImplicitAnimation = Self.animates
             model.tab = tab
-            popover.contentSize = controller.fittedSize()
+            if let size = controller.fittedSize() { popover.contentSize = size }
             popover.positioningRect = rect
         }
     }
@@ -564,10 +564,12 @@ private final class SidebarTabPreviewController: NSViewController {
     }
 
     /// The size of the content for the model as it is now, with the
-    /// popover's safe area.
-    func fittedSize() -> NSSize {
+    /// popover's safe area. Nil before the host has a size, so that the card
+    /// never collapses.
+    func fittedSize() -> NSSize? {
         host.view.layoutSubtreeIfNeeded()
-        return host.preferredContentSize
+        let size = host.preferredContentSize
+        return size.width > 0 && size.height > 0 ? size : nil
     }
 }
 
@@ -589,7 +591,17 @@ private struct SidebarTabPreviewFrame: Layout {
     let size: CGSize
 
     func sizeThatFits(proposal: ProposedViewSize, subviews _: Subviews, cache _: inout ()) -> CGSize {
-        proposal.replacingUnspecifiedDimensions(by: size)
+        // The hosting controller measures with no proposal: its preferred
+        // size is `size`. A popover step proposes its own size.
+        CGSize(
+            width: Self.dimension(proposal.width, or: size.width),
+            height: Self.dimension(proposal.height, or: size.height)
+        )
+    }
+
+    private static func dimension(_ proposed: CGFloat?, or ideal: CGFloat) -> CGFloat {
+        guard let proposed, proposed.isFinite else { return ideal }
+        return max(proposed, 0)
     }
 
     func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
