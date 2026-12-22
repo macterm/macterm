@@ -33,9 +33,9 @@ enum AdaptiveIconPreview {
         static let bodySize = pictureSize * bodyFraction
         static let ringWidth: CGFloat = 4
         static let ringGap: CGFloat = 1
-        /// The width of each choice. The four choices and the title fit in
-        /// the narrowest Settings window, so a long name takes two lines
-        /// ("From Your" over "Theme").
+        /// The width of each choice. It is narrow so that the title and four
+        /// choices fit in a narrow Settings window. A long name takes two
+        /// lines.
         static let choiceWidth: CGFloat = 74
         /// The space inside each choice above its picture and below its
         /// name. The focus ring of the row is drawn around the choices, so

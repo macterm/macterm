@@ -55,17 +55,17 @@ final class AdaptiveIconController {
     @ObservationIgnored
     private var current: AdaptiveIconRequest?
     /// The renders for the Dock that run or wait. A render for the Color
-    /// theme row starts only at zero, so that it never takes the Dock's place in the
-    /// queue.
+    /// theme row starts only at zero, so that it never takes the Dock's
+    /// place in the queue.
     @ObservationIgnored
     private var dockRenders = 0
-    /// The render for the Color theme row that runs or waits, so a refresh does not
-    /// queue the same request again.
+    /// The render for the Color theme row that runs or waits, so a refresh
+    /// does not queue the same request again.
     @ObservationIgnored
     private var previewRender: AdaptiveIconRequest?
-    /// The last request for the Color theme row that the helper failed. It is not
-    /// tried again, and it never turns off the Dock's icon: only the Dock's
-    /// own render does that.
+    /// The last request for the Color theme row that the helper failed. It
+    /// is not tried again, and it never turns off the Dock's icon: only the
+    /// Dock's own render does that.
     @ObservationIgnored
     private var previewFailed: AdaptiveIconRequest?
     /// The request for the picture of From Your Theme in the Color theme
