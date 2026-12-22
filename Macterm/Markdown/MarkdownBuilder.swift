@@ -761,6 +761,10 @@ final class MarkdownBuilder {
         return MarkdownNode(tag: "video", attributes: ["src": href, "controls": "", "data-macterm-label": href])
     }
 
+    /// The size of the font of a label in the text (`markdownMediaLabel`):
+    /// so small that it adds no height to its line.
+    static let labelFontSize: CGFloat = 0.01
+
     private func cell(_ media: MarkdownMedia, _ style: Style) -> NSAttributedString {
         let cell: MarkdownMediaCell
         // A local image is read again, because a reload can come from a new
@@ -776,6 +780,18 @@ final class MarkdownBuilder {
         attachment.attachmentCell = cell
         let text = NSMutableAttributedString(attachment: attachment)
         text.addAttributes(attributes(style), range: NSRange(location: 0, length: text.length))
+        // The label follows the cell as text with no glyph, so that Find and
+        // VoiceOver read it (issue 1043). It is one line, as the cell draws it.
+        // A space at its end would remove the space before the next word.
+        let label = media.label.components(separatedBy: .newlines).joined(separator: " ").trimmingCharacters(in: .whitespaces)
+        if !label.isEmpty {
+            var hidden = attributes(style)
+            hidden[.markdownMediaLabel] = true
+            // A font of the text size would make the line deeper by its
+            // descent, also with no glyph.
+            hidden[.font] = NSFont.systemFont(ofSize: Self.labelFontSize)
+            text.append(NSAttributedString(string: label, attributes: hidden))
+        }
         return text
     }
 }

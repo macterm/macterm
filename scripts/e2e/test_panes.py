@@ -126,7 +126,7 @@ def test_tab_move_places_tab_at_its_final_slot(app, fresh_tab):
     assert refused.stdout == ""  # safe-fail contract: stdout only on success
 
 
-def test_tab_close_follows_the_running_program_signal(app, ghostty_config):
+def test_tab_close_follows_the_running_program_signal(app, confirm_close):
     """Under `confirm-close-surface = true`, `tab close` without --force
     succeeds iff `pane inspect` reports no running program
     (needsConfirmQuit). Both read the app's verdict
@@ -136,7 +136,7 @@ def test_tab_close_follows_the_running_program_signal(app, ghostty_config):
     reads false and closes freely; where it can't (CI's bash 3.2 login shell
     gets no integration through the zmx daemon) the signal is pessimistically
     always-true and even an idle tab demands --force."""
-    ghostty_config("confirm-close-surface = true\n")
+    confirm_close()
     tab = app.cli_json("tab", "new")["tabs"][0]
     pane = wait_for(lambda: app.panes(tab=tab["id"]), message="the new tab's pane")[0]
     wait_for(lambda: app.pane_text(pane=pane["id"]), timeout=60, message="an idle prompt")
@@ -171,7 +171,7 @@ def test_busy_tab_close_needs_no_force_by_default(app, fresh_tab, live_pane):
     assert fresh_tab["id"] not in {t["id"] for t in app.cli_json("tab", "list")["tabs"]}
 
 
-def test_busy_tab_close_refused_then_forced(app, ghostty_config, fresh_tab, live_pane):
+def test_busy_tab_close_refused_then_forced(app, confirm_close, fresh_tab, live_pane):
     """The typed `busy` error is API surface: under
     `confirm-close-surface = true`, headless callers get it instead of the
     UI's confirmation dialog, and `--force` is the override. Sync via
@@ -179,7 +179,7 @@ def test_busy_tab_close_refused_then_forced(app, ghostty_config, fresh_tab, live
     the refusal itself holds in every environment — with shell integration
     ghostty knows a program is running, and without it the signal is
     pessimistically true anyway."""
-    ghostty_config("confirm-close-surface = true\n")
+    confirm_close()
     _start_sleep(app, live_pane)
 
     refused = app.cli("tab", "close", fresh_tab["id"], check=False)

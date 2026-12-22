@@ -38,17 +38,16 @@ struct MactermConfigTests {
         #expect(MactermConfig.defaultsBody.contains("background-opacity-cells = true\n"))
     }
 
-    /// Macterm's notification, scrollback, paste and close defaults.
+    /// Macterm's notification, scrollback and paste defaults.
     /// `no-bell` is needed: ghostty's flags start with `bell` on.
     @Test
-    func notification_scrollback_paste_and_close_defaults() {
+    func notification_scrollback_and_paste_defaults() {
         for line in [
             "desktop-notifications = true",
             "notify-on-command-finish = unfocused",
             "notify-on-command-finish-action = no-bell,notify",
             "scrollback-limit-bytes = unlimited",
             "clipboard-paste-protection = false",
-            "confirm-close-surface = false",
         ] {
             #expect(MactermConfig.defaults.contains { $0.line == line }, "missing: \(line)")
         }
@@ -68,7 +67,6 @@ struct MactermConfigTests {
         ghostty_config_load_file(config, file.path)
         ghostty_config_finalize(config)
         #expect(ghostty_config_diagnostics_count(config) == 0)
-        #expect(ConfirmCloseSurface.resolve(configValue: ConfirmCloseSurface.key.read(from: config)) == .false)
     }
 
     /// The Settings banner asks if the user wants notifications. A hermetic

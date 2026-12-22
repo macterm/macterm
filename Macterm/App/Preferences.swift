@@ -389,6 +389,39 @@ final class Preferences {
         didSet { Keys.sidebarPeekStyle.write(sidebarPeekStyle, to: defaults) }
     }
 
+    // MARK: - Closing
+
+    /// When a close, a quit or a session restart asks first: ghostty's
+    /// `confirm-close-surface`. Macterm's setting wins over the ghostty
+    /// config: it is a line of the overrides at every load
+    /// (`MactermConfig.overridesBody`), so a line in the ghostty config does
+    /// nothing. Every close guard reads the loaded config
+    /// (`GhosttyApp.confirmCloseSurface`), which this line sets, because
+    /// libghostty applies the same key to the surface's own reading. The
+    /// default, `false`, never asks; ghostty's default is `true`.
+    var confirmCloseSurface: ConfirmCloseSurface {
+        didSet {
+            Keys.confirmCloseSurface.write(confirmCloseSurface, to: defaults)
+            terminalSettingDidChange()
+        }
+    }
+
+    /// Copies the `confirm-close-surface` of the user's ghostty config into
+    /// the setting, one time for this install, before the first config load
+    /// (`GhosttyApp`). A user who set it to ask keeps the question. With no
+    /// value, the setting keeps its default. Returns true when it copied.
+    @discardableResult
+    func copyConfirmCloseSurfaceOnce(_ copied: () -> ConfirmCloseSurface?) -> Bool {
+        guard !defaults.bool(forKey: Keys.hasCopiedConfirmCloseSurface) else { return false }
+        defaults.set(true, forKey: Keys.hasCopiedConfirmCloseSurface)
+        guard let value = copied() else { return false }
+        // Before the first load: no reload, as `copyTerminalSettingsOnce`.
+        isCopyingTerminalSettings = true
+        defer { isCopyingTerminalSettings = false }
+        confirmCloseSurface = value
+        return true
+    }
+
     // MARK: - Scratch Tabs
 
     /// Close a scratch tab that nobody used for this time. Off by default.
@@ -491,10 +524,10 @@ final class Preferences {
         didSet { Keys.textFilePlacement.write(textFilePlacement, to: defaults) }
     }
 
-    /// Whether a Markdown file that Finder or `open -a` opens with Macterm
-    /// shows in a Markdown pane, not in the editor (Settings → General →
-    /// Opening Text Files). Off by default, as every other text file opens
-    /// in the editor (issue 1039).
+    /// Whether a Markdown file that Finder or `open -a` opens with Macterm,
+    /// or that the Files palette opens, shows in a Markdown pane, not in the
+    /// editor (Settings → General → Opening Text Files,
+    /// `AppState.openPreviewedMarkdown`). On by default (Ethan, issue 1079).
     var previewMarkdownFiles: Bool {
         didSet { Keys.previewMarkdownFiles.write(previewMarkdownFiles, to: defaults) }
     }
@@ -1180,6 +1213,7 @@ final class Preferences {
         tabIconSymbol = Keys.tabIconSymbol.read(defaults)
         sidebarIconSize = Keys.sidebarIconSize.read(defaults)
         scratchTabLifetime = Keys.scratchTabLifetime.read(defaults)
+        confirmCloseSurface = Keys.confirmCloseSurface.read(defaults)
         showTabSwitcherOverlay = Keys.showTabSwitcherOverlay.read(defaults)
         recentTabCandidates = Keys.recentTabCandidates.read(defaults)
         autoAssignProjectColors = Keys.autoAssignProjectColors.read(defaults)
@@ -1363,6 +1397,7 @@ final class Preferences {
         }
 
         static let hasCopiedTerminalSettings = "macterm.terminal.copiedGhosttyConfig"
+        static let hasCopiedConfirmCloseSurface = "macterm.closing.copiedGhosttyConfig"
 
         /// A stored theme name that is empty reads as the default.
         private static func themeName(light: Bool) -> @Sendable (String) -> String {
@@ -1405,6 +1440,7 @@ final class Preferences {
         static let activeProjectID = PreferenceStorageKey("macterm.activeProjectID", default: "")
         static let tabIconSymbol = PreferenceStorageKey("macterm.sidebar.tabIcon", default: "terminal")
         static let scratchTabLifetime = PreferenceStorageKey("macterm.scratchTabs.closeAfterHours", default: ScratchTabLifetime.off)
+        static let confirmCloseSurface = PreferenceStorageKey("macterm.closing.confirmCloseSurface", default: ConfirmCloseSurface.false)
         static let sidebarIconSize = PreferenceStorageKey("macterm.sidebar.iconSize", default: SidebarIconSize.medium)
         static let showTabSwitcherOverlay = PreferenceStorageKey("macterm.tabSwitcher.overlay", default: true)
         static let recentTabCandidates = PreferenceStorageKey(
@@ -1418,7 +1454,7 @@ final class Preferences {
         static let showProjectNewTabButton = PreferenceStorageKey("macterm.sidebar.showProjectNewTabButton", default: true)
         static let reconnectRemotePanes = PreferenceStorageKey("macterm.remote.reconnectDroppedPanes", default: true)
         static let textFilePlacement = PreferenceStorageKey("macterm.textFiles.placement", default: TextFilePlacement.split)
-        static let previewMarkdownFiles = PreferenceStorageKey("macterm.textFiles.previewMarkdown", default: false)
+        static let previewMarkdownFiles = PreferenceStorageKey("macterm.textFiles.previewMarkdown", default: true)
         /// The key of the "Offer to save passwords" toggle this replaced, so a
         /// user who switched that off finds the whole feature off, never on.
         static let passwordManagerEnabled = PreferenceStorageKey("macterm.passwords.offerToSave", default: true)
