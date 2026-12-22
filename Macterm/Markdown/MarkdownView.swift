@@ -175,7 +175,8 @@ final class MarkdownView: NSView {
         if hadFocus { focus() }
     }
 
-    /// An empty state takes the find bar off the screen with the text.
+    /// Tells the host the height of the find bar when it changes. An empty
+    /// state takes the bar off the screen with the text, so the height is 0.
     private func updateFindBarHeight() {
         let bar = scrollView.superview != nil && scrollView.isFindBarVisible ? scrollView.findBarView : nil
         let height = bar?.frame.height ?? 0

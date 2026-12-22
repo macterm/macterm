@@ -222,8 +222,9 @@ private struct LinkHoverBanner: View {
 /// document. The glass pills of one row share one `GlassEffectContainer`, so
 /// that they sample what is behind them as one.
 struct PanePillRow: ViewModifier {
-    /// The space from the row to the top of the pane, and to its scroll bar.
-    static let topPadding: CGFloat = 8
+    /// The space from the row to the top, left and bottom edges of the pane.
+    static let edgePadding: CGFloat = 8
+    /// The space from the row to the scroll bar.
     static let scrollerGap: CGFloat = 4
 
     /// The space from the row to the right edge of the pane. The scroll bar is
@@ -242,9 +243,9 @@ struct PanePillRow: ViewModifier {
 
     func body(content: Content) -> some View {
         chrome(content)
-            .padding(.top, barHeight + Self.topPadding)
+            .padding(.top, barHeight + Self.edgePadding)
             .padding(.trailing, Self.trailingPadding)
-            .padding([.leading, .bottom], Self.topPadding)
+            .padding([.leading, .bottom], Self.edgePadding)
     }
 
     @ViewBuilder

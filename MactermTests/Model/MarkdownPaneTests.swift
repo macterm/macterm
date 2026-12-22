@@ -508,7 +508,7 @@ struct MarkdownPaneTests {
             400 - (pills().map(\.maxY).max() ?? 0)
         }
         #expect(try await MarkdownMediaTests.poll { pills().count == 3 })
-        #expect(try await MarkdownMediaTests.poll { abs(top() - PanePillRow.topPadding) < 1 })
+        #expect(try await MarkdownMediaTests.poll { abs(top() - PanePillRow.edgePadding) < 1 })
         let scroller = try #require(scrollView.verticalScroller)
         let track = scroller.convert(scroller.bounds, to: nil)
         #expect(pills().allSatisfy { $0.maxX <= track.minX && $0.minX >= 0 })
@@ -516,12 +516,12 @@ struct MarkdownPaneTests {
         #expect(view.perform(.find))
         let bar = try #require(scrollView.findBarView)
         #expect(bar.frame.height > 0)
-        #expect(try await MarkdownMediaTests.poll { abs(top() - bar.frame.height - PanePillRow.topPadding) < 1 })
+        #expect(try await MarkdownMediaTests.poll { abs(top() - bar.frame.height - PanePillRow.edgePadding) < 1 })
         let barRect = bar.convert(bar.bounds, to: nil)
         #expect(pills().allSatisfy { !$0.intersects(barRect) }, "bar \(barRect), pills \(pills())")
 
         view.cancelOperation(nil)
-        #expect(try await MarkdownMediaTests.poll { abs(top() - PanePillRow.topPadding) < 1 })
+        #expect(try await MarkdownMediaTests.poll { abs(top() - PanePillRow.edgePadding) < 1 })
         #expect(surface.markdownFindBarHeight == 0)
     }
 }
