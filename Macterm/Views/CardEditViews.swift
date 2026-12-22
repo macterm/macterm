@@ -267,7 +267,7 @@ struct CardGallery: View {
 /// One card of the gallery: a preview at the size that the menu picks, the
 /// menu and Add. An extension card runs once for its preview, because only
 /// the cards on the screen run.
-private struct CardGalleryItem: View {
+struct CardGalleryItem: View {
     let project: Project
     let offer: CardOffer
     let extensionCard: ExtensionCard?

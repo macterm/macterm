@@ -114,14 +114,15 @@ struct StillCardTests {
         #expect(try await !Self.runs(part, isStill: true))
     }
 
-    /// The accessibility elements of the card, each as its role and its text.
+    /// The accessibility elements of a view, each as its role and its text.
     /// SwiftUI makes them only while an assistive app runs, which this
-    /// attribute says. No other test runs before it goes off again.
-    private static func elements(_ part: Part, isStill: Bool) throws -> [String] {
+    /// attribute says. The function has no `await`, so no other test of the
+    /// main actor runs before the attribute goes off again.
+    private static func elements(_ content: some View) throws -> [String] {
         let enhanced = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
         NSApp.accessibilitySetValue(true, forAttribute: enhanced)
         defer { NSApp.accessibilitySetValue(false, forAttribute: enhanced) }
-        let window = window(card(part) {}.modifier(StillCard(isStill: isStill, title: "Card")))
+        let window = window(content)
         defer { window.close() }
         /// SwiftUI's elements answer the selectors, but do not have the
         /// protocol of AppKit.
@@ -143,8 +144,57 @@ struct StillCardTests {
     /// nothing to press.
     @Test(arguments: [Part.title, .rows, .stats])
     func it_is_one_element_and_has_no_button(part: Part) throws {
-        let live = try Self.elements(part, isStill: false)
+        let live = try Self.elements(Self.card(part) {}.modifier(StillCard(isStill: false, title: "Card")))
         #expect(live.contains { $0.hasPrefix("AXButton") }, "\(live)")
-        #expect(try Self.elements(part, isStill: true) == ["AXStaticText Card"])
+        let still = try Self.elements(Self.card(part) {}.modifier(StillCard(isStill: true, title: "Card")))
+        #expect(still == ["AXStaticText Card"])
+    }
+
+    // MARK: - The places
+
+    /// An extension card whose palette is not in the store, so it runs
+    /// nothing. Its title is a button.
+    private static let counts = ExtensionCard(
+        id: "github/Counts", runID: "r", extensionName: "GitHub", icon: .symbol("number"), name: "Counts",
+        paletteID: "github/counts", node: "counts", interval: .seconds(60), places: [.screen], size: .medium,
+        template: .stats
+    )
+
+    private static func grid(isEditing: Bool) throws -> [String] {
+        let state = TestModel.appState()
+        let project = TestModel.project(state)
+        let placed = CardArrangement.Placed(card: counts.id, size: .medium, cell: .init(column: 0, row: 0))
+        return try elements(ProjectCardGrid(
+            project: project,
+            layout: ProjectScreenGrid.layout([placed], width: 900),
+            extensionCards: [counts.id: counts],
+            arrangement: CardArrangement(screen: [placed], insights: [], seen: []),
+            isEditing: isEditing
+        )
+        .environment(state)
+        .environment(WindowState(activeProjectID: project.id))
+        .environment(TestModel.projectStore(state)))
+    }
+
+    @Test
+    func edit_cards_makes_a_card_still() throws {
+        let live = try Self.grid(isEditing: false)
+        #expect(live.contains { $0.hasPrefix("AXButton") }, "\(live)")
+        let editing = try Self.grid(isEditing: true)
+        #expect(editing.filter { $0.hasPrefix("AXButton") } == ["AXButton Remove Counts"], "\(editing)")
+        #expect(editing.contains("AXStaticText Counts"), "\(editing)")
+    }
+
+    @Test
+    func a_gallery_preview_is_still() throws {
+        let state = TestModel.appState()
+        let project = TestModel.project(state)
+        let item = try Self.elements(
+            CardGalleryItem(project: project, offer: Self.counts.offer, extensionCard: Self.counts) { _ in }
+                .environment(state)
+                .environment(TestModel.projectStore(state))
+        )
+        #expect(item.filter { $0.hasPrefix("AXButton") } == ["AXButton Add"], "\(item)")
+        #expect(item.contains("AXStaticText Counts"), "\(item)")
     }
 }

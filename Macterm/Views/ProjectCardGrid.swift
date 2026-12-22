@@ -62,6 +62,7 @@ struct ProjectCardGrid: View {
             ForEach(layout.frames, id: \.card) { frame in
                 let dragged = drag?.card == frame.card
                 let shown = moved[frame.card] ?? frame.rect
+                let title = CardNames.title(of: frame.card, extensionCard: extensionCards[frame.card])
                 ProjectCardView(
                     card: frame.card,
                     extensionCard: extensionCards[frame.card],
@@ -69,10 +70,7 @@ struct ProjectCardGrid: View {
                     project: project,
                     onLattice: layout.columns > 1
                 )
-                .modifier(StillCard(
-                    isStill: isEditing,
-                    title: CardNames.title(of: frame.card, extensionCard: extensionCards[frame.card])
-                ))
+                .modifier(StillCard(isStill: isEditing, title: title))
                 .frame(width: frame.rect.width, height: frame.rect.height)
                 // The card's own shape, before the chrome: a content shape
                 // after it limits every hit to the card's rect, and only the
@@ -84,7 +82,7 @@ struct ProjectCardGrid: View {
                 .modifier(CardEditChrome(
                     isEditing: isEditing,
                     isBuiltIn: CardOffer.owner(of: frame.card) == CardOffer.macterm,
-                    title: CardNames.title(of: frame.card, extensionCard: extensionCards[frame.card]),
+                    title: title,
                     remove: { remove(frame.card) }
                 ))
                 .offset(x: shown.minX, y: shown.minY)
@@ -319,9 +317,9 @@ struct StillCard: ViewModifier {
             .allowsHitTesting(!isStill)
             .accessibilityHidden(isStill)
             .background {
-                // The one element, beside the hidden card: only values
-                // change on the card, so it keeps its view when an edit
-                // starts.
+                // The one element, beside the hidden card and not around
+                // it, so the card keeps its view when an edit starts. Only
+                // its buttons change to their labels.
                 if isStill {
                     Color.clear
                         .accessibilityElement()
