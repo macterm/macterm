@@ -101,6 +101,18 @@ struct PreferencesTests {
     }
 
     @Test
+    func preview_markdown_files_defaults_on_and_round_trips() {
+        let prior = Preferences.shared.previewMarkdownFiles
+        defer { Preferences.shared.previewMarkdownFiles = prior }
+
+        // Fresh (wiped) test suite → a Markdown file opens in a preview pane.
+        #expect(Preferences.shared.previewMarkdownFiles)
+
+        Preferences.shared.previewMarkdownFiles = false
+        #expect(Preferences.defaults.object(forKey: Preferences.Keys.previewMarkdownFiles.name) as? Bool == false)
+    }
+
+    @Test
     func shared_writes_do_not_reach_the_standard_defaults_domain() {
         let sentinel = UUID()
         let prior = Preferences.shared.activeProjectID
