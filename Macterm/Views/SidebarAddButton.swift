@@ -28,18 +28,28 @@ struct SidebarAddButton: View {
     }
 }
 
-/// The toolbar of the sidebar column: the plus button, left of the sidebar
-/// toggle (Ethan, UI review 1087). The `.automatic` placement keeps it in the
-/// sidebar's part of the toolbar; `.navigation` puts it at the leading edge of
-/// the window's toolbar, outside that part. On macOS 26 and later the toggle
-/// is declared after it, so the order is the plus button, then the toggle.
-/// Before macOS 26 SwiftUI cannot move the toggle, and AppKit decides the order.
+/// The toolbar of the sidebar column: the plus button and the sidebar toggle
+/// in one glass bubble, plus on the left (Ethan, UI review 1137).
 ///
-/// `isShown` is false while the sidebar is collapsed or the setting is off.
-/// The item itself is then hidden (`ToolbarContent.hidden`, macOS 15 and
-/// later), not its content: an item with no content left a sliver left of the
-/// toggle, and a collapsed sidebar moved the item to the `>>` overflow menu
-/// (UI review 1113). On macOS 14 the item leaves the toolbar.
+/// On macOS 26 and later the toggle is our own button, in one
+/// `ToolbarItemGroup` with the plus button, and the system's toggle is
+/// removed, so there is one toggle. It runs the Toggle Sidebar command, the
+/// same as Cmd-backslash. The toolbar never puts the system's toggle in one
+/// bubble with an item of ours, in either order. And
+/// `DefaultToolbarItem(kind: .sidebarToggle)` in the sidebar column adds an
+/// empty item 10 pt wide, which joined the plus button's bubble: the wide pill
+/// and the sliver of UI reviews 1113 and 1137. A probe app on macOS 27.3
+/// measured both. The flexible `ToolbarSpacer` puts the bubble at the
+/// trailing edge of the sidebar, where the system's toggle was. With the
+/// sidebar collapsed, SwiftUI puts the group next to the window buttons, and
+/// only the toggle shows.
+///
+/// Before macOS 26 the toolbar has no bubbles. The system's toggle stays, and
+/// the plus button is an item of its own. `isShown` is false while the
+/// sidebar is collapsed or the setting is off. The item itself is then hidden
+/// (`ToolbarContent.hidden`, macOS 15), because a collapsed sidebar moves an
+/// item of the column to the `>>` overflow menu (UI review 1113). On macOS 14
+/// the item leaves the toolbar.
 struct SidebarAddToolbar: ViewModifier {
     let isShown: Bool
     let appState: AppState
@@ -47,10 +57,15 @@ struct SidebarAddToolbar: ViewModifier {
 
     func body(content: Content) -> some View {
         if #available(macOS 26.0, *) {
-            content.toolbar {
-                item.hidden(!isShown)
-                DefaultToolbarItem(kind: .sidebarToggle, placement: .automatic)
-            }
+            content
+                .toolbar(removing: .sidebarToggle)
+                .toolbar {
+                    ToolbarSpacer(.flexible)
+                    ToolbarItemGroup(placement: .automatic) {
+                        if isShown { SidebarAddButton(appState: appState, projectStore: projectStore) }
+                        SidebarToggleButton(appState: appState, projectStore: projectStore)
+                    }
+                }
         } else if #available(macOS 15.0, *) {
             content.toolbar {
                 item.hidden(!isShown)
@@ -66,6 +81,22 @@ struct SidebarAddToolbar: ViewModifier {
         ToolbarItem(placement: .automatic) {
             SidebarAddButton(appState: appState, projectStore: projectStore)
         }
+    }
+}
+
+/// The sidebar toggle of `SidebarAddToolbar` on macOS 26 and later: the
+/// Toggle Sidebar command, with the symbol of the system's toggle.
+struct SidebarToggleButton: View {
+    let appState: AppState
+    let projectStore: ProjectStore
+
+    var body: some View {
+        let context = AppCommandContext(appState: appState, projectStore: projectStore)
+        let title = AppCommand.toggleSidebar.title(in: context)
+        Button(title, systemImage: "sidebar.left") {
+            AppCommand.toggleSidebar.action(in: context)?()
+        }
+        .help(title)
     }
 }
 

@@ -125,8 +125,8 @@ struct MainWindow: View {
         // fullSizeContentView window, not something we do separately. Read in
         // body so flipping the setting re-applies live.
         let chromeHidden = preferences.hideTitleBar
-        // Hidden with the sidebar: a collapsed column moves its items to the
-        // toolbar's overflow menu (UI review 1113).
+        // Hidden with the sidebar: before macOS 26 a collapsed column moves
+        // its items to the toolbar's overflow menu (UI review 1113).
         let showsSidebarAddButton = preferences.showSidebarAddButton && windowState.sidebarVisible
         return NavigationSplitView(columnVisibility: $columnVisibility) {
             SidebarContent(
@@ -159,9 +159,9 @@ struct MainWindow: View {
             // titlebar safe-area inset reserved; ignoring it is what lets
             // rows actually start at the window's top edge.
             .ignoresSafeArea(chromeHidden ? .container : [], edges: .top)
-            // A toolbar item of the sidebar column, left of the sidebar
-            // toggle (issue 1057). It is hidden while the sidebar is
-            // collapsed or the setting is off.
+            // The plus button, left of the sidebar toggle (issue 1057), in
+            // one bubble with it on macOS 26 and later (UI review 1137). It
+            // is hidden while the sidebar is collapsed or the setting is off.
             .modifier(SidebarAddToolbar(isShown: showsSidebarAddButton, appState: appState, projectStore: projectStore))
         } detail: {
             ZStack {
