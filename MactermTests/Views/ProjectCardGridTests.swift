@@ -288,7 +288,8 @@ struct ProjectCardGridTests {
 }
 
 /// Edit Cards in the context menus of the project screen shows its keybind
-/// and follows a rebind. A closed menu answers no chord (`ContextMenuKeybind`).
+/// and follows a rebind. A closed menu answers no chord (`ContextMenuKeybind`):
+/// the test checks it on a menu that SwiftUI made and that never opened.
 /// The real project screen runs in a window that is not shown.
 @MainActor
 @Suite(.serialized)
