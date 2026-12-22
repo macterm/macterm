@@ -283,6 +283,62 @@ struct ProcessInspectorTests {
         #expect(!ProcessInspector.isProtectedExecutable(atPath: "usr/bin/sudo"), "relative paths never are")
     }
 
+    /// The shape of the real prompt: root's sudo, whose arguments macOS does
+    /// not show, and which runs no command yet.
+    @Test
+    func the_real_sudo_is_named_without_its_arguments() {
+        let path = "/usr/bin/sudo"
+        let asker = ProcessInspector.passwordAsker(path: path, argv: nil, isProtected: true, hasNoChild: { true })
+        #expect(asker == .program(path: path, command: path, isProtected: true))
+        #expect(PasswordPromptIdentity.entryID(prompt: "Password:", asker: asker)
+            == PasswordEntryID(command: "sudo", prompt: "Password:"))
+    }
+
+    @Test
+    func a_command_that_sudo_runs_does_not_ask_as_sudo() {
+        for argv in [nil, ["sudo", "ssh", "prod"]] {
+            #expect(ProcessInspector.passwordAsker(
+                path: "/usr/bin/sudo", argv: argv, isProtected: true, hasNoChild: { false }
+            ) == .unknown)
+        }
+    }
+
+    @Test
+    func only_the_real_sudo_is_named_without_its_arguments() {
+        #expect(ProcessInspector.passwordAsker(
+            path: "/opt/homebrew/bin/sudo", argv: nil, isProtected: false, hasNoChild: { true }
+        ) == .unknown)
+        #expect(ProcessInspector.passwordAsker(
+            path: "/usr/bin/su", argv: nil, isProtected: true, hasNoChild: { true }
+        ) == .unknown)
+        // argv[0] does not make a program sudo.
+        #expect(ProcessInspector.passwordAsker(
+            path: "/usr/bin/ssh", argv: ["sudo", "prod"], isProtected: true, hasNoChild: { true }
+        ) == .program(path: "/usr/bin/ssh", command: "/usr/bin/ssh prod", isProtected: true))
+    }
+
+    /// `/usr/bin/top` is setuid root, as sudo is, and asks for nothing. The
+    /// kernel hides its arguments and shows its path and its children.
+    @Test
+    func root_s_process_shows_its_path_and_not_its_arguments() async throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/top")
+        process.arguments = ["-l", "0", "-s", "30"]
+        process.standardOutput = FileHandle.nullDevice
+        try process.run()
+        defer { process.terminate() }
+        let pid = process.processIdentifier
+        // The spawn returns before the program is in place on some systems.
+        for _ in 0 ..< 100 where ProcessInspector.executablePath(pid: pid) != "/usr/bin/top" {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(ProcessInspector.executablePath(pid: pid) == "/usr/bin/top")
+        #expect(ProcessInspector.argv(pid: pid) == nil)
+        #expect(ProcessInspector.hasNoChild(pid: pid))
+        #expect(ProcessInspector.passwordAsker(pid: pid) == .unknown)
+        #expect(!ProcessInspector.hasNoChild(pid: getpid()), "this process has a child")
+    }
+
     @Test
     func a_process_whose_file_was_deleted_is_detected() throws {
         // The case of a session process after an update deleted the old

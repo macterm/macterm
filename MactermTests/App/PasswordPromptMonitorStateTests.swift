@@ -500,6 +500,33 @@ struct PasswordPromptMonitorStateTests {
     }
 
     @Test
+    func the_real_sudo_prompt_is_confirmed_and_offers_autofill() {
+        let h = Harness()
+        #expect(h.vault.save("login-password", for: PasswordEntryID(command: "sudo", prompt: "Password:")))
+        h.world.asker = ProcessInspector.passwordAsker(
+            path: "/usr/bin/sudo", argv: nil, isProtected: true, hasNoChild: { true }
+        )
+        h.prompt("Password:")
+        h.advance(0.25)
+        #expect(h.state.phase == "prompting")
+        #expect(h.state.command == "sudo")
+        #expect(h.state.bubble == "autofill")
+    }
+
+    @Test
+    func a_prompt_of_the_command_that_sudo_runs_gets_no_login_password() {
+        let h = Harness()
+        #expect(h.vault.save("login-password", for: PasswordEntryID(command: "sudo", prompt: "Password:")))
+        h.world.asker = ProcessInspector.passwordAsker(
+            path: "/usr/bin/sudo", argv: nil, isProtected: true, hasNoChild: { false }
+        )
+        h.prompt("Password:")
+        h.advance(0.25)
+        #expect(h.state.phase == "sighted")
+        #expect(h.state.bubble == nil)
+    }
+
+    @Test
     func a_fake_sudo_is_not_offered_the_real_sudo_password() {
         let h = Harness()
         #expect(h.vault.save("login-password", for: PasswordEntryID(command: "sudo", prompt: "Password:")))

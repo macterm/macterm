@@ -163,12 +163,48 @@ enum ProcessInspector {
     /// program Macterm merely failed to identify.
     @MainActor
     static func passwordAsker(forPane pane: Pane) -> PasswordAsker {
-        guard let pid = foregroundPID(forPane: pane), let args = argv(pid: pid), !args.isEmpty else { return .unknown }
-        if isIdleShellInvocation(args) { return .shell }
-        guard let path = executablePath(pid: pid), let command = displayCommand([path] + args.dropFirst()) else {
-            return .unknown
+        guard let pid = foregroundPID(forPane: pane) else { return .unknown }
+        return passwordAsker(pid: pid)
+    }
+
+    static func passwordAsker(pid: pid_t) -> PasswordAsker {
+        guard let path = executablePath(pid: pid) else { return .unknown }
+        return passwordAsker(
+            path: path,
+            argv: argv(pid: pid),
+            isProtected: isProtectedExecutable(atPath: path),
+            hasNoChild: { hasNoChild(pid: pid) }
+        )
+    }
+
+    /// The rule of `passwordAsker(forPane:)`. macOS does not show the
+    /// arguments of root's process (`KERN_PROCARGS2` fails with `EINVAL`), and
+    /// the real sudo is one. It needs none: its entry is the bare word. Its
+    /// path comes from the kernel, so no argument can make another program
+    /// pass for it.
+    ///
+    /// sudo asks only while it runs no command. After that, the command can
+    /// ask on the same tty (`sudo ssh prod`), with sudo still in front. That
+    /// prompt is `.unknown`, so it never gets the login password. Every other
+    /// program whose arguments cannot be read (`su`) is `.unknown` too.
+    static func passwordAsker(path: String, argv: [String]?, isProtected: Bool, hasNoChild: () -> Bool) -> PasswordAsker {
+        if isProtected, (path as NSString).lastPathComponent == "sudo" {
+            guard hasNoChild() else { return .unknown }
+            return .program(path: path, command: path, isProtected: true)
         }
-        return .program(path: path, command: command, isProtected: isProtectedExecutable(atPath: path))
+        guard let argv, !argv.isEmpty else { return .unknown }
+        if isIdleShellInvocation(argv) { return .shell }
+        guard let command = displayCommand([path] + argv.dropFirst()) else { return .unknown }
+        return .program(path: path, command: command, isProtected: isProtected)
+    }
+
+    /// True only when the kernel answers that `pid` has no child, of any
+    /// user. `proc_listpids` returns 0 for an error too, so `errno` decides.
+    static func hasNoChild(pid: pid_t) -> Bool {
+        var child: pid_t = 0
+        errno = 0
+        let count = proc_listpids(UInt32(PROC_PPID_ONLY), UInt32(pid), &child, Int32(MemoryLayout<pid_t>.size))
+        return count == 0 && errno == 0
     }
 
     /// Whether no process running as this user can have replaced or changed
