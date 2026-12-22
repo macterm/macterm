@@ -392,10 +392,11 @@ final class MarkdownView: NSView {
         outlineView.area = area.insetBy(dx: 8, dy: 12)
     }
 
-    /// A pane narrower than this has no outline. The open panel is 160 pt
-    /// wide at least, and the text keeps a column of about 50 characters
-    /// beside it only from this width.
-    static let outlineMinimumWidth: CGFloat = 420
+    /// A pane narrower than this has no outline. Beside the narrowest open
+    /// panel (8 pt in, 160 pt wide) and the right margin of the text (28 pt),
+    /// this width keeps 284 pt of text: about 45 characters of body text,
+    /// the shortest line that reads well.
+    static let outlineMinimumWidth: CGFloat = 480
 
     /// A click on a name of the outline. A closed section around the heading
     /// opens first. The heading stays marked until the text scrolls.

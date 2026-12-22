@@ -57,7 +57,7 @@ This file loads when you work in `Macterm/Markdown/`. The root `AGENTS.md` has t
 
 - **The outline is part of `MarkdownView`, so every host has it** (`MarkdownOutlineView`, issue 1101, as in Notion). It is one short line for each heading of `MarkdownOutline.headings`, at the top left of the text. A higher level has a longer line, and a lower level is indented a little. The line of the section on screen is in the label color.
 - **A file with fewer than two headings has no outline** (`MarkdownOutlineView.minimumHeadings`). A heading with no text (only an image) is not in it. There is no setting and no keybind.
-- **A pane narrower than `MarkdownView.outlineMinimumWidth` has no outline** (Ethan). The open panel is 160 pt wide at least, and only from that width the text keeps a column of about 50 characters beside it.
+- **A pane narrower than `MarkdownView.outlineMinimumWidth` has no outline** (Ethan). From that width, the text beside the narrowest open panel keeps about 45 characters of body text, the shortest line that reads well.
 - When the pane is too short for a line for each heading (`MarkdownOutlineView.lineStep`), the lines around the current heading show. The panel scrolls.
 - **The pointer on the lines opens a panel with the names**, and the panel closes when the pointer leaves it. The hover is an `NSTrackingArea`, and the real place of the pointer decides the close. The row under the pointer has a highlight, as in a menu. A click on a name scrolls to the heading (`MarkdownView.goToHeading`). A closed section around it opens first. The panel has no animation.
 - Every name is in the label color, so it reads on the glass in dark and light. The current name is semibold in the accent color.
