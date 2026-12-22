@@ -23,11 +23,6 @@ enum SystemCardText {
         fraction.formatted(.percent.precision(.fractionLength(0)))
     }
 
-    /// A percent of one core: a process on two busy cores is 200%.
-    static func corePercent(_ percent: Double) -> String {
-        (percent / 100).formatted(.percent.precision(.fractionLength(0)))
-    }
-
     static func cores(_ count: Int) -> String {
         String(localized: "Cores: \(count)", comment: "CPU card: the number of CPU cores of this Mac")
     }
@@ -153,13 +148,17 @@ enum SystemChart {
         static let time = "Time"
         static let value = "Value"
         static let run = "Run"
-        static let bytes = "Bytes"
         static let kind = "Kind"
-        static let bar = "Bar"
     }
 
     /// The height of the line of a medium card, which fits the card's body.
     static let mediumHeight: CGFloat = 76
+    /// The least height of the chart of a small card, which takes the rest
+    /// of the card under the number.
+    static let smallMinHeight: CGFloat = 30
+    /// The least height of the chart of a large card. The chart takes the
+    /// rest of the card, so that no strip stays empty (UI review 1124).
+    static let largeMinHeight: CGFloat = 80
 
     /// The points of `history` at `now`. `value` gives nil for a sample
     /// that has no value for this line, and that is a gap too.
@@ -316,8 +315,9 @@ enum SystemCardLayout: Equatable {
 
 /// The CPU card: the load of all cores. Small: the load and the cores.
 /// Medium: the load, the load average of 1 minute and a 2-minute line.
-/// Large: the line with an axis, the three load averages and the 3 busiest
-/// processes, which it reads only while it shows (`SystemSamplers.topProcesses`).
+/// Large: the three load averages and the line with an axis, which fills
+/// the rest of the card. It has no list of processes (Ethan, UI review
+/// 1124), so no card reads the processes of the Mac.
 struct CPUCard: View {
     let project: Project
     let size: CardSize
@@ -336,19 +336,16 @@ struct CPUCard: View {
             CPUCardContent(
                 load: load,
                 points: SystemChart.points(samplers.cpu.history, at: .now) { $0.usage * 100 },
-                top: layout == .large ? samplers.topProcesses.latest : nil,
                 layout: layout
             )
         }
         .sampling(samplers.cpu)
-        .sampling(samplers.topProcesses, when: layout == .large)
     }
 }
 
 struct CPUCardContent: View {
     let load: CPUReader.Load?
     let points: [SystemChart.Point]
-    let top: [TopProcessReader.Process]?
     let layout: SystemCardLayout
 
     var body: some View {
@@ -379,8 +376,7 @@ struct CPUCardContent: View {
                     if let text = load.flatMap({ SystemCardText.loadAverage($0.loadAverage) }) { secondary(text) }
                 }
                 chart(axis: true)
-                    .frame(height: 80)
-                processes
+                    .frame(minHeight: SystemChart.largeMinHeight, idealHeight: SystemChart.largeMinHeight, maxHeight: .infinity)
             }
         }
     }
@@ -405,32 +401,18 @@ struct CPUCardContent: View {
             accessibilityValue: SystemCardText.chartValue(points) { SystemCardText.percent($0 / 100) }
         )
     }
-
-    private var processes: some View {
-        VStack(alignment: .leading, spacing: ExtensionCardMetrics.subtitleGap) {
-            ForEach(top ?? [], id: \.pid) { process in
-                HStack {
-                    Text(verbatim: process.name)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Spacer(minLength: 8)
-                    Text(verbatim: SystemCardText.corePercent(process.percent))
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                }
-                .font(.callout)
-                .accessibilityElement(children: .combine)
-            }
-        }
-    }
 }
 
 // MARK: - Memory
 
-/// The Memory card. Small: the used memory of the total, with a gauge.
-/// Medium: the used memory, the pressure, and a bar of app, wired and
-/// compressed memory. Large: the same, and a 2-minute line of the used
-/// memory in percent of the total, with an axis.
+/// The Memory card: one stacked area chart of app, wired and compressed
+/// memory over 2 minutes, in percent of the total, so that its top edge is
+/// the used memory (Ethan, UI review 1124). It replaces the bar of the parts
+/// and the line of the used memory. Small: the used memory and the chart,
+/// with no legend and no axis. Medium: the used memory, the total and the
+/// pressure, and the chart with its legend. Large: the used memory, the
+/// total and the pressure over the chart, with its legend and an axis,
+/// which fills the rest of the card.
 struct MemoryCard: View {
     let project: Project
     let size: CardSize
@@ -447,6 +429,7 @@ struct MemoryCard: View {
         ) {
             MemoryCardContent(
                 use: use,
+                parts: MemoryCardContent.partPoints(sampler.history, at: .now),
                 usedPercent: SystemChart.points(sampler.history, at: .now) { MemoryCardContent.usedPercent($0) },
                 layout: SystemCardLayout(size: size, onLattice: onLattice)
             )
@@ -457,80 +440,88 @@ struct MemoryCard: View {
 
 struct MemoryCardContent: View {
     let use: MemoryReader.Use?
+    /// The points of the chart: one line for each part (`Point.line` is the
+    /// index in `parts`), which the chart stacks.
+    let parts: [SystemChart.Point]
+    /// The used memory in percent, for the chart's text value.
     let usedPercent: [SystemChart.Point]
     let layout: SystemCardLayout
 
-    /// The value of a sample on the Large chart: the used memory in percent
-    /// of the total, on a scale of 0 to 100. The design had a line of the
-    /// pressure level, but the level is "Normal" almost all the time, so
-    /// that line lay flat on the bottom edge of an empty chart (UI review
-    /// 1100). The pressure stays in the text over the bar.
+    /// The used memory in percent of the total, on a scale of 0 to 100: the
+    /// top edge of the stacked chart.
     static func usedPercent(_ use: MemoryReader.Use) -> Double? {
         guard use.total > 0 else { return nil }
         return min(Double(use.used) / Double(use.total), 1) * 100
     }
 
-    /// The parts of the used memory, in the order of the bar.
-    static func parts(_ use: MemoryReader.Use) -> [(name: String, bytes: UInt64)] {
+    /// The part at `index` (`partBytes`) in percent of the total. The three
+    /// parts of a sample have one sum, the used memory, which is at most 100.
+    static func partPercent(_ use: MemoryReader.Use, at index: Int) -> Double? {
+        guard use.total > 0 else { return nil }
+        let parts = partBytes(use)
+        let scale = 100 / Double(max(use.total, use.used))
+        return Double(parts[index]) * scale
+    }
+
+    /// The bytes of the parts, in the order of the stack: app at the bottom,
+    /// then wired, then compressed.
+    static func partBytes(_ use: MemoryReader.Use) -> [UInt64] {
+        [use.app, use.wired, use.compressed]
+    }
+
+    /// The names of the parts, as Activity Monitor names them, in the order
+    /// of `partBytes`.
+    static var partNames: [String] {
         [
-            (String(localized: "App", comment: "Memory card: the memory of apps, as in Activity Monitor"), use.app),
-            (String(localized: "Wired", comment: "Memory card: the wired memory, as in Activity Monitor"), use.wired),
-            (String(localized: "Compressed", comment: "Memory card: the compressed memory, as in Activity Monitor"), use.compressed),
+            String(localized: "App", comment: "Memory card: the memory of apps, as in Activity Monitor"),
+            String(localized: "Wired", comment: "Memory card: the wired memory, as in Activity Monitor"),
+            String(localized: "Compressed", comment: "Memory card: the compressed memory, as in Activity Monitor"),
         ]
     }
 
-    /// The parts as the segments of one bar, each from the end of the one
-    /// before it.
-    static func segments(_ parts: [(name: String, bytes: UInt64)]) -> [Segment] {
-        var start = 0.0
-        return parts.map { part in
-            let end = start + Double(part.bytes)
-            defer { start = end }
-            return Segment(name: part.name, start: start, end: end)
+    /// The points of the stacked chart: each part of each sample of
+    /// `history`, with the part's index as its line. A sample with no value
+    /// is a gap in each part, and a pause is a gap in each part too.
+    static func partPoints(_ history: SampleHistory<MemoryReader.Use>, at now: ContinuousClock.Instant) -> [SystemChart.Point] {
+        (0 ..< 3).flatMap { index in
+            SystemChart.points(history, at: now, line: index) { partPercent($0, at: index) }
         }
-    }
-
-    /// One part of the memory bar.
-    struct Segment {
-        let name: String
-        let start: Double
-        let end: Double
     }
 
     var body: some View {
         switch layout {
         case .small:
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 6) {
                 SystemCardNumber(text: use.map { SystemCardText.bytes($0.used) })
-                if let use {
-                    secondary(SystemCardText.ofTotal(use.total))
-                    Gauge(value: Double(use.used), in: 0 ... Double(max(use.total, 1))) {}
-                        .gaugeStyle(.accessoryLinearCapacity)
-                        .padding(.top, 4)
-                        .accessibilityHidden(true)
-                }
+                MemoryStackChart(parts: parts, usedPercent: usedPercent, showsAxis: false, showsLegend: false)
+                    .frame(minHeight: SystemChart.smallMinHeight, idealHeight: SystemChart.smallMinHeight, maxHeight: .infinity)
             }
         case .medium:
-            summary
-        case .large:
-            VStack(alignment: .leading, spacing: 8) {
-                summary
-                usedChart
-            }
-        }
-    }
-
-    private var summary: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
+            HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     SystemCardNumber(text: use.map { SystemCardText.bytes($0.used) })
-                    if let use { secondary(SystemCardText.ofTotal(use.total)) }
+                    if let use {
+                        secondary(SystemCardText.ofTotal(use.total))
+                        secondary(SystemCardText.pressure(use.pressure))
+                    }
                 }
-                Spacer(minLength: 8)
-                if let use { secondary(SystemCardText.pressure(use.pressure)) }
+                .fixedSize()
+                MemoryStackChart(parts: parts, usedPercent: usedPercent, showsAxis: false, showsLegend: true)
+                    .frame(height: SystemChart.mediumHeight)
             }
-            if let use { bar(use) }
+        case .large:
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        SystemCardNumber(text: use.map { SystemCardText.bytes($0.used) })
+                        if let use { secondary(SystemCardText.ofTotal(use.total)) }
+                    }
+                    Spacer(minLength: 8)
+                    if let use { secondary(SystemCardText.pressure(use.pressure)) }
+                }
+                MemoryStackChart(parts: parts, usedPercent: usedPercent, showsAxis: true, showsLegend: true)
+                    .frame(minHeight: SystemChart.largeMinHeight, idealHeight: SystemChart.largeMinHeight, maxHeight: .infinity)
+            }
         }
     }
 
@@ -540,42 +531,47 @@ struct MemoryCardContent: View {
             .foregroundStyle(.secondary)
             .lineLimit(1)
     }
+}
 
-    private func bar(_ use: MemoryReader.Use) -> some View {
-        let parts = Self.parts(use)
-        let segments = Self.segments(parts)
-        return Chart(segments, id: \.name) { segment in
-            BarMark(
-                xStart: .value(SystemChart.Plot.bytes, segment.start),
-                xEnd: .value(SystemChart.Plot.bytes, segment.end),
-                y: .value(SystemChart.Plot.bar, SystemChart.Plot.bar),
-                height: .fixed(8)
+/// The stacked area chart of the Memory card: Swift Charts' own stacking of
+/// one `AreaMark` for each part, on a scale of 0 to 100. Each part of each
+/// run is its own series, so no area crosses a gap. The colors are fixed
+/// system colors, the identity of each part (root `AGENTS.md`).
+struct MemoryStackChart: View {
+    let parts: [SystemChart.Point]
+    let usedPercent: [SystemChart.Point]
+    let showsAxis: Bool
+    let showsLegend: Bool
+
+    static let colors = [Color(nsColor: .systemBlue), Color(nsColor: .systemGreen), Color(nsColor: .systemOrange)]
+
+    var body: some View {
+        let names = MemoryCardContent.partNames
+        let chart = Chart(parts) { point in
+            AreaMark(
+                x: .value(SystemChart.Plot.time, point.age),
+                y: .value(SystemChart.Plot.value, point.value),
+                series: .value(SystemChart.Plot.run, point.series),
+                stacking: .standard
             )
-            .foregroundStyle(by: .value(SystemChart.Plot.kind, segment.name))
+            .foregroundStyle(by: .value(SystemChart.Plot.kind, names[point.line]))
         }
-        .chartForegroundStyleScale(domain: parts.map(\.name), range: [
-            Color(nsColor: .systemBlue), Color(nsColor: .systemGreen), Color(nsColor: .systemOrange),
-        ])
-        .chartXScale(domain: 0 ... Double(max(use.total, 1)))
+        .chartForegroundStyleScale(domain: names, range: Self.colors)
+        .chartXScale(domain: SystemChart.span)
+        .chartYScale(domain: 0 ... 100)
         .chartXAxis(.hidden)
-        .chartYAxis(.hidden)
-        .chartLegend(position: .bottom, alignment: .leading, spacing: 4)
-        .frame(height: 30)
+        .chartYAxis(showsAxis ? .automatic : .hidden)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: parts.map { "\($0.name) \(SystemCardText.bytes($0.bytes))" }.joined(separator: ", ")))
-    }
-
-    private var usedChart: some View {
-        SystemLineChart(
-            points: usedPercent,
-            yDomain: 0 ... 100,
-            showsAxis: true,
-            accessibilityLabel: String(
-                localized: "Memory used",
-                comment: "Memory card: the accessibility label of the chart of the used memory"
-            ),
-            accessibilityValue: SystemCardText.chartValue(usedPercent) { SystemCardText.percent($0 / 100) }
-        )
+        .accessibilityLabel(Text(verbatim: String(
+            localized: "Memory used",
+            comment: "Memory card: the accessibility label of the chart of the used memory"
+        )))
+        .accessibilityValue(Text(verbatim: SystemCardText.chartValue(usedPercent) { SystemCardText.percent($0 / 100) }))
+        if showsLegend {
+            chart.chartLegend(position: .bottom, alignment: .leading, spacing: 4)
+        } else {
+            chart.chartLegend(.hidden)
+        }
     }
 }
 
@@ -660,16 +656,15 @@ struct NetworkCardContent: View {
 // MARK: - Sampling
 
 extension View {
-    /// Makes this card a user of `sampler` while it shows and `active` is
-    /// true, with its window's gate (`CardRunGate`).
-    func sampling(_ sampler: SystemSampler<some SystemReader>, when active: Bool = true) -> some View {
-        modifier(SamplingModifier(sampler: sampler, active: active))
+    /// Makes this card a user of `sampler` while it shows, with its
+    /// window's gate (`CardRunGate`).
+    func sampling(_ sampler: SystemSampler<some SystemReader>) -> some View {
+        modifier(SamplingModifier(sampler: sampler))
     }
 }
 
 private struct SamplingModifier<Reader: SystemReader>: ViewModifier {
     let sampler: SystemSampler<Reader>
-    let active: Bool
 
     @Environment(AppState.self)
     private var appState
@@ -677,8 +672,7 @@ private struct SamplingModifier<Reader: SystemReader>: ViewModifier {
     private var windowState: WindowState?
 
     func body(content: Content) -> some View {
-        content.task(id: active) {
-            guard active else { return }
+        content.task {
             let (appState, windowState) = (appState, windowState)
             await sampler.use {
                 guard let windowState else { return NSApp.isActive }

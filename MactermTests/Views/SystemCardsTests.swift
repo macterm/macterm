@@ -12,7 +12,6 @@ struct SystemCardsTests {
     @Test
     func the_texts_format_the_values() {
         #expect(SystemCardText.percent(0.234) == "23%")
-        #expect(SystemCardText.corePercent(212) == "212%")
         #expect(SystemCardText.cores(10) == "Cores: 10")
         let load = [4.123, 3.8, 3.02].map { $0.formatted(.number.precision(.fractionLength(2))) }
         #expect(SystemCardText.loadAverage([4.123, 3.8, 3.02]) == "Load \(load[0]) \(load[1]) \(load[2])")
@@ -60,10 +59,31 @@ struct SystemCardsTests {
     }
 
     @Test
-    func the_memory_bar_puts_each_part_after_the_one_before() {
-        let segments = MemoryCardContent.segments([("App", 8), ("Wired", 2), ("Compressed", 3)])
-        #expect(segments.map(\.start) == [0, 8, 10])
-        #expect(segments.map(\.end) == [8, 10, 13])
+    func the_parts_of_the_memory_chart_stack_to_the_used_memory() {
+        let use = MemoryReader.Use(total: 200, app: 60, wired: 20, compressed: 40, free: 80, pressure: .normal)
+        let parts = (0 ..< 3).compactMap { MemoryCardContent.partPercent(use, at: $0) }
+        #expect(parts == [30, 10, 20])
+        #expect(parts.reduce(0, +) == MemoryCardContent.usedPercent(use))
+        let over = MemoryReader.Use(total: 10, app: 15, wired: 5, compressed: 0, free: 0, pressure: nil)
+        #expect((0 ..< 3).compactMap { MemoryCardContent.partPercent(over, at: $0) }.reduce(0, +) == 100)
+        let none = MemoryReader.Use(total: 0, app: 1, wired: 0, compressed: 0, free: 0, pressure: nil)
+        #expect(MemoryCardContent.partPercent(none, at: 0) == nil)
+    }
+
+    @Test
+    func each_part_of_each_run_is_its_own_series_at_the_same_times() {
+        var history = SampleHistory<MemoryReader.Use>(cadence: .seconds(2))
+        let use = MemoryReader.Use(total: 100, app: 10, wired: 20, compressed: 30, free: 5, pressure: nil)
+        for second in [0, 2, 20] {
+            history.append(use, at: start + .seconds(second))
+        }
+        let points = MemoryCardContent.partPoints(history, at: start + .seconds(20))
+        #expect(points.count == 9)
+        #expect(Set(points.map(\.series)).count == 6)
+        #expect(Set(points.map(\.id)).count == 9)
+        for line in 0 ..< 3 {
+            #expect(points.filter { $0.line == line }.map(\.age) == [-20, -18, 0])
+        }
     }
 
     @Test
@@ -114,7 +134,8 @@ struct SystemCardsTests {
     @Test
     func the_used_memory_is_app_wired_and_compressed() {
         let use = MemoryReader.Use(total: 100, app: 10, wired: 20, compressed: 30, free: 5, pressure: nil)
-        #expect(MemoryCardContent.parts(use).map(\.bytes) == [10, 20, 30])
+        #expect(MemoryCardContent.partBytes(use) == [10, 20, 30])
+        #expect(MemoryCardContent.partNames == ["App", "Wired", "Compressed"])
     }
 
     @Test
@@ -144,15 +165,9 @@ struct SystemCardsTests {
 
     @Test(arguments: [CardSize.small, .medium, .large])
     func the_cpu_card_fits_each_size(size: CardSize) {
-        let top = [
-            TopProcessReader.Process(pid: 1, name: "swift-frontend-with-a-long-name", percent: 212),
-            TopProcessReader.Process(pid: 2, name: "node", percent: 48),
-            TopProcessReader.Process(pid: 3, name: "WindowServer", percent: 11),
-        ]
         let content = CPUCardContent(
             load: CPUReader.Load(usage: 1, cores: 24, loadAverage: [12.34, 10.5, 9.99]),
             points: Self.points,
-            top: top,
             layout: SystemCardLayout(size: size, onLattice: true)
         )
         let (needed, card) = Self.height(content, size: size)
@@ -161,7 +176,12 @@ struct SystemCardsTests {
 
     @Test(arguments: [CardSize.small, .medium, .large])
     func the_memory_card_fits_each_size(size: CardSize) {
-        let content = MemoryCardContent(use: Self.use, usedPercent: Self.points, layout: SystemCardLayout(size: size, onLattice: true))
+        let content = MemoryCardContent(
+            use: Self.use,
+            parts: Self.points,
+            usedPercent: Self.points,
+            layout: SystemCardLayout(size: size, onLattice: true)
+        )
         let (needed, card) = Self.height(content, size: size)
         #expect(needed <= card, "Memory \(size): \(needed) pt of \(card) pt")
     }
