@@ -144,7 +144,7 @@ extension Project {
     /// nil for a project with the name that a user gave it.
     static func localizedName(alias: String?) -> LocalizedStringResource? {
         switch alias {
-        case PinnedTabs.alias: "Pinned"
+        case PinnedTabs.alias: LocalizedStringResource("Pinned", comment: "Name of the group of pinned tabs: window title")
         case ScratchTabs.alias: "Scratch Tabs"
         case QuickTerminalService.alias: "Quick Terminal"
         default: nil

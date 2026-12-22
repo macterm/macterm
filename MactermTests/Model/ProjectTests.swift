@@ -23,11 +23,19 @@ struct ProjectTests {
         }
     }
 
-    /// The tests run in English, where the shown name is the stored name.
+    /// The stored name differs from the shown one here, as it does in Korean
+    /// or Chinese (the tests run in English). The project screen, the palette
+    /// and the menus show the shown name. The CLI prints the stored one.
     @Test
-    func the_stored_name_of_a_hidden_project_is_its_english_name() {
-        for project in [PinnedTabs.newProject(), ScratchTabs.newProject(), QuickTerminalService.newProject()] {
-            #expect(project.displayName == project.name)
+    func the_gui_shows_the_localized_name_and_the_cli_prints_the_stored_name() {
+        let store = TestModel.projectStore(TestModel.appState())
+        for (hidden, shown) in [(PinnedTabs.newProject(), "Pinned"), (ScratchTabs.newProject(), "Scratch Tabs")] {
+            var project = hidden
+            project.name = "stored"
+            #expect(project.displayName == shown)
+            #expect(SidebarTree.names(of: project, in: store) == [shown])
+            #expect(SidebarTree.pathName(of: project, in: store) == shown)
+            #expect(SidebarTree.typedPathName(of: project, in: store) == "stored")
         }
     }
 

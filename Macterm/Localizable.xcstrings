@@ -8535,6 +8535,7 @@
       }
     },
     "Pinned" : {
+      "comment" : "Name of the group of pinned tabs: window title",
       "localizations" : {
         "ko" : {
           "stringUnit" : {

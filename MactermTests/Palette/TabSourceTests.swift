@@ -138,10 +138,10 @@ struct TabSourceTests {
         try #require(scratch.splitRoot.allPanes().first).applyForeground(SessionForeground(comm: "scratchprog", command: "scratchprog"))
 
         let pinnedItem = try #require(fx.items("pinnedprog").first)
-        #expect(pinnedItem.subtitle == PinnedTabs.name)
+        #expect(pinnedItem.subtitle == PinnedTabs.newProject().displayName)
         #expect(pinnedItem.subtitlePath == nil)
         let scratchItem = try #require(fx.items("scratchprog").first)
-        #expect(scratchItem.subtitle == ScratchTabs.name)
+        #expect(scratchItem.subtitle == ScratchTabs.newProject().displayName)
         #expect(scratchItem.subtitlePath == nil)
     }
 

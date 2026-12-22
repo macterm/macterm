@@ -111,17 +111,16 @@ enum SidebarTree {
     /// The path of names of a project as a plain GUI string shows it
     /// (`Work › api`, `Project.displayPathText`): an alert, a menu item, a
     /// VoiceOver label, Spotlight and Shortcuts. A view draws `names(of:in:)`
-    /// with `ProjectPathText`, which draws the separator dim. A hidden
-    /// project has its localized name (`Project.displayName`).
+    /// with `ProjectPathText`, which draws the separator dim.
     static func pathName(of project: Project, in store: ProjectStore) -> String {
-        Project.displayPathText(names(of: project, in: store).dropLast() + [project.displayName])
+        Project.displayPathText(names(of: project, in: store))
     }
 
     /// The path of names of a project as a user types it (`Work > api`,
     /// `Project.pathText`). The CLI prints it. A project name has no `>`
     /// (`Project.nameRefusal`), so the path reads one way.
     static func typedPathName(of project: Project, in store: ProjectStore) -> String {
-        Project.pathText(names(of: project, in: store))
+        Project.pathText(storedNames(of: project, in: store))
     }
 
     /// The projects that a typed path names (`Project.pathNames`): with
@@ -133,12 +132,25 @@ enum SidebarTree {
         guard let last = wanted.last else { return [] }
         return store.projects.filter { project in
             guard project.name == last else { return false }
-            return wanted.count == 1 || names(of: project, in: store) == wanted
+            return wanted.count == 1 || storedNames(of: project, in: store) == wanted
         }
     }
 
-    /// The names of `project` and the projects above it, top first.
+    /// The names of `project` and the projects above it, top first, as the
+    /// GUI shows them (`Project.displayName`). A hidden project has a
+    /// localized name.
     static func names(of project: Project, in store: ProjectStore) -> [String] {
-        store.ancestors(of: project.id).reversed().compactMap { store.row($0)?.name } + [project.name]
+        lineage(of: project, in: store).map(\.displayName)
+    }
+
+    /// The same names as the model stores them, for the CLI and for a typed
+    /// path.
+    private static func storedNames(of project: Project, in store: ProjectStore) -> [String] {
+        lineage(of: project, in: store).map(\.name)
+    }
+
+    /// The projects above `project`, top first, and `project`.
+    private static func lineage(of project: Project, in store: ProjectStore) -> [Project] {
+        store.ancestors(of: project.id).reversed().compactMap { store.row($0) } + [project]
     }
 }
