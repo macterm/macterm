@@ -5,9 +5,10 @@ import SwiftUI
 /// window's split view. It is a side panel with the surface of the Project Insights panel
 /// (`glassPanel`, `GlassPanelMetrics.sidePanelCornerRadius`), mirrored on the
 /// leading side: it starts below the toolbar and keeps the same inset from
-/// the window content. It has no plus button: the button is in the
-/// sidebar's part of the toolbar, which a collapsed sidebar does not show
-/// (`SidebarAddButton`, issue 1057).
+/// the window content.
+///
+/// The rows end at the footer, and the footer is on the same glass as the
+/// rows (`SidebarContent.rowsEndAtFooter`, issue 0938).
 struct SidebarOverlayPanel: View {
     let width: CGFloat
     let chromeHidden: Bool
@@ -43,7 +44,11 @@ struct SidebarOverlayPanel: View {
     }
 
     private var rows: some View {
-        SidebarContent(presentation: presentation, isInteractive: isInteractive)
+        SidebarContent(
+            presentation: presentation,
+            isInteractive: isInteractive,
+            isOverlay: true
+        )
     }
 }
 

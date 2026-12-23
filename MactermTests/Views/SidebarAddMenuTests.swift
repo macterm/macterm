@@ -5,7 +5,7 @@ import Testing
 /// The menu of the sidebar's plus button (issue 1057): its items, their
 /// keybinds, and no chord of its own. A click makes a new menu.
 @MainActor
-struct SidebarAddButtonTests {
+struct SidebarAddMenuTests {
     private func context() -> AppCommandContext {
         let state = TestModel.appState()
         return AppCommandContext(appState: state, projectStore: TestModel.projectStore(state))
@@ -47,11 +47,5 @@ struct SidebarAddButtonTests {
         #expect(menu.items.contains { !$0.keyEquivalent.isEmpty })
         #expect(menu.delegate == nil)
         #expect(menu.supermenu == nil)
-    }
-
-    @Test
-    func toggle_title_says_what_a_click_does() {
-        #expect(SidebarToggleButton.title(sidebarVisible: true) == "Hide Sidebar")
-        #expect(SidebarToggleButton.title(sidebarVisible: false) == "Show Sidebar")
     }
 }

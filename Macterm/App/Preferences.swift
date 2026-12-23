@@ -491,12 +491,11 @@ final class Preferences {
         return visible
     }
 
-    /// Show the plus button in the sidebar's part of the toolbar
-    /// (`SidebarAddButton`, issue 1057). On by default. It keeps the key of
-    /// the New Project button at the foot of the sidebar, which it replaced:
-    /// a user who hid that button keeps the plus button hidden.
-    var showSidebarAddButton: Bool {
-        didSet { Keys.showSidebarAddButton.write(showSidebarAddButton, to: defaults) }
+    /// Show the plus button at the foot of the sidebar (`SidebarFooter`,
+    /// issue 1057). It keeps the key of the New Project button that it
+    /// replaced, so a user who hid that button keeps it hidden.
+    var showNewProjectButton: Bool {
+        didSet { Keys.showNewProjectButton.write(showNewProjectButton, to: defaults) }
     }
 
     /// Show a preview of a tab while the pointer rests on its sidebar row
@@ -658,13 +657,7 @@ final class Preferences {
     /// Bounds of the sidebar column, shared by the persisted width's clamp and
     /// `MainWindow`'s `navigationSplitViewColumnWidth` so a stored value can
     /// never fall outside what the column accepts.
-    ///
-    /// The minimum holds the window buttons and the toolbar's bubble of the
-    /// plus button and the sidebar toggle (`SidebarAddToolbar`). At 168 pt and
-    /// less the toolbar moved the toggle to its `>>` menu, and at 181 pt the
-    /// bubble fit (UI review 1147, macOS 27.2). 190 pt keeps a margin. The
-    /// overlay sidebar has the same bounds: it shows the same width.
-    nonisolated static let sidebarWidthRange: ClosedRange<Double> = 190 ... 400
+    nonisolated static let sidebarWidthRange: ClosedRange<Double> = 140 ... 400
     nonisolated static let defaultSidebarWidth: Double = 220
 
     /// Which appcast channel auto-updates come from. Read by `Updater`'s
@@ -1254,7 +1247,7 @@ final class Preferences {
         recentTabCandidates = Keys.recentTabCandidates.read(defaults)
         autoAssignProjectColors = Keys.autoAssignProjectColors.read(defaults)
         projectMemory = Keys.projectMemory.read(defaults)
-        showSidebarAddButton = Keys.showSidebarAddButton.read(defaults)
+        showNewProjectButton = Keys.showNewProjectButton.read(defaults)
         showSidebarTabPreview = Keys.showSidebarTabPreview.read(defaults)
         showProjectNewTabButton = Keys.showProjectNewTabButton.read(defaults)
         reconnectRemotePanes = Keys.reconnectRemotePanes.read(defaults)
@@ -1485,9 +1478,8 @@ final class Preferences {
         static let autoAssignProjectColors = PreferenceStorageKey("macterm.projects.autoAssignColors", default: false)
         static let projectMemory = PreferenceStorageKey("macterm.memory.enabled", default: false)
         static let legacyProjectMemoryPanelVisible = PreferenceStorageKey("macterm.memory.panelVisible", default: false)
+        static let showNewProjectButton = PreferenceStorageKey("macterm.sidebar.showNewProjectButton", default: true)
         static let showSidebarTabPreview = PreferenceStorageKey("macterm.sidebar.tabPreview", default: true)
-        /// The key of the old New Project button, kept (issue 1057).
-        static let showSidebarAddButton = PreferenceStorageKey("macterm.sidebar.showNewProjectButton", default: true)
         static let showProjectNewTabButton = PreferenceStorageKey("macterm.sidebar.showProjectNewTabButton", default: true)
         static let reconnectRemotePanes = PreferenceStorageKey("macterm.remote.reconnectDroppedPanes", default: true)
         static let textFilePlacement = PreferenceStorageKey("macterm.textFiles.placement", default: TextFilePlacement.split)

@@ -125,9 +125,6 @@ struct MainWindow: View {
         // fullSizeContentView window, not something we do separately. Read in
         // body so flipping the setting re-applies live.
         let chromeHidden = preferences.hideTitleBar
-        // Hidden with the sidebar: before macOS 26 a collapsed column moves
-        // its items to the toolbar's overflow menu (UI review 1113).
-        let showsSidebarAddButton = preferences.showSidebarAddButton && windowState.sidebarVisible
         return NavigationSplitView(columnVisibility: $columnVisibility) {
             SidebarContent(
                 presentation: sidebarPresentation,
@@ -138,8 +135,6 @@ struct MainWindow: View {
             // the rows while the sidebar surface still reaches the edge.
             .safeAreaPadding(.top, chromeHidden ? 8 : 0)
             .navigationSplitViewColumnWidth(
-                // Ignored as `max:` is: `WindowAppearance.clampSidebarWidth`
-                // sets both bounds on the split item.
                 min: CGFloat(Preferences.sidebarWidthRange.lowerBound),
                 // Measured to be ignored (the column comes up at its
                 // content width regardless) — kept as the honest request
@@ -153,24 +148,14 @@ struct MainWindow: View {
             .onGeometryChange(for: CGFloat.self) { proxy in
                 proxy.size.width
             } action: { width in
-                // Below the column's minimum means mid-collapse (a drag that
-                // collapses the column passes it); keep the last open width.
-                if width >= CGFloat(Preferences.sidebarWidthRange.lowerBound) - 0.5 {
-                    recordNativeSidebarWidth(width)
-                }
+                // Below the column's 140 minimum means mid-collapse; keep
+                // the last open width for the peek's exit threshold.
+                if width >= 100 { recordNativeSidebarWidth(width) }
             }
             // Hiding the toolbar removes the chrome but SwiftUI keeps its
             // titlebar safe-area inset reserved; ignoring it is what lets
             // rows actually start at the window's top edge.
             .ignoresSafeArea(chromeHidden ? .container : [], edges: .top)
-            // The plus button, left of the sidebar toggle (issue 1057), in
-            // one bubble with it on macOS 26 and later (UI review 1137). It
-            // is hidden while the sidebar is collapsed or the setting is off.
-            .modifier(SidebarAddToolbar(
-                isShown: showsSidebarAddButton,
-                windowState: windowState,
-                appState: appState, projectStore: projectStore
-            ))
         } detail: {
             ZStack {
                 // The window's NSWindow.backgroundColor (set by WindowAppearance)
@@ -393,9 +378,7 @@ struct MainWindow: View {
             // The restore sets the window's own width after this view was
             // built with the app-wide one. A write from `persistSidebarWidth`
             // is the handoff's own width again, and changes nothing.
-            // A width saved under an older, lower minimum is clamped, so the
-            // handoff and the overlay use the width that the column can take.
-            _ = sidebarWidthHandoff.adoptStoredWidth(CGFloat(Preferences.clampSidebarWidth(width)))
+            _ = sidebarWidthHandoff.adoptStoredWidth(CGFloat(width))
         }
         .onChange(of: windowState.expandedRows) {
             appState.noteWindowChanged()

@@ -645,15 +645,7 @@ enum WindowAppearance {
         return true
     }
 
-    /// The width of the sidebar column, or nil when the window has none.
-    static func sidebarWidth(window: NSWindow) -> CGFloat? {
-        guard let split = window.contentView?.firstSplitView,
-              split.arrangedSubviews.count > 1
-        else { return nil }
-        return split.arrangedSubviews[0].frame.width
-    }
-
-    /// Hold the sidebar column inside `Preferences.sidebarWidthRange`.
+    /// Cap the sidebar column at `Preferences.sidebarWidthRange`'s upper bound.
     ///
     /// `navigationSplitViewColumnWidth`'s `max:` is as much a preference as its
     /// `ideal:` — the column drags straight past it, across half the window.
@@ -666,11 +658,9 @@ enum WindowAppearance {
     /// resizes the window — and any width that slipped past before the
     /// re-assert landed is snapped back to the limit.
     ///
-    /// The minimum goes on the item the same way, because SwiftUI's `min:`
-    /// does not reach `minimumThickness` either (it stayed at 140 pt, where
-    /// the toolbar moves the sidebar toggle to its `>>` menu; UI review 1166).
-    /// It is AppKit's own stop for a drag. A width under it is a collapse on
-    /// its way, so it is not moved back.
+    /// Only the maximum is enforced. The minimum is SwiftUI's to manage: a
+    /// drag-to-collapse legitimately passes below it, and pinning
+    /// `minimumThickness` would fight that animation.
     private struct SidebarClamp {
         // A struct field, not a `static weak var` — the swiftformat and
         // swiftlint configs disagree on that modifier order and reject each
@@ -706,17 +696,15 @@ enum WindowAppearance {
         sidebarClamp = SidebarClamp(split: split, observer: observer)
     }
 
-    static func clampSidebarWidth(split: NSSplitView) {
+    private static func clampSidebarWidth(split: NSSplitView) {
         guard !isClampingSidebarWidth,
               let sidebar = split.owningSplitViewController?.splitViewItems.first,
               !sidebar.isCollapsed
         else { return }
         isClampingSidebarWidth = true
         defer { isClampingSidebarWidth = false }
-        let range = Preferences.sidebarWidthRange
-        let floor = CGFloat(range.lowerBound), limit = CGFloat(range.upperBound)
-        if sidebar.minimumThickness != floor { sidebar.minimumThickness = floor }
-        if sidebar.maximumThickness != limit { sidebar.maximumThickness = limit }
+        let limit = CGFloat(Preferences.sidebarWidthRange.upperBound)
+        sidebar.maximumThickness = limit
         if sidebar.viewController.view.frame.width > limit + 0.5 {
             split.setPosition(limit, ofDividerAt: 0)
         }
