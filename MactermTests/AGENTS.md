@@ -14,6 +14,7 @@ There is one `XxxTests.swift` for each production type. It mirrors the source pa
   - Another exception: `SidebarKeyResponderTests` hosts the real `SidebarContent` in a window that it does not show, because which view has the keys is a fact of AppKit. It clicks rows and sends keys through `NSApp.sendEvent` to a `KeyRouter` of its own.
   - Another exception: `CardEditChromeTests` clicks the remove button of the real project screen in a window that it does not show, because its place and its click target are facts of the laid-out view.
   - Another exception: `ProjectCardMenuTests` asks the real project screen for its context menus, in a window that it does not show, because which menu a click gets, the key that it shows, and that a closed menu answers no chord are facts of SwiftUI and AppKit.
+  - Another exception: `SystemCardsTests` draws a Large CPU card in a window that it does not show, and measures the gaps around its chart in the pixels, because the insets of a `GroupBox` are facts of AppKit.
   - Another exception: `MarkdownViewTests` uses the real `MarkdownView` in a window that it does not show, because the scroll place and the find bar are facts of AppKit.
   - Another exception: `PanePillTests` moves the pointer over a pill on the real `MarkdownTextView` in a window that it shows, because the text sets its cursor only in a window on screen.
   - Another exception: `MarkdownPaneTests` hosts `SplitTreeView` in a window that it does not show, because only a body shows that a leaf with a Markdown file makes no terminal view.

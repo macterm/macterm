@@ -196,4 +196,76 @@ struct SystemCardsTests {
         let (needed, card) = Self.height(content, size: size)
         #expect(needed <= card, "Network \(size): \(needed) pt of \(card) pt")
     }
+
+    // MARK: - Insets
+
+    /// The axis of a large chart has 0, 50 and 100 only, and each label
+    /// stays in the chart (UI review 1169).
+    @Test
+    func the_percent_axis_labels_stay_in_the_chart() {
+        #expect(SystemChart.percentLabelAnchor(0) == .bottomLeading)
+        #expect(SystemChart.percentLabelAnchor(50) == .leading)
+        #expect(SystemChart.percentLabelAnchor(100) == .topLeading)
+    }
+
+    /// The Large CPU chart ends as far from the bottom edge of the box as
+    /// from its leading edge (UI review 1169: 10 pt and 15 pt). The gaps
+    /// are facts of the drawn box, so the test draws it in a window and
+    /// measures the pixels.
+    @Test
+    func the_large_cpu_chart_has_the_same_inset_at_the_bottom_as_at_the_side() async throws {
+        let points = (0 ..< 60).map { SystemChart.Point(id: $0, age: Double($0 * 2 - 120), value: 40 + Double($0 % 20), run: 0) }
+        let content = CPUCardContent(
+            load: CPUReader.Load(usage: 0.5, cores: 10, loadAverage: [3.1, 2.9, 2.5]),
+            points: points,
+            layout: .large
+        )
+        let side = ProjectScreenGrid.length(2)
+        let margin: CGFloat = 20
+        let view = SystemCardBox(title: "CPU", symbol: "cpu", isRemote: false, accessibilityLabel: "") { content }
+            .frame(width: side, height: side)
+            .padding(margin)
+            .background(Color.white)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: side + 2 * margin, height: side + 2 * margin),
+            styleMask: [.borderless], backing: .buffered, defer: false
+        )
+        window.appearance = NSAppearance(named: .aqua)
+        window.contentView = NSHostingView(rootView: view)
+        window.alphaValue = 0
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil) }
+        try await Task.sleep(for: .milliseconds(300))
+        let host = try #require(window.contentView)
+        host.layoutSubtreeIfNeeded()
+        let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: rep)
+        let scale = CGFloat(rep.pixelsWide) / host.bounds.width
+
+        func color(_ x: Int, _ y: Int) -> [CGFloat] {
+            guard let color = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return [] }
+            return [color.redComponent, color.greenComponent, color.blueComponent]
+        }
+        func differs(_ one: [CGFloat], _ other: [CGFloat], by limit: CGFloat) -> Bool {
+            zip(one, other).map { abs($0 - $1) }.reduce(0, +) > limit
+        }
+        // The box: its fill is a little darker than the white around it.
+        let white = color(1, 1)
+        let rows = (0 ..< rep.pixelsHigh).filter { differs(color(rep.pixelsWide / 2, $0), white, by: 0.02) }
+        let columns = (0 ..< rep.pixelsWide).filter { differs(color($0, rep.pixelsHigh / 2), white, by: 0.02) }
+        let top = try #require(rows.first), bottom = try #require(rows.last)
+        let left = try #require(columns.first), right = try #require(columns.last)
+        // The ink in the box: the text, the chart and its gridlines.
+        let fill = color(rep.pixelsWide / 2, top + 6)
+        var inkLeft = Int.max, inkBottom = 0
+        for y in (top + 8) ... (bottom - 8) {
+            for x in (left + 8) ... (right - 8) where differs(color(x, y), fill, by: 0.12) {
+                inkLeft = min(inkLeft, x)
+                inkBottom = max(inkBottom, y)
+            }
+        }
+        let leading = CGFloat(inkLeft - left) / scale
+        let trailing = CGFloat(bottom - inkBottom) / scale
+        #expect(abs(leading - trailing) <= 1, "leading \(leading) pt, bottom \(trailing) pt")
+    }
 }

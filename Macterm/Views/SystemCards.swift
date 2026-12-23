@@ -160,14 +160,25 @@ enum SystemChart {
     /// rest of the card, so that no strip stays empty (UI review 1124).
     static let largeMinHeight: CGFloat = 80
 
-    /// The y axis of a chart of 0 to 100. Each label is above its gridline,
-    /// and the top label is under its gridline, so that no label goes out
-    /// of the chart. The default labels went past the bottom of the plot,
-    /// and the "0" was near the edge of the card (UI review 1151).
+    /// The y axis of a chart of 0 to 100: 0, 50 and 100 only (UI review
+    /// 1169). No label goes out of the chart: the 0 is above its gridline,
+    /// the 100 under its gridline, and the 50 on its gridline, so that the
+    /// three labels are evenly spaced. The default labels went past the
+    /// bottom of the plot, near the edge of the card (UI review 1151).
     static var percentAxis: some AxisContent {
-        AxisMarks { value in
+        AxisMarks(values: [0.0, 50.0, 100.0]) { value in
             AxisGridLine()
-            AxisValueLabel(anchor: value.index == value.count - 1 ? .topLeading : .bottomLeading)
+            AxisValueLabel(anchor: percentLabelAnchor(value.as(Double.self)))
+        }
+    }
+
+    /// Where a label of `percentAxis` goes against the point of its value
+    /// on the trailing edge of the plot.
+    static func percentLabelAnchor(_ value: Double?) -> UnitPoint {
+        switch value {
+        case 0: .bottomLeading
+        case 100: .topLeading
+        default: .leading
         }
     }
 
@@ -261,7 +272,10 @@ struct SystemCardBox<Content: View>: View {
                 content
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
-            .padding(ExtensionCardMetrics.padding)
+            // The full inset at the bottom too: an extension card's padding
+            // leaves half the gap there for the space under its last row,
+            // and a chart has no such space (UI review 1169).
+            .padding(ExtensionCardMetrics.inset)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: accessibilityLabel))
