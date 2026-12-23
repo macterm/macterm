@@ -900,8 +900,9 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     /// told otherwise. Flipping it back on makes the renderer rebuild the
     /// cells and draw at once (its `.visible` mailbox message), so no separate
     /// refresh is needed, and clearing it re-derives occlusion from the window
-    /// as before. A detached view keeps its last frame size, so the frame it
-    /// draws has the pane's real proportions rather than the incubator's.
+    /// as before. The size of a view that no window draws comes from a
+    /// window's pane area after that window settled it
+    /// (`BackgroundTabLayout`).
     var rendersForPreview = false {
         didSet {
             guard oldValue != rendersForPreview else { return }

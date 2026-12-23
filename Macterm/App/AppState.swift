@@ -310,7 +310,10 @@ final class AppState {
     func windowDidClose(_ nsWindow: NSWindow) {
         sidebarTabPreview.dismiss()
         // A window that closes during Edit Cards keeps its edits.
-        if let window = windowRegistry.state(for: nsWindow) { endEditingCards(in: window) }
+        if let window = windowRegistry.state(for: nsWindow) {
+            endEditingCards(in: window)
+            paneAreas.forget(window.id)
+        }
         windowRegistry.state(for: nsWindow)?.forgetPalette()
         WindowAppearance.forgetSidebarWidthRestore(for: nsWindow)
         forgetWindowState(for: nsWindow)
@@ -1009,8 +1012,14 @@ final class AppState {
     /// Starts a background pane's shell off-screen (the incubator). A seam so
     /// unit tests of the eager pinned-tab launch never create real ghostty
     /// surfaces (and thus never spawn shells) inside the test host.
+    ///
+    /// The pane's view starts at the size that its tab has in the pane area
+    /// of a window (`backgroundPaneSize`), not at the incubator's own size.
     @ObservationIgnored
-    var incubatePane: (Pane) -> Void = { SurfaceIncubator.shared.warm($0) }
+    lazy var incubatePane: (Pane) -> Void = { [weak self] pane in
+        SurfaceIncubator.shared.warm(pane, size: self?.backgroundPaneSize(of: pane))
+    }
+
     /// The one dialog awaiting the user — a staged confirmation or a notice.
     /// Set through `present`, cleared through `confirmPendingDialog` /
     /// `dismissPendingDialog` (see `AppState+Dialogs`); presented by the one
@@ -1087,6 +1096,24 @@ final class AppState {
     /// The preview of a sidebar tab under the pointer (issue 0972).
     @ObservationIgnored
     lazy var sidebarTabPreview = SidebarTabPreview(tabCycler: tabCycler) { [weak self] in self }
+
+    /// The pane area of each window, and when a new one settles, for the
+    /// tabs that no window shows (`BackgroundTabLayout`).
+    @ObservationIgnored
+    lazy var paneAreas: PaneAreas = {
+        let areas = PaneAreas()
+        areas.isResizing = { [weak self] id in
+            guard let self, let window = windows.first(where: { $0.id == id }) else { return false }
+            return nsWindow(for: window)?.inLiveResize ?? false
+        }
+        return areas
+    }()
+
+    /// Lays out one tab that no window shows at its size in a pane area, and
+    /// returns the panes that got a new size. A seam so tests count the
+    /// layouts without a surface.
+    @ObservationIgnored
+    var layOutBackgroundTab: (TerminalTab, CGSize) -> [Pane] = { tab, size in BackgroundTabLayout.layOut(tab, in: size) }
 
     /// Closes the scratch tabs that nobody used (Settings → General).
     @ObservationIgnored
@@ -1441,6 +1468,7 @@ final class AppState {
         model.onTabsMoved = { [weak self] moves in self?.tabsMovedInModel(moves) }
         model.onForeignTabListChanged = { [weak self] projects in self?.tabListChangedByAnotherClient(projects) }
         model.onProjectsMoved = { [weak self] moves in self?.projectsMovedInModel(moves) }
+        model.onTabsChanged = { [weak self] ids in self?.layOutBackgroundTabs(ids: ids) }
         modelConnection.onInstall = { [weak self] state in self?.modelDidInstall(state) }
         let autoTileToken = NotificationCenter.default.addObserver(
             forName: .autoTilingEnabledDidChange,

@@ -222,6 +222,10 @@ final class ModelMirror {
     /// in the order of the project list. Never from `install`.
     @ObservationIgnored var onProjectsMoved: (([ProjectMove]) -> Void)?
 
+    /// Tabs that a `tab.set` changed in a batch, by any client: a split, a
+    /// close, a zoom, a ratio, a move. Never from `install`.
+    @ObservationIgnored var onTabsChanged: ((Set<UUID>) -> Void)?
+
     /// A project that went into another parent (nil: the top level) in one
     /// batch.
     struct ProjectMove: Equatable {
@@ -449,6 +453,7 @@ final class ModelMirror {
             removed: removed,
             source: .batch(foreign: batch.cause == nil, tabOrder: tabOrder)
         )
+        if !changedTabs.isEmpty { onTabsChanged?(Set(changedTabs.map(uuid))) }
     }
 
     /// Applies the values of a batch to `data`. Returns the ids of the tabs
