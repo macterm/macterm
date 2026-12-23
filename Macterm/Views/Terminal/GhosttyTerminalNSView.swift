@@ -1806,12 +1806,12 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
 
     private func contextMenu() -> NSMenu {
         let menu = NSMenu(title: String(localized: "Terminal", comment: "Title of the right-click menu of a pane"))
-        // Auto-enabling would override every `isEnabled` below: with no
-        // `validateMenuItem` on the target, AppKit enables any item whose target
-        // responds to its action, which is what kept Paste enabled on an empty
-        // pasteboard. Off, the explicit states (Paste, Jump to Top/Bottom) hold.
+        // Auto-enabling would override every `isEnabled` below: the items
+        // target this view, and its `validateMenuItem` answers only the Edit
+        // menu's actions. Off, the explicit states (Paste, Jump to Top/Bottom)
+        // hold.
         menu.autoenablesItems = false
-        if let surface, ghostty_surface_has_selection(surface) {
+        if canCopy {
             let copy = NSMenuItem(title: String(localized: "Copy"), action: #selector(handleCopy), keyEquivalent: "")
             copy.target = self
             GhosttyKeyEquivalent.apply(action: "copy_to_clipboard", in: GhosttyApp.shared.config, to: copy)
@@ -1819,7 +1819,7 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         }
         let paste = NSMenuItem(title: String(localized: "Paste"), action: #selector(handlePaste), keyEquivalent: "")
         paste.target = self
-        paste.isEnabled = GhosttyCallbacks.hasPasteboardContent(in: pasteboard)
+        paste.isEnabled = canPaste
         GhosttyKeyEquivalent.apply(action: "paste_from_clipboard", in: GhosttyApp.shared.config, to: paste)
         menu.addItem(paste)
         if OnDeviceModel.availability == .available {

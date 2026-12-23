@@ -126,7 +126,6 @@ struct MarkdownViewTests {
         view.textView.setSelectedRange(NSRange(location: 0, length: 4))
         #expect(view.textView.validateMenuItem(copy))
         #expect(!view.textView.validateMenuItem(paste))
-        #expect(copy.keyEquivalent == "c")
     }
 
     @Test

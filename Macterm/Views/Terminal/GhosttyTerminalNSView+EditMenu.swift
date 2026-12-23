@@ -39,13 +39,24 @@ extension GhosttyTerminalNSView: NSMenuItemValidation {
         switch item.action {
         case #selector(copy(_:)):
             GhosttyKeyEquivalent.apply(action: "copy_to_clipboard", in: GhosttyApp.shared.config, to: item)
-            return surface.map(ghostty_surface_has_selection) ?? false
+            return canCopy
         case #selector(paste(_:)):
             GhosttyKeyEquivalent.apply(action: "paste_from_clipboard", in: GhosttyApp.shared.config, to: item)
-            return surface != nil && GhosttyCallbacks.hasPasteboardContent(in: pasteboard)
+            return canPaste
         default:
             return true
         }
+    }
+
+    /// Copy has something to copy: the pane has a selection. The Edit menu
+    /// and the context menu both read it.
+    var canCopy: Bool {
+        surface.map(ghostty_surface_has_selection) ?? false
+    }
+
+    /// Paste has something to paste, into a pane with a surface.
+    var canPaste: Bool {
+        surface != nil && GhosttyCallbacks.hasPasteboardContent(in: pasteboard)
     }
 }
 
