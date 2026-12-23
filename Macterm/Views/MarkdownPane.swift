@@ -64,8 +64,10 @@ struct MarkdownPane: View {
                                 .transition(.opacity)
                         }
                     }
-                    .modifier(PanePillRow())
-                    .padding(8)
+                    .modifier(PanePillRow(barHeight: surface.markdownFindBarHeight))
+                    // The find bar shows and goes at once, so the row moves at
+                    // once too. With an animation it slides across Done.
+                    .animation(nil, value: surface.markdownFindBarHeight)
                     .animation(reduceMotion ? nil : PaletteMotion.animation, value: pane.remoteLinkBadge)
                     .animation(reduceMotion ? nil : PaletteMotion.animation, value: surface.markdownCanGoBack)
                 }
