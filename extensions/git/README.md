@@ -2,12 +2,15 @@
 
 Browse the branches and the worktrees of the project. The extension has two palettes:
 
-- **Git Branches**: Switch to a branch, or show its log or its diff against HEAD, in a split.
+- **Git Branches**: Switch to a branch, or show its log or its diff against HEAD, in a split. The branch with the latest commit is first. Each row shows the age of the latest commit of the branch (5m, 3h, 2d). The branch that is checked out shows "Current".
 - **Git Worktrees**: Open a new tab in another worktree of the repository. Each row shows the branch over the path. ⌥↩ opens the worktree in a split. The list does not show the worktree that the project is in, or a worktree whose directory is gone.
 
 Each palette is muted outside a git repository.
 
-The extension also has a **Worktrees** card for the project screen and Project Insights, with the rows of Git Worktrees. Click a row to open a tab in the worktree. ⌥-click opens it in a split. The card refreshes every 60 seconds. A repository with no other worktree shows "Nothing to show". A folder that is not a Git repository shows "Not a git repository". The branches have no card, because Project Insights already shows them.
+The extension also has two cards. Branches is on the project screen only, because Project Insights already shows the branches. Worktrees is on the project screen and in Project Insights. Each card refreshes every 60 seconds. A folder that is not a Git repository shows "Not a git repository".
+
+- **Branches**: the rows of Git Branches. Click a row to open its actions in the palette.
+- **Worktrees**: the rows of Git Worktrees. Click a row to open a tab in the worktree. ⌥-click opens it in a split. A repository with no other worktree shows "Nothing to show".
 
 Needs `git`.
 
