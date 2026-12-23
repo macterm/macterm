@@ -8601,6 +8601,23 @@
         }
       }
     },
+    "Pinned" : {
+      "comment" : "Name of the group of pinned tabs: window title",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "고정된 탭"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "固定的标签页"
+          }
+        }
+      }
+    },
     "Pinned Tab" : {
       "comment" : "Sidebar title of a pinned tab that has no name",
       "localizations" : {
