@@ -49,7 +49,8 @@ final class MarkdownView: NSView {
 
     private static let scales: [CGFloat] = [0.5, 0.67, 0.75, 0.85, 1, 1.15, 1.3, 1.5, 1.75, 2, 2.5, 3]
 
-    /// A link, Back or Forward put another file in the view.
+    /// A link, Back or Forward put another file in the view. A file of
+    /// `open(_:)` that waited for its ssh host also calls it.
     var onNavigate: () -> Void = {}
     /// Opens a file in the editor. `edit()` is the one caller for this
     /// view's file.
@@ -77,6 +78,21 @@ final class MarkdownView: NSView {
         case anchor(String)
 
         static let top = Position.character(0, offset: 0)
+    }
+
+    /// Another file of the ssh host that the view goes to. The file on
+    /// screen stays, with its history, until the host gives the other one.
+    private struct Navigation {
+        enum Step {
+            case link
+            case back
+            case forward
+        }
+
+        let visit: Visit
+        let step: Step
+        /// `open(_:)` asked for it, not the user in this view.
+        let isFromModel: Bool
     }
 
     private(set) var url: URL
@@ -119,8 +135,9 @@ final class MarkdownView: NSView {
     private var isReadingRemote = false
     /// The connection of the host changed during a read.
     private var hostChangedInRead = false
-    /// A read waits until the host connects, with a text on screen.
+    /// A read waits until the host connects, and the file on screen stays.
     private var readsWhenConnected = false
+    private var navigation: Navigation?
     private var spinner: Task<Void, Never>?
     private weak var spinnerView: NSView?
     /// A read that takes longer shows a spinner.
@@ -241,6 +258,7 @@ final class MarkdownView: NSView {
     private func load(_ url: URL, at position: Position, openSections: [String: Bool] = [:]) {
         self.url = url
         content = nil
+        navigation = nil
         target = (position, openSections)
         spinner?.cancel()
         isReadingRemote = false
@@ -258,13 +276,10 @@ final class MarkdownView: NSView {
     /// read starts that read again, for the same place.
     func reload() {
         if remote != nil {
-            // An empty state can come between the two texts, so the place is
-            // kept here.
-            if case .text = content {
-                let visit = visit
-                target = (visit.position, visit.openSections)
-            }
-            return read()
+            navigation = nil
+            read()
+            if hasText { askHost() }
+            return
         }
         if content != nil { target = (nil, [:]) }
         read()
@@ -273,7 +288,7 @@ final class MarkdownView: NSView {
     /// Reads and parses the file, not on the main thread, then shows it.
     private func read() {
         reading?.cancel()
-        if let remote, let file = RemoteFile(url) { return read(file, remote.host, remote.files) }
+        if let remote, let file = RemoteFile(navigation?.visit.url ?? url) { return read(file, remote.host, remote.files) }
         let url = url
         let shown = content
         reading = Task { [weak self] in
@@ -294,7 +309,7 @@ final class MarkdownView: NSView {
     // MARK: A file on a host
 
     /// Reads the file over the host's link that is up. It never connects by
-    /// itself: only the user's click on Connect can ask for a login.
+    /// itself: only an action of the user can ask for a login (`askHost`).
     private func read(_ file: RemoteFile, _ host: RemoteHost, _ files: RemoteFileReader) {
         isReadingRemote = false
         readsWhenConnected = false
@@ -326,19 +341,53 @@ final class MarkdownView: NSView {
         }
     }
 
+    /// Shows the answer of the host. With no answer, the file on screen
+    /// stays, and the read runs again when the host connects.
     private func showRemote(_ content: MarkdownFileContent, outline: MarkdownOutline?) {
         spinner?.cancel()
+        if content == .notConnected || content == .needsServer, hasText || navigation != nil {
+            readsWhenConnected = true
+            // A spinner can be in the place of an empty state.
+            if showsSpinner, let shown = self.content { show(shown, outline: nil) }
+            return
+        }
+        let navigation = navigation
+        if let navigation {
+            leave(by: navigation.step)
+            self.navigation = nil
+            url = navigation.visit.url
+            target = (navigation.visit.position, navigation.visit.openSections)
+        } else if hasText {
+            // An empty state can come between two texts of the file, so the
+            // place is kept here.
+            let visit = visit
+            target = (visit.position, visit.openSections)
+        }
         // Images and videos of the text before are not used again: Reload
         // reads them from the host.
         builder = nil
         self.content = content
         show(content, outline: outline)
+        if navigation != nil { onNavigate() }
+    }
+
+    private var hasText: Bool {
+        if case .text = content { true } else { false }
+    }
+
+    /// The user asked for a file (Reload, a link, Back, Forward), so a lost
+    /// host connects now, as for a key in a lost terminal pane. The login
+    /// can ask. The pill of the pane shows the try.
+    private func askHost() {
+        guard let host = remote?.host else { return }
+        if case .ready = host.fileAccess { return host.checkQuietLink() }
+        Task { await host.connectForFiles() }
     }
 
     /// Shows a spinner after a time, unless a text is on screen.
     private func showSpinner() {
         spinner?.cancel()
-        if case .text = content { return }
+        if hasText { return }
         spinner = Task { [weak self] in
             try? await Task.sleep(for: Self.spinnerDelay)
             guard !Task.isCancelled, let self else { return }
@@ -366,6 +415,7 @@ final class MarkdownView: NSView {
     private func observe(_ host: RemoteHost) {
         withObservationTracking {
             _ = host.fileAccess
+            _ = host.isQuiet
         } onChange: { [weak self, weak host] in
             Task { @MainActor in
                 guard let self, let host, self.remote?.host === host else { return }
@@ -378,6 +428,12 @@ final class MarkdownView: NSView {
     /// A file that waits for the host is read when the host connects. A text
     /// on screen stays, and only its images that wait are read.
     private func hostDidChange() {
+        // A quiet link stays. A read that waits on it asks the host, so
+        // that the pill shows it.
+        if let host = remote?.host, host.isQuiet, case .ready = host.fileAccess {
+            if isReadingRemote { host.checkQuietLink() }
+            return
+        }
         if isReadingRemote {
             hostChangedInRead = true
             return
@@ -397,8 +453,7 @@ final class MarkdownView: NSView {
         guard let host = remote?.host else { return }
         Task { [weak self] in
             await host.connectForFiles()
-            guard let self, remote?.host === host, !isReadingRemote else { return }
-            if case .text = content { return }
+            guard let self, remote?.host === host, !isReadingRemote, !hasText else { return }
             read()
         }
     }
@@ -671,10 +726,7 @@ final class MarkdownView: NSView {
             guard !url.isFileURL || FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else {
                 return NSSound.beep()
             }
-            back.append(visit)
-            forward = []
-            load(url, at: anchor.map(Position.anchor) ?? .top)
-            onNavigate()
+            go(to: Visit(url: url, position: anchor.map(Position.anchor) ?? .top, openSections: [:]), by: .link)
         case let .file(url):
             guard url.isFileURL, FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { return NSSound.beep() }
             NSWorkspace.shared.activateFileViewerSelecting([url])
@@ -685,11 +737,23 @@ final class MarkdownView: NSView {
 
     /// Shows another file because the host says so (another window followed
     /// a link in the same pane). Back comes to the file on screen now.
+    /// The file on screen again ends the wait for another one.
     func open(_ url: URL) {
-        guard url != self.url else { return }
-        back.append(visit)
-        forward = []
-        load(url, at: .top)
+        guard url != self.url else {
+            if navigation?.isFromModel == true {
+                navigation = nil
+                read()
+            }
+            return
+        }
+        guard url != navigation?.visit.url else { return }
+        if keepsScreen(for: url) {
+            navigation = Navigation(visit: Visit(url: url, position: .top, openSections: [:]), step: .link, isFromModel: true)
+            read()
+        } else {
+            leave(by: .link)
+            load(url, at: .top)
+        }
     }
 
     /// The text that the user selected, if any.
@@ -701,20 +765,48 @@ final class MarkdownView: NSView {
     var canGoForward: Bool { !forward.isEmpty }
 
     func goBack() {
-        guard let last = back.popLast() else { return }
-        forward.append(visit)
-        go(to: last)
+        guard let last = back.last else { return }
+        go(to: last, by: .back)
     }
 
     func goForward() {
-        guard let next = forward.popLast() else { return }
-        back.append(visit)
-        go(to: next)
+        guard let next = forward.last else { return }
+        go(to: next, by: .forward)
     }
 
-    private func go(to visit: Visit) {
-        load(visit.url, at: visit.position, openSections: visit.openSections)
-        onNavigate()
+    private func go(to visit: Visit, by step: Navigation.Step) {
+        if keepsScreen(for: visit.url) {
+            navigation = Navigation(visit: visit, step: step, isFromModel: false)
+            read()
+            askHost()
+        } else {
+            leave(by: step)
+            load(visit.url, at: visit.position, openSections: visit.openSections)
+            onNavigate()
+        }
+    }
+
+    /// Whether the file on screen stays until the host gives `url`. Before
+    /// the end of the first read there is nothing to keep.
+    private func keepsScreen(for url: URL) -> Bool {
+        guard content != nil, let host = remote?.host else { return false }
+        return RemoteFile(url)?.destination == host.destination
+    }
+
+    /// Puts the file on screen in the history, for a step to another one.
+    private func leave(by step: Navigation.Step) {
+        let visit = visit
+        switch step {
+        case .link:
+            back.append(visit)
+            forward = []
+        case .back:
+            back.removeLast()
+            forward.append(visit)
+        case .forward:
+            forward.removeLast()
+            back.append(visit)
+        }
     }
 
     /// The document on screen, as a place to come back to. While its first

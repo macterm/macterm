@@ -255,7 +255,7 @@ extension RemoteHost {
         }
     }
 
-    /// The user's click on Connect: it can ask for the login, and on a host
+    /// The user asked for a file (Connect, Reload, a link, Back): it can ask for the login, and on a host
     /// that needs the server it asks for the install again.
     func connectForFiles() async {
         if case .needsServer = fileAccess {

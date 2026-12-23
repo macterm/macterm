@@ -169,9 +169,11 @@ private struct MarkdownDocument: NSViewRepresentable {
         configure(view)
         host.adopt(view)
         // Another window followed a link in this pane, or a client changed
-        // the file (`pane.set`).
-        if view.url != url {
-            view.open(url)
+        // the file (`pane.set`). A file on a lost host comes later, with
+        // `onNavigate`.
+        let isOther = view.url != url
+        view.open(url)
+        if isOther {
             // Not in this update: the pill of the body reads the value.
             DispatchQueue.main.async { [weak view, weak surface] in
                 guard let view else { return }
@@ -200,9 +202,9 @@ private struct MarkdownDocument: NSViewRepresentable {
         view.onNavigate = { [weak view, weak surface, weak writer] in
             guard let view else { return }
             surface?.markdownCanGoBack = view.canGoBack
-            // What's New keeps its name in the model, not a path into this
-            // build of the app.
-            if pane.showsWhatsNew, view.url == pane.localMarkdownURL { return }
+            // The model has the file already. What's New keeps its name
+            // there, not a path into this build of the app.
+            if view.url == pane.markdownURL { return }
             writer?.paneSet(pane.id, markdown: view.url.path(percentEncoded: false))
         }
         view.openInEditor = { [weak appState, weak projectStore] url in

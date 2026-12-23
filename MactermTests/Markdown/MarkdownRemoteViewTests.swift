@@ -163,18 +163,181 @@ struct MarkdownRemoteViewTests {
     }
 
     @Test
-    func a_text_stays_when_the_connection_ends_and_reload_says_not_connected() async throws {
+    func reload_on_a_lost_host_keeps_the_text_and_its_place_while_macterm_tries() async throws {
         try await withHost { host in
             await host.host.connectAsking()
-            let view = try MarkdownView(url: host.write("# A"), hosts: host.hosts)
+            let long = (0 ..< 300).map { "Paragraph \($0)." }.joined(separator: "\n\n")
+            let view = try MarkdownView(url: host.write(long), hosts: host.hosts)
             await view.waitForLoad()
             host.host.drop()
             try await Task.sleep(for: .milliseconds(100))
-            #expect(text(view) == "# A")
+            #expect(text(view) == long)
+            _ = try host.write(long + "\n\nEnd")
+
+            host.fails = true
+            host.holds = true
+            view.reload()
+            try await until { host.connects == [true, true] }
+            // The pill reads this.
+            #expect(host.host.isReconnectingFiles)
+            // Longer than the delay of the spinner.
+            try await Task.sleep(for: .milliseconds(400))
+            #expect(text(view) == long && !view.showsSpinner)
+            host.holds = false
+            try await until { !host.host.state.isTrying }
+            try await Task.sleep(for: .milliseconds(100))
+            #expect(text(view) == long)
+            #expect(host.host.connectionEnded)
+
+            // The user reads on. The new text comes with the connection.
+            let place = (view.textView.string as NSString).range(of: "Paragraph 200.").location
+            view.textView.scroll(toCharacter: place, offset: 0)
+            let shown = view.textView.firstVisible.index
+            #expect(shown > 0)
+            host.fails = false
+            await host.host.connectAsking()
+            try await until { text(view) == long + "\n\nEnd" }
+            #expect(view.textView.firstVisible.index == shown)
+        }
+    }
+
+    @Test
+    func back_on_a_lost_host_keeps_the_page_and_back_until_the_other_page_is_read() async throws {
+        try await withHost { host in
+            await host.host.connectAsking()
+            let second = try host.write("# B", "b.md")
+            let first = try host.write("[b](b.md)")
+            let view = MarkdownView(url: first, hosts: host.hosts)
+            await view.waitForLoad()
+            view.follow(MarkdownLink("b.md", from: view.url))
+            await view.waitForLoad()
+            var visited: [URL] = []
+            view.onNavigate = { visited.append(view.url) }
+            host.host.drop()
+
+            host.fails = true
+            view.goBack()
+            #expect(text(view) == "# B")
+            try await until { host.connects == [true, true] && !host.host.state.isTrying }
+            try await Task.sleep(for: .milliseconds(100))
+            #expect(view.url == second && text(view) == "# B")
+            #expect(view.canGoBack && !view.canGoForward && visited.isEmpty)
+
+            host.fails = false
+            await host.host.connectAsking()
+            try await until { view.url == first }
+            #expect(text(view) == "[b](b.md)")
+            #expect(!view.canGoBack && view.canGoForward && visited == [first])
+
+            host.host.drop()
+            host.holds = true
+            view.goForward()
+            try await until { host.host.state.isTrying }
+            #expect(view.url == first && view.canGoForward)
+            host.holds = false
+            try await until { view.url == second }
+            #expect(text(view) == "# B" && view.canGoBack && !view.canGoForward)
+        }
+    }
+
+    @Test
+    func a_link_on_a_lost_host_keeps_the_page_and_reload_ends_the_wait() async throws {
+        try await withHost { host in
+            await host.host.connectAsking()
+            _ = try host.write("# B", "b.md")
+            let first = try host.write("[b](b.md)")
+            let view = MarkdownView(url: first, hosts: host.hosts)
+            await view.waitForLoad()
+            host.host.drop()
+            host.fails = true
+            view.follow(MarkdownLink("b.md", from: view.url))
+            try await until { host.connects.count == 2 && !host.host.state.isTrying }
+            #expect(view.url == first && text(view) == "[b](b.md)" && !view.canGoBack)
+            _ = try host.write("# New")
+            host.fails = false
+            view.reload()
+            try await until { text(view) == "# New" }
+            #expect(view.url == first && !view.canGoBack)
+        }
+    }
+
+    /// Another window or the CLI put the file in the pane: this view waits
+    /// for the host and asks nothing.
+    @Test
+    func a_file_from_the_model_waits_for_a_lost_host_with_no_question() async throws {
+        try await withHost { host in
+            await host.host.connectAsking()
+            let second = try host.write("# B", "b.md")
+            let first = try host.write("# A")
+            let view = MarkdownView(url: first, hosts: host.hosts)
+            await view.waitForLoad()
+            host.host.drop()
+            view.open(second)
+            view.open(second)
+            try await Task.sleep(for: .milliseconds(100))
+            #expect(text(view) == "# A" && host.connects.count == 1)
+            // The model says the first file again.
+            view.open(first)
+            await host.host.connectAsking()
+            try await Task.sleep(for: .milliseconds(200))
+            #expect(view.url == first && !view.canGoBack)
+
+            host.host.drop()
+            view.open(second)
+            await host.host.connectAsking()
+            try await until { view.url == second }
+            #expect(text(view) == "# B" && view.canGoBack)
+        }
+    }
+
+    @Test
+    func only_a_pane_with_no_text_says_not_connected() async throws {
+        try await withHost { host in
+            let view = try MarkdownView(url: host.write("# A"), hosts: host.hosts)
+            #expect(view.content == .notConnected)
             view.reload()
             #expect(view.content == .notConnected)
             view.connect()
             try await until { text(view) == "# A" }
+            // A host that no longer has a server does not take the text.
+            host.host.drop()
+            host.isPlain = true
+            view.reload()
+            try await until { host.host.isPlain }
+            try await Task.sleep(for: .milliseconds(100))
+            #expect(text(view) == "# A")
+            // The text of Reload comes when the server is back.
+            _ = try host.write("# B")
+            host.host.drop()
+            host.isPlain = false
+            await host.host.connectAsking()
+            try await until { text(view) == "# B" }
+        }
+    }
+
+    /// The state of a file that is not there is also a page to keep.
+    @Test
+    func back_from_a_missing_file_on_a_lost_host_keeps_back() async throws {
+        try await withHost { host in
+            await host.host.connectAsking()
+            let first = try host.write("[b](b.md)")
+            let view = MarkdownView(url: first, hosts: host.hosts)
+            await view.waitForLoad()
+            view.follow(MarkdownLink("b.md", from: view.url))
+            await view.waitForLoad()
+            #expect(view.content == .unreadable && view.canGoBack)
+            host.host.drop()
+            host.fails = true
+            host.holds = true
+            view.goBack()
+            try await until { view.showsSpinner }
+            host.holds = false
+            try await until { !view.showsSpinner }
+            #expect(view.content == .unreadable && view.canGoBack)
+            host.fails = false
+            await host.host.connectAsking()
+            try await until { view.url == first && text(view) != nil }
+            #expect(!view.canGoBack)
         }
     }
 

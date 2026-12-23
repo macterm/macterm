@@ -274,8 +274,9 @@ final class RemoteHost {
     }
 
     /// A quiet link stays, and only its next packet makes it live. A try of
-    /// a terminal pane, or a click on Connect, asks the host over it: the
-    /// panes that show files say `Reconnecting` until the answer or the time
+    /// a terminal pane, or an action of the user in a pane that shows a file
+    /// (Connect, Reload, Back), asks the host over it: the panes that show
+    /// files say `Reconnecting` until the answer or the time
     /// limit.
     func checkQuietLink() {
         guard isQuiet, !asksQuietLink, let link else { return }

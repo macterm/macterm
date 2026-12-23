@@ -8,7 +8,7 @@ This file loads when you work in `Macterm/Markdown/`. The root `AGENTS.md` has t
 
 - **The surface owns the view** (`PaneSurface.ensureMarkdownView`), as it owns a terminal view, so a tab switch keeps the place. Each window that draws the pane has its own view, with its own scroll, find and Back. `MarkdownHostView` only holds it.
 - **One function opens a file** (`AppState.openMarkdown`): the pane of the tab that shows the file gets the focus, else a split beside the focused pane, else a new tab. Preview Markdown File… (`AppCommand.previewMarkdownFile`, ⌘⇧M) calls it. A file that Finder opens with Macterm and a Files pick call it while Preview Markdown files is on (`AppState.openPreviewedMarkdown`, `Preferences.previewMarkdownFiles`, on by default). With the setting off, Return in Files opens the editor. Option-Return always opens the default app.
-- **A link, Back and Forward write the file to the model** (`ModelWriter.paneSet` with `markdown`), so the CLI and the other windows see it. A change from the model opens the file in the view (`MarkdownView.open`), which calls no `onNavigate`.
+- **A link, Back and Forward write the file to the model** (`ModelWriter.paneSet` with `markdown`), so the CLI and the other windows see it. A change from the model opens the file in the view (`MarkdownView.open`), and the pane writes nothing back.
 - The focus goes to the view through `FocusRestoration`, as for a terminal (`surface.contentView`). A click in the view focuses the pane (`MarkdownView.onFocus`).
 - `macterm:whats-new` is the What's New file of the app (`WhatsNew.fileURL`, `Macterm/App/AGENTS.md`).
 - The context menu is `MarkdownPaneMenu`: Back, Forward, Copy, Open in Editor, Open with Default App, Reload, then the splits and Zoom. What's New has no Edit pill, Open in Editor or Open with Default App (`Pane.showsWhatsNew`).
@@ -53,9 +53,10 @@ A pane with a `host` shows a file of that host (design 019 §5). A ⌘-click on 
 
 - **Its URL is a `RemoteFile`**, with a scheme of its own. A link, an image and a video of the document are on the same host. No code gives such a URL to `FileManager`, Finder or an app of this Mac.
 - **`RemoteFileReader` reads it with `file.read`**, one request at a time. A request is 1 MiB at most, and it starts smaller: a large answer on a slow link holds back the panes and the ping of the link. The blocks of videos take 64 MiB of memory at most for each view.
-- **The view never connects by itself** (`RemoteHost.fileAccess`). Only the Connect button can ask for a login or install the server. The view reads by itself when the host connects.
+- **The view never connects by itself** (`RemoteHost.fileAccess`). Only an action of the user can ask for a login or install the server: Connect, Reload, a link, Back and Forward (`MarkdownView.askHost`), as a key in a lost terminal pane does. The view reads by itself when the host connects.
+- **A lost host never takes a text off the screen** (Ethan, UI review 1173). Reload keeps the text, and the pill shows the try. On every host, a link, Back and Forward keep the file on screen and its history until the host gives the other file (`MarkdownView.Navigation`). Reload ends that wait. The model gets the new file only then. Not Connected shows only in a pane with no text, for example after a quit and an open with the host down.
 - **The pane shows a lost connection as a terminal pane does** (Ethan, UI review 1135): the same pill (`RemoteLinkPill`) from the same state (`Pane.remoteLinkBadge`, `Macterm/Remote/AGENTS.md`). A connection that ended comes back with the reconnect sweep, which asks nothing.
-- A text on screen stays when the connection ends. An image that waits for the connection loads after it, and so does a video (`MarkdownRemoteVideo`).
+- An image that waits for the connection loads after it, and so does a video (`MarkdownRemoteVideo`).
 - The file does not reload by itself. Reload reads it again, with its images and videos.
 - The spinner shows after 0.3 s, and only with no text on screen.
 - The empty states and the tooltip of the tab show `host:path` (`RemoteFile.displayPath`).
