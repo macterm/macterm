@@ -601,7 +601,8 @@ struct MarkdownPaneTests {
         window.isReleasedWhenClosed = false
         defer { window.close() }
         window.contentView = NSHostingView(rootView: MarkdownPane(
-            pane: pane, focused: true, isZoomed: true, onFocus: {}, onSplitRequest: { _, _ in }, onZoomRequest: {}
+            pane: pane, surface: surface, document: document, focused: true, isZoomed: true, onFocus: {}, onSplitRequest: { _, _ in },
+            onZoomRequest: {}
         ).environment(TestModel.appState()).environment(\.paneHost, host))
         window.alphaValue = 0
         window.orderFrontRegardless()
