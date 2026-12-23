@@ -166,7 +166,7 @@ struct GetMactermProjectMemoryIntent: AppIntent {
         }
         let target = try IntentTargets.project(project.id, in: ctx)
         guard ProjectMemory.covers(target) else {
-            throw MactermIntentError.unavailable(String(localized: "\(target.name) is not a project, so it has no insights."))
+            throw MactermIntentError.unavailable(String(localized: "\(target.displayName) is not a project, so it has no insights."))
         }
         let memory = MactermIntentHost.shared.projectMemory()
         let text = ProjectMemoryAnswer.text(

@@ -34,7 +34,7 @@ struct ScratchTabsTests {
         let pinned = PinnedTabs.newProject()
         #expect(ScratchTabs.alias != PinnedTabs.alias)
         #expect(scratch.alias == ScratchTabs.alias)
-        #expect(scratch.name == ScratchTabs.displayName)
+        #expect(scratch.name == ScratchTabs.name)
         #expect(scratch.sidebar == .bottom)
         #expect(!scratch.isTreeProject)
         #expect(scratch.isSelectable)
