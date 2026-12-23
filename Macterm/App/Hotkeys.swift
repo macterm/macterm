@@ -636,10 +636,9 @@ enum HotkeyRegistry {
         // Bump the observable version so views that render a binding (the
         // shortcut hints in WelcomeView/EmptyProjectView) refresh.
         Preferences.shared.bumpHotkeyVersion()
-        // The menu bar can't be fixed that way — a SwiftUI `.commands` tree is
-        // built once and never re-evaluated — so patch the live NSMenuItems.
-        // Skipping this leaves a cleared shortcut still firing from the menu,
-        // which beats KeyRouter to the event.
+        // SwiftUI writes the menu bar keys only at the next open of the
+        // menu. Set the live NSMenuItems now, so a closed menu does not fire
+        // a cleared chord.
         HotkeyMenuSync.sync()
         // A global-flagged action's Carbon registration follows its chord: the
         // old chord is released and the new one registered (a cleared binding

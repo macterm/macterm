@@ -981,8 +981,8 @@ struct HotkeysTests {
     func rebinding_bumps_the_observable_hotkey_version() {
         // Hotkey bindings live in raw defaults keys, invisible to SwiftUI, so
         // the shortcut hints in WelcomeView/EmptyProjectView only refresh when
-        // this version bumps. (The menu bar can't be fixed this way — see
-        // HotkeyMenuSyncTests.)
+        // this version bumps. The menu bar items read it too
+        // (AppCommandMenuTests).
         let action = HotkeyAction.splitRight
         let prior = Preferences.defaults.string(forKey: action.defaultsKey)
         defer {
