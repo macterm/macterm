@@ -40,7 +40,8 @@ struct PopUpButtonSizeTests {
     }
 
     /// The swatch of a theme is part of the selected item, so the button
-    /// makes space for it, up to the maximum.
+    /// makes space for it. The maximum grows by the width of the swatch, so
+    /// the longest bundled theme name does not truncate.
     @Test
     func the_image_of_the_selected_item_counts() throws {
         let swatch = TerminalThemeSwatch.image(.ghosttyDefault)
@@ -49,10 +50,14 @@ struct PopUpButtonSizeTests {
         swatched.itemArray.first?.image = swatch
         #expect(swatched.sizeFittingSelection.width >= plain.sizeFittingSelection.width + TerminalThemeSwatch.size.width)
 
-        let name = "Rainbows and Unicorns Paper White"
-        let long = button([name])
+        let long = button(["Rainbows and Unicorns Paper White"])
         try #require(long.sizeFittingSelection.width < NSPopUpButton.maxFittingWidth)
         long.itemArray.first?.image = swatch
-        #expect(long.sizeFittingSelection.width == NSPopUpButton.maxFittingWidth)
+        #expect(long.sizeFittingSelection.width > NSPopUpButton.maxFittingWidth)
+        #expect(long.sizeFittingSelection.width == long.intrinsicContentSize.width)
+
+        let longer = button([longName], selected: 0)
+        longer.itemArray.first?.image = swatch
+        #expect(longer.sizeFittingSelection.width == NSPopUpButton.maxFittingWidth + TerminalThemeSwatch.size.width)
     }
 }

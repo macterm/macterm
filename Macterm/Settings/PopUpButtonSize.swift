@@ -3,8 +3,11 @@ import AppKit
 /// The size of the pop-up buttons of Settings → Appearance → Terminal
 /// (`TerminalThemePopUp`, `TerminalFontPopUp`).
 extension NSPopUpButton {
-    /// The widest that the button gets, so its row keeps space for the label. A
-    /// longer name truncates.
+    /// The widest that the button gets for its name, so its row keeps space
+    /// for the label. A longer name truncates. The image of the selected
+    /// item (a theme swatch) adds its width, so a name has the same space
+    /// with an image: at the minimum width of the Settings window, the row
+    /// has space for the widest bundled theme name with its swatch.
     static let maxFittingWidth: CGFloat = 270
 
     /// The size that shows the selected item, as a SwiftUI `Picker` has in a
@@ -19,6 +22,7 @@ extension NSPopUpButton {
         single.menu?.addItem(item)
         single.select(item)
         let size = single.intrinsicContentSize
-        return CGSize(width: min(size.width, Self.maxFittingWidth), height: size.height)
+        let maximum = Self.maxFittingWidth + (item.image?.size.width ?? 0)
+        return CGSize(width: min(size.width, maximum), height: size.height)
     }
 }

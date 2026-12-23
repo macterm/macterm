@@ -23,7 +23,7 @@ struct TerminalThemePopUpTests {
     @Test
     func each_theme_item_shows_its_swatch() {
         let light = TerminalThemeCatalog.Theme(name: "Light", themeText: "background = #fdf6e3\n")
-        let named = TerminalThemeCatalog.Theme(name: "Named", themeText: "background = #fdf6e3\npalette = 1=red\n")
+        let named = TerminalThemeCatalog.Theme(name: "Named", themeText: "background = #fdf6e3\nforeground = red\n")
         let items = themeItems(filled(selection: "Light", catalog: .init(themes: [light, named])))
         #expect(items["Light"]?.image?.size == TerminalThemeSwatch.size)
         #expect(items["Light"]?.image?.accessibilityDescription == nil)

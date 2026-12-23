@@ -1,8 +1,8 @@
 import AppKit
 
 /// The swatch in front of each name of the theme menus (`TerminalThemePopUp`):
-/// a tile in the theme's background color with a bar for each of its palette
-/// colors 1 to 6 (Ethan, issue 1132).
+/// a tile of menu icon size in the theme's background color, with a letter in
+/// its text color (Ethan, issue 1132).
 ///
 /// The colors are the theme's own, the same in light and dark mode. The thin
 /// border is the system separator color, so a theme with the background of
@@ -13,10 +13,10 @@ import AppKit
 /// It has no accessibility description, so VoiceOver reads the name of the
 /// item only.
 enum TerminalThemeSwatch {
-    static let size = NSSize(width: 48, height: 16)
+    static let size = NSSize(width: 16, height: 16)
     static let cornerRadius: CGFloat = 4
-    static let barSize = NSSize(width: 5, height: 8)
-    static let barSpacing: CGFloat = 2
+    static let letter = "A"
+    static let font = NSFont.monospacedSystemFont(ofSize: 11, weight: .bold)
 
     static func image(_ colors: TerminalThemeCatalog.Colors) -> NSImage {
         NSImage(size: size, flipped: false) { bounds in
@@ -27,10 +27,11 @@ enum TerminalThemeSwatch {
             )
             TerminalThemeCatalog.color(rgb: colors.background).setFill()
             tile.fill()
-            for (frame, rgb) in zip(barFrames(in: bounds), colors.palette) {
-                TerminalThemeCatalog.color(rgb: rgb).setFill()
-                NSBezierPath(roundedRect: frame, xRadius: 1, yRadius: 1).fill()
-            }
+            let text = NSAttributedString(string: letter, attributes: [
+                .font: font,
+                .foregroundColor: TerminalThemeCatalog.color(rgb: colors.foreground),
+            ])
+            text.draw(at: letterOrigin(width: text.size().width, in: bounds))
             NSColor.separatorColor.setStroke()
             tile.lineWidth = 1
             tile.stroke()
@@ -38,19 +39,11 @@ enum TerminalThemeSwatch {
         }
     }
 
-    /// The bars, side by side in the middle of `bounds`.
-    static func barFrames(in bounds: NSRect) -> [NSRect] {
-        let count = TerminalThemeCatalog.Colors.paletteIndexes.count
-        let width = CGFloat(count) * barSize.width + CGFloat(count - 1) * barSpacing
-        let x = bounds.midX - width / 2
-        let y = bounds.midY - barSize.height / 2
-        return (0 ..< count).map { index in
-            NSRect(
-                x: x + CGFloat(index) * (barSize.width + barSpacing),
-                y: y,
-                width: barSize.width,
-                height: barSize.height
-            )
-        }
+    /// The origin that puts the letter in the middle of `bounds`, by the
+    /// height of the capital and not of the line, which has space for
+    /// descenders.
+    static func letterOrigin(width: CGFloat, in bounds: NSRect) -> NSPoint {
+        let baseline = bounds.midY - font.capHeight / 2
+        return NSPoint(x: bounds.midX - width / 2, y: baseline + font.descender)
     }
 }
