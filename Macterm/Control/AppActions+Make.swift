@@ -86,9 +86,9 @@ extension AppActions {
         if Project.hasSeparator(name) {
             message = "a project name cannot contain \">\""
         } else if PinnedTabs.reservesName(name) {
-            message = "\"\(PinnedTabs.displayName)\" is a reserved name for the pinned tabs"
+            message = "\"\(PinnedTabs.name)\" is a reserved name for the pinned tabs"
         } else if ScratchTabs.reservesName(name) {
-            message = "\"\(ScratchTabs.displayName)\" is a reserved name for the tabs without a project"
+            message = "\"\(ScratchTabs.name)\" is a reserved name for the tabs without a project"
         } else {
             return
         }
