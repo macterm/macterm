@@ -192,7 +192,7 @@ struct MainWindow: View {
             // Same safe-area reclaim as the sidebar: without it the terminal
             // keeps a blank strip where the hidden titlebar used to be.
             .ignoresSafeArea(chromeHidden ? .container : [], edges: .top)
-            .navigationTitle(activeProject?.name ?? appDisplayName)
+            .navigationTitle(activeProject?.displayName ?? appDisplayName)
             .navigationSubtitle(activeTabTitle)
             .onGeometryChange(for: CGFloat.self) { proxy in
                 proxy.size.width
@@ -354,6 +354,7 @@ struct MainWindow: View {
             // window adopts the first saved entry and opens the rest (#345).
             appState.restoreWindows(adopting: windowState)
             appState.presentUpdateNoticeIfNeeded()
+            appState.openWhatsNewAtLaunchIfNeeded()
         }
         .onContinuousHover(coordinateSpace: .local) { phase in
             handleSidebarPeekHover(phase)

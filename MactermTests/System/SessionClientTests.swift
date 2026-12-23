@@ -1,4 +1,5 @@
 import Foundation
+import GhosttyKit
 @testable import Macterm
 import Testing
 
@@ -153,6 +154,10 @@ struct ZmxReaperTests {
 
 /// Touches process-global `ZMX_SESSION`; serialized so a concurrent test can't
 /// observe the mutation mid-flight, and the prior value is restored after.
+/// libghostty keeps a pointer to `environ`, which a `setenv` can free. So the
+/// suite is on the main actor, where the other tests call libghostty, and it
+/// gives libghostty the new `environ` before it returns.
+@MainActor
 @Suite(.serialized)
 struct ZmxEnvironmentTests {
     @Test
@@ -166,6 +171,8 @@ struct ZmxEnvironmentTests {
         let prior = getenv("ZMX_SESSION").map { String(cString: $0) }
         defer {
             if let prior { setenv("ZMX_SESSION", prior, 1) } else { unsetenv("ZMX_SESSION") }
+            // The sync needs an initialized libghostty.
+            if GhosttyApp.shared.app != nil { ghostty_sync_environ() }
         }
         setenv("ZMX_SESSION", "macterm-test-deadbeefcafe", 1)
         ZmxEnvironment.scrubInheritedSession()

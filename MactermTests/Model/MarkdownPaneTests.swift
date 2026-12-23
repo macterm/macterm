@@ -292,7 +292,10 @@ struct MarkdownPaneTests {
         let pane = Pane(projectPath: "/tmp", projectID: UUID(), markdown: Self.file)
         #expect(pane.localMarkdownURL?.path == Self.file)
         #expect(pane.liveLocalWorkingDirectory() == "/src/api/docs")
-        #expect(Pane(projectPath: "/tmp", projectID: UUID(), markdown: "macterm:whats-new").localMarkdownURL == nil)
+        // What's New is a file of the app: a split starts in the project's folder.
+        let whatsNew = Pane(projectPath: "/tmp", projectID: UUID(), markdown: "macterm:whats-new")
+        #expect(whatsNew.localMarkdownURL == WhatsNew.fileURL())
+        #expect(whatsNew.liveLocalWorkingDirectory() == nil)
         #expect(Pane(projectPath: "me@box:/src", projectID: UUID(), markdown: Self.file).localMarkdownURL == nil)
     }
 
@@ -453,5 +456,88 @@ struct MarkdownPaneTests {
         #expect(player.isPlaying)
         try click()
         #expect(!player.isPlaying)
+    }
+
+    // MARK: - The place of the pills
+
+    private func views<V: NSView>(_: V.Type, in view: NSView?) -> [V] {
+        guard let view else { return [] }
+        return (view as? V).map { [$0] } ?? view.subviews.flatMap { views(V.self, in: $0) }
+    }
+
+    /// The find bar and the pills are both whole, at a wide and at a narrow
+    /// width, and no pill is on the scroll bar.
+    @Test(arguments: [700, 260] as [CGFloat])
+    func the_pills_are_clear_of_the_find_bar_and_the_scroll_bar(width: CGFloat) async throws {
+        let folder = TestModel.folder("markdown-pills")
+        let file = folder.appending(path: "a.md")
+        try String(repeating: "Text\n\n", count: 200).write(to: file, atomically: true, encoding: .utf8)
+        let pane = Pane(projectPath: "/tmp", projectID: UUID(), markdown: file.path(percentEncoded: false))
+        let host = SurfaceHost.window(UUID())
+        let surface = SurfaceRegistry.shared.surface(for: pane, in: host)
+        defer { SurfaceRegistry.shared.destroySurfaces(of: pane) }
+        surface.markdownCanGoBack = true
+        let window = NSWindow(
+            contentRect: NSRect(x: -10000, y: -10000, width: width, height: 400),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = NSHostingView(rootView: MarkdownPane(
+            pane: pane, focused: true, isZoomed: true, onFocus: {}, onSplitRequest: { _, _ in }, onZoomRequest: {}
+        ).environment(TestModel.appState()).environment(\.paneHost, host))
+        window.alphaValue = 0
+        window.orderFrontRegardless()
+        defer { window.contentView = nil }
+
+        #expect(try await MarkdownMediaTests.poll { surface.markdownView?.window === window })
+        let view = try #require(surface.markdownView)
+        await view.waitForLoad()
+        let scrollView = try #require(view.textView.enclosingScrollView)
+        scrollView.scrollerStyle = .legacy
+
+        /// The pills in the window. Each has one arrow area of its own size.
+        func pills() -> [NSRect] {
+            window.contentView?.layoutSubtreeIfNeeded()
+            return views(ArrowCursorArea.CursorView.self, in: window.contentView).map { $0.convert($0.bounds, to: nil) }
+        }
+        /// The space between the top of the pane and the highest pill.
+        func top() -> CGFloat {
+            400 - (pills().map(\.maxY).max() ?? 0)
+        }
+        #expect(try await MarkdownMediaTests.poll { pills().count == 3 })
+        #expect(try await MarkdownMediaTests.poll { abs(top() - PanePillRow.edgePadding) < 1 })
+        let scroller = try #require(scrollView.verticalScroller)
+        let track = scroller.convert(scroller.bounds, to: nil)
+        #expect(pills().allSatisfy { $0.maxX <= track.minX && $0.minX >= 0 })
+
+        /// The places of the row for longer than an animation takes. A row
+        /// that moves at once is only at the two ends.
+        func places() async throws -> [CGFloat] {
+            var places: [CGFloat] = []
+            for _ in 0 ..< 60 {
+                places.append(top())
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            return places
+        }
+
+        #expect(view.perform(.find))
+        let bar = try #require(scrollView.findBarView)
+        #expect(bar.frame.height > 0)
+        let ends = [PanePillRow.edgePadding, bar.frame.height + PanePillRow.edgePadding]
+        let opening = try await places()
+        #expect(opening.allSatisfy { place in ends.contains { abs(place - $0) < 1 } }, "\(opening)")
+        #expect(try await MarkdownMediaTests.poll { abs(top() - ends[1]) < 1 })
+        let barRect = bar.convert(bar.bounds, to: nil)
+        #expect(pills().allSatisfy { !$0.intersects(barRect) }, "bar \(barRect), pills \(pills())")
+
+        view.cancelOperation(nil)
+        let closing = try await places()
+        #expect(closing.allSatisfy { place in ends.contains { abs(place - $0) < 1 } }, "\(closing)")
+        #expect(try await MarkdownMediaTests.poll { abs(top() - ends[0]) < 1 })
+        #expect(surface.markdownFindBarHeight == 0)
     }
 }

@@ -534,6 +534,17 @@ final class PasswordPromptMonitor {
         guard authorized else { return }
         // Authentication took a moment; the program may have given up.
         guard let pane = view.owningPane, probes.isReadingPassword(pane) else { return }
+        // Another program can ask on the same tty now: the command that sudo
+        // started. Its prompt is a new sighting. A remote pane keeps its
+        // entry: `RemotePasswordScope` has no scope for a moment while it
+        // resolves the destination again.
+        guard pane.isRemote || PasswordPromptIdentity.entryID(prompt: id.prompt, asker: probes.asker(pane)) == id else {
+            var capture = PasswordLineCapture()
+            _ = capture.apply(.unknown)
+            tracker.phase = .sighted(since: now(), capture: capture)
+            scheduleIfNeeded()
+            return
+        }
         guard let secret = vault.password(for: id) else {
             NSSound.beep()
             return

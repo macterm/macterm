@@ -24,14 +24,14 @@ struct ProjectCardGridTests {
         }
     }
 
-    private static func height(_ view: some View) -> CGFloat {
-        NSHostingView(rootView: view).fittingSize.height
+    private static func height(_ view: some View, typeSize: DynamicTypeSize = .large) -> CGFloat {
+        NSHostingView(rootView: view.dynamicTypeSize(typeSize)).fittingSize.height
     }
 
     /// The size of the body of a list card of `size`: the card less the
     /// group box's insets, the card's padding, and the title line inside
     /// the box with the gap under it (Ethan, UI reviews 0935 and 0940).
-    private static func body(_ size: CardSize) -> CGSize {
+    private static func body(_ size: CardSize, typeSize: DynamicTypeSize = .large) -> CGSize {
         let inner: CGFloat = 40
         let box = NSHostingView(rootView: GroupBox {
             Color.clear.frame(width: inner, height: inner)
@@ -41,7 +41,7 @@ struct ProjectCardGridTests {
             icon: .symbol("shippingbox"),
             problem: nil,
             open: {}
-        )).fittingSize
+        ).dynamicTypeSize(typeSize)).fittingSize
         let padding = ExtensionCardMetrics.padding
         return CGSize(
             width: ProjectScreenGrid.length(size.span.columns) - (box.width - inner) - padding.leading - padding.trailing,
@@ -56,34 +56,46 @@ struct ProjectCardGridTests {
         _ size: CardSize,
         of total: Int,
         subtitle: Bool = true,
-        limit: Int = ExtensionCardState.rowLimit
+        limit: Int = ExtensionCardState.rowLimit,
+        typeSize: DynamicTypeSize = .large
     ) -> Int {
-        let body = body(size)
+        let body = body(size, typeSize: typeSize)
         let style: ExtensionCardRow.Style = size == .small ? .titleOnly : .full
         let given = min(total, limit)
         let rows = ExtensionCardRows(items: items(given, subtitle: subtitle), style: style, run: { _ in })
         return (0 ... given).reversed().first { count in
-            height(rows.list(count).frame(width: body.width)) <= body.height
+            height(rows.list(count).frame(width: body.width), typeSize: typeSize) <= body.height
         } ?? 0
     }
 
-    /// Rows of one line: a small card 4 (title only), a medium 4, a large
-    /// 10. A card has no "N More" row (Ethan, 2026-12-12).
+    /// Rows of one line: a small card 3 (title only), a medium 3, a large
+    /// 9, with no blank row under the last (UI review 1110). A card has no
+    /// "N More" row (Ethan, 2026-12-12).
     @Test
     func each_size_shows_its_rows_of_one_line() {
         #expect(Self.shownRows(.small, of: 20, subtitle: false) == 3)
         #expect(Self.shownRows(.medium, of: 20, subtitle: false) == 3)
-        #expect(Self.shownRows(.large, of: 20, subtitle: false) == 8)
+        #expect(Self.shownRows(.large, of: 20, subtitle: false) == 9)
     }
 
-    /// A large card holds every row that a run gives.
-    @Test
-    func a_run_gives_the_rows_that_a_large_card_holds() {
-        #expect(Self.shownRows(.large, of: 20, subtitle: false, limit: 20) == ExtensionCardState.rowLimit)
+    /// The space of a card decides how many rows show, not
+    /// `ExtensionCardState.rowLimit`: at each size and text size, the card
+    /// shows as many rows as when a run gives any number, so no row's
+    /// space stays blank under the last row (UI review 1110).
+    @Test(arguments: [DynamicTypeSize.xSmall, .large, .xxxLarge])
+    func the_space_decides_the_rows_at_each_text_size(typeSize: DynamicTypeSize) {
+        for size in [CardSize.small, .medium, .large] {
+            for subtitle in [false, true] {
+                let shown = Self.shownRows(size, of: 40, subtitle: subtitle, typeSize: typeSize)
+                let unlimited = Self.shownRows(size, of: 40, subtitle: subtitle, limit: 40, typeSize: typeSize)
+                #expect(shown == unlimited, "\(size), subtitle \(subtitle), \(typeSize)")
+                #expect(shown < ExtensionCardState.rowLimit, "\(size) holds less than the limit")
+            }
+        }
     }
 
-    /// Rows with a subtitle are two lines: a medium card 2, a large 6. A
-    /// small card shows the title only, so it still shows 4.
+    /// Rows with a subtitle are two lines: a medium card 2, a large 5. A
+    /// small card shows the title only, so it still shows 3.
     @Test
     func rows_with_a_subtitle_take_more_height() {
         #expect(Self.shownRows(.small, of: 20) == 3)
@@ -288,7 +300,8 @@ struct ProjectCardGridTests {
 }
 
 /// Edit Cards in the context menus of the project screen shows its keybind
-/// and follows a rebind. A closed menu answers no chord (`ContextMenuKeybind`).
+/// and follows a rebind. A closed menu answers no chord (`ContextMenuKeybind`):
+/// the test checks it on a menu that SwiftUI made and that never opened.
 /// The real project screen runs in a window that is not shown.
 @MainActor
 @Suite(.serialized)
@@ -300,14 +313,6 @@ struct ProjectCardMenuTests {
         let control: ControlCount
         /// The middle of the first card, from the view's top left.
         let card: CGPoint
-    }
-
-    /// The menus that began tracking, from the observer of the notification.
-    private final class OpenedMenu: @unchecked Sendable {
-        /// The menu of the project screen.
-        var menu: NSMenu?
-        /// The menu that tracks now, of any kind.
-        var tracking: NSMenu?
     }
 
     /// The runs of the control button: a plain button with a shortcut, in
@@ -364,49 +369,24 @@ struct ProjectCardMenuTests {
         return harness
     }
 
-    /// The menu that opens at a right click at `point` (from the view's top
-    /// left). The click goes to the window, as a user's does: SwiftUI picks
-    /// the menu of the innermost view, which `menu(for:)` of the hosting view
-    /// does not. The menu closes as soon as it opens.
+    /// The menu that a right click at `point` (from the view's top left)
+    /// opens. The test asks the views for it, from the view at the point
+    /// outward, as AppKit does. It never opens the menu: an open menu blocks
+    /// the main thread until an event closes it, and a CI runner can wait
+    /// without end (issue 1164).
     private func menu(at point: CGPoint, in harness: Harness) -> NSMenu? {
         let location = harness.view.convert(point, to: nil)
-        func click(_ type: NSEvent.EventType) -> NSEvent? {
-            NSEvent.mouseEvent(
-                with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: harness.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
-                pressure: type == .rightMouseDown ? 1 : 0
-            )
+        guard let frameView = harness.view.superview, let click = NSEvent.mouseEvent(
+            with: .rightMouseDown, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: harness.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+        )
+        else { return nil }
+        var view = harness.view.hitTest(frameView.convert(location, from: nil))
+        while let candidate = view {
+            if let menu = candidate.menu(for: click) { return menu }
+            view = candidate.superview
         }
-        guard let down = click(.rightMouseDown), let up = click(.rightMouseUp) else { return nil }
-        let opened = OpenedMenu()
-        let observer = NotificationCenter.default.addObserver(
-            forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil
-        ) { note in
-            // The menu posts on the main thread, inside its tracking loop.
-            nonisolated(unsafe) let menu = note.object as? NSMenu
-            MainActor.assumeIsolated {
-                opened.tracking = menu
-                menu?.cancelTrackingWithoutAnimation()
-                if opened.menu == nil, let menu, menu.items.contains(where: { $0.title == "Edit Cards" }) {
-                    opened.menu = menu
-                }
-            }
-        }
-        // A cancel in the notification can come before the loop takes it, and
-        // then the click blocks until a real event comes (a CI runner gets
-        // none). The timer fires in the tracking loop and cancels again.
-        let timer = Timer(timeInterval: 0.1, repeats: true) { _ in
-            MainActor.assumeIsolated { opened.tracking?.cancelTrackingWithoutAnimation() }
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        RunLoop.main.add(timer, forMode: .eventTracking)
-        defer {
-            timer.invalidate()
-            NotificationCenter.default.removeObserver(observer)
-        }
-        harness.window.sendEvent(down)
-        harness.window.sendEvent(up)
-        return opened.menu
+        return nil
     }
 
     /// The menu of the first card.
