@@ -3282,6 +3282,23 @@
         }
       }
     },
+    "Current section" : {
+      "comment" : "VoiceOver value of the outline row of the section on screen",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "현재 섹션"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前部分"
+          }
+        }
+      }
+    },
     "Current version" : {
       "localizations" : {
         "ko" : {
@@ -8238,6 +8255,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "旧版本"
+          }
+        }
+      }
+    },
+    "Outline" : {
+      "comment" : "VoiceOver label of the outline of a Markdown pane",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "개요"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大纲"
           }
         }
       }
