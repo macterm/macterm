@@ -18,6 +18,7 @@ There is one `XxxTests.swift` for each production type. It mirrors the source pa
   - Another exception: `MarkdownViewTests` uses the real `MarkdownView` in a window that it does not show, because the scroll place and the find bar are facts of AppKit.
   - Another exception: `PanePillTests` moves the pointer over a pill on the real `MarkdownTextView` in a window that it shows, because the text sets its cursor only in a window on screen.
   - Another exception: `MarkdownPaneTests` hosts `SplitTreeView` in a window that it does not show, because only a body shows that a leaf with a Markdown file makes no terminal view.
+  - Another exception: `AppCommandMenuTests` reads the real menu bar of the test host, because the key of an item is what SwiftUI writes to the `NSMenuItem` at an update of the menu.
   - One exception: `CommandPaletteTests` runs `CommandPalettePanel` in a window that it does not show, because the selection of the field is a fact of the AppKit field editor, and the row that has the highlight is a fact of the drawn list. It types, presses keys and clicks with synthetic events, and reads the pixels of the list.
 - **A test never opens a menu, an alert or another modal loop.** Ask `NSView.menu(for:)` for the menu, from the view at the click point outward (`ProjectCardMenuTests`). A test that sends a mouse-down to a view that tracks the click puts the mouse-up in the event queue first (`CardEditChromeTests`).
 - A wait that polls for a condition must sleep. Do not use `Task.yield()` in a loop with a fixed count.
