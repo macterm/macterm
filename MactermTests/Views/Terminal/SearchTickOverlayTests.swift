@@ -65,6 +65,11 @@ struct SearchTickOverlayTests {
     }
 
     @Test
+    func the_last_tick_is_inside_a_track_with_a_fractional_height() {
+        #expect(SearchTickOverlay.step(row: 999_999, totalRows: 1_000_000, height: 799.5) == 795)
+    }
+
+    @Test
     func an_update_makes_the_marks_at_the_next_layout() {
         let overlay = makeOverlay()
         overlay.update(matchRows: [0, 999], selectedRow: 999, totalRows: 1000)

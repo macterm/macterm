@@ -302,8 +302,11 @@ final class SurfaceScrollView: NSScrollView {
     /// Record the needle just sent to the search core. Match totals arriving
     /// after this belong to it — the live field text may already be newer.
     func noteSearchNeedle(_ needle: String) {
+        guard needle != searchNeedle else { return }
         searchNeedle = needle
-        if needle.isEmpty { clearSearchTicks() }
+        // The marks and the selection of the old needle say nothing about the
+        // new one.
+        clearSearchTicks()
     }
 
     /// Recompute match rows from the scrollback text. Called on every
@@ -334,6 +337,9 @@ final class SurfaceScrollView: NSScrollView {
     func clearSearchTicks() {
         searchTickScan?.cancel()
         searchTickScan = nil
+        // The first scan of the next needle does not wait for the cost of
+        // this one.
+        searchTickReadTime = .zero
         searchMatchRows = []
         searchSelectedFromEnd = nil
         pushSearchTicks()

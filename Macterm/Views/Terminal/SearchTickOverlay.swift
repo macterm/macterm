@@ -95,7 +95,7 @@ final class SearchTickOverlay: NSView {
     /// track. A row that is not in the scrollback any more goes to the end.
     static func step(row: Int, totalRows: Int, height: CGFloat) -> Int {
         let fraction = min(max((CGFloat(row) + 0.5) / CGFloat(totalRows), 0), 1)
-        return Int((fraction * (height - tickHeight)).rounded())
+        return Int((fraction * (height - tickHeight).rounded(.down)).rounded())
     }
 
     override func hitTest(_: NSPoint) -> NSView? {
