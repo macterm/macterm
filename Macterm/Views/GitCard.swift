@@ -1,12 +1,8 @@
 import SwiftUI
 
 /// The Git card of the project screen (design 021 §4, issue 1074): the
-/// branch, ahead and behind, and the changed files. A small card shows the
-/// branch, ahead and behind, and the count of changed files. A medium card
-/// adds the first changed files that fit, and a large card shows up to
-/// `GitCardContent.largeFileLimit`. A last line counts the files that do
-/// not show. Stacked at the full width, a small card shows what a medium
-/// one does.
+/// branch, ahead and behind, and the count of changed files, at each size.
+/// It shows no list of files (Ethan, UI review 1167: too much detail).
 ///
 /// It reads `ProjectGit` itself, not `ProjectMemory`: it needs no Project
 /// Insights and no Apple Intelligence, and its reads start no summary.
@@ -14,12 +10,10 @@ import SwiftUI
 /// when it shows, when the screen becomes visible again, and for a local
 /// project when its git dir changes (`GitDirectoryWatcher`). It has no
 /// timer and no click action. A folder that is not a repository, a project
-/// with no folder and a host that no server answers for show one quiet
+/// with no folder and a host that no server answers for show one short
 /// line with the reason. The card never hides.
 struct GitCard: View {
     let project: Project
-    let size: CardSize
-    let onLattice: Bool
 
     @Environment(AppState.self)
     private var appState
@@ -31,7 +25,7 @@ struct GitCard: View {
     var body: some View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .padding(.horizontal, 4)
+            .padding(GitCardContent.inset)
             .task(id: project.path) {
                 let (appState, windowState) = (appState, windowState)
                 await reader.run(for: project) {
@@ -48,34 +42,21 @@ struct GitCard: View {
             ProgressView()
                 .controlSize(.small)
         case let .status(status):
-            GitCardStatusView(status: status, fileLimit: GitCardContent.fileLimit(size: size, onLattice: onLattice))
+            GitCardStatusView(status: status)
         case let .unavailable(reason):
-            Text(verbatim: reason.text)
-                .font(.callout)
-                .foregroundStyle(.tertiary)
-                .fixedSize(horizontal: false, vertical: true)
+            GitCardReasonView(reason: reason)
         }
     }
 }
 
-/// What the Git card shows. Pure, so that tests check the sizes and the
-/// texts with no view.
+/// What the Git card shows. Pure, so that tests check the texts with no
+/// view.
 enum GitCardContent {
-    /// The most changed files that a large card shows.
-    static let largeFileLimit = 10
-
-    /// The most changed files that a card of `size` shows: none on a small
-    /// card, as many as fit on a medium one (nil), and up to
-    /// `largeFileLimit` on a large one. Stacked at the full width, a small
-    /// card shows what a medium one does.
-    static func fileLimit(size: CardSize, onLattice: Bool) -> Int? {
-        switch size {
-        case .small: onLattice ? 0 : nil
-        case .medium,
-             .wide: nil
-        case .large: largeFileLimit
-        }
-    }
+    /// The inset of the card's content from each edge: the inset of an
+    /// extension card's content, with the 5 pt of its box
+    /// (`ExtensionCardMetrics`). The remove button of edit mode, centered on
+    /// the top-left corner, then covers no text (UI review 1167).
+    static let inset = ExtensionCardMetrics.inset + 5
 
     /// The branch, or the commit of a detached HEAD.
     static func branchText(_ status: GitStatus) -> String {
@@ -104,11 +85,10 @@ enum GitCardContent {
     }
 }
 
-/// The Git state of a project, as the card shows it.
+/// The Git state of a project, as the card shows it: three lines, each
+/// short, so that a small card shows them whole (`GitCardTests`).
 struct GitCardStatusView: View {
     let status: GitStatus
-    /// `GitCardContent.fileLimit`: nil shows as many as fit.
-    let fileLimit: Int?
 
     var body: some View {
         VStack(alignment: .leading, spacing: ExtensionCardMetrics.titleGap) {
@@ -121,8 +101,12 @@ struct GitCardStatusView: View {
                     .foregroundStyle(.secondary)
             }
             .font(.headline)
-            counts
-            files
+            Group {
+                counts
+                files
+            }
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: GitCardContent.accessibilityLabel(status)))
@@ -132,56 +116,42 @@ struct GitCardStatusView: View {
     @ViewBuilder
     private var counts: some View {
         if status.upstream == nil {
-            Text("No upstream branch", comment: "Git card: the branch has no upstream branch")
-                .foregroundStyle(.tertiary)
+            Text("No upstream", comment: "Git card: the branch has no upstream branch (keep it short)")
         } else {
-            HStack(spacing: 12) {
+            // 8 pt, so that 3-digit counts fit a small card (`GitCardTests`).
+            HStack(spacing: 8) {
                 Label { Text(verbatim: "\(status.ahead)") } icon: { Image(systemName: "arrow.up") }
                 Label { Text(verbatim: "\(status.behind)") } icon: { Image(systemName: "arrow.down") }
             }
             .monospacedDigit()
-            .foregroundStyle(.secondary)
         }
     }
 
     @ViewBuilder
     private var files: some View {
-        let paths = status.changedPaths
-        if paths.isEmpty {
-            Text("No changed files", comment: "Git card: a clean working tree")
-                .foregroundStyle(.tertiary)
-        } else if fileLimit == 0 {
-            Text("Changed files: \(paths.count)", comment: "Git card: the count of changed files")
-                .foregroundStyle(.secondary)
+        let count = status.changedPaths.count
+        if count == 0 {
+            Text("No changes", comment: "Git card: a clean working tree (keep it short)")
         } else {
-            // A medium card holds fewer files than a large one, so the large
-            // limit also bounds the lists that `ViewThatFits` makes.
-            let most = min(paths.count, fileLimit ?? GitCardContent.largeFileLimit)
-            // The longest list that fits (`ViewThatFits`), as the rows of an
-            // extension card.
-            ViewThatFits(in: .vertical) {
-                ForEach(Array(stride(from: most, through: 0, by: -1)), id: \.self) { count in
-                    list(paths, count: count)
-                }
-            }
+            Text("\(count) changed", comment: "Git card: the count of changed files (keep it short)")
         }
     }
+}
 
-    /// The first `count` paths, then the count of the rest.
-    private func list(_ paths: [String], count: Int) -> some View {
-        VStack(alignment: .leading, spacing: ExtensionCardMetrics.subtitleGap) {
-            ForEach(Array(paths.prefix(count).enumerated()), id: \.offset) { _, path in
-                Text(verbatim: path)
-                    .font(.callout.monospaced())
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-            if paths.count > count {
-                Text("\(paths.count - count) more", comment: "Git card: the count of changed files that do not show")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-        }
+/// Why the card has no Git state: one short line in the secondary color,
+/// which reads in light mode too (UI review 1167). Its help text is the
+/// whole reason. A long host name is cut at the end.
+struct GitCardReasonView: View {
+    let reason: GitCardReader.Unavailable
+
+    var body: some View {
+        Text(verbatim: reason.line)
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .help(reason.text)
+            .accessibilityLabel(Text(verbatim: reason.text))
     }
 }
 
@@ -197,11 +167,28 @@ final class GitCardReader {
         case unavailable(Unavailable)
     }
 
-    /// Why the card has no Git state. Each case is one quiet line.
+    /// Why the card has no Git state: a short line (`line`), and the whole
+    /// reason (`text`) as its help text.
     enum Unavailable: Equatable {
         case noFolder
         case noRepository(remote: Bool)
         case noServer(host: String)
+
+        /// The line on the card: short, so that it fits one line of a small
+        /// card (UI review 1167).
+        var line: String {
+            switch self {
+            case .noFolder:
+                String(localized: "No folder", comment: "Git card: a project with no folder, such as Scratch Tabs (keep it short)")
+            case .noRepository:
+                String(localized: "No Git repository", comment: "Git card: the folder is not in a Git repository (keep it short)")
+            case let .noServer(host):
+                String(
+                    localized: "No server on \(host)",
+                    comment: "Git card: no Macterm server answers on the host of a remote project (keep it short)"
+                )
+            }
+        }
 
         var text: String {
             switch self {

@@ -535,6 +535,23 @@
         }
       }
     },
+    "%lld changed" : {
+      "comment" : "Git card: the count of changed files (keep it short)",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld개 변경됨"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 个已更改"
+          }
+        }
+      }
+    },
     "%lld commands ran in %@, the last one %@." : {
       "localizations" : {
         "en" : {
@@ -570,23 +587,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld 小时"
-          }
-        }
-      }
-    },
-    "%lld more" : {
-      "comment" : "Git card: the count of changed files that do not show",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld개 더"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "另外 %lld 个"
           }
         }
       }
@@ -2563,23 +2563,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "更改为：%@"
-          }
-        }
-      }
-    },
-    "Changed files: %lld" : {
-      "comment" : "Git card: the count of changed files",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "변경된 파일: %lld"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已更改的文件：%lld"
           }
         }
       }
@@ -7494,6 +7477,23 @@
         }
       }
     },
+    "No Git repository" : {
+      "comment" : "Git card: the folder is not in a Git repository (keep it short)",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Git 저장소 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无 Git 仓库"
+          }
+        }
+      }
+    },
     "No additional config files." : {
       "localizations" : {
         "ko" : {
@@ -7543,19 +7543,19 @@
         }
       }
     },
-    "No changed files" : {
-      "comment" : "Git card: a clean working tree",
+    "No changes" : {
+      "comment" : "Git card: a clean working tree (keep it short)",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "변경된 파일 없음"
+            "value" : "변경 없음"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "没有已更改的文件"
+            "value" : "无更改"
           }
         }
       }
@@ -7637,6 +7637,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "还没有扩展。"
+          }
+        }
+      }
+    },
+    "No folder" : {
+      "comment" : "Git card: a project with no folder, such as Scratch Tabs (keep it short)",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "폴더 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无文件夹"
           }
         }
       }
@@ -7865,6 +7882,23 @@
         }
       }
     },
+    "No server on %@" : {
+      "comment" : "Git card: no Macterm server answers on the host of a remote project (keep it short)",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@에 서버 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 上无服务器"
+          }
+        }
+      }
+    },
     "No terminal pane to type into" : {
       "localizations" : {
         "ko" : {
@@ -7881,19 +7915,19 @@
         }
       }
     },
-    "No upstream branch" : {
-      "comment" : "Git card: the branch has no upstream branch",
+    "No upstream" : {
+      "comment" : "Git card: the branch has no upstream branch (keep it short)",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "업스트림 브랜치 없음"
+            "value" : "업스트림 없음"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无上游分支"
+            "value" : "无上游"
           }
         }
       }

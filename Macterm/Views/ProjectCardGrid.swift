@@ -345,7 +345,7 @@ struct ProjectCardView: View {
         case CardOffer.shortcuts.id:
             ShortcutsCard()
         case CardOffer.git.id:
-            GitCard(project: project, size: size, onLattice: onLattice)
+            GitCard(project: project)
         case CardOffer.cpu.id:
             CPUCard(project: project, size: size, onLattice: onLattice)
         case CardOffer.memory.id:

@@ -229,8 +229,9 @@ struct CardArrangementTests {
     @Test
     func the_git_card_offers_the_screen_and_insights_and_is_off_on_the_screen() {
         #expect(CardOffer.git.places == [.screen, .insights])
-        #expect(CardOffer.git.size == .medium)
-        #expect(CardOffer.git.sizes == [.small, .medium, .large])
+        // No list of files (UI review 1167): a large card would show no more.
+        #expect(CardOffer.git.size == .small)
+        #expect(CardOffer.git.sizes == [.small, .medium])
         #expect(!CardOffer.git.joinsScreen)
         #expect(CardOffer.project.joinsScreen && CardOffer.shortcuts.joinsScreen)
     }
@@ -254,6 +255,16 @@ struct CardArrangementTests {
     func a_git_card_that_the_user_added_stays_on_the_screen() {
         var stored = Self.stored
         stored.screen.append(Self.placed("macterm/git", .small, 0, 1))
+        let resolved = CardArrangement.resolve(stored: stored, extensionOffers: [Self.containers], settled: ["docker"])
+        #expect(resolved.screen.contains(Self.placed("macterm/git", .small, 0, 1)))
+    }
+
+    /// A large Git card of a file from before UI review 1167 becomes small,
+    /// at the same cell.
+    @Test
+    func a_large_git_card_becomes_small() {
+        var stored = Self.stored
+        stored.screen.append(Self.placed("macterm/git", .large, 0, 1))
         let resolved = CardArrangement.resolve(stored: stored, extensionOffers: [Self.containers], settled: ["docker"])
         #expect(resolved.screen.contains(Self.placed("macterm/git", .small, 0, 1)))
     }

@@ -90,9 +90,10 @@ struct CardOffer: Equatable {
     static let shortcuts = CardOffer(id: "macterm/shortcuts", places: [.screen], size: .wide, sizes: [.wide], stackedRows: 2)
     static let summary = CardOffer(id: "macterm/summary", places: [.insights], size: .medium)
     static let suggested = CardOffer(id: "macterm/suggested", places: [.insights], size: .medium)
-    /// The project's Git state: the branch, ahead and behind, and the
-    /// changed files (`GitCard`). On the screen it is off by default.
-    static let git = CardOffer(id: "macterm/git", places: [.insights, .screen], size: .medium, joinsScreen: false)
+    /// The Git state of the project (`GitCard`). It is off by default on
+    /// the screen. It has no list of files (UI review 1167), so it has no
+    /// large size. A medium card gives a long branch name more width.
+    static let git = CardOffer(id: "macterm/git", places: [.insights, .screen], size: .small, sizes: [.small, .medium], joinsScreen: false)
     static let recent = CardOffer(id: "macterm/recent", places: [.insights], size: .medium)
     /// The CPU, memory and network of this Mac, with a 2-minute chart
     /// (`SystemCards`, design 021 §1). Off by default: the user adds them
