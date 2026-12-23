@@ -138,6 +138,8 @@ struct MainWindow: View {
             // the rows while the sidebar surface still reaches the edge.
             .safeAreaPadding(.top, chromeHidden ? 8 : 0)
             .navigationSplitViewColumnWidth(
+                // Ignored as `max:` is: `WindowAppearance.clampSidebarWidth`
+                // sets both bounds on the split item.
                 min: CGFloat(Preferences.sidebarWidthRange.lowerBound),
                 // Measured to be ignored (the column comes up at its
                 // content width regardless) — kept as the honest request
@@ -151,9 +153,11 @@ struct MainWindow: View {
             .onGeometryChange(for: CGFloat.self) { proxy in
                 proxy.size.width
             } action: { width in
-                // Below the column's minimum means mid-collapse; keep
-                // the last open width for the peek's exit threshold.
-                if width >= 100 { recordNativeSidebarWidth(width) }
+                // Below the column's minimum means mid-collapse (a drag that
+                // collapses the column passes it); keep the last open width.
+                if width >= CGFloat(Preferences.sidebarWidthRange.lowerBound) - 0.5 {
+                    recordNativeSidebarWidth(width)
+                }
             }
             // Hiding the toolbar removes the chrome but SwiftUI keeps its
             // titlebar safe-area inset reserved; ignoring it is what lets
