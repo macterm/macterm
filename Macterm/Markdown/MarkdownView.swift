@@ -58,6 +58,9 @@ final class MarkdownView: NSView {
     var onEscape: () -> Void = {}
     /// The document took the keys: a click in it, or `focus()`.
     var onFocus: () -> Void = {}
+    /// The find bar over the text opened, closed or changed its height. The
+    /// height is 0 with no find bar on screen.
+    var onFindBarHeight: (CGFloat) -> Void = { _ in }
     /// The menu of a right click in the text. Nil keeps the text view's own.
     var contextMenu: ((MarkdownView) -> NSMenu?)?
 
@@ -79,6 +82,7 @@ final class MarkdownView: NSView {
     private(set) var url: URL
     let textView = MarkdownTextView.make()
     private let scrollView = MarkdownScrollView()
+    private var findBarHeight: CGFloat = 0
     /// The outline at the top left (issue 1101). It is over the text, and
     /// under the find bar.
     let outlineView = MarkdownOutlineView()
@@ -116,6 +120,7 @@ final class MarkdownView: NSView {
         scrollView.documentView = textView
         textView.delegate = self
         textView.onFocus = { [weak self] in self?.onFocus() }
+        scrollView.onFindBarChange = { [weak self] in self?.updateFindBarHeight() }
         addSubview(outlineView)
         outlineView.onPick = { [weak self] index in self?.goToHeading(index) }
         outlineView.onScrollWheel = { [weak self] event in self?.scrollView.scrollWheel(with: event) }
@@ -191,8 +196,19 @@ final class MarkdownView: NSView {
         view.frame = bounds
         view.autoresizingMask = [.width, .height]
         addSubview(view, positioned: .below, relativeTo: outlineView)
+        updateFindBarHeight()
         if hadFocus { focus() }
         placeOutline()
+    }
+
+    /// Tells the host the height of the find bar when it changes. An empty
+    /// state takes the bar off the screen with the text, so the height is 0.
+    private func updateFindBarHeight() {
+        let bar = scrollView.superview != nil && scrollView.isFindBarVisible ? scrollView.findBarView : nil
+        let height = bar?.frame.height ?? 0
+        guard height != findBarHeight else { return }
+        findBarHeight = height
+        onFindBarHeight(height)
     }
 
     // MARK: Documents
@@ -587,10 +603,22 @@ final class MarkdownView: NSView {
     }
 }
 
-/// The scroll view of the text. It tells the view when it tiles, because
-/// the find bar changes only the insets of the clip view.
+/// The scroll view of the document. It tells when its find bar changes, which
+/// AppKit does not: the text finder sets these members of the
+/// `NSTextFinderBarContainer`. It also tells when it tiles, because the find
+/// bar changes only the insets of the clip view.
 private final class MarkdownScrollView: NSScrollView {
+    var onFindBarChange: () -> Void = {}
     var onTile: () -> Void = {}
+
+    override var isFindBarVisible: Bool {
+        didSet { onFindBarChange() }
+    }
+
+    override func findBarViewDidChangeHeight() {
+        super.findBarViewDidChangeHeight()
+        onFindBarChange()
+    }
 
     override func tile() {
         super.tile()
