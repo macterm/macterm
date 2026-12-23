@@ -64,7 +64,11 @@ final class SurfaceScrollView: NSScrollView {
     private var searchNeedle = ""
     private var searchMatchRows: [Int] = []
     private var searchSelectedFromEnd: Int?
-    private var searchTickScanScheduled = false
+    /// The matches changed after the last scan read the scrollback.
+    private var searchTicksAreStale = false
+    private var searchTickScan: Task<Void, Never>?
+    /// How long the last read of the scrollback held the main thread.
+    private var searchTickReadTime: Duration = .zero
 
     nonisolated(unsafe) private var observers: [NSObjectProtocol] = []
 
@@ -303,16 +307,22 @@ final class SurfaceScrollView: NSScrollView {
     }
 
     /// Recompute match rows from the scrollback text. Called on every
-    /// `SEARCH_TOTAL` update; those stream while the core scans history, so
-    /// coalesce with a trailing delay rather than re-reading the full
-    /// scrollback each time.
+    /// `SEARCH_TOTAL` update; those stream while the core scans history and
+    /// while a program writes, so one scan answers all of them. A scan starts
+    /// after `SearchTicks.scanDelay`, and again only when the matches changed
+    /// in the meantime.
     func refreshSearchTicks() {
-        guard !searchTickScanScheduled else { return }
-        searchTickScanScheduled = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-            guard let self else { return }
-            searchTickScanScheduled = false
-            scanSearchTicks()
+        searchTicksAreStale = true
+        guard searchTickScan == nil else { return }
+        searchTickScan = Task { [weak self] in
+            while let delay = self.map({ SearchTicks.scanDelay(lastRead: $0.searchTickReadTime) }) {
+                try? await Task.sleep(for: delay)
+                await self?.scanSearchTicks()
+                // A cancelled scan does not own `searchTickScan` any more.
+                guard !Task.isCancelled else { return }
+                if self?.searchTicksAreStale != true { break }
+            }
+            self?.searchTickScan = nil
         }
     }
 
@@ -322,24 +332,37 @@ final class SurfaceScrollView: NSScrollView {
     }
 
     func clearSearchTicks() {
+        searchTickScan?.cancel()
+        searchTickScan = nil
         searchMatchRows = []
         searchSelectedFromEnd = nil
         pushSearchTicks()
     }
 
-    private func scanSearchTicks() {
-        guard !searchNeedle.isEmpty,
+    /// Read the scrollback on the main thread, because the surface can be
+    /// destroyed there at any time, and find the matches off it. libghostty
+    /// gives the scrollback only as a whole, so a scrollback that takes too
+    /// long to read gets no marks (`SearchTicks.canScan`).
+    private func scanSearchTicks() async {
+        guard !Task.isCancelled else { return }
+        searchTicksAreStale = false
+        let needle = searchNeedle
+        guard !needle.isEmpty,
               let size = surfaceView.surfaceSize, size.columns > 0,
-              let text = surfaceView.readText(scrollback: true)
+              SearchTicks.canScan(rows: Int(clamping: total), cols: Int(size.columns)),
+              let text = readScrollback()
         else {
-            clearSearchTicks()
+            searchMatchRows = []
+            pushSearchTicks()
             return
         }
-        searchMatchRows = SearchTicks.matchRows(
-            text: text,
-            needle: searchNeedle,
-            cols: Int(size.columns)
-        )
+        let cols = Int(size.columns)
+        let rows = await Task.detached(priority: .userInitiated) {
+            SearchTicks.matchRows(text: text, needle: needle, cols: cols)
+        }.value
+        // The search ended, or has a new needle whose matches come later.
+        guard !Task.isCancelled, needle == searchNeedle else { return }
+        searchMatchRows = rows
         // Once per scan, not per push: resolving these reads the user's
         // ghostty config file.
         searchTicks.tickColor = MactermTheme.nsSearchTick
@@ -347,6 +370,14 @@ final class SurfaceScrollView: NSScrollView {
         pushSearchTicks()
     }
 
+    private func readScrollback() -> String? {
+        let start = ContinuousClock.now
+        defer { searchTickReadTime = ContinuousClock.now - start }
+        return surfaceView.readText(scrollback: true)
+    }
+
+    /// Give the overlay its input. This is cheap: the overlay makes its marks
+    /// at the next layout, one time for each frame.
     private func pushSearchTicks() {
         searchTicks.update(
             matchRows: searchMatchRows,

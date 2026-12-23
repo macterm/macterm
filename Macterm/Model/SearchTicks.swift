@@ -8,6 +8,26 @@ import Foundation
 /// (`std.ascii.indexOfIgnoreCase`), re-wrapping logical lines at the surface
 /// width to map text offsets onto visual rows.
 enum SearchTicks {
+    /// The most cells of a scrollback that Macterm scans for marks. A read of
+    /// the scrollback holds the main thread and the lock of the terminal, and
+    /// libghostty reads only the whole of it. Measured on an M-series Mac: a
+    /// read of 300,000 rows of 80 columns takes 50 ms when the rows are short
+    /// and 180 ms when they are full. A larger scrollback has no marks. The
+    /// search and its count do not change.
+    static let maximumScannedCells = 24_000_000
+
+    static func canScan(rows: Int, cols: Int) -> Bool {
+        let (cells, overflow) = rows.multipliedReportingOverflow(by: cols)
+        return !overflow && cells <= maximumScannedCells
+    }
+
+    /// The wait before a scan. The reads take at most about 5% of the time of
+    /// the main thread, also while a program writes without a stop and the
+    /// scrollback grows (issue 1185).
+    static func scanDelay(lastRead: Duration) -> Duration {
+        max(.milliseconds(100), lastRead * 20)
+    }
+
     /// One entry per match (rows repeat when a row holds several matches, so
     /// indices stay 1:1 with ghostty's match list), each the 0-based visual
     /// row — counted from the top of history — where the match starts.
