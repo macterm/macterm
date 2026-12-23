@@ -151,10 +151,12 @@ enum SystemChart {
         static let kind = "Kind"
     }
 
-    /// The height of the line of a medium card, which fits the card's body.
-    static let mediumHeight: CGFloat = 76
-    /// The least height of the chart of a small card, which takes the rest
-    /// of the card under the number.
+    /// The space between the text of a medium card and its chart (Ethan,
+    /// UI review 1176: the 12 pt before was too small).
+    static let textGap: CGFloat = 20
+    /// The least height of the chart of a small or medium card. The chart
+    /// takes the rest of the card's body, so that it ends as far from the
+    /// bottom edge as from the side (UI review 1176).
     static let smallMinHeight: CGFloat = 30
     /// The least height of the chart of a large card. The chart takes the
     /// rest of the card, so that no strip stays empty (UI review 1124).
@@ -382,7 +384,7 @@ struct CPUCardContent: View {
                 if let load { secondary(SystemCardText.cores(load.cores)) }
             }
         case .medium:
-            HStack(alignment: .center, spacing: 12) {
+            HStack(alignment: .center, spacing: SystemChart.textGap) {
                 VStack(alignment: .leading, spacing: 2) {
                     number
                     if let average = load?.loadAverage.first {
@@ -393,7 +395,7 @@ struct CPUCardContent: View {
                     }
                 }
                 chart(axis: false)
-                    .frame(height: SystemChart.mediumHeight)
+                    .frame(minHeight: SystemChart.smallMinHeight, idealHeight: SystemChart.smallMinHeight, maxHeight: .infinity)
             }
         case .large:
             VStack(alignment: .leading, spacing: 6) {
@@ -524,9 +526,12 @@ struct MemoryCardContent: View {
                     .frame(minHeight: SystemChart.smallMinHeight, idealHeight: SystemChart.smallMinHeight, maxHeight: .infinity)
             }
         case .medium:
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .center, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .center, spacing: SystemChart.textGap) {
+                    // No space between the lines: the number, two lines and
+                    // the legend must leave room in the card's body, or the
+                    // card grows past the lattice (UI review 1176).
+                    VStack(alignment: .leading, spacing: 0) {
                         SystemCardNumber(text: use.map { SystemCardText.bytes($0.used) })
                         if let use {
                             secondary(SystemCardText.ofTotal(use.total))
@@ -672,7 +677,7 @@ struct NetworkCardContent: View {
             rates
         case .medium,
              .large:
-            HStack(alignment: .center, spacing: 12) {
+            HStack(alignment: .center, spacing: SystemChart.textGap) {
                 rates
                     .fixedSize()
                 SystemLineChart(
@@ -683,7 +688,7 @@ struct NetworkCardContent: View {
                         up: points.filter { $0.line == 1 }
                     )
                 )
-                .frame(height: SystemChart.mediumHeight)
+                .frame(minHeight: SystemChart.smallMinHeight, idealHeight: SystemChart.smallMinHeight, maxHeight: .infinity)
             }
         }
     }

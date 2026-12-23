@@ -156,6 +156,11 @@ struct SystemCardsTests {
         return (needed, ProjectScreenGrid.height(size.span.rows))
     }
 
+    /// The room that a card keeps in its size. With none, the Medium memory
+    /// card fitted here and grew to 138 pt in the VM, where its text is a
+    /// little taller (UI review 1176).
+    private static let room: CGFloat = 4
+
     private static let points = (0 ..< 60).map { SystemChart.Point(id: $0, age: Double($0 * 2 - 120), value: Double($0 % 50), run: 0) }
     private static let gigabyte: UInt64 = 1024 * 1024 * 1024
     private static let use = MemoryReader.Use(
@@ -171,7 +176,7 @@ struct SystemCardsTests {
             layout: SystemCardLayout(size: size, onLattice: true)
         )
         let (needed, card) = Self.height(content, size: size)
-        #expect(needed <= card, "CPU \(size): \(needed) pt of \(card) pt")
+        #expect(needed + Self.room <= card, "CPU \(size): \(needed) pt of \(card) pt")
     }
 
     @Test(arguments: [CardSize.small, .medium, .large])
@@ -183,7 +188,7 @@ struct SystemCardsTests {
             layout: SystemCardLayout(size: size, onLattice: true)
         )
         let (needed, card) = Self.height(content, size: size)
-        #expect(needed <= card, "Memory \(size): \(needed) pt of \(card) pt")
+        #expect(needed + Self.room <= card, "Memory \(size): \(needed) pt of \(card) pt")
     }
 
     @Test(arguments: [CardSize.small, .medium])
@@ -194,7 +199,7 @@ struct SystemCardsTests {
             layout: SystemCardLayout(size: size, onLattice: true)
         )
         let (needed, card) = Self.height(content, size: size)
-        #expect(needed <= card, "Network \(size): \(needed) pt of \(card) pt")
+        #expect(needed + Self.room <= card, "Network \(size): \(needed) pt of \(card) pt")
     }
 
     // MARK: - Insets
@@ -208,26 +213,34 @@ struct SystemCardsTests {
         #expect(SystemChart.percentLabelAnchor(100) == .topLeading)
     }
 
-    /// The Large CPU chart ends as far from the bottom edge of the box as
-    /// from its leading edge (UI review 1169: 10 pt and 15 pt). The gaps
+    /// A chart that ends a card ends as far from the bottom edge of the box
+    /// as the content is from its leading edge: the Large CPU card (UI
+    /// review 1169: 10 pt and 15 pt), and the Medium CPU and Network cards
+    /// (UI review 1176: 22 pt and 15 pt). The leading ink is a glyph or the
+    /// chart, with its own side bearing, so the test allows 2 pt. The gaps
     /// are facts of the drawn box, so the test draws it in a window and
     /// measures the pixels.
-    @Test
-    func the_large_cpu_chart_has_the_same_inset_at_the_bottom_as_at_the_side() async throws {
+    @Test(arguments: ["CPU large", "CPU medium", "Network medium"])
+    func a_chart_has_the_same_inset_at_the_bottom_as_at_the_side(card: String) async throws {
         let points = (0 ..< 60).map { SystemChart.Point(id: $0, age: Double($0 * 2 - 120), value: 40 + Double($0 % 20), run: 0) }
-        let content = CPUCardContent(
-            load: CPUReader.Load(usage: 0.5, cores: 10, loadAverage: [3.1, 2.9, 2.5]),
-            points: points,
-            layout: .large
-        )
-        let side = ProjectScreenGrid.length(2)
+        let size: CardSize = card.hasSuffix("large") ? .large : .medium
+        let layout = SystemCardLayout(size: size, onLattice: true)
+        let content: AnyView = card.hasPrefix("CPU")
+            ? AnyView(CPUCardContent(
+                load: CPUReader.Load(usage: 0.5, cores: 10, loadAverage: [3.1, 2.9, 2.5]),
+                points: points,
+                layout: layout
+            ))
+            : AnyView(NetworkCardContent(rate: NetworkReader.Rate(received: 987_000, sent: 12300), points: points, layout: layout))
+        let width = ProjectScreenGrid.length(size.span.columns)
+        let height = ProjectScreenGrid.height(size.span.rows)
         let margin: CGFloat = 20
-        let view = SystemCardBox(title: "CPU", symbol: "cpu", isRemote: false, accessibilityLabel: "") { content }
-            .frame(width: side, height: side)
+        let view = SystemCardBox(title: card, symbol: "cpu", isRemote: false, accessibilityLabel: "") { content }
+            .frame(width: width, height: height)
             .padding(margin)
             .background(Color.white)
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: side + 2 * margin, height: side + 2 * margin),
+            contentRect: NSRect(x: 0, y: 0, width: width + 2 * margin, height: height + 2 * margin),
             styleMask: [.borderless], backing: .buffered, defer: false
         )
         window.appearance = NSAppearance(named: .aqua)
@@ -266,6 +279,6 @@ struct SystemCardsTests {
         }
         let leading = CGFloat(inkLeft - left) / scale
         let trailing = CGFloat(bottom - inkBottom) / scale
-        #expect(abs(leading - trailing) <= 1, "leading \(leading) pt, bottom \(trailing) pt")
+        #expect(abs(leading - trailing) <= 2, "\(card): leading \(leading) pt, bottom \(trailing) pt")
     }
 }
