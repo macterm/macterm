@@ -288,7 +288,8 @@ struct ProjectCardGridTests {
 }
 
 /// Edit Cards in the context menus of the project screen shows its keybind
-/// and follows a rebind. A closed menu answers no chord (`ContextMenuKeybind`).
+/// and follows a rebind. A closed menu answers no chord (`ContextMenuKeybind`):
+/// the test checks it on a menu that SwiftUI made and that never opened.
 /// The real project screen runs in a window that is not shown.
 @MainActor
 @Suite(.serialized)
@@ -300,14 +301,6 @@ struct ProjectCardMenuTests {
         let control: ControlCount
         /// The middle of the first card, from the view's top left.
         let card: CGPoint
-    }
-
-    /// The menus that began tracking, from the observer of the notification.
-    private final class OpenedMenu: @unchecked Sendable {
-        /// The menu of the project screen.
-        var menu: NSMenu?
-        /// The menu that tracks now, of any kind.
-        var tracking: NSMenu?
     }
 
     /// The runs of the control button: a plain button with a shortcut, in
@@ -364,49 +357,24 @@ struct ProjectCardMenuTests {
         return harness
     }
 
-    /// The menu that opens at a right click at `point` (from the view's top
-    /// left). The click goes to the window, as a user's does: SwiftUI picks
-    /// the menu of the innermost view, which `menu(for:)` of the hosting view
-    /// does not. The menu closes as soon as it opens.
+    /// The menu that a right click at `point` (from the view's top left)
+    /// opens. The test asks the views for it, from the view at the point
+    /// outward, as AppKit does. It never opens the menu: an open menu blocks
+    /// the main thread until an event closes it, and a CI runner can wait
+    /// without end (issue 1164).
     private func menu(at point: CGPoint, in harness: Harness) -> NSMenu? {
         let location = harness.view.convert(point, to: nil)
-        func click(_ type: NSEvent.EventType) -> NSEvent? {
-            NSEvent.mouseEvent(
-                with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: harness.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
-                pressure: type == .rightMouseDown ? 1 : 0
-            )
+        guard let frameView = harness.view.superview, let click = NSEvent.mouseEvent(
+            with: .rightMouseDown, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: harness.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+        )
+        else { return nil }
+        var view = harness.view.hitTest(frameView.convert(location, from: nil))
+        while let candidate = view {
+            if let menu = candidate.menu(for: click) { return menu }
+            view = candidate.superview
         }
-        guard let down = click(.rightMouseDown), let up = click(.rightMouseUp) else { return nil }
-        let opened = OpenedMenu()
-        let observer = NotificationCenter.default.addObserver(
-            forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil
-        ) { note in
-            // The menu posts on the main thread, inside its tracking loop.
-            nonisolated(unsafe) let menu = note.object as? NSMenu
-            MainActor.assumeIsolated {
-                opened.tracking = menu
-                menu?.cancelTrackingWithoutAnimation()
-                if opened.menu == nil, let menu, menu.items.contains(where: { $0.title == "Edit Cards" }) {
-                    opened.menu = menu
-                }
-            }
-        }
-        // A cancel in the notification can come before the loop takes it, and
-        // then the click blocks until a real event comes (a CI runner gets
-        // none). The timer fires in the tracking loop and cancels again.
-        let timer = Timer(timeInterval: 0.1, repeats: true) { _ in
-            MainActor.assumeIsolated { opened.tracking?.cancelTrackingWithoutAnimation() }
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        RunLoop.main.add(timer, forMode: .eventTracking)
-        defer {
-            timer.invalidate()
-            NotificationCenter.default.removeObserver(observer)
-        }
-        harness.window.sendEvent(down)
-        harness.window.sendEvent(up)
-        return opened.menu
+        return nil
     }
 
     /// The menu of the first card.

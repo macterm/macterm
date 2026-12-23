@@ -1466,7 +1466,6 @@ private struct AppearanceSettings: View {
             }
 
             Section("App Icon") {
-                AdaptiveIconPreview()
                 AdaptiveIconPreview.ThemePicker(preferences: preferences)
                 AdaptiveIconPreview.Footnote()
             }
