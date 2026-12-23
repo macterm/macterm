@@ -25,8 +25,9 @@ enum GhosttyConfigText {
     /// the consumer needs the whole sequence, not just the last line.
     static func values(of key: String, inConfigText text: String) -> [String] {
         var result: [String] = []
-        for rawLine in text.split(separator: "\n", omittingEmptySubsequences: false) {
-            let line = rawLine.trimmingCharacters(in: .whitespaces)
+        // Scalars, because "\r\n" is one Character, which is not "\n".
+        for rawLine in text.unicodeScalars.split(separator: "\n") {
+            let line = String(rawLine).trimmingCharacters(in: lineTrim)
             if line.isEmpty || line.hasPrefix("#") { continue }
             guard let eq = line.firstIndex(of: "=") else { continue }
             let lineKey = line[line.startIndex ..< eq].trimmingCharacters(in: .whitespaces)
@@ -39,6 +40,9 @@ enum GhosttyConfigText {
         }
         return result
     }
+
+    /// The whitespace around a line, with the CR of a Windows line end.
+    private static let lineTrim = CharacterSet.whitespaces.union(CharacterSet(charactersIn: "\r"))
 
     /// The bool literals ghostty's `parseBool` accepts (`src/cli/args.zig`).
     static let trueLiterals: Set<String> = ["1", "t", "T", "true"]

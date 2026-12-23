@@ -4,7 +4,7 @@ import Foundation
 /// is the title of the tab's sidebar row (`TerminalTab.sidebarRowTitle`).
 /// The subtitle is the project of the tab: the path of names of a project
 /// of the tree, drawn with a chevron (`SidebarTree.pathName`), else the
-/// name of the hidden project ("Pinned", "Scratch Tabs"). The search reads
+/// localized name of the hidden project (`Project.displayName`). The search reads
 /// only the tab's own name: the title and the automatic name
 /// (`TerminalTab.autoTitle`: the program's title of a renamed tab, each
 /// pane of a large split). The subtitle is not searched: a query that names
@@ -66,7 +66,7 @@ struct TabSource: PaletteSource {
         let scratch = model.projects.filter { $0.sidebar == .bottom }
         return (pinned + store.projects + scratch).flatMap { project -> [Row] in
             let isTree = project.isTreeProject
-            let subtitle = isTree ? SidebarTree.pathName(of: project, in: store) : project.name
+            let subtitle = SidebarTree.pathName(of: project, in: store)
             let subtitlePath = isTree ? SidebarTree.names(of: project, in: store) : nil
             @MainActor
             func row(_ id: UUID, _ tab: TerminalTab?, fallback: String = "") -> Row {

@@ -8,7 +8,10 @@ enum PinnedTabs {
     /// The alias of the pinned project: `--project pinned` resolves it.
     static let alias = "pinned"
 
-    static let displayName = "Pinned"
+    /// The stored name. The CLI and the protocol use it, so it is English in
+    /// every language. The GUI shows `Project.displayName`.
+    static let name = "Pinned"
+
     /// The icon of a pinned row, and of a tab that a drag pins
     /// (`SidebarRowDragImage`).
     static let iconSymbol = "pin"
@@ -27,15 +30,15 @@ enum PinnedTabs {
     /// name nobody chose — the folder's own, which most
     /// creation paths default to — is suffixed instead (`ProjectStore.create`).
     static func reservesName(_ name: String) -> Bool {
-        name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == displayName.lowercased()
+        name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == Self.name.lowercased()
     }
 
     /// Why a typed name was refused, as the app says it. The CLI says the
     /// same in English (`AppActions.createProject`).
-    /// `displayName` stays as it is in every language, because it is the
+    /// `name` stays as it is in every language, because it is the
     /// name that the user must not type.
     static let reservedNameMessage = String(
-        localized: "“\(displayName)” is a reserved name for the pinned tabs. Select another name."
+        localized: "“\(name)” is a reserved name for the pinned tabs. Select another name."
     )
 
     /// The reserved `path:` literal that marks `pinned.yaml` as the pinned
@@ -55,12 +58,12 @@ enum PinnedTabs {
 
     /// The request of the pinned project (design/010 §11, §2).
     static func newProject(id: String) -> MactermProtocol.Project {
-        .init(id: id, name: displayName, path: "", sidebar: .top, removable: false, alias: alias)
+        .init(id: id, name: name, path: "", sidebar: .top, removable: false, alias: alias)
     }
 
     /// The pinned project as the app makes it: a new id.
     static func newProject() -> Project {
-        var project = Project(id: UUID(), name: displayName, path: "")
+        var project = Project(id: UUID(), name: name, path: "")
         project.sidebar = .top
         project.removable = false
         project.alias = alias
