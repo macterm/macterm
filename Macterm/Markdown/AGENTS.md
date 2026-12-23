@@ -75,6 +75,7 @@ This file loads when you work in `Macterm/Markdown/`. The root `AGENTS.md` has t
 - **The view draws no background.** The host's shows through. The light or dark look is the appearance of the host.
 - **The keys of the view are in `MarkdownView.Key`.** ⌘← and ⌘→ are Back and Forward, and go on when there is nothing to go to. AppKit asks every view of a window for a key equivalent, so the view answers only while it has the keys. They are fixed and are not `AppCommand`s. In a terminal window, `KeyRouter` sees each key first. ⌘[ (Previous Project) and ⌘R (Rename Tab) are not keys of the view.
 - Escape closes the find bar. With none, it goes to the host.
+- **The find bar gives the keys back to its own text** (`MarkdownTextView.firstResponderWhenDeactivated`). Without it, AppKit gives them to the next key view, which can be another pane, and a focus on another pane ends the zoom.
 - **A link never runs a file** (`MarkdownLink`). Web and mail addresses go to their default app, Markdown files open in the same view, and any other local file shows in Finder. All other schemes do nothing.
 - The file reloads at each change (`MarkdownFileWatcher`), and the text on screen stays on screen (`MarkdownView.index(_:from:to:)`). A file that is gone keeps its last text, because an editor can replace the file.
 
