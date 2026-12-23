@@ -62,10 +62,13 @@ struct GhosttyTerminalNSViewPaddingTests {
         #expect(UInt32(sizes.last.columns) >= SurfaceSizeGate.minimumColumns)
     }
 
+    /// The columns are fewer, so the padding reached the open surface (fork
+    /// patch 0035).
     @Test
-    func a_wide_view_keeps_its_size_under_a_large_padding() throws {
+    func a_wide_view_keeps_its_size_and_takes_a_large_padding() throws {
         let sizes = try update(width: 900, padding: 90, next: 12)
         #expect(sizes.after.width_px == sizes.viewWidthPx)
+        #expect(sizes.after.columns < sizes.before.columns)
         #expect(UInt32(sizes.after.columns) >= SurfaceSizeGate.minimumColumns)
     }
 }

@@ -1200,15 +1200,6 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         }
         let held = heldSize(after)
         ghostty_surface_set_size(surface, held.widthPx, held.heightPx)
-        // A libghostty without fork patch 0035 gives an open surface no new
-        // padding, so the held size has more columns than before. The old
-        // size holds the grid then.
-        let result = ghostty_surface_size(surface)
-        if result.cell_width_px == before.cell_width_px, result.cell_height_px == before.cell_height_px,
-           result.columns > before.columns || result.rows > before.rows
-        {
-            ghostty_surface_set_size(surface, before.width_px, before.height_px)
-        }
     }
 
     // MARK: - App shortcut detection
