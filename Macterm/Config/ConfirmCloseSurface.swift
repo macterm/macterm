@@ -37,11 +37,10 @@ enum ConfirmCloseSurface: String, CaseIterable, Identifiable {
     }
 
     /// The value that keeps the user's question after Macterm's setting
-    /// won: the last `confirm-close-surface` line of the root files of the
-    /// user's ghostty config (`GhosttyConfigText`), nil when there is none
-    /// or its value is not one of ghostty's. Macterm copies it one time
-    /// (`Preferences.copyConfirmCloseSurfaceOnce`). A line in a
-    /// `config-file` include is not seen, as for the font size.
+    /// won: the last `confirm-close-surface` line of the user's ghostty
+    /// config and its `config-file` includes (`GhosttyConfigText`), nil when
+    /// there is none or its value is not one of ghostty's. Macterm copies it
+    /// one time (`Preferences.copyConfirmCloseSurfaceOnce`).
     static func copied(userConfigText: String?) -> ConfirmCloseSurface? {
         guard let text = userConfigText else { return nil }
         return GhosttyConfigText.lastValue(of: "confirm-close-surface", inConfigText: text)

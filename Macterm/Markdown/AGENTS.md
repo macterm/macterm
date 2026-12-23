@@ -10,9 +10,10 @@ This file loads when you work in `Macterm/Markdown/`. The root `AGENTS.md` has t
 - **One function opens a file** (`AppState.openMarkdown`): the pane of the tab that shows the file gets the focus, else a split beside the focused pane, else a new tab. Preview Markdown File… (`AppCommand.previewMarkdownFile`, ⌘⇧M) calls it. A file that Finder opens with Macterm and a Files pick call it while Preview Markdown files is on (`AppState.openPreviewedMarkdown`, `Preferences.previewMarkdownFiles`, on by default). With the setting off, Return in Files opens the editor. Option-Return always opens the default app.
 - **A link, Back and Forward write the file to the model** (`ModelWriter.paneSet` with `markdown`), so the CLI and the other windows see it. A change from the model opens the file in the view (`MarkdownView.open`), which calls no `onNavigate`.
 - The focus goes to the view through `FocusRestoration`, as for a terminal (`surface.contentView`). A click in the view focuses the pane (`MarkdownView.onFocus`).
-- A file on a host and `macterm:whats-new` show their path until the view can read them (`Pane.localMarkdownURL` is nil).
-- The context menu is `MarkdownPaneMenu`: Back, Forward, Copy, Open in Editor, Open with Default App, Reload, then the splits and Zoom.
+- A file on a host shows its path until the view can read it (`Pane.localMarkdownURL` is nil). `macterm:whats-new` is the What's New file of the app (`WhatsNew.fileURL`, `Macterm/App/AGENTS.md`).
+- The context menu is `MarkdownPaneMenu`: Back, Forward, Copy, Open in Editor, Open with Default App, Reload, then the splits and Zoom. What's New has no Edit pill, Open in Editor or Open with Default App (`Pane.showsWhatsNew`).
 - **Edit is one function** (`MarkdownView.edit`): the Edit pill of the pane (a `ModePill` as the other pills, the first of the row: Edit, Back, Zoomed), ⌘E, Open in Editor of the menu and the button of an empty state. It opens the file where a ⌘-click on the path would open it (`AppState.openInEditor`).
+- **The text sets its cursor only where it owns the pointer** (`MarkdownTextView.mouseMoved`, `ownsPointer(at:)`), so the arrow of a pill over the text stays. NSTextView sets its cursor on an entry, a move and a cursor update in its whole tracking area.
 - The pane draws the system text background only where the window's background gives the text a contrast under 4.5 (`MarkdownHostView.needsTextBackground`).
 - The previews (tab switcher, Capture Pane, the fade on close) are a bitmap of the view (`PanePreviewCapture`).
 
@@ -52,6 +53,20 @@ This file loads when you work in `Macterm/Markdown/`. The root `AGENTS.md` has t
 - A new text of the same document takes the tokens of the blocks that it keeps (`MarkdownView.colorCode(known:)`).
 - `MarkdownCode.Kind` has the colors, and the token names of Prism for each. They are system colors.
 - `prism.js` is made by `scripts/bundle-prism.py`, which has the version, the hash and the languages. Do not edit it by hand.
+
+## The outline
+
+- **The outline is part of `MarkdownView`, so every host has it** (`MarkdownOutlineView`, issue 1101, as in Notion). It is one short line for each heading of `MarkdownOutline.headings`, at the top left of the text. A higher level has a longer line, and a lower level is indented a little. The line of the section on screen is in the label color.
+- **A file with fewer than two headings has no outline** (`MarkdownOutlineView.minimumHeadings`). A heading with no text (only an image) is not in it. There is no setting and no keybind.
+- **A pane narrower than `MarkdownView.outlineMinimumWidth` has no outline** (Ethan). The text beside the open panel must keep `MarkdownView.readableTextWidth`.
+- When the pane is too short for a line for each heading (`MarkdownOutlineView.lineStep`), the lines around the current heading show. The panel scrolls.
+- **The pointer on the lines opens a panel with the names**, and the panel closes when the pointer leaves it. The hover is an `NSTrackingArea`, and the real place of the pointer decides the close. The row under the pointer shows its bezel (`showsBorderOnlyWhileMouseInside`). A click on a name scrolls to the heading (`MarkdownView.goToHeading`). A closed section around it opens first. The panel has no animation.
+- Every name is in the label color. The current name is semibold.
+- The list of names never scrolls to the side.
+- **The current section is the last heading at or above a point `MarkdownView.currentSectionDepth` under the top of the visible text** (`MarkdownOutline.current`). A heading in a closed section is not in the text, so it is never current.
+- **A click on a name marks that heading until the text scrolls.** Near the end of a file the text cannot scroll the heading to the top, so the rule above would mark the heading before it.
+- The outline is only as large as its column of lines or its panel, so it takes no click and no selection outside them. The column is the hover target, also between the lines. A scroll over it scrolls the text. It is at the top of the scroll view's clip view, so it is under the find bar. The pills of the pane are at the top right, over the view.
+- VoiceOver reads the outline as one group, with a button for each heading, also while it is closed.
 
 ## The view and its host
 

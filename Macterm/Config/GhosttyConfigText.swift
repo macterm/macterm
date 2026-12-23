@@ -5,8 +5,8 @@ import Foundation
 /// Raw text, not the loaded C config, for the reason `ShellIntegrationFeatures`
 /// spells out: some consumers need the value the user *stated*, and the C API
 /// cannot distinguish "explicitly set to the default" from "never mentioned".
-/// A value set in a recursively loaded `config-file` include is not seen —
-/// libghostty resolves those at load time and this only scans the root files.
+/// The text is the whole config of the user, includes too
+/// (`GhosttyConfigSource.mergedText`).
 enum GhosttyConfigText {
     /// The effective value of `key`, mirroring libghostty's own semantics:
     /// the last occurrence wins, and an **empty** value resets the key to its
@@ -25,8 +25,9 @@ enum GhosttyConfigText {
     /// the consumer needs the whole sequence, not just the last line.
     static func values(of key: String, inConfigText text: String) -> [String] {
         var result: [String] = []
-        for rawLine in text.split(separator: "\n", omittingEmptySubsequences: false) {
-            let line = rawLine.trimmingCharacters(in: .whitespaces)
+        // Scalars, because "\r\n" is one Character, which is not "\n".
+        for rawLine in text.unicodeScalars.split(separator: "\n") {
+            let line = String(rawLine).trimmingCharacters(in: lineTrim)
             if line.isEmpty || line.hasPrefix("#") { continue }
             guard let eq = line.firstIndex(of: "=") else { continue }
             let lineKey = line[line.startIndex ..< eq].trimmingCharacters(in: .whitespaces)
@@ -39,6 +40,9 @@ enum GhosttyConfigText {
         }
         return result
     }
+
+    /// The whitespace around a line, with the CR of a Windows line end.
+    private static let lineTrim = CharacterSet.whitespaces.union(CharacterSet(charactersIn: "\r"))
 
     /// The bool literals ghostty's `parseBool` accepts (`src/cli/args.zig`).
     static let trueLiterals: Set<String> = ["1", "t", "T", "true"]

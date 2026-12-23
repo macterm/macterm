@@ -158,6 +158,7 @@ struct ProjectCardGrid: View {
             Divider()
         } else {
             Button("Edit Cards") { appState.beginEditingCards(in: windowState) }
+                .modifier(ContextMenuKeybind(action: .editCards))
             Divider()
         }
         Button("Remove Card") { remove(frame.card) }

@@ -4,7 +4,7 @@ This file loads when you work in `Macterm/Config/`. The root `AGENTS.md` has the
 
 ## Ghostty config pipeline
 
-In automatic mode, Macterm delegates the user layer to `ghostty_config_load_default_files`. Settings can append custom files. `GhosttyApp.loadConfig` loads `macterm-defaults.conf`, then the user files and their `config-file` includes, then `macterm-overrides.conf` (the last one wins). The overrides load after the includes, so an include cannot win over them. It regenerates both private files (`MactermConfig.regenerate()`) before every load, because the overrides depend on the content of the user. `GhosttyConfigSource` is the seam for raw text, for keys that the C API cannot expose.
+In automatic mode, Macterm delegates the user layer to `ghostty_config_load_default_files`. Settings can append custom files. `GhosttyApp.loadConfig` loads `macterm-defaults.conf`, then the user files and their `config-file` includes, then `macterm-overrides.conf` (the last one wins). The overrides load after the includes, so an include cannot win over them. It regenerates both private files (`MactermConfig.regenerate()`) before every load, because the overrides depend on the content of the user. `GhosttyConfigSource` is the seam for raw text, for keys that the C API cannot expose. Its text has the user's files, then their `config-file` includes, in libghostty's load order (`GhosttyConfigSource.mergedText`). `GhosttyConfigSourceIncludesTests` loads the same files through libghostty and compares the order.
 
 **A remote pane whose connection is lost takes a second config** (`GhosttyApp.config(disabledCursor:)`): the same layers, then `macterm-disabled-cursor.conf` (`MactermConfig.disabledCursorBody`: a faint cursor that does not blink, with the smooth cursor and its trail off). `loadConfig` builds both from the same files at the same moment, and a reload or a soft reload gives each surface its own (`GhosttyTerminalNSView.isCursorDisabled`). Only the app's config reports diagnostics.
 
@@ -16,7 +16,7 @@ In automatic mode, Macterm delegates the user layer to `ghostty_config_load_defa
 - The other color keys of the user (`background`, `palette`, …) still apply over the theme, as libghostty loads a theme first and every other key over it.
 - The font lines reset `font-family` and its bold and italic keys before Macterm's family, so the user's lines and fallback lines do nothing (`TerminalSettings.fontFamilyLines`). An empty family is libghostty's built-in font. libghostty's fallback search still finds a character that the font does not have in the fonts of macOS.
 - The Font menu (`TerminalFontPopUp`) lists the monospaced families of the Mac (`TerminalFontCatalog`), each row in its own font. A move of the highlight changes nothing. A font that CoreText does not mark as monospaced is not listed. A stored `JetBrains Mono` is the built-in font (`TerminalSettings.normalized(fontFamily:)`).
-- The first launch of an install copies the theme, the first font family, the font size and the padding of the user's ghostty config into them, one time, before the first load (`Preferences.copyTerminalSettingsOnce`, `TerminalSettings.copied`). The font family, the font size and the padding come from the raw text of the root files only. A hermetic run does not copy.
+- The first launch of an install copies the theme, the first font family, the font size and the padding of the user's ghostty config into them, one time, before the first load (`Preferences.copyTerminalSettingsOnce`, `TerminalSettings.copied`). The font family, the font size and the padding come from the raw text of the user's files and their `config-file` includes (`GhosttyConfigSource.mergedText`). A family that the Font menu does not list is copied too. Only a setting that still has Macterm's default takes the copied value (`TerminalSettings.filling`). A hermetic run does not copy.
 - **A theme preview lives in memory** (`GhosttyApp.previewTheme`). The theme menus are native pop-up buttons (`TerminalThemePopUp`).
   - The highlighted theme goes to the app and to each surface, as the last layer of the app's config (`GhosttyApp.config(withLastLayer:)`).
   - No preference and no Macterm file changes before a choice.
@@ -30,7 +30,7 @@ In automatic mode, Macterm delegates the user layer to `ghostty_config_load_defa
 - It is a line of the overrides (`MactermConfig.overridesBody`), as the terminal settings are. There is no state where it is not set. The default is `false`, which never asks. It is not in `MactermConfig.defaults` or in the template of `config.ghostty`.
 - Every close and quit guard reads the loaded config (`GhosttyApp.confirmCloseSurface`), which the overrides set, not the preference, because libghostty applies the same key to the surface's own reading. A close, a quit, a session restart and the CLI follow it, for local and remote panes (`ConfirmCloseSurface`, see `Macterm/App/AGENTS.md`).
 - A scripted run sets it in memory (`BenchmarkControl.confirmCloseSurface`), because it shares the defaults domain of the Debug app.
-- The first launch of an install with the setting copies the value of the user's ghostty config into it, one time, before the first load (`Preferences.copyConfirmCloseSurfaceOnce`, `ConfirmCloseSurface.copied`). It reads the raw text of the root files only, as the font size. With no value, the setting keeps its default. A hermetic run does not copy.
+- The first launch of an install with the setting copies the value of the user's ghostty config into it, one time, before the first load (`Preferences.copyConfirmCloseSurfaceOnce`, `ConfirmCloseSurface.copied`). It reads the raw text of the user's files and their `config-file` includes, as the font size. With no value, the setting keeps its default. A hermetic run does not copy.
 
 **`~/.config/macterm/config.ghostty` is a custom config file of the user that Macterm seeds and lists for them** (`MactermConfigFile`). Ghostty.app never reads it, so a key in it applies to Macterm alone.
 
@@ -65,7 +65,7 @@ Overrides that Macterm must lock. The `smooth-scroll`, `smooth-cursor`, `cursor-
 - The lines of `TerminalSettings` (see above).
 - `confirm-close-surface = <Preferences.confirmCloseSurface>` (see above).
 - `env = GHOSTTY_BIN_DIR=<bundle>/Contents/Resources/ssh-bridge`. This folder holds our `ghostty` shim that relays `+ssh` to `macterm ssh`. Keep it out of any folder in the PATH of the pane.
-- `shell-integration-features`, emitted again with the flags of the user plus `no-path` (`ShellIntegrationFeatures.overrideValue`, #75). You cannot write the key bare. The flags come from the root files only, so a value in a `config-file` include does not apply.
+- `shell-integration-features`, emitted again with the flags of the user plus `no-path` (`ShellIntegrationFeatures.overrideValue`, #75). You cannot write the key bare. The flags come from the text of the user's files and their `config-file` includes (`GhosttyConfigSource.mergedText`).
 
 The state of the UI of Macterm lives in `Preferences`. It never touches this pipeline.
 

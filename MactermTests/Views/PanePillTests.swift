@@ -152,4 +152,130 @@ struct PanePillTests {
         }.font(PanePill<EmptyView>.font)).width
         #expect(abs(pill - (label + 2 * PanePill<EmptyView>.titleInset)) < 1, "\(pill) \(label)")
     }
+
+    /// The arrow views in a hosted pill, after layout in a window that does
+    /// not show.
+    static func arrowViews(_ view: some View) -> [ArrowCursorArea.CursorView] {
+        let host = NSHostingView(rootView: view)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 200, height: 60),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: true
+        )
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        return arrowViews(in: host)
+    }
+
+    static func arrowViews(in view: NSView) -> [ArrowCursorArea.CursorView] {
+        (view as? ArrowCursorArea.CursorView).map { [$0] } ?? view.subviews.flatMap(arrowViews(in:))
+    }
+
+    /// The text of a Markdown pane in its scroll view, under a pill.
+    struct TextUnderPill: NSViewRepresentable {
+        let text: MarkdownTextView
+        func makeNSView(context _: Context) -> NSScrollView {
+            let scroll = NSScrollView()
+            scroll.documentView = text
+            return scroll
+        }
+
+        func updateNSView(_: NSScrollView, context _: Context) {}
+    }
+
+    /// The Markdown text sets no cursor in the arrow rects of a pill, on an
+    /// entry, on each move and on a cursor update. So the arrow that the rects
+    /// give at the entry stays. On the text, and at a corner of the pill's
+    /// bounds (out of its capsule), the text sets its cursor.
+    @Test
+    func the_text_sets_no_cursor_in_the_arrow_rects_of_a_pill() throws {
+        let text = MarkdownTextView.make()
+        text.frame = NSRect(x: 0, y: 0, width: 400, height: 300)
+        text.string = String(repeating: "Some text under the pill. ", count: 200)
+        let view = TextUnderPill(text: text)
+            .overlay(alignment: .topTrailing) {
+                ModePill(title: "Edit", systemImage: "pencil", help: "") {}.padding(8)
+            }
+            .frame(width: 400, height: 300)
+        let host = NSHostingView(rootView: view)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.orderFrontRegardless()
+        defer { window.close() }
+        host.layoutSubtreeIfNeeded()
+
+        let arrow = try #require(Self.arrowViews(in: host).first)
+        let pill = arrow.convert(arrow.bounds, to: nil)
+        let onText = NSPoint(x: 100, y: 100)
+        func event(_ type: NSEvent.EventType, at point: NSPoint) throws -> NSEvent {
+            switch type {
+            case .mouseMoved:
+                try #require(NSEvent.mouseEvent(
+                    with: type, location: point, modifierFlags: [], timestamp: 0,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0
+                ))
+            default:
+                try #require(NSEvent.enterExitEvent(
+                    with: type, location: point, modifierFlags: [], timestamp: 0,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil
+                ))
+            }
+        }
+
+        // The text sets its cursor on the text, or this test proves nothing.
+        NSCursor.arrow.set()
+        try text.mouseEntered(with: event(.mouseEntered, at: onText))
+        try text.mouseMoved(with: event(.mouseMoved, at: onText))
+        #expect(NSCursor.current != NSCursor.arrow)
+
+        // The rects give the arrow at the entry. Nothing in them changes it.
+        NSCursor.arrow.set()
+        let rects = ArrowCursorArea.CursorView.capsuleRects(in: arrow.bounds).map { arrow.convert($0, to: nil) }
+        let points = [
+            NSPoint(x: pill.midX, y: pill.midY),
+            NSPoint(x: pill.minX + 2, y: pill.midY),
+            NSPoint(x: pill.maxX - 2, y: pill.midY),
+            NSPoint(x: pill.midX, y: pill.minY + 1),
+            NSPoint(x: pill.midX, y: pill.maxY - 1),
+        ]
+        try text.mouseEntered(with: event(.mouseEntered, at: points[0]))
+        for point in points {
+            #expect(rects.contains { $0.contains(point) }, "\(point) has the arrow")
+            try text.mouseMoved(with: event(.mouseMoved, at: point))
+            try text.cursorUpdate(with: event(.cursorUpdate, at: point))
+            #expect(NSCursor.current == NSCursor.arrow, "at \(point) in the pill \(pill)")
+        }
+
+        // A corner of the bounds is out of the capsule: no arrow, the text's cursor.
+        let corner = NSPoint(x: pill.minX + 1, y: pill.maxY - 1)
+        #expect(!rects.contains { $0.contains(corner) })
+        try text.cursorUpdate(with: event(.cursorUpdate, at: corner))
+        #expect(NSCursor.current != NSCursor.arrow)
+        NSCursor.arrow.set()
+
+        // Back on the text, the text sets its cursor again.
+        try text.mouseMoved(with: event(.mouseMoved, at: onText))
+        try text.cursorUpdate(with: event(.cursorUpdate, at: onText))
+        #expect(NSCursor.current != NSCursor.arrow)
+    }
+
+    /// A pill that takes clicks has the arrow over it, and the
+    /// arrow takes no clicks. A status pill has none, so the pane's cursor
+    /// stays.
+    @Test
+    func only_a_pill_that_takes_clicks_has_the_arrow() {
+        let mode = Self.arrowViews(ModePill(title: "Edit", systemImage: "pencil", help: "") {})
+        #expect(mode.count == 1)
+        #expect(mode.first.map { $0.hitTest(NSPoint(x: 1, y: 1)) == nil } == true)
+        #expect(Self.arrowViews(ZoomIndicator {}).count == 1)
+        #expect(Self.arrowViews(RemoteLinkPill(badge: .lost)).isEmpty)
+        #expect(Self.arrowViews(ProgramStatusPill(badge: .done, status: nil)).isEmpty)
+    }
 }
