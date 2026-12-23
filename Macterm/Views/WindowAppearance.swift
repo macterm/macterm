@@ -645,58 +645,6 @@ enum WindowAppearance {
         return true
     }
 
-    /// Hold the sidebar column at `width` for `duration` after it shows
-    /// (UI review 1147).
-    ///
-    /// A `setPosition` while the column animates open does nothing, and the
-    /// column then keeps the width that AppKit chose. A toolbar item of the
-    /// sidebar column makes that animation slower, so one move at a fixed time
-    /// lost the saved width after a launch with the sidebar collapsed. Each
-    /// resize of the column (`didResizeSubviewsNotification`) therefore moves
-    /// it back to `width`, until `duration` ends. A check each `interval` also
-    /// covers a column that is still collapsed and posts no resize.
-    ///
-    /// The hold stops, and returns false, when `shouldContinue` is false (the
-    /// sidebar hides), when a mouse button is down (the user drags the
-    /// divider, and that width wins), or when the task is cancelled. It
-    /// returns true when the column has `width` at the end. A window too
-    /// narrow for `width` clamps the divider, and the result is false.
-    static func holdSidebarWidth(
-        _ width: CGFloat,
-        window: NSWindow,
-        duration: Duration,
-        interval: Duration = .milliseconds(50),
-        shouldContinue: @escaping @MainActor () -> Bool
-    ) async -> Bool {
-        guard let split = window.contentView?.firstSplitView else { return false }
-        let range = Preferences.sidebarWidthRange
-        let hold = SidebarWidthHold(
-            target: min(max(width, CGFloat(range.lowerBound)), CGFloat(range.upperBound)),
-            window: window,
-            shouldContinue: shouldContinue
-        )
-        let observer = NotificationCenter.default.addObserver(
-            forName: NSSplitView.didResizeSubviewsNotification,
-            object: split,
-            queue: .main
-        ) { _ in
-            MainActor.assumeIsolated { hold.step() }
-        }
-        defer { NotificationCenter.default.removeObserver(observer) }
-        let end = ContinuousClock.now.advanced(by: duration)
-        hold.step()
-        while !hold.isStopped, ContinuousClock.now < end {
-            do {
-                try await Task.sleep(for: interval)
-            } catch {
-                return false
-            }
-            hold.step()
-        }
-        guard !hold.isStopped, let current = sidebarWidth(window: window) else { return false }
-        return abs(current - hold.target) < 0.5
-    }
-
     /// The width of the sidebar column, or nil when the window has none.
     static func sidebarWidth(window: NSWindow) -> CGFloat? {
         guard let split = window.contentView?.firstSplitView,
@@ -718,9 +666,12 @@ enum WindowAppearance {
     /// resizes the window — and any width that slipped past before the
     /// re-assert landed is snapped back to the limit.
     ///
-    /// Only the maximum is enforced. The minimum is SwiftUI's to manage: a
-    /// drag-to-collapse legitimately passes below it, and pinning
-    /// `minimumThickness` would fight that animation.
+    /// The minimum goes on the item the same way: SwiftUI's `min:` does not
+    /// reach `minimumThickness` either, and a drag stopped at 140 pt, where
+    /// the toolbar moves the sidebar toggle to its `>>` menu (UI review 1166).
+    /// It is AppKit's own stop for a drag, and a drag past it still collapses
+    /// the column. No width under the minimum is moved back: that is a
+    /// collapse on its way.
     private struct SidebarClamp {
         // A struct field, not a `static weak var` — the swiftformat and
         // swiftlint configs disagree on that modifier order and reject each
@@ -756,14 +707,16 @@ enum WindowAppearance {
         sidebarClamp = SidebarClamp(split: split, observer: observer)
     }
 
-    private static func clampSidebarWidth(split: NSSplitView) {
+    static func clampSidebarWidth(split: NSSplitView) {
         guard !isClampingSidebarWidth,
               let sidebar = split.owningSplitViewController?.splitViewItems.first,
               !sidebar.isCollapsed
         else { return }
         isClampingSidebarWidth = true
         defer { isClampingSidebarWidth = false }
-        let limit = CGFloat(Preferences.sidebarWidthRange.upperBound)
+        let range = Preferences.sidebarWidthRange
+        let floor = CGFloat(range.lowerBound), limit = CGFloat(range.upperBound)
+        sidebar.minimumThickness = floor
         sidebar.maximumThickness = limit
         if sidebar.viewController.view.frame.width > limit + 0.5 {
             split.setPosition(limit, ofDividerAt: 0)
@@ -1338,39 +1291,5 @@ enum WindowAppearance {
         }
         if String(describing: type(of: root)) == "NSTitlebarContainerView" { return root }
         return root.firstDescendant(withClassName: "NSTitlebarContainerView")
-    }
-}
-
-/// The state of one `WindowAppearance.holdSidebarWidth`.
-@MainActor
-private final class SidebarWidthHold {
-    let target: CGFloat
-    private weak var window: NSWindow?
-    private let shouldContinue: @MainActor () -> Bool
-    private(set) var isStopped = false
-    /// A move posts a resize at once, before the column has the new width.
-    /// The step that the resize calls must not move again: it recursed.
-    private var isMoving = false
-
-    init(target: CGFloat, window: NSWindow, shouldContinue: @escaping @MainActor () -> Bool) {
-        self.target = target
-        self.window = window
-        self.shouldContinue = shouldContinue
-    }
-
-    /// Move the column back to `target`, or stop.
-    func step() {
-        guard !isStopped, !isMoving else { return }
-        guard let window, shouldContinue(), NSEvent.pressedMouseButtons & 1 == 0 else {
-            isStopped = true
-            return
-        }
-        guard let current = WindowAppearance.sidebarWidth(window: window),
-              abs(current - target) >= 0.5
-        else { return }
-        // A collapsed column takes no width yet: the next step tries again.
-        isMoving = true
-        defer { isMoving = false }
-        WindowAppearance.setSidebarWidth(target, window: window)
     }
 }

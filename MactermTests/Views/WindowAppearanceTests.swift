@@ -23,13 +23,12 @@ struct WindowAppearanceTests {
         #expect(WindowAppearance.titleAppearanceName(background: light, titlebarBackgroundShown: true) == nil)
     }
 
-    /// A window with a sidebar column that starts collapsed.
-    private func collapsedSidebarWindow() -> (NSWindow, NSSplitViewItem) {
+    /// A window with a sidebar column at SwiftUI's own bounds.
+    private func sidebarWindow() -> (NSWindow, NSSplitView, NSSplitViewItem) {
         let controller = NSSplitViewController()
         let sidebar = NSSplitViewItem(sidebarWithViewController: NSViewController())
         sidebar.viewController.view = NSView()
-        sidebar.minimumThickness = CGFloat(Preferences.sidebarWidthRange.lowerBound)
-        sidebar.maximumThickness = CGFloat(Preferences.sidebarWidthRange.upperBound)
+        sidebar.minimumThickness = 140
         let content = NSSplitViewItem(viewController: NSViewController())
         content.viewController.view = NSView()
         controller.addSplitViewItem(sidebar)
@@ -42,65 +41,25 @@ struct WindowAppearanceTests {
         )
         window.isReleasedWhenClosed = false
         window.contentViewController = controller
-        window.setFrame(NSRect(x: 0, y: 0, width: 900, height: 500), display: false)
-        sidebar.isCollapsed = true
         controller.view.layoutSubtreeIfNeeded()
-        return (window, sidebar)
+        return (window, controller.splitView, sidebar)
     }
 
-    /// The saved width lands also when the column still animates open, where
-    /// one move of the divider does nothing (UI review 1147).
+    /// The column takes the bounds of `Preferences.sidebarWidthRange`, so a
+    /// drag stops at the minimum, where the toolbar's bubble fits (UI review
+    /// 1166: SwiftUI left the minimum at 140 pt).
     @Test
-    func theSidebarWidthLandsWhileTheColumnOpens() async {
-        let (window, sidebar) = collapsedSidebarWindow()
+    func theSidebarStopsAtItsMinimum() {
+        let (window, split, sidebar) = sidebarWindow()
         defer { window.close() }
+        let range = Preferences.sidebarWidthRange
 
-        // Not awaited: the hold runs while the column still opens.
-        NSAnimationContext.runAnimationGroup({ context in
-            context.duration = 0.3
-            sidebar.animator().isCollapsed = false
-        }, completionHandler: nil)
-        let landed = await WindowAppearance.holdSidebarWidth(
-            260, window: window, duration: .milliseconds(600), interval: .milliseconds(10)
-        ) { true }
+        WindowAppearance.clampSidebarWidth(split: split)
+        split.setPosition(140, ofDividerAt: 0)
+        split.layoutSubtreeIfNeeded()
 
-        #expect(landed)
-        #expect(abs((WindowAppearance.sidebarWidth(window: window) ?? 0) - 260) < 0.5)
-    }
-
-    /// A column that is still collapsed when the hold starts gets the width
-    /// when it opens: the hold does not end at its first look.
-    @Test
-    func aColumnThatOpensLateGetsTheWidth() async {
-        let (window, sidebar) = collapsedSidebarWindow()
-        defer { window.close() }
-
-        let hold = Task { @MainActor in
-            await WindowAppearance.holdSidebarWidth(
-                250, window: window, duration: .milliseconds(600), interval: .milliseconds(10)
-            ) { true }
-        }
-        try? await Task.sleep(for: .milliseconds(100))
-        sidebar.isCollapsed = false
-
-        #expect(await hold.value)
-        #expect(abs((WindowAppearance.sidebarWidth(window: window) ?? 0) - 250) < 0.5)
-    }
-
-    /// When the sidebar hides, the hold stops and moves nothing.
-    @Test
-    func aHiddenSidebarStopsTheHold() async {
-        let (window, sidebar) = collapsedSidebarWindow()
-        defer { window.close() }
-        sidebar.isCollapsed = false
-        window.contentViewController?.view.layoutSubtreeIfNeeded()
-        let before = WindowAppearance.sidebarWidth(window: window)
-
-        let landed = await WindowAppearance.holdSidebarWidth(
-            320, window: window, duration: .milliseconds(200), interval: .milliseconds(10)
-        ) { false }
-
-        #expect(!landed)
-        #expect(WindowAppearance.sidebarWidth(window: window) == before)
+        #expect(sidebar.minimumThickness == CGFloat(range.lowerBound))
+        #expect(sidebar.maximumThickness == CGFloat(range.upperBound))
+        #expect(abs((WindowAppearance.sidebarWidth(window: window) ?? 0) - CGFloat(range.lowerBound)) < 0.5)
     }
 }

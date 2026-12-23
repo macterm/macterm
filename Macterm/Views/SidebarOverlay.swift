@@ -213,6 +213,21 @@ struct SidebarWidthHandoff {
         return width
     }
 
+    /// A width of the native column, from the column's geometry hook. It
+    /// counts only while the column is on screen (`shown`) and after the
+    /// window's restore has run (`restored`).
+    ///
+    /// A hidden column still reports a width (its launch width, or a frame of
+    /// the collapse), and recording it wrote that width over the window's own
+    /// (#552). At launch the column also reports its install width (144 pt)
+    /// before the restore, while `shown` still has its default. Taken here,
+    /// that width replaced the saved one, and the next show of a sidebar that
+    /// launched collapsed moved the column to it (UI reviews 1147 and 1166).
+    mutating func columnMeasured(_ width: CGFloat, shown: Bool, restored: Bool) -> CGFloat? {
+        guard shown, restored else { return nil }
+        return nativeMeasured(width)
+    }
+
     mutating func nativeMeasured(_ width: CGFloat) -> CGFloat? {
         if let pendingNativeWidth {
             guard abs(width - pendingNativeWidth) < 0.5 else { return nil }

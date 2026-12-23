@@ -550,12 +550,13 @@ struct MainWindow: View {
     }
 
     private func recordNativeSidebarWidth(_ width: CGFloat) {
-        // Only while the native column is on screen. A hidden column still
-        // reports a width (its launch width, or a frame of the collapse), and
-        // recording it wrote that width over the window's own (#552). The
-        // overlay records its own drags.
-        guard windowState.sidebarVisible || activePeekStyle == .resizeTerminal,
-              let accepted = sidebarWidthHandoff.nativeMeasured(width)
+        // The overlay records its own drags. `columnMeasured` says which
+        // native widths count.
+        guard let accepted = sidebarWidthHandoff.columnMeasured(
+            width,
+            shown: windowState.sidebarVisible || activePeekStyle == .resizeTerminal,
+            restored: attachedWindow.map { !WindowAppearance.isAwaitingSidebarWidthRestore(for: $0) } ?? false
+        )
         else { return }
         persistSidebarWidth(accepted)
     }
@@ -568,24 +569,28 @@ struct MainWindow: View {
         cancelSidebarWidthHandoff()
         let targetWidth = sidebarWidthHandoff.beginNativeHandoff()
         sidebarWidthHandoffTask = Task { @MainActor in
-            // The column animates open now. The hold keeps it at the width
-            // through the animation and one settle window after it, and gives
-            // way to a drag (UI review 1147).
-            if let window = attachedWindow {
-                _ = await WindowAppearance.holdSidebarWidth(
-                    targetWidth,
-                    window: window,
-                    duration: .seconds(peekAnimationDuration * 3)
-                ) {
-                    windowState.sidebarVisible || activePeekStyle == .resizeTerminal
-                }
+            do {
+                try await Task.sleep(for: .seconds(peekAnimationDuration))
+            } catch {
+                return
             }
-            // A cancel already ended this handoff, and a new one can run.
-            if Task.isCancelled { return }
-            // AppKit can settle short of the target (a narrow window clamps
-            // the divider), and a drag ends the hold early. No later
-            // measurement would match the target, so disarm: the next
-            // measurement is the width.
+            guard windowState.sidebarVisible || activePeekStyle == .resizeTerminal,
+                  let window = attachedWindow,
+                  WindowAppearance.setSidebarWidth(targetWidth, window: window)
+            else {
+                // Nothing applied the target, so nothing will ever measure it.
+                sidebarWidthHandoffTask = nil
+                sidebarWidthHandoff.endNativeHandoff()
+                return
+            }
+            // AppKit can settle short of the target — a narrow window clamps
+            // the divider — and no later measurement would match it. Give the
+            // geometry hook one settle window to confirm, then disarm anyway.
+            do {
+                try await Task.sleep(for: .seconds(peekAnimationDuration))
+            } catch {
+                return
+            }
             sidebarWidthHandoffTask = nil
             sidebarWidthHandoff.endNativeHandoff()
         }
