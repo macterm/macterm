@@ -619,6 +619,7 @@ private struct GeneralSettings: View {
     @State private var previewMarkdownFiles: Bool = Preferences.shared.previewMarkdownFiles
     @State private var appLanguage: String? = Preferences.shared.appLanguage
     @State private var scratchTabLifetime: ScratchTabLifetime = Preferences.shared.scratchTabLifetime
+    @State private var confirmCloseSurface: ConfirmCloseSurface = Preferences.shared.confirmCloseSurface
 
     /// The text file types that Set Macterm as Default App sets, and the ones whose default
     /// app is another app. Read again on activation, because Finder's Get Info
@@ -745,6 +746,23 @@ private struct GeneralSettings: View {
                 }
             }
 
+            Section("Closing") {
+                Picker(selection: $confirmCloseSurface) {
+                    ForEach(ConfirmCloseSurface.allCases) { option in
+                        Text(option.displayName).tag(option)
+                    }
+                } label: {
+                    Text("Ask before closing")
+                    Text(
+                        "Asks before a close, a quit or a restart ends a program."
+                    )
+                    .settingsDescription()
+                }
+                .onChange(of: confirmCloseSurface) { _, v in
+                    Preferences.shared.confirmCloseSurface = v
+                }
+            }
+
             Section("Scratch Tabs") {
                 Picker(selection: $scratchTabLifetime) {
                     ForEach(ScratchTabLifetime.allCases) { option in
@@ -771,7 +789,7 @@ private struct GeneralSettings: View {
                 }
                 Toggle(isOn: $previewMarkdownFiles) {
                     Text("Preview Markdown files")
-                    Text("Shows a Markdown file that you open with Macterm in a preview pane, not in the editor.")
+                    Text("Shows a Markdown file that you open with Macterm or from the Files screen in a preview pane, not in the editor.")
                         .settingsDescription()
                 }
                 .onChange(of: previewMarkdownFiles) { _, v in
@@ -1341,6 +1359,8 @@ private struct AppearanceSettings: View {
     /// The themes of the two theme menus, read when the pane shows, so a
     /// theme added to the themes folder shows at the next open.
     @State private var themeCatalog = TerminalThemeCatalog(themes: [])
+    /// The monospaced font families of the Mac, read when the pane shows.
+    @State private var fontCatalog = TerminalFontCatalog(families: [])
 
     /// Inverted view of `Preferences.hideTitleBar`: the control reads as
     /// "Show toolbar" (on by default), the preference stores the hide.
@@ -1360,6 +1380,10 @@ private struct AppearanceSettings: View {
                 }
                 LabeledContent("Dark theme") {
                     TerminalThemePopUp(isLightSide: false, selection: $preferences.terminalDarkTheme, catalog: themeCatalog)
+                        .fixedSize()
+                }
+                LabeledContent("Font") {
+                    TerminalFontPopUp(selection: $preferences.terminalFontFamily, catalog: fontCatalog)
                         .fixedSize()
                 }
                 SettingsNumberField(
@@ -1385,6 +1409,9 @@ private struct AppearanceSettings: View {
                 // About 900 small files: read off the main thread.
                 let directories = TerminalThemeCatalog.directories
                 themeCatalog = await Task.detached { TerminalThemeCatalog.load(directories: directories) }.value
+            }
+            .task {
+                fontCatalog = await Task.detached { TerminalFontCatalog.load() }.value
             }
 
             Section("Window") {
@@ -1439,7 +1466,6 @@ private struct AppearanceSettings: View {
             }
 
             Section("App Icon") {
-                AdaptiveIconPreview()
                 AdaptiveIconPreview.ThemePicker(preferences: preferences)
                 AdaptiveIconPreview.Footnote()
             }

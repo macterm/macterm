@@ -116,12 +116,12 @@ struct ProjectCardGridTests {
     @Test
     func each_size_holds_its_stats() {
         let rows = (0 ..< 8).map { Self.stat($0) }
-        #expect(ExtensionCardStats.shown(rows, size: .small).count == 1)
-        #expect(ExtensionCardStats.shown(rows, size: .medium).count == 2)
-        #expect(ExtensionCardStats.shown(rows, size: .large).count == 2, "no extension gives more than two counts")
+        #expect(ExtensionCardStats.shownIndices(rows, size: .small).count == 1)
+        #expect(ExtensionCardStats.shownIndices(rows, size: .medium).count == 2)
+        #expect(ExtensionCardStats.shownIndices(rows, size: .large).count == 2, "no extension gives more than two counts")
         for size in CardSize.extensionSizes {
             let body = Self.body(size)
-            let stats = ExtensionCardStats(rows: rows, size: size, open: {})
+            let stats = ExtensionCardStats(rows: rows, cardName: "Counts", size: size, pick: { _ in })
             #expect(Self.height(stats.frame(width: body.width)) <= body.height, "\(size) holds its stats")
         }
     }
@@ -140,14 +140,70 @@ struct ProjectCardGridTests {
             exports: [:],
             operand: nil
         )
-        let stat = NSHostingView(rootView: ExtensionCardStat(row: row).fixedSize()).fittingSize
-        #expect(stat.width <= Self.body(.small).width)
+        for label in [row.title, nil] {
+            let stat = NSHostingView(rootView: ExtensionCardStat(row: row, label: label).fixedSize()).fittingSize
+            #expect(stat.width <= Self.body(.small).width, "label: \(label ?? "none")")
+        }
     }
 
     @Test
     func a_row_with_no_number_draws_no_stat() {
         let rows = [Self.stat(0, detail: nil), Self.stat(1), Self.stat(2)]
-        #expect(ExtensionCardStats.shown(rows, size: .medium).map(\.title) == ["Open pull requests 1", "Open pull requests 2"])
+        #expect(ExtensionCardStats.shownIndices(rows, size: .medium) == [1, 2])
+        #expect(ExtensionCardStats.shownIndices(rows, size: .small) == [1])
+    }
+
+    /// A stat with no label (the GitHub counts) has the number and its dot
+    /// on one line, and fits a small card.
+    @Test
+    func a_stat_with_no_label_fits_a_small_card() {
+        let row = Self.stat(0)
+        let body = Self.body(.small)
+        let stat = NSHostingView(rootView: ExtensionCardStat(row: row, label: nil).fixedSize()).fittingSize
+        let labelled = NSHostingView(rootView: ExtensionCardStat(row: row, label: row.title).fixedSize()).fittingSize
+        #expect(stat.width <= body.width)
+        #expect(stat.height < labelled.height, "no label line")
+    }
+
+    /// A stat's label that is the card's name does not draw: the title line
+    /// shows it already (Ethan, UI review 1073).
+    @Test
+    func a_label_that_repeats_the_card_name_does_not_draw() {
+        let row = Self.stat(0)
+        #expect(ExtensionCardStats.label(of: row, cardName: row.title) == nil)
+        #expect(ExtensionCardStats.label(of: row, cardName: "Counts") == row.title)
+    }
+
+    /// The error wraps, so a small card shows "Not a git repository" whole
+    /// (UI review 1073). A small card holds the most lines of an error.
+    @Test
+    func a_small_card_holds_the_lines_of_an_error() {
+        let body = Self.body(.small)
+        func height(_ text: String) -> CGFloat {
+            Self.height(ExtensionCardProblem(text: text).frame(width: body.width))
+        }
+        let one = height("Not")
+        #expect(height("Not a git repository") > one, "it wraps to a second line")
+        #expect(height("Not a git repository") <= body.height)
+        #expect(height(String(repeating: "Not a git repository ", count: 6)) <= body.height)
+    }
+
+    /// With the warning glyph, a small card's title keeps its whole name:
+    /// the glyph takes the place of the icon (UI review 1073, "Open I…").
+    /// The line with the icon does not fit "Open Issues".
+    @Test
+    func a_small_card_title_with_the_warning_keeps_its_name() {
+        let width = Self.body(.small).width
+        for name in ["Open Issues", "Open PRs"] {
+            let title = ExtensionCardTitle(name: name, icon: .symbol("number"), problem: "gh failed", open: {})
+            func fitting(_ view: some View) -> CGFloat {
+                NSHostingView(rootView: view.fixedSize()).fittingSize.width
+            }
+            #expect(fitting(title.line(glyphFirst: true)) <= width, "\(name) fits with the glyph in the icon's place")
+            if name == "Open Issues" {
+                #expect(fitting(title.line(glyphFirst: false)) > width, "the line with the icon does not fit")
+            }
+        }
     }
 
     /// A stats card whose rows have no number shows what an empty result
@@ -228,5 +284,183 @@ struct ProjectCardGridTests {
         // At 2 columns the strip is 280 pt wide and 1 row high: two hints
         // in each line still fit there.
         #expect(twoInALine.width <= ProjectScreenGrid.length(2))
+    }
+}
+
+/// Edit Cards in the context menus of the project screen shows its keybind
+/// and follows a rebind. A closed menu answers no chord (`ContextMenuKeybind`):
+/// the test checks it on a menu that SwiftUI made and that never opened.
+/// The real project screen runs in a window that is not shown.
+@MainActor
+@Suite(.serialized)
+struct ProjectCardMenuTests {
+    private struct Harness {
+        let window: NSWindow
+        let view: NSView
+        let windowState: WindowState
+        let control: ControlCount
+        /// The middle of the first card, from the view's top left.
+        let card: CGPoint
+    }
+
+    /// The runs of the control button: a plain button with a shortcut, in
+    /// the same window, shows that the window answers a chord.
+    private final class ControlCount: @unchecked Sendable {
+        var runs = 0
+    }
+
+    private let action = HotkeyAction.editCards
+
+    private func makeHarness() async throws -> Harness {
+        let state = TestModel.appState()
+        let project = TestModel.project(state)
+        // Lower than the cards, so the grid starts at the top with its padding.
+        let size = CGSize(width: 900, height: 170)
+        let window = NSWindow(
+            contentRect: NSRect(origin: NSPoint(x: -10000, y: -10000), size: size),
+            styleMask: [.borderless], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        let windowState = state.canonicalWindowState(for: window, proposed: WindowState(activeProjectID: project.id))
+        state.noteKeyWindow(windowState)
+        state.showProjectScreen(project, in: windowState)
+        let control = ControlCount()
+        let view = NSHostingView(
+            rootView: EmptyProjectView(project: project)
+                .environment(state)
+                .environment(windowState)
+                .environment(TestModel.projectStore(state))
+                .background {
+                    Button("Control") { control.runs += 1 }
+                        .keyboardShortcut("k", modifiers: [.command, .option])
+                        .opacity(0)
+                }
+        )
+        window.contentView = view
+        window.alphaValue = 0
+        window.orderFrontRegardless()
+        view.layoutSubtreeIfNeeded()
+
+        let screen = ProjectCardGrid.screen(for: project, appState: state, window: windowState)
+        let layout = ProjectScreenGrid.layout(screen.placed, width: size.width)
+        let frame = try #require(layout.frames.first)
+        // The grid is centered. A scroller (a Mac with no trackpad) takes
+        // a few points of width, far less than half a card.
+        let left = (size.width - layout.size.width) / 2
+        let card = CGPoint(x: left + frame.rect.midX, y: ProjectScreenGrid.padding + frame.rect.midY)
+        let harness = Harness(window: window, view: view, windowState: windowState, control: control, card: card)
+        // The first draw comes on a later turn of the main loop.
+        let deadline = ContinuousClock.now + .seconds(5)
+        while cardMenu(in: harness) == nil, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        return harness
+    }
+
+    /// The menu that a right click at `point` (from the view's top left)
+    /// opens. The test asks the views for it, from the view at the point
+    /// outward, as AppKit does. It never opens the menu: an open menu blocks
+    /// the main thread until an event closes it, and a CI runner can wait
+    /// without end (issue 1164).
+    private func menu(at point: CGPoint, in harness: Harness) -> NSMenu? {
+        let location = harness.view.convert(point, to: nil)
+        guard let frameView = harness.view.superview, let click = NSEvent.mouseEvent(
+            with: .rightMouseDown, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: harness.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+        )
+        else { return nil }
+        var view = harness.view.hitTest(frameView.convert(location, from: nil))
+        while let candidate = view {
+            if let menu = candidate.menu(for: click) { return menu }
+            view = candidate.superview
+        }
+        return nil
+    }
+
+    /// The menu of the first card.
+    private func cardMenu(in harness: Harness) -> NSMenu? {
+        menu(at: harness.card, in: harness)
+    }
+
+    /// The menu of the screen, in the padding above the cards.
+    private func screenMenu(in harness: Harness) -> NSMenu? {
+        menu(at: CGPoint(x: 2, y: 2), in: harness)
+    }
+
+    private func editCards(in menu: NSMenu?) throws -> NSMenuItem {
+        try #require(menu?.items.first { $0.title == "Edit Cards" })
+    }
+
+    /// The key of Edit Cards in the card's menu and in the screen's menu,
+    /// read until both are `key` or 5 seconds pass: a rebind draws the
+    /// menus again on a later turn of the main loop.
+    private func keys(in harness: Harness, becoming key: String) async throws -> [String] {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while true {
+            let keys = [cardMenu(in: harness), screenMenu(in: harness)].map { menu in
+                menu?.items.first { $0.title == "Edit Cards" }?.keyEquivalent ?? "no menu"
+            }
+            if keys.allSatisfy({ $0 == key }) || ContinuousClock.now > deadline { return keys }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+    }
+
+    /// Sets the binding of Edit Cards for one test, and puts back the
+    /// binding from before.
+    private func withBinding(_ shortcut: String, _ body: () async throws -> Void) async throws {
+        let prior = Preferences.defaults.string(forKey: action.defaultsKey)
+        defer {
+            HotkeyRegistry.setShortcutString(prior ?? action.defaultShortcut, for: action)
+            if prior == nil { Preferences.defaults.removeObject(forKey: action.defaultsKey) }
+        }
+        HotkeyRegistry.setShortcutString(shortcut, for: action)
+        try await body()
+    }
+
+    @Test
+    func edit_cards_shows_its_keybind_and_answers_no_chord() async throws {
+        try await withBinding("cmd+opt+e") {
+            let harness = try await makeHarness()
+            defer { harness.window.close() }
+
+            let cardMenu = cardMenu(in: harness)
+            #expect(cardMenu?.items.contains { $0.title == "Remove Card" } == true)
+            let card = try editCards(in: cardMenu)
+            #expect(card.keyEquivalent == "e")
+            #expect(card.keyEquivalentModifierMask == [.command, .option])
+            let screenMenu = screenMenu(in: harness)
+            #expect(screenMenu?.items.contains { $0.title == "Remove Card" } == false)
+            let screen = try editCards(in: screenMenu)
+            #expect(screen.keyEquivalent == "e")
+            #expect(screen.keyEquivalentModifierMask == [.command, .option])
+
+            /// The menus are closed: their chord reaches no item, while the
+            /// chord of a plain button in the same window runs it.
+            func chord(_ key: String, _ keyCode: UInt16) throws -> NSEvent {
+                try #require(NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: [.command, .option], timestamp: 0,
+                    windowNumber: harness.window.windowNumber, context: nil, characters: key,
+                    charactersIgnoringModifiers: key, isARepeat: false, keyCode: keyCode
+                ))
+            }
+            #expect(try harness.window.performKeyEquivalent(with: chord("k", 40)))
+            #expect(harness.control.runs == 1)
+            #expect(try !harness.window.performKeyEquivalent(with: chord("e", 14)))
+            #expect(harness.windowState.cardEdit == nil)
+        }
+    }
+
+    @Test
+    func edit_cards_follows_a_rebind_and_a_clear() async throws {
+        try await withBinding("cmd+opt+e") {
+            let harness = try await makeHarness()
+            defer { harness.window.close() }
+
+            HotkeyRegistry.setShortcutString("cmd+opt+j", for: action)
+            #expect(try await keys(in: harness, becoming: "j") == ["j", "j"])
+
+            HotkeyRegistry.setShortcutString("none", for: action)
+            #expect(try await keys(in: harness, becoming: "") == ["", ""])
+        }
     }
 }

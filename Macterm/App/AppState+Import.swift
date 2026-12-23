@@ -11,6 +11,10 @@ private let logger = Logger(subsystem: appBundleID, category: "Import")
 /// readers, one major release after v2 (design/010 §9, step 7).
 extension AppState {
     func importV1Files() {
+        // Before the reads: a file that is there is an update from v1, also
+        // when it holds nothing (What's New, `WhatsNew.launchAction`).
+        let foundV1Files = FileManager.default.fileExists(atPath: v1ProjectsURL.path(percentEncoded: false))
+            || v1TabsStore.fileExists
         let (rows, projectsFailed) = ProjectStore.readV1(fileURL: v1ProjectsURL)
         let loaded = v1TabsStore.load()
         guard !projectsFailed, !v1TabsStore.loadFailed else {
@@ -77,6 +81,7 @@ extension AppState {
             : "none"
         if writer.modelImport(data, source: source) {
             model.noteImported()
+            importedV1Files = foundV1Files
             logger.info("import: \(data.projects.count, privacy: .public) projects from \(source, privacy: .public)")
         } else {
             v1ImportFailed = true

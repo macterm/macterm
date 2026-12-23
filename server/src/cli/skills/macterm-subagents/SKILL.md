@@ -43,7 +43,7 @@ Macterm quits, because its zmx session keeps running. You can drive it fully wit
   default Macterm does not refuse. First read `macterm pane inspect` for each pane: the foreground process
   is the shell itself when nothing runs. If a program runs there that you did not start, ask the user.
 - **`busy` means ask.** Closing a pane, a tab or a project answers `busy` while a program runs there, if
-  the user set `confirm-close-surface = true` in the Ghostty config. `layout apply` answers `busy` each
+  the user set Ask before closing to When a program runs or Always in Macterm's Settings (General → Closing). `layout apply` answers `busy` each
   time that it would close a pane. Nothing changed at that point. Ask the user before you try again with
   `--force`. That flag closes them anyway and ends the programs that run in them.
 - **Results.** Exit 0 is success. Exit 1 means that Macterm refused the command (stderr says why). Exit 2
@@ -136,7 +136,7 @@ macterm pane close --session macterm-api-2a6f7e69fb6e
 
 When you close the only pane of a tab, the tab closes. `macterm tab close --project api 4` closes a
 whole tab at once. Both commands end the agent, or anything else, that still runs there. If the user set
-`confirm-close-surface = true` in the Ghostty config, they answer `busy` instead. Then ask the user before
+Ask before closing to When a program runs or Always in Macterm's Settings (General → Closing), they answer `busy` instead. Then ask the user before
 you run the command again with `--force`. That flag ends the agent in the middle of its work.
 
 ## Keeping this skill current

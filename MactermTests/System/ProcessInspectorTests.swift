@@ -89,6 +89,73 @@ struct ProcessInspectorTests {
         #expect(!ProcessInspector.isIdleShellInvocation(["/bin/bash", "-lc", "sleep 10"]))
     }
 
+    private struct ScriptFixtures: Decodable {
+        struct Script: Decodable {
+            var argv: [String]
+            var script: String
+        }
+
+        var script: [Script]
+        var none: [[String]]
+    }
+
+    /// A shell that runs a script names the tab after the script: `man` is a
+    /// `/bin/sh` script. The server's `scriptPath` reads the same cases.
+    @Test
+    func scriptPath_passes_the_fixtures_that_the_server_shares() throws {
+        let file = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent() // System
+            .deletingLastPathComponent() // MactermTests
+            .deletingLastPathComponent() // repo root
+            .appendingPathComponent("server/src/fixtures/shell_script.json")
+        let f = try JSONDecoder().decode(ScriptFixtures.self, from: Data(contentsOf: file))
+        // An empty list would check nothing.
+        #expect(!f.script.isEmpty && !f.none.isEmpty)
+        for c in f.script {
+            #expect(ProcessInspector.scriptPath(ofShellInvocation: c.argv) == c.script, "\(c.argv)")
+        }
+        for argv in f.none {
+            #expect(ProcessInspector.scriptPath(ofShellInvocation: argv) == nil, "\(argv)")
+        }
+    }
+
+    private struct SudoCase: Decodable {
+        struct Process: Decodable {
+            var pid: pid_t
+            var ppid: pid_t
+            /// nil: the process cannot be read.
+            var name: String?
+        }
+
+        var `case`: String
+        var processes: [Process]
+        var command: pid_t?
+    }
+
+    /// sudo names the tab after the command that it runs. The server's
+    /// `sudoCommand` reads the same cases.
+    @Test
+    func sudoCommand_passes_the_fixtures_that_the_server_shares() throws {
+        let file = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent() // System
+            .deletingLastPathComponent() // MactermTests
+            .deletingLastPathComponent() // repo root
+            .appendingPathComponent("server/src/fixtures/sudo_command.json")
+        let cases = try JSONDecoder().decode([SudoCase].self, from: Data(contentsOf: file))
+        #expect(!cases.isEmpty)
+        for c in cases {
+            let command = ProcessInspector.sudoCommand(
+                of: c.processes[0].pid,
+                isSudo: { pid in c.processes.first { $0.pid == pid }?.name.map { $0 == "sudo" } },
+                onlyChild: { pid in
+                    let children = c.processes.filter { $0.ppid == pid }
+                    return children.count == 1 ? children[0].pid : nil
+                }
+            )
+            #expect(command == c.command, "\(c.case)")
+        }
+    }
+
     /// Every nushell pane runs the exact argv below — ghostty's command-wrapper
     /// injects `--execute 'use ghostty *'` to load shell integration. Unlike
     /// `-c`, nushell's `--execute` runs its code and THEN enters the

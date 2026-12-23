@@ -10,7 +10,7 @@ This file is the map: the build, the architecture, the folders and the conventio
 
 | Folder | What its `AGENTS.md` covers |
 | --- | --- |
-| `Macterm/App/` | windows, hotkeys, tab names and activity, password prompts, pinned tabs, unused scratch tabs, desktop widgets, first-run seed, color tags, Finder services and text files, Dock menu |
+| `Macterm/App/` | windows, hotkeys, tab names and activity, password prompts, pinned tabs, unused scratch tabs, desktop widgets, What's New, first-run seed, color tags, Finder services and text files, Dock menu |
 | `Macterm/Views/` | tab switcher previews, window frame and sidebar persistence, capture commands |
 | `Macterm/Views/Terminal/` | surface rules, copy mode, Explain Output, read-only panes, animations |
 | `Macterm/Markdown/` | the Markdown view |
@@ -106,7 +106,7 @@ For a terminal, the `Pane` is the record of it: its identity, its session, and t
 
 ## Layout
 
-- `Macterm/App/`: `AppState` (with `AppState+…` extensions for pinned tabs, the first run, the quick terminal, desktop widgets, text files and the bell badge), `WindowState`, `WindowRegistry`, `TabCycler`, `Preferences`, `Hotkeys`, `KeyRouter`, `Responders`, `KeybindPassthrough`, `GlobalHotkeys`, `AppCommand` with `AppCommandActions` and `AppCommandMenu` (the one source of the actions that a user can invoke: the palette, the menus and Settings render from `AppCommand.allCases`), `FocusRestoration`, `Updater` (Sparkle, with its own update UI), `FirstRunSeed`, `Tutorial`, `FinderServices`, `OpenFolder`, `TextFileDefaults`, `DockMenu`, `BellBadge`, `ScratchTabCloser`, `AdaptiveIcon…`, `PasswordPromptMonitor`, `BenchmarkControl`, `PollCadence`, `RecencyStack`.
+- `Macterm/App/`: `AppState` (with `AppState+…` extensions for pinned tabs, the first run, the quick terminal, desktop widgets, text files and the bell badge), `WindowState`, `WindowRegistry`, `TabCycler`, `Preferences`, `Hotkeys`, `KeyRouter`, `Responders`, `KeybindPassthrough`, `GlobalHotkeys`, `AppCommand` with `AppCommandActions` and `AppCommandMenu` (the one source of the actions that a user can invoke: the palette, the menus and Settings render from `AppCommand.allCases`), `FocusRestoration`, `Updater` (Sparkle, with its own update UI), `FirstRunSeed`, `WhatsNew`, `Tutorial`, `FinderServices`, `OpenFolder`, `TextFileDefaults`, `DockMenu`, `BellBadge`, `ScratchTabCloser`, `AdaptiveIcon…`, `PasswordPromptMonitor`, `BenchmarkControl`, `PollCadence`, `RecencyStack`.
 - `Macterm/Views/`: `MainWindow`, `Sidebar…`, `SplitTreeView`, `AnimatedSplitView` with `SplitLayout`, `TerminalPane`, `TerminalSurface`, `PaneDragDrop`, `CommandPalette`, `TabSwitcherOverlay`, `QuickTerminal`, `DesktopWidgetWindows`, `SurfaceIncubator`, `QuitConfirmation`, `RemoteServerConsent`, `Toast`, `PasswordBubble`, `WindowAppearance`. `Terminal/` has `GhosttyTerminalNSView`, `PaneSurface` with `SurfaceRegistry`, and what the pane view needs.
 - `Macterm/Ghostty/`: `GhosttyApp` (init, config, tick), `GhosttyCallbacks`, `ThemeResolver`, `Theme` (the colors of the terminal and the window frame), `AdaptiveTerminalBackground`, `AdaptiveTerminalChrome`.
 - `Macterm/Model/`: `ModelMirror` (with `TerminalTab` and `SplitBranch`), `ModelWriter`, `ModelConversion`, `SplitNode`, `Pane`, `Project`, `ProjectPath`, `PinnedTabs`, `ScratchTabs`, `ScratchTabUse`, `DesktopWidget`, `ForegroundSample`, `TerminalExecutionState`, `CopyMode`, `OutputExplanation`, `PasswordPrompt`, `FileLink`, `TextFileEditor`.
@@ -117,7 +117,7 @@ For a terminal, the `Pane` is the record of it: its identity, its session, and t
 - `Macterm/Config/`: `MactermConfig`, `MactermConfigFile`, `GhosttyConfigSource`, `TerminalSettings`, `TerminalThemeCatalog` and the readers of single ghostty keys.
 - `Macterm/Settings/`: the Settings panes.
 - `Macterm/Server/`: the client of a server (`ServerEndpoint`, `PaneSession`), and the local server.
-- `Macterm/Remote/`: remote projects: `RemoteHosts`, `RemoteHost`, `RemoteServers`, `SSHConnections`, `SSHPrompt`, `LoginUI`, `HostCommands`.
+- `Macterm/Remote/`: remote projects: `RemoteHosts`, `RemoteHost`, `RemoteServers`, `SSHConnections`, `SSHPrompt`, `LoginUI`, `HostCommands`, `V1HostSessions`.
 - `Macterm/Protocol/`: the v2 protocol (`MessagePack`, `ProtocolFrame`, the generated `MactermProtocol`).
 - `Macterm/Link/`: the packet layer of the roaming link.
 - `Macterm/Control/`: the app actions that the server relays to the app.
@@ -198,7 +198,7 @@ The GUI text is in three String Catalogs: `Macterm/Localizable.xcstrings` (the a
 
 **A feature request starts with the question "does ghostty already do this?" The answer goes to the user before you write any code**. The config surface of libghostty is large. An implementation in Macterm of something that a ghostty key already expresses is a second answer. It disagrees with the first, and the user must find it. #393 deleted the scroll-speed slider and the whole wheel path of Macterm after someone tried `mouse-scroll-multiplier`. It also deleted two Settings controls that `tab-inherit-working-directory` and `macos-shortcuts` had answered all along. Read the config reference of ghostty and `ghostty.h` first. Then choose one of these:
 
-- **A ghostty key covers it**. Read the key live from the loaded config (see `Macterm/Config/AGENTS.md`) and add **no Settings UI**. Where the default of Macterm must be different from the default of ghostty, that departure is a line in `MactermConfig.defaultsBody`. It is never a fallback in `Preferences`. Naming the key can be the whole answer. Say so, and do not build. The exception is the keys of `TerminalSettings` (the theme, the font size and the window padding): Ethan wants them in Settings, where they win over the ghostty config.
+- **A ghostty key covers it**. Read the key live from the loaded config (see `Macterm/Config/AGENTS.md`) and add **no Settings UI**. Where the default of Macterm must be different from the default of ghostty, that departure is a line in `MactermConfig.defaultsBody`. It is never a fallback in `Preferences`. Naming the key can be the whole answer. Say so, and do not build. The exception is the keys of `TerminalSettings` (the theme, the font family, the font size and the window padding): Ethan wants them in Settings, where they win over the ghostty config.
 - **Ghostty can express it as a custom shader or a fork patch**. Prefer that to a reimplementation in Swift. Land it in Settings → Animations first, off by default.
 - **It is a concept of Macterm itself** (projects, tabs for each project, the sidebar, layouts, windows, the CLI, sessions). Build it here and follow *Adding a new setting*.
 
@@ -212,7 +212,7 @@ A feature that changes what a user reads in the docs also gets a docs PR in `mac
 
 ### Adding a new setting
 
-Macterm-side settings go through `Preferences`. Settings that have the shape of ghostty belong in the ghostty config of the user, with no UI. The exception is `TerminalSettings` (the theme of each side, the font size and the window padding). Settings → Appearance → Terminal sets them, and they win over the ghostty config (`Macterm/Config/AGENTS.md`).
+Macterm-side settings go through `Preferences`. Settings that have the shape of ghostty belong in the ghostty config of the user, with no UI. The exception is `TerminalSettings` (the theme of each side, the font family, the font size and the window padding). Settings → Appearance → Terminal sets them, and they win over the ghostty config (`Macterm/Config/AGENTS.md`).
 
 1. Add a `Preferences` property with a `didSet` that writes UserDefaults.
 2. Only if libghostty must be forced: add `notifyConfigChanged()` in `didSet` and a line in `MactermConfig.regenerate()`.

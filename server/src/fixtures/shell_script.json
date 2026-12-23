@@ -1,0 +1,40 @@
+{
+  "script": [
+    { "argv": ["/bin/sh", "/usr/bin/man", "less"], "script": "/usr/bin/man" },
+    { "argv": ["bash", "-e", "./deploy.sh"], "script": "./deploy.sh" },
+    { "argv": ["/bin/bash", "-eux", "x.sh", "a"], "script": "x.sh" },
+    { "argv": ["sh", "+x", "x.sh"], "script": "x.sh" },
+    { "argv": ["zsh", "-f", "x.zsh"], "script": "x.zsh" },
+    { "argv": ["sh", "--", "-x.sh"], "script": "-x.sh" },
+    { "argv": ["fish", "run.fish"], "script": "run.fish" },
+    { "argv": ["nu", "run.nu", "arg"], "script": "run.nu" },
+    { "argv": ["/bin/tcsh", "x.csh"], "script": "x.csh" }
+  ],
+  "none": [
+    [],
+    [""],
+    ["-zsh"],
+    ["-bash", "x.sh"],
+    ["/bin/zsh", "-l"],
+    ["bash", "--login", "-i"],
+    ["bash", "-i", "x.sh"],
+    ["bash", "-l", "x.sh"],
+    ["sh", "-c", "echo hi"],
+    ["bash", "-ec", "echo hi"],
+    ["bash", "-s", "arg"],
+    ["sh", "-"],
+    ["sh", ""],
+    ["sh", "--"],
+    ["bash", "-o", "pipefail", "x.sh"],
+    ["bash", "-eo", "pipefail", "x.sh"],
+    ["bash", "--rcfile", "rc", "x.sh"],
+    ["fish", "--command", "ls"],
+    ["fish", "--command=ls"],
+    ["fish", "-C", "cmd", "x.fish"],
+    ["fish", "--", "x.fish"],
+    ["nu", "--config", "x.nu"],
+    ["nu", "-e", "use ghostty *"],
+    ["nu", "--execute", "use ghostty *"],
+    ["tcsh", "-t"]
+  ]
+}

@@ -20,7 +20,8 @@ struct GhosttyConfigSelection: Equatable {
     }
 }
 
-/// Loads the selected config and exposes the same root files to raw-text consumers.
+/// Loads the selected config, and gives its text, includes too, to the
+/// readers of raw text.
 struct GhosttyConfigSource {
     struct DefaultFileLocation: Equatable, Identifiable {
         let searchedPath: String
@@ -75,14 +76,63 @@ struct GhosttyConfigSource {
         }
     }
 
-    /// Joins readable root files with a newline so adjacent settings cannot merge.
+    /// The text of the whole config that libghostty loads, in its load
+    /// order: the readable root files, then their `config-file` includes.
+    /// A newline joins the files, so adjacent settings cannot merge.
     func mergedText() -> String? {
         mergedText(read: Self.readFile)
     }
 
+    /// The includes follow libghostty's `loadRecursiveFiles`: the
+    /// `config-file` lines of every root file make one list, which loads
+    /// after the last root file. An include adds its own lines to the end
+    /// of the list. Each file loads one time. An empty value clears the
+    /// list, so no entry before it loads, and loading stops when the clear
+    /// is in an include.
     func mergedText(read: (String) throws -> String) -> String? {
-        let texts = pathsForRawInspection.compactMap { try? read($0) }
+        var texts: [String] = []
+        var includes: [String] = []
+        for path in pathsForRawInspection {
+            guard let text = try? read(path) else { continue }
+            texts.append(text)
+            Self.addIncludes(of: text, in: path, to: &includes)
+        }
+        var loaded: Set<String> = []
+        var index = 0
+        while index < includes.count {
+            let path = includes[index]
+            index += 1
+            guard loaded.insert(path).inserted, let text = try? read(path) else { continue }
+            texts.append(text)
+            Self.addIncludes(of: text, in: path, to: &includes)
+        }
         return texts.isEmpty ? nil : texts.joined(separator: "\n")
+    }
+
+    /// The `config-file` values of one file, as libghostty parses a path
+    /// (`Path.parse`, `Path.expand`): a leading `?` (a file that can be
+    /// missing) and one pair of quotes are removed, `~/` is the home
+    /// directory (`$HOME`, as libghostty's `expandHome`), and a relative path
+    /// starts at the folder of the file.
+    static func addIncludes(of text: String, in file: String, to includes: inout [String]) {
+        for value in GhosttyConfigText.values(of: "config-file", inConfigText: text) {
+            guard !value.isEmpty else {
+                includes.removeAll()
+                continue
+            }
+            var path = value.hasPrefix("?") ? String(value.dropFirst()) : value
+            if path.count >= 2, path.hasPrefix("\""), path.hasSuffix("\"") {
+                path = String(path.dropFirst().dropLast())
+            }
+            guard !path.isEmpty else { continue }
+            if path.hasPrefix("~/") {
+                let home = ProcessInfo.processInfo.environment["HOME"].flatMap { $0.isEmpty ? nil : $0 } ?? NSHomeDirectory()
+                path = (home as NSString).appendingPathComponent(String(path.dropFirst(2)))
+            } else if !path.hasPrefix("/") {
+                path = ((file as NSString).deletingLastPathComponent as NSString).appendingPathComponent(path)
+            }
+            includes.append(path)
+        }
     }
 
     static func defaultFilePaths(
@@ -129,8 +179,11 @@ struct GhosttyConfigSource {
         } ?? (fallbackXDGConfigDirectory as NSString).expandingTildeInPath
     }
 
+    /// Only a regular file (or a link to one), as libghostty: a FIFO or a
+    /// device would block the read.
     private static func readFile(_ path: String) throws -> String {
-        try String(contentsOfFile: path, encoding: .utf8)
+        guard resolvedRegularFilePath(path) != nil else { throw CocoaError(.fileReadNoPermission) }
+        return try String(contentsOfFile: path, encoding: .utf8)
     }
 
     private static func resolvedRegularFilePath(_ path: String) -> String? {

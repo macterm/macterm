@@ -227,21 +227,6 @@ enum AdaptiveIcon {
         return .adaptive(side)
     }
 
-    /// The stacks that the preview in Settings shows for a theme, light
-    /// first: the one the Dock shows, and the other one where the
-    /// system draws both. That is an icon style that follows the system
-    /// appearance. The controller drops the other one when its colors cannot
-    /// be read with certainty (`GhosttyApp.splitThemeColors`).
-    static func previewAppearances(
-        shown: AdaptiveIconRequest.Appearance,
-        iconStyle: String?
-    ) -> [AdaptiveIconRequest.Appearance] {
-        let followsSystem = appearance(iconStyle: iconStyle, systemScheme: .light) == .light
-            && appearance(iconStyle: iconStyle, systemScheme: .dark) == .dark
-        guard followsSystem else { return [shown] }
-        return [.light, .dark]
-    }
-
     /// Hermetic runs (tests, `MACTERM_BENCHMARK=1`) keep the bundled icon,
     /// so that no helper process runs inside a measurement and a test does
     /// not change the Dock.

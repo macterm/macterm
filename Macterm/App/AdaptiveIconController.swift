@@ -22,33 +22,17 @@ private let logger = Logger(subsystem: appBundleID, category: "AdaptiveIconContr
 /// changed under this build, and it will not start working again until the
 /// next launch.
 ///
-/// It also keeps `preview`, the icons that Settings → Appearance shows: the
-/// image that the Dock gets, and the other appearance's while the preview is
-/// on screen (`previewShown`). For a `light:X,dark:Y` theme, the other
-/// appearance takes the colors of the other side (`paint(for:)`). While the
-/// preview is on screen, it also keeps a picture of each color theme for the
-/// Color theme row, in the system's appearance.
+/// It also keeps `preview`, what Settings → Appearance → App Icon shows:
+/// while the Color theme row is on screen (`previewShown`), a picture of
+/// each color theme in the system's appearance, and why the Dock shows the
+/// bundled icon (`StandIn.previewLine`).
 @MainActor @Observable
 final class AdaptiveIconController {
     static let shared = AdaptiveIconController()
 
-    /// One icon of the preview in Settings.
-    struct PreviewIcon: Equatable {
-        /// Nil for the bundled icon, which has one image for both sides.
-        var appearance: AdaptiveIconRequest.Appearance?
-        /// Nil until the first image of this side exists: the tile stays
-        /// empty, with no spinner.
-        var image: NSImage?
-
-        static func == (lhs: Self, rhs: Self) -> Bool {
-            lhs.appearance == rhs.appearance && lhs.image === rhs.image
-        }
-    }
-
-    /// What the preview in Settings shows: the Dock's icon for the current
-    /// state, and why it is not in the theme's colors (`StandIn.previewLine`).
+    /// What Settings → Appearance → App Icon shows.
     struct Preview: Equatable {
-        var icons: [PreviewIcon] = []
+        /// Why the Dock shows the bundled icon, nil when it does not.
         var standIn: AdaptiveIcon.StandIn?
         /// The picture of each theme in the Color theme row. No picture
         /// while From Your Theme renders: the tile stays empty.
@@ -57,8 +41,8 @@ final class AdaptiveIconController {
 
     private(set) var preview = Preview()
 
-    /// Whether the preview is on screen. Only then does the controller
-    /// render the appearance that the Dock does not show.
+    /// Whether the Color theme row is on screen. Only then does the
+    /// controller keep the pictures and render From Your Theme for them.
     var previewShown = false {
         didSet {
             guard previewShown != oldValue else { return }
@@ -70,24 +54,20 @@ final class AdaptiveIconController {
     /// icon.
     @ObservationIgnored
     private var current: AdaptiveIconRequest?
-    /// The renders for the Dock that run or wait. A render for the preview
-    /// starts only at zero, so that it never takes the Dock's place in the
-    /// queue.
+    /// The renders for the Dock that run or wait. A render for the Color
+    /// theme row starts only at zero, so that it never takes the Dock's
+    /// place in the queue.
     @ObservationIgnored
     private var dockRenders = 0
-    /// The render for the preview that runs or waits, so a refresh does not
-    /// queue the same request again.
+    /// The render for the Color theme row that runs or waits, so a refresh
+    /// does not queue the same request again.
     @ObservationIgnored
     private var previewRender: AdaptiveIconRequest?
-    /// The last request for the preview that the helper failed. It is not
-    /// tried again, and it never turns off the Dock's icon: only the Dock's
-    /// own render does that.
+    /// The last request for the Color theme row that the helper failed. It
+    /// is not tried again, and it never turns off the Dock's icon: only the
+    /// Dock's own render does that.
     @ObservationIgnored
     private var previewFailed: AdaptiveIconRequest?
-    /// The request for the appearance that only the preview shows, nil when
-    /// the preview shows no such side.
-    @ObservationIgnored
-    private var previewOnly: AdaptiveIconRequest?
     /// The request for the picture of From Your Theme in the Color theme
     /// row, nil when the row needs no render.
     @ObservationIgnored
@@ -147,18 +127,18 @@ final class AdaptiveIconController {
         switch outcome() {
         case let .bundled(standIn):
             showBundled()
-            showPreview(of: standIn)
+            setStandIn(standIn)
         case let .image(theme, appearance, image):
             note("\(theme.rawValue) (\(appearance.rawValue))")
             showImage(image)
-            showPreview(of: theme, shown: appearance)
+            setStandIn(nil)
         case let .adaptive(request):
             note("from your theme (\(request.appearance.rawValue))")
             showDock(request)
-            showPreview(of: request)
+            setStandIn(nil)
         }
         showPictures()
-        renderPreviewSides()
+        renderPicture()
     }
 
     private func showDock(_ request: AdaptiveIconRequest) {
@@ -186,45 +166,12 @@ final class AdaptiveIconController {
 
     // MARK: - Preview
 
-    /// The Dock shows the bundled icon: the preview shows the same image.
-    private func showPreview(of standIn: AdaptiveIcon.StandIn) {
-        previewOnly = nil
-        setPreview(icons: [PreviewIcon(appearance: nil, image: NSApp.applicationIconImage)], standIn: standIn)
+    /// A refresh that changes nothing does not redraw Settings.
+    private func setStandIn(_ standIn: AdaptiveIcon.StandIn?) {
+        if standIn != preview.standIn { preview.standIn = standIn }
     }
 
-    /// The Dock shows the image of a fixed theme: the preview shows its
-    /// images, with no render.
-    private func showPreview(of theme: AppIconTheme, shown: AdaptiveIconRequest.Appearance) {
-        previewOnly = nil
-        let appearances = previewShown && AdaptiveIcon.systemDrawsGlassIcons
-            ? AdaptiveIcon.previewAppearances(shown: shown, iconStyle: Self.iconStyle())
-            : [shown]
-        setPreview(icons: appearances.map { PreviewIcon(appearance: $0, image: theme.image($0)) }, standIn: nil)
-    }
-
-    /// The Dock shows the adaptive icon. While a side renders, its tile keeps
-    /// the last image of that side.
-    private func showPreview(of shown: AdaptiveIconRequest) {
-        var appearances = previewShown
-            ? AdaptiveIcon.previewAppearances(shown: shown.appearance, iconStyle: Self.iconStyle())
-            : [shown.appearance]
-        let other = appearances.first { $0 != shown.appearance }
-        previewOnly = other.flatMap { appearance in
-            paint(for: appearance).flatMap { request(for: appearance, paint: $0) }
-        }
-        if other != nil, previewOnly == nil { appearances = [shown.appearance] }
-        var icons: [PreviewIcon] = []
-        for appearance in appearances {
-            let request = appearance == shown.appearance ? shown : previewOnly
-            var image = request.flatMap { knownImage(for: $0) } ?? rendered[appearance]?.image
-            // The Dock keeps its icon while its new one renders.
-            if image == nil, appearance == shown.appearance { image = NSApp.applicationIconImage }
-            icons.append(PreviewIcon(appearance: appearance, image: image))
-        }
-        setPreview(icons: icons, standIn: nil)
-    }
-
-    /// The pictures of the Color theme row, while the preview is on screen:
+    /// The pictures of the Color theme row, while it is on screen:
     /// each theme in the system's appearance. Before macOS 26 the system has
     /// no dark icon, so the pictures are light.
     private func showPictures() {
@@ -281,24 +228,11 @@ final class AdaptiveIconController {
         return AdaptiveIcon.paint(for: theme)
     }
 
-    /// A refresh that changes nothing does not redraw the preview.
-    private func setPreview(icons: [PreviewIcon], standIn: AdaptiveIcon.StandIn?) {
-        if icons != preview.icons { preview.icons = icons }
-        if standIn != preview.standIn { preview.standIn = standIn }
-    }
-
-    /// The renders that only the preview needs: the picture of From Your
-    /// Theme in the row, then the other side of the Dock's icon.
-    private var previewRequests: [AdaptiveIconRequest] {
-        [pictureRequest, previewOnly].compactMap(\.self)
-    }
-
-    /// Renders what only the preview shows, one at a time, after the Dock's
-    /// render. Each render that ends refreshes, which starts the next.
-    private func renderPreviewSides() {
-        let wanted = previewRequests
-        guard dockRenders == 0, previewRender.map({ wanted.contains($0) }) != true,
-              let request = wanted.first(where: { $0 != previewFailed && knownImage(for: $0) == nil })
+    /// Renders the picture of From Your Theme in the Color theme row, after
+    /// the Dock's render. A render that ends refreshes.
+    private func renderPicture() {
+        guard dockRenders == 0, let request = pictureRequest, previewRender != request,
+              request != previewFailed, knownImage(for: request) == nil
         else { return }
         previewRender = request
         renders.render(request) { [self] result in
@@ -307,14 +241,14 @@ final class AdaptiveIconController {
                 // The tile keeps its last image. `.superseded` says nothing.
                 if case let .failure(failure) = result, failure == .superseded { return }
                 previewFailed = request
-                logger.warning("the preview's adaptive icon (\(request.appearance.rawValue, privacy: .public)) did not render")
+                logger.warning("the Color theme row's adaptive icon (\(request.appearance.rawValue, privacy: .public)) did not render")
                 refresh()
                 return
             }
-            // Keep it also when the preview closed, so a second open shows it
+            // Keep it also when the row closed, so a second open shows it
             // at once.
             cache.store(png, for: request)
-            guard previewRequests.contains(request) else { return renderPreviewSides() }
+            guard pictureRequest == request else { return renderPicture() }
             remember(image, for: request)
             refresh()
         }
@@ -408,7 +342,7 @@ final class AdaptiveIconController {
         dockRenders += 1
         renders.render(request) { [self] result in
             dockRenders -= 1
-            defer { renderPreviewSides() }
+            defer { renderPicture() }
             guard generation == self.generation else { return }
             switch result {
             case let .success(png):
