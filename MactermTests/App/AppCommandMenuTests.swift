@@ -10,7 +10,9 @@ struct AppCommandMenuTests {
     /// After a rebind or a clear, the menu bar item shows the new state, and
     /// keeps it when SwiftUI updates the menu (issue 1143). Password Manager
     /// has no default key, Close Window has one. Suites run in parallel and
-    /// share the bindings, so no other suite may rebind these actions.
+    /// share the bindings, so no other suite may rebind these actions. SwiftUI
+    /// can build the menu bar again while other suites open windows, so each
+    /// check reads the live item.
     @Test(arguments: [("Password Manager", HotkeyAction.passwordManager), ("Close Window", .closeWindow)])
     func a_menu_bar_item_follows_a_rebind_and_a_clear(title: String, action: HotkeyAction) async throws {
         let prior = Preferences.defaults.string(forKey: action.defaultsKey)
@@ -18,19 +20,26 @@ struct AppCommandMenuTests {
             HotkeyRegistry.setShortcutString(prior ?? action.defaultShortcut, for: action)
             if prior == nil { Preferences.defaults.removeObject(forKey: action.defaultsKey) }
         }
-        let item = try await menuBarItem(titled: title)
+        _ = try await menuBarItem(titled: title)
 
         HotkeyRegistry.setShortcutString("cmd+opt+ctrl+k", for: action)
-        try await waitUntil { item.keyEquivalent == "k" }
+        try await waitUntil { Self.liveItem(titled: title)?.keyEquivalent == "k" }
         try await updateMenuBar()
+        var item = try #require(Self.liveItem(titled: title))
         #expect(item.keyEquivalent == "k")
         #expect(item.keyEquivalentModifierMask == [.command, .option, .control])
 
         HotkeyRegistry.setShortcutString("none", for: action)
-        try await waitUntil { item.keyEquivalent.isEmpty }
+        try await waitUntil { Self.liveItem(titled: title)?.keyEquivalent.isEmpty == true }
         try await updateMenuBar()
+        item = try #require(Self.liveItem(titled: title))
         #expect(item.keyEquivalent.isEmpty)
         #expect(item.keyEquivalentModifierMask.isEmpty)
+    }
+
+    /// The item in the menu bar of this moment.
+    private static func liveItem(titled title: String) -> NSMenuItem? {
+        NSApp.mainMenu.flatMap { item(titled: title, in: $0) }
     }
 
     /// The item, when SwiftUI has built the menu bar.
