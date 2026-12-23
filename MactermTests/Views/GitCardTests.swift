@@ -3,19 +3,10 @@ import AppKit
 import SwiftUI
 import Testing
 
-/// What the Git card shows (issue 1074): the files of each size, the
-/// state after a read and the accessibility label.
+/// What the Git card shows (issue 1074, UI review 1167): the lines of a
+/// small card, the state after a read and the accessibility label.
 @MainActor
 struct GitCardTests {
-    @Test
-    func each_size_shows_its_files() {
-        #expect(GitCardContent.fileLimit(size: .small, onLattice: true) == 0)
-        // Stacked at the full width, a small card shows what a medium one does.
-        #expect(GitCardContent.fileLimit(size: .small, onLattice: false) == nil)
-        #expect(GitCardContent.fileLimit(size: .medium, onLattice: true) == nil)
-        #expect(GitCardContent.fileLimit(size: .large, onLattice: true) == 10)
-    }
-
     @Test
     func a_host_with_no_server_keeps_the_last_state() {
         let status = GitCardReader.State.status(GitStatus(branch: "main"))
@@ -48,21 +39,58 @@ struct GitCardTests {
         #expect(GitCardContent.accessibilityLabel(status) == "Branch main, no upstream branch, changed files: 1")
     }
 
-    /// The lines of a small card fit its height, and so do the 10 files of
-    /// a large card. A medium card picks the longest list that fits
-    /// (`ViewThatFits`), so only its first lines must fit: they are those of
-    /// a small card.
+    /// The body of a small card on the lattice, inside the card's inset.
+    private static var smallBody: CGSize {
+        let rect = ProjectScreenGrid.rect(of: CardLattice.Area(cell: .init(column: 0, row: 0), span: CardSize.small.span))
+        return CGSize(width: rect.width - 2 * GitCardContent.inset, height: rect.height - 2 * GitCardContent.inset)
+    }
+
+    /// The three lines of a small card fit its height, also with many
+    /// changed files: the card shows their count, never a list.
     @Test
-    func each_size_holds_its_lines() {
+    func a_small_card_holds_its_lines() {
         var status = GitStatus(branch: "feature/a-long-branch-name", upstream: "origin/feature/a-long-branch-name")
         status.changedPaths = (0 ..< 5000).map { "Sources/Module/File\($0).swift" }
-        for size in [CardSize.small, .large] {
-            let rect = ProjectScreenGrid.rect(of: CardLattice.Area(cell: .init(column: 0, row: 0), span: size.span))
-            let view = GitCardStatusView(status: status, fileLimit: GitCardContent.fileLimit(size: size, onLattice: true))
-                .frame(width: rect.width)
-                .fixedSize(horizontal: false, vertical: true)
-            let height = NSHostingView(rootView: view).fittingSize.height
-            #expect(height <= rect.height, "\(size) needs \(height) pt of \(rect.height)")
+        let view = GitCardStatusView(status: status)
+            .frame(width: Self.smallBody.width)
+            .fixedSize(horizontal: false, vertical: true)
+        let height = NSHostingView(rootView: view).fittingSize.height
+        #expect(height <= Self.smallBody.height, "needs \(height) pt of \(Self.smallBody.height)")
+    }
+
+    /// Each line of a small card shows whole (UI review 1167): no
+    /// upstream branch with 5000 changed files, 3-digit ahead and behind,
+    /// and a clean working tree. A short
+    /// branch name, because the card cuts a long one in the middle.
+    @Test
+    func each_line_fits_the_width_of_a_small_card() {
+        var noUpstream = GitStatus(branch: "main")
+        noUpstream.changedPaths = (0 ..< 5000).map { "File\($0).swift" }
+        var counts = GitStatus(branch: "main", upstream: "origin/main")
+        counts.ahead = 999
+        counts.behind = 999
+        for status in [noUpstream, counts, GitStatus(branch: "main", upstream: "origin/main")] {
+            let width = NSHostingView(rootView: GitCardStatusView(status: status).fixedSize()).fittingSize.width
+            #expect(
+                width <= Self.smallBody.width,
+                "\(GitCardContent.accessibilityLabel(status)) needs \(width) pt of \(Self.smallBody.width)"
+            )
+        }
+    }
+
+    /// Each reason is one line that a small card shows whole (UI review
+    /// 1167), with a short host name.
+    @Test
+    func each_reason_fits_one_line_of_a_small_card() {
+        let reasons: [GitCardReader.Unavailable] = [
+            .noFolder,
+            .noRepository(remote: false),
+            .noRepository(remote: true),
+            .noServer(host: "box"),
+        ]
+        for reason in reasons {
+            let width = NSHostingView(rootView: GitCardReasonView(reason: reason).fixedSize()).fittingSize.width
+            #expect(width <= Self.smallBody.width, "\(reason.line) needs \(width) pt of \(Self.smallBody.width)")
         }
     }
 }
