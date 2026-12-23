@@ -195,7 +195,8 @@ enum PasswordPromptIdentity {
 /// Who is reading a password, as far as the process table can vouch for it.
 enum PasswordAsker: Equatable {
     /// A program. `path` is its executable's real path (`proc_pidpath`),
-    /// `command` that path plus its arguments. `isProtected`: the
+    /// `command` that path plus its arguments (the path alone for the real
+    /// sudo, whose arguments macOS does not show). `isProtected`: the
     /// executable and every directory above it belong to root and aren't
     /// writable by the user (`ProcessInspector.isProtectedExecutable`), so no
     /// process of the user's can have put it there or changed it.
