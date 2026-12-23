@@ -266,7 +266,7 @@ struct ProjectCardGridTests {
 
     /// The project card and Shortcuts fit a wide strip (572 × 61 pt) with
     /// no cut line (UI review 0919): two lines of text each. Measured on
-    /// macOS 27: the project card 187 × 37 pt, Shortcuts 277 × 36 pt.
+    /// macOS 27: the project card 209 × 37 pt, Shortcuts 277 × 36 pt.
     @Test
     func the_built_in_cards_fit_a_wide_strip() {
         let strip = CGSize(width: ProjectScreenGrid.length(4), height: ProjectScreenGrid.height(1))
@@ -296,6 +296,32 @@ struct ProjectCardGridTests {
         // At 2 columns the strip is 280 pt wide and 1 row high: two hints
         // in each line still fit there.
         #expect(twoInALine.width <= ProjectScreenGrid.length(2))
+    }
+
+    /// At 2 columns, no hint is cut: each label draws the same pixels as on
+    /// the full strip. The fitting size does not show a cut label, because
+    /// the grid gives the two hints of a line the same width.
+    @Test
+    func shortcuts_at_2_columns_cut_no_label() throws {
+        /// The labels of the left hints and of the right hints.
+        func labels(width: CGFloat) throws -> [Data] {
+            let view = NSHostingView(rootView: ShortcutsCard()
+                .frame(width: width, height: ProjectScreenGrid.height(1))
+                .background(Color(nsColor: .windowBackgroundColor)))
+            view.appearance = NSAppearance(named: .aqua)
+            view.frame = NSRect(origin: .zero, size: view.fittingSize)
+            view.layoutSubtreeIfNeeded()
+            // Each part ends before the key of its hint at 2 columns.
+            return try [NSRect(x: 0, y: 0, width: 122, height: 61), NSRect(x: width / 2, y: 0, width: 106, height: 61)].map { part in
+                let rep = try #require(view.bitmapImageRepForCachingDisplay(in: part))
+                view.cacheDisplay(in: part, to: rep)
+                return try #require(rep.tiffRepresentation)
+            }
+        }
+        let narrow = try labels(width: ProjectScreenGrid.length(2))
+        let full = try labels(width: ProjectScreenGrid.length(4))
+        #expect(narrow[0] == full[0])
+        #expect(narrow[1] == full[1])
     }
 }
 
