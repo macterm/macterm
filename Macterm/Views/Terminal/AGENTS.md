@@ -17,6 +17,12 @@ This file loads when you work in `Macterm/Views/Terminal/`. The root `AGENTS.md`
 - **A surface opens its pty at the size of its view** (`initial_width_px` and `initial_height_px` on `ghostty_surface_config_s`, fork patch 0012). `createSurface` gates that size with `SurfaceSizeGate` on the cell size of the last push. Without the field, libghostty starts every surface at a placeholder of 800×600 px, and the first size push races the startup of the child. Under launch load the child wins. A reattach snapshot keeps its long lines and the rows above the screen at any size (`test_reattach.py`).
 - **A pane that a split animation slides in starts its shell when the slide stops** (`GhosttyTerminalNSView.holdSurfaceCreation`, from `AnimatedSplitView`, `test_a_split_pane_shell_gets_no_resize_from_the_split`).
 
+## Edit → Copy and Paste (issue 1146)
+
+- **The pane answers the Edit menu's own items** (`GhosttyTerminalNSView+EditMenu.swift`). SwiftUI owns them, and builds them again with ⌘C and ⌘V at each update of the menu, also before AppKit looks for a chord in it. So a key that code puts on an item does not stay. The pane takes `copy:` and `paste:`, and `validateMenuItem` enables Copy with a selection and Paste when the pasteboard has content. A Markdown pane and a text field keep AppKit's own validation.
+- **The item shows ghostty's key, set at each validation** (`GhosttyKeyEquivalent`, the same source as the context menu), or no key when ghostty has none.
+- **A chord stays ghostty's.** `performKeyEquivalent` offers each chord to ghostty before the menu. A chord with ⌘, ⌃ or ⌥ that still reaches `copy:` or `paste:` goes back to ghostty (`EditMenuInvocation.chord`, `performBinding(for:)`), which runs its own binding or nothing: SwiftUI's ⌘C after `keybind = super+c=unbind` copies nothing. A pick runs `copy_to_clipboard` or `paste_from_clipboard`, so a paste from the menu keeps `clipboard-paste-protection`.
+
 ## Copy mode (fork patches 0013 to 0018)
 
 Copy mode is a keyboard cursor over the scrollback, with the keys of Vim by default and the keys of Helix as a setting, over the selection model of Helix. The grammar for users is in `42-copy-mode.md` (in the docs of `macterm/website`). The **terminal's selection is the cursor**: its end is the head that the motions move, its start is the anchor.

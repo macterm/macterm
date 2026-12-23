@@ -585,6 +585,9 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     /// Where the last right click landed, in view coordinates: the menu's
     /// Explain item points its popover there.
     private var contextMenuPoint: NSPoint?
+    /// The pasteboard whose content enables Paste in the menus. A test gives
+    /// one of its own, so it does not read or write the user's.
+    var pasteboard: NSPasteboard = .general
 
     init(
         paneID: UUID,
@@ -1485,6 +1488,13 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         // posted a poll event per pane per keypress.
         guard window?.firstResponder === self || window?.firstResponder === inputContext else { return false }
         onInteraction?()
+        return performBinding(for: event)
+    }
+
+    /// Run ghostty's binding of a chord with ⌘, ⌃ or ⌥. False when ghostty
+    /// binds nothing to it. `performKeyEquivalent` asks first; the Edit menu
+    /// gives a chord that reaches its Copy or Paste back to it.
+    func performBinding(for event: NSEvent) -> Bool {
         guard event.type == .keyDown, let surface else { return false }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         guard flags.contains(.command) || flags.contains(.control) || flags.contains(.option) else { return false }
@@ -1809,7 +1819,7 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         }
         let paste = NSMenuItem(title: String(localized: "Paste"), action: #selector(handlePaste), keyEquivalent: "")
         paste.target = self
-        paste.isEnabled = GhosttyCallbacks.hasPasteboardContent()
+        paste.isEnabled = GhosttyCallbacks.hasPasteboardContent(in: pasteboard)
         GhosttyKeyEquivalent.apply(action: "paste_from_clipboard", in: GhosttyApp.shared.config, to: paste)
         menu.addItem(paste)
         if OnDeviceModel.availability == .available {
@@ -1857,7 +1867,7 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     }
 
     @objc
-    private func handleCopy() {
+    func handleCopy() {
         sendBindingAction("copy_to_clipboard")
     }
 
@@ -1920,7 +1930,7 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     }
 
     @objc
-    private func handlePaste() {
+    func handlePaste() {
         onInteraction?()
         window?.makeFirstResponder(self)
         // ghostty's own paste, as ⌘V: it brackets the text and obeys
