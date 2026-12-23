@@ -17,13 +17,17 @@ struct TerminalThemeCatalogTests {
     }
 
     private func isLight(_ text: String) -> Bool {
-        TerminalThemeCatalog.Colors(themeText: text).isLight
+        TerminalThemeCatalog.Theme(name: "t", themeText: text).isLight
+    }
+
+    private func colors(_ text: String) -> TerminalThemeCatalog.Colors? {
+        TerminalThemeCatalog.Colors(themeText: text)
     }
 
     private func theme(_ name: String, background: UInt32) -> TerminalThemeCatalog.Theme {
         var colors = TerminalThemeCatalog.Colors.ghosttyDefault
         colors.background = background
-        return .init(name: name, colors: colors)
+        return .init(name: name, isLight: colors.isLight, colors: colors)
     }
 
     @Test
@@ -39,7 +43,7 @@ struct TerminalThemeCatalogTests {
     /// index wins, and indexes outside 1 to 6 do not show.
     @Test
     func the_swatch_has_the_background_and_palette_colors_1_to_6() {
-        let colors = TerminalThemeCatalog.Colors(themeText: """
+        let colors = colors("""
         background = #21222c
         palette = 0=#000000
         palette = 1=#ff5555
@@ -57,16 +61,56 @@ struct TerminalThemeCatalogTests {
         ))
     }
 
-    /// A color that the file does not set, or does not set as `#rrggbb`, is
-    /// ghostty's default, and an empty `palette =` resets the palette.
+    /// A color that the file does not set is ghostty's default, and an empty
+    /// `palette =` resets the palette.
     @Test
     func a_missing_color_is_ghosttys_default() {
         let defaults = TerminalThemeCatalog.Colors.ghosttyDefault
-        #expect(TerminalThemeCatalog.Colors(themeText: "foreground = #ffffff\n") == defaults)
-        let partial = TerminalThemeCatalog.Colors(themeText: "background = red\npalette = 2=#123456\npalette = 3=blue\n")
-        #expect(partial.background == defaults.background)
-        #expect(partial.palette == [defaults.palette[0], 0x123456] + Array(defaults.palette[2...]))
-        #expect(TerminalThemeCatalog.Colors(themeText: "palette = 1=#123456\npalette =\n") == defaults)
+        #expect(colors("foreground = #ffffff\n") == defaults)
+        let partial = colors("palette = 2=#123456\n")
+        #expect(partial?.background == defaults.background)
+        #expect(partial?.palette == [defaults.palette[0], 0x123456] + Array(defaults.palette[2...]))
+        #expect(colors("palette = 1=#123456\npalette =\n") == defaults)
+    }
+
+    /// The hex forms of ghostty's `RGB.parse`, with 1 to 4 digits for each
+    /// part, scaled to 8 bits.
+    @Test
+    func the_swatch_reads_each_hex_form_of_ghostty() {
+        let rgb = TerminalThemeCatalog.rgb
+        #expect(rgb("#ff5555") == 0xFF5555)
+        #expect(rgb("ff5555") == 0xFF5555)
+        #expect(rgb(" #F0a \t") == 0xFF00AA)
+        #expect(rgb("f0a") == 0xFF00AA)
+        #expect(rgb("#fff000aaa") == 0xFF00AA)
+        #expect(rgb("#ffff0000aaaa") == 0xFF00AA)
+        #expect(rgb("rgb:ff/0/aaaa") == 0xFF00AA)
+        #expect(rgb("rgb:f/80/7fff") == 0xFF807F)
+        for refused in ["", "#ff55", "#gggggg", "ff55", "rgb:ff/00", "rgb:fffff/0/0", "rgb:/0/0"] {
+            #expect(rgb(refused) == nil, "\(refused)")
+        }
+    }
+
+    /// A palette index has the forms of ghostty's `parseInt` with base 0, and
+    /// a line whose index ghostty refuses changes nothing.
+    @Test
+    func a_palette_index_is_read_as_ghostty_reads_it() {
+        let palette = colors("palette = 0x1=#111111\npalette = 0b10=#222222\npalette = 0o3=#333333\npalette = x=#444444\n")?.palette
+        #expect(palette?.prefix(3) == [0x111111, 0x222222, 0x333333])
+        #expect(palette?[3] == TerminalThemeCatalog.Colors.ghosttyDefault.palette[3])
+    }
+
+    /// A color in a form that Macterm does not read (an X11 name, `rgbi:`, a
+    /// value that ghostty refuses) gives no swatch, never a color that the
+    /// theme does not have. Light or dark still reads the background.
+    @Test
+    func a_color_that_macterm_cannot_read_gives_no_swatch() {
+        #expect(colors("background = red\n") == nil)
+        #expect(colors("background = #fdf6e3\npalette = 3=blue\n") == nil)
+        #expect(colors("palette = 4=rgbi:1/0/0\n") == nil)
+        // An index that the swatch does not show needs no color that Macterm reads.
+        #expect(colors("palette = 9=blue\n") == .ghosttyDefault)
+        #expect(isLight("background = #fdf6e3\npalette = 3=blue\n"))
     }
 
     /// A theme path that is in no folder has the colors of its file, and
@@ -79,6 +123,11 @@ struct TerminalThemeCatalogTests {
         #expect(TerminalThemeCatalog.colors(ofFile: path)?.background == 0xFDF6E3)
         #expect(TerminalThemeCatalog.colors(ofFile: path + "-missing") == nil)
         #expect(TerminalThemeCatalog.colors(ofFile: "Mine") == nil)
+        // A folder or a FIFO is not read: a FIFO would block.
+        #expect(TerminalThemeCatalog.colors(ofFile: user) == nil)
+        let fifo = (user as NSString).appendingPathComponent("fifo")
+        try #require(mkfifo(fifo, 0o600) == 0)
+        #expect(TerminalThemeCatalog.colors(ofFile: fifo) == nil)
     }
 
     /// The user's folder comes first in libghostty's search, so its file

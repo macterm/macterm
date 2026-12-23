@@ -10,6 +10,8 @@ import AppKit
 ///
 /// The image draws only when AppKit shows it (a drawing handler), so a menu
 /// of about 900 themes costs no drawing for the items that are not on screen.
+/// It has no accessibility description, so VoiceOver reads the name of the
+/// item only.
 enum TerminalThemeSwatch {
     static let size = NSSize(width: 48, height: 16)
     static let cornerRadius: CGFloat = 4
@@ -17,7 +19,7 @@ enum TerminalThemeSwatch {
     static let barSpacing: CGFloat = 2
 
     static func image(_ colors: TerminalThemeCatalog.Colors) -> NSImage {
-        let image = NSImage(size: size, flipped: false) { bounds in
+        NSImage(size: size, flipped: false) { bounds in
             let tile = NSBezierPath(
                 roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5),
                 xRadius: cornerRadius - 0.5,
@@ -34,9 +36,6 @@ enum TerminalThemeSwatch {
             tile.stroke()
             return true
         }
-        // VoiceOver reads the name of the item only.
-        image.accessibilityDescription = nil
-        return image
     }
 
     /// The bars, side by side in the middle of `bounds`.
