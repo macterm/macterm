@@ -8,9 +8,10 @@ import Testing
 @Suite(.serialized)
 struct AppCommandMenuTests {
     /// After a rebind or a clear, the menu bar item shows the new state, and
-    /// keeps it when SwiftUI updates the menu (issue 1143). Edit Cards has no
-    /// default key, Close Window has one.
-    @Test(arguments: [("Edit Cards", HotkeyAction.editCards), ("Close Window", .closeWindow)])
+    /// keeps it when SwiftUI updates the menu (issue 1143). Password Manager
+    /// has no default key, Close Window has one. Suites run in parallel and
+    /// share the bindings, so no other suite may rebind these actions.
+    @Test(arguments: [("Password Manager", HotkeyAction.passwordManager), ("Close Window", .closeWindow)])
     func a_menu_bar_item_follows_a_rebind_and_a_clear(title: String, action: HotkeyAction) async throws {
         let prior = Preferences.defaults.string(forKey: action.defaultsKey)
         defer {
