@@ -61,6 +61,7 @@ enum MactermKeybind: String, AppEnum {
     case reloadGhosttyConfig = "reload_ghostty_config"
     /// The raw value is the name from before the rename. Stored keybinds and Shortcuts use it.
     case openGhosttyConfig = "open_macterm_config"
+    case whatsNew = "whats_new"
     case toggleQuickTerminal = "toggle_quick_terminal"
     case renameTab = "rename_tab"
     case renameProject = "rename_project"
@@ -141,6 +142,7 @@ enum MactermKeybind: String, AppEnum {
         .toggleCommandPalette: "Command Palette",
         .reloadGhosttyConfig: "Reload Ghostty Config",
         .openGhosttyConfig: "Open Ghostty Config",
+        .whatsNew: "What's New in Macterm",
         .toggleQuickTerminal: "Toggle Quick Terminal",
         .renameTab: "Rename Tab",
         .renameProject: "Rename Project",

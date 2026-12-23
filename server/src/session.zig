@@ -322,6 +322,11 @@ const Session = struct {
     foreground_pgid: ?lib_posix.pid_t = null,
     foreground_read_at: i64 = 0,
     foreground_hash: u64 = 0,
+    /// sudo led the group at the last read and ran no command yet. The group
+    /// does not change when the command starts, so each output reads again:
+    /// the command's name must go before its output, because a change of name
+    /// clears the title that a program set.
+    foreground_sudo_waits: bool = false,
     /// The shell's group at the last read of its program, and a hash of that
     /// program (`noteShellProgram`).
     shell_program_pgid: lib_posix.pid_t = 0,
@@ -1255,7 +1260,8 @@ const Session = struct {
     /// The leader is also read again once in `poll_interval_ms` with no
     /// change of group: the group changes before its child `exec`s the
     /// program, and a leader can `exec` in place (`exec zsh`). A message that
-    /// differs from the last one goes to every client.
+    /// differs from the last one goes to every client. A sudo with no command
+    /// yet is read each time (`foreground_sudo_waits`).
     ///
     /// With `new_client`, the process is read at once, and that client alone
     /// gets it when nothing changed. No message is kept to send later, so a
@@ -1266,7 +1272,7 @@ const Session = struct {
         if (cross.ioctl(s.pty_fd, cross.TIOCGPGRP, &pgrp) != 0 or pgrp <= 0) return;
         const now = s.nowMs();
         const due = now - s.foreground_read_at >= foreground.poll_interval_ms;
-        if (s.foreground_pgid == pgrp and new_client == null and !due) return;
+        if (s.foreground_pgid == pgrp and new_client == null and !due and !s.foreground_sudo_waits) return;
         s.foreground_pgid = pgrp;
         s.foreground_read_at = now;
         if (!s.etc_shells_loaded) {
@@ -1285,20 +1291,22 @@ const Session = struct {
         };
         const idle = s.isShellGroup(pgrp);
         if (idle) s.noteShellProgram(pgrp, process.comm);
-        // A shell that runs a script is named by the script (`man` is a
-        // `/bin/sh` script). The session's own shell keeps its name, and
-        // `shell` stays the verdict for the leader.
-        var comm = process.comm;
+        var command: ?foreground.Process = null;
+        var command_comm_buf: [std.fs.max_path_bytes]u8 = undefined;
+        var command_args_buf: [foreground.args_max]u8 = undefined;
+        s.foreground_sudo_waits = false;
         if (!idle) {
-            if (s.etc_shells) |shells| {
-                if (foreground.isListedShell(shells, comm)) {
-                    if (foreground.scriptPath(process.args)) |script| comm = script;
-                }
+            const processes: foreground.LiveProcesses = .{};
+            if (foreground.sudoCommand(pgrp, processes)) |pid| {
+                command = foreground.readProcess(s.gpa, pid, &command_comm_buf, &command_args_buf, &scratch, 0);
             }
+            s.foreground_sudo_waits = command == null and (processes.isSudo(pgrp) orelse false);
         }
+        const shown = foreground.displayed(process, command, idle, s.etc_shells);
+        const comm = shown.comm;
         // The report joins the arguments with spaces.
-        const args = args_buf[0..process.args.len];
-        std.mem.replaceScalar(u8, args, 0, ' ');
+        std.mem.replaceScalar(u8, args_buf[0..process.args.len], 0, ' ');
+        const args = shown.args;
         const msg: m.Foreground = .{
             .idle = idle,
             .shell = if (s.etc_shells) |shells| foreground.isListedShell(shells, process.comm) else null,
