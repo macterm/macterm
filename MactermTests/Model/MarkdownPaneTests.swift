@@ -513,15 +513,31 @@ struct MarkdownPaneTests {
         let track = scroller.convert(scroller.bounds, to: nil)
         #expect(pills().allSatisfy { $0.maxX <= track.minX && $0.minX >= 0 })
 
+        /// The places of the row for longer than an animation takes. A row
+        /// that moves at once is only at the two ends.
+        func places() async throws -> [CGFloat] {
+            var places: [CGFloat] = []
+            for _ in 0 ..< 60 {
+                places.append(top())
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            return places
+        }
+
         #expect(view.perform(.find))
         let bar = try #require(scrollView.findBarView)
         #expect(bar.frame.height > 0)
-        #expect(try await MarkdownMediaTests.poll { abs(top() - bar.frame.height - PanePillRow.edgePadding) < 1 })
+        let ends = [PanePillRow.edgePadding, bar.frame.height + PanePillRow.edgePadding]
+        let opening = try await places()
+        #expect(opening.allSatisfy { place in ends.contains { abs(place - $0) < 1 } }, "\(opening)")
+        #expect(try await MarkdownMediaTests.poll { abs(top() - ends[1]) < 1 })
         let barRect = bar.convert(bar.bounds, to: nil)
         #expect(pills().allSatisfy { !$0.intersects(barRect) }, "bar \(barRect), pills \(pills())")
 
         view.cancelOperation(nil)
-        #expect(try await MarkdownMediaTests.poll { abs(top() - PanePillRow.edgePadding) < 1 })
+        let closing = try await places()
+        #expect(closing.allSatisfy { place in ends.contains { abs(place - $0) < 1 } }, "\(closing)")
+        #expect(try await MarkdownMediaTests.poll { abs(top() - ends[0]) < 1 })
         #expect(surface.markdownFindBarHeight == 0)
     }
 }
