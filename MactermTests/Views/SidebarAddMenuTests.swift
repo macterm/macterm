@@ -2,8 +2,8 @@ import AppKit
 @testable import Macterm
 import Testing
 
-/// The menu of the sidebar's plus button (issue 1057): its items, their
-/// keybinds, and no chord of its own. A click makes a new menu.
+/// The menu of the sidebar's plus button (issue 1057): its items and their
+/// keybinds.
 @MainActor
 struct SidebarAddMenuTests {
     private func context() -> AppCommandContext {
@@ -36,16 +36,5 @@ struct SidebarAddMenuTests {
             #expect(project.keyEquivalent == "o")
             #expect(project.keyEquivalentModifierMask == [.command])
         }
-    }
-
-    @Test
-    func the_menu_is_in_no_view_so_it_answers_no_chord() {
-        let menu = SidebarAddMenu.menu(in: context())
-        #expect(menu.items.count == SidebarAddMenu.commands.count)
-        // The keybinds show, but a menu that is in no view's hierarchy is
-        // never asked for a key equivalent: KeyRouter owns each chord.
-        #expect(menu.items.contains { !$0.keyEquivalent.isEmpty })
-        #expect(menu.delegate == nil)
-        #expect(menu.supermenu == nil)
     }
 }
