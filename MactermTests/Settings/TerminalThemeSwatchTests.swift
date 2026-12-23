@@ -46,7 +46,7 @@ struct TerminalThemeSwatchTests {
             let drawn = try pixels(image, in: appearance)
             // Inside the border, at the side of the letter.
             #expect(drawn[drawn.count / 2][2 * scale] == colors.background, "\(appearance.rawValue)")
-            let letter = drawn.joined().filter { $0 == colors.foreground }.count
+            let letter = drawn.joined().count(where: { $0 == colors.foreground })
             #expect(letter > 2 * scale * scale, "\(appearance.rawValue)")
         }
     }

@@ -25,7 +25,10 @@ struct TerminalThemeCatalogTests {
     }
 
     private func theme(_ name: String, background: UInt32) -> TerminalThemeCatalog.Theme {
-        let colors = TerminalThemeCatalog.Colors(background: background, foreground: 0x808080)
+        let colors = TerminalThemeCatalog.Colors(
+            background: background,
+            foreground: TerminalThemeCatalog.Colors.ghosttyDefault.foreground
+        )
         return .init(name: name, isLight: colors.isLight, colors: colors)
     }
 

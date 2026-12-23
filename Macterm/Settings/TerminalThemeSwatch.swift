@@ -16,7 +16,9 @@ enum TerminalThemeSwatch {
     static let size = NSSize(width: 16, height: 16)
     static let cornerRadius: CGFloat = 4
     static let letter = "A"
-    static let font = NSFont.monospacedSystemFont(ofSize: 11, weight: .bold)
+    static var font: NSFont {
+        .monospacedSystemFont(ofSize: 11, weight: .bold)
+    }
 
     static func image(_ colors: TerminalThemeCatalog.Colors) -> NSImage {
         NSImage(size: size, flipped: false) { bounds in
