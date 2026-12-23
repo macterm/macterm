@@ -14,7 +14,8 @@ private let logger = Logger(subsystem: appBundleID, category: "RemoteHost")
 ///
 /// - **One state** (`State`). The panes read it: `Pane.isRemoteLinkLost`,
 ///   `Pane.isRemoteLinkQuiet` and `Pane.isRemoteReconnecting` come from the
-///   session table, not from a copy that something must keep in step.
+///   session table, not from a copy that something must keep in step. A
+///   pane that shows a file reads the state of the connection itself.
 /// - **A pane asks with `await`** (`attachment(for:pane:directory:prompts:)`). A login
 ///   or an install can wait minutes for the user: the call waits with it,
 ///   and every pane of the host waits for the same login. Task cancellation
@@ -146,6 +147,7 @@ final class RemoteHost {
     private(set) var connectionEnded = false
     /// The first connect runs for more than `RemotePaneDriver.slowConnectAfter`.
     private var isConnectSlow = false
+    @ObservationIgnored private var slowConnect: Task<Void, Never>?
     /// A request asks the host over its quiet link (`checkQuietLink`).
     private var asksQuietLink = false
 
@@ -239,25 +241,34 @@ final class RemoteHost {
             if !old.isTrying { watchSlowConnect() }
             return
         }
+        slowConnect?.cancel()
         isConnectSlow = false
     }
 
     private func watchSlowConnect() {
-        Task { [weak self] in
+        slowConnect = Task { [weak self] in
             try? await Task.sleep(for: RemotePaneDriver.slowConnectAfter)
-            guard let self, state.isTrying else { return }
-            isConnectSlow = true
+            guard !Task.isCancelled else { return }
+            self?.isConnectSlow = true
         }
     }
 
+    /// A link that ends sooner than this counts as a failed try
+    /// (`watchEnd`).
+    private static let shortLinkLife: Duration = .seconds(10)
+
     /// A link that ends with no session on it tells nobody. The drivers of
     /// the terminal panes go first (`lost`, `decide`): `decide` counts the
-    /// links that end.
+    /// links that end. A link that ended soon takes the backoff, so that a
+    /// host that ends each link is not tried again and again at once.
     private func watchEnd(of link: RemoteServers.Link) {
+        let start = ContinuousClock.now
         Task { [weak self] in
             for await _ in link.connection.events {}
+            let life = ContinuousClock.now - start
             try? await Task.sleep(for: .seconds(1))
             guard let self, self.link === link else { return }
+            if life < Self.shortLinkLife { backoff.tryFailed(now: Date()) }
             drop()
         }
     }
@@ -652,7 +663,10 @@ final class RemoteHost {
         while opening != nil {
             try await opened.wait()
         }
+        // The user's install drops the connection, which did not end.
+        let ended = connectionEnded
         drop()
+        connectionEnded = ended
         let token = UUID()
         opening = (token, true)
         state = .loggingIn

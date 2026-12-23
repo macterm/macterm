@@ -291,8 +291,11 @@ struct RemoteHostTests {
             #expect(AppState.lostDestinations([pane], destination: nil) == ["fake"])
             #expect(fake.ended == ["fake"])
 
+            // The link ended soon after its connect, so the next try waits.
             fake.holdsConnect = true
             fake.host.reconnect(answered: false, now: Date())
+            #expect(pane.remoteLinkBadge == .lost)
+            fake.host.reconnect(answered: false, now: Date() + 6)
             #expect(pane.remoteLinkBadge == .reconnecting)
             try await until { fake.connects == [true, false] }
             fake.fails = true
@@ -367,6 +370,23 @@ struct RemoteHostTests {
             // A pane that opens now has the same state as one that was open.
             #expect(pane.remoteLinkBadge == .lost && fake.filePane().remoteLinkBadge == .lost)
         }
+    }
+
+    /// The connect of `installServer` is the live one: a host name that is
+    /// not valid makes it fail at once.
+    @Test
+    func an_install_that_fails_on_a_plain_host_ends_no_connection() async throws {
+        let hosts = RemoteHosts(connections: .shared, servers: .shared, configuration: .init(key: "k", declines: .memory()))
+        hosts.configuration.open = { _, _, _ in .plain(.init(controlPath: "/nowhere", isUsersOwn: false)) }
+        let host = hosts.host("-not-valid")
+        await host.connectAsking()
+        #expect(host.isPlain)
+        await #expect(throws: (any Error).self) { try await host.installServer() }
+        guard case .idle = host.state else {
+            Issue.record("state: \(host.state)")
+            return
+        }
+        #expect(!host.connectionEnded && !host.isReconnectingFiles)
     }
 
     @Test
