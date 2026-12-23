@@ -339,7 +339,8 @@ struct ProcessInspectorTests {
     @Test
     func a_shell_is_known_by_its_file_and_not_by_its_name() {
         #expect(zsh(at: "/bin/zsh") == .shell)
-        // `exec -a zsh ./fake` in the pane's shell keeps the shell's pid.
+        // `exec -a zsh ./fake` in the pane's shell keeps the shell's pid, so
+        // the name of the file decides there.
         for isSessionShell in [false, true] {
             #expect(zsh(at: "/tmp/fake", isSessionShell: isSessionShell)
                 == .program(path: "/tmp/fake", command: "/tmp/fake", isProtected: false))
@@ -390,7 +391,7 @@ struct ProcessInspectorTests {
     }
 
     @Test
-    func a_shell_file_can_be_a_symlink_in_the_list_of_shells() throws {
+    func the_login_shell_is_a_shell_file_by_its_resolved_path() throws {
         let loginShell = try #require(getpwuid(getuid())?.pointee.pw_shell)
         let resolved = try #require(realpath(loginShell, nil))
         defer { free(resolved) }

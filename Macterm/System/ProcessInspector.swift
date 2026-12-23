@@ -198,18 +198,20 @@ enum ProcessInspector {
     ///
     /// Do not add a check of the processes that hold the tty open. Ethan
     /// accepted this risk (issue 1158), because such a check cannot stop the
-    /// attack. The kernel lists the holders of the user's own processes with
-    /// no extra rights, but a helper that opened the tty for an instant, 5
-    /// times a second, was in 0 of 300 scans and read the password each time.
-    /// A background job of the pane's shell also read it, and looks like any
-    /// other job. The same helpers read a password that the user types.
+    /// attack. A helper that opens the tty for an instant is almost never in
+    /// the list, and a background job of the pane's shell looks like any other
+    /// job. Both read the password in a test. They also read a password that
+    /// the user types.
     ///
     /// An idle shell is `.shell` only when its file is a shell
     /// (`isShellFile`), because a process sets its own argv[0]
     /// (`exec -a zsh ./fake`). The shell of the pane's session needs less: an
     /// update can delete its file, or leave it at the path of the old version
     /// (Homebrew's Cellar). Then no path, or a file with the name of a shell,
-    /// is sufficient. Any other program is filed under its own path.
+    /// is sufficient. Code that can put such a file in place of that shell
+    /// (`exec`) runs in the shell already, and can ask with `read -s`. Any
+    /// other program is filed under its own path, also a nested shell that is
+    /// not in the list of shells (Homebrew's bash).
     static func passwordAsker(
         path: String?,
         argv: [String]?,
