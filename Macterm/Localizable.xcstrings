@@ -4667,23 +4667,6 @@
         }
       }
     },
-    "Hide Sidebar" : {
-      "comment" : "The sidebar toggle of the toolbar, while the sidebar shows",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "사이드바 가리기"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "隐藏边栏"
-          }
-        }
-      }
-    },
     "Hide Toolbar" : {
       "localizations" : {
         "ko" : {
@@ -10998,23 +10981,6 @@
         }
       }
     },
-    "Show Sidebar" : {
-      "comment" : "The sidebar toggle of the toolbar, while the sidebar is hidden",
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "사이드바 보기"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示边栏"
-          }
-        }
-      }
-    },
     "Show Toolbar" : {
       "localizations" : {
         "ko" : {
@@ -11143,18 +11109,19 @@
         }
       }
     },
-    "Show plus button in toolbar" : {
+    "Show plus button" : {
+      "comment" : "Settings → Appearance → Sidebar: the plus button at the foot of the sidebar",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "도구 막대에 더하기 버튼 표시"
+            "value" : "더하기 버튼 표시"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在工具栏中显示加号按钮"
+            "value" : "显示加号按钮"
           }
         }
       }
@@ -15142,7 +15109,7 @@
       }
     },
     "sidebar.addButton.label" : {
-      "comment" : "Accessibility label of the plus button of the sidebar's toolbar",
+      "comment" : "Accessibility label of the plus button at the foot of the sidebar",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "en" : {

@@ -1510,8 +1510,10 @@ private struct AppearanceSettings: View {
                         Preferences.shared.autoAssignProjectColors = v
                     }
 
-                Toggle("Show plus button", isOn: $showNewProjectButton)
-                    .onChange(of: showNewProjectButton) { _, v in Preferences.shared.showNewProjectButton = v }
+                Toggle(isOn: $showNewProjectButton) {
+                    Text("Show plus button", comment: "Settings → Appearance → Sidebar: the plus button at the foot of the sidebar")
+                }
+                .onChange(of: showNewProjectButton) { _, v in Preferences.shared.showNewProjectButton = v }
 
                 Toggle("Show new tab button on projects", isOn: $showProjectNewTabButton)
                     .onChange(of: showProjectNewTabButton) { _, v in
