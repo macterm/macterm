@@ -59,6 +59,14 @@ final class RemoteHosts {
             }
         }
 
+        /// The host's connection ended, or a connect failed. The same sweep
+        /// runs for the panes that show files of the host.
+        var connectionEnded: @MainActor (String) -> Void = { destination in
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(name: .remoteLinkDidStop, object: destination)
+            }
+        }
+
         /// Logs in and connects to the host's server. nil: the live way, over
         /// `SSHConnections` and `RemoteServers`. Tests give a fake link.
         var open: (@MainActor (

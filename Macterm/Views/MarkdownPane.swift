@@ -32,8 +32,9 @@ struct MarkdownPane: View {
                     onZoomRequest: onZoomRequest
                 )
                 .overlay(alignment: .topTrailing) {
-                    // The row of the Zoomed pill: Edit, Back after a link, then
-                    // Zoomed. What's New has no Edit.
+                    // The row of the Zoomed pill: Edit, Back after a link,
+                    // Zoomed, then the badge of a lost connection, as in a
+                    // terminal pane. What's New has no Edit.
                     HStack(spacing: 6) {
                         if !pane.showsWhatsNew {
                             ModePill(
@@ -58,15 +59,21 @@ struct MarkdownPane: View {
                             ZoomIndicator(onExit: onZoomRequest)
                                 .transition(.opacity)
                         }
+                        if let badge = pane.remoteLinkBadge {
+                            RemoteLinkPill(badge: badge)
+                                .transition(.opacity)
+                        }
                     }
                     .modifier(PanePillRow())
                     .padding(8)
+                    .animation(reduceMotion ? nil : PaletteMotion.animation, value: pane.remoteLinkBadge)
                     .animation(reduceMotion ? nil : PaletteMotion.animation, value: surface.markdownCanGoBack)
                 }
                 if pane.showsWhatsNew {
                     WhatsNewSessionsBar()
                 }
             }
+            .onChange(of: pane.id, initial: true) { _ = RemoteHosts.shared.host(of: pane) }
         } else {
             MarkdownPanePlaceholder(file: pane.markdownFile ?? "", onFocus: onFocus)
         }

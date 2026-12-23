@@ -273,6 +273,114 @@ struct RemoteHostTests {
         }
     }
 
+    // MARK: - A pane that shows a file
+
+    @Test
+    func a_file_pane_is_lost_with_the_link_and_the_sweep_connects_for_it() async throws {
+        try await withFakeHost { fake in
+            let pane = fake.filePane()
+            // It never starts the first connect, and it is not lost before it.
+            #expect(pane.remoteLinkBadge == nil && fake.connects.isEmpty)
+            await fake.host.connectAsking()
+            #expect(pane.remoteLinkBadge == nil)
+
+            // No terminal pane is there to report the end of the link.
+            try #require(fake.host.link).close()
+            try await until { pane.remoteLinkBadge == .lost }
+            #expect(pane.isDisconnected)
+            #expect(AppState.lostDestinations([pane], destination: nil) == ["fake"])
+            #expect(fake.ended == ["fake"])
+
+            fake.holdsConnect = true
+            fake.host.reconnect(answered: false, now: Date())
+            #expect(pane.remoteLinkBadge == .reconnecting)
+            try await until { fake.connects == [true, false] }
+            fake.fails = true
+            fake.releaseConnect()
+            try await until { pane.remoteLinkBadge == .lost }
+
+            // The host's backoff holds the next try.
+            let retryAt = try #require(fake.host.nextTryAt)
+            fake.host.reconnect(answered: false, now: retryAt - 1)
+            #expect(pane.remoteLinkBadge == .lost)
+            fake.fails = false
+            fake.host.reconnect(answered: false, now: retryAt)
+            #expect(pane.remoteLinkBadge == .reconnecting)
+            try await until { pane.remoteLinkBadge == nil }
+            #expect(fake.connects == [true, false, false])
+            #expect(fake.host.link != nil)
+        }
+    }
+
+    @Test
+    func a_file_pane_and_a_terminal_pane_share_one_try() async throws {
+        try await withFakeHost { fake in
+            let pane = fake.pane()
+            let file = fake.filePane()
+            let view = RecordingPaneHost()
+            let driver = fake.driver(pane, view)
+            defer { driver.stop() }
+            driver.start()
+            try await view.waitFor { $0.resets > 0 }
+            try await until { pane.hostSessionDirectory != nil }
+            try #require(fake.host.link).close()
+            try await until { pane.isRemoteLinkLost && file.isRemoteLinkLost && fake.waiters(pane) == 1 }
+            fake.holdsConnect = true
+            fake.host.reconnect(answered: false, now: Date())
+            try await until { pane.remoteLinkBadge == .reconnecting && file.remoteLinkBadge == .reconnecting }
+            // A later sweep starts no second try.
+            fake.host.reconnect(answered: true, now: Date())
+            fake.releaseConnect()
+            try await until { pane.remoteLinkBadge == nil && file.remoteLinkBadge == nil }
+            #expect(fake.connects == [true, false])
+        }
+    }
+
+    @Test
+    func a_failed_connect_makes_a_file_pane_lost_and_a_slow_one_says_so() async throws {
+        try await withFakeHost { fake in
+            let pane = fake.filePane()
+            fake.fails = true
+            fake.holdsConnect = true
+            let connect = Task { await fake.host.connectForFiles() }
+            try await until { fake.connects == [true] }
+            #expect(pane.remoteLinkBadge == nil)
+            try await until { pane.remoteLinkBadge == .reconnecting }
+            fake.releaseConnect()
+            await connect.value
+            #expect(pane.remoteLinkBadge == .lost)
+            // A pane that opens now has the same state.
+            #expect(fake.filePane().remoteLinkBadge == .lost)
+        }
+    }
+
+    /// The host connects for a pane that shows a file only after a
+    /// connection that ended.
+    @Test
+    func the_sweep_never_starts_the_first_connect_for_a_file_pane() async throws {
+        try await withFakeHost { fake in
+            let pane = fake.filePane()
+            fake.host.reconnect(answered: false, now: Date())
+            #expect(fake.connects.isEmpty && pane.remoteLinkBadge == nil)
+            await fake.host.connectAsking()
+            fake.host.drop()
+            // A pane that opens now has the same state as one that was open.
+            #expect(pane.remoteLinkBadge == .lost && fake.filePane().remoteLinkBadge == .lost)
+        }
+    }
+
+    @Test
+    func more_file_panes_leave_a_live_link_alone() async throws {
+        try await withFakeHost { fake in
+            await fake.host.connectAsking()
+            let link = try #require(fake.host.link)
+            let panes = [fake.filePane(), fake.filePane(), fake.filePane()]
+            try await Task.sleep(for: .milliseconds(1500))
+            #expect(fake.host.link === link && link.connection.isOpen)
+            #expect(panes.allSatisfy { $0.remoteLinkBadge == nil })
+        }
+    }
+
     // MARK: - Fixture
 
     private func until(seconds: TimeInterval = 20, _ condition: () -> Bool) async throws {
@@ -313,6 +421,8 @@ struct RemoteHostTests {
         private(set) var connects: [Bool] = []
         /// The destinations of each `hostLost`.
         private(set) var lost: [String] = []
+        /// The destinations of each `connectionEnded`.
+        private(set) var ended: [String] = []
         /// A connect waits for `releaseConnect`.
         var holdsConnect = false
         var fails = false
@@ -332,6 +442,7 @@ struct RemoteHostTests {
             configuration.hostDidConnect = { _ in }
             hosts = RemoteHosts(connections: .shared, servers: .shared, configuration: configuration)
             hosts.configuration.hostLost = { [weak self] in self?.lost.append($0) }
+            hosts.configuration.connectionEnded = { [weak self] in self?.ended.append($0) }
             hosts.configuration.open = { [weak self] _, prompts, step in
                 guard let self else { throw CancellationError() }
                 return try await connect(prompts: prompts, step: step)
@@ -367,6 +478,12 @@ struct RemoteHostTests {
             let panes = panes
             panes.mutate { $0[pane.session] = pane }
             hosts.pane = { [panes] session in panes.value[session] }
+            return pane
+        }
+
+        func filePane() -> Pane {
+            let pane = Pane(projectPath: "fake:\(directory)", projectID: UUID(), markdown: "\(directory)/a.md")
+            _ = hosts.host(of: pane)
             return pane
         }
 

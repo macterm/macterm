@@ -217,6 +217,9 @@ struct RemoteHostsTests {
             try await running.host.waitFor { $0.screen.contains("before-freeze") }
             #expect(pane.remoteLinkBadge == nil)
             #expect(!pane.looksRemoteLinkLost)
+            let file = Pane(projectPath: pane.projectPath, projectID: UUID(), markdown: "/tmp/a.md")
+            _ = fixture.hosts.host(of: file)
+            #expect(file.remoteLinkBadge == nil)
 
             // The host's server stops: the link becomes quiet, and the pane
             // looks lost. It is not lost: the sweep tries nothing for it.
@@ -237,6 +240,11 @@ struct RemoteHostsTests {
             // and neither does a session that the host does not know.
             #expect(!first.isRemoteLinkQuiet)
             #expect(!fixture.host.isOnQuietLink("no-such-session"))
+            // A pane that shows a file looks lost too. Connect asks the
+            // host over the quiet link, which stays.
+            #expect(file.remoteLinkBadge == .lost && !file.isDisconnected)
+            await fixture.host.connectForFiles()
+            #expect(file.remoteLinkBadge == .reconnecting)
 
             // The server goes on: the badge goes, and the same channel is
             // live again.
@@ -247,6 +255,11 @@ struct RemoteHostsTests {
             }
             #expect(pane.remoteLinkBadge == nil)
             #expect(!pane.looksRemoteLinkLost)
+            deadline = Date().addingTimeInterval(20)
+            while file.remoteLinkBadge != nil, Date() < deadline {
+                try await Task.sleep(for: .milliseconds(200))
+            }
+            #expect(file.remoteLinkBadge == nil)
             running.type("printf 'after-%s\\n' freeze\n")
             try await running.host.waitFor { $0.screen.contains("after-freeze") }
             // No pane became lost, so no try ran.

@@ -265,6 +265,7 @@ extension RemoteHost {
         }
         // A link that ended with no pane on it.
         if let link, !link.connection.isOpen { drop() }
+        checkQuietLink()
         await connectAsking()
     }
 }

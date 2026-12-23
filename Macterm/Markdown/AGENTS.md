@@ -12,7 +12,7 @@ This file loads when you work in `Macterm/Markdown/`. The root `AGENTS.md` has t
 - The focus goes to the view through `FocusRestoration`, as for a terminal (`surface.contentView`). A click in the view focuses the pane (`MarkdownView.onFocus`).
 - `macterm:whats-new` is the What's New file of the app (`WhatsNew.fileURL`, `Macterm/App/AGENTS.md`).
 - The context menu is `MarkdownPaneMenu`: Back, Forward, Copy, Open in Editor, Open with Default App, Reload, then the splits and Zoom. What's New has no Edit pill, Open in Editor or Open with Default App (`Pane.showsWhatsNew`).
-- **Edit is one function** (`MarkdownView.edit`): the Edit pill of the pane (a `ModePill` as the other pills, the first of the row: Edit, Back, Zoomed), ⌘E, Open in Editor of the menu and the button of an empty state. It opens the file where a ⌘-click on the path would open it (`AppState.openInEditor`).
+- **Edit is one function** (`MarkdownView.edit`): the Edit pill of the pane (a `ModePill` as the other pills, the first of the row: Edit, Back, Zoomed, then the badge of a lost connection), ⌘E, Open in Editor of the menu and the button of an empty state. It opens the file where a ⌘-click on the path would open it (`AppState.openInEditor`).
 - **The text sets its cursor only where it owns the pointer** (`MarkdownTextView.mouseMoved`, `ownsPointer(at:)`), so the arrow of a pill over the text stays. NSTextView sets its cursor on an entry, a move and a cursor update in its whole tracking area.
 - The pane draws the system text background only where the window's background gives the text a contrast under 4.5 (`MarkdownHostView.needsTextBackground`).
 - The previews (tab switcher, Capture Pane, the fade on close) are a bitmap of the view (`PanePreviewCapture`).
@@ -53,6 +53,7 @@ A pane with a `host` shows a file of that host (design 019 §5). A ⌘-click on 
 - **Its URL is a `RemoteFile`**, with a scheme of its own. A link, an image and a video of the document are on the same host. No code gives such a URL to `FileManager`, Finder or an app of this Mac.
 - **`RemoteFileReader` reads it with `file.read`**, one request at a time. A request is 1 MiB at most, and it starts smaller: a large answer on a slow link holds back the panes and the ping of the link. The blocks of videos take 64 MiB of memory at most for each view.
 - **The view never connects by itself** (`RemoteHost.fileAccess`). Only the Connect button can ask for a login or install the server. The view reads by itself when the host connects.
+- **The pane shows a lost connection as a terminal pane does** (Ethan, UI review 1135): the same pill (`RemoteLinkPill`) from the same state (`Pane.remoteLinkBadge`, `Macterm/Remote/AGENTS.md`). A connection that ended comes back with the reconnect sweep, which asks nothing.
 - A text on screen stays when the connection ends. An image that waits for the connection loads after it, and so does a video (`MarkdownRemoteVideo`).
 - The file does not reload by itself. Reload reads it again, with its images and videos.
 - The spinner shows after 0.3 s, and only with no text on screen.

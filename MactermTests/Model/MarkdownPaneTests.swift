@@ -130,6 +130,30 @@ struct MarkdownPaneTests {
         #expect(SurfaceRegistry.shared.view(of: document) == nil)
     }
 
+    /// The badge of a lost connection comes from the pane's host, which no
+    /// driver sets for a document.
+    @Test
+    func a_drawn_document_of_a_host_knows_its_host() async throws {
+        let pane = Pane(projectPath: "preview-host.invalid:/src", projectID: UUID(), markdown: Self.file)
+        defer { SurfaceRegistry.shared.destroySurfaces(of: pane) }
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.contentView = nil }
+        window.contentView = NSHostingView(rootView: MarkdownPane(
+            pane: pane, focused: false, isZoomed: false, onFocus: {}, onSplitRequest: { _, _ in }, onZoomRequest: {}
+        ).environment(\.paneHost, .window(UUID())))
+        window.contentView?.layoutSubtreeIfNeeded()
+        #expect(try await MarkdownMediaTests.poll { pane.linkHost != nil })
+        #expect(pane.linkHost === RemoteHosts.shared.host("preview-host.invalid"))
+        // It connects to nothing by itself.
+        #expect(pane.linkHost?.state.isTrying == false && pane.remoteLinkBadge == nil)
+    }
+
     // MARK: - Closing
 
     @Test
