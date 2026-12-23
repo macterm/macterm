@@ -212,4 +212,149 @@ struct CommandPaletteTests {
         defer { h.close() }
         await expectSelected("admin", on: .renameProject, in: h)
     }
+
+    /// The runs of the highlight's fill down the list, in points from the top
+    /// of the list.
+    private func highlightRuns(in h: Harness) throws -> [(top: Int, height: Int)] {
+        let content = try #require(h.window.contentView)
+        content.layoutSubtreeIfNeeded()
+        let list = try #require(Self.scrollView(in: content))
+        let rep = try #require(content.bitmapImageRepForCachingDisplay(in: content.bounds))
+        content.cacheDisplay(in: content.bounds, to: rep)
+        let frame = list.convert(list.bounds, to: content)
+        let top = content.isFlipped ? frame.minY : content.bounds.height - frame.maxY
+        let scale = CGFloat(rep.pixelsHigh) / content.bounds.height
+        var runs: [(top: Int, height: Int)] = []
+        var start: Int?
+        for y in 0 ... Int(frame.height) {
+            let inside = y < Int(frame.height)
+            let color = inside ? rep.colorAt(x: Int((frame.minX + 16) * scale), y: Int((top + CGFloat(y)) * scale)) : nil
+            if (color?.alphaComponent ?? 0) > 0.05 {
+                if start == nil { start = y }
+            } else if let s = start {
+                runs.append((s, y - s))
+                start = nil
+            }
+        }
+        return runs
+    }
+
+    /// Exactly one row has the highlight, and it is the first row of the
+    /// list: at the top, or under the section's header.
+    private func expectFirstRowHighlighted(_ moment: String, underHeader: Bool = false, in h: Harness) async throws {
+        var runs: [(top: Int, height: Int)] = []
+        func isFirstRow() -> Bool {
+            runs = (try? highlightRuns(in: h)) ?? []
+            guard runs.count == 1, let top = runs.first?.top else { return false }
+            return underHeader ? (10 ... 30).contains(top) : top == 0
+        }
+        await settle(isFirstRow)
+        #expect(isFirstRow(), "\(moment): highlights \(runs), selected \(h.windowState.paletteSelection ?? "none")")
+    }
+
+    private func press(_ keyCode: UInt16, _ character: Int, in h: Harness) async {
+        let text = UnicodeScalar(character).map { String(Character($0)) } ?? ""
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            let event = NSEvent.keyEvent(
+                with: type, location: .zero, modifierFlags: [.function, .numericPad],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: h.window.windowNumber, context: nil,
+                characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: keyCode
+            )
+            if let event { h.window.sendEvent(event) }
+        }
+        try? await Task.sleep(for: .milliseconds(60))
+    }
+
+    /// Type `text` one letter at a time, over the text of the field.
+    private func typeLetters(_ text: String, in h: Harness, check: (String) async throws -> Void) async throws {
+        let field = try #require(h.editor)
+        field.selectAll(nil)
+        var typed = ""
+        for letter in text {
+            typed.append(letter)
+            let editor = try #require(h.editor)
+            editor.insertText(String(letter), replacementRange: editor.selectedRange())
+            await settle { h.windowState.paletteQuery == typed }
+            try? await Task.sleep(for: .milliseconds(60))
+            try await check(typed)
+        }
+    }
+
+    /// The empty root has a section for each category, and a search has one
+    /// section. "New Tab" and "Rename Tab" change their section, so their
+    /// rows were the old ones, with no highlight.
+    @Test(arguments: ["files", "new", "rename current tab", "split"])
+    func each_letter_in_the_root_highlights_the_first_row(word: String) async throws {
+        let h = try await makeHarness()
+        defer { h.close() }
+        // Twice, with the empty list between: each row goes to the section of
+        // the search and back.
+        for _ in 1 ... 2 {
+            try await typeLetters(word, in: h) { try await expectFirstRowHighlighted($0, in: h) }
+            let editor = try #require(h.editor)
+            editor.selectAll(nil)
+            editor.insertText("", replacementRange: editor.selectedRange())
+            await settle { h.windowState.paletteQuery.isEmpty }
+            try? await Task.sleep(for: .milliseconds(100))
+            try await expectFirstRowHighlighted("empty", underHeader: true, in: h)
+        }
+    }
+
+    @Test
+    func each_letter_in_a_list_screen_highlights_the_first_row() async throws {
+        let h = try await makeHarness()
+        defer { h.close() }
+        for name in ["beta", "delta", "alphabet"] {
+            _ = try #require(h.store.create(name: name, path: "/tmp"))
+        }
+        let context = AppCommandContext(appState: h.state, projectStore: h.store)
+        let move = try #require(AppCommand.moveToProject.action(in: context))
+        move()
+        await settle { !h.windowState.paletteStack.isEmpty }
+        try? await Task.sleep(for: .milliseconds(100))
+        try await typeLetters("eta", in: h) { try await expectFirstRowHighlighted($0, in: h) }
+    }
+
+    /// A screen with a header: the typed host goes from the last section to
+    /// the first one when no host matches any more.
+    @Test
+    func each_letter_in_a_screen_with_a_header_highlights_the_first_row() async throws {
+        let h = try await makeHarness()
+        defer { h.close() }
+        let hosts = [SSHConfigHost(alias: "devbox", hostName: nil, user: nil), SSHConfigHost(alias: "gpu", hostName: nil, user: nil)]
+        h.windowState.pushPaletteFrame(PaletteFrame(.remoteHosts, scope: RemoteHostsPaletteScope { hosts }))
+        try await expectFirstRowHighlighted("empty", underHeader: true, in: h)
+        try await typeLetters("gpx", in: h) {
+            try await expectFirstRowHighlighted($0, underHeader: $0 != "gpx", in: h)
+        }
+    }
+
+    @Test
+    func each_letter_in_an_input_screen_highlights_the_action_row() async throws {
+        let h = try await makeHarness { state, store in
+            AppCommand.renameProject.inputScope(in: AppCommandContext(appState: state, projectStore: store))
+        }
+        defer { h.close() }
+        await settle { h.isSelected("admin") }
+        try await typeLetters("build", in: h) { try await expectFirstRowHighlighted($0, in: h) }
+    }
+
+    /// The arrows scroll to rows that the lazy stack has not built yet, down
+    /// through the sections and back up.
+    @Test
+    func the_arrows_keep_the_highlight_in_view() async throws {
+        let h = try await makeHarness()
+        defer { h.close() }
+        var selections: Set<String> = []
+        for (keyCode, character) in [(UInt16(125), NSDownArrowFunctionKey), (126, NSUpArrowFunctionKey)] {
+            for step in 1 ... 25 {
+                await press(keyCode, character, in: h)
+                let runs = try highlightRuns(in: h)
+                #expect(runs.count == 1 && (runs.first?.height ?? 0) >= 30, "step \(step) of \(keyCode): highlights \(runs)")
+                if let selected = h.windowState.paletteSelection { selections.insert(selected) }
+            }
+        }
+        // More rows than the view holds, so the list scrolled.
+        #expect(selections.count > 12)
+    }
 }
