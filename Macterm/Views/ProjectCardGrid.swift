@@ -588,11 +588,13 @@ struct ExtensionCardProblem: View {
 /// The insets of an extension card inside its `GroupBox`: even (Ethan, UI
 /// review 0940) and loose (UI review 0947). With the box's own 5 pt, the
 /// content is 15 pt from each of the four edges, and the title and each
-/// row are 10 pt apart: a row has half the gap above and below it
+/// row are 9 pt apart: a row has half the gap above and below it
 /// (`ExtensionCardRow.insets`), so the bottom padding is less by that half.
+/// A gap of 10 pt left a large card 1 pt short of its ninth row of one
+/// line, with that row's space blank under the eighth (UI review 1110).
 enum ExtensionCardMetrics {
     static let inset: CGFloat = 10
-    static let gap: CGFloat = 10
+    static let gap: CGFloat = 9
     /// Half the gap: above and below a row, and under the title.
     static let titleGap: CGFloat = gap / 2
     static let padding = EdgeInsets(top: inset, leading: inset, bottom: inset - titleGap, trailing: inset)

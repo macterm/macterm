@@ -6,7 +6,7 @@ import AppKit
 /// blocks, so AppKit would go back to TextKit 1 at the first one.
 final class MarkdownTextView: NSTextView {
     /// The margin around the text.
-    private static let margin: CGFloat = 28
+    static let margin: CGFloat = 28
     /// The widest line of text, at the actual size.
     private static let lineWidth: CGFloat = 720
 
@@ -209,6 +209,14 @@ final class MarkdownTextView: NSTextView {
         // layout above it, which can move it.
         let line = layoutManager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: textContainer)
         return (index, point.y - line.minY)
+    }
+
+    /// The character at a height in the view. Only the text there gets a
+    /// layout.
+    func character(atY y: CGFloat) -> Int {
+        guard let layoutManager, let textContainer, let textStorage, textStorage.length > 0 else { return 0 }
+        let glyph = layoutManager.glyphIndex(for: NSPoint(x: 0, y: y - textContainerOrigin.y), in: textContainer)
+        return layoutManager.characterIndexForGlyph(at: glyph)
     }
 
     func scroll(toCharacter index: Int, offset: CGFloat = -12) {

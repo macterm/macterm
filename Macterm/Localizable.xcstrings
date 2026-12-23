@@ -3491,6 +3491,23 @@
         }
       }
     },
+    "Current section" : {
+      "comment" : "VoiceOver value of the outline row of the section on screen",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "현재 섹션"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前部分"
+          }
+        }
+      }
+    },
     "Current version" : {
       "localizations" : {
         "ko" : {
@@ -7882,19 +7899,19 @@
         }
       }
     },
-    "No server on %@" : {
-      "comment" : "Git card: no Macterm server answers on the host of a remote project (keep it short)",
+    "No server" : {
+      "comment" : "Git card: no Macterm server answers on the host of a remote project (short; the help text names the host)",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@에 서버 없음"
+            "value" : "서버 없음"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ 上无服务器"
+            "value" : "无服务器"
           }
         }
       }
@@ -8822,6 +8839,23 @@
         }
       }
     },
+    "Outline" : {
+      "comment" : "VoiceOver label of the outline of a Markdown pane",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "개요"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大纲"
+          }
+        }
+      }
+    },
     "Output is not JSON: %@" : {
       "localizations" : {
         "ko" : {
@@ -9143,6 +9177,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "粉色"
+          }
+        }
+      }
+    },
+    "Pinned" : {
+      "comment" : "Name of the group of pinned tabs: window title",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "고정된 탭"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "固定的标签页"
           }
         }
       }
