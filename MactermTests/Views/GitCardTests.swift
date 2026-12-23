@@ -79,18 +79,27 @@ struct GitCardTests {
     }
 
     /// Each reason is one line that a small card shows whole (UI review
-    /// 1167), with a short host name.
+    /// 1167), also for a long host name (UI review 1172).
     @Test
     func each_reason_fits_one_line_of_a_small_card() {
         let reasons: [GitCardReader.Unavailable] = [
             .noFolder,
             .noRepository(remote: false),
             .noRepository(remote: true),
-            .noServer(host: "box"),
+            .noServer(host: "build-server-eu-west-1.internal.example.com"),
         ]
         for reason in reasons {
             let width = NSHostingView(rootView: GitCardReasonView(reason: reason).fixedSize()).fittingSize.width
             #expect(width <= Self.smallBody.width, "\(reason.line) needs \(width) pt of \(Self.smallBody.width)")
         }
+    }
+
+    /// The line has no host name, and the help text and the VoiceOver label
+    /// name the host (UI review 1172).
+    @Test
+    func the_host_is_in_the_help_text_not_in_the_line() {
+        let reason = GitCardReader.Unavailable.noServer(host: "build-server-eu-west-1.internal.example.com")
+        #expect(reason.line == "No server")
+        #expect(reason.text.contains("build-server-eu-west-1.internal.example.com"))
     }
 }

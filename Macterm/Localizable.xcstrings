@@ -7513,19 +7513,19 @@
         }
       }
     },
-    "No server on %@" : {
-      "comment" : "Git card: no Macterm server answers on the host of a remote project (keep it short)",
+    "No server" : {
+      "comment" : "Git card: no Macterm server answers on the host of a remote project (short; the help text names the host)",
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@에 서버 없음"
+            "value" : "서버 없음"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ 上无服务器"
+            "value" : "无服务器"
           }
         }
       }

@@ -140,7 +140,7 @@ struct GitCardStatusView: View {
 
 /// Why the card has no Git state: one short line in the secondary color,
 /// which reads in light mode too (UI review 1167). Its help text is the
-/// whole reason. A long host name is cut at the end.
+/// whole reason, with the host name of a remote project (UI review 1172).
 struct GitCardReasonView: View {
     let reason: GitCardReader.Unavailable
 
@@ -175,17 +175,18 @@ final class GitCardReader {
         case noServer(host: String)
 
         /// The line on the card: short, so that it fits one line of a small
-        /// card (UI review 1167).
+        /// card (UI review 1167). It has no host name, because a long name
+        /// was cut (UI review 1172): `text` names the host.
         var line: String {
             switch self {
             case .noFolder:
                 String(localized: "No folder", comment: "Git card: a project with no folder, such as Scratch Tabs (keep it short)")
             case .noRepository:
                 String(localized: "No Git repository", comment: "Git card: the folder is not in a Git repository (keep it short)")
-            case let .noServer(host):
+            case .noServer:
                 String(
-                    localized: "No server on \(host)",
-                    comment: "Git card: no Macterm server answers on the host of a remote project (keep it short)"
+                    localized: "No server",
+                    comment: "Git card: no Macterm server answers on the host of a remote project (short; the help text names the host)"
                 )
             }
         }
