@@ -122,10 +122,8 @@ enum ProcessInspector {
     /// The child of `pid`, of any user, or nil when it has none or more than
     /// one.
     private static func onlyChild(of pid: pid_t) -> pid_t? {
-        var pids: [pid_t] = [0, 0]
-        let size = Int32(MemoryLayout<pid_t>.size)
-        let count = proc_listpids(UInt32(PROC_PPID_ONLY), UInt32(pid), &pids, size * 2)
-        return count == size ? pids[0] : nil
+        guard let children = processes(PROC_PPID_ONLY, pid), children.count == 1 else { return nil }
+        return children[0]
     }
 
     /// The command running in the pane's foreground, or nil if the pane is idle
@@ -163,12 +161,58 @@ enum ProcessInspector {
     /// program Macterm merely failed to identify.
     @MainActor
     static func passwordAsker(forPane pane: Pane) -> PasswordAsker {
-        guard let pid = foregroundPID(forPane: pane), let args = argv(pid: pid), !args.isEmpty else { return .unknown }
-        if isIdleShellInvocation(args) { return .shell }
-        guard let path = executablePath(pid: pid), let command = displayCommand([path] + args.dropFirst()) else {
-            return .unknown
+        guard let pid = foregroundPID(forPane: pane) else { return .unknown }
+        return passwordAsker(pid: pid)
+    }
+
+    /// `passwordAsker(forPane:)` for the leader of the foreground group.
+    static func passwordAsker(pid: pid_t) -> PasswordAsker {
+        let path = executablePath(pid: pid)
+        return passwordAsker(
+            path: path,
+            argv: argv(pid: pid),
+            isProtected: path.map(isProtectedExecutable(atPath:)) ?? false,
+            isAlone: { isAloneInFront(pid: pid) }
+        )
+    }
+
+    /// The rule of `passwordAsker(forPane:)`. macOS does not show the
+    /// arguments of a process of root (`KERN_PROCARGS2` fails with `EINVAL`),
+    /// and the real sudo is such a process. Its entry is `sudo` alone, so it
+    /// needs no arguments.
+    ///
+    /// The path names the leader of the foreground group, and another process
+    /// can ask on the same tty: a command that sudo runs (`sudo ssh prod`), or
+    /// a member of its group (`sudo -S true | ./fake`). So sudo is the asker
+    /// only while it is alone (`isAloneInFront`). Else the prompt is
+    /// `.unknown`. This does not prove who reads the tty: the kernel does not
+    /// say it, and a process of another session can open the tty by its path.
+    static func passwordAsker(path: String?, argv: [String]?, isProtected: Bool, isAlone: () -> Bool) -> PasswordAsker {
+        if let path, isProtected, (path as NSString).lastPathComponent == "sudo" {
+            return isAlone() ? .program(path: path, command: path, isProtected: true) : .unknown
         }
-        return .program(path: path, command: command, isProtected: isProtectedExecutable(atPath: path))
+        guard let argv, !argv.isEmpty else { return .unknown }
+        if isIdleShellInvocation(argv) { return .shell }
+        guard let path, let command = displayCommand([path] + argv.dropFirst()) else { return .unknown }
+        return .program(path: path, command: command, isProtected: isProtected)
+    }
+
+    /// True only when the kernel answers that `pid` has no child and is the
+    /// one member of the process group that it leads.
+    static func isAloneInFront(pid: pid_t) -> Bool {
+        processes(PROC_PPID_ONLY, pid)?.isEmpty == true && processes(PROC_PGRP_ONLY, pid) == [pid]
+    }
+
+    /// The first two processes, of any user, that match the filter, or nil
+    /// for an error. `proc_listpids` returns 0 for an error too, so `errno`
+    /// decides.
+    private static func processes(_ filter: Int32, _ value: pid_t) -> [pid_t]? {
+        var pids: [pid_t] = [0, 0]
+        let size = MemoryLayout<pid_t>.size
+        errno = 0
+        let bytes = proc_listpids(UInt32(filter), UInt32(value), &pids, Int32(size * pids.count))
+        guard bytes > 0 || (bytes == 0 && errno == 0) else { return nil }
+        return Array(pids.prefix(Int(bytes) / size))
     }
 
     /// Whether no process running as this user can have replaced or changed

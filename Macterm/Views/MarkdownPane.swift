@@ -59,8 +59,10 @@ struct MarkdownPane: View {
                                 .transition(.opacity)
                         }
                     }
-                    .modifier(PanePillRow())
-                    .padding(8)
+                    .modifier(PanePillRow(barHeight: document.findBarHeight))
+                    // The find bar shows and goes at once, so the row moves at
+                    // once too. With an animation it slides across Done.
+                    .animation(nil, value: document.findBarHeight)
                     .animation(reduceMotion ? nil : PaletteMotion.animation, value: document.canGoBack)
                 }
                 if pane.showsWhatsNew {

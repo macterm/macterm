@@ -20,6 +20,10 @@ final class DocumentContent: PaneContent {
     /// after each change of the file.
     var canGoBack = false
 
+    /// The height of the find bar of this host's document, 0 with none. The
+    /// pills of the pane are below it.
+    private(set) var findBarHeight: CGFloat = 0
+
     init(pane: Pane) {
         self.pane = pane
     }
@@ -37,6 +41,7 @@ final class DocumentContent: PaneContent {
         if let existing = markdownView { return existing }
         guard surface?.isDestroyed == false, let url = pane.localMarkdownURL else { return nil }
         let view = MarkdownView(url: url)
+        view.onFindBarHeight = { [weak self] in self?.findBarHeight = $0 }
         markdownView = view
         return view
     }
@@ -83,8 +88,10 @@ final class DocumentContent: PaneContent {
 
     func destroy() {
         canGoBack = false
+        findBarHeight = 0
         guard let document = markdownView else { return }
         markdownView = nil
+        document.onFindBarHeight = { _ in }
         document.onNavigate = {}
         document.onFocus = {}
         document.openInEditor = { _ in }
