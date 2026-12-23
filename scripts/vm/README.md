@@ -162,7 +162,7 @@ mup
 - **The VM has no sound** (`--no-audio`), because it would play through the
   speakers of the Mac. To check VoiceOver, read its caption panel in a
   screenshot: the panel shows the text that VoiceOver speaks. If there is no
-  panel, turn it on in VoiceOver Utility → Visuals → Caption Panel.
+  panel, turn it on in VoiceOver Utility → Visuals.
 - Coordinates for `vncdo move` are framebuffer pixels (2x the 1440x900
   points). `vm click` and the `move` and `click` steps take points and
   double them.
