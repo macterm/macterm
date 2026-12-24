@@ -504,7 +504,7 @@ struct PasswordPromptMonitorStateTests {
         let h = Harness()
         #expect(h.vault.save("login-password", for: PasswordEntryID(command: "sudo", prompt: "Password:")))
         h.world.asker = ProcessInspector.passwordAsker(
-            path: "/usr/bin/sudo", argv: nil, isProtected: true, isAlone: { true }
+            path: "/usr/bin/sudo", argv: nil, isProtected: true, isSessionShell: { false }, isAlone: { true }
         )
         h.prompt("Password:")
         h.advance(0.25)
@@ -518,7 +518,7 @@ struct PasswordPromptMonitorStateTests {
         let h = Harness()
         #expect(h.vault.save("login-password", for: PasswordEntryID(command: "sudo", prompt: "Password:")))
         h.world.asker = ProcessInspector.passwordAsker(
-            path: "/usr/bin/sudo", argv: nil, isProtected: true, isAlone: { false }
+            path: "/usr/bin/sudo", argv: nil, isProtected: true, isSessionShell: { false }, isAlone: { false }
         )
         h.prompt("Password:")
         h.advance(0.25)
