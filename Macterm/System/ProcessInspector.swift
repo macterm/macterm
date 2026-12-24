@@ -237,11 +237,36 @@ enum ProcessInspector {
         processes(PROC_PPID_ONLY, pid)?.isEmpty == true && processes(PROC_PGRP_ONLY, pid) == [pid]
     }
 
-    /// The first two processes, of any user, that match the filter, or nil
-    /// for an error. `proc_listpids` returns 0 for an error too, so `errno`
-    /// decides.
-    private static func processes(_ filter: Int32, _ value: pid_t) -> [pid_t]? {
-        var pids: [pid_t] = [0, 0]
+    /// The programs of OpenSSH that ask for the passphrase of a key. `scp`,
+    /// `sftp`, `rsync` and git run `ssh`; git runs `ssh-keygen` to sign.
+    static let sshTools: Set<String> = ["ssh", "ssh-add", "ssh-keygen"]
+
+    /// Whether one of `sshTools` runs in the foreground group of the pane.
+    @MainActor
+    static func hasSSHToolInFront(forPane pane: Pane) -> Bool {
+        foregroundPID(forPane: pane).map { hasSSHTool(inGroup: $0) } ?? false
+    }
+
+    /// Whether one of `sshTools` is a member of the process group. The leader
+    /// is often another program: a script, git, `scp`, or the idle shell that
+    /// runs `x=$(ssh prod)`.
+    ///
+    /// The name of the file is sufficient, so that Homebrew's ssh keeps the
+    /// entry when a script or git runs it. This does not prove who asks: a
+    /// script can run an ssh tool and print a prompt of its own beside it.
+    /// Do not try to close that gap here. The kernel does not say who reads
+    /// the tty (issue 1158, `passwordAsker`).
+    static func hasSSHTool(inGroup group: pid_t) -> Bool {
+        (processes(PROC_PGRP_ONLY, group, limit: 4096) ?? []).contains { pid in
+            executablePath(pid: pid).map { sshTools.contains(($0 as NSString).lastPathComponent) } ?? false
+        }
+    }
+
+    /// The first `limit` processes, of any user, that match the filter, or
+    /// nil for an error. `proc_listpids` returns 0 for an error too, so
+    /// `errno` decides.
+    private static func processes(_ filter: Int32, _ value: pid_t, limit: Int = 2) -> [pid_t]? {
+        var pids = [pid_t](repeating: 0, count: limit)
         let size = MemoryLayout<pid_t>.size
         errno = 0
         let bytes = proc_listpids(UInt32(filter), UInt32(value), &pids, Int32(size * pids.count))

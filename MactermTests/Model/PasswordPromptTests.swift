@@ -16,6 +16,11 @@ struct PasswordPromptIdentityTests {
         #expect(PasswordPromptIdentity.promptLine(fromViewport: long)?.count == PasswordPromptIdentity.maxPromptLength)
     }
 
+    /// The entry of a prompt with no ssh tool in front, unless the test says so.
+    private func entryID(prompt: String, asker: PasswordAsker, hasSSHTool: Bool = false) -> PasswordEntryID? {
+        PasswordPromptIdentity.entryID(prompt: prompt, asker: asker, hasSSHTool: { hasSSHTool })
+    }
+
     /// A program at `path`, as the process table reports it.
     private func program(_ command: String, protected: Bool = true) -> PasswordAsker {
         let path = String(command.split(separator: " ").first ?? "")
@@ -24,7 +29,7 @@ struct PasswordPromptIdentityTests {
 
     @Test
     func entry_is_the_command_plus_the_prompt() {
-        let id = PasswordPromptIdentity.entryID(prompt: "ethan@prod's password:", asker: program("/usr/bin/ssh  prod"))
+        let id = entryID(prompt: "ethan@prod's password:", asker: program("/usr/bin/ssh  prod"))
         #expect(id == PasswordEntryID(command: "/usr/bin/ssh prod", prompt: "ethan@prod's password:"))
         #expect(id?.title == "ssh prod")
         #expect(PasswordPromptIdentity.declaredEntryID(prompt: "ethan@prod's password:", command: "ssh  prod")
@@ -71,24 +76,24 @@ struct PasswordPromptIdentityTests {
 
     @Test
     func one_command_asking_twice_files_two_entries() {
-        let bastion = PasswordPromptIdentity.entryID(prompt: "ethan@bastion's password:", asker: program("/usr/bin/ssh -J bastion prod"))
-        let prod = PasswordPromptIdentity.entryID(prompt: "ethan@prod's password:", asker: program("/usr/bin/ssh -J bastion prod"))
+        let bastion = entryID(prompt: "ethan@bastion's password:", asker: program("/usr/bin/ssh -J bastion prod"))
+        let prod = entryID(prompt: "ethan@prod's password:", asker: program("/usr/bin/ssh -J bastion prod"))
         #expect(bastion != prod)
     }
 
     @Test
     func sudo_files_under_the_bare_word() {
-        let update = PasswordPromptIdentity.entryID(prompt: "Password:", asker: program("/usr/bin/sudo apt update"))
-        let upgrade = PasswordPromptIdentity.entryID(prompt: "Password:", asker: program("/usr/bin/sudo -E make install"))
+        let update = entryID(prompt: "Password:", asker: program("/usr/bin/sudo apt update"))
+        let upgrade = entryID(prompt: "Password:", asker: program("/usr/bin/sudo -E make install"))
         #expect(update == PasswordEntryID(command: "sudo", prompt: "Password:"))
         #expect(update == upgrade)
         // A command that merely mentions sudo is not sudo.
-        #expect(PasswordPromptIdentity.entryID(prompt: "Password:", asker: program("/usr/bin/man sudo"))?.command == "/usr/bin/man sudo")
+        #expect(entryID(prompt: "Password:", asker: program("/usr/bin/man sudo"))?.command == "/usr/bin/man sudo")
     }
 
     @Test
     func a_sudo_the_user_could_have_replaced_keeps_its_own_entries() {
-        let fake = PasswordPromptIdentity.entryID(prompt: "Password:", asker: program("/Users/e/bin/sudo apt update", protected: false))
+        let fake = entryID(prompt: "Password:", asker: program("/Users/e/bin/sudo apt update", protected: false))
         #expect(fake == PasswordEntryID(command: "/Users/e/bin/sudo apt update", prompt: "Password:"))
         // And it doesn't pass for the real one in the bubble.
         #expect(fake?.displayCommand == "/Users/e/bin/sudo apt update")
@@ -99,25 +104,45 @@ struct PasswordPromptIdentityTests {
     @Test
     func key_passphrase_belongs_to_the_key_not_the_command() {
         let prompt = "Enter passphrase for key '/Users/e/.ssh/id_ed25519':"
-        let ssh = PasswordPromptIdentity.entryID(prompt: prompt, asker: program("/usr/bin/ssh prod"))
-        let add = PasswordPromptIdentity.entryID(prompt: prompt, asker: program("/usr/bin/ssh-add"))
+        let ssh = entryID(prompt: prompt, asker: program("/usr/bin/ssh prod"), hasSSHTool: true)
+        let add = entryID(prompt: prompt, asker: program("/usr/bin/ssh-add"), hasSSHTool: true)
         #expect(ssh?.command == nil)
         #expect(ssh == add)
         #expect(PasswordPromptIdentity.isKeyPassphrase("Enter passphrase for /Users/e/.ssh/id_rsa:"))
         #expect(!PasswordPromptIdentity.isKeyPassphrase("Enter password:"))
     }
 
+    /// A script, git, and the idle shell of `x=$(ssh prod)` are the leader
+    /// while ssh asks.
+    @Test
+    func a_program_that_runs_ssh_gets_the_entry_of_the_key() {
+        let prompt = "Enter passphrase for key '/k':"
+        for asker in [program("/bin/bash ./deploy.sh"), program("/usr/bin/git pull"), .shell] {
+            #expect(entryID(prompt: prompt, asker: asker, hasSSHTool: true) == PasswordEntryID(command: nil, prompt: prompt))
+        }
+    }
+
+    @Test
+    func a_script_that_prints_the_prompt_of_ssh_does_not_get_the_entry_of_the_key() {
+        let prompt = "Enter passphrase for key '/k':"
+        for command in ["/bin/bash ./fake.sh", "/usr/bin/perl fake.pl"] {
+            #expect(entryID(prompt: prompt, asker: program(command)) == PasswordEntryID(command: command, prompt: prompt))
+        }
+        // `sh < fake.sh` and a shell with a startup file of someone else.
+        #expect(entryID(prompt: prompt, asker: .shell) == nil)
+    }
+
     @Test
     func a_passphrase_asked_by_a_replaceable_program_is_filed_under_that_program() {
         let prompt = "Enter passphrase for key '/Users/e/.ssh/id_ed25519':"
         let brew = "/opt/homebrew/Cellar/openssh/10.0p1/bin/ssh"
-        let prod = PasswordPromptIdentity.entryID(prompt: prompt, asker: program("\(brew) prod", protected: false))
-        let staging = PasswordPromptIdentity.entryID(prompt: prompt, asker: program("\(brew) staging", protected: false))
+        let prod = entryID(prompt: prompt, asker: program("\(brew) prod", protected: false))
+        let staging = entryID(prompt: prompt, asker: program("\(brew) staging", protected: false))
         #expect(prod == PasswordEntryID(command: brew, prompt: prompt), "one entry per key for that program")
         #expect(prod == staging)
         #expect(prod?.displayCommand == "ssh")
         // A remote project's ssh whose client couldn't be read keeps the connection.
-        let remote = PasswordPromptIdentity.entryID(
+        let remote = entryID(
             prompt: prompt,
             asker: .program(path: "", command: "ssh e@host", isProtected: false)
         )
@@ -127,11 +152,11 @@ struct PasswordPromptIdentityTests {
     @Test
     func the_shell_itself_files_by_prompt_alone_and_an_unreadable_asker_files_nothing() {
         // A shell builtin (`read -s`) leaves no foreground command.
-        #expect(PasswordPromptIdentity.entryID(prompt: "Vault password:", asker: .shell) == PasswordEntryID(
+        #expect(entryID(prompt: "Vault password:", asker: .shell) == PasswordEntryID(
             command: nil,
             prompt: "Vault password:"
         ))
-        #expect(PasswordPromptIdentity.entryID(prompt: "Vault password:", asker: .unknown) == nil)
+        #expect(entryID(prompt: "Vault password:", asker: .unknown) == nil)
     }
 
     @Test
@@ -448,13 +473,13 @@ struct OnDemandPasswordTests {
 
     @Test
     func a_host_entry_is_scoped_to_its_destination() {
-        let a = PasswordPromptIdentity.entryID(
+        let a = entryID(
             prompt: "[sudo] password for ethan:", asker: .remote(scope: "ethan@a.example:22", command: "sudo apt update")
         )
-        let b = PasswordPromptIdentity.entryID(
+        let b = entryID(
             prompt: "[sudo] password for ethan:", asker: .remote(scope: "ethan@b.example:22", command: "sudo apt update")
         )
-        let local = PasswordPromptIdentity.entryID(
+        let local = entryID(
             prompt: "[sudo] password for ethan:",
             asker: .program(path: "/usr/bin/sudo", command: "/usr/bin/sudo apt update", isProtected: true)
         )
@@ -468,14 +493,14 @@ struct OnDemandPasswordTests {
     @Test
     func a_host_program_never_shares_a_sudo_entry() {
         // The host cannot prove that its sudo is the real one.
-        let id = PasswordPromptIdentity.entryID(prompt: "Password:", asker: .remote(scope: "u@h:22", command: "/tmp/sudo x"))
+        let id = entryID(prompt: "Password:", asker: .remote(scope: "u@h:22", command: "/tmp/sudo x"))
         #expect(id?.command == "/tmp/sudo x")
         #expect(id?.host == "u@h:22")
     }
 
     @Test
     func a_host_key_passphrase_files_under_the_command() {
-        let id = PasswordPromptIdentity.entryID(
+        let id = entryID(
             prompt: "Enter passphrase for key '/home/u/.ssh/id_ed25519':", asker: .remote(scope: "u@h:22", command: "/tmp/fake")
         )
         #expect(id?.command == "/tmp/fake")
@@ -491,7 +516,7 @@ struct OnDemandPasswordTests {
 
     @Test
     func a_host_shell_files_by_prompt_and_host() {
-        let id = PasswordPromptIdentity.entryID(prompt: "Secret:", asker: .remote(scope: "u@h:22", command: nil))
+        let id = entryID(prompt: "Secret:", asker: .remote(scope: "u@h:22", command: nil))
         #expect(id == PasswordEntryID(command: nil, prompt: "Secret:", host: "u@h:22"))
     }
 

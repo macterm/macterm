@@ -290,7 +290,7 @@ struct ProcessInspectorTests {
         let path = "/usr/bin/sudo"
         let asker = ProcessInspector.passwordAsker(path: path, argv: nil, isProtected: true, isSessionShell: { false }, isAlone: { true })
         #expect(asker == .program(path: path, command: path, isProtected: true))
-        #expect(PasswordPromptIdentity.entryID(prompt: "Password:", asker: asker)
+        #expect(PasswordPromptIdentity.entryID(prompt: "Password:", asker: asker, hasSSHTool: { false })
             == PasswordEntryID(command: "sudo", prompt: "Password:"))
     }
 
@@ -369,7 +369,7 @@ struct ProcessInspectorTests {
         let path = try #require(ProcessInspector.executablePath(pid: pid))
         #expect(asker == .program(path: path, command: path, isProtected: false))
         for prompt in ["Vault password:", "Enter passphrase for key '/k':"] {
-            #expect(PasswordPromptIdentity.entryID(prompt: prompt, asker: asker)
+            #expect(PasswordPromptIdentity.entryID(prompt: prompt, asker: asker, hasSSHTool: { false })
                 == PasswordEntryID(command: path, prompt: prompt))
         }
 
@@ -438,6 +438,20 @@ struct ProcessInspectorTests {
         defer { waitpid(member, nil, 0) }
         #expect(!ProcessInspector.isAloneInFront(pid: leader))
         kill(member, SIGKILL)
+    }
+
+    /// ssh waits for its proxy command here, and the script is the leader.
+    @Test
+    func an_ssh_tool_is_found_in_the_group_of_the_script_that_runs_it() async throws {
+        let script = try spawnGroupLeader(["/bin/sh", "-c", "/usr/bin/ssh -F /dev/null -o ProxyCommand='sleep 30' none; true"])
+        defer { endGroup(script) }
+        #expect(await becomesTrue { ProcessInspector.hasSSHTool(inGroup: script) })
+        #expect(ProcessInspector.executablePath(pid: script) != "/usr/bin/ssh")
+
+        let fake = try spawnGroupLeader(["/bin/sh", "-c", "sleep 30; true"])
+        defer { endGroup(fake) }
+        #expect(await becomesTrue { !ProcessInspector.isAloneInFront(pid: fake) })
+        #expect(!ProcessInspector.hasSSHTool(inGroup: fake))
     }
 
     /// Starts a program in its own process group, as a shell does, or in

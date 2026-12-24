@@ -14,7 +14,8 @@ import Foundation
 ///
 /// Those two shared entries answer whoever asks, so only a program the user's
 /// own processes can't replace is filed under them (`PasswordAsker
-/// .isProtected`): anything else named `sudo` — a `~/bin/sudo` earlier on
+/// .isProtected`), and a key's passphrase also needs an ssh tool in the
+/// foreground group (`PasswordPromptIdentity.entryID`): anything else named `sudo` — a `~/bin/sudo` earlier on
 /// PATH — or printing a passphrase prompt is filed under its own path, and is
 /// never offered the real sudo's password or the key's passphrase.
 ///
@@ -116,11 +117,19 @@ enum PasswordPromptIdentity {
     /// The entry a prompt files under (see `PasswordEntryID`), or nil when
     /// who is asking can't be told — such a prompt is neither autofilled nor
     /// offered for saving, since it could be matched against any entry.
-    static func entryID(prompt: String, asker: PasswordAsker) -> PasswordEntryID? {
+    ///
+    /// `hasSSHTool` (`ProcessInspector.hasSSHToolInFront`) is read only for a
+    /// key passphrase. The shared entry of a key needs one, because a system
+    /// interpreter is protected too: `sh ./fake.sh` can print the prompt of
+    /// ssh. The leader does not decide, because it is the script or git when
+    /// they run ssh.
+    static func entryID(prompt: String, asker: PasswordAsker, hasSSHTool: () -> Bool) -> PasswordEntryID? {
         switch asker {
         case .unknown:
             return nil
         case .shell:
+            // A shell itself never asks for the passphrase of a key.
+            if isKeyPassphrase(prompt), !hasSSHTool() { return nil }
             return PasswordEntryID(command: nil, prompt: prompt)
         case let .remote(scope, command):
             // The host's word is all there is: nothing is protected, so no
@@ -136,8 +145,8 @@ enum PasswordPromptIdentity {
             if isKeyPassphrase(prompt) {
                 // The key's own entry answers only a program that can't be
                 // swapped out; anything else keeps one entry per key of its own.
-                if isProtected { return PasswordEntryID(command: nil, prompt: prompt) }
-                return PasswordEntryID(command: path.isEmpty ? command : path, prompt: prompt)
+                if !isProtected { return PasswordEntryID(command: path.isEmpty ? command : path, prompt: prompt) }
+                if hasSSHTool() { return PasswordEntryID(command: nil, prompt: prompt) }
             }
             if isProtected, (path as NSString).lastPathComponent == "sudo" {
                 return PasswordEntryID(command: "sudo", prompt: prompt)
