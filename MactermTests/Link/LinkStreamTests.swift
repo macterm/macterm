@@ -71,6 +71,24 @@ struct LinkStreamTests {
         #expect(s.received == 5)
     }
 
+    /// A `startIndex` over 0 means that the storage still has the bytes
+    /// before it.
+    @Test
+    func acknowledged_bytes_leave_the_storage() {
+        var a = LinkStream()
+        var b = LinkStream()
+        var toB = Flow()
+        var toA = Flow()
+        for i in 0 ..< 100 {
+            _ = a.write(Data(repeating: 1, count: 1000))
+            Self.pump(&a, &b, now: Int64(i), drop: { _ in false }, flow: &toB)
+            Self.pump(&b, &a, now: Int64(i), drop: { _ in false }, flow: &toA)
+        }
+        #expect(toB.sink.count == 100_000)
+        #expect(a.acked == 100_000)
+        #expect(a.out.startIndex == 0)
+    }
+
     @Test
     func an_ack_for_bytes_never_sent_is_ignored() {
         var s = LinkStream()
