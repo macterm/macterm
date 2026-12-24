@@ -1423,10 +1423,13 @@ final class Preferences {
         static let hasCopiedTerminalSettings = "macterm.terminal.copiedWholeGhosttyConfig"
         static let hasCopiedConfirmCloseSurface = "macterm.closing.copiedGhosttyConfig"
 
-        /// A stored theme name that is empty reads as the default.
+        /// A stored theme name that is empty reads as the default, and a
+        /// name that the bundle changed as the new name.
         private static func themeName(light: Bool) -> @Sendable (String) -> String {
             { name in
-                guard name.trimmingCharacters(in: .whitespaces).isEmpty else { return name }
+                guard name.trimmingCharacters(in: .whitespaces).isEmpty else {
+                    return TerminalSettings.currentThemeName(name)
+                }
                 return light ? TerminalSettings.defaults.lightTheme : TerminalSettings.defaults.darkTheme
             }
         }
