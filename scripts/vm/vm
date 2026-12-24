@@ -99,7 +99,7 @@ up() {
   exists_vm "$vm" || { echo "vm: no $vm (vm fresh)" >&2; exit 1; }
   if ! running_vm "$vm"; then
     rm -f "$d/vnc" "$d/log"
-    nohup "$TART" run "$vm" --no-graphics --vnc-experimental >"$d/log" 2>&1 &
+    nohup "$TART" run "$vm" --no-graphics --no-audio --vnc-experimental >"$d/log" 2>&1 &
     disown
   fi
   local url=""

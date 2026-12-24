@@ -99,7 +99,13 @@ XCFRAMEWORK_DIR="GhosttyKit.xcframework"
 # build-2026-12-21-f958b12: + downstream patch 0034 (macterm/ghostty#64):
 # `ghostty_config_menu_trigger` returns the trigger of an action that a menu
 # can show, performable triggers included. New C API only.
-GHOSTTYKIT_TAG="${GHOSTTYKIT_TAG:-build-2026-12-21-f958b12}"
+# build-2026-12-22-147347d: upstream through #15670. Downstream patch 0007 lets
+# every mailbox push of a surface close or a search end give up, so the app
+# cannot hang (macterm/ghostty#66, #68). + patch 0035 (macterm/ghostty#67): a
+# config update gives an open surface its new window padding. Patches 0005,
+# 0020 and 0026 are regenerated on upstream (macterm/ghostty#65). The C header
+# is byte-identical. The bundle has 338 new themes and no Zenbones Light.
+GHOSTTYKIT_TAG="${GHOSTTYKIT_TAG:-build-2026-12-22-147347d}"
 # Which tag the on-disk fork artifacts actually came from. Without this the
 # presence checks below would keep a stale copy forever after a pin bump — the
 # same silent-staleness trap that makes symlinking these artifacts a bad idea.

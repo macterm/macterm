@@ -681,10 +681,8 @@ final class Preferences {
     /// `WelcomeView`/`EmptyProjectView`) read this to register a dependency and
     /// refresh on rebind.
     ///
-    /// This does *not* reach the menu bar: a SwiftUI `.commands` tree is built
-    /// once and never re-evaluated from observable state, so no amount of
-    /// invalidation updates a `.keyboardShortcut`. `HotkeyMenuSync` patches the
-    /// live `NSMenuItem`s for that.
+    /// `AppCommandMenuItem` reads it too, so a menu bar item keeps a rebind
+    /// at SwiftUI's next update of the menu (`HotkeyMenuSync` sets it before).
     private(set) var hotkeyVersion = 0
 
     /// Not persisted — the version only orders rebuilds within a launch.
@@ -1425,10 +1423,13 @@ final class Preferences {
         static let hasCopiedTerminalSettings = "macterm.terminal.copiedWholeGhosttyConfig"
         static let hasCopiedConfirmCloseSurface = "macterm.closing.copiedGhosttyConfig"
 
-        /// A stored theme name that is empty reads as the default.
+        /// A stored theme name that is empty reads as the default, and a
+        /// name that the bundle changed as the new name.
         private static func themeName(light: Bool) -> @Sendable (String) -> String {
             { name in
-                guard name.trimmingCharacters(in: .whitespaces).isEmpty else { return name }
+                guard name.trimmingCharacters(in: .whitespaces).isEmpty else {
+                    return TerminalSettings.currentThemeName(name)
+                }
                 return light ? TerminalSettings.defaults.lightTheme : TerminalSettings.defaults.darkTheme
             }
         }
