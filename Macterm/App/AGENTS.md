@@ -398,7 +398,8 @@ Unlike Ghostty, Macterm does not declare scripts and executables. A script that 
 
 - **A ⌘-click goes to the pane first** (`GhosttyTerminalNSView.onOpenLink`). This is only for the `.unknown` kind of the link regex. It is never for OSC 8 or for opens by a keybind.
   - `FileLink` splits `:line[:col]` off. The regex of libghostty keeps it, and `foo.swift:42` even parses as a URL scheme. `FileLink` resolves the path against the cwd of the real pane.
-  - Anything that is not an existing local file goes to the system opener, unchanged. So does every remote pane.
+  - Anything that is not an existing local file goes to the system opener, unchanged. So does a path in a remote pane.
+  - A Markdown path in a remote pane is the exception: the host's file opens beside the pane (`Macterm/Markdown/AGENTS.md`). A path that is not absolute starts at the folder of the shell (`AppState.hostPath`).
   - An existing file goes to its **default app, and Macterm drops the line**, because you cannot tell another app a line. The exception is that the default app is Macterm (`TextFileOpening.isDefaultApp`, by bundle id). Then the editor opens directly and keeps the line.
   - A click in a second window acts on the same pane (`editorAnchor`). A click in the quick terminal splits the panel. A click in a desktop widget goes the Finder way.
 - **The editor is `$VISUAL`, if not `$EDITOR`, if not `vi`**. This is the order of git. Macterm has no setting of its own, deliberately. The variable is where a user already names their editor.

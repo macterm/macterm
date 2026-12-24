@@ -59,6 +59,14 @@ final class RemoteHosts {
             }
         }
 
+        /// The host's connection ended, or a connect failed. The same sweep
+        /// runs for the panes that show files of the host.
+        var connectionEnded: @MainActor (String) -> Void = { destination in
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(name: .remoteLinkDidStop, object: destination)
+            }
+        }
+
         /// Logs in and connects to the host's server. nil: the live way, over
         /// `SSHConnections` and `RemoteServers`. Tests give a fake link.
         var open: (@MainActor (
@@ -336,6 +344,19 @@ final class RemoteHosts {
             return nil
         }
         return HostCommands.processFolder(code: result.code, output: String(decoding: result.output.bytes, as: UTF8.self))
+    }
+
+    /// `path` with its `~` replaced by the home folder on the host, for a
+    /// ⌘-click on a path. It uses only a connection that is up: the host's
+    /// server, or ssh on a host with none. nil when neither answers.
+    func expand(_ path: String, destination: String, timeout: Duration = .seconds(2)) async -> String? {
+        var output: String?
+        if let result = await run(HostCommands.expandArgv(path: path), destination: destination, timeout: timeout) {
+            output = String(decoding: result.output.bytes, as: UTF8.self)
+        } else if SSHConnections.isValidDestination(destination), let command = HostCommands.expandCommand(path: path) {
+            output = try? await connections.run(destination, command, login: false, timeout: timeout).stdout
+        }
+        return output.flatMap(HostCommands.expandedPath)
     }
 
     /// What `directory` is on the host, for a remote folder field as the

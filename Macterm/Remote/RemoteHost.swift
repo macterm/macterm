@@ -14,7 +14,8 @@ private let logger = Logger(subsystem: appBundleID, category: "RemoteHost")
 ///
 /// - **One state** (`State`). The panes read it: `Pane.isRemoteLinkLost`,
 ///   `Pane.isRemoteLinkQuiet` and `Pane.isRemoteReconnecting` come from the
-///   session table, not from a copy that something must keep in step.
+///   session table, not from a copy that something must keep in step. A
+///   pane that shows a file reads the state of the connection itself.
 /// - **A pane asks with `await`** (`attachment(for:pane:directory:prompts:)`). A login
 ///   or an install can wait minutes for the user: the call waits with it,
 ///   and every pane of the host waits for the same login. Task cancellation
@@ -135,8 +136,20 @@ final class RemoteHost {
             case .ready: if isPlain { isPlain = false }
             default: break
             }
+            connectionDidChange(from: oldValue)
         }
     }
+
+    /// The host had a connection and lost it, or its last connect failed.
+    /// It stays until the next connect works. False before the first
+    /// connect. A pane that shows a file of the host reads it: that pane
+    /// has no session and no driver (`Pane.isRemoteLinkLost`).
+    private(set) var connectionEnded = false
+    /// The first connect runs for more than `RemotePaneDriver.slowConnectAfter`.
+    private var isConnectSlow = false
+    @ObservationIgnored private var slowConnect: Task<Void, Never>?
+    /// A request asks the host over its quiet link (`checkQuietLink`).
+    private var asksQuietLink = false
 
     /// The host's panes are plain ssh shells: the user declined the server,
     /// or the host has no build. It stays while the connection is down,
@@ -195,6 +208,83 @@ final class RemoteHost {
     /// pane is live again with no try when a packet comes (0329).
     func isOnQuietLink(_ session: String) -> Bool {
         isQuiet && sessions[session]?.roamingLink == roamingGeneration
+    }
+
+    // MARK: - A pane that shows a file
+
+    /// `Reconnecting` of a pane that shows a file, for the reasons of a
+    /// terminal pane: a try runs for a lost connection, a first connect is
+    /// slow, or a try asks over the quiet link.
+    var isReconnectingFiles: Bool {
+        if state.isTrying { return connectionEnded || isConnectSlow }
+        return isQuiet && asksQuietLink
+    }
+
+    private func connectionDidChange(from old: State) {
+        switch state {
+        case let .ready(link):
+            connectionEnded = false
+            watchEnd(of: link)
+        case .plain:
+            connectionEnded = false
+        case .unreachable:
+            connectionEnded = true
+            configuration.connectionEnded(destination)
+        case .idle:
+            // An install that failed did not end a connection.
+            if !old.isTrying { connectionEnded = true }
+            if connectionEnded { configuration.connectionEnded(destination) }
+        case .loggingIn,
+             .checking,
+             .awaitingConsent,
+             .installing:
+            if !old.isTrying { watchSlowConnect() }
+            return
+        }
+        slowConnect?.cancel()
+        isConnectSlow = false
+    }
+
+    private func watchSlowConnect() {
+        slowConnect = Task { [weak self] in
+            try? await Task.sleep(for: RemotePaneDriver.slowConnectAfter)
+            guard !Task.isCancelled else { return }
+            self?.isConnectSlow = true
+        }
+    }
+
+    /// A link that ends sooner than this counts as a failed try
+    /// (`watchEnd`).
+    private static let shortLinkLife: Duration = .seconds(10)
+
+    /// A link that ends with no session on it tells nobody. The drivers of
+    /// the terminal panes go first (`lost`, `decide`): `decide` counts the
+    /// links that end. A link that ended soon takes the backoff, so that a
+    /// host that ends each link is not tried again and again at once.
+    private func watchEnd(of link: RemoteServers.Link) {
+        let start = ContinuousClock.now
+        Task { [weak self] in
+            for await _ in link.connection.events {}
+            let life = ContinuousClock.now - start
+            try? await Task.sleep(for: .seconds(1))
+            guard let self, self.link === link else { return }
+            if life < Self.shortLinkLife { backoff.tryFailed(now: Date()) }
+            drop()
+        }
+    }
+
+    /// A quiet link stays, and only its next packet makes it live. A try of
+    /// a terminal pane, or an action of the user in a pane that shows a file
+    /// (Connect, Reload, Back), asks the host over it: the panes that show
+    /// files say `Reconnecting` until the answer or the time
+    /// limit.
+    func checkQuietLink() {
+        guard isQuiet, !asksQuietLink, let link else { return }
+        asksQuietLink = true
+        Task { [weak self] in
+            _ = await link.list()
+            self?.asksQuietLink = false
+        }
     }
 
     // MARK: - A pane
@@ -384,7 +474,9 @@ final class RemoteHost {
     /// answers again, which clears the backoff.
     func reconnect(answered: Bool, now: Date) {
         let lost = sessions.filter { $0.value.lost && !$0.value.reconnecting }.map(\.key)
-        guard !lost.isEmpty else { return }
+        // Only panes that show files wait: no driver connects for them.
+        let connectsForFiles = connectionEnded && !sessions.values.contains(where: \.lost)
+        guard !lost.isEmpty || connectsForFiles else { return }
         if answered { backoff.clear() }
         // A try runs now: its end decides.
         guard !state.isTrying, backoff.shouldAttempt(now: now) else { return }
@@ -395,8 +487,9 @@ final class RemoteHost {
             signal.fire(false)
             woken += 1
         }
-        guard woken > 0 else { return }
+        guard woken > 0 || connectsForFiles else { return }
         backoff.recordAttempt(now: now)
+        if connectsForFiles { open(prompts: false) } else { checkQuietLink() }
         logger.info("remote host \(self.destination, privacy: .public): \(woken, privacy: .public) lost pane(s) try again")
     }
 
@@ -571,7 +664,10 @@ final class RemoteHost {
         while opening != nil {
             try await opened.wait()
         }
+        // The user's install drops the connection, which did not end.
+        let ended = connectionEnded
         drop()
+        connectionEnded = ended
         let token = UUID()
         opening = (token, true)
         state = .loggingIn
