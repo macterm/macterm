@@ -2,26 +2,54 @@ import AppKit
 import SwiftUI
 
 extension View {
-    /// A help text that AppKit shows, in place of SwiftUI's `.help` (issue 1198).
+    /// A help text that AppKit shows. Macterm uses it in place of SwiftUI's `.help`
+    /// (issue 1198); the SwiftLint rule `no_swiftui_help` refuses `.help(`.
     ///
-    /// With the app's tooltip delay (350 ms, `MactermApp.init`), SwiftUI did not show
-    /// a `.help` text on some views when the pointer came onto them from inside the
-    /// window: AppKit never ordered the tooltip window in. An AppKit `toolTip` on a
-    /// view over the same bounds shows. Use this modifier where a VM test finds that
-    /// a `.help` text does not show (`Macterm/Views/AGENTS.md` lists them). Keep
-    /// `.help` everywhere else.
+    /// With the app's tooltip delay (350 ms, `MactermApp.init`), SwiftUI's `.help`
+    /// did not show when the pointer came onto a view from inside the window: AppKit
+    /// never ordered the tooltip window in. In the macOS VM, with the pointer in
+    /// 4 pt steps, it showed at 0 of 20 tries on the folder line of the project
+    /// card, and at 0 of 5 on the icon of a sidebar tab, the remove and add buttons
+    /// of Edit Cards, and three controls of Settings. Only the New Tab button of a
+    /// project row showed it (5 of 5). An AppKit `toolTip` on a view over the same
+    /// bounds showed at 20 of 20 tries.
     ///
-    /// The view over the text takes no clicks, so a button, a text selection or a
-    /// menu under it works as before. The text is also the accessibility hint, as
-    /// with `.help`.
-    func appKitHelp(_ text: String) -> some View {
-        overlay(AppKitHelpArea(text: text).accessibilityHidden(true))
+    /// The view over the content takes no clicks, drags or right-clicks, so a
+    /// button, a text selection, a drag or a menu under it works as before. The
+    /// text is also the accessibility hint, as with `.help`. An empty text adds no
+    /// view.
+    ///
+    /// A string literal is localized, as with `.help` and `Text`. A string goes to
+    /// `appKitHelp(verbatim:)`: with a second unlabeled overload for strings, a
+    /// literal would take that one and not be localized.
+    func appKitHelp(_ text: LocalizedStringResource) -> some View {
+        modifier(AppKitHelp(text: String(localized: text)))
+    }
+
+    /// A help text that is already a string: a path, a name, or a `String` that
+    /// `String(localized:)` made. It shows as it is.
+    func appKitHelp(verbatim text: String) -> some View {
+        modifier(AppKitHelp(text: text))
+    }
+}
+
+/// The modifier of `View.appKitHelp(_:)`.
+struct AppKitHelp: ViewModifier {
+    let text: String
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                if !text.isEmpty {
+                    AppKitHelpArea(text: text).accessibilityHidden(true)
+                }
+            }
             .accessibilityHint(Text(verbatim: text))
     }
 }
 
 /// The view of `View.appKitHelp(_:)`: it carries the `toolTip`, and gives every
-/// click to the views under it.
+/// mouse event to the views under it.
 struct AppKitHelpArea: NSViewRepresentable {
     let text: String
 
@@ -46,7 +74,8 @@ final class AppKitHelpView: NSView {
         }
     }
 
-    /// Transparent to the mouse: the views under it get the clicks.
+    /// Transparent to the mouse: the views under it get the clicks, the drags
+    /// and the right-clicks.
     override func hitTest(_: NSPoint) -> NSView? {
         nil
     }

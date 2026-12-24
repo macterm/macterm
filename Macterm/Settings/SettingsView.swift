@@ -715,7 +715,7 @@ private struct GeneralSettings: View {
                     Button("Reload") {
                         commitGhosttyConfig()
                     }
-                    .help("Read your Ghostty config again. Click after you save an edit in another app.")
+                    .appKitHelp("Read your Ghostty config again. Click after you save an edit in another app.")
                 }
             } header: {
                 DocsSectionHeader("Ghostty Config", docs: .ghosttyConfig) {
@@ -731,7 +731,7 @@ private struct GeneralSettings: View {
                     .menuStyle(.borderlessButton)
                     .menuIndicator(.hidden)
                     .fixedSize()
-                    .help("Add a config file")
+                    .appKitHelp("Add a config file")
                 }
             }
 
@@ -1167,13 +1167,13 @@ private struct GhosttyDefaultLocationRow: View {
                     .linkPointer()
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .help(file.searchedPath)
+                    .appKitHelp(verbatim: file.searchedPath)
                 if let resolved = file.resolvedPath, resolved != file.searchedPath {
                     Text("Resolves to \((resolved as NSString).abbreviatingWithTildeInPath)")
                         .settingsSecondaryText()
                         .lineLimit(1)
                         .truncationMode(.middle)
-                        .help(resolved)
+                        .appKitHelp(verbatim: resolved)
                 }
             }
 
@@ -1216,7 +1216,7 @@ private struct GhosttyConfigFileRow: View {
                         .frame(width: 16)
                 }
                 .buttonStyle(.plain)
-                .help(problem)
+                .appKitHelp(verbatim: problem)
             } else {
                 Image(systemName: "doc.text")
                     .foregroundStyle(.secondary)
@@ -1230,7 +1230,7 @@ private struct GhosttyConfigFileRow: View {
                 .truncationMode(.middle)
                 .disabled(problem != nil)
                 .linkPointer(problem == nil)
-                .help(path)
+                .appKitHelp(verbatim: path)
 
             Spacer(minLength: 8)
 
@@ -2385,13 +2385,13 @@ private struct KeymapSettings: View {
             Image(systemName: "globe")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .help(Self.globalTitle)
+                .appKitHelp(verbatim: Self.globalTitle)
         }
         if passthrough {
             Image(systemName: "arrow.turn.down.right")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .help(Self.passthroughTitle)
+                .appKitHelp(verbatim: Self.passthroughTitle)
         }
     }
 }
@@ -2427,7 +2427,7 @@ private struct KeybindButton: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .buttonStyle(.bordered)
-        .help("Click, then press the keys. Press Delete to clear the keybind.")
+        .appKitHelp("Click, then press the keys. Press Delete to clear the keybind.")
         .overlay(alignment: .topTrailing) {
             Button(action: onClear) {
                 Image(systemName: "xmark.circle.fill")
@@ -2436,7 +2436,7 @@ private struct KeybindButton: View {
             }
             .buttonStyle(.plain)
             .offset(x: Self.badgeOverhang, y: -Self.badgeOverhang)
-            .help("Clear the keybind")
+            .appKitHelp("Clear the keybind")
             .accessibilityLabel("Clear the keybind")
             .opacity(showsBadge ? 1 : 0)
             // Opacity alone still hit-tests: a click on the hidden badge

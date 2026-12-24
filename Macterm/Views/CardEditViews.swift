@@ -34,7 +34,7 @@ struct CardEditChrome: ViewModifier {
                         CardScreenGlyph(systemName: "minus")
                     }
                     .cardScreenButtonStyle(shape: .circle)
-                    .help(String(localized: "Remove Card"))
+                    .appKitHelp(verbatim: String(localized: "Remove Card"))
                     .accessibilityLabel(Text(
                         "Remove \(title)",
                         comment: "Accessibility label of the remove button of a card; the argument is the card's name"
@@ -90,7 +90,7 @@ struct CardScreenBar: View {
                 Button(action: add) {
                     CardScreenGlyph(systemName: "plus")
                 }
-                .help(String(localized: "Add Card"))
+                .appKitHelp(verbatim: String(localized: "Add Card"))
                 .accessibilityLabel(Text("Add Card"))
                 Button("Done", action: done)
                     .keyboardShortcut(escapeEnds ? .cancelAction : nil)
