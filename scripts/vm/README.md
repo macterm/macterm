@@ -80,7 +80,7 @@ vm -s 1 down
 By hand, with no `vm`:
 
 ```sh
-tart run <clone> --no-graphics --vnc-experimental   # in the background
+tart run <clone> --no-graphics --no-audio --vnc-experimental   # in the background
 # prints vnc://:<password>@127.0.0.1:<port>; the password changes per run
 tart ip <clone>                                     # e.g. 192.168.64.4
 ssh -i ~/.local/share/macterm-vm/id_ed25519 -o IdentitiesOnly=yes \
@@ -159,6 +159,10 @@ mup
 - **ssh right after boot can say "No route to host"** until the guest's
   network is up. Retry after `nc -z <ip> 22` succeeds.
 - **No `tart exec`:** the vanilla image has no Tart guest agent.
+- **The VM has no sound** (`--no-audio`), because it would play through the
+  speakers of the Mac. To check VoiceOver, read its caption panel in a
+  screenshot: the panel shows the text that VoiceOver speaks. If there is no
+  panel, turn it on in VoiceOver Utility → Visuals.
 - Coordinates for `vncdo move` are framebuffer pixels (2x the 1440x900
   points). `vm click` and the `move` and `click` steps take points and
   double them.

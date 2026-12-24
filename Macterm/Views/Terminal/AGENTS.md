@@ -23,6 +23,13 @@ This file loads when you work in `Macterm/Views/Terminal/`. The root `AGENTS.md`
 - **`EditMenuKeys` is the one writer of the items' keys** (UI review 1190). The key belongs to the view that gets the action: a terminal shows ghostty's key (`GhosttyKeyEquivalent`), any other view ⌘C and ⌘V. Validation never sets a key: SwiftUI keeps a key that code set until it builds the items again, so the next view inherits it.
 - **A chord stays ghostty's.** A chord with ⌘, ⌃ or ⌥ that reaches `copy:` or `paste:` goes to `performBinding(for:)`, never to the action (`EditMenuInvocation.chord`). A pick runs `copy_to_clipboard` or `paste_from_clipboard`.
 
+## Search marks on the scroll bar
+
+`SearchTickOverlay` draws a mark on the scroll bar for the search matches. libghostty gives only the count of the matches, so `SearchTicks` finds the rows in the text of the scrollback.
+
+- **The cost of a scroll update does not grow with the number of matches** (issue 1185). `SearchTickOverlay.update` only stores its input. The marks are made at the layout, one time for each frame, and the view draws again only when they changed. The height of the bar limits their number (`SearchTickOverlay.marks`). Never go through all the matches there.
+- **A read of the scrollback holds the main thread and the lock of the terminal**, and the C API reads only the whole of it. So the wait before a scan grows with the time of the last read (`SearchTicks.scanDelay`), the matches are found off the main thread, and a very large scrollback gets no marks (`SearchTicks.canScan`).
+
 ## Copy mode (fork patches 0013 to 0018)
 
 Copy mode is a keyboard cursor over the scrollback, with the keys of Vim by default and the keys of Helix as a setting, over the selection model of Helix. The grammar for users is in `42-copy-mode.md` (in the docs of `macterm/website`). The **terminal's selection is the cursor**: its end is the head that the motions move, its start is the anchor.
