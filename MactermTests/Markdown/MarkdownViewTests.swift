@@ -328,6 +328,47 @@ struct MarkdownViewTests {
         #expect(escapes == 1)
     }
 
+    /// How the user closes the find bar while the keys are in its field.
+    enum FindBarClose: CaseIterable {
+        case escape
+        case done
+    }
+
+    /// A second document of the tab never takes the keys, not even for a
+    /// moment: a pane that takes them gets the focus, and that ends the zoom.
+    @Test(arguments: FindBarClose.allCases)
+    func closingTheFindBarGivesTheKeysToItsOwnText(_ close: FindBarClose) async throws {
+        let other = try MarkdownView(url: write("# B", "b.md"))
+        other.frame = NSRect(x: 0, y: 0, width: 400, height: 400)
+        window.contentView?.addSubview(other)
+        await other.waitForLoad()
+        let view = try await view("# A")
+        defer { self.close() }
+        var othersFocus = 0
+        other.onFocus = { othersFocus += 1 }
+        let scrollView = try #require(view.textView.enclosingScrollView)
+        #expect(view.perform(.find))
+        let bar = try #require(scrollView.findBarView)
+        await wait { (window.firstResponder as? NSView)?.isDescendant(of: bar) == true }
+        #expect((window.firstResponder as? NSView)?.isDescendant(of: bar) == true)
+        func views(in view: NSView) -> [NSView] {
+            [view] + view.subviews.flatMap(views)
+        }
+        switch close {
+        case .escape:
+            let editor = try #require(window.firstResponder as? NSTextView)
+            try editor.keyDown(with: key("\u{1B}", code: 53, []))
+        case .done:
+            let done = try #require(views(in: bar).compactMap { $0 as? NSButton }.first { $0.title == "Done" })
+            done.performClick(nil)
+        }
+        await wait { !scrollView.isFindBarVisible }
+        #expect(!scrollView.isFindBarVisible)
+        await wait { window.firstResponder === view.textView }
+        #expect(window.firstResponder === view.textView)
+        #expect(othersFocus == 0)
+    }
+
     /// The text of an image's cell and its alt text, which follows it.
     private func imageRange(_ view: MarkdownView, label: String) -> NSRange {
         (view.textView.string as NSString).range(of: "\u{FFFC}\(label)")
