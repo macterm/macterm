@@ -1,12 +1,15 @@
 #if DEBUG
 import AppKit
 import GhosttyKit
+import IOSurface
 @testable import Macterm
 import Testing
 
 /// A new window padding in the settings, on a manual surface
-/// (`makeManualSurfaceForTesting`) with no pty and no session.
+/// (`makeManualSurfaceForTesting`) with no pty and no session. The tests share
+/// the padding of the settings, so they run one at a time.
 @MainActor
+@Suite(.serialized)
 struct GhosttyTerminalNSViewPaddingTests {
     /// Sets the horizontal padding of the settings to each value of
     /// `paddings` for a view of `width` points, then to the default. Each
@@ -76,6 +79,94 @@ struct GhosttyTerminalNSViewPaddingTests {
         #expect(sizes.after.width_px == sizes.viewWidthPx)
         #expect(sizes.after.columns < sizes.before.columns)
         #expect(UInt32(sizes.after.columns) >= SurfaceSizeGate.minimumColumns)
+    }
+
+    /// A view that is smaller than its two paddings on one axis. The surface
+    /// keeps its grid, and its frame has the size of the view: the top left
+    /// part of the picture, with each cell at its true size and place. The
+    /// first view has room for both paddings.
+    @Test(arguments: [
+        (size: CGSize(width: 250, height: 250), paddingX: 12, paddingY: 12),
+        (size: CGSize(width: 60, height: 300), paddingX: 40, paddingY: 12),
+        (size: CGSize(width: 300, height: 60), paddingX: 12, paddingY: 40),
+    ])
+    func a_view_smaller_than_its_paddings_draws_cells_at_their_true_size(
+        size: CGSize, paddingX: Int, paddingY: Int
+    ) async throws {
+        let preferences = Preferences.shared
+        let original = preferences.terminalSettings
+        defer {
+            preferences.terminalPaddingX = original.paddingX
+            preferences.terminalPaddingY = original.paddingY
+        }
+        preferences.terminalPaddingX = paddingX
+        preferences.terminalPaddingY = paddingY
+
+        let view = GhosttyTerminalNSView(paneID: UUID(), workingDirectory: "/tmp", sessionName: "padding-test")
+        view.holdSurfaceCreation()
+        let window = NSWindow(
+            contentRect: NSRect(x: -10000, y: -10000, width: 300, height: 300),
+            styleMask: .borderless, backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        view.frame = NSRect(x: 0, y: 0, width: 300, height: 300)
+        window.contentView?.addSubview(view)
+        defer {
+            view.destroySurface()
+            window.close()
+        }
+        try #require(view.makeManualSurfaceForTesting())
+        let surface = try #require(view.surface)
+        // The window is not on screen, so the renderer sleeps without this.
+        view.rendersForPreview = true
+        view.setFrameSize(size)
+
+        // A red full block in the first cell. It is a glyph, because the
+        // renderer places a glyph and a cell background in two ways. The
+        // cursor is hidden.
+        let text = Array("\u{1B}[?25l\u{1B}[H\u{1B}[38;2;255;0;0m█\u{1B}[0m".utf8)
+        text.withUnsafeBytes { buffer in
+            guard let base = buffer.bindMemory(to: CChar.self).baseAddress else { return }
+            ghostty_surface_feed(surface, base, UInt(buffer.count))
+        }
+
+        let cells = ghostty_surface_size(surface)
+        let backing = view.convertToBacking(view.bounds).size
+        let scale = backing.width / size.width
+        let origin = CGPoint(x: CGFloat(paddingX) * scale, y: CGFloat(paddingY) * scale)
+        let expected = CGRect(
+            origin: origin, size: CGSize(width: Int(cells.cell_width_px), height: Int(cells.cell_height_px))
+        ).intersection(CGRect(origin: .zero, size: backing))
+        var drawn: CGRect?
+        let deadline = ContinuousClock.now + .seconds(5)
+        while drawn != expected, ContinuousClock.now < deadline {
+            ghostty_surface_draw(surface)
+            // A frame from before the resize does not count.
+            if let frame = view.layer?.contents as? IOSurface,
+               frame.width == Int(backing.width), frame.height == Int(backing.height)
+            {
+                drawn = redArea(of: frame)
+            }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(drawn == expected)
+    }
+
+    /// The bounds of the red pixels of a BGRA8 frame.
+    private func redArea(of frame: IOSurface) -> CGRect? {
+        frame.lock(options: .readOnly, seed: nil)
+        defer { frame.unlock(options: .readOnly, seed: nil) }
+        let base = frame.baseAddress.assumingMemoryBound(to: UInt8.self)
+        var area: CGRect?
+        for y in 0 ..< frame.height {
+            for x in 0 ..< frame.width {
+                let pixel = base + y * frame.bytesPerRow + x * 4
+                guard pixel[2] > 100, pixel[1] < 90, pixel[0] < 90 else { continue }
+                let point = CGRect(x: x, y: y, width: 1, height: 1)
+                area = area?.union(point) ?? point
+            }
+        }
+        return area
     }
 }
 #endif
