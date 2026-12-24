@@ -499,15 +499,18 @@ struct OnDemandPasswordTests {
 
     @Test
     func a_host_entry_is_scoped_to_its_destination() {
-        let a = entryID(
-            prompt: "[sudo] password for ethan:", asker: .remote(scope: "ethan@a.example:22", command: "sudo apt update")
+        let a = PasswordPromptIdentity.entryID(
+            prompt: "[sudo] password for ethan:", asker: .remote(scope: "ethan@a.example:22", command: "sudo apt update"),
+            sshTool: { nil }
         )
-        let b = entryID(
-            prompt: "[sudo] password for ethan:", asker: .remote(scope: "ethan@b.example:22", command: "sudo apt update")
+        let b = PasswordPromptIdentity.entryID(
+            prompt: "[sudo] password for ethan:", asker: .remote(scope: "ethan@b.example:22", command: "sudo apt update"),
+            sshTool: { nil }
         )
-        let local = entryID(
+        let local = PasswordPromptIdentity.entryID(
             prompt: "[sudo] password for ethan:",
-            asker: .program(path: "/usr/bin/sudo", command: "/usr/bin/sudo apt update", isProtected: true)
+            asker: .program(path: "/usr/bin/sudo", command: "/usr/bin/sudo apt update", isProtected: true),
+            sshTool: { nil }
         )
         #expect(a != b)
         #expect(a != local)
@@ -519,15 +522,20 @@ struct OnDemandPasswordTests {
     @Test
     func a_host_program_never_shares_a_sudo_entry() {
         // The host cannot prove that its sudo is the real one.
-        let id = entryID(prompt: "Password:", asker: .remote(scope: "u@h:22", command: "/tmp/sudo x"))
+        let id = PasswordPromptIdentity.entryID(
+            prompt: "Password:",
+            asker: .remote(scope: "u@h:22", command: "/tmp/sudo x"),
+            sshTool: { nil }
+        )
         #expect(id?.command == "/tmp/sudo x")
         #expect(id?.host == "u@h:22")
     }
 
     @Test
     func a_host_key_passphrase_files_under_the_command() {
-        let id = entryID(
-            prompt: "Enter passphrase for key '/home/u/.ssh/id_ed25519':", asker: .remote(scope: "u@h:22", command: "/tmp/fake")
+        let id = PasswordPromptIdentity.entryID(
+            prompt: "Enter passphrase for key '/home/u/.ssh/id_ed25519':", asker: .remote(scope: "u@h:22", command: "/tmp/fake"),
+            sshTool: { nil }
         )
         #expect(id?.command == "/tmp/fake")
     }
@@ -542,7 +550,7 @@ struct OnDemandPasswordTests {
 
     @Test
     func a_host_shell_files_by_prompt_and_host() {
-        let id = entryID(prompt: "Secret:", asker: .remote(scope: "u@h:22", command: nil))
+        let id = PasswordPromptIdentity.entryID(prompt: "Secret:", asker: .remote(scope: "u@h:22", command: nil), sshTool: { nil })
         #expect(id == PasswordEntryID(command: nil, prompt: "Secret:", host: "u@h:22"))
     }
 
