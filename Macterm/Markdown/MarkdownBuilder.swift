@@ -66,6 +66,8 @@ final class MarkdownBuilder {
     /// Cells of the text before, for the same images and videos: a new text
     /// of the same file keeps a video playing and an image loaded.
     private var reusable: [MarkdownMediaCell]
+    /// Reads the images and videos of a document on a host.
+    var files: RemoteFileReader?
 
     init(
         outline: MarkdownOutline,
@@ -775,6 +777,7 @@ final class MarkdownBuilder {
             cell.labelAttributes = attributes(style)
         } else {
             cell = MarkdownMediaCell(media, scale: scale, labelAttributes: attributes(style))
+            cell.files = files
         }
         let attachment = NSTextAttachment()
         attachment.attachmentCell = cell

@@ -100,6 +100,108 @@ struct AppStateTextFilesTests {
         #expect(tab.splitRoot.allPanes().count == 1)
     }
 
+    @Test
+    func a_click_on_a_markdown_path_in_a_remote_pane_shows_the_hosts_file_beside_it() throws {
+        let state = makeAppState(placement: .split)
+        let project = seedProject(state, path: "me@host:/srv/app")
+        let tab = try #require(state.liveTabs[project.id]?.activeTab)
+        let clicked = try #require(tab.focusedPane)
+
+        #expect(state.openClickedLink("/srv/app/docs/../README.md:3", in: clicked, projects: [project]))
+        #expect(tab.splitRoot.allPanes().count == 2)
+        let document = try #require(tab.focusedPane)
+        #expect(document.markdownFile == "/srv/app/README.md")
+        #expect(document.remoteDestination == "me@host")
+
+        // The pane that shows the file gets the focus.
+        #expect(state.openClickedLink("/srv/app/README.md", in: clicked, projects: [project]))
+        #expect(tab.splitRoot.allPanes().count == 2)
+        #expect(tab.focusedPaneID == document.id)
+    }
+
+    @Test
+    func a_relative_path_in_a_remote_pane_starts_at_the_shells_folder() async throws {
+        let state = makeAppState(placement: .split)
+        let project = seedProject(state, path: "me@host:/srv/app")
+        let tab = try #require(state.liveTabs[project.id]?.activeTab)
+        let clicked = try #require(tab.focusedPane)
+        SurfaceRegistry.shared.ensureView(of: clicked).currentPwd = "/srv/app/docs"
+        #expect(state.openClickedLink("../plan.md", in: clicked, projects: [project]))
+        #expect(try await MarkdownMediaTests.poll { tab.splitRoot.allPanes().count == 2 })
+        #expect(tab.focusedPane?.markdownFile == "/srv/app/plan.md")
+    }
+
+    @Test
+    func a_host_path_takes_the_first_folder_that_is_known() async {
+        func path(_ path: String, reported: String? = nil, process: String? = nil) async -> String? {
+            await AppState.hostPath(path, reported: reported, process: { process }, expand: {
+                $0.replacingOccurrences(of: "~", with: "/home/me")
+            })
+        }
+        #expect(await path("a.md", reported: "/r", process: "/p") == "/p/a.md")
+        #expect(await path("./a.md", reported: "/r") == "/r/a.md")
+        #expect(await path("a.md") == nil)
+        #expect(await path("~/a.md", process: "/p") == "/home/me/a.md")
+        #expect(await AppState.hostPath("~/a.md", reported: nil, process: { nil }, expand: { _ in nil }) == nil)
+    }
+
+    @Test
+    func the_same_path_on_this_mac_and_on_a_host_is_two_panes() throws {
+        let state = makeAppState(placement: .split)
+        let project = seedProject(state, path: "me@host:/srv/app")
+        let tab = try #require(state.liveTabs[project.id]?.activeTab)
+        let clicked = try #require(tab.focusedPane)
+        let local = try #require(state.openMarkdown("/tmp/a.md", projectID: project.id))
+        #expect(state.openClickedLink("/tmp/a.md", in: clicked, projects: [project]))
+        let remote = try #require(tab.focusedPane)
+        #expect(remote.id != local && remote.remoteDestination == "me@host")
+        #expect(state.openMarkdown("/tmp/a.md", projectID: project.id) == local)
+    }
+
+    @Test
+    func a_local_file_beside_a_remote_pane_stays_on_this_mac() throws {
+        let state = makeAppState(placement: .split)
+        let project = seedProject(state, path: "me@host:/srv/app")
+        let id = try #require(state.openMarkdown("/tmp/a.md", projectID: project.id))
+        let pane = try #require(state.liveTabs[project.id]?.activeTab?.splitRoot.findPane(id: id))
+        #expect(!pane.isRemote)
+        #expect(pane.localMarkdownURL?.path == "/tmp/a.md")
+    }
+
+    @Test
+    func a_host_file_opens_in_the_editor_of_the_host() throws {
+        let state = makeAppState(placement: .split)
+        let project = seedProject(state, path: "me@host:/srv/app")
+        let tab = try #require(state.liveTabs[project.id]?.activeTab)
+        let clicked = try #require(tab.focusedPane)
+        state.openInEditor("/srv/app/a b.md", from: clicked, projects: [project])
+        let editor = try #require(tab.focusedPane)
+        #expect(editor.id != clicked.id && editor.remoteDestination == "me@host")
+        #expect(editor.start == TextFileEditor.typedCommand(hostPath: "/srv/app/a b.md").map(PaneStartCommand.typed))
+    }
+
+    @Test
+    func the_line_of_the_host_editor_gives_the_path_as_it_is() throws {
+        for path in ["/tmp/a b.md", "/tmp/it's.md", "/tmp/$(id)`x`!.md"] {
+            let line = try #require(TextFileEditor.typedCommand(hostPath: path))
+            for shell in ["/bin/sh", "/bin/zsh", "/bin/bash"] {
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: shell)
+                process.arguments = ["-c", line]
+                process.environment = ["VISUAL": "printf %s", "PATH": "/usr/bin:/bin"]
+                let output = Pipe()
+                process.standardOutput = output
+                try process.run()
+                let data = output.fileHandleForReading.readDataToEndOfFile()
+                process.waitUntilExit()
+                #expect(String(decoding: data, as: UTF8.self) == path)
+            }
+        }
+        #expect(TextFileEditor.typedCommand(hostPath: "/tmp/it's $x.md") == nil)
+        #expect(TextFileEditor.typedCommand(hostPath: "/tmp/a\\b.md") == nil)
+        #expect(TextFileEditor.typedCommand(hostPath: "/tmp/a\nb.md") == nil)
+    }
+
     // MARK: - Files from Finder
 
     @Test

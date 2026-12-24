@@ -46,7 +46,7 @@ struct MactermConfigTests {
             "desktop-notifications = true",
             "notify-on-command-finish = unfocused",
             "notify-on-command-finish-action = no-bell,notify",
-            "scrollback-limit-bytes = unlimited",
+            "scrollback-limit-bytes = 500000000",
             "clipboard-paste-protection = false",
         ] {
             #expect(MactermConfig.defaults.contains { $0.line == line }, "missing: \(line)")
