@@ -15,6 +15,7 @@ struct PasswordPromptMonitorStateTests {
         var nonCanonical = false
         var screen = ""
         var asker = PasswordAsker.program(path: "/usr/bin/ssh", command: "/usr/bin/ssh prod", isProtected: true)
+        var sshTool: SSHTool?
         var localShellInForeground = true
         var enabled = true
         var authorized = true
@@ -55,6 +56,7 @@ struct PasswordPromptMonitorStateTests {
             probes.screenText = { _ in world.screen }
             probes.transcript = { _ in world.screen }
             probes.asker = { _ in world.asker }
+            probes.sshTool = { _ in world.sshTool }
             probes.foregroundIsLocalShell = { _ in world.localShellInForeground }
             probes.anchor = { _ in
                 world.anchorReads += 1
@@ -621,6 +623,21 @@ struct PasswordPromptMonitorStateTests {
         #expect(h.state.phase == "prompting")
         #expect(h.state.command == "/Users/e/bin/sudo ls")
         #expect(h.state.bubble == nil, "no autofill for another program's entry")
+    }
+
+    @Test
+    func the_passphrase_of_a_key_is_offered_only_with_ssh_in_front() {
+        let prompt = "Enter passphrase for key '/k':"
+        let script = PasswordAsker.program(path: "/bin/bash", command: "/bin/bash ./x.sh", isProtected: true)
+        for (asker, isSSH) in [(script, true), (script, false), (.shell, true), (.shell, false)] {
+            let h = Harness()
+            #expect(h.vault.save("made-up", for: PasswordEntryID(command: nil, prompt: prompt)))
+            h.world.asker = asker
+            h.world.sshTool = isSSH ? SSHTool(path: "/usr/bin/ssh", isProtected: true) : nil
+            h.prompt(prompt)
+            h.advance(0.3)
+            #expect(h.state.bubble == (isSSH ? "autofill" : nil))
+        }
     }
 
     @Test
