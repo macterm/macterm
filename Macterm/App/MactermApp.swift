@@ -26,9 +26,9 @@ struct MactermApp: App {
         // mutation has to land before `ghostty_init` captures environ.
         // See EnvironmentSetup for the full contract.
         EnvironmentSetup.runOnce()
-        // The tooltip delay of the whole app (`toolTipDelay`). AppKit reads
-        // this knob only from the standard defaults domain, so the
-        // Preferences seam can't carry it; register()
+        // Faster tooltips app-wide (macOS defaults to ~1.5s before a .help
+        // tooltip appears). AppKit reads this knob only from the standard
+        // defaults domain, so the Preferences seam can't carry it; register()
         // puts it in the volatile registration domain — never persisted, and
         // a user-set value in any real domain still wins — which is why this
         // doesn't breach the "never UserDefaults.standard in app code" rule.
@@ -46,16 +46,10 @@ struct MactermApp: App {
         // the overlay keeps it via `defaults write -g ApplePressAndHoldEnabled
         // true`, since NSGlobalDomain is searched ahead of registration.
         UserDefaults.standard.register(defaults: [
-            "NSInitialToolTipDelay": MactermApp.toolTipDelay,
+            "NSInitialToolTipDelay": 350,
             "ApplePressAndHoldEnabled": false,
         ])
     }
-
-    /// The tooltip delay, in milliseconds (issue 1198). With 350, 750 or
-    /// 1000 ms, or with no value, AppKit did not show a `.help` text when the
-    /// pointer came onto it from inside the window, or showed it only at
-    /// each second try. With 1500 ms it showed at 19 of 20 tries in Macterm.
-    static let toolTipDelay = 1500
 
     var body: some Scene {
         WindowGroup {
