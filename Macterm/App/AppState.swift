@@ -312,7 +312,12 @@ final class AppState {
         // A window that closes during Edit Cards keeps its edits.
         if let window = windowRegistry.state(for: nsWindow) {
             endEditingCards(in: window)
-            paneAreas.forget(window.id)
+            // The tabs that had this window's area, and the tab that it
+            // showed, take the area of a window that stays. A quit lays out
+            // nothing.
+            if paneAreas.forget(window.id), !AppTerminationState.isTerminating {
+                DispatchQueue.main.async { [weak self] in self?.layOutBackgroundTabs() }
+            }
         }
         windowRegistry.state(for: nsWindow)?.forgetPalette()
         WindowAppearance.forgetSidebarWidthRestore(for: nsWindow)
@@ -325,6 +330,7 @@ final class AppState {
     /// its palette keeps nothing.
     func windowWillHide(_ nsWindow: NSWindow) {
         windowRegistry.state(for: nsWindow)?.forgetPalette()
+        DispatchQueue.main.async { [weak self] in self?.terminalWindowVisibilityChanged(nsWindow) }
     }
 
     /// Make `window` key — what a click on it does. Goes through AppKit AND
@@ -1106,6 +1112,11 @@ final class AppState {
             guard let self, let window = windows.first(where: { $0.id == id }) else { return false }
             return nsWindow(for: window)?.inLiveResize ?? false
         }
+        areas.counts = { [weak self] id in
+            guard let self, let window = windows.first(where: { $0.id == id }) else { return true }
+            // Not minimized, and not hidden in place of a close.
+            return nsWindow(for: window)?.isVisible ?? true
+        }
         return areas
     }()
 
@@ -1488,6 +1499,12 @@ final class AppState {
         let onEvent: @Sendable (Notification) -> Void = { [weak self] _ in
             MainActor.assumeIsolated { self?.notePollEvent() }
         }
+        // A minimized window's pane area does not count
+        // (`PaneAreas.counts`), so the tabs that no window shows follow.
+        let onVisibility: @Sendable (Notification) -> Void = { [weak self] note in
+            nonisolated(unsafe) let window = note.object as? NSWindow
+            MainActor.assumeIsolated { self?.terminalWindowVisibilityChanged(window) }
+        }
         let tokens: [(NotificationCenter, NSObjectProtocol)] = [
             (center, center.addObserver(forName: .terminalPollEvent, object: nil, queue: .main, using: onEvent)),
             (center, center.addObserver(forName: .terminalSurfaceSized, object: nil, queue: .main) { [weak self] _ in
@@ -1511,6 +1528,12 @@ final class AppState {
             )),
             (center, center.addObserver(
                 forName: NSWindow.didChangeOcclusionStateNotification, object: nil, queue: .main, using: onEvent
+            )),
+            (center, center.addObserver(
+                forName: NSWindow.didMiniaturizeNotification, object: nil, queue: .main, using: onVisibility
+            )),
+            (center, center.addObserver(
+                forName: NSWindow.didDeminiaturizeNotification, object: nil, queue: .main, using: onVisibility
             )),
             // Wake is on NSWorkspace's own center, not the default one. A
             // timer whose fire date passed during sleep also fires once on

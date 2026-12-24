@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 @testable import Macterm
 import Testing
@@ -31,7 +32,7 @@ struct PaneAreasTests {
     private let project = UUID()
 
     @Test
-    func the_first_size_of_a_window_settles_at_once() {
+    func the_first_size_of_the_first_window_settles_at_once() {
         let clock = Clock()
         let areas = areas(clock)
         var count = 0
@@ -119,13 +120,75 @@ struct PaneAreasTests {
         let other = UUID()
         areas.report(CGSize(width: 400, height: 300), project: project, window: first) {}
         areas.report(CGSize(width: 1200, height: 800), project: project, window: second) {}
+        clock.runAll()
         areas.report(CGSize(width: 900, height: 600), project: UUID(), window: other) {}
+        clock.runAll()
         #expect(areas.area(forProjectShownIn: [first, second]) == CGSize(width: 1200, height: 800))
         #expect(areas.area(forProjectShownIn: [second, first]) == CGSize(width: 1200, height: 800))
         #expect(areas.area(forProjectShownIn: [first]) == CGSize(width: 400, height: 300))
         #expect(areas.area(forProjectShownIn: []) == CGSize(width: 900, height: 600))
         areas.forget(second)
         #expect(areas.area(forProjectShownIn: [first, second]) == CGSize(width: 400, height: 300))
+    }
+
+    /// SwiftUI can change the first size of a new window right after it, so
+    /// another window's first size waits, and the two sizes give one layout.
+    @Test
+    func the_first_size_of_another_window_waits() {
+        let clock = Clock()
+        let areas = areas(clock)
+        let second = UUID()
+        var count = 0
+        areas.report(CGSize(width: 800, height: 500), project: project, window: window) { count += 1 }
+        areas.report(CGSize(width: 1200, height: 800), project: project, window: second) { count += 1 }
+        areas.report(CGSize(width: 1200, height: 760), project: project, window: second) { count += 1 }
+        #expect(count == 1)
+        clock.runAll()
+        #expect(count == 2)
+        #expect(areas.area(forProjectShownIn: [second]) == CGSize(width: 1200, height: 760))
+    }
+
+    /// A window that does not count (minimized) is skipped while another
+    /// window counts.
+    @Test
+    func a_window_that_does_not_count_is_skipped() {
+        let clock = Clock()
+        let areas = areas(clock)
+        let minimized = UUID()
+        areas.report(CGSize(width: 800, height: 500), project: project, window: window) {}
+        areas.report(CGSize(width: 1200, height: 800), project: project, window: minimized) {}
+        clock.runAll()
+        areas.counts = { $0 != minimized }
+        #expect(areas.area(forProjectShownIn: [window, minimized]) == CGSize(width: 800, height: 500))
+        #expect(areas.area(forProjectShownIn: [minimized]) == CGSize(width: 800, height: 500))
+        areas.counts = { _ in false }
+        #expect(areas.area(forProjectShownIn: []) == CGSize(width: 1200, height: 800))
+    }
+
+    /// A settle of a window that does not count does not make it the window
+    /// that settled last.
+    @Test
+    func a_settle_of_a_window_that_does_not_count_keeps_its_order() {
+        let clock = Clock()
+        let areas = areas(clock)
+        let minimized = UUID()
+        areas.report(CGSize(width: 1200, height: 800), project: project, window: minimized) {}
+        areas.report(CGSize(width: 800, height: 500), project: project, window: window) {}
+        clock.runAll()
+        areas.counts = { $0 != minimized }
+        areas.report(CGSize(width: 1200, height: 800), project: UUID(), window: minimized) {}
+        areas.counts = { _ in true }
+        #expect(areas.area(forProjectShownIn: []) == CGSize(width: 800, height: 500))
+    }
+
+    @Test
+    func forget_says_whether_the_window_had_an_area() {
+        let clock = Clock()
+        let areas = areas(clock)
+        #expect(!areas.forget(window))
+        areas.report(CGSize(width: 800, height: 500), project: project, window: window) {}
+        #expect(areas.forget(window))
+        #expect(areas.area(forProjectShownIn: []) == nil)
     }
 
     /// A project, the tab that its window shows, and a second tab that no
@@ -193,5 +256,61 @@ struct PaneAreasTests {
         state.layOutBackgroundTab = { _, _ in [] }
         state.paneAreaChanged(CGSize(width: 800, height: 500), project: project.id, in: window)
         #expect(state.backgroundPaneSize(of: pane) == CGSize(width: 800, height: 500))
+    }
+
+    /// The close of a window gives the tabs that had its area the area of a
+    /// window that stays.
+    @Test
+    func a_closed_window_gives_its_tabs_the_area_of_a_window_that_stays() async throws {
+        let state = TestModel.appState()
+        let project = TestModel.project(state)
+        let small = state.canonicalWindowState(for: NSWindow(), proposed: WindowState(activeProjectID: project.id))
+        let largeWindow = NSWindow()
+        let large = state.canonicalWindowState(for: largeWindow, proposed: WindowState(activeProjectID: project.id))
+        let root = SplitNode.pane(Pane(projectPath: "/tmp", projectID: project.id))
+        let hidden = try #require(state.writer.tabCreate(in: project.id, root: root, focus: false))
+        var laidOut: [UUID: CGSize] = [:]
+        state.layOutBackgroundTab = { tab, size in
+            laidOut[tab.id] = size
+            return []
+        }
+        state.paneAreas.schedule = { _, work in DispatchQueue.main.async(execute: work) }
+        // The test's windows are not on screen.
+        state.paneAreas.counts = { _ in true }
+        state.paneAreaChanged(CGSize(width: 800, height: 500), project: project.id, in: small)
+        state.paneAreaChanged(CGSize(width: 1400, height: 900), project: project.id, in: large)
+        try await waitUntil { laidOut[hidden.id] == CGSize(width: 1400, height: 900) }
+        try #require(laidOut[hidden.id] == CGSize(width: 1400, height: 900))
+        state.windowDidClose(largeWindow)
+        try await waitUntil { laidOut[hidden.id] == CGSize(width: 800, height: 500) }
+        #expect(laidOut[hidden.id] == CGSize(width: 800, height: 500))
+    }
+
+    /// A minimize of a window lays out the tabs that no window shows at the
+    /// area of a window that counts.
+    @Test
+    func a_minimized_window_gives_its_tabs_the_area_of_a_window_that_counts() async throws {
+        let state = TestModel.appState()
+        let project = TestModel.project(state)
+        let small = state.canonicalWindowState(for: NSWindow(), proposed: WindowState(activeProjectID: project.id))
+        let largeWindow = NSWindow()
+        let large = state.canonicalWindowState(for: largeWindow, proposed: WindowState(activeProjectID: project.id))
+        let root = SplitNode.pane(Pane(projectPath: "/tmp", projectID: project.id))
+        let hidden = try #require(state.writer.tabCreate(in: project.id, root: root, focus: false))
+        var laidOut: [UUID: CGSize] = [:]
+        state.layOutBackgroundTab = { tab, size in
+            laidOut[tab.id] = size
+            return []
+        }
+        state.paneAreas.schedule = { _, work in DispatchQueue.main.async(execute: work) }
+        // The test's windows are not on screen.
+        state.paneAreas.counts = { _ in true }
+        state.paneAreaChanged(CGSize(width: 800, height: 500), project: project.id, in: small)
+        state.paneAreaChanged(CGSize(width: 1400, height: 900), project: project.id, in: large)
+        try await waitUntil { laidOut[hidden.id] == CGSize(width: 1400, height: 900) }
+        try #require(laidOut[hidden.id] == CGSize(width: 1400, height: 900))
+        state.paneAreas.counts = { $0 != large.id }
+        state.terminalWindowVisibilityChanged(largeWindow)
+        #expect(laidOut[hidden.id] == CGSize(width: 800, height: 500))
     }
 }

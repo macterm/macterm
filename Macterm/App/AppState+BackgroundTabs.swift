@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import Foundation
 
@@ -38,6 +39,13 @@ extension AppState {
             let resized = layOutBackgroundTab(tab, area)
             if !resized.isEmpty { _ = tabCycler.forgetPreviews(of: resized) }
         }
+    }
+
+    /// A terminal window was minimized, restored or hidden. Its pane area
+    /// counts only while the window is visible (`PaneAreas.counts`).
+    func terminalWindowVisibilityChanged(_ nsWindow: NSWindow?) {
+        guard let nsWindow, windowRegistry.state(for: nsWindow) != nil else { return }
+        layOutBackgroundTabs()
     }
 
     /// The size of `pane` in its tab, for a tab that no window shows. Nil
