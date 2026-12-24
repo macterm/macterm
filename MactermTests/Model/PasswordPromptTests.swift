@@ -21,7 +21,7 @@ struct PasswordPromptIdentityTests {
         PasswordPromptIdentity.entryID(prompt: prompt, asker: asker, sshTool: { sshTool })
     }
 
-    private let ssh = SSHTool(path: "/usr/bin/ssh", isProtected: true)
+    private let realSSH = SSHTool(path: "/usr/bin/ssh", isProtected: true)
 
     /// A program at `path`, as the process table reports it.
     private func program(_ command: String, protected: Bool = true) -> PasswordAsker {
@@ -106,8 +106,8 @@ struct PasswordPromptIdentityTests {
     @Test
     func key_passphrase_belongs_to_the_key_not_the_command() {
         let prompt = "Enter passphrase for key '/Users/e/.ssh/id_ed25519':"
-        let ssh = entryID(prompt: prompt, asker: program("/usr/bin/ssh prod"), sshTool: ssh)
-        let add = entryID(prompt: prompt, asker: program("/usr/bin/ssh-add"), sshTool: ssh)
+        let ssh = entryID(prompt: prompt, asker: program("/usr/bin/ssh prod"), sshTool: realSSH)
+        let add = entryID(prompt: prompt, asker: program("/usr/bin/ssh-add"), sshTool: realSSH)
         #expect(ssh?.command == nil)
         #expect(ssh == add)
         #expect(PasswordPromptIdentity.isKeyPassphrase("Enter passphrase for /Users/e/.ssh/id_rsa:"))
@@ -120,7 +120,7 @@ struct PasswordPromptIdentityTests {
     func a_program_that_runs_ssh_gets_the_entry_of_the_key() {
         let prompt = "Enter passphrase for key '/k':"
         for asker in [program("/bin/bash ./deploy.sh"), program("/usr/bin/git pull"), .shell] {
-            #expect(entryID(prompt: prompt, asker: asker, sshTool: ssh) == PasswordEntryID(command: nil, prompt: prompt))
+            #expect(entryID(prompt: prompt, asker: asker, sshTool: realSSH) == PasswordEntryID(command: nil, prompt: prompt))
         }
     }
 

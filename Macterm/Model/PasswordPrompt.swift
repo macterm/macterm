@@ -15,7 +15,7 @@ import Foundation
 /// Those two shared entries answer whoever asks, so only a program the user's
 /// own processes can't replace is filed under them (`PasswordAsker
 /// .isProtected`): anything else named `sudo` — a `~/bin/sudo` earlier on
-/// PATH — or printing a passphrase prompt is filed under itself, and is
+/// PATH — or printing a passphrase prompt is filed under its own path or command, and is
 /// never offered the real sudo's password or the key's passphrase.
 ///
 /// An empty `prompt` is an entry the user added for a command alone
@@ -126,7 +126,7 @@ enum PasswordPromptIdentity {
         case .unknown:
             return nil
         case .shell:
-            // With no ssh tool in front, the shell printed the prompt.
+            // With no ssh tool in front, nobody can say that ssh asks.
             if isKeyPassphrase(prompt) { return sshTool().map { keyEntryID(prompt: prompt, tool: $0) } }
             return PasswordEntryID(command: nil, prompt: prompt)
         case let .remote(scope, command):
