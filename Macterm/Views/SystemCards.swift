@@ -154,6 +154,11 @@ enum SystemChart {
     /// The space between the text of a medium card and its chart (Ethan,
     /// UI review 1176: the 12 pt before was too small).
     static let textGap: CGFloat = 20
+    /// The width of the text of a medium card: the widest text that a card
+    /// shows, "Pressure: Unknown" in English. With a fixed column the three
+    /// charts have one width, and a chart does not move when its number
+    /// gets longer (UI review 1182).
+    static let textColumn: CGFloat = 110
     /// The least height of the chart of a small or medium card. The chart
     /// takes the rest of the card's body, so that it ends as far from the
     /// bottom edge as from the side (UI review 1176).
@@ -394,6 +399,7 @@ struct CPUCardContent: View {
                         ))
                     }
                 }
+                .frame(width: SystemChart.textColumn, alignment: .leading)
                 chart(axis: false)
                     .frame(minHeight: SystemChart.smallMinHeight, idealHeight: SystemChart.smallMinHeight, maxHeight: .infinity)
             }
@@ -438,8 +444,8 @@ struct CPUCardContent: View {
 /// the used memory (Ethan, UI review 1124). It replaces the bar of the parts
 /// and the line of the used memory. Small: the used memory and the chart,
 /// with no legend and no axis. Medium: the used memory, the total and the
-/// pressure beside the chart, which takes the full height over one row of
-/// the legend (`MemoryLegend`, UI review 1151). Large: the used memory, the
+/// pressure beside a plain chart of the used memory, as the CPU card has
+/// (Ethan, UI review 1182: no stacked chart there). Large: the used memory, the
 /// total and the pressure over the chart, with its legend and an axis,
 /// which fills the rest of the card.
 struct MemoryCard: View {
@@ -526,23 +532,25 @@ struct MemoryCardContent: View {
                     .frame(minHeight: SystemChart.smallMinHeight, idealHeight: SystemChart.smallMinHeight, maxHeight: .infinity)
             }
         case .medium:
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .center, spacing: SystemChart.textGap) {
-                    // No space between the lines: the number, two lines and
-                    // the legend must leave room in the card's body, or the
-                    // card grows past the lattice (UI review 1176).
-                    VStack(alignment: .leading, spacing: 0) {
-                        SystemCardNumber(text: use.map { SystemCardText.bytes($0.used) })
-                        if let use {
-                            secondary(SystemCardText.ofTotal(use.total))
-                            secondary(SystemCardText.pressure(use.pressure))
-                        }
+            HStack(alignment: .center, spacing: SystemChart.textGap) {
+                VStack(alignment: .leading, spacing: 2) {
+                    SystemCardNumber(text: use.map { SystemCardText.bytes($0.used) })
+                    if let use {
+                        secondary(SystemCardText.ofTotal(use.total))
+                        secondary(SystemCardText.pressure(use.pressure))
                     }
-                    .fixedSize()
-                    MemoryStackChart(parts: parts, usedPercent: usedPercent, showsAxis: false, showsLegend: false)
-                        .frame(minHeight: SystemChart.smallMinHeight, idealHeight: SystemChart.smallMinHeight, maxHeight: .infinity)
                 }
-                MemoryLegend()
+                .frame(width: SystemChart.textColumn, alignment: .leading)
+                SystemLineChart(
+                    points: usedPercent,
+                    yDomain: 0 ... 100,
+                    accessibilityLabel: String(
+                        localized: "Memory used",
+                        comment: "Memory card: the accessibility label of the chart of the used memory"
+                    ),
+                    accessibilityValue: SystemCardText.chartValue(usedPercent) { SystemCardText.percent($0 / 100) }
+                )
+                .frame(minHeight: SystemChart.smallMinHeight, idealHeight: SystemChart.smallMinHeight, maxHeight: .infinity)
             }
         case .large:
             VStack(alignment: .leading, spacing: 8) {
@@ -611,31 +619,6 @@ struct MemoryStackChart: View {
     }
 }
 
-/// The legend of the Medium memory card: one row under the number and the
-/// chart, at the full width of the card. The chart's own legend goes under
-/// the chart, where it took two rows and most of the chart's height (UI
-/// review 1151).
-struct MemoryLegend: View {
-    var body: some View {
-        HStack(spacing: 10) {
-            ForEach(Array(MemoryCardContent.partNames.enumerated()), id: \.offset) { index, name in
-                Label {
-                    Text(verbatim: name)
-                } icon: {
-                    Circle()
-                        .fill(MemoryStackChart.colors[index])
-                        .frame(width: 7, height: 7)
-                }
-                .labelStyle(.titleAndIcon)
-            }
-        }
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .lineLimit(1)
-        .accessibilityHidden(true)
-    }
-}
-
 // MARK: - Network
 
 /// The Network card: the rate down and up of the interfaces that are up and
@@ -679,7 +662,7 @@ struct NetworkCardContent: View {
              .large:
             HStack(alignment: .center, spacing: SystemChart.textGap) {
                 rates
-                    .fixedSize()
+                    .frame(width: SystemChart.textColumn, alignment: .leading)
                 SystemLineChart(
                     points: points,
                     accessibilityLabel: String(localized: "Network rate", comment: "Network card: the accessibility label of the chart"),

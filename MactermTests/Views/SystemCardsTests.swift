@@ -281,4 +281,74 @@ struct SystemCardsTests {
         let trailing = CGFloat(bottom - inkBottom) / scale
         #expect(abs(leading - trailing) <= 2, "\(card): leading \(leading) pt, bottom \(trailing) pt")
     }
+
+    /// The text of a medium card has a fixed column, so the chart starts at
+    /// the same place on the CPU, Memory and Network cards, with a short
+    /// number and with a long one (UI review 1182: a chart got narrower
+    /// from 0 kB/s to 660 kB/s). The test draws the cards in a window and
+    /// finds the start of each chart in a row of pixels near the bottom of
+    /// the card, under the text.
+    @Test
+    func a_medium_chart_starts_at_the_same_place_on_each_card_and_with_each_number() async throws {
+        let points = (0 ..< 60).map { SystemChart.Point(id: $0, age: Double($0 * 2 - 120), value: 40 + Double($0 % 20), run: 0) }
+        let width = ProjectScreenGrid.length(CardSize.medium.span.columns)
+        let height = ProjectScreenGrid.height(CardSize.medium.span.rows)
+        func card(_ content: some View) -> some View {
+            SystemCardBox(title: "Card", symbol: "cpu", isRemote: false, accessibilityLabel: "") { content }
+                .frame(width: width, height: height)
+        }
+        func row(long: Bool) -> some View {
+            let use = MemoryReader.Use(
+                total: (long ? 512 : 8) * Self.gigabyte, app: (long ? 400 : 3) * Self.gigabyte, wired: Self.gigabyte,
+                compressed: Self.gigabyte, free: Self.gigabyte, pressure: long ? .warning : .normal
+            )
+            let load = CPUReader.Load(usage: long ? 1 : 0.05, cores: 10, loadAverage: [long ? 12.34 : 1.1])
+            let rate = NetworkReader.Rate(received: long ? 987_600_000 : 0, sent: long ? 660_000 : 0)
+            return HStack(spacing: 0) {
+                card(CPUCardContent(load: load, points: points, layout: .medium))
+                card(MemoryCardContent(use: use, parts: points, usedPercent: points, layout: .medium))
+                card(NetworkCardContent(rate: rate, points: points, layout: .medium))
+            }
+        }
+        let view = VStack(spacing: 0) {
+            row(long: false)
+            row(long: true)
+        }
+        .background(Color.white)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 3 * width, height: 2 * height),
+            styleMask: [.borderless], backing: .buffered, defer: false
+        )
+        window.appearance = NSAppearance(named: .aqua)
+        window.contentView = NSHostingView(rootView: view)
+        window.alphaValue = 0
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil) }
+        try await Task.sleep(for: .milliseconds(300))
+        let host = try #require(window.contentView)
+        host.layoutSubtreeIfNeeded()
+        let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: rep)
+        let scale = CGFloat(rep.pixelsWide) / host.bounds.width
+
+        func color(_ x: CGFloat, _ y: CGFloat) -> [CGFloat] {
+            guard let color = rep.colorAt(x: Int(x * scale), y: Int(y * scale))?.usingColorSpace(.sRGB) else { return [] }
+            return [color.redComponent, color.greenComponent, color.blueComponent]
+        }
+        var starts: [CGFloat] = []
+        for line in 0 ..< 2 {
+            for index in 0 ..< 3 {
+                let left = CGFloat(index) * width, top = CGFloat(line) * height
+                let fill = color(left + width / 2, top + 4)
+                // 17 pt above the bottom edge: in the chart, under the text.
+                let y = top + height - 17
+                let start = stride(from: left + 4, to: left + width - 4, by: 1 / scale).first { x in
+                    zip(color(x, y), fill).map { abs($0 - $1) }.reduce(0, +) > 0.06
+                }
+                try starts.append(#require(start) - left)
+            }
+        }
+        let first = try #require(starts.first)
+        #expect(starts.allSatisfy { abs($0 - first) <= 1 }, "chart starts: \(starts)")
+    }
 }
