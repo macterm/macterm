@@ -169,7 +169,7 @@ struct SidebarContent: View {
                 isPresented: showNewProjectButton && !footerInAccessory,
                 paintsFallbackBackground: !isOverlay
             ) {
-                SidebarFooter(padding: SidebarFooter.barPadding, onAdd: openAddMenu(above:))
+                SidebarFooter(padding: SidebarFooter.barPadding, onAdd: openAddMenu(from:))
             }
             .onChange(of: orderedItems, initial: true) { _, items in
                 presentation.orderedItems = items
@@ -283,8 +283,8 @@ struct SidebarContent: View {
             if #available(macOS 26.0, *) {
                 let context = AppCommandContext(appState: appState, projectStore: projectStore)
                 SidebarFooterAccessory(
-                    footer: AnyView(SidebarFooter(padding: SidebarFooterAccessory.footerPadding) { anchor in
-                        SidebarAddMenu.popUp(in: context, above: anchor)
+                    footer: AnyView(SidebarFooter(padding: SidebarFooterAccessory.footerPadding) { button in
+                        SidebarAddMenu.popUp(in: context, from: button)
                     }),
                     isOn: showNewProjectButton && !isOverlay,
                     isInstalled: $footerInAccessory
@@ -733,8 +733,8 @@ struct SidebarContent: View {
         appState.requestRemove(items, in: windowState, store: projectStore)
     }
 
-    private func openAddMenu(above anchor: NSView?) {
-        SidebarAddMenu.popUp(in: AppCommandContext(appState: appState, projectStore: projectStore), above: anchor)
+    private func openAddMenu(from button: NSView) {
+        SidebarAddMenu.popUp(in: AppCommandContext(appState: appState, projectStore: projectStore), from: button)
     }
 
     /// The New Project screen in this window's palette.
@@ -1218,9 +1218,8 @@ struct SidebarFooter: View {
     static let hitInset: CGFloat = 6
 
     let padding: EdgeInsets
-    /// Opens the menu above the view that it gets.
-    let onAdd: (NSView?) -> Void
-    @State private var anchor = SidebarAddMenuAnchor.Reference()
+    /// Opens the menu above the button that it gets.
+    let onAdd: (NSView) -> Void
 
     var body: some View {
         let title = String(
@@ -1229,19 +1228,15 @@ struct SidebarFooter: View {
             comment: "Accessibility label of the plus button at the foot of the sidebar"
         )
         HStack(spacing: 0) {
-            Button {
-                onAdd(anchor.view)
-            } label: {
-                Label(title, systemImage: "plus")
-                    .labelStyle(.iconOnly)
-                    .font(.body)
-                    .padding(Self.hitInset)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.borderless)
-            .fixedSize()
-            .background(SidebarAddMenuAnchor(reference: anchor))
-            .help(title)
+            // The hidden label gives the button the size and place that the
+            // measures above are for.
+            Label(title, systemImage: "plus")
+                .labelStyle(.iconOnly)
+                .font(.body)
+                .padding(Self.hitInset)
+                .hidden()
+                .overlay(SidebarAddButton(title: title, onPress: onAdd))
+                .fixedSize()
             Spacer()
         }
         .padding(padding)
