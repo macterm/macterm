@@ -310,7 +310,7 @@ final class LinkTransport: @unchecked Sendable {
         while !toPump.isEmpty {
             let written = toPump.withUnsafeBytes { Darwin.write(pump, $0.baseAddress, $0.count) }
             if written < 0 { return errno == EAGAIN || errno == EINTR }
-            toPump.removeFirst(written)
+            toPump.consume(written)
         }
         return true
     }

@@ -6,6 +6,24 @@ import Testing
 /// Covers the terminal NSView contracts that do not require a live surface.
 @MainActor
 struct GhosttyTerminalNSViewTests {
+    /// libghostty gives the bottom edge of the cursor's row from the top of
+    /// the view. The cell is the row itself, not the row below it (issue 1194).
+    @Test
+    func the_cursor_cell_is_the_row_of_the_cursor() {
+        let bounds = NSRect(x: 0, y: 0, width: 800, height: 400)
+        let firstRow = GhosttyTerminalNSView.cursorCellRect(imePoint: NSRect(x: 40, y: 20, width: 0, height: 20), in: bounds)
+        #expect(firstRow == NSRect(x: 40, y: 380, width: 1, height: 20))
+        let lastRow = GhosttyTerminalNSView.cursorCellRect(imePoint: NSRect(x: 40, y: 400, width: 0, height: 20), in: bounds)
+        #expect(lastRow == NSRect(x: 40, y: 0, width: 1, height: 20))
+    }
+
+    @Test
+    func a_cursor_that_scrolled_out_of_the_view_has_no_cell() {
+        let bounds = NSRect(x: 0, y: 0, width: 800, height: 400)
+        #expect(GhosttyTerminalNSView.cursorCellRect(imePoint: NSRect(x: 40, y: 440, width: 0, height: 20), in: bounds) == nil)
+        #expect(GhosttyTerminalNSView.cursorCellRect(imePoint: NSRect(x: 40, y: -20, width: 0, height: 20), in: bounds) == nil)
+    }
+
     @Test
     func terminalSurface_exposesGhosttyAccessibilityContract() {
         let view = GhosttyTerminalNSView(

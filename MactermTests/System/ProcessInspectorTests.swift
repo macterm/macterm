@@ -290,7 +290,7 @@ struct ProcessInspectorTests {
         let path = "/usr/bin/sudo"
         let asker = ProcessInspector.passwordAsker(path: path, argv: nil, isProtected: true, isSessionShell: { false }, isAlone: { true })
         #expect(asker == .program(path: path, command: path, isProtected: true))
-        #expect(PasswordPromptIdentity.entryID(prompt: "Password:", asker: asker)
+        #expect(PasswordPromptIdentity.entryID(prompt: "Password:", asker: asker, sshTool: { nil })
             == PasswordEntryID(command: "sudo", prompt: "Password:"))
     }
 
@@ -369,7 +369,7 @@ struct ProcessInspectorTests {
         let path = try #require(ProcessInspector.executablePath(pid: pid))
         #expect(asker == .program(path: path, command: path, isProtected: false))
         for prompt in ["Vault password:", "Enter passphrase for key '/k':"] {
-            #expect(PasswordPromptIdentity.entryID(prompt: prompt, asker: asker)
+            #expect(PasswordPromptIdentity.entryID(prompt: prompt, asker: asker, sshTool: { nil })
                 == PasswordEntryID(command: path, prompt: prompt))
         }
 
@@ -438,6 +438,34 @@ struct ProcessInspectorTests {
         defer { waitpid(member, nil, 0) }
         #expect(!ProcessInspector.isAloneInFront(pid: leader))
         kill(member, SIGKILL)
+    }
+
+    /// ssh waits for its proxy command here, and the script is the leader.
+    @Test
+    func the_ssh_that_a_script_runs_is_found_in_its_group() async throws {
+        let script = try spawnGroupLeader(["/bin/sh", "-c", "/usr/bin/ssh -F /dev/null -o ProxyCommand='sleep 30' none; true"])
+        defer { endGroup(script) }
+        #expect(await becomesTrue {
+            ProcessInspector.sshTool(inGroup: script) == SSHTool(path: "/usr/bin/ssh", isProtected: true)
+        })
+    }
+
+    @Test
+    func a_script_with_no_ssh_or_a_file_named_ssh_has_no_protected_ssh_tool() async throws {
+        let script = try spawnGroupLeader(["/bin/sh", "-c", "sleep 30; true"])
+        defer { endGroup(script) }
+        #expect(await becomesTrue { !ProcessInspector.isAloneInFront(pid: script) })
+        #expect(ProcessInspector.sshTool(inGroup: script) == nil)
+
+        let folder = FileManager.default.temporaryDirectory.appending(path: "ProcessInspectorTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let named = folder.appending(path: "ssh")
+        try copySigned("/bin/sleep", to: named)
+        let fake = try spawnGroupLeader(["/bin/sh", "-c", "'\(named.path)' 30; true"])
+        defer { endGroup(fake) }
+        #expect(await becomesTrue { ProcessInspector.sshTool(inGroup: fake) != nil })
+        #expect(ProcessInspector.sshTool(inGroup: fake)?.isProtected == false)
     }
 
     /// Starts a program in its own process group, as a shell does, or in

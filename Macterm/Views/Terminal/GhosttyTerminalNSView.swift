@@ -585,6 +585,9 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     /// Where the last right click landed, in view coordinates: the menu's
     /// Explain item points its popover there.
     private var contextMenuPoint: NSPoint?
+    /// The pasteboard whose content enables Paste in the menus. A test gives
+    /// one of its own, so it does not read or write the user's.
+    var pasteboard: NSPasteboard = .general
 
     init(
         paneID: UUID,
@@ -1157,15 +1160,16 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         .init(Preferences.shared.terminalSettings, scale: Double(window?.backingScaleFactor ?? layer?.contentsScale ?? 2.0))
     }
 
-    /// Runs `update`, which gives the surface a config whose window padding is
-    /// `padding`. Where the view has no room for the smallest grid with that
-    /// padding, the surface keeps its grid and draws clipped, as for a view
-    /// that is too small (`SurfaceSizeGate`). A new font size in the same
-    /// update is not held: libghostty applies it inside `update`.
-    func keepingReadableGrid(padding: SurfaceSizeGate.Padding, during update: () -> Void) {
-        guard let surface else { return }
+    /// Call before an update of the config whose window padding is `padding`,
+    /// and call the result after it. Where the view has no room for the
+    /// smallest grid with that padding, the surface keeps its grid and draws
+    /// clipped, as for a view that is too small (`SurfaceSizeGate`). A new
+    /// font size in the same update is not held: libghostty applies it with
+    /// the config.
+    func holdReadableGrid(padding: SurfaceSizeGate.Padding) -> () -> Void {
+        guard let surface else { return {} }
         let before = ghostty_surface_size(surface)
-        guard before.cell_width_px > 0, before.cell_height_px > 0 else { return update() }
+        guard before.cell_width_px > 0, before.cell_height_px > 0 else { return {} }
         let view = convertToBacking(bounds).size
         /// With no window, the backing size of the view is not known. The
         /// next window gives the surface its size.
@@ -1191,23 +1195,16 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
             let held = heldSize(before)
             ghostty_surface_set_size(surface, max(held.widthPx, before.width_px), max(held.heightPx, before.height_px))
         }
-        update()
-        let after = ghostty_surface_size(surface)
-        if viewIsAdmitted(after) {
-            // A surface that kept its grid until now takes its view's size.
-            applySurfaceSize(view, padding: padding)
-            return
-        }
-        let held = heldSize(after)
-        ghostty_surface_set_size(surface, held.widthPx, held.heightPx)
-        // A libghostty without fork patch 0035 gives an open surface no new
-        // padding, so the held size has more columns than before. The old
-        // size holds the grid then.
-        let result = ghostty_surface_size(surface)
-        if result.cell_width_px == before.cell_width_px, result.cell_height_px == before.cell_height_px,
-           result.columns > before.columns || result.rows > before.rows
-        {
-            ghostty_surface_set_size(surface, before.width_px, before.height_px)
+        return { [self] in
+            guard self.surface == surface else { return }
+            let after = ghostty_surface_size(surface)
+            if viewIsAdmitted(after) {
+                // A surface that kept its grid until now takes its view's size.
+                applySurfaceSize(view, padding: padding)
+                return
+            }
+            let held = heldSize(after)
+            ghostty_surface_set_size(surface, held.widthPx, held.heightPx)
         }
     }
 
@@ -1278,6 +1275,7 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
             if let window { FocusRestoration.terminalTookKeys(in: window) }
             syncSurfaceFocus(true)
             if surface != nil { onFocus?() }
+            EditMenuKeys.scheduleSync()
         }
         return result
     }
@@ -1289,7 +1287,10 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         // `_markedRange` and kill plain-key input in this pane for good.
         discardMarkedText()
         let result = super.resignFirstResponder()
-        if result { syncSurfaceFocus(false) }
+        if result {
+            syncSurfaceFocus(false)
+            EditMenuKeys.scheduleSync()
+        }
         return result
     }
 
@@ -1485,6 +1486,13 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         // posted a poll event per pane per keypress.
         guard window?.firstResponder === self || window?.firstResponder === inputContext else { return false }
         onInteraction?()
+        return performBinding(for: event)
+    }
+
+    /// Run ghostty's binding of a chord with ⌘, ⌃ or ⌥. False when ghostty
+    /// binds nothing to it. `performKeyEquivalent` asks first; the Edit menu
+    /// gives a chord that reaches its Copy or Paste back to it.
+    func performBinding(for event: NSEvent) -> Bool {
         guard event.type == .keyDown, let surface else { return false }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         guard flags.contains(.command) || flags.contains(.control) || flags.contains(.option) else { return false }
@@ -1796,12 +1804,12 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
 
     private func contextMenu() -> NSMenu {
         let menu = NSMenu(title: String(localized: "Terminal", comment: "Title of the right-click menu of a pane"))
-        // Auto-enabling would override every `isEnabled` below: with no
-        // `validateMenuItem` on the target, AppKit enables any item whose target
-        // responds to its action, which is what kept Paste enabled on an empty
-        // pasteboard. Off, the explicit states (Paste, Jump to Top/Bottom) hold.
+        // Auto-enabling would override every `isEnabled` below: the items
+        // target this view, and its `validateMenuItem` answers only the Edit
+        // menu's actions. Off, the explicit states (Paste, Jump to Top/Bottom)
+        // hold.
         menu.autoenablesItems = false
-        if let surface, ghostty_surface_has_selection(surface) {
+        if canCopy {
             let copy = NSMenuItem(title: String(localized: "Copy"), action: #selector(handleCopy), keyEquivalent: "")
             copy.target = self
             GhosttyKeyEquivalent.apply(action: "copy_to_clipboard", in: GhosttyApp.shared.config, to: copy)
@@ -1809,7 +1817,7 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         }
         let paste = NSMenuItem(title: String(localized: "Paste"), action: #selector(handlePaste), keyEquivalent: "")
         paste.target = self
-        paste.isEnabled = GhosttyCallbacks.hasPasteboardContent()
+        paste.isEnabled = canPaste
         GhosttyKeyEquivalent.apply(action: "paste_from_clipboard", in: GhosttyApp.shared.config, to: paste)
         menu.addItem(paste)
         if OnDeviceModel.availability == .available {
@@ -1857,7 +1865,7 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     }
 
     @objc
-    private func handleCopy() {
+    func handleCopy() {
         sendBindingAction("copy_to_clipboard")
     }
 
@@ -1920,7 +1928,7 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
     }
 
     @objc
-    private func handlePaste() {
+    func handlePaste() {
         onInteraction?()
         window?.makeFirstResponder(self)
         // ghostty's own paste, as ⌘V: it brackets the text and obeys
@@ -2170,7 +2178,14 @@ extension GhosttyTerminalNSView {
         var x: Double = 0, y: Double = 0, w: Double = 0, h: Double = 0
         ghostty_surface_ime_point(surface, &x, &y, &w, &h)
         guard h > 0 else { return nil }
-        let rect = NSRect(x: x, y: bounds.height - y - h, width: max(w, 1), height: h)
+        return Self.cursorCellRect(imePoint: NSRect(x: x, y: y, width: w, height: h), in: bounds)
+    }
+
+    /// The cell in view coordinates, from libghostty's IME point. The point's
+    /// y is the bottom edge of the cursor's row, measured from the top of the
+    /// view, so the row goes up from it.
+    static func cursorCellRect(imePoint point: NSRect, in bounds: NSRect) -> NSRect? {
+        let rect = NSRect(x: point.minX, y: bounds.height - point.minY, width: max(point.width, 1), height: point.height)
         return bounds.intersects(rect) ? rect.intersection(bounds) : nil
     }
 
