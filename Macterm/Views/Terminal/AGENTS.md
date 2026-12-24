@@ -19,8 +19,8 @@ This file loads when you work in `Macterm/Views/Terminal/`. The root `AGENTS.md`
 
 ## Edit → Copy and Paste (issue 1146)
 
-- **The pane answers the Edit menu's own items** (`GhosttyTerminalNSView+EditMenu.swift`): `copy:` and `paste:`, with `validateMenuItem`. Never put a key on a SwiftUI menu item from code: SwiftUI builds the items again at each update of the menu.
-- **The item shows ghostty's key** (`GhosttyKeyEquivalent`, as the context menu), set at each validation. `canCopy` and `canPaste` enable both menus.
+- **The pane answers the Edit menu's own items** (`GhosttyTerminalNSView+EditMenu.swift`): `copy:` and `paste:`, with `validateMenuItem`. `canCopy` and `canPaste` enable the Edit menu and the context menu.
+- **`EditMenuKeys` is the one writer of the items' keys** (UI review 1190). The key belongs to the view that gets the action: a terminal shows ghostty's key (`GhosttyKeyEquivalent`), any other view ⌘C and ⌘V. Validation never sets a key: SwiftUI keeps a key that code set until it builds the items again, so the next view inherits it.
 - **A chord stays ghostty's.** A chord with ⌘, ⌃ or ⌥ that reaches `copy:` or `paste:` goes to `performBinding(for:)`, never to the action (`EditMenuInvocation.chord`). A pick runs `copy_to_clipboard` or `paste_from_clipboard`.
 
 ## Copy mode (fork patches 0013 to 0018)

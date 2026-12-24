@@ -489,6 +489,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // secure-input shield under zmx (libghostty's own check can't see the
         // session's tty).
         PasswordPromptMonitor.shared.start()
+        // The Edit menu's Copy and Paste show the keys of the view that has
+        // the focus.
+        EditMenuKeys.start()
         // Re-apply on every config change. `.mactermConfigDidChange` fires
         // more often than a file reload (a window-opacity drag posts it too),
         // which is harmless: `applyActivationPolicy` only calls AppKit when

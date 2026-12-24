@@ -1281,6 +1281,7 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
             if let window { FocusRestoration.terminalTookKeys(in: window) }
             syncSurfaceFocus(true)
             if surface != nil { onFocus?() }
+            EditMenuKeys.scheduleSync()
         }
         return result
     }
@@ -1292,7 +1293,10 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         // `_markedRange` and kill plain-key input in this pane for good.
         discardMarkedText()
         let result = super.resignFirstResponder()
-        if result { syncSurfaceFocus(false) }
+        if result {
+            syncSurfaceFocus(false)
+            EditMenuKeys.scheduleSync()
+        }
         return result
     }
 

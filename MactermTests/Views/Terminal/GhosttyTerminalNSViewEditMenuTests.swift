@@ -25,18 +25,12 @@ struct GhosttyTerminalNSViewEditMenuTests {
         return (view, window)
     }
 
-    /// An item as SwiftUI builds it, with a key that the pane must replace.
+    /// An item as SwiftUI builds it. Validation leaves its key alone
+    /// (`EditMenuKeys` owns it).
     private func menuItem(_ action: Selector) -> NSMenuItem {
         let item = NSMenuItem(title: "", action: action, keyEquivalent: "x")
         item.keyEquivalentModifierMask = [.option]
         return item
-    }
-
-    /// The key that ghostty's loaded config gives `action`.
-    private func ghosttyKey(_ action: String) -> (String, NSEvent.ModifierFlags) {
-        let item = NSMenuItem()
-        GhosttyKeyEquivalent.apply(action: action, in: GhosttyApp.shared.config, to: item)
-        return (item.keyEquivalent, item.keyEquivalentModifierMask)
     }
 
     private func feed(_ view: GhosttyTerminalNSView, _ text: String) throws {
@@ -49,7 +43,7 @@ struct GhosttyTerminalNSViewEditMenuTests {
     }
 
     @Test
-    func copy_is_on_with_a_selection_and_shows_ghosttys_key() async throws {
+    func copy_is_on_with_a_selection_and_keeps_the_items_key() async throws {
         let (view, window) = try makeLiveView()
         defer {
             view.pasteboard.releaseGlobally()
@@ -58,9 +52,7 @@ struct GhosttyTerminalNSViewEditMenuTests {
         }
         let copy = menuItem(#selector(GhosttyTerminalNSView.copy(_:)))
         #expect(!view.validateMenuItem(copy))
-        let key = ghosttyKey("copy_to_clipboard")
-        #expect(copy.keyEquivalent == key.0)
-        #expect(copy.keyEquivalentModifierMask == key.1)
+        #expect(copy.keyEquivalent == "x" && copy.keyEquivalentModifierMask == [.option])
 
         try feed(view, "hello world\r\n")
         for _ in 0 ..< 200 where view.readText(area: GHOSTTY_POINT_ACTIVE)?.contains("world") != true {
@@ -71,7 +63,7 @@ struct GhosttyTerminalNSViewEditMenuTests {
     }
 
     @Test
-    func paste_is_on_when_the_pasteboard_has_content_and_shows_ghosttys_key() throws {
+    func paste_is_on_when_the_pasteboard_has_content_and_keeps_the_items_key() throws {
         let (view, window) = try makeLiveView()
         defer {
             view.pasteboard.releaseGlobally()
@@ -80,9 +72,7 @@ struct GhosttyTerminalNSViewEditMenuTests {
         }
         let paste = menuItem(#selector(GhosttyTerminalNSView.paste(_:)))
         #expect(!view.validateMenuItem(paste))
-        let key = ghosttyKey("paste_from_clipboard")
-        #expect(paste.keyEquivalent == key.0)
-        #expect(paste.keyEquivalentModifierMask == key.1)
+        #expect(paste.keyEquivalent == "x" && paste.keyEquivalentModifierMask == [.option])
 
         view.pasteboard.clearContents()
         view.pasteboard.setString("text", forType: .string)
