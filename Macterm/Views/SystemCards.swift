@@ -317,9 +317,28 @@ struct SystemCardBox<Content: View>: View {
 private struct SystemCardNumber: View {
     let text: String?
 
+    static let size: CGFloat = 26
+    static let weight: Font.Weight = .semibold
+
+    /// The space above the capitals of a line of `font`: a smaller font has
+    /// less of it, so its text starts higher in a card.
+    static func capTop(of font: NSFont) -> CGFloat {
+        font.ascender - font.capHeight
+    }
+
+    /// How much lower the first line of the Network card goes in a small
+    /// card, so that its capitals start where the number of the CPU and
+    /// Memory cards starts (UI review 1199). It is the difference between
+    /// the metrics of the two fonts, so it follows a change of either.
+    static var networkTopInset: CGFloat {
+        let number = NSFont.systemFont(ofSize: size, weight: .semibold)
+        let rate = NSFont.preferredFont(forTextStyle: .title3)
+        return max(capTop(of: number) - capTop(of: rate), 0)
+    }
+
     var body: some View {
         Text(verbatim: text ?? SystemCardText.noValue)
-            .font(.system(size: 26, weight: .semibold))
+            .font(.system(size: Self.size, weight: Self.weight))
             .monospacedDigit()
             .foregroundStyle(text == nil ? .tertiary : .primary)
             .lineLimit(1)
@@ -439,15 +458,14 @@ struct CPUCardContent: View {
 
 // MARK: - Memory
 
-/// The Memory card: one stacked area chart of app, wired and compressed
-/// memory over 2 minutes, in percent of the total, so that its top edge is
-/// the used memory (Ethan, UI review 1124). It replaces the bar of the parts
-/// and the line of the used memory. Small: the used memory and the chart,
-/// with no legend and no axis. Medium: the used memory, the total and the
-/// pressure beside a plain chart of the used memory, as the CPU card has
-/// (Ethan, UI review 1182: no stacked chart there). Large: the used memory, the
-/// total and the pressure over the chart, with its legend and an axis,
-/// which fills the rest of the card.
+/// The Memory card. Small: the used memory over a plain 2-minute chart of
+/// the used memory, as the CPU card has. Medium: the used memory, the total
+/// and the pressure beside that chart (Ethan, UI reviews 1182 and 1199: no
+/// stacked chart in these sizes). Large: the used memory, the total and the
+/// pressure over one stacked area chart of app, wired and compressed memory
+/// in percent of the total, so that its top edge is the used memory (Ethan,
+/// UI review 1124), with its legend and an axis, which fills the rest of
+/// the card.
 struct MemoryCard: View {
     let project: Project
     let size: CardSize
@@ -528,7 +546,7 @@ struct MemoryCardContent: View {
         case .small:
             VStack(alignment: .leading, spacing: 6) {
                 SystemCardNumber(text: use.map { SystemCardText.bytes($0.used) })
-                MemoryStackChart(parts: parts, usedPercent: usedPercent, showsAxis: false, showsLegend: false)
+                usedChart
                     .frame(minHeight: SystemChart.smallMinHeight, idealHeight: SystemChart.smallMinHeight, maxHeight: .infinity)
             }
         case .medium:
@@ -541,16 +559,8 @@ struct MemoryCardContent: View {
                     }
                 }
                 .frame(width: SystemChart.textColumn, alignment: .leading)
-                SystemLineChart(
-                    points: usedPercent,
-                    yDomain: 0 ... 100,
-                    accessibilityLabel: String(
-                        localized: "Memory used",
-                        comment: "Memory card: the accessibility label of the chart of the used memory"
-                    ),
-                    accessibilityValue: SystemCardText.chartValue(usedPercent) { SystemCardText.percent($0 / 100) }
-                )
-                .frame(minHeight: SystemChart.smallMinHeight, idealHeight: SystemChart.smallMinHeight, maxHeight: .infinity)
+                usedChart
+                    .frame(minHeight: SystemChart.smallMinHeight, idealHeight: SystemChart.smallMinHeight, maxHeight: .infinity)
             }
         case .large:
             VStack(alignment: .leading, spacing: 8) {
@@ -562,7 +572,7 @@ struct MemoryCardContent: View {
                     Spacer(minLength: 8)
                     if let use { secondary(SystemCardText.pressure(use.pressure)) }
                 }
-                MemoryStackChart(parts: parts, usedPercent: usedPercent, showsAxis: true, showsLegend: true)
+                MemoryStackChart(parts: parts, usedPercent: usedPercent)
                     .frame(minHeight: SystemChart.largeMinHeight, idealHeight: SystemChart.largeMinHeight, maxHeight: .infinity)
             }
         }
@@ -574,23 +584,36 @@ struct MemoryCardContent: View {
             .foregroundStyle(.secondary)
             .lineLimit(1)
     }
+
+    /// The plain chart of the used memory of a small and a medium card, as
+    /// the CPU card has (Ethan, UI reviews 1182 and 1199).
+    private var usedChart: some View {
+        SystemLineChart(
+            points: usedPercent,
+            yDomain: 0 ... 100,
+            accessibilityLabel: String(
+                localized: "Memory used",
+                comment: "Memory card: the accessibility label of the chart of the used memory"
+            ),
+            accessibilityValue: SystemCardText.chartValue(usedPercent) { SystemCardText.percent($0 / 100) }
+        )
+    }
 }
 
-/// The stacked area chart of the Memory card: Swift Charts' own stacking of
+/// The stacked area chart of the Large Memory card, with its axis and
+/// legend: Swift Charts' own stacking of
 /// one `AreaMark` for each part, on a scale of 0 to 100. Each part of each
 /// run is its own series, so no area crosses a gap. The colors are fixed
 /// system colors, the identity of each part (root `AGENTS.md`).
 struct MemoryStackChart: View {
     let parts: [SystemChart.Point]
     let usedPercent: [SystemChart.Point]
-    let showsAxis: Bool
-    let showsLegend: Bool
 
     static let colors = [Color(nsColor: .systemBlue), Color(nsColor: .systemGreen), Color(nsColor: .systemOrange)]
 
     var body: some View {
         let names = MemoryCardContent.partNames
-        let chart = Chart(parts) { point in
+        Chart(parts) { point in
             AreaMark(
                 x: .value(SystemChart.Plot.time, point.age),
                 y: .value(SystemChart.Plot.value, point.value),
@@ -604,18 +627,13 @@ struct MemoryStackChart: View {
         .chartYScale(domain: 0 ... 100)
         .chartXAxis(.hidden)
         .chartYAxis { SystemChart.percentAxis }
-        .chartYAxis(showsAxis ? .automatic : .hidden)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: String(
             localized: "Memory used",
             comment: "Memory card: the accessibility label of the chart of the used memory"
         )))
         .accessibilityValue(Text(verbatim: SystemCardText.chartValue(usedPercent) { SystemCardText.percent($0 / 100) }))
-        if showsLegend {
-            chart.chartLegend(position: .bottom, alignment: .leading, spacing: 4)
-        } else {
-            chart.chartLegend(.hidden)
-        }
+        .chartLegend(position: .bottom, alignment: .leading, spacing: 4)
     }
 }
 
@@ -658,6 +676,7 @@ struct NetworkCardContent: View {
         switch layout {
         case .small:
             rates
+                .padding(.top, SystemCardNumber.networkTopInset)
         case .medium,
              .large:
             HStack(alignment: .center, spacing: SystemChart.textGap) {

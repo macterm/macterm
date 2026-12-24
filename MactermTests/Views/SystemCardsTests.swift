@@ -351,4 +351,59 @@ struct SystemCardsTests {
         let first = try #require(starts.first)
         #expect(starts.allSatisfy { abs($0 - first) <= 1 }, "chart starts: \(starts)")
     }
+
+    /// The text of the small CPU, Memory and Network cards starts at one
+    /// height (UI review 1199): the first line of the Network card is a
+    /// smaller font than the number of the others, with less space above
+    /// its capitals. The test draws the cards in a window and finds the
+    /// first row of ink under the title of each card.
+    @Test
+    func the_text_of_the_small_cards_starts_at_one_height() async throws {
+        let points = (0 ..< 60).map { SystemChart.Point(id: $0, age: Double($0 * 2 - 120), value: 40 + Double($0 % 20), run: 0) }
+        let side = ProjectScreenGrid.length(CardSize.small.span.columns)
+        func card(_ content: some View) -> some View {
+            SystemCardBox(title: "Card", symbol: "cpu", isRemote: false, accessibilityLabel: "") { content }
+                .frame(width: side, height: side)
+        }
+        let view = HStack(spacing: 0) {
+            card(CPUCardContent(load: CPUReader.Load(usage: 0.06, cores: 10), points: points, layout: .small))
+            card(MemoryCardContent(use: Self.use, parts: points, usedPercent: points, layout: .small))
+            card(NetworkCardContent(rate: NetworkReader.Rate(received: 602_000, sent: 12000), points: points, layout: .small))
+        }
+        .background(Color.white)
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 3 * side, height: side),
+            styleMask: [.borderless], backing: .buffered, defer: false
+        )
+        window.appearance = NSAppearance(named: .aqua)
+        window.contentView = NSHostingView(rootView: view)
+        window.alphaValue = 0
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil) }
+        try await Task.sleep(for: .milliseconds(300))
+        let host = try #require(window.contentView)
+        host.layoutSubtreeIfNeeded()
+        let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: rep)
+        let scale = CGFloat(rep.pixelsWide) / host.bounds.width
+
+        func color(_ x: CGFloat, _ y: CGFloat) -> [CGFloat] {
+            guard let color = rep.colorAt(x: Int(x * scale), y: Int(y * scale))?.usingColorSpace(.sRGB) else { return [] }
+            return [color.redComponent, color.greenComponent, color.blueComponent]
+        }
+        var tops: [CGFloat] = []
+        for index in 0 ..< 3 {
+            let left = CGFloat(index) * side
+            let fill = color(left + side / 2, 4)
+            // Strong ink only (the text), from under the title (32 pt).
+            let top = stride(from: 32, to: side, by: 1 / scale).first { y in
+                stride(from: left + 8, to: left + side / 2, by: 1 / scale).contains { x in
+                    zip(color(x, y), fill).map { abs($0 - $1) }.reduce(0, +) > 0.3
+                }
+            }
+            try tops.append(#require(top))
+        }
+        let first = try #require(tops.first)
+        #expect(tops.allSatisfy { abs($0 - first) <= 1 }, "text tops: \(tops)")
+    }
 }
