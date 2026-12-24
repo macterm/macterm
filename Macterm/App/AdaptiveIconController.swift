@@ -218,8 +218,8 @@ final class AdaptiveIconController {
     /// cannot be read with certainty (`GhosttyApp.splitThemeColors`).
     private func paint(for appearance: AdaptiveIconRequest.Appearance) -> AdaptiveIcon.Paint? {
         let app = GhosttyApp.shared
-        let scheme = app.windowScheme(forSystem: appearance == .light ? .light : .dark)
-        guard app.themeHasTwoSides, scheme != app.windowScheme else {
+        let scheme = app.terminalScheme(forSystem: appearance == .light ? .light : .dark)
+        guard app.themeHasTwoSides, scheme != app.terminalScheme else {
             return themeColors().flatMap { AdaptiveIcon.paint(for: $0) }
         }
         guard let colors = app.splitThemeColors(scheme), let theme = AdaptiveIcon.ThemeColors(colors) else {

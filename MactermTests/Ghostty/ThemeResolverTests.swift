@@ -40,6 +40,6 @@ struct ThemeResolverTests {
 
     @Test
     func theSideLayerIsAPlainThemeLine() {
-        #expect(ThemeResolver.sideLayer("Builtin Tango Dark") == "theme = Builtin Tango Dark\n")
+        #expect(ThemeResolver.sideLayer("Builtin Tango Dark") == "theme = light:Builtin Tango Dark,dark:Builtin Tango Dark\n")
     }
 }

@@ -1089,12 +1089,12 @@ final class GhosttyTerminalNSView: NSView, ScrollbarSurface {
         syncColorScheme()
     }
 
-    /// Push the app's scheme into libghostty — `GhosttyApp.windowScheme`,
+    /// Push the terminal's scheme into libghostty — `GhosttyApp.terminalScheme`,
     /// never this view's `effectiveAppearance`, which our own
     /// preferredColorScheme pins (issue #144).
     func syncColorScheme() {
         guard let surface else { return }
-        let isDark = GhosttyApp.shared.windowScheme == .dark
+        let isDark = GhosttyApp.shared.terminalScheme == .dark
         ghostty_surface_set_color_scheme(surface, isDark ? GHOSTTY_COLOR_SCHEME_DARK : GHOSTTY_COLOR_SCHEME_LIGHT)
     }
 

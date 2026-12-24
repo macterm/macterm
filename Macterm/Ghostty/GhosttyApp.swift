@@ -89,6 +89,9 @@ final class GhosttyApp {
     private struct SplitSides {
         var light: ResolvedColors
         var dark: ResolvedColors?
+        /// The user's `window-theme`, before libghostty turns `auto` into
+        /// `system` for the split.
+        var windowTheme: WindowTheme
     }
 
     private init() {
@@ -174,10 +177,10 @@ final class GhosttyApp {
     private func systemAppearanceMayHaveChanged() {
         let scheme = Self.readSystemScheme()
         guard scheme != systemScheme else { return }
-        let oldScheme = windowScheme
+        let oldScheme = terminalScheme
         systemScheme = scheme
         logger.info("system appearance changed: \(scheme == .dark ? "dark" : "light", privacy: .public)")
-        appearanceDidChange(schemeChanged: windowScheme != oldScheme)
+        appearanceDidChange(schemeChanged: terminalScheme != oldScheme)
     }
 
     // MARK: - Window theme (`window-theme`, `set_window_theme`)
@@ -192,23 +195,48 @@ final class GhosttyApp {
         WindowTheme.resolve(configValue: read(WindowTheme.key))
     }
 
-    /// The light or dark scheme of the app: the chrome
-    /// (`MactermTheme.colorScheme`), and the scheme that each surface gets,
-    /// which picks the side of a `theme = light:X,dark:Y` split and which
-    /// programs read. Ghostty.app sets `NSApp.appearance` from the same rule
-    /// and gives the surfaces its effective appearance. See `WindowTheme`.
+    /// The light or dark look of the windows (`MactermTheme.colorScheme`).
+    /// It is `terminalScheme`, except for a split with two different sides
+    /// and no `window-theme` of the user. libghostty gives `system` there,
+    /// but a side can have a background of the other kind (a light theme as
+    /// the dark side). The window then follows the background of the side in
+    /// use, as for a theme with one side.
+    var windowScheme: ThemeResolver.Scheme {
+        windowScheme(forSystem: systemScheme)
+    }
+
+    /// The look of the windows if the system were on `system`.
+    func windowScheme(forSystem system: ThemeResolver.Scheme) -> ThemeResolver.Scheme {
+        let side = terminalScheme(forSystem: system)
+        guard let configured = splitSides?.windowTheme, let background = splitThemeColors(side)?.background else {
+            return side
+        }
+        return WindowTheme.scheme(
+            configured: configured,
+            override: windowThemeOverride,
+            system: system,
+            backgroundIsLight: nsColor(background).prefersDarkForeground
+        )
+    }
+
+    /// The scheme that each surface gets, which picks the side of a
+    /// `theme = light:X,dark:Y` split and which programs read. Ghostty.app
+    /// sets `NSApp.appearance` from the same rule and gives the surfaces its
+    /// effective appearance. See `WindowTheme`. It never follows the
+    /// background of a split: a light theme as the dark side would then
+    /// pick the light side.
     ///
     /// `auto` reads the background off the app config, never
     /// `backgroundColor`: its theme-file fallback reads this scheme. For a
     /// split with two different sides libghostty turns `auto` into `system`,
     /// so the app config holds `auto` only for a theme with one side.
-    var windowScheme: ThemeResolver.Scheme {
-        windowScheme(forSystem: systemScheme)
+    var terminalScheme: ThemeResolver.Scheme {
+        terminalScheme(forSystem: systemScheme)
     }
 
-    /// The scheme of the app if the system were on `system`, with the keys
-    /// and the override of now.
-    func windowScheme(forSystem system: ThemeResolver.Scheme) -> ThemeResolver.Scheme {
+    /// The scheme of the surfaces if the system were on `system`, with the
+    /// keys and the override of now.
+    func terminalScheme(forSystem system: ThemeResolver.Scheme) -> ThemeResolver.Scheme {
         WindowTheme.scheme(
             configured: windowTheme,
             override: windowThemeOverride,
@@ -221,10 +249,10 @@ final class GhosttyApp {
     /// key.
     func setWindowThemeOverride(_ override: WindowTheme.Override?) {
         guard override != windowThemeOverride else { return }
-        let oldScheme = windowScheme
+        let oldScheme = terminalScheme
         windowThemeOverride = override
         logger.info("window theme override: \(String(describing: override), privacy: .public)")
-        appearanceDidChange(schemeChanged: windowScheme != oldScheme)
+        appearanceDidChange(schemeChanged: terminalScheme != oldScheme)
     }
 
     /// Re-derive the chrome after the system scheme, the override or the key
@@ -301,7 +329,7 @@ final class GhosttyApp {
             if let newDisabledCursor { ghostty_config_free(newDisabledCursor) }
             return result
         }
-        let oldScheme = windowScheme
+        let oldScheme = terminalScheme
         // The new config goes to every surface, so a preview ends here.
         let preview = themePreview
         themePreview = nil
@@ -327,7 +355,7 @@ final class GhosttyApp {
         if let old = disabledCursorConfig { ghostty_config_free(old) }
         disabledCursorConfig = newDisabledCursor
         // A changed `window-theme` or background can change the scheme.
-        if windowScheme != oldScheme {
+        if terminalScheme != oldScheme {
             resyncSurfaceScheme()
         }
         configVersion += 1
@@ -394,7 +422,7 @@ final class GhosttyApp {
     func previewTheme(_ theme: String?) {
         guard let app, let config else { return }
         guard theme != themePreview?.theme else { return }
-        let oldScheme = windowScheme
+        let oldScheme = terminalScheme
         let previous = themePreview
         if let theme {
             let layer = "theme = \(TerminalSettings.themeValue(light: theme, dark: theme))\n"
@@ -417,8 +445,8 @@ final class GhosttyApp {
         }
         // The app and every surface have their new config now.
         previous?.free()
-        // The window's light or dark look follows the theme in view.
-        if windowScheme != oldScheme {
+        // The surfaces get the scheme of the theme in view.
+        if terminalScheme != oldScheme {
             resyncSurfaceScheme()
         }
         configVersion += 1
@@ -524,7 +552,7 @@ final class GhosttyApp {
     /// a theme with one side.
     var backgroundColor: NSColor {
         if let rgb = resolvedColors?.background { return nsColor(rgb) }
-        if let rgb = splitThemeColors(windowScheme)?.background { return nsColor(rgb) }
+        if let rgb = splitThemeColors(terminalScheme)?.background { return nsColor(rgb) }
         return read(Keys.background) ?? Self.fallbackBackground
     }
 
@@ -559,14 +587,14 @@ final class GhosttyApp {
 
     var foregroundColor: NSColor {
         if let rgb = resolvedColors?.foreground { return nsColor(rgb) }
-        if let rgb = splitThemeColors(windowScheme)?.foreground { return nsColor(rgb) }
+        if let rgb = splitThemeColors(terminalScheme)?.foreground { return nsColor(rgb) }
         return read(Keys.foreground) ?? .white
     }
 
     func paletteColor(at index: Int) -> NSColor? {
         guard (0 ..< 256).contains(index) else { return nil }
         if let rgb = resolvedColors?.palette[index] { return nsColor(rgb) }
-        if let rgb = splitThemeColors(windowScheme)?.palette[index] { return nsColor(rgb) }
+        if let rgb = splitThemeColors(terminalScheme)?.palette[index] { return nsColor(rgb) }
         return read(Keys.palette)?[index]
     }
 
@@ -897,14 +925,17 @@ final class GhosttyApp {
     /// the light side cannot be read with certainty (`readThemeSideColors`).
     /// Both sides are read together and kept until `configVersion` changes.
     func splitThemeColors(_ scheme: ThemeResolver.Scheme) -> ResolvedColors? {
-        if splitSidesCache?.version != configVersion {
-            splitSidesCache = (configVersion, computeSplitThemeColors())
-        }
-        let sides = splitSidesCache?.sides
-        return scheme == .light ? sides?.light : sides?.dark
+        scheme == .light ? splitSides?.light : splitSides?.dark
     }
 
-    private func computeSplitThemeColors() -> SplitSides? {
+    private var splitSides: SplitSides? {
+        if splitSidesCache?.version != configVersion {
+            splitSidesCache = (configVersion, computeSplitSides())
+        }
+        return splitSidesCache?.sides
+    }
+
+    private func computeSplitSides() -> SplitSides? {
         guard themeHasTwoSides else { return nil }
         var ignored: [String] = []
         guard let baseline = buildConfig(missingPaths: &ignored) else { return nil }
@@ -916,7 +947,11 @@ final class GhosttyApp {
             logger.info("the light side of the theme pair does not read; one icon")
             return nil
         }
-        return SplitSides(light: light, dark: readSide(sides.dark, baseline: baseline))
+        return SplitSides(
+            light: light.colors,
+            dark: readSide(sides.dark, baseline: baseline)?.colors,
+            windowTheme: light.windowTheme
+        )
     }
 
     /// The app's config with `lines` as its last layer: the theme of a
@@ -937,8 +972,13 @@ final class GhosttyApp {
         return buildConfig(missingPaths: &ignored, last: layer.path)
     }
 
-    /// The colors of the config with `side` as its last layer.
-    private func readSide(_ side: String, baseline: ghostty_config_t) -> ResolvedColors? {
+    /// The colors of the config with `side` as its last layer, and its
+    /// `window-theme`: the layer is a theme with one side, so libghostty
+    /// keeps the user's value.
+    private func readSide(
+        _ side: String,
+        baseline: ghostty_config_t
+    ) -> (colors: ResolvedColors, windowTheme: WindowTheme)? {
         let layer = MactermConfig.shared.themeSideURL
         do {
             try Data(ThemeResolver.sideLayer(side).utf8).write(to: layer, options: .atomic)
@@ -949,7 +989,8 @@ final class GhosttyApp {
         var ignored: [String] = []
         guard let cfg = buildConfig(missingPaths: &ignored, last: layer.path) else { return nil }
         defer { ghostty_config_free(cfg) }
-        return Self.readThemeSideColors(from: cfg, baseline: baseline)
+        guard let colors = Self.readThemeSideColors(from: cfg, baseline: baseline) else { return nil }
+        return (colors, WindowTheme.resolve(configValue: WindowTheme.key.read(from: cfg)))
     }
 
     /// The colors of a config whose last layer is a side of a split theme.

@@ -272,6 +272,62 @@ struct GhosttyAppTests {
         #expect(app.config(disabledCursor: false) == config)
     }
 
+    /// The look of the window follows the background of the theme in use, for
+    /// each pair of macOS look and theme look. The surfaces keep the scheme
+    /// of macOS, so they show the side that the user chose for it.
+    @Test
+    func theWindowFollowsTheBackgroundOfTheSideInUse() throws {
+        let light = "Builtin Tango Light"
+        // The name has a colon, so it loads only in a pair.
+        let dark = "Paper Crane: Midnight Ink"
+        try withThemes(light: light, dark: dark) { app in
+            #expect(app.windowScheme(forSystem: .light) == .light)
+            #expect(app.windowScheme(forSystem: .dark) == .dark)
+        }
+        try withThemes(light: dark, dark: light) { app in
+            #expect(app.windowScheme(forSystem: .light) == .dark)
+            #expect(app.windowScheme(forSystem: .dark) == .light)
+            #expect(app.terminalScheme(forSystem: .light) == .light)
+            #expect(app.terminalScheme(forSystem: .dark) == .dark)
+        }
+        for (theme, look) in [(light, ThemeResolver.Scheme.light), (dark, .dark)] {
+            try withThemes(light: theme, dark: theme) { app in
+                #expect(app.windowScheme(forSystem: .light) == look)
+                #expect(app.windowScheme(forSystem: .dark) == look)
+            }
+        }
+    }
+
+    /// The side layer keeps the `window-theme` that the user wrote, which
+    /// libghostty turns from `auto` into `system` for a split.
+    @Test(arguments: [("", "auto"), ("window-theme = system", "system"), ("window-theme = dark", "dark")])
+    func theSideLayerKeepsTheWindowThemeOfTheUser(line: String, expected: String) throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let split = try makeSplit(paletteOverride: line)
+        let layer = try write("layer", ThemeResolver.sideLayer(split.light))
+        let config = try makeConfig([split.user], last: layer)
+        defer { ghostty_config_free(config) }
+        #expect(WindowTheme.key.read(from: config) == expected)
+        let merged = try makeConfig([split.user])
+        defer { ghostty_config_free(merged) }
+        #expect(WindowTheme.key.read(from: merged) == (expected == "auto" ? "system" : expected))
+    }
+
+    /// Runs `body` with the app's config on two themes of the settings.
+    private func withThemes(light: String, dark: String, _ body: (GhosttyApp) throws -> Void) throws {
+        let app = GhosttyApp.shared
+        let preferences = Preferences.shared
+        let saved = (preferences.terminalLightTheme, preferences.terminalDarkTheme)
+        func set(_ light: String, _ dark: String) {
+            preferences.terminalLightTheme = light
+            preferences.terminalDarkTheme = dark
+            app.reloadConfig()
+        }
+        defer { set(saved.0, saved.1) }
+        set(light, dark)
+        try body(app)
+    }
+
     /// A view with a manual surface, in a window that is never on screen.
     private func makeLiveView() throws -> (GhosttyTerminalNSView, NSWindow) {
         let view = GhosttyTerminalNSView(paneID: UUID(), workingDirectory: "/tmp", sessionName: "preview-test")
