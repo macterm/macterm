@@ -2170,7 +2170,14 @@ extension GhosttyTerminalNSView {
         var x: Double = 0, y: Double = 0, w: Double = 0, h: Double = 0
         ghostty_surface_ime_point(surface, &x, &y, &w, &h)
         guard h > 0 else { return nil }
-        let rect = NSRect(x: x, y: bounds.height - y - h, width: max(w, 1), height: h)
+        return Self.cursorCellRect(imePoint: NSRect(x: x, y: y, width: w, height: h), in: bounds)
+    }
+
+    /// The cell in view coordinates, from libghostty's IME point. The point's
+    /// y is the bottom edge of the cursor's row, measured from the top of the
+    /// view, so the row goes up from it.
+    static func cursorCellRect(imePoint point: NSRect, in bounds: NSRect) -> NSRect? {
+        let rect = NSRect(x: point.minX, y: bounds.height - point.minY, width: max(point.width, 1), height: point.height)
         return bounds.intersects(rect) ? rect.intersection(bounds) : nil
     }
 
