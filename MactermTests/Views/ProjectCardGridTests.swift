@@ -339,8 +339,6 @@ struct ProjectCardMenuTests {
         let control: ControlCount
         /// The middle of the first card, from the view's top left.
         let card: CGPoint
-        /// The left edge of the first card.
-        let cardLeft: CGFloat
     }
 
     /// The runs of the control button: a plain button with a shortcut, in
@@ -351,7 +349,7 @@ struct ProjectCardMenuTests {
 
     private let action = HotkeyAction.editCards
 
-    private func makeHarness(isEditing: Bool = false) async throws -> Harness {
+    private func makeHarness() async throws -> Harness {
         let state = TestModel.appState()
         let project = TestModel.project(state)
         // Lower than the cards, so the grid starts at the top with its padding.
@@ -364,7 +362,6 @@ struct ProjectCardMenuTests {
         let windowState = state.canonicalWindowState(for: window, proposed: WindowState(activeProjectID: project.id))
         state.noteKeyWindow(windowState)
         state.showProjectScreen(project, in: windowState)
-        if isEditing { state.beginEditingCards(in: windowState) }
         let control = ControlCount()
         let view = NSHostingView(
             rootView: EmptyProjectView(project: project)
@@ -389,9 +386,7 @@ struct ProjectCardMenuTests {
         // a few points of width, far less than half a card.
         let left = (size.width - layout.size.width) / 2
         let card = CGPoint(x: left + frame.rect.midX, y: ProjectScreenGrid.padding + frame.rect.midY)
-        let harness = Harness(
-            window: window, view: view, windowState: windowState, control: control, card: card, cardLeft: left + frame.rect.minX
-        )
+        let harness = Harness(window: window, view: view, windowState: windowState, control: control, card: card)
         // The first draw comes on a later turn of the main loop.
         let deadline = ContinuousClock.now + .seconds(5)
         while cardMenu(in: harness) == nil, ContinuousClock.now < deadline {
@@ -458,18 +453,6 @@ struct ProjectCardMenuTests {
         }
         HotkeyRegistry.setShortcutString(shortcut, for: action)
         try await body()
-    }
-
-    /// In Edit Cards, the outline of a card with no box is wider than the
-    /// card. A right-click between the two is a click on the card.
-    @Test
-    func the_space_inside_the_outline_has_the_menu_of_the_card() async throws {
-        let harness = try await makeHarness(isEditing: true)
-        defer { harness.window.close() }
-        let point = CGPoint(x: harness.cardLeft - CardEditMetrics.outset / 2, y: harness.card.y)
-        let menu = try #require(menu(at: point, in: harness))
-        #expect(menu.items.contains { $0.title == "Move Down" }, "\(menu.items.map(\.title))")
-        #expect(screenMenu(in: harness)?.items.contains { $0.title == "Move Down" } != true)
     }
 
     @Test

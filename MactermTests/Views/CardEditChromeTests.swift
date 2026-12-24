@@ -4,11 +4,11 @@ import SwiftUI
 import Testing
 
 /// The place and the shape of the remove button (−) of Edit Cards (Ethan, UI
-/// reviews 0985, 0998 and 1005): it is a circle, its center is on the top-left corner of the outline, and the part outside
+/// reviews 0985, 0998 and 1005): it is a circle, its center is on the card's top-left corner, and the part outside
 /// the card draws and takes a click. The real project screen runs in a
 /// window that is not shown, because both are facts of the laid-out view.
-/// It also measures the text and the outline of Macterm's own cards (UI
-/// review 1189).
+/// It also measures the text of Macterm's own cards (UI review 1189) and the
+/// outlines of all cards (UI review 1201).
 @MainActor
 @Suite(.serialized)
 struct CardEditChromeTests {
@@ -57,9 +57,10 @@ struct CardEditChromeTests {
         let frame = try #require(layout.frames.first { $0.card == CardOffer.project.id })
         let top = ProjectScreenGrid.padding + frame.rect.minY
         let left = try Self.firstInk(in: #require(window.contentView), y: top + frame.rect.height / 2)
+        // The outline is outside the card.
         return Harness(
             state: state, windowState: windowState, window: window,
-            corner: CGPoint(x: left, y: top)
+            corner: CGPoint(x: left + CardEditMetrics.lineWidth, y: top)
         )
     }
 
@@ -153,10 +154,10 @@ struct CardEditChromeTests {
         #expect(hasInk(3), "the part inside the card")
     }
 
-    // MARK: - The text of Macterm's own cards
+    // MARK: - The text and the outlines on the grid
 
-    /// The drawn columns of one card, from the card's own left and right
-    /// edges: negative is outside the card.
+    /// The drawn columns of one card, from the card's left and right edges
+    /// in the grid: negative on the left is outside the card.
     private struct Ink {
         /// The first and last column of the card's text.
         let textLeft: CGFloat
@@ -225,22 +226,21 @@ struct CardEditChromeTests {
                     CGFloat(#require(ink.last) + 1) / scale - rect.minX
                 )
             }
-            // Inside the outline (2 pt): of a card with no box, it is
-            // outside the card.
-            let isBuiltIn = CardOffer.owner(of: frame.card) == CardOffer.macterm
-            let inner = isBuiltIn ? CardEditMetrics.outset - 3 : -3
-            let text = try drawn(rect.minX - inner ... rect.maxX + inner)
-            let all = try drawn(1 ... rect.maxX + margin - 1)
+            // Inside the outline, and inside the edge of a box.
+            let inner: CGFloat = CardOffer.owner(of: frame.card) == CardOffer.macterm ? 0 : 3
+            let text = try drawn(rect.minX + inner ... rect.maxX - inner)
+            let all = try drawn(rect.minX - 5 ... rect.maxX + 5)
             return Ink(textLeft: text.0, textRight: text.1 - rect.width, left: all.0, right: all.1 - rect.width)
         }
     }
 
     /// The text of the own cards goes from edge to edge of the card, with no
-    /// inner space, and does not move when an edit starts or ends. Their
-    /// outline is outside the text, and inside the grid's padding (Ethan, UI
-    /// review 1189). At 4 columns, 2 columns and stacked.
+    /// inner space, and does not move when an edit starts or ends (Ethan, UI
+    /// review 1189). The outline of every card is on its edges in the grid,
+    /// its line outside them (Ethan, UI review 1201). At 4 columns, 2
+    /// columns and stacked.
     @Test(arguments: [NSAppearance.Name.aqua, .darkAqua], [CGFloat(900), 360, 300])
-    func the_text_of_the_own_cards_has_no_inner_space(appearance: NSAppearance.Name, width: CGFloat) throws {
+    func the_text_and_every_outline_are_on_the_edges_of_the_grid(appearance: NSAppearance.Name, width: CGFloat) throws {
         let live = try Self.ink(width: width, isEditing: false, appearance: appearance)
         let editing = try Self.ink(width: width, isEditing: true, appearance: appearance)
         try #require(live.count == 3 && editing.count == 3)
@@ -253,10 +253,10 @@ struct CardEditChromeTests {
             // ends up to one letter before the edge.
             #expect(card.textLeft >= -0.5 && card.textLeft <= 2, "\(card)")
             #expect(card.textRight <= 0.5 && card.textRight >= -12, "\(card)")
-            #expect(abs(card.left + CardEditMetrics.outset) <= 0.5, "\(card)")
-            #expect(abs(card.right - CardEditMetrics.outset) <= 0.5, "\(card)")
         }
-        // The outline of a card with a box is on its edge.
-        #expect(abs(editing[2].left) <= 0.5, "\(editing[2])")
+        for card in editing {
+            #expect(abs(card.left + CardEditMetrics.lineWidth) <= 0.5, "\(card)")
+            #expect(abs(card.right - CardEditMetrics.lineWidth) <= 0.5, "\(card)")
+        }
     }
 }
