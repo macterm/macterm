@@ -43,4 +43,54 @@ struct TerminalThemePopUpTests {
         #expect(themeItems(filled(selection: file.path + "-missing", catalog: .init(themes: [])))[file.path + "-missing"]?
             .image == nil)
     }
+
+    /// In the closed button, the middle of the tile is at the middle of the
+    /// lowercase letters of the name, and the gap to the name is as wide as
+    /// in a menu row (about 8 pt, measured in a render of an open menu).
+    @Test
+    func the_closed_button_centers_the_swatch_on_the_name() throws {
+        let colors = TerminalThemeCatalog.Colors(background: 0xFF00FF, foreground: 0xFF00FF)
+        let theme = TerminalThemeCatalog.Theme(name: "aceno", isLight: false, colors: colors)
+        let button = filled(selection: "aceno", catalog: .init(themes: [theme]))
+        button.frame = NSRect(origin: .zero, size: button.intrinsicContentSize)
+        let window = NSWindow(contentRect: button.frame, styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: .aqua)
+        window.contentView?.addSubview(button)
+        let rep = try #require(button.bitmapImageRepForCachingDisplay(in: button.bounds))
+        button.cacheDisplay(in: button.bounds, to: rep)
+        let srgb = try #require(rep.converting(to: .sRGB, renderingIntent: .default))
+        let data = try #require(srgb.bitmapData)
+        let scale = CGFloat(srgb.pixelsWide) / button.bounds.width
+        var tile: (minX: Int, maxX: Int, minY: Int, maxY: Int) = (.max, .min, .max, .min)
+        var ink: (minX: Int, maxX: Int, minY: Int, maxY: Int) = (.max, .min, .max, .min)
+        // The arrows are at the trailing end of the button.
+        let textEnd = srgb.pixelsWide - Int(24 * scale)
+        func pixel(_ x: Int, _ y: Int) -> UnsafeMutablePointer<UInt8> {
+            data + y * srgb.bytesPerRow + x * srgb.samplesPerPixel
+        }
+        for y in 0 ..< srgb.pixelsHigh {
+            for x in 0 ..< srgb.pixelsWide {
+                let (red, green, blue) = (pixel(x, y)[0], pixel(x, y)[1], pixel(x, y)[2])
+                if red > 200, blue > 200, green < 80 {
+                    tile = (min(tile.minX, x), max(tile.maxX, x), min(tile.minY, y), max(tile.maxY, y))
+                }
+            }
+        }
+        try #require(tile.minX != .max)
+        for y in 0 ..< srgb.pixelsHigh {
+            for x in (tile.maxX + 2) ..< textEnd {
+                let (red, green, blue, alpha) = (pixel(x, y)[0], pixel(x, y)[1], pixel(x, y)[2], pixel(x, y)[3])
+                if alpha > 128, red < 120, green < 120, blue < 120 {
+                    ink = (min(ink.minX, x), max(ink.maxX, x), min(ink.minY, y), max(ink.maxY, y))
+                }
+            }
+        }
+        try #require(tile.minX != .max && ink.minX != .max)
+        let tileMiddle = CGFloat(tile.minY + tile.maxY + 1) / 2 / scale
+        let letterMiddle = CGFloat(ink.minY + ink.maxY + 1) / 2 / scale
+        #expect(abs(tileMiddle - letterMiddle) <= 0.5)
+        let gap = CGFloat(ink.minX - tile.maxX - 1) / scale
+        #expect((7 ... 9).contains(gap), "gap \(gap)")
+    }
 }

@@ -45,10 +45,15 @@ struct TerminalThemeSwatchTests {
         for appearance in [NSAppearance.Name.aqua, .darkAqua] {
             let drawn = try pixels(image, in: appearance)
             // Inside the border, at the side of the letter.
-            #expect(drawn[drawn.count / 2][2 * scale] == colors.background, "\(appearance.rawValue)")
+            #expect(drawn[tileMiddleRow][2 * scale] == colors.background, "\(appearance.rawValue)")
             let letter = drawn.joined().count(where: { $0 == colors.foreground })
             #expect(letter > 2 * scale * scale, "\(appearance.rawValue)")
         }
+    }
+
+    /// The row of the middle of the tile, which is at the bottom of the image.
+    private var tileMiddleRow: Int {
+        Int((TerminalThemeSwatch.size.height - TerminalThemeSwatch.tileRect.midY) * CGFloat(scale))
     }
 
     /// The letter is in the middle of the tile.
@@ -64,10 +69,22 @@ struct TerminalThemeSwatchTests {
                 columns.append(x)
             }
         }
-        let center = Double(drawn.count) / 2
         let rowCenter = try Double(#require(rows.min()) + #require(rows.max()) + 1) / 2
         let columnCenter = try Double(#require(columns.min()) + #require(columns.max()) + 1) / 2
-        #expect(abs(rowCenter - center) <= Double(scale))
-        #expect(abs(columnCenter - center) <= Double(scale))
+        #expect(abs(rowCenter - Double(tileMiddleRow)) <= Double(scale))
+        #expect(abs(columnCenter - Double(TerminalThemeSwatch.tileRect.midX) * Double(scale)) <= Double(scale))
+    }
+
+    /// The image is taller than the tile, with the tile at its bottom, so a
+    /// menu row puts the tile lower. The alignment rect is above the tile and
+    /// wider, for the closed button.
+    @Test
+    func the_tile_is_at_the_bottom_of_the_image() {
+        let image = TerminalThemeSwatch.image(.ghosttyDefault)
+        #expect(image.size.height == TerminalThemeSwatch.tileSize.height + 2 * TerminalThemeSwatch.menuDrop)
+        #expect(TerminalThemeSwatch.tileRect.minY == 0)
+        #expect(image.alignmentRect == TerminalThemeSwatch.alignmentRect)
+        #expect(image.alignmentRect.minY == TerminalThemeSwatch.buttonDrop)
+        #expect(image.alignmentRect.width == TerminalThemeSwatch.tileSize.width + TerminalThemeSwatch.buttonGap)
     }
 }

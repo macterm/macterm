@@ -6,8 +6,8 @@ extension NSPopUpButton {
     /// The widest that the button gets for its name, so its row keeps space
     /// for the label. A longer name truncates. The image of the selected
     /// item (a theme swatch) adds its width, so a name has the same space
-    /// with an image: at the minimum width of the Settings window, the row
-    /// has space for the widest bundled theme name with its swatch.
+    /// with an image. The row has space for this width at the minimum width
+    /// of the Settings window.
     static let maxFittingWidth: CGFloat = 270
 
     /// The size that shows the selected item, as a SwiftUI `Picker` has in a
