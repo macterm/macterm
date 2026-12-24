@@ -303,8 +303,8 @@ private struct CardLatticeLines: View {
 }
 
 /// One card in the card's frame. An extension card is a native
-/// `GroupBox`. The project card, Shortcuts and Git have no box, no fill and
-/// no border: only their content shows (Ethan, UI review 0935). The CPU,
+/// `GroupBox`. The project card and Shortcuts have no box, no fill and no
+/// border: only their content shows (Ethan, UI review 0935). The CPU,
 /// Memory and Network cards have the box of an extension card
 /// (`SystemCardBox`, design 021). `onLattice` is false while
 /// the cards are stacked at the full width, so a small card then shows
@@ -344,8 +344,6 @@ struct ProjectCardView: View {
             ProjectNameCard(names: SidebarTree.names(of: project, in: projectStore), path: project.hasFolder ? project.path : nil)
         case CardOffer.shortcuts.id:
             ShortcutsCard()
-        case CardOffer.git.id:
-            GitCard(project: project)
         case CardOffer.cpu.id:
             CPUCard(project: project, size: size, onLattice: onLattice)
         case CardOffer.memory.id:

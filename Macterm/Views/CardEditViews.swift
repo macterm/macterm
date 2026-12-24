@@ -134,7 +134,6 @@ enum CardNames {
         switch id {
         case CardOffer.project.id: String(localized: "Project")
         case CardOffer.shortcuts.id: String(localized: "Shortcuts", comment: "Name of the shortcuts card of the project screen")
-        case CardOffer.git.id: String(localized: "Git")
         case CardOffer.cpu.id: String(localized: "CPU")
         case CardOffer.memory.id: String(localized: "Memory", comment: "Name of the card of the memory of this Mac")
         case CardOffer.network.id: String(localized: "Network", comment: "Name of the card of the network rate of this Mac")
@@ -270,8 +269,7 @@ struct CardGallery: View {
 
 /// One card of the gallery: a preview at the size that the menu picks, the
 /// menu and Add. An extension card runs once for its preview, because only
-/// the cards on the screen run. The Git card reads while the preview shows
-/// (`GitCardReader`).
+/// the cards on the screen run.
 private struct CardGalleryItem: View {
     let project: Project
     let offer: CardOffer
