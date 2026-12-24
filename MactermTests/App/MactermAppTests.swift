@@ -16,8 +16,8 @@ struct MactermAppTests {
         #expect(registered["ApplePressAndHoldEnabled"] as? Bool == false)
     }
 
-    /// A shorter tooltip delay, or none, made a `.help` text show at only
-    /// every second pointing, or at none (issue 1198).
+    /// With a shorter tooltip delay, or none, a `.help` text did not show
+    /// (issue 1198).
     @Test
     func registers_a_tooltip_delay_of_1500_ms() {
         #expect(registered["NSInitialToolTipDelay"] as? Int == 1500)
