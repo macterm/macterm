@@ -594,6 +594,10 @@ struct FrameReader {
                 buffer.removeFirst(length)
                 return frame
             }
+            // `removeFirst` only moves the start of the slice: the storage
+            // keeps every byte that was read, and each append makes it grow.
+            // A copy of the rest gives the storage back.
+            if buffer.startIndex > 0 { buffer = Data(buffer) }
             var chunk = [UInt8](repeating: 0, count: 16 * 1024)
             let count = Darwin.read(fd, &chunk, chunk.count)
             if count < 0, errno == EINTR { continue }

@@ -53,6 +53,28 @@ struct ServerConnectionTests {
         #expect(connection.pendingCount == 0)
     }
 
+    /// The reader of a pane reads all the output of its session. A
+    /// `startIndex` over 0 at the end of a read means that the storage still
+    /// has the frames before it.
+    @Test
+    func frames_that_were_read_leave_the_buffer() throws {
+        var fds: [Int32] = [0, 0]
+        try #require(socketpair(AF_UNIX, SOCK_STREAM, 0, &fds) == 0)
+        defer { fds.forEach { Darwin.close($0) } }
+        let frame = ProtocolFrame(channel: 1, kind: .bytes, body: Data(repeating: 1, count: 1000))
+        let encoded = try frame.encoded()
+        var reader = FrameReader(fd: fds[0])
+        for _ in 0 ..< 100 {
+            // One write has a whole frame and a half, so a part of a frame
+            // stays in the buffer.
+            try ServerConnection.writeAll(fds[1], encoded + encoded.prefix(500))
+            #expect(try reader.next() == frame)
+            try ServerConnection.writeAll(fds[1], Data(encoded.dropFirst(500)))
+            #expect(try reader.next() == frame)
+            #expect(reader.buffer.startIndex <= 2 * encoded.count)
+        }
+    }
+
     /// A connection to a server that sent its `hello` and answers nothing.
     /// The caller closes the returned peer fd.
     private static func silentServer() throws -> (ServerConnection, Int32) {

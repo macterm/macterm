@@ -75,7 +75,9 @@ struct LinkStream {
 
     private mutating func onAck(now: Int64, _ off: UInt64) {
         guard off > acked, off <= acked + UInt64(out.count) else { return }
-        out.removeFirst(Int(off - acked))
+        // Not `removeFirst`: its slice keeps the storage of every byte that
+        // was ever sent.
+        out.removeSubrange(out.startIndex ..< out.startIndex + Int(off - acked))
         acked = off
         if sent < off { sent = off }
         rto = Self.rtoFirst
