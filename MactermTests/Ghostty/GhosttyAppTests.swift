@@ -289,6 +289,11 @@ struct GhosttyAppTests {
             #expect(app.windowScheme(forSystem: .dark) == .light)
             #expect(app.terminalScheme(forSystem: .light) == .light)
             #expect(app.terminalScheme(forSystem: .dark) == .dark)
+            // The session override wins over the background.
+            app.setWindowThemeOverride(.system)
+            defer { app.setWindowThemeOverride(nil) }
+            #expect(app.windowScheme(forSystem: .light) == .light)
+            #expect(app.windowScheme(forSystem: .dark) == .dark)
         }
         for (theme, look) in [(light, ThemeResolver.Scheme.light), (dark, .dark)] {
             try withThemes(light: theme, dark: theme) { app in

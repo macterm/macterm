@@ -79,12 +79,11 @@ final class GhosttyApp {
     /// The tint of whichever window is currently key, for the few consumers
     /// that are not painting a specific window (a pane preview, a drag proxy).
     private(set) var adaptiveBackgroundColor: NSColor?
-    /// Memoized sides of `splitThemeColors(_:)`, keyed on `configVersion`
-    /// (it bumps on a reload and on an appearance flip): the sides build
-    /// three whole configs. `MactermTheme` fans one SwiftUI render into a
-    /// dozen color reads.
+    /// The sides that `splitSides` read, until a reload clears them: they
+    /// build three whole configs, and `MactermTheme` fans one SwiftUI render
+    /// into a dozen color reads. The outer nil is "not read yet".
     @ObservationIgnored
-    private var splitSidesCache: (version: Int, sides: SplitSides?)?
+    private var splitSidesCache: SplitSides??
 
     private struct SplitSides {
         var light: ResolvedColors
@@ -200,7 +199,8 @@ final class GhosttyApp {
     /// and no `window-theme` of the user. libghostty gives `system` there,
     /// but a side can have a background of the other kind (a light theme as
     /// the dark side). The window then follows the background of the side in
-    /// use, as for a theme with one side.
+    /// use, as for a theme with one side. A side whose colors cannot be read
+    /// keeps `terminalScheme`.
     var windowScheme: ThemeResolver.Scheme {
         windowScheme(forSystem: systemScheme)
     }
@@ -352,6 +352,7 @@ final class GhosttyApp {
         }
         if let old = config { ghostty_config_free(old) }
         config = newConfig
+        splitSidesCache = nil
         if let old = disabledCursorConfig { ghostty_config_free(old) }
         disabledCursorConfig = newDisabledCursor
         // A changed `window-theme` or background can change the scheme.
@@ -923,20 +924,21 @@ final class GhosttyApp {
     /// merges them: the config of the app with the side as its last layer
     /// (`ThemeResolver.sideLayer`). Nil for a theme with one side, and when
     /// the light side cannot be read with certainty (`readThemeSideColors`).
-    /// Both sides are read together and kept until `configVersion` changes.
+    /// Both sides are read together and kept until the next reload.
     func splitThemeColors(_ scheme: ThemeResolver.Scheme) -> ResolvedColors? {
         scheme == .light ? splitSides?.light : splitSides?.dark
     }
 
+    /// Nil during a theme preview, which has one side.
     private var splitSides: SplitSides? {
-        if splitSidesCache?.version != configVersion {
-            splitSidesCache = (configVersion, computeSplitSides())
-        }
-        return splitSidesCache?.sides
+        guard themeHasTwoSides else { return nil }
+        if let cached = splitSidesCache { return cached }
+        let sides = computeSplitSides()
+        splitSidesCache = .some(sides)
+        return sides
     }
 
     private func computeSplitSides() -> SplitSides? {
-        guard themeHasTwoSides else { return nil }
         var ignored: [String] = []
         guard let baseline = buildConfig(missingPaths: &ignored) else { return nil }
         defer { ghostty_config_free(baseline) }
@@ -973,7 +975,7 @@ final class GhosttyApp {
     }
 
     /// The colors of the config with `side` as its last layer, and its
-    /// `window-theme`: the layer is a theme with one side, so libghostty
+    /// `window-theme`. The two sides of the layer are equal, so libghostty
     /// keeps the user's value.
     private func readSide(
         _ side: String,
