@@ -19,55 +19,97 @@ struct MarkdownPane: View {
 
     var body: some View {
         let surface = SurfaceRegistry.shared.surface(for: pane, in: host)
-        if let url = pane.localMarkdownURL {
-            MarkdownDocument(
-                pane: pane,
-                surface: surface,
-                url: url,
-                focused: focused,
-                isZoomed: isZoomed,
-                onFocus: onFocus,
-                onSplitRequest: onSplitRequest,
-                onZoomRequest: onZoomRequest
-            )
-            .overlay(alignment: .topTrailing) {
-                // The row of the Zoomed pill: Edit, Back after a link, then
-                // Zoomed.
-                HStack(spacing: 6) {
-                    ModePill(
-                        title: String(localized: "Edit", comment: "Pill of a Markdown pane: open the file in the editor"),
-                        systemImage: "pencil",
-                        help: String(localized: "Open the file in the editor")
-                    ) { [weak surface] in
-                        surface?.markdownView?.edit()
-                    }
-                    if surface.markdownCanGoBack {
-                        ModePill(
-                            title: String(localized: "Back", comment: "Pill of a Markdown pane after a link"),
-                            systemImage: "chevron.backward",
-                            help: String(localized: "Go back to the earlier file")
-                        ) { [weak surface] in
-                            surface?.markdownView?.goBack()
+        if let url = pane.markdownURL {
+            VStack(spacing: 0) {
+                MarkdownDocument(
+                    pane: pane,
+                    surface: surface,
+                    url: url,
+                    focused: focused,
+                    isZoomed: isZoomed,
+                    onFocus: onFocus,
+                    onSplitRequest: onSplitRequest,
+                    onZoomRequest: onZoomRequest
+                )
+                .overlay(alignment: .topTrailing) {
+                    // The row of the Zoomed pill: Edit, Back after a link,
+                    // Zoomed, then the badge of a lost connection, as in a
+                    // terminal pane. What's New has no Edit.
+                    HStack(spacing: 6) {
+                        if !pane.showsWhatsNew {
+                            ModePill(
+                                title: String(localized: "Edit", comment: "Pill of a Markdown pane: open the file in the editor"),
+                                systemImage: "pencil",
+                                help: String(localized: "Open the file in the editor")
+                            ) { [weak surface] in
+                                surface?.markdownView?.edit()
+                            }
                         }
-                        .transition(.opacity)
-                    }
-                    if isZoomed {
-                        ZoomIndicator(onExit: onZoomRequest)
+                        if surface.markdownCanGoBack {
+                            ModePill(
+                                title: String(localized: "Back", comment: "Pill of a Markdown pane after a link"),
+                                systemImage: "chevron.backward",
+                                help: String(localized: "Go back to the earlier file")
+                            ) { [weak surface] in
+                                surface?.markdownView?.goBack()
+                            }
                             .transition(.opacity)
+                        }
+                        if isZoomed {
+                            ZoomIndicator(onExit: onZoomRequest)
+                                .transition(.opacity)
+                        }
+                        if let badge = pane.remoteLinkBadge {
+                            RemoteLinkPill(badge: badge)
+                                .transition(.opacity)
+                        }
                     }
+                    .modifier(PanePillRow(barHeight: surface.markdownFindBarHeight))
+                    // The find bar shows and goes at once, so the row moves at
+                    // once too. With an animation it slides across Done.
+                    .animation(nil, value: surface.markdownFindBarHeight)
+                    .animation(reduceMotion ? nil : PaletteMotion.animation, value: pane.remoteLinkBadge)
+                    .animation(reduceMotion ? nil : PaletteMotion.animation, value: surface.markdownCanGoBack)
                 }
-                .modifier(PanePillRow())
-                .padding(8)
-                .animation(reduceMotion ? nil : PaletteMotion.animation, value: surface.markdownCanGoBack)
+                if pane.showsWhatsNew {
+                    WhatsNewSessionsBar()
+                }
             }
+            .onChange(of: pane.id, initial: true) { _ = RemoteHosts.shared.host(of: pane) }
         } else {
             MarkdownPanePlaceholder(file: pane.markdownFile ?? "", onFocus: onFocus)
         }
     }
 }
 
-/// A file that this Mac cannot read yet: a file on a host (issue 1011) or
-/// What's New (issue 1010). The pane shows the path, and a click focuses it.
+/// The bar under What's New (design 019 §7): one line and End Old Sessions,
+/// only while old v1 sessions run on the user's hosts. It stays at the
+/// bottom edge while the document scrolls. A click hides it, and closing
+/// the pane ends nothing.
+private struct WhatsNewSessionsBar: View {
+    @Environment(AppState.self)
+    private var appState: AppState?
+
+    var body: some View {
+        // The quick terminal's hosting view carries no environment.
+        if let state = appState ?? QuickTerminalService.shared.appDelegate?.appState, state.showsEndOldSessionsBar {
+            VStack(spacing: 0) {
+                Divider()
+                HStack {
+                    Text("The old sessions on your remote hosts still run.")
+                    Spacer()
+                    Button("End Old Sessions") { state.endOldHostSessions() }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+            }
+            .background(.bar)
+        }
+    }
+}
+
+/// A pane whose file has no URL (`Pane.markdownURL` is nil). The pane shows
+/// the path, and a click focuses it.
 private struct MarkdownPanePlaceholder: View {
     let file: String
     let onFocus: () -> Void
@@ -127,9 +169,11 @@ private struct MarkdownDocument: NSViewRepresentable {
         configure(view)
         host.adopt(view)
         // Another window followed a link in this pane, or a client changed
-        // the file (`pane.set`).
-        if view.url != url {
-            view.open(url)
+        // the file (`pane.set`). A file on a lost host comes later, with
+        // `onNavigate`.
+        let isOther = view.url != url
+        view.open(url)
+        if isOther {
             // Not in this update: the pill of the body reads the value.
             DispatchQueue.main.async { [weak view, weak surface] in
                 guard let view else { return }
@@ -158,6 +202,9 @@ private struct MarkdownDocument: NSViewRepresentable {
         view.onNavigate = { [weak view, weak surface, weak writer] in
             guard let view else { return }
             surface?.markdownCanGoBack = view.canGoBack
+            // The model has the file already. What's New keeps its name
+            // there, not a path into this build of the app.
+            if view.url == pane.markdownURL { return }
             writer?.paneSet(pane.id, markdown: view.url.path(percentEncoded: false))
         }
         view.openInEditor = { [weak appState, weak projectStore] url in
@@ -169,7 +216,13 @@ private struct MarkdownDocument: NSViewRepresentable {
         }
         view.onEscape = {}
         view.contextMenu = { view in
-            MarkdownPaneMenu.make(for: view, isZoomed: isZoomed, onSplit: onSplitRequest, onZoom: onZoomRequest)
+            MarkdownPaneMenu.make(
+                for: view,
+                isZoomed: isZoomed,
+                opensFile: !pane.showsWhatsNew,
+                onSplit: onSplitRequest,
+                onZoom: onZoomRequest
+            )
         }
     }
 }
@@ -241,13 +294,15 @@ final class MarkdownHostView: NSView {
 }
 
 /// The right-click menu of a Markdown pane (design/019 §2): Back, Forward,
-/// Copy, Open in Editor, Open with Default App, Reload, then the split items
-/// of a terminal pane.
+/// Copy, Open in Editor and Open with Default App (neither for What's New, and
+/// no default app for a file on a host), Reload,
+/// then the split items of a terminal pane.
 @MainActor
 enum MarkdownPaneMenu {
     static func make(
         for view: MarkdownView,
         isZoomed: Bool,
+        opensFile: Bool = true,
         onSplit: @escaping (SplitDirection, SplitPosition) -> Void,
         onZoom: @escaping () -> Void
     ) -> NSMenu {
@@ -259,11 +314,17 @@ enum MarkdownPaneMenu {
         menu.addItem(ActionMenuItem(String(localized: "Copy"), enabled: view.hasSelection) { [weak view] in
             view?.textView.copy(nil)
         })
-        menu.addItem(ActionMenuItem(String(localized: "Open in Editor")) { [weak view] in view?.edit() })
-        menu.addItem(ActionMenuItem(String(localized: "Open with Default App")) { [weak view] in
-            guard let view else { return }
-            NSWorkspace.shared.open(view.url)
-        })
+        // What's New is a file of the app: the user does not edit it.
+        if opensFile {
+            menu.addItem(ActionMenuItem(String(localized: "Open in Editor")) { [weak view] in view?.edit() })
+        }
+        // An app of this Mac cannot open a file on a host.
+        if opensFile, view.url.isFileURL {
+            menu.addItem(ActionMenuItem(String(localized: "Open with Default App")) { [weak view] in
+                guard let view else { return }
+                NSWorkspace.shared.open(view.url)
+            })
+        }
         menu.addItem(ActionMenuItem(String(localized: "Reload")) { [weak view] in view?.reload() })
         menu.addItem(.separator())
         menu.addItem(ActionMenuItem(String(localized: "Split Right"), hotkey: .splitRight) { onSplit(.horizontal, .second) })

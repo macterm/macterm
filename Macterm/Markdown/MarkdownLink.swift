@@ -11,7 +11,7 @@ enum MarkdownLink: Equatable {
     case web(URL)
     /// Another Markdown file, in the same view.
     case document(URL, anchor: String?)
-    /// Any other local file or folder, shown in Finder.
+    /// Any other file or folder. One of this Mac shows in Finder.
     case file(URL)
     case none
 
@@ -35,7 +35,7 @@ enum MarkdownLink: Equatable {
                  "https",
                  "mailto": self = .web(url)
             case "file" where url.host(percentEncoded: false)?.isEmpty ?? true: self = Self.local(
-                    url.standardizedFileURL,
+                    Self.url(url.path(percentEncoded: false), in: document),
                     anchor: url.fragment
                 )
             default: self = .none
@@ -49,8 +49,17 @@ enum MarkdownLink: Equatable {
             self = .none
             return
         }
-        let url = URL(filePath: path, relativeTo: document.deletingLastPathComponent()).standardizedFileURL
-        self = Self.local(url, anchor: parts.count > 1 ? Self.decoded(parts[1]) : nil)
+        self = Self.local(Self.url(path, in: document), anchor: parts.count > 1 ? Self.decoded(parts[1]) : nil)
+    }
+
+    /// The file that `path` names in `document`, on the document's own
+    /// machine.
+    private static func url(_ path: String, in document: URL) -> URL {
+        guard let file = RemoteFile(document) else {
+            return URL(filePath: path, relativeTo: document.deletingLastPathComponent()).standardizedFileURL
+        }
+        let folder = (file.path as NSString).deletingLastPathComponent
+        return RemoteFile(destination: file.destination, path: RemoteFile.path(path, in: folder)).url
     }
 
     private static func local(_ url: URL, anchor: String?) -> MarkdownLink {

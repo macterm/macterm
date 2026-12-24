@@ -3,25 +3,14 @@ import os
 
 private let logger = Logger(subsystem: appBundleID, category: "HotkeyMenuSync")
 
-/// Keeps the menu bar's key equivalents in sync with the user's keybinds.
+/// Sets the menu bar's key equivalents at a rebind.
 ///
-/// SwiftUI builds a `.commands` tree exactly once. Unlike an ordinary view
-/// body it is not re-evaluated when observable state changes, so a
-/// `.keyboardShortcut` reflects whatever the binding was at launch and nothing
-/// in the view layer can update it — verified against a running app: after
-/// clearing a binding the defaults value was `disabled` while the live
-/// `NSMenuItem` still carried the old key equivalent, and it stayed stale
-/// across menu opens.
-///
-/// That staleness was user-visible as a keybind that "didn't hot reload":
-/// AppKit matches menu key equivalents *before* `KeyRouter`'s local event
-/// monitor runs, so a cleared shortcut kept invoking its command from the
-/// stale menu item even though `HotkeyRegistry` had already stopped matching
-/// it. Only a relaunch rebuilt the menu.
-///
-/// The fix works one level down, on the real `NSMenuItem`s: `AppCommandMenuItem`
-/// registers the title it renders, and `sync()` walks `NSApp.mainMenu` after a
-/// rebind rewriting `keyEquivalent`/`keyEquivalentModifierMask` in place.
+/// `AppCommandMenuItem` gives SwiftUI the binding of each moment, but SwiftUI
+/// writes it to the `NSMenuItem` only when it updates the menu, at an open. A
+/// cleared chord would fire from a closed menu until then, so `sync()` sets
+/// the live items at once. Both take the key from `HotkeyRegistry.parseShortcut`
+/// and `keyEquivalentString(for:)`. `AppCommandMenuItem` registers each title
+/// that it shows, and `sync()` finds the item by that title.
 @MainActor
 enum HotkeyMenuSync {
     /// Rendered menu title → the action supplying its shortcut. Populated by
@@ -86,7 +75,7 @@ enum HotkeyMenuSync {
     /// to their control/function characters; everything else is already the
     /// literal character. Returns nil for a token AppKit can't express, which
     /// clears the shortcut rather than leaving a stale one behind.
-    private static func keyEquivalentString(for token: String) -> String? {
+    static func keyEquivalentString(for token: String) -> String? {
         switch token {
         case "return",
              "enter": "\r"

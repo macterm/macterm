@@ -189,4 +189,31 @@ struct TerminalSettingsTests {
         #expect(Preferences.Keys.terminalPaddingX.read(defaults) == 12)
         #expect(Preferences.Keys.terminalPaddingY.read(defaults) == 12)
     }
+
+    /// The stored value and the copy go through `currentThemeName`. The
+    /// expected name comes from it too, because a developer can have a theme
+    /// file with the old name.
+    @Test
+    func a_saved_theme_with_a_new_name_reads_as_that_name() {
+        let current = TerminalSettings.currentThemeName("Zenbones Light")
+        let defaults = IsolatedDefaults.make()
+        defaults.set("Zenbones Light", forKey: Preferences.Keys.terminalLightTheme.name)
+        defaults.set("Zenbones Dark", forKey: Preferences.Keys.terminalDarkTheme.name)
+        #expect(Preferences.Keys.terminalLightTheme.read(defaults) == current)
+        #expect(Preferences.Keys.terminalDarkTheme.read(defaults) == "Zenbones Dark")
+        let sides = ThemeResolver.Sides(light: "Zenbones Light", dark: "Zenbones Dark")
+        let copied = TerminalSettings.copied(theme: sides, userConfigText: nil)
+        #expect(copied.lightTheme == current)
+        #expect(copied.darkTheme == "Zenbones Dark")
+    }
+
+    @Test
+    func a_users_theme_file_keeps_its_old_name() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("themes-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        #expect(TerminalSettings.currentThemeName("Zenbones Light", userThemesDirectory: directory.path) == "Zenbones")
+        try Data("background = #ffffff\n".utf8).write(to: directory.appendingPathComponent("Zenbones Light"))
+        #expect(TerminalSettings.currentThemeName("Zenbones Light", userThemesDirectory: directory.path) == "Zenbones Light")
+    }
 }

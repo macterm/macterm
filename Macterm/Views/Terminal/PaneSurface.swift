@@ -128,18 +128,22 @@ final class PaneSurface: Identifiable {
     /// after each change of the file.
     var markdownCanGoBack = false
 
+    /// The height of the find bar of this window's document, 0 with none. The
+    /// pills of the pane are below it.
+    private(set) var markdownFindBarHeight: CGFloat = 0
+
     /// The view of what the pane shows in this host: its terminal or its
     /// document. Nil before the first draw.
     var contentView: NSView? { _nsView ?? _markdownView }
 
     /// The document view of a Markdown pane, made at the first ask. Nil for
-    /// a terminal pane, after `destroy`, and for a file that this Mac cannot
-    /// read: a file of a remote host or `macterm:whats-new` (issues 1010 and
-    /// 1011 add them).
+    /// a terminal pane, after `destroy`, and for a file with no URL
+    /// (`Pane.markdownURL`).
     func ensureMarkdownView() -> MarkdownView? {
         if let existing = _markdownView { return existing }
-        guard !isDestroyed, let url = pane.localMarkdownURL else { return nil }
+        guard !isDestroyed, let url = pane.markdownURL else { return nil }
         let view = MarkdownView(url: url)
+        view.onFindBarHeight = { [weak self] in self?.markdownFindBarHeight = $0 }
         _markdownView = view
         return view
     }
@@ -270,6 +274,8 @@ final class PaneSurface: Identifiable {
         if let document = _markdownView {
             _markdownView = nil
             markdownCanGoBack = false
+            markdownFindBarHeight = 0
+            document.onFindBarHeight = { _ in }
             document.onNavigate = {}
             document.onFocus = {}
             document.openInEditor = { _ in }
@@ -588,6 +594,9 @@ extension Pane {
     func liveLocalWorkingDirectory() -> String? {
         guard !isRemote else { return nil }
         if markdownFile != nil {
+            // What's New is in the app: a split from it starts where a new
+            // tab of its project starts (home for the pinned project).
+            guard !showsWhatsNew else { return nil }
             return localMarkdownURL.map { $0.deletingLastPathComponent().path(percentEncoded: false) }
                 .map(ProjectPath.normalizedForStorage)
         }

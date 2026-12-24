@@ -15,7 +15,7 @@ import Foundation
 /// Those two shared entries answer whoever asks, so only a program the user's
 /// own processes can't replace is filed under them (`PasswordAsker
 /// .isProtected`): anything else named `sudo` — a `~/bin/sudo` earlier on
-/// PATH — or printing a passphrase prompt is filed under its own path, and is
+/// PATH — or printing a passphrase prompt is filed under its own path or command, and is
 /// never offered the real sudo's password or the key's passphrase.
 ///
 /// An empty `prompt` is an entry the user added for a command alone
@@ -116,11 +116,18 @@ enum PasswordPromptIdentity {
     /// The entry a prompt files under (see `PasswordEntryID`), or nil when
     /// who is asking can't be told — such a prompt is neither autofilled nor
     /// offered for saving, since it could be matched against any entry.
-    static func entryID(prompt: String, asker: PasswordAsker) -> PasswordEntryID? {
+    ///
+    /// `sshTool` is read only for a key passphrase. The shared entry of a key
+    /// needs a protected one in front, because a system interpreter is
+    /// protected too: `sh ./fake.sh` can print the prompt of ssh. The leader
+    /// does not decide, because it is the script or git when they run ssh.
+    static func entryID(prompt: String, asker: PasswordAsker, sshTool: () -> SSHTool?) -> PasswordEntryID? {
         switch asker {
         case .unknown:
             return nil
         case .shell:
+            // With no ssh tool in front, nobody can say that ssh asks.
+            if isKeyPassphrase(prompt) { return sshTool().map { keyEntryID(prompt: prompt, tool: $0) } }
             return PasswordEntryID(command: nil, prompt: prompt)
         case let .remote(scope, command):
             // The host's word is all there is: nothing is protected, so no
@@ -136,14 +143,20 @@ enum PasswordPromptIdentity {
             if isKeyPassphrase(prompt) {
                 // The key's own entry answers only a program that can't be
                 // swapped out; anything else keeps one entry per key of its own.
-                if isProtected { return PasswordEntryID(command: nil, prompt: prompt) }
-                return PasswordEntryID(command: path.isEmpty ? command : path, prompt: prompt)
+                if !isProtected { return PasswordEntryID(command: path.isEmpty ? command : path, prompt: prompt) }
+                return sshTool().map { keyEntryID(prompt: prompt, tool: $0) } ?? PasswordEntryID(command: command, prompt: prompt)
             }
             if isProtected, (path as NSString).lastPathComponent == "sudo" {
                 return PasswordEntryID(command: "sudo", prompt: prompt)
             }
             return PasswordEntryID(command: command.isEmpty ? nil : command, prompt: prompt)
         }
+    }
+
+    /// A tool that someone can replace gets the entry that it has as the
+    /// leader: Homebrew's ssh asks for one entry per key, also under git.
+    private static func keyEntryID(prompt: String, tool: SSHTool) -> PasswordEntryID {
+        PasswordEntryID(command: tool.isProtected ? nil : tool.path, prompt: prompt)
     }
 
     /// The entry a person declares in Settings → Password Manager → Details: the
@@ -192,10 +205,17 @@ enum PasswordPromptIdentity {
     }
 }
 
+/// A program of OpenSSH in the foreground group (`ProcessInspector.sshTool`).
+struct SSHTool: Equatable {
+    let path: String
+    let isProtected: Bool
+}
+
 /// Who is reading a password, as far as the process table can vouch for it.
 enum PasswordAsker: Equatable {
     /// A program. `path` is its executable's real path (`proc_pidpath`),
-    /// `command` that path plus its arguments. `isProtected`: the
+    /// `command` that path plus its arguments (the path alone for the real
+    /// sudo, whose arguments macOS does not show). `isProtected`: the
     /// executable and every directory above it belong to root and aren't
     /// writable by the user (`ProcessInspector.isProtectedExecutable`), so no
     /// process of the user's can have put it there or changed it.

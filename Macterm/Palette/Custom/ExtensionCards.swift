@@ -145,10 +145,13 @@ struct ExtensionCardState: Equatable {
     /// The reason of the palette's `when:`, when it failed at the last run.
     private(set) var unavailable: String?
 
-    /// A card shows at most this many rows: the rows of one line that a
-    /// large card holds (`ProjectCardGridTests`). A card has no "N More"
+    /// A card gets at most this many rows. The space of the card decides
+    /// how many of them show (`ExtensionCardRows`), so this limit is only
+    /// a bound on the work of the fit: it is more than the rows of one
+    /// line that a large card holds at the smallest text size
+    /// (`ProjectCardGridTests`, UI review 1110). A card has no "N More"
     /// row (Ethan, 2026-12-12); the palette has the rest.
-    static let rowLimit = 8
+    static let rowLimit = 16
 
     enum Outcome: Equatable {
         case rows([CustomPaletteRow])

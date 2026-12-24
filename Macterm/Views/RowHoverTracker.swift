@@ -181,4 +181,11 @@ extension NSView {
     func contains(windowPoint: NSPoint) -> Bool {
         visibleRect.contains(convert(windowPoint, from: nil))
     }
+
+    /// Whether the window's hit test at this point gives this view or a view
+    /// in it, and not a view that covers it (a pill, a shield, a resize band).
+    func ownsPointer(at windowPoint: NSPoint) -> Bool {
+        guard let hit = window?.contentView?.hitTest(windowPoint) else { return false }
+        return hit === self || hit.isDescendant(of: self)
+    }
 }

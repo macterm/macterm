@@ -52,6 +52,7 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
     case reloadGhosttyConfig = "reload_ghostty_config"
     /// The raw value is the name from before the rename. Stored keybinds and Shortcuts use it.
     case openGhosttyConfig = "open_macterm_config"
+    case whatsNew = "whats_new"
     case toggleQuickTerminal = "toggle_quick_terminal"
     case renameTab = "rename_tab"
     case renameProject = "rename_project"
@@ -194,6 +195,7 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
         // Unbound by default: it opens an editor pane, which is a palette
         // action rather than a reflex, and ⌘, already belongs to Settings.
         case .openGhosttyConfig: "none"
+        case .whatsNew: "none"
         case .toggleQuickTerminal: "ctrl+`"
         case .renameTab: "cmd+r"
         case .renameProject: "none"
@@ -630,10 +632,9 @@ enum HotkeyRegistry {
         // Bump the observable version so views that render a binding (the
         // shortcut hints in WelcomeView/EmptyProjectView) refresh.
         Preferences.shared.bumpHotkeyVersion()
-        // The menu bar can't be fixed that way — a SwiftUI `.commands` tree is
-        // built once and never re-evaluated — so patch the live NSMenuItems.
-        // Skipping this leaves a cleared shortcut still firing from the menu,
-        // which beats KeyRouter to the event.
+        // SwiftUI writes the menu bar keys only at the next open of the
+        // menu. Set the live NSMenuItems now, so a closed menu does not fire
+        // a cleared chord.
         HotkeyMenuSync.sync()
         // A global-flagged action's Carbon registration follows its chord: the
         // old chord is released and the new one registered (a cleared binding

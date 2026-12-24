@@ -60,6 +60,23 @@ struct TerminalSettings: Equatable {
         "light:\(light),dark:\(dark)"
     }
 
+    /// The bundled themes that have a new name with the same colors, old name
+    /// first. A GhosttyKit pin that renames a theme adds a row, so that a
+    /// saved name keeps its colors.
+    static let renamedThemes = ["Zenbones Light": "Zenbones"]
+
+    /// The name that a saved theme name has now (`renamedThemes`). A theme
+    /// file of the user with the old name wins over the bundle, so that name
+    /// stays.
+    static func currentThemeName(
+        _ name: String, userThemesDirectory: String = GhosttyConfigSource.userThemesDirectory
+    ) -> String {
+        guard let current = renamedThemes[name],
+              !FileManager.default.fileExists(atPath: (userThemesDirectory as NSString).appendingPathComponent(name))
+        else { return name }
+        return current
+    }
+
     /// The lines of the overrides layer.
     var overrideLines: [String] {
         ["theme = \(themeValue)"] + fontFamilyLines + [
@@ -126,8 +143,8 @@ struct TerminalSettings: Equatable {
     static func copied(theme: ThemeResolver.Sides?, userConfigText: String?) -> TerminalSettings {
         var settings = TerminalSettings.defaults
         if let theme {
-            settings.lightTheme = theme.light
-            settings.darkTheme = theme.dark
+            settings.lightTheme = currentThemeName(theme.light)
+            settings.darkTheme = currentThemeName(theme.dark)
         }
         guard let text = userConfigText else { return settings }
         if let family = firstFontFamily(GhosttyConfigText.values(of: "font-family", inConfigText: text)) {

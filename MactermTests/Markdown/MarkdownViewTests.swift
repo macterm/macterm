@@ -114,6 +114,20 @@ struct MarkdownViewTests {
         #expect(screenText(view) == "Paragraph 200.\n")
     }
 
+    /// Edit → Copy is on with a selection, and Paste is off: the text is
+    /// read-only. AppKit's own validation of the text view decides both.
+    @Test
+    func copyIsOnWithASelectionAndPasteIsOff() async throws {
+        let view = try await view("Some text.")
+        defer { close() }
+        let copy = NSMenuItem(title: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        let paste = NSMenuItem(title: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        #expect(!view.textView.validateMenuItem(copy))
+        view.textView.setSelectedRange(NSRange(location: 0, length: 4))
+        #expect(view.textView.validateMenuItem(copy))
+        #expect(!view.textView.validateMenuItem(paste))
+    }
+
     @Test
     func aFileThatIsGoneKeepsItsText() async throws {
         let view = try await view("# A")
@@ -326,6 +340,47 @@ struct MarkdownViewTests {
         #expect(escapes == 0)
         try view.textView.keyDown(with: key("\u{1B}", code: 53, []))
         #expect(escapes == 1)
+    }
+
+    /// How the user closes the find bar while the keys are in its field.
+    enum FindBarClose: CaseIterable {
+        case escape
+        case done
+    }
+
+    /// A second document of the tab never takes the keys, not even for a
+    /// moment: a pane that takes them gets the focus, and that ends the zoom.
+    @Test(arguments: FindBarClose.allCases)
+    func closingTheFindBarGivesTheKeysToItsOwnText(_ close: FindBarClose) async throws {
+        let other = try MarkdownView(url: write("# B", "b.md"))
+        other.frame = NSRect(x: 0, y: 0, width: 400, height: 400)
+        window.contentView?.addSubview(other)
+        await other.waitForLoad()
+        let view = try await view("# A")
+        defer { self.close() }
+        var othersFocus = 0
+        other.onFocus = { othersFocus += 1 }
+        let scrollView = try #require(view.textView.enclosingScrollView)
+        #expect(view.perform(.find))
+        let bar = try #require(scrollView.findBarView)
+        await wait { (window.firstResponder as? NSView)?.isDescendant(of: bar) == true }
+        #expect((window.firstResponder as? NSView)?.isDescendant(of: bar) == true)
+        func views(in view: NSView) -> [NSView] {
+            [view] + view.subviews.flatMap(views)
+        }
+        switch close {
+        case .escape:
+            let editor = try #require(window.firstResponder as? NSTextView)
+            try editor.keyDown(with: key("\u{1B}", code: 53, []))
+        case .done:
+            let done = try #require(views(in: bar).compactMap { $0 as? NSButton }.first { $0.title == "Done" })
+            done.performClick(nil)
+        }
+        await wait { !scrollView.isFindBarVisible }
+        #expect(!scrollView.isFindBarVisible)
+        await wait { window.firstResponder === view.textView }
+        #expect(window.firstResponder === view.textView)
+        #expect(othersFocus == 0)
     }
 
     /// The text of an image's cell and its alt text, which follows it.
@@ -622,5 +677,255 @@ struct MarkdownViewTests {
         defer { close() }
         #expect(try await hasColor("```swift\nlet let let\n```"))
         #expect(try await !hasColor("```\nlet let let\n```"))
+    }
+
+    // MARK: Outline (issue 1101)
+
+    private var sections: String {
+        (0 ..< 3).map { "## Part \($0)\n\n" + (0 ..< 60).map { "Text \($0)." }.joined(separator: "\n\n") }.joined(separator: "\n\n")
+    }
+
+    @Test
+    func theOutlineShowsWithTwoHeadingsAtTheTopLeft() async throws {
+        let view = try await view(sections)
+        defer { close() }
+        let outline = view.outlineView
+        #expect(!outline.isHidden)
+        #expect(outline.headings.map(\.title) == ["Part 0", "Part 1", "Part 2"])
+        #expect(outline.frame.minX < 20)
+        #expect(abs(outline.frame.maxY - (view.bounds.maxY - 12)) < 1)
+        #expect(outline.frame.width == MarkdownOutlineView.lineColumnWidth)
+        #expect(outline.current == 0)
+    }
+
+    @Test
+    func aFileWithOneHeadingHasNoOutline() async throws {
+        let view = try await view("# Only\n\ntext")
+        defer { close() }
+        #expect(view.outlineView.isHidden)
+    }
+
+    @Test
+    func theCurrentHeadingFollowsTheScroll() async throws {
+        let view = try await view(sections)
+        defer { close() }
+        scroll(view, to: "Part 1")
+        #expect(view.outlineView.current == 1)
+        scroll(view, to: "Part 2")
+        #expect(view.outlineView.current == 2)
+        view.textView.scroll(toCharacter: 0)
+        #expect(view.outlineView.current == 0)
+    }
+
+    @Test
+    func theOutlineOpensOnHoverAndAClickScrollsToTheHeading() async throws {
+        let view = try await view(sections)
+        defer { close() }
+        let outline = view.outlineView
+        let event = try #require(NSEvent.enterExitEvent(
+            with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil
+        ))
+        outline.mouseEntered(with: event)
+        #expect(outline.isOpen)
+        #expect(outline.frame.width > MarkdownOutlineView.lineColumnWidth)
+        let rows = outline.subviews.flatMap(\.descendants).compactMap { $0 as? NSButton }
+        #expect(rows.map(\.title) == ["Part 0", "Part 1", "Part 2"])
+        rows[2].performClick(nil)
+        #expect(outline.current == 2)
+        // An exit that AppKit reports while the pointer is still on the panel
+        // keeps it open.
+        let inside = outline.convert(NSPoint(x: 4, y: 4), to: nil)
+        outline.pointerLocation = { _ in inside }
+        outline.mouseExited(with: event)
+        #expect(outline.isOpen)
+        outline.pointerLocation = { _ in NSPoint(x: 600, y: 100) }
+        outline.mouseExited(with: event)
+        #expect(!outline.isOpen)
+        #expect(outline.frame.width == MarkdownOutlineView.lineColumnWidth)
+    }
+
+    @Test
+    func voiceOverHasAButtonForEachHeading() async throws {
+        let view = try await view(sections)
+        defer { close() }
+        let outline = view.outlineView
+        #expect(outline.isAccessibilityElement())
+        #expect(outline.accessibilityRole() == .group)
+        let closed = try #require(outline.accessibilityChildren() as? [NSAccessibilityElement])
+        #expect(closed.map { $0.accessibilityRole() } == [.button, .button, .button])
+        #expect(closed.map { $0.accessibilityLabel() } == ["Part 0", "Part 1", "Part 2"])
+        #expect(closed[2].accessibilityPerformPress())
+        #expect(outline.current == 2)
+        outline.setOpen(true)
+        let open = try #require(outline.accessibilityChildren() as? [NSButton])
+        #expect(open.map(\.title) == ["Part 0", "Part 1", "Part 2"])
+    }
+
+    @Test
+    func aLongOutlineShowsTheLinesAroundTheCurrentHeading() async throws {
+        let many = (0 ..< 400).map { "## Heading \($0)\n\ntext" }.joined(separator: "\n\n")
+        let view = try await view(many)
+        defer { close() }
+        let outline = view.outlineView
+        #expect(outline.headings.count == 400)
+        #expect(outline.frame.height <= outline.area.height)
+        view.goToHeading(300)
+        #expect(outline.current == 300)
+        let line = outline.lineRect(300)
+        #expect(line.minY >= 0 && line.maxY <= outline.bounds.maxY)
+    }
+
+    @Test
+    func theCurrentHeadingCountsTheFindBar() async throws {
+        let view = try await view("# A\n\ntext\n\n# B\n\n" + long)
+        defer { close() }
+        #expect(view.outlineView.current == 0)
+        #expect(view.perform(.find))
+        let scrollView = try #require(view.textView.enclosingScrollView)
+        await wait { scrollView.isFindBarVisible }
+        scrollView.tile()
+        view.textView.scroll(toCharacter: 0)
+        #expect(view.outlineView.current == 0)
+    }
+
+    @Test
+    func aClickOnAHeadingInAClosedSectionOpensIt() async throws {
+        let view = try await view("# Top\n\n\(long)\n\n<details><summary>More</summary>\n\n## Deep\n\n\(long)</details>\n")
+        defer { close() }
+        #expect(view.outlineView.headings.map(\.title) == ["Top", "Deep"])
+        #expect(!view.textView.string.contains("Deep"))
+        view.goToHeading(1)
+        #expect(view.textView.string.contains("Deep"))
+        #expect(view.outlineView.current == 1)
+    }
+
+    @Test
+    func theOutlineTakesNoClickOutsideItsLines() async throws {
+        let view = try await view(sections)
+        defer { close() }
+        let outline = view.outlineView
+        let inside = NSPoint(x: outline.frame.midX, y: outline.frame.midY)
+        let below = NSPoint(x: outline.frame.midX, y: outline.frame.minY - 20)
+        let beside = NSPoint(x: outline.frame.maxX + 40, y: outline.frame.midY)
+        #expect(view.hitTest(inside)?.isDescendant(of: outline) == true)
+        #expect(view.hitTest(below)?.isDescendant(of: outline) == false)
+        #expect(view.hitTest(beside) === view.textView)
+    }
+
+    @Test
+    func theOutlineIsUnderTheFindBar() async throws {
+        let view = try await view(sections)
+        defer { close() }
+        let top = view.outlineView.frame.maxY
+        #expect(view.perform(.find))
+        let scrollView = try #require(view.textView.enclosingScrollView)
+        await wait { scrollView.isFindBarVisible }
+        scrollView.tile()
+        let clip = view.convert(scrollView.contentView.frame, from: scrollView)
+        #expect(view.outlineView.frame.maxY <= clip.maxY - scrollView.contentView.contentInsets.top)
+        #expect(view.outlineView.frame.maxY < top)
+    }
+
+    @Test
+    func theOutlineFollowsAReloadAndBack() async throws {
+        let other = try write("# One\n\ntext", "b.md")
+        let view = try await view(sections)
+        defer { close() }
+        view.follow(.document(other, anchor: nil))
+        await view.waitForLoad()
+        #expect(view.outlineView.isHidden)
+        view.goBack()
+        await view.waitForLoad()
+        #expect(!view.outlineView.isHidden)
+        _ = try write("# A\n\n## B\n\n## C")
+        await wait { view.outlineView.headings.count == 3 && view.outlineView.headings[0].title == "A" }
+        #expect(view.outlineView.headings.map(\.title) == ["A", "B", "C"])
+    }
+
+    @Test
+    func aNarrowPaneHasNoOutline() async throws {
+        let view = try await view(sections)
+        defer { close() }
+        let minimum = view.outlineMinimumWidth
+        // The open panel and a readable column of text fit side by side.
+        #expect(minimum >= view.outlineView.panelWidth + MarkdownView.readableTextWidth + 28)
+        view.outlineView.setOpen(true)
+        view.frame.size.width = minimum - 20
+        view.layoutSubtreeIfNeeded()
+        #expect(view.outlineView.isHidden)
+        #expect(!view.outlineView.isOpen)
+        view.frame.size.width = minimum + 20
+        view.layoutSubtreeIfNeeded()
+        #expect(!view.outlineView.isHidden)
+    }
+
+    @Test
+    func aClickNearTheEndMarksTheClickedHeadingUntilTheTextScrolls() async throws {
+        let view = try await view(sections + "\n\n## Last\n\nShort.")
+        defer { close() }
+        view.goToHeading(3)
+        #expect(view.outlineView.current == 3)
+        // The text could not scroll "Last" to the top.
+        let clip = view.textView.enclosingScrollView?.contentView
+        let lastTop = view.textView.top(ofCharacterAt: (view.textView.string as NSString).range(of: "Last").location)
+        #expect(lastTop > (clip?.bounds.minY ?? 0) + MarkdownView.currentSectionDepth)
+        scroll(view, to: "Text 10")
+        #expect(view.outlineView.current == 0)
+    }
+
+    @Test
+    func theNamesReadInDarkAndLightAndTheRowUnderThePointerIsHighlighted() async throws {
+        let view = try await view(sections)
+        defer { close() }
+        let outline = view.outlineView
+        outline.setOpen(true)
+        let rows = outline.subviews.flatMap(\.descendants).compactMap { $0 as? NSButton }
+        let colors = rows.compactMap { $0.attributedTitle.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor }
+        #expect(colors.count == 3)
+        /// Every name, current or not, is near white in dark and near black
+        /// in light.
+        func brightness(_ color: NSColor, _ name: NSAppearance.Name) throws -> CGFloat {
+            var value: CGFloat = 0
+            try #require(NSAppearance(named: name)).performAsCurrentDrawingAppearance {
+                value = color.usingColorSpace(.sRGB)?.brightnessComponent ?? 0
+            }
+            return value
+        }
+        for color in colors {
+            #expect(try brightness(color, .darkAqua) > 0.8)
+            #expect(try brightness(color, .aqua) < 0.2)
+        }
+        // AppKit draws the bezel of a row only while the pointer is on it.
+        #expect(rows.allSatisfy { $0.isBordered && $0.showsBorderOnlyWhileMouseInside })
+        outline.setOpen(false)
+        #expect(!outline.isOpen)
+    }
+
+    @Test
+    func aLongOpenOutlineKeepsItsLeftInsetAfterAScroll() async throws {
+        let many = (0 ..< 400).map { "## Heading \($0)\n\ntext" }.joined(separator: "\n\n")
+        let view = try await view(many)
+        defer { close() }
+        let outline = view.outlineView
+        let list = try #require(outline.subviews.flatMap(\.descendants).compactMap { $0 as? NSScrollView }.first)
+        // A scroller that takes space, as with a mouse.
+        list.scrollerStyle = .legacy
+        outline.setOpen(true)
+        #expect(list.hasVerticalScroller && list.verticalScroller?.isHidden == false)
+        let names = try #require(list.documentView)
+        #expect(names.frame.width <= list.contentSize.width)
+        names.scroll(NSPoint(x: 40, y: 2000))
+        #expect(list.contentView.bounds.minX == 0)
+        let row = try #require(names.subviews.compactMap { $0 as? NSButton }.first)
+        #expect(row.frame.minX >= 6)
+        // The names have the width of the panel, not of the closed column.
+        #expect(row.frame.width > 100)
+    }
+}
+
+private extension NSView {
+    var descendants: [NSView] {
+        [self] + subviews.flatMap(\.descendants)
     }
 }

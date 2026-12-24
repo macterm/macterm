@@ -6,7 +6,7 @@ import AppKit
 /// blocks, so AppKit would go back to TextKit 1 at the first one.
 final class MarkdownTextView: NSTextView {
     /// The margin around the text.
-    private static let margin: CGFloat = 28
+    static let margin: CGFloat = 28
     /// The widest line of text, at the actual size.
     private static let lineWidth: CGFloat = 720
 
@@ -17,6 +17,16 @@ final class MarkdownTextView: NSTextView {
         let took = super.becomeFirstResponder()
         if took { onFocus() }
         return took
+    }
+
+    /// The view that takes the keys when the find bar closes (Done or Escape).
+    /// AppKit's find bar asks its client for it, and no header declares it.
+    /// With no answer, AppKit takes the next key view after the bar. That can
+    /// be the view of another pane, which then gets the focus, and the zoom of
+    /// this pane ends (issue 1175).
+    @objc
+    func firstResponderWhenDeactivated() -> NSResponder {
+        self
     }
 
     /// The text is wider when it is larger, so that a line keeps its number
@@ -48,6 +58,24 @@ final class MarkdownTextView: NSTextView {
         view.isVerticallyResizable = true
         view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
         return view
+    }
+
+    /// NSTextView sets its cursor (the I-beam, the hand on a link) on these
+    /// events in its whole tracking area. The text sets it only where it owns
+    /// the pointer, so the arrow of a pill over the text stays.
+    override func mouseEntered(with event: NSEvent) {
+        guard ownsPointer(at: event.locationInWindow) else { return }
+        super.mouseEntered(with: event)
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        guard ownsPointer(at: event.locationInWindow) else { return }
+        super.mouseMoved(with: event)
+    }
+
+    override func cursorUpdate(with event: NSEvent) {
+        guard ownsPointer(at: event.locationInWindow) else { return }
+        super.cursorUpdate(with: event)
     }
 
     override func setFrameSize(_ size: NSSize) {
@@ -191,6 +219,14 @@ final class MarkdownTextView: NSTextView {
         // layout above it, which can move it.
         let line = layoutManager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: textContainer)
         return (index, point.y - line.minY)
+    }
+
+    /// The character at a height in the view. Only the text there gets a
+    /// layout.
+    func character(atY y: CGFloat) -> Int {
+        guard let layoutManager, let textContainer, let textStorage, textStorage.length > 0 else { return 0 }
+        let glyph = layoutManager.glyphIndex(for: NSPoint(x: 0, y: y - textContainerOrigin.y), in: textContainer)
+        return layoutManager.characterIndexForGlyph(at: glyph)
     }
 
     func scroll(toCharacter index: Int, offset: CGFloat = -12) {

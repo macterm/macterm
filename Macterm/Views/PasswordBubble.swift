@@ -12,9 +12,15 @@ import SwiftUI
 /// hands key straight back to the terminal's window (`returnKey`), so the
 /// next keystroke lands in the pane. Return and Escape reach it through the
 /// terminal's own key path (`PasswordPromptMonitor`), never as popover
-/// shortcuts, which is why the buttons carry no key hints. The primary button
-/// is the default action, so it draws as the default and the secondary ones
-/// never take a focus ring.
+/// shortcuts, which is why the buttons carry no key hints.
+///
+/// No button is a key view or has a keyboard shortcut (issue 1194):
+/// - With keyboard navigation on (System Settings → Keyboard), AppKit gives
+///   the first responder of the terminal's window to the first key view of a
+///   popover that opens. The terminal then loses every key, Escape included.
+/// - `.keyboardShortcut(.defaultAction)` also answers the keypad's Enter,
+///   U+0003, which is the character of ⌃C. The popover then took ⌃C from
+///   the terminal, and typed or saved the password.
 @MainActor
 class PasswordBubble: NSObject, NSPopoverDelegate {
     enum Content: Equatable {
@@ -174,7 +180,7 @@ final class PasswordBubbleModel {
     @ObservationIgnored var actions = PasswordBubble.Actions()
 }
 
-private struct PasswordBubbleView: View {
+struct PasswordBubbleView: View {
     let model: PasswordBubbleModel
 
     var body: some View {
@@ -192,8 +198,8 @@ private struct PasswordBubbleView: View {
                     Button("Not Now") { model.actions.dismiss() }
                         .focusable(false)
                     Button("Autofill") { model.actions.autofill() }
+                        .focusable(false)
                         .buttonStyle(.borderedProminent)
-                        .keyboardShortcut(.defaultAction)
                         .disabled(busy)
                 }
             case let .rejected(id):
@@ -208,8 +214,8 @@ private struct PasswordBubbleView: View {
                         .focusable(false)
                     Spacer()
                     Button("OK") { model.actions.primary() }
+                        .focusable(false)
                         .buttonStyle(.borderedProminent)
-                        .keyboardShortcut(.defaultAction)
                 }
             case let .save(id, isUpdate, problem):
                 header(
@@ -230,8 +236,8 @@ private struct PasswordBubbleView: View {
                     Button("Cancel") { model.actions.dismiss() }
                         .focusable(false)
                     Button(isUpdate ? "Update" : "Save") { model.actions.primary() }
+                        .focusable(false)
                         .buttonStyle(.borderedProminent)
-                        .keyboardShortcut(.defaultAction)
                 }
             case nil:
                 EmptyView()

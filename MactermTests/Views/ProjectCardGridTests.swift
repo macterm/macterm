@@ -24,14 +24,14 @@ struct ProjectCardGridTests {
         }
     }
 
-    private static func height(_ view: some View) -> CGFloat {
-        NSHostingView(rootView: view).fittingSize.height
+    private static func height(_ view: some View, typeSize: DynamicTypeSize = .large) -> CGFloat {
+        NSHostingView(rootView: view.dynamicTypeSize(typeSize)).fittingSize.height
     }
 
     /// The size of the body of a list card of `size`: the card less the
     /// group box's insets, the card's padding, and the title line inside
     /// the box with the gap under it (Ethan, UI reviews 0935 and 0940).
-    private static func body(_ size: CardSize) -> CGSize {
+    private static func body(_ size: CardSize, typeSize: DynamicTypeSize = .large) -> CGSize {
         let inner: CGFloat = 40
         let box = NSHostingView(rootView: GroupBox {
             Color.clear.frame(width: inner, height: inner)
@@ -41,7 +41,7 @@ struct ProjectCardGridTests {
             icon: .symbol("shippingbox"),
             problem: nil,
             open: {}
-        )).fittingSize
+        ).dynamicTypeSize(typeSize)).fittingSize
         let padding = ExtensionCardMetrics.padding
         return CGSize(
             width: ProjectScreenGrid.length(size.span.columns) - (box.width - inner) - padding.leading - padding.trailing,
@@ -56,34 +56,46 @@ struct ProjectCardGridTests {
         _ size: CardSize,
         of total: Int,
         subtitle: Bool = true,
-        limit: Int = ExtensionCardState.rowLimit
+        limit: Int = ExtensionCardState.rowLimit,
+        typeSize: DynamicTypeSize = .large
     ) -> Int {
-        let body = body(size)
+        let body = body(size, typeSize: typeSize)
         let style: ExtensionCardRow.Style = size == .small ? .titleOnly : .full
         let given = min(total, limit)
         let rows = ExtensionCardRows(items: items(given, subtitle: subtitle), style: style, run: { _ in })
         return (0 ... given).reversed().first { count in
-            height(rows.list(count).frame(width: body.width)) <= body.height
+            height(rows.list(count).frame(width: body.width), typeSize: typeSize) <= body.height
         } ?? 0
     }
 
-    /// Rows of one line: a small card 4 (title only), a medium 4, a large
-    /// 10. A card has no "N More" row (Ethan, 2026-12-12).
+    /// Rows of one line: a small card 3 (title only), a medium 3, a large
+    /// 9, with no blank row under the last (UI review 1110). A card has no
+    /// "N More" row (Ethan, 2026-12-12).
     @Test
     func each_size_shows_its_rows_of_one_line() {
         #expect(Self.shownRows(.small, of: 20, subtitle: false) == 3)
         #expect(Self.shownRows(.medium, of: 20, subtitle: false) == 3)
-        #expect(Self.shownRows(.large, of: 20, subtitle: false) == 8)
+        #expect(Self.shownRows(.large, of: 20, subtitle: false) == 9)
     }
 
-    /// A large card holds every row that a run gives.
-    @Test
-    func a_run_gives_the_rows_that_a_large_card_holds() {
-        #expect(Self.shownRows(.large, of: 20, subtitle: false, limit: 20) == ExtensionCardState.rowLimit)
+    /// The space of a card decides how many rows show, not
+    /// `ExtensionCardState.rowLimit`: at each size and text size, the card
+    /// shows as many rows as when a run gives any number, so no row's
+    /// space stays blank under the last row (UI review 1110).
+    @Test(arguments: [DynamicTypeSize.xSmall, .large, .xxxLarge])
+    func the_space_decides_the_rows_at_each_text_size(typeSize: DynamicTypeSize) {
+        for size in [CardSize.small, .medium, .large] {
+            for subtitle in [false, true] {
+                let shown = Self.shownRows(size, of: 40, subtitle: subtitle, typeSize: typeSize)
+                let unlimited = Self.shownRows(size, of: 40, subtitle: subtitle, limit: 40, typeSize: typeSize)
+                #expect(shown == unlimited, "\(size), subtitle \(subtitle), \(typeSize)")
+                #expect(shown < ExtensionCardState.rowLimit, "\(size) holds less than the limit")
+            }
+        }
     }
 
-    /// Rows with a subtitle are two lines: a medium card 2, a large 6. A
-    /// small card shows the title only, so it still shows 4.
+    /// Rows with a subtitle are two lines: a medium card 2, a large 5. A
+    /// small card shows the title only, so it still shows 3.
     @Test
     func rows_with_a_subtitle_take_more_height() {
         #expect(Self.shownRows(.small, of: 20) == 3)
@@ -284,5 +296,183 @@ struct ProjectCardGridTests {
         // At 2 columns the strip is 280 pt wide and 1 row high: two hints
         // in each line still fit there.
         #expect(twoInALine.width <= ProjectScreenGrid.length(2))
+    }
+}
+
+/// Edit Cards in the context menus of the project screen shows its keybind
+/// and follows a rebind. A closed menu answers no chord (`ContextMenuKeybind`):
+/// the test checks it on a menu that SwiftUI made and that never opened.
+/// The real project screen runs in a window that is not shown.
+@MainActor
+@Suite(.serialized)
+struct ProjectCardMenuTests {
+    private struct Harness {
+        let window: NSWindow
+        let view: NSView
+        let windowState: WindowState
+        let control: ControlCount
+        /// The middle of the first card, from the view's top left.
+        let card: CGPoint
+    }
+
+    /// The runs of the control button: a plain button with a shortcut, in
+    /// the same window, shows that the window answers a chord.
+    private final class ControlCount: @unchecked Sendable {
+        var runs = 0
+    }
+
+    private let action = HotkeyAction.editCards
+
+    private func makeHarness() async throws -> Harness {
+        let state = TestModel.appState()
+        let project = TestModel.project(state)
+        // Lower than the cards, so the grid starts at the top with its padding.
+        let size = CGSize(width: 900, height: 170)
+        let window = NSWindow(
+            contentRect: NSRect(origin: NSPoint(x: -10000, y: -10000), size: size),
+            styleMask: [.borderless], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        let windowState = state.canonicalWindowState(for: window, proposed: WindowState(activeProjectID: project.id))
+        state.noteKeyWindow(windowState)
+        state.showProjectScreen(project, in: windowState)
+        let control = ControlCount()
+        let view = NSHostingView(
+            rootView: EmptyProjectView(project: project)
+                .environment(state)
+                .environment(windowState)
+                .environment(TestModel.projectStore(state))
+                .background {
+                    Button("Control") { control.runs += 1 }
+                        .keyboardShortcut("k", modifiers: [.command, .option])
+                        .opacity(0)
+                }
+        )
+        window.contentView = view
+        window.alphaValue = 0
+        window.orderFrontRegardless()
+        view.layoutSubtreeIfNeeded()
+
+        let screen = ProjectCardGrid.screen(for: project, appState: state, window: windowState)
+        let layout = ProjectScreenGrid.layout(screen.placed, width: size.width)
+        let frame = try #require(layout.frames.first)
+        // The grid is centered. A scroller (a Mac with no trackpad) takes
+        // a few points of width, far less than half a card.
+        let left = (size.width - layout.size.width) / 2
+        let card = CGPoint(x: left + frame.rect.midX, y: ProjectScreenGrid.padding + frame.rect.midY)
+        let harness = Harness(window: window, view: view, windowState: windowState, control: control, card: card)
+        // The first draw comes on a later turn of the main loop.
+        let deadline = ContinuousClock.now + .seconds(5)
+        while cardMenu(in: harness) == nil, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        return harness
+    }
+
+    /// The menu that a right click at `point` (from the view's top left)
+    /// opens. The test asks the views for it, from the view at the point
+    /// outward, as AppKit does. It never opens the menu: an open menu blocks
+    /// the main thread until an event closes it, and a CI runner can wait
+    /// without end (issue 1164).
+    private func menu(at point: CGPoint, in harness: Harness) -> NSMenu? {
+        let location = harness.view.convert(point, to: nil)
+        guard let frameView = harness.view.superview, let click = NSEvent.mouseEvent(
+            with: .rightMouseDown, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: harness.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+        )
+        else { return nil }
+        var view = harness.view.hitTest(frameView.convert(location, from: nil))
+        while let candidate = view {
+            if let menu = candidate.menu(for: click) { return menu }
+            view = candidate.superview
+        }
+        return nil
+    }
+
+    /// The menu of the first card.
+    private func cardMenu(in harness: Harness) -> NSMenu? {
+        menu(at: harness.card, in: harness)
+    }
+
+    /// The menu of the screen, in the padding above the cards.
+    private func screenMenu(in harness: Harness) -> NSMenu? {
+        menu(at: CGPoint(x: 2, y: 2), in: harness)
+    }
+
+    private func editCards(in menu: NSMenu?) throws -> NSMenuItem {
+        try #require(menu?.items.first { $0.title == "Edit Cards" })
+    }
+
+    /// The key of Edit Cards in the card's menu and in the screen's menu,
+    /// read until both are `key` or 5 seconds pass: a rebind draws the
+    /// menus again on a later turn of the main loop.
+    private func keys(in harness: Harness, becoming key: String) async throws -> [String] {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while true {
+            let keys = [cardMenu(in: harness), screenMenu(in: harness)].map { menu in
+                menu?.items.first { $0.title == "Edit Cards" }?.keyEquivalent ?? "no menu"
+            }
+            if keys.allSatisfy({ $0 == key }) || ContinuousClock.now > deadline { return keys }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+    }
+
+    /// Sets the binding of Edit Cards for one test, and puts back the
+    /// binding from before.
+    private func withBinding(_ shortcut: String, _ body: () async throws -> Void) async throws {
+        let prior = Preferences.defaults.string(forKey: action.defaultsKey)
+        defer {
+            HotkeyRegistry.setShortcutString(prior ?? action.defaultShortcut, for: action)
+            if prior == nil { Preferences.defaults.removeObject(forKey: action.defaultsKey) }
+        }
+        HotkeyRegistry.setShortcutString(shortcut, for: action)
+        try await body()
+    }
+
+    @Test
+    func edit_cards_shows_its_keybind_and_answers_no_chord() async throws {
+        try await withBinding("cmd+opt+e") {
+            let harness = try await makeHarness()
+            defer { harness.window.close() }
+
+            let cardMenu = cardMenu(in: harness)
+            #expect(cardMenu?.items.contains { $0.title == "Remove Card" } == true)
+            let card = try editCards(in: cardMenu)
+            #expect(card.keyEquivalent == "e")
+            #expect(card.keyEquivalentModifierMask == [.command, .option])
+            let screenMenu = screenMenu(in: harness)
+            #expect(screenMenu?.items.contains { $0.title == "Remove Card" } == false)
+            let screen = try editCards(in: screenMenu)
+            #expect(screen.keyEquivalent == "e")
+            #expect(screen.keyEquivalentModifierMask == [.command, .option])
+
+            /// The menus are closed: their chord reaches no item, while the
+            /// chord of a plain button in the same window runs it.
+            func chord(_ key: String, _ keyCode: UInt16) throws -> NSEvent {
+                try #require(NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: [.command, .option], timestamp: 0,
+                    windowNumber: harness.window.windowNumber, context: nil, characters: key,
+                    charactersIgnoringModifiers: key, isARepeat: false, keyCode: keyCode
+                ))
+            }
+            #expect(try harness.window.performKeyEquivalent(with: chord("k", 40)))
+            #expect(harness.control.runs == 1)
+            #expect(try !harness.window.performKeyEquivalent(with: chord("e", 14)))
+            #expect(harness.windowState.cardEdit == nil)
+        }
+    }
+
+    @Test
+    func edit_cards_follows_a_rebind_and_a_clear() async throws {
+        try await withBinding("cmd+opt+e") {
+            let harness = try await makeHarness()
+            defer { harness.window.close() }
+
+            HotkeyRegistry.setShortcutString("cmd+opt+j", for: action)
+            #expect(try await keys(in: harness, becoming: "j") == ["j", "j"])
+
+            HotkeyRegistry.setShortcutString("none", for: action)
+            #expect(try await keys(in: harness, becoming: "") == ["", ""])
+        }
     }
 }
