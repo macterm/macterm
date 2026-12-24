@@ -3,12 +3,17 @@ import SwiftUI
 /// The look of a card in Edit Cards (design 018 §3): the accent outline
 /// of an edited desktop widget, and a remove button (−) at the top-left
 /// corner, as in the system's widget editing. Macterm's own cards draw no
-/// box (UI review 0935), so edit mode also tints their bounds.
+/// box (UI review 0935), so edit mode also tints their bounds. Their text
+/// starts at the edge of the card (UI review 1189), so their outline, tint
+/// and remove button are `CardEditMetrics.outset` outside it. The chrome
+/// takes no part in the layout, so no card moves when an edit starts.
 struct CardEditChrome: ViewModifier {
     let isEditing: Bool
     let isBuiltIn: Bool
     let title: String
     let remove: () -> Void
+
+    private var outset: CGFloat { isBuiltIn ? CardEditMetrics.outset : 0 }
 
     func body(content: Content) -> some View {
         content
@@ -16,12 +21,14 @@ struct CardEditChrome: ViewModifier {
                 if isEditing, isBuiltIn {
                     RoundedRectangle(cornerRadius: CardEditMetrics.cornerRadius)
                         .fill(Color.accentColor.opacity(0.08))
+                        .padding(.horizontal, -outset)
                 }
             }
             .overlay {
                 if isEditing {
                     RoundedRectangle(cornerRadius: CardEditMetrics.cornerRadius)
                         .strokeBorder(Color.accentColor, lineWidth: 2)
+                        .padding(.horizontal, -outset)
                 }
             }
             .overlay(alignment: .topLeading) {
@@ -39,13 +46,13 @@ struct CardEditChrome: ViewModifier {
                         "Remove \(title)",
                         comment: "Accessibility label of the remove button of a card; the argument is the card's name"
                     ))
-                    // The button's center on the card's corner, so a part
+                    // The button's center on the outline's corner, so a part
                     // of it is outside the box and the card's icon and
                     // title stay free (Ethan, UI reviews 0985 and 0998).
                     // Not an alignment guide: the overlay ignored it, and
                     // the whole button was inside the card. The grid's
                     // padding holds the outside part.
-                    .position(.zero)
+                    .position(x: -outset, y: 0)
                 }
             }
     }
@@ -54,6 +61,12 @@ struct CardEditChrome: ViewModifier {
 enum CardEditMetrics {
     /// The corner of the outline: the corner of a `GroupBox`.
     static let cornerRadius: CGFloat = 8
+    /// How far the outline of a card with no box is outside its left and
+    /// right edges. These cards are as wide as the grid, so no card is
+    /// beside them, and the grid's padding holds the outline. Above and
+    /// below, the outline is on the card's edge: the next card is
+    /// `CardLattice.gap` away, and the text does not come near it.
+    static let outset: CGFloat = 10
 }
 
 /// The label of a glyph button of the project screen, (+) and (−): the

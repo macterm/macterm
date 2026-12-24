@@ -266,7 +266,7 @@ struct ProjectCardGridTests {
 
     /// The project card and Shortcuts fit a wide strip (572 × 61 pt) with
     /// no cut line (UI review 0919): two lines of text each. Measured on
-    /// macOS 27: the project card 209 × 37 pt, Shortcuts 277 × 36 pt.
+    /// macOS 27: the project card 179 × 37 pt, Shortcuts 269 × 36 pt.
     @Test
     func the_built_in_cards_fit_a_wide_strip() {
         let strip = CGSize(width: ProjectScreenGrid.length(4), height: ProjectScreenGrid.height(1))
@@ -312,7 +312,7 @@ struct ProjectCardGridTests {
             view.frame = NSRect(origin: .zero, size: view.fittingSize)
             view.layoutSubtreeIfNeeded()
             // Each part ends before the key of its hint at 2 columns.
-            return try [NSRect(x: 0, y: 0, width: 122, height: 61), NSRect(x: width / 2, y: 0, width: 106, height: 61)].map { part in
+            return try [NSRect(x: 0, y: 0, width: 112, height: 61), NSRect(x: width / 2, y: 0, width: 106, height: 61)].map { part in
                 let rep = try #require(view.bitmapImageRepForCachingDisplay(in: part))
                 view.cacheDisplay(in: part, to: rep)
                 return try #require(rep.tiffRepresentation)

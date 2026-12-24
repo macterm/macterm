@@ -360,7 +360,8 @@ struct CardButtonStyle: PrimitiveButtonStyle {
 
 /// One card in the card's frame. An extension card is a native
 /// `GroupBox`. Macterm's own cards have no box, no fill and no border: only
-/// their content shows (Ethan, UI review 0935). `onLattice` is false while
+/// their content shows (Ethan, UI review 0935), from edge to edge of the
+/// card, with no inner space (Ethan, UI review 1189). `onLattice` is false while
 /// the cards are stacked at the full width, so a small card then shows
 /// what a medium one does.
 struct ProjectCardView: View {
@@ -427,7 +428,6 @@ struct ProjectNameCard: View {
                     .help(path)
             }
         }
-        .padding(.horizontal, ExtensionCardMetrics.contentInset)
     }
 
     static let nameFont = Font.system(size: 17, weight: .semibold)
@@ -475,32 +475,26 @@ struct ShortcutHints: View {
 
     var body: some View {
         let hints = shortcuts
-        // Two hints in a line have the same width, so the gap between them
-        // is all in the second column. As a grid spacing, it cut "Command
-        // palette" in a window of 2 columns.
-        Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 6) {
+        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
             ForEach(Array(stride(from: 0, to: hints.count, by: perLine)), id: \.self) { first in
                 GridRow {
                     hint(hints[first])
                     if perLine > 1 {
                         hint(hints[first + 1])
-                            .padding(.leading, 18)
+                            .padding(.leading, 14)
                     }
                 }
             }
         }
-        .padding(.horizontal, ExtensionCardMetrics.contentInset)
     }
 
     private func hint(_ hint: (HotkeyAction, String)) -> some View {
-        // The spacer is the only space between the label and the key, so
-        // that two hints fit in one line in a window of 2 columns.
-        HStack(spacing: 0) {
+        HStack(spacing: 8) {
             Text(hint.1)
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
-            Spacer(minLength: 8)
+            Spacer(minLength: 0)
             Text(shortcutLabel(for: hint.0))
                 .font(.system(size: 11, design: .monospaced))
                 .foregroundStyle(.tertiary)
@@ -645,11 +639,6 @@ struct ExtensionCardProblem: View {
 /// line, with that row's space blank under the eighth (UI review 1110).
 enum ExtensionCardMetrics {
     static let inset: CGFloat = 10
-    /// The space from the edge of a card to its content: the box's own 5 pt
-    /// and `inset`. Macterm's own cards have no box, so they use this value.
-    /// They then have the inner space of the other cards in Edit Cards, and
-    /// the remove button does not cover their text (Ethan, UI review 1161).
-    static let contentInset: CGFloat = inset + 5
     static let gap: CGFloat = 9
     /// Half the gap: above and below a row, and under the title.
     static let titleGap: CGFloat = gap / 2
