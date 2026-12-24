@@ -35,17 +35,24 @@ enum SidebarAddMenu {
         }
     }
 
-    /// Opens the menu under `anchor`, the view behind the plus button. This
-    /// is the same for a click, VoiceOver and Full Keyboard Access. With no
-    /// anchor in a window, it opens at the pointer.
-    static func popUp(in context: AppCommandContext, under anchor: NSView?) {
+    /// Opens the menu above `anchor`, the view behind the plus button, for a
+    /// click, VoiceOver and Full Keyboard Access. A menu that opened down had
+    /// no room near the Dock, and AppKit moved it over the button (UI review
+    /// 1184). With no anchor in a window, it opens at the pointer.
+    static func popUp(in context: AppCommandContext, above anchor: NSView?) {
         let menu = menu(in: context)
-        guard let anchor, anchor.window != nil else {
+        guard let anchor, let window = anchor.window else {
             menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
             return
         }
-        let bottom = anchor.isFlipped ? anchor.bounds.maxY : anchor.bounds.minY
-        menu.popUp(positioning: nil, at: NSPoint(x: anchor.bounds.minX, y: bottom), in: anchor)
+        let button = window.convertToScreen(anchor.convert(anchor.bounds, to: nil))
+        menu.popUp(positioning: nil, at: origin(above: button, menuHeight: menu.size.height), in: nil)
+    }
+
+    /// The top-left corner, in screen coordinates, of a menu of
+    /// `menuHeight` whose bottom edge is on the top edge of `button`.
+    static func origin(above button: NSRect, menuHeight: CGFloat) -> NSPoint {
+        NSPoint(x: button.minX, y: button.maxY + menuHeight)
     }
 
     /// New Project opens a screen of the palette, so its item has the
@@ -55,7 +62,7 @@ enum SidebarAddMenu {
     }
 }
 
-/// The AppKit view behind the plus button, so that its menu opens under the
+/// The AppKit view behind the plus button, so that its menu opens above the
 /// button (`SidebarAddMenu.popUp`). A SwiftUI button has no view of its own.
 /// The view takes no mouse input.
 struct SidebarAddMenuAnchor: NSViewRepresentable {

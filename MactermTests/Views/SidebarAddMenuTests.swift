@@ -37,4 +37,12 @@ struct SidebarAddMenuTests {
             #expect(project.keyEquivalentModifierMask == [.command])
         }
     }
+
+    @Test
+    func the_menu_opens_above_the_button_with_its_bottom_on_the_buttons_top() {
+        let button = NSRect(x: 20, y: 40, width: 28, height: 28)
+        let origin = SidebarAddMenu.origin(above: button, menuHeight: 90)
+        // The menu ends at the button's top edge, so no item is over it.
+        #expect(origin == NSPoint(x: 20, y: 158))
+    }
 }

@@ -169,7 +169,7 @@ struct SidebarContent: View {
                 isPresented: showNewProjectButton && !footerInAccessory,
                 paintsFallbackBackground: !isOverlay
             ) {
-                SidebarFooter(padding: SidebarFooter.barPadding, onAdd: openAddMenu(under:))
+                SidebarFooter(padding: SidebarFooter.barPadding, onAdd: openAddMenu(above:))
             }
             .onChange(of: orderedItems, initial: true) { _, items in
                 presentation.orderedItems = items
@@ -284,7 +284,7 @@ struct SidebarContent: View {
                 let context = AppCommandContext(appState: appState, projectStore: projectStore)
                 SidebarFooterAccessory(
                     footer: AnyView(SidebarFooter(padding: SidebarFooterAccessory.footerPadding) { anchor in
-                        SidebarAddMenu.popUp(in: context, under: anchor)
+                        SidebarAddMenu.popUp(in: context, above: anchor)
                     }),
                     isOn: showNewProjectButton && !isOverlay,
                     isInstalled: $footerInAccessory
@@ -733,8 +733,8 @@ struct SidebarContent: View {
         appState.requestRemove(items, in: windowState, store: projectStore)
     }
 
-    private func openAddMenu(under anchor: NSView?) {
-        SidebarAddMenu.popUp(in: AppCommandContext(appState: appState, projectStore: projectStore), under: anchor)
+    private func openAddMenu(above anchor: NSView?) {
+        SidebarAddMenu.popUp(in: AppCommandContext(appState: appState, projectStore: projectStore), above: anchor)
     }
 
     /// The New Project screen in this window's palette.
@@ -1218,7 +1218,7 @@ struct SidebarFooter: View {
     static let hitInset: CGFloat = 6
 
     let padding: EdgeInsets
-    /// Opens the menu under the view that it gets.
+    /// Opens the menu above the view that it gets.
     let onAdd: (NSView?) -> Void
     @State private var anchor = SidebarAddMenuAnchor.Reference()
 
