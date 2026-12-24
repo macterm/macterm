@@ -1,0 +1,113 @@
+import AppKit
+import Carbon
+import SwiftUI
+
+/// The keys of one Keymaps row while it records, from behind its field.
+///
+/// `HotkeyCaptureState.recording` is the one state of a recording. The field
+/// draws it, the key responders ask it, and this view reads it at each event
+/// and keeps no copy. These end a recording: a chord, a bare Delete, Escape,
+/// a press outside the field, a window that is not the key window any more
+/// (another window or app, or a closed Settings window), and a row that goes
+/// away (another pane, a folded group, a search).
+struct HotkeyCaptureView: NSViewRepresentable {
+    let binding: HotkeyBinding
+    let isCapturing: Bool
+    var state = HotkeyCaptureState.shared
+    /// The part of the field that draws outside this view (the clear badge).
+    var overhang: CGFloat = 0
+    /// A bare Delete or Forward Delete: clear the row. A chord needs a
+    /// modifier (`HotkeyRegistry.shortcutString`), so a bare key can never be
+    /// a binding and is free to mean "no keybind".
+    let onClear: () -> Void
+    let onCapture: (String) -> Void
+
+    func makeNSView(context _: Context) -> CaptureView {
+        CaptureView()
+    }
+
+    func updateNSView(_ view: CaptureView, context _: Context) {
+        view.parent = self
+        view.observes = isCapturing
+    }
+
+    static func dismantleNSView(_ view: CaptureView, coordinator _: ()) {
+        view.observes = false
+        view.endRecording()
+    }
+
+    final class CaptureView: NSView {
+        fileprivate var parent: HotkeyCaptureView?
+        private var monitor: Any?
+        private var resignObserver: (any NSObjectProtocol)?
+
+        /// Whether the event monitor and the window observer are in place.
+        /// Each needs its paired removal, or it stays for the process
+        /// lifetime.
+        fileprivate var observes = false {
+            didSet {
+                guard observes != oldValue else { return }
+                if observes { startObserving() } else { stopObserving() }
+            }
+        }
+
+        private var isRecording: Bool {
+            guard let parent else { return false }
+            return parent.state.recording == parent.binding
+        }
+
+        /// The field in front owns every click.
+        override func hitTest(_: NSPoint) -> NSView? {
+            nil
+        }
+
+        fileprivate func endRecording() {
+            if isRecording { parent?.state.recording = nil }
+        }
+
+        private func startObserving() {
+            monitor = NSEvent.addLocalMonitorForEvents(
+                matching: [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown]
+            ) { [weak self] event in
+                guard let self, isRecording else { return event }
+                return handle(event)
+            }
+            resignObserver = NotificationCenter.default.addObserver(
+                forName: NSWindow.didResignKeyNotification, object: window, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.endRecording() }
+            }
+        }
+
+        private func stopObserving() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+            if let resignObserver { NotificationCenter.default.removeObserver(resignObserver) }
+            resignObserver = nil
+        }
+
+        /// Takes every key. A press goes on to its view: on another field it
+        /// starts the recording of that field.
+        private func handle(_ event: NSEvent) -> NSEvent? {
+            guard let parent else { return event }
+            guard event.type == .keyDown else {
+                let field = bounds.insetBy(dx: -parent.overhang, dy: -parent.overhang)
+                let isOnField = event.window === window && field.contains(convert(event.locationInWindow, from: nil))
+                if !isOnField { endRecording() }
+                return event
+            }
+            let isBareDelete = [kVK_Delete, kVK_ForwardDelete].contains(Int(event.keyCode))
+                && event.modifierFlags.isDisjoint(with: [.command, .control, .option, .shift])
+            if Int(event.keyCode) == kVK_Escape {
+                endRecording()
+            } else if isBareDelete {
+                endRecording()
+                parent.onClear()
+            } else if let shortcut = HotkeyRegistry.shortcutString(from: event) {
+                endRecording()
+                parent.onCapture(shortcut)
+            }
+            return nil
+        }
+    }
+}

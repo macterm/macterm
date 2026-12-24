@@ -3,10 +3,14 @@ import Carbon
 import Foundation
 import os
 
-@MainActor
+/// The recording of a keybind in Settings → Keymaps. While one runs, the key
+/// responders let every key through to it (`HotkeyCaptureView`).
+@MainActor @Observable
 final class HotkeyCaptureState {
     static let shared = HotkeyCaptureState()
-    var isCapturing = false
+    /// The binding whose row records.
+    var recording: HotkeyBinding?
+    var isCapturing: Bool { recording != nil }
 }
 
 enum HotkeyAction: String, CaseIterable, Identifiable {
