@@ -75,6 +75,50 @@ struct EditMenuKeysTests {
         #expect(key(paste) == "⌘v")
     }
 
+    /// The view that the responder chain of `window` gives for `action`, as
+    /// `NSApp.target(forAction:to:from:)` gives it for the key window.
+    private func target(_ action: Selector, in window: NSWindow) -> Any? {
+        var responder = window.firstResponder
+        while let current = responder {
+            if current.responds(to: action) { return current }
+            responder = current.nextResponder
+        }
+        return nil
+    }
+
+    /// The real views get the actions: the key follows the first responder
+    /// of a window from a terminal to a text view and back.
+    @Test
+    func the_key_follows_the_first_responder() throws {
+        let config = try config("keybind = super+c=unbind\n")
+        defer { ghostty_config_free(config) }
+        let window = NSWindow(
+            contentRect: NSRect(x: -10000, y: -10000, width: 400, height: 200),
+            styleMask: .borderless, backing: .buffered, defer: true
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let content = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 200))
+        window.contentView = content
+        terminal.frame = NSRect(x: 0, y: 0, width: 200, height: 200)
+        text.frame = NSRect(x: 200, y: 0, width: 200, height: 200)
+        content.addSubview(terminal)
+        content.addSubview(text)
+        let (menu, copy, _, _) = mainMenu()
+
+        try #require(window.makeFirstResponder(terminal))
+        EditMenuKeys.apply(to: menu, config: config) { target($0, in: window) }
+        #expect(copy.keyEquivalent.isEmpty)
+
+        try #require(window.makeFirstResponder(text))
+        EditMenuKeys.apply(to: menu, config: config) { target($0, in: window) }
+        #expect(key(copy) == "⌘c")
+
+        try #require(window.makeFirstResponder(terminal))
+        EditMenuKeys.apply(to: menu, config: config) { target($0, in: window) }
+        #expect(copy.keyEquivalent.isEmpty)
+    }
+
     /// With no view for the action (no key window), the items show AppKit's
     /// keys.
     @Test

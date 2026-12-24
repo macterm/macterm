@@ -17,10 +17,10 @@ This file loads when you work in `Macterm/Views/Terminal/`. The root `AGENTS.md`
 - **A surface opens its pty at the size of its view** (`initial_width_px` and `initial_height_px` on `ghostty_surface_config_s`, fork patch 0012). `createSurface` gates that size with `SurfaceSizeGate` on the cell size of the last push. Without the field, libghostty starts every surface at a placeholder of 800×600 px, and the first size push races the startup of the child. Under launch load the child wins. A reattach snapshot keeps its long lines and the rows above the screen at any size (`test_reattach.py`).
 - **A pane that a split animation slides in starts its shell when the slide stops** (`GhosttyTerminalNSView.holdSurfaceCreation`, from `AnimatedSplitView`, `test_a_split_pane_shell_gets_no_resize_from_the_split`).
 
-## Edit → Copy and Paste (issue 1146)
+## Edit → Copy and Paste
 
 - **The pane answers the Edit menu's own items** (`GhosttyTerminalNSView+EditMenu.swift`): `copy:` and `paste:`, with `validateMenuItem`. `canCopy` and `canPaste` enable the Edit menu and the context menu.
-- **`EditMenuKeys` is the one writer of the items' keys** (UI review 1190). The key belongs to the view that gets the action: a terminal shows ghostty's key (`GhosttyKeyEquivalent`), any other view ⌘C and ⌘V. Validation never sets a key: SwiftUI keeps a key that code set until it builds the items again, so the next view inherits it.
+- **`EditMenuKeys` is the one writer of the items' keys.** The key belongs to the view that gets the action: a terminal shows ghostty's key (`GhosttyKeyEquivalent`), any other view shows ⌘C and ⌘V. Validation never sets a key.
 - **A chord stays ghostty's.** A chord with ⌘, ⌃ or ⌥ that reaches `copy:` or `paste:` goes to `performBinding(for:)`, never to the action (`EditMenuInvocation.chord`). A pick runs `copy_to_clipboard` or `paste_from_clipboard`.
 
 ## Search marks on the scroll bar

@@ -1,19 +1,22 @@
 import AppKit
 import GhosttyKit
 
-/// Edit → Copy and Paste in a terminal pane (issue 1146).
+/// Edit → Copy and Paste in a terminal pane.
 ///
 /// The pane takes the standard `copy:` and `paste:` actions, so AppKit
 /// enables the Edit menu's items through the responder chain. A Markdown pane
-/// and a text field keep AppKit's own behavior. The key that the items show
-/// is `EditMenuKeys`'s, not the validation's.
+/// and a text field keep AppKit's own behavior. `EditMenuKeys` sets the keys
+/// that the items show.
 ///
-/// The chord stays ghostty's: the pane offers each chord to ghostty before
-/// the menu (`performKeyEquivalent`). A chord that still reaches `copy:` or
-/// `paste:` (an item that SwiftUI built again with ⌘C after
-/// `keybind = super+c=unbind`, or a chord in the open menu) goes back to
-/// ghostty, which runs its own binding or nothing. So no chord runs twice,
-/// and an unbound chord does not copy.
+/// The chord stays ghostty's. The pane offers each chord to ghostty before
+/// the menu (`performKeyEquivalent`). A chord can still reach `copy:` or
+/// `paste:`: SwiftUI can put ⌘C on the item again after
+/// `keybind = super+c=unbind`, and the open menu takes chords. Such a chord
+/// goes back to ghostty, which runs its own binding or nothing. So no chord
+/// runs twice, and an unbound chord does not copy.
+///
+/// The action reads `NSApp.currentEvent`. An Accessibility pick while that
+/// event is still a chord with ⌘, ⌃ or ⌥ goes to ghostty too.
 extension GhosttyTerminalNSView: NSMenuItemValidation {
     @objc
     func copy(_: Any?) {
