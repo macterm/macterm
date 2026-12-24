@@ -105,7 +105,8 @@ struct HotkeyCaptureViewTests {
         }
 
         func expectEnded(sourceLocation: SourceLocation = #_sourceLocation) {
-            #expect(model.state.recording == nil, sourceLocation: sourceLocation)
+            // What the key responders ask before they run a chord.
+            #expect(!model.state.isCapturing, sourceLocation: sourceLocation)
             #expect(model.drawsRecording[HotkeyCaptureViewTests.first] == false, sourceLocation: sourceLocation)
         }
     }

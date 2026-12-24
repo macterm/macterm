@@ -5,9 +5,10 @@ import SwiftUI
 /// The keys of one Keymaps row while it records, from behind its field.
 ///
 /// `HotkeyCaptureState.recording` is the one state of a recording. The field
-/// draws it, the key responders ask it, and this view reads it at each event
-/// and keeps no copy. These end a recording: a chord, a bare Delete, Escape,
-/// a press outside the field, a window that is not the key window any more
+/// draws it, the key responders ask it, and this view reads it at each event.
+/// `isCapturing` only installs the monitor. These end a recording: a chord, a
+/// bare Delete, the clear badge, Escape, a press outside the field in the same
+/// window, a window that is not the key window any more
 /// (another window or app, or a closed Settings window), and a row that goes
 /// away (another pane, a folded group, a search).
 struct HotkeyCaptureView: NSViewRepresentable {
@@ -69,7 +70,7 @@ struct HotkeyCaptureView: NSViewRepresentable {
             monitor = NSEvent.addLocalMonitorForEvents(
                 matching: [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown]
             ) { [weak self] event in
-                guard let self, isRecording else { return event }
+                guard let self, isRecording, event.window === window else { return event }
                 return handle(event)
             }
             resignObserver = NotificationCenter.default.addObserver(
@@ -92,8 +93,7 @@ struct HotkeyCaptureView: NSViewRepresentable {
             guard let parent else { return event }
             guard event.type == .keyDown else {
                 let field = bounds.insetBy(dx: -parent.overhang, dy: -parent.overhang)
-                let isOnField = event.window === window && field.contains(convert(event.locationInWindow, from: nil))
-                if !isOnField { endRecording() }
+                if !field.contains(convert(event.locationInWindow, from: nil)) { endRecording() }
                 return event
             }
             let isBareDelete = [kVK_Delete, kVK_ForwardDelete].contains(Int(event.keyCode))
