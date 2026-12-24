@@ -26,15 +26,6 @@ struct MactermApp: App {
         // mutation has to land before `ghostty_init` captures environ.
         // See EnvironmentSetup for the full contract.
         EnvironmentSetup.runOnce()
-        // Faster tooltips app-wide (macOS defaults to ~1.5s before a .help
-        // tooltip appears). AppKit reads this knob only from the standard
-        // defaults domain, so the Preferences seam can't carry it; register()
-        // puts it in the volatile registration domain — never persisted, and
-        // a user-set value in any real domain still wins — which is why this
-        // doesn't breach the "never UserDefaults.standard in app code" rule.
-        // It must run THIS early: the tooltip machinery can initialize with
-        // the first window, which precedes applicationDidFinishLaunching on
-        // some launches (see the didBecomeMain note on AppDelegate).
         // Hold a key down in a terminal and macOS's press-and-hold accent
         // overlay ("é è ê…") steals the repeat, which is wrong in every TUI
         // that binds a held key to motion — hjkl in helix/vim being the case
@@ -42,14 +33,31 @@ struct MactermApp: App {
         // Ghostty registers exactly this key, which is why the same ghostty
         // config behaves differently there: the knob is an AppKit default in
         // OUR process, not anything the config pipeline can carry.
-        // Registration domain again (see above): a user who genuinely wants
-        // the overlay keeps it via `defaults write -g ApplePressAndHoldEnabled
-        // true`, since NSGlobalDomain is searched ahead of registration.
+        // AppKit reads it only from the standard defaults domain, so the
+        // Preferences seam can't carry it; register() puts it in the
+        // volatile registration domain — never persisted — which is why this
+        // doesn't breach the "never UserDefaults.standard in app code" rule.
+        // A user who genuinely wants the overlay keeps it via `defaults write
+        // -g ApplePressAndHoldEnabled true`, since NSGlobalDomain is searched
+        // ahead of registration.
+        // The tooltip delay is 1500 ms (issue 1198). With 1000 ms or less, or
+        // with no value, a `.help` text that the pointer moves onto from
+        // inside the window shows at only every second pointing, or never:
+        // AppKit never orders the tooltip window in. 1500 ms showed it at
+        // 19 of 20 pointings, in Macterm and in a minimal SwiftUI app.
+        // It must run this early: the tooltip machinery can initialize with
+        // the first window, which precedes applicationDidFinishLaunching on
+        // some launches (see the didBecomeMain note on AppDelegate).
         UserDefaults.standard.register(defaults: [
-            "NSInitialToolTipDelay": 350,
+            "NSInitialToolTipDelay": MactermApp.toolTipDelay,
             "ApplePressAndHoldEnabled": false,
         ])
     }
+
+    /// The delay of a help text, in milliseconds (issue 1198). A shorter
+    /// delay, or none, makes SwiftUI's `.help` fail to show when the pointer
+    /// comes from inside the window.
+    static let toolTipDelay = 1500
 
     var body: some Scene {
         WindowGroup {
