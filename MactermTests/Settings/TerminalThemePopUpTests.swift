@@ -44,9 +44,10 @@ struct TerminalThemePopUpTests {
             .image == nil)
     }
 
-    /// In the closed button, the middle of the tile is at the middle of the
-    /// lowercase letters of the name, and the gap to the name is as wide as
-    /// in a menu row (about 8 pt, measured in a render of an open menu).
+    /// In the closed button, the middle of the tile is about 0.5 pt above the
+    /// middle of the lowercase letters of the name, as in a menu row, and the
+    /// gap to the name is as wide as in a menu row (about 8 pt, measured in a
+    /// render of an open menu).
     @Test
     func the_closed_button_centers_the_swatch_on_the_name() throws {
         let colors = TerminalThemeCatalog.Colors(background: 0xFF00FF, foreground: 0xFF00FF)
@@ -89,7 +90,8 @@ struct TerminalThemePopUpTests {
         try #require(tile.minX != .max && ink.minX != .max)
         let tileMiddle = CGFloat(tile.minY + tile.maxY + 1) / 2 / scale
         let letterMiddle = CGFloat(ink.minY + ink.maxY + 1) / 2 / scale
-        #expect(abs(tileMiddle - letterMiddle) <= 0.5)
+        // Rows go down, so a tile that is higher has a smaller middle.
+        #expect(abs(letterMiddle - tileMiddle - 0.5) <= 0.25, "tile \(tileMiddle), letters \(letterMiddle)")
         let gap = CGFloat(ink.minX - tile.maxX - 1) / scale
         #expect((7 ... 9).contains(gap), "gap \(gap)")
     }

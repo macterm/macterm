@@ -8,10 +8,11 @@ import AppKit
 /// border is the system separator color, so a theme with the background of
 /// the menu still has an edge.
 ///
-/// The middle of the tile is at the middle of the lowercase letters of the
-/// name (the x-height), which are most of each name. A menu row and the closed
-/// button center the image on the line of the title, whose middle is higher,
-/// so the tile goes lower in each:
+/// The middle of the tile is about 0.5 pt above the middle of the lowercase
+/// letters of the name (the x-height), which are most of each name: there it
+/// looks centered (UI reviews 1180 and 1200). A menu row and the closed button
+/// center the image on the line of the title, whose middle is higher, so the
+/// tile goes lower in each:
 /// - A menu row centers the whole image: the image is `menuDrop` × 2 taller
 ///   than the tile, with the tile at its bottom.
 /// - The closed button centers the image's alignment rect, `buttonDrop` above
@@ -28,7 +29,7 @@ import AppKit
 enum TerminalThemeSwatch {
     static let tileSize = NSSize(width: 16, height: 16)
     static let menuDrop: CGFloat = 1
-    static let buttonDrop: CGFloat = 1.5
+    static let buttonDrop: CGFloat = 1
     static let buttonGap: CGFloat = 5
     static let cornerRadius: CGFloat = 4
     static let letter = "A"
