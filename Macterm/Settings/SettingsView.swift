@@ -2404,10 +2404,11 @@ private struct KeymapSettings: View {
 /// redraws one button and not the whole pane.
 ///
 /// The hover comes from `RowHoverTracker`, never `.onHover` (see
-/// `SidebarProjectHeader`). The badge is always in the view, and only its
-/// opacity and hit testing change: a view that comes and goes in a row of the
-/// table changes the row's structure.
-private struct KeybindButton: View {
+/// `SidebarProjectHeader`). The badge is always in the view, and the hover
+/// changes only its opacity: a view that comes and goes in a row of the
+/// table changes the row's structure. The badge of a mapped keybind always
+/// takes the click at its place. Not private, for `KeybindButtonTests`.
+struct KeybindButton: View {
     let shortcut: String
     let isCapturing: Bool
     let isUnmapped: Bool
@@ -2433,15 +2434,17 @@ private struct KeybindButton: View {
                 Image(systemName: "xmark.circle.fill")
                     .foregroundStyle(.secondary)
                     .background(Circle().fill(.background))
+                    // On the glyph and not on the button: a button at
+                    // opacity 0 takes no click. A press can come before the
+                    // hover does, and the field under the badge would record.
+                    .opacity(showsBadge ? 1 : 0)
+                    .contentShape(Circle())
             }
             .buttonStyle(.plain)
             .offset(x: Self.badgeOverhang, y: -Self.badgeOverhang)
             .help("Clear the keybind")
             .accessibilityLabel("Clear the keybind")
-            .opacity(showsBadge ? 1 : 0)
-            // Opacity alone still hit-tests: a click on the hidden badge
-            // would clear the keybind.
-            .allowsHitTesting(showsBadge)
+            .allowsHitTesting(!isUnmapped)
             .accessibilityHidden(isUnmapped)
         }
         // The tracked area reaches past the button by the badge's overhang,
