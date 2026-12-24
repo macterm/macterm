@@ -257,9 +257,10 @@ final class MactermConfig {
             note: "A finished command shows a notification and rings no bell. Set bell,notify to get both."
         ),
         .init(
-            line: "scrollback-limit-bytes = unlimited",
-            note: "A pane keeps all its output, so its memory grows with the output.\n"
-                + "Set a number of bytes to limit it. The default of Ghostty is 50000000.\n"
+            line: "scrollback-limit-bytes = 500000000",
+            note: "The scrollback of a pane uses at most 500 MB of memory. Then the oldest lines go away.\n"
+                + "The default of Ghostty is 50000000. Set unlimited to keep all output:\n"
+                + "a program that prints without pause can then fill the memory of the Mac.\n"
                 + "After a restart of Macterm, a pane has its last 10000 lines."
         ),
         .init(
