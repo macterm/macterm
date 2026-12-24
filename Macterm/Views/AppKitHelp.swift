@@ -17,11 +17,12 @@ extension View {
     /// The view over the content takes no clicks, drags or right-clicks, so a
     /// button, a text selection, a drag or a menu under it works as before. The
     /// text is also the accessibility hint, as with `.help`. An empty text adds no
-    /// view.
+    /// view, so a control that is hidden can pass an empty text and show no help.
     ///
-    /// A string literal is localized, as with `.help` and `Text`. A string goes to
-    /// `appKitHelp(verbatim:)`: with a second unlabeled overload for strings, a
-    /// literal would take that one and not be localized.
+    /// A string literal is localized, as with `.help` and `Text`. A `String` value
+    /// goes to `appKitHelp(verbatim:)`. That overload has a label, because Swift
+    /// gives a literal to an unlabeled `String` overload, and the literal is then
+    /// not localized.
     func appKitHelp(_ text: LocalizedStringResource) -> some View {
         modifier(AppKitHelp(text: String(localized: text)))
     }

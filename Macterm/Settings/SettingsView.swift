@@ -2436,7 +2436,7 @@ private struct KeybindButton: View {
             }
             .buttonStyle(.plain)
             .offset(x: Self.badgeOverhang, y: -Self.badgeOverhang)
-            .appKitHelp("Clear the keybind")
+            .appKitHelp(verbatim: showsBadge ? String(localized: "Clear the keybind") : "")
             .accessibilityLabel("Clear the keybind")
             .opacity(showsBadge ? 1 : 0)
             // Opacity alone still hit-tests: a click on the hidden badge
