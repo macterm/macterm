@@ -35,11 +35,10 @@ final class DocumentContent: PaneContent {
     var view: NSView? { markdownView }
 
     /// The document view, made at the first ask. Nil after `destroy`, and
-    /// for a file that this Mac cannot read: a file of a remote host (issue
-    /// 1011 adds it).
+    /// for a file with no URL (`Pane.markdownURL`).
     func ensureMarkdownView() -> MarkdownView? {
         if let existing = markdownView { return existing }
-        guard surface?.isDestroyed == false, let url = pane.localMarkdownURL else { return nil }
+        guard surface?.isDestroyed == false, let url = pane.markdownURL else { return nil }
         let view = MarkdownView(url: url)
         view.onFindBarHeight = { [weak self] in self?.findBarHeight = $0 }
         markdownView = view

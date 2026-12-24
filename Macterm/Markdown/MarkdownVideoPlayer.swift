@@ -17,13 +17,20 @@ final class MarkdownVideoPlayer {
 
     private let autoplays: Bool
     private var looper: AVPlayerLooper?
+    /// The bytes of a video on a host. The asset does not keep it.
+    private let remote: MarkdownRemoteVideo?
     private var reduceMotion: Bool
     private var isOnScreen = false
     /// The video plays while it is on screen.
     private var playsOnScreen: Bool
 
-    init(url: URL, loops: Bool, autoplays: Bool, reduceMotion: Bool) {
-        let item = AVPlayerItem(asset: AVURLAsset(url: url))
+    convenience init(url: URL, loops: Bool, autoplays: Bool, reduceMotion: Bool) {
+        self.init(asset: AVURLAsset(url: url), loops: loops, autoplays: autoplays, reduceMotion: reduceMotion)
+    }
+
+    init(asset: AVURLAsset, remote: MarkdownRemoteVideo? = nil, loops: Bool, autoplays: Bool, reduceMotion: Bool) {
+        self.remote = remote
+        let item = AVPlayerItem(asset: asset)
         player.isMuted = true
         player.preventsDisplaySleepDuringVideoPlayback = false
         if loops {

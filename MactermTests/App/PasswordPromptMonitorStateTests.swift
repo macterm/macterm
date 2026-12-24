@@ -22,6 +22,7 @@ struct PasswordPromptMonitorStateTests {
         /// The tty as an on-demand fill reads it; nil follows `atPrompt`.
         var lineMode: TerminalLineMode?
         var authorizations = 0
+        var anchorReads = 0
         var typed: [(secret: String, plan: OnDemandPasswordFill)] = []
     }
 
@@ -55,7 +56,10 @@ struct PasswordPromptMonitorStateTests {
             probes.transcript = { _ in world.screen }
             probes.asker = { _ in world.asker }
             probes.foregroundIsLocalShell = { _ in world.localShellInForeground }
-            probes.anchor = { _ in NSRect(x: 0, y: 0, width: 10, height: 10) }
+            probes.anchor = { _ in
+                world.anchorReads += 1
+                return NSRect(x: 0, y: 0, width: 10, height: 10)
+            }
             probes.makeBubble = { bubble }
             probes.autoSecureInput = { false }
             probes.isEnabled = { world.enabled }
@@ -131,6 +135,23 @@ struct PasswordPromptMonitorStateTests {
         #expect(h.state.prompt == login)
         #expect(h.state.command == "/usr/bin/ssh prod")
         #expect(h.state.bubble == nil, "nothing saved: no bubble")
+    }
+
+    /// A read of the anchor takes the lock of the terminal (issue 1185).
+    @Test
+    func the_cursor_place_is_read_only_for_a_bubble_that_shows() {
+        let h = Harness()
+        h.monitor.viewDidOutput(h.view)
+        h.monitor.tick()
+        h.advance(0.1)
+        #expect(h.world.anchorReads == 0, "no prompt")
+        h.prompt(login)
+        h.advance(0.25)
+        h.type("secret")
+        h.submit()
+        h.respond("Welcome")
+        #expect(h.state.bubble == "save")
+        #expect(h.world.anchorReads > 0)
     }
 
     @Test
@@ -504,7 +525,7 @@ struct PasswordPromptMonitorStateTests {
         let h = Harness()
         #expect(h.vault.save("login-password", for: PasswordEntryID(command: "sudo", prompt: "Password:")))
         h.world.asker = ProcessInspector.passwordAsker(
-            path: "/usr/bin/sudo", argv: nil, isProtected: true, isAlone: { true }
+            path: "/usr/bin/sudo", argv: nil, isProtected: true, isSessionShell: { false }, isAlone: { true }
         )
         h.prompt("Password:")
         h.advance(0.25)
@@ -518,7 +539,7 @@ struct PasswordPromptMonitorStateTests {
         let h = Harness()
         #expect(h.vault.save("login-password", for: PasswordEntryID(command: "sudo", prompt: "Password:")))
         h.world.asker = ProcessInspector.passwordAsker(
-            path: "/usr/bin/sudo", argv: nil, isProtected: true, isAlone: { false }
+            path: "/usr/bin/sudo", argv: nil, isProtected: true, isSessionShell: { false }, isAlone: { false }
         )
         h.prompt("Password:")
         h.advance(0.25)

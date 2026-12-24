@@ -63,6 +63,18 @@ final class Pane: Identifiable {
         return URL(fileURLWithPath: markdownFile)
     }
 
+    /// The Markdown file that the document view reads: on this Mac, or on
+    /// the host of a remote pane (`RemoteFile`).
+    var markdownURL: URL? {
+        localMarkdownURL ?? remoteMarkdownFile?.url
+    }
+
+    /// The Markdown file of a remote pane, on its host.
+    var remoteMarkdownFile: RemoteFile? {
+        guard let markdownFile, markdownFile.hasPrefix("/"), let target = RemoteHosts.Target(self) else { return nil }
+        return RemoteFile(destination: target.destination, path: markdownFile)
+    }
+
     /// The pane shows What's New in Macterm: a file of the app, which the
     /// user does not edit.
     var showsWhatsNew: Bool { markdownFile == Self.whatsNewFile }
@@ -104,16 +116,20 @@ final class Pane: Identifiable {
     /// once. Its frozen screen is not dimmed: its cursor is faint and does
     /// not blink (`GhosttyTerminalNSView.isCursorDisabled`), and its badge row
     /// says `Connection Lost` (`TerminalPane`), so that it does not look
-    /// live. Never persisted.
+    /// live. A pane that shows a file of the host has no session: it reads
+    /// the host's connection (`RemoteHost.connectionEnded`). Never
+    /// persisted.
     var isRemoteLinkLost: Bool {
-        sessionName.flatMap { linkHost?.isLost($0) } ?? false
+        guard let linkHost else { return false }
+        return sessionName.map(linkHost.isLost) ?? linkHost.connectionEnded
     }
 
     /// A try runs now for a lost pane, or a slow first connect runs for a
     /// pane that came back after a restart (`RemoteHost.firstConnectIsSlow`):
     /// its badge says `Reconnecting`. Never persisted.
     var isRemoteReconnecting: Bool {
-        sessionName.flatMap { linkHost?.isReconnecting($0) } ?? false
+        guard let linkHost else { return false }
+        return sessionName.map(linkHost.isReconnecting) ?? linkHost.isReconnectingFiles
     }
 
     /// The badge of a remote pane whose connection is lost or slow, or nil.
@@ -130,7 +146,8 @@ final class Pane: Identifiable {
     /// with no try when a packet comes. It is not `isDisconnected`: the
     /// sweep tries nothing for it. Never persisted.
     var isRemoteLinkQuiet: Bool {
-        sessionName.flatMap { linkHost?.isOnQuietLink($0) } ?? false
+        guard let linkHost else { return false }
+        return sessionName.map(linkHost.isOnQuietLink) ?? linkHost.isQuiet
     }
 
     /// The pane shows the signs of a lost connection: its link is lost, or

@@ -17,6 +17,15 @@ struct AppCommandMenuItem: View {
     /// same command does not, so that one chord has one menu item.
     var carriesKeybind = true
 
+    /// The binding of this moment. A rebind bumps the version, so the body
+    /// runs again and SwiftUI keeps the new key at its next update of the
+    /// item (issue 1143).
+    private var shortcut: KeyboardShortcut? {
+        _ = Preferences.shared.hotkeyVersion
+        guard carriesKeybind, let action = command.hotkeyAction else { return nil }
+        return menuShortcut(for: action)
+    }
+
     var body: some View {
         let ctx = AppCommandContext(appState: appState, projectStore: projectStore)
         let action = command.action(in: ctx)
@@ -25,7 +34,7 @@ struct AppCommandMenuItem: View {
             action?()
         }
         .disabled(action == nil)
-        .modifier(KeyboardShortcutForCommand(command: carriesKeybind ? command : nil))
+        .keyboardShortcut(shortcut)
         // Record the rendered title so `HotkeyMenuSync` can find this item's
         // NSMenuItem later. Registering the same string that titles the Button
         // is what keeps the two from drifting — a `titleOverride` added at a
@@ -59,26 +68,6 @@ struct ProjectInsightsMenuItem: View {
     }
 }
 
-/// Applies the command's keyboard shortcut as it stands *at launch*.
-///
-/// This only ever runs when SwiftUI builds the menu, which happens once —
-/// a `.commands` tree is not re-evaluated from observable state the way an
-/// ordinary view body is. Keeping a rebind in sync is therefore not possible
-/// here; `HotkeyMenuSync` patches the live `NSMenuItem`s instead. Setting the
-/// shortcut here still matters: it's what gives the item its correct initial
-/// key equivalent before any rebind happens.
-private struct KeyboardShortcutForCommand: ViewModifier {
-    let command: AppCommand?
-
-    func body(content: Content) -> some View {
-        if let action = command?.hotkeyAction, let shortcut = swiftUIShortcut(for: action) {
-            content.keyboardShortcut(shortcut.key, modifiers: shortcut.modifiers)
-        } else {
-            content
-        }
-    }
-}
-
 /// The current keybind of `action` on a `Button` in a SwiftUI `.contextMenu`
 /// (issue 1083). A closed `.contextMenu` answers no chord, so `KeyRouter`
 /// stays the one owner of the keybind. `ProjectCardMenuTests` checks it.
@@ -94,56 +83,23 @@ struct ContextMenuKeybind: ViewModifier {
 
     private var shortcut: KeyboardShortcut? {
         _ = Preferences.shared.hotkeyVersion
-        return swiftUIShortcut(for: action).map { KeyboardShortcut($0.key, modifiers: $0.modifiers) }
+        return menuShortcut(for: action)
     }
 }
 
-/// Maps Macterm's stringly-typed shortcut (e.g. `cmd+shift+l`) to SwiftUI's
-/// `KeyEquivalent` + `EventModifiers`. Returns nil when the action has no
-/// current binding, or the binding can't be expressed as a single key (e.g.
-/// function keys aren't in Macterm's hotkey grammar yet).
+/// The current binding of `action` as a SwiftUI `KeyboardShortcut`, from
+/// the same parse that `HotkeyMenuSync` writes to a menu item, so the two
+/// give one key. nil, no key in the menu, when the action has no binding,
+/// or a binding that a menu cannot show.
 @MainActor
-private func swiftUIShortcut(for action: HotkeyAction) -> (key: KeyEquivalent, modifiers: EventModifiers)? {
-    let raw = HotkeyRegistry.selectedShortcutString(for: action)
-    let cleaned = raw.lowercased().replacingOccurrences(of: " ", with: "")
-    if cleaned.isEmpty || cleaned == "disabled" || cleaned == "none" { return nil }
-
-    let tokens = cleaned.split(separator: "+").map(String.init)
-    guard let keyToken = tokens.last else { return nil }
-
+private func menuShortcut(for action: HotkeyAction) -> KeyboardShortcut? {
+    guard let parsed = HotkeyRegistry.parseShortcut(HotkeyRegistry.selectedShortcutString(for: action)),
+          let key = HotkeyMenuSync.keyEquivalentString(for: parsed.keyToken).flatMap(\.first)
+    else { return nil }
     var modifiers: EventModifiers = []
-    for token in tokens.dropLast() {
-        switch token {
-        case "cmd",
-             "command",
-             "⌘": modifiers.insert(.command)
-        case "ctrl",
-             "control",
-             "⌃": modifiers.insert(.control)
-        case "shift",
-             "⇧": modifiers.insert(.shift)
-        case "opt",
-             "option",
-             "alt",
-             "⌥": modifiers.insert(.option)
-        default: return nil
-        }
-    }
-
-    let key: KeyEquivalent? = switch keyToken {
-    case "return",
-         "enter": .return
-    case "tab": .tab
-    case "space": .space
-    case "escape": .escape
-    case "delete": .delete
-    case "left": .leftArrow
-    case "right": .rightArrow
-    case "up": .upArrow
-    case "down": .downArrow
-    default:
-        keyToken.count == 1 ? KeyEquivalent(Character(keyToken)) : nil
-    }
-    guard let key else { return nil }
-    return (key, modifiers)
+    if parsed.modifiers.contains(.command) { modifiers.insert(.command) }
+    if parsed.modifiers.contains(.control) { modifiers.insert(.control) }
+    if parsed.modifiers.contains(.shift) { modifiers.insert(.shift) }
+    if parsed.modifiers.contains(.option) { modifiers.insert(.option) }
+    return KeyboardShortcut(KeyEquivalent(key), modifiers: modifiers)
 }

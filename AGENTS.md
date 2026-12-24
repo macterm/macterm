@@ -121,7 +121,7 @@ The `Pane` is the record: its identity, its session, and the state that the sess
 - `Macterm/Config/`: `MactermConfig`, `MactermConfigFile`, `GhosttyConfigSource`, `TerminalSettings`, `TerminalThemeCatalog` and the readers of single ghostty keys.
 - `Macterm/Settings/`: the Settings panes.
 - `Macterm/Server/`: the client of a server (`ServerEndpoint`, `PaneSession`), and the local server.
-- `Macterm/Remote/`: remote projects: `RemoteHosts`, `RemoteHost`, `RemoteServers`, `SSHConnections`, `SSHPrompt`, `LoginUI`, `HostCommands`, `V1HostSessions`.
+- `Macterm/Remote/`: remote projects: `RemoteHosts`, `RemoteHost`, `RemoteServers`, `SSHConnections`, `SSHPrompt`, `LoginUI`, `HostCommands`, `RemoteFileReader`, `V1HostSessions`.
 - `Macterm/Protocol/`: the v2 protocol (`MessagePack`, `ProtocolFrame`, the generated `MactermProtocol`).
 - `Macterm/Link/`: the packet layer of the roaming link.
 - `Macterm/Control/`: the app actions that the server relays to the app.

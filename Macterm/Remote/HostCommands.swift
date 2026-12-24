@@ -233,6 +233,28 @@ enum HostCommands {
         return String(lines[0])
     }
 
+    /// Prints `$d` with its `~` expanded (`RemoteHosts.expand`).
+    static let expandScript = expandTilde + " printf \"%s\\n\" \"$d\""
+
+    /// The `command.run` argv of `expandScript` for `path`.
+    static func expandArgv(path: String) -> [String] {
+        ["/bin/sh", "-c", "d=$1; " + expandScript, "sh", path]
+    }
+
+    /// The ssh command of `expandScript`, with the path in hex. nil for a
+    /// path too long for one argument.
+    static func expandCommand(path: String) -> String? {
+        command(hexFolder + " " + expandScript, [Scripts.hex(path)])
+    }
+
+    /// The path in the output of `expandScript`, nil when it is not one
+    /// absolute path.
+    static func expandedPath(_ output: String) -> String? {
+        let lines = output.split(separator: "\n", omittingEmptySubsequences: false)
+        guard lines.count == 2, lines[1].isEmpty, lines[0].hasPrefix("/") else { return nil }
+        return String(lines[0])
+    }
+
     /// The most folder names that one listing gives (`folderListScript`).
     /// Large, because the field filters the names by the typed prefix
     /// after they come: a small cap would hide a folder in a big folder.

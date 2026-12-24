@@ -244,6 +244,30 @@ struct MarkdownPaneTests {
         #expect(SurfaceRegistry.shared.view(of: document) == nil)
     }
 
+    /// The badge of a lost connection comes from the pane's host, which no
+    /// driver sets for a document.
+    @Test
+    func a_drawn_document_of_a_host_knows_its_host() async throws {
+        let pane = Pane(projectPath: "preview-host.invalid:/src", projectID: UUID(), markdown: Self.file)
+        defer { SurfaceRegistry.shared.destroySurfaces(of: pane) }
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.contentView = nil }
+        window.contentView = NSHostingView(rootView: MarkdownPane(
+            pane: pane, focused: false, isZoomed: false, onFocus: {}, onSplitRequest: { _, _ in }, onZoomRequest: {}
+        ).environment(\.paneHost, .window(UUID())))
+        window.contentView?.layoutSubtreeIfNeeded()
+        #expect(try await MarkdownMediaTests.poll { pane.linkHost != nil })
+        #expect(pane.linkHost === RemoteHosts.shared.host("preview-host.invalid"))
+        // It connects to nothing by itself.
+        #expect(pane.linkHost?.state.isTrying == false && pane.remoteLinkBadge == nil)
+    }
+
     // MARK: - Closing
 
     @Test
@@ -406,11 +430,16 @@ struct MarkdownPaneTests {
         let pane = Pane(projectPath: "/tmp", projectID: UUID(), markdown: Self.file)
         #expect(pane.localMarkdownURL?.path == Self.file)
         #expect(pane.liveLocalWorkingDirectory() == "/src/api/docs")
+        let remote = Pane(projectPath: "me@box:/src", projectID: UUID(), markdown: Self.file)
+        #expect(remote.localMarkdownURL == nil)
+        #expect(remote.liveLocalWorkingDirectory() == nil)
+        #expect(remote.markdownURL == RemoteFile(destination: "me@box", path: Self.file).url)
+        #expect(remote.remoteMarkdownFile?.displayPath == "box:" + Self.file)
+        #expect(Pane(projectPath: "me@box:/src", projectID: UUID()).markdownURL == nil)
         // What's New is a file of the app: a split starts in the project's folder.
         let whatsNew = Pane(projectPath: "/tmp", projectID: UUID(), markdown: "macterm:whats-new")
         #expect(whatsNew.localMarkdownURL == WhatsNew.fileURL())
         #expect(whatsNew.liveLocalWorkingDirectory() == nil)
-        #expect(Pane(projectPath: "me@box:/src", projectID: UUID(), markdown: Self.file).localMarkdownURL == nil)
     }
 
     @Test

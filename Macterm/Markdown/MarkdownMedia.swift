@@ -22,9 +22,11 @@ struct MarkdownMedia: Hashable {
     let width: CGFloat?
     let height: CGFloat?
 
-    /// Where the bytes come from. Only these two: no `http`, no other scheme.
+    /// Where the bytes come from. Only these: no `http`, no other scheme.
     enum Source: Hashable {
         case file(URL)
+        /// A file on the host of the document.
+        case host(RemoteFile)
         case web(URL)
 
         /// The source of `src` in the document `document`, or nil when the
@@ -34,7 +36,7 @@ struct MarkdownMedia: Hashable {
             switch MarkdownLink(src, from: document) {
             case let .web(url) where url.scheme?.lowercased() == "https": self = .web(url)
             case let .document(url, _),
-                 let .file(url): self = .file(url)
+                 let .file(url): self = RemoteFile(url).map(Self.host) ?? .file(url)
             default: return nil
             }
         }
@@ -43,6 +45,7 @@ struct MarkdownMedia: Hashable {
             switch self {
             case let .file(url),
                  let .web(url): url
+            case let .host(file): file.url
             }
         }
     }
@@ -107,8 +110,8 @@ final class MarkdownMediaLoader {
     )
 
     /// The largest image and the largest video that the viewer gets.
-    static let imageLimit = 20 << 20
-    static let videoLimit = 100 << 20
+    nonisolated static let imageLimit = 20 << 20
+    nonisolated static let videoLimit = 100 << 20
 
     private let session = URLSession(configuration: configuration)
     private let folder: URL

@@ -18,7 +18,7 @@ struct MarkdownPane: View {
     private var reduceMotion
 
     var body: some View {
-        if let url = pane.localMarkdownURL {
+        if let url = pane.markdownURL {
             VStack(spacing: 0) {
                 MarkdownDocument(
                     pane: pane,
@@ -32,8 +32,9 @@ struct MarkdownPane: View {
                     onZoomRequest: onZoomRequest
                 )
                 .overlay(alignment: .topTrailing) {
-                    // The row of the Zoomed pill: Edit, Back after a link, then
-                    // Zoomed. What's New has no Edit.
+                    // The row of the Zoomed pill: Edit, Back after a link,
+                    // Zoomed, then the badge of a lost connection, as in a
+                    // terminal pane. What's New has no Edit.
                     HStack(spacing: 6) {
                         if !pane.showsWhatsNew {
                             ModePill(
@@ -58,17 +59,23 @@ struct MarkdownPane: View {
                             ZoomIndicator(onExit: onZoomRequest)
                                 .transition(.opacity)
                         }
+                        if let badge = pane.remoteLinkBadge {
+                            RemoteLinkPill(badge: badge)
+                                .transition(.opacity)
+                        }
                     }
                     .modifier(PanePillRow(barHeight: document.findBarHeight))
                     // The find bar shows and goes at once, so the row moves at
                     // once too. With an animation it slides across Done.
                     .animation(nil, value: document.findBarHeight)
+                    .animation(reduceMotion ? nil : PaletteMotion.animation, value: pane.remoteLinkBadge)
                     .animation(reduceMotion ? nil : PaletteMotion.animation, value: document.canGoBack)
                 }
                 if pane.showsWhatsNew {
                     WhatsNewSessionsBar()
                 }
             }
+            .onChange(of: pane.id, initial: true) { _ = RemoteHosts.shared.host(of: pane) }
         } else {
             MarkdownPanePlaceholder(file: pane.markdownFile ?? "", onFocus: onFocus)
         }
@@ -101,8 +108,8 @@ private struct WhatsNewSessionsBar: View {
     }
 }
 
-/// A file that this Mac cannot read yet: a file on a host (issue 1011). The
-/// pane shows the path, and a click focuses it.
+/// A pane whose file has no URL (`Pane.markdownURL` is nil). The pane shows
+/// the path, and a click focuses it.
 private struct MarkdownPanePlaceholder: View {
     let file: String
     let onFocus: () -> Void
@@ -163,9 +170,11 @@ private struct MarkdownDocument: NSViewRepresentable {
         configure(view)
         host.adopt(view)
         // Another window followed a link in this pane, or a client changed
-        // the file (`pane.set`).
-        if view.url != url {
-            view.open(url)
+        // the file (`pane.set`). A file on a lost host comes later, with
+        // `onNavigate`.
+        let isOther = view.url != url
+        view.open(url)
+        if isOther {
             // Not in this update: the pill of the body reads the value.
             DispatchQueue.main.async { [weak view, weak document] in
                 guard let view else { return }
@@ -194,9 +203,9 @@ private struct MarkdownDocument: NSViewRepresentable {
         view.onNavigate = { [weak view, weak document, weak writer] in
             guard let view else { return }
             document?.canGoBack = view.canGoBack
-            // What's New keeps its name in the model, not a path into this
-            // build of the app.
-            if pane.showsWhatsNew, view.url == pane.localMarkdownURL { return }
+            // The model has the file already. What's New keeps its name
+            // there, not a path into this build of the app.
+            if view.url == pane.markdownURL { return }
             writer?.paneSet(pane.id, markdown: view.url.path(percentEncoded: false))
         }
         view.openInEditor = { [weak appState, weak projectStore] url in
@@ -286,7 +295,8 @@ final class MarkdownHostView: NSView {
 }
 
 /// The right-click menu of a Markdown pane (design/019 §2): Back, Forward,
-/// Copy, Open in Editor, Open with Default App (not for What's New), Reload,
+/// Copy, Open in Editor and Open with Default App (neither for What's New, and
+/// no default app for a file on a host), Reload,
 /// then the split items of a terminal pane.
 @MainActor
 enum MarkdownPaneMenu {
@@ -308,6 +318,9 @@ enum MarkdownPaneMenu {
         // What's New is a file of the app: the user does not edit it.
         if opensFile {
             menu.addItem(ActionMenuItem(String(localized: "Open in Editor")) { [weak view] in view?.edit() })
+        }
+        // An app of this Mac cannot open a file on a host.
+        if opensFile, view.url.isFileURL {
             menu.addItem(ActionMenuItem(String(localized: "Open with Default App")) { [weak view] in
                 guard let view else { return }
                 NSWorkspace.shared.open(view.url)

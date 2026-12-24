@@ -24,6 +24,9 @@ extension AppState {
     ///   its longer side.
     /// - Else, when the project has no tab, or with `newTab`, a new tab.
     ///
+    /// The file is on this Mac. With `onHost`, it is on the host of the pane
+    /// `paneID` (a ⌘-click in a remote pane).
+    ///
     /// `placement` replaces the longer side (CLI `preview open
     /// --direction`). With `focus` false, nothing is selected, and a pane
     /// that shows the file already keeps the focus where it is.
@@ -35,6 +38,7 @@ extension AppState {
         _ path: String,
         projectID: UUID,
         beside paneID: UUID? = nil,
+        onHost: Bool = false,
         newTab: Bool = false,
         placement: (direction: SplitDirection, position: SplitPosition)? = nil,
         focus: Bool = true
@@ -42,7 +46,8 @@ extension AppState {
         guard Self.isMarkdown(URL(fileURLWithPath: path)), let project = model.project(projectID) else { return nil }
         let tab = newTab ? nil : paneID.flatMap { model.locate(pane: $0)?.tab } ?? model.activeTab(of: projectID)
         if let tab {
-            if let open = tab.splitRoot.allPanes().first(where: { $0.markdownFile == path }) {
+            let host = onHost ? paneID.flatMap { tab.splitRoot.findPane(id: $0) }?.remoteDestination : nil
+            if let open = tab.splitRoot.allPanes().first(where: { $0.markdownFile == path && $0.remoteDestination == host }) {
                 logger.info("open: \(path, privacy: .public) shows in pane \(open.id, privacy: .public)")
                 if focus {
                     focusPane(open.id, projectID: projectID)
@@ -51,9 +56,11 @@ extension AppState {
                 return open.id
             }
             if let target = paneID.flatMap({ tab.splitRoot.findPane(id: $0) }) ?? tab.focusedPane {
-                // The new pane takes the host of the pane beside it.
+                // The new pane takes the host of the pane beside it. A file
+                // of this Mac beside a remote pane takes its own folder.
+                let isLocalBesideRemote = target.isRemote && !onHost
                 let pane = Pane(
-                    projectPath: target.projectPath,
+                    projectPath: isLocalBesideRemote ? (path as NSString).deletingLastPathComponent : target.projectPath,
                     projectID: projectID,
                     sessionSlug: target.sessionSlug,
                     markdown: path

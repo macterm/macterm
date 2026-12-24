@@ -93,6 +93,19 @@ struct HostCommandsTests {
     }
 
     @Test
+    func a_tilde_expands_on_the_host() throws {
+        let home = try Home()
+        let argv = HostCommands.expandArgv(path: "~/it's $x/a.md")
+        let result = try Self.run(argv, environment: home.environment, in: home.url)
+        #expect(HostCommands.expandedPath(result.output)?.hasSuffix("/it's $x/a.md") == true)
+        let command = try #require(HostCommands.expandCommand(path: "~/it's $x/a.md"))
+        let ssh = try Self.run(["/bin/sh", "-c", command], environment: home.environment, in: home.url)
+        #expect(HostCommands.expandedPath(ssh.output) == HostCommands.expandedPath(result.output))
+        #expect(HostCommands.expandedPath("~/a.md\n") == nil)
+        #expect(HostCommands.expandedPath("/a\n/b\n") == nil)
+    }
+
+    @Test
     func the_create_probe_reaches_each_folder() throws {
         let home = try Home()
         for (sent, made) in Self.folders {

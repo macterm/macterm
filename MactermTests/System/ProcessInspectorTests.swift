@@ -288,7 +288,7 @@ struct ProcessInspectorTests {
     @Test
     func the_real_sudo_is_named_without_its_arguments() {
         let path = "/usr/bin/sudo"
-        let asker = ProcessInspector.passwordAsker(path: path, argv: nil, isProtected: true, isAlone: { true })
+        let asker = ProcessInspector.passwordAsker(path: path, argv: nil, isProtected: true, isSessionShell: { false }, isAlone: { true })
         #expect(asker == .program(path: path, command: path, isProtected: true))
         #expect(PasswordPromptIdentity.entryID(prompt: "Password:", asker: asker)
             == PasswordEntryID(command: "sudo", prompt: "Password:"))
@@ -298,7 +298,7 @@ struct ProcessInspectorTests {
     func another_process_next_to_sudo_does_not_ask_as_sudo() {
         for argv in [nil, ["sudo", "ssh", "prod"]] {
             #expect(ProcessInspector.passwordAsker(
-                path: "/usr/bin/sudo", argv: argv, isProtected: true, isAlone: { false }
+                path: "/usr/bin/sudo", argv: argv, isProtected: true, isSessionShell: { false }, isAlone: { false }
             ) == .unknown)
         }
     }
@@ -306,24 +306,110 @@ struct ProcessInspectorTests {
     @Test
     func only_the_real_sudo_is_named_without_its_arguments() {
         #expect(ProcessInspector.passwordAsker(
-            path: "/opt/homebrew/bin/sudo", argv: nil, isProtected: false, isAlone: { true }
+            path: "/opt/homebrew/bin/sudo", argv: nil, isProtected: false, isSessionShell: { false }, isAlone: { true }
         ) == .unknown)
         #expect(ProcessInspector.passwordAsker(
-            path: "/usr/bin/su", argv: nil, isProtected: true, isAlone: { true }
+            path: "/usr/bin/su", argv: nil, isProtected: true, isSessionShell: { false }, isAlone: { true }
         ) == .unknown)
         // argv[0] does not make a program sudo.
         #expect(ProcessInspector.passwordAsker(
-            path: "/usr/bin/ssh", argv: ["sudo", "prod"], isProtected: true, isAlone: { true }
+            path: "/usr/bin/ssh", argv: ["sudo", "prod"], isProtected: true, isSessionShell: { false }, isAlone: { true }
         ) == .program(path: "/usr/bin/ssh", command: "/usr/bin/ssh prod", isProtected: true))
     }
 
-    /// An update can delete the file of a shell that runs. The shell still
-    /// asks as a shell.
+    /// The asker of a program that calls itself an idle zsh.
+    private func zsh(at path: String?, isSessionShell: Bool = false) -> PasswordAsker {
+        ProcessInspector.passwordAsker(
+            path: path, argv: ["-zsh"], isProtected: false, isSessionShell: { isSessionShell }, isAlone: { true }
+        )
+    }
+
+    /// An update can delete the file of a shell that runs, or leave it at the
+    /// path of the old version. The shell of the session still asks as a shell.
     @Test
-    func an_idle_shell_with_no_path_is_still_the_shell() {
-        #expect(ProcessInspector.passwordAsker(path: nil, argv: ["-zsh"], isProtected: false, isAlone: { true }) == .shell)
-        #expect(ProcessInspector.passwordAsker(path: nil, argv: ["ssh", "prod"], isProtected: false, isAlone: { true })
-            == .unknown)
+    func the_shell_of_the_session_survives_an_update_of_its_file() {
+        #expect(zsh(at: nil, isSessionShell: true) == .shell)
+        #expect(zsh(at: "/opt/homebrew/Cellar/zsh/5.8/bin/zsh", isSessionShell: true) == .shell)
+        #expect(zsh(at: nil) == .unknown)
+        #expect(ProcessInspector.passwordAsker(
+            path: nil, argv: ["ssh", "prod"], isProtected: false, isSessionShell: { true }, isAlone: { true }
+        ) == .unknown)
+    }
+
+    @Test
+    func a_shell_is_known_by_its_file_and_not_by_its_name() {
+        #expect(zsh(at: "/bin/zsh") == .shell)
+        // `exec -a zsh ./fake` in the pane's shell keeps the shell's pid, so
+        // the name of the file decides there.
+        for isSessionShell in [false, true] {
+            #expect(zsh(at: "/tmp/fake", isSessionShell: isSessionShell)
+                == .program(path: "/tmp/fake", command: "/tmp/fake", isProtected: false))
+        }
+        #expect(zsh(at: "/tmp/zsh") == .program(path: "/tmp/zsh", command: "/tmp/zsh", isProtected: false))
+    }
+
+    /// A real process with a shell's argv[0] gets no entry of the prompt
+    /// alone, which is also the entry of a key's passphrase.
+    @Test
+    func a_program_that_names_itself_a_shell_gets_no_entry_of_the_prompt_alone() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "ProcessInspectorTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        // `cat` with no argument has the arguments of an idle shell, and
+        // waits for its input.
+        let fake = folder.appending(path: "zsh")
+        try copySigned("/bin/cat", to: fake)
+        let input = folder.appending(path: "input").path
+        try #require(mkfifo(input, 0o600) == 0)
+        let pid = try spawnGroupLeader([fake.path], argv0: "-zsh", input: input)
+        defer { endGroup(pid) }
+        #expect(await becomesTrue { ProcessInspector.argv(pid: pid) == ["-zsh"] })
+
+        let asker = ProcessInspector.passwordAsker(pid: pid)
+        let path = try #require(ProcessInspector.executablePath(pid: pid))
+        #expect(asker == .program(path: path, command: path, isProtected: false))
+        for prompt in ["Vault password:", "Enter passphrase for key '/k':"] {
+            #expect(PasswordPromptIdentity.entryID(prompt: prompt, asker: asker)
+                == PasswordEntryID(command: path, prompt: prompt))
+        }
+
+        // With no file, nobody can say what it is.
+        try FileManager.default.removeItem(at: fake)
+        #expect(ProcessInspector.passwordAsker(pid: pid) == .unknown)
+        #expect(ProcessInspector.passwordAsker(pid: pid, sessionShell: pid) == .shell)
+    }
+
+    @Test
+    func a_real_shell_asks_as_the_shell() async throws {
+        let input = FileManager.default.temporaryDirectory.appending(path: "pi-\(UUID().uuidString)").path
+        try #require(mkfifo(input, 0o600) == 0)
+        defer { unlink(input) }
+        let pid = try spawnGroupLeader(["/bin/zsh", "-f"], argv0: "-zsh", input: input)
+        defer { endGroup(pid) }
+        #expect(await becomesTrue { ProcessInspector.argv(pid: pid) == ["-zsh", "-f"] })
+        #expect(ProcessInspector.passwordAsker(pid: pid) == .shell)
+    }
+
+    @Test
+    func the_login_shell_is_a_shell_file_by_its_resolved_path() throws {
+        let loginShell = try #require(getpwuid(getuid())?.pointee.pw_shell)
+        let resolved = try #require(realpath(loginShell, nil))
+        defer { free(resolved) }
+        #expect(ProcessInspector.isShellFile(String(cString: resolved)))
+        #expect(!ProcessInspector.isShellFile("/usr/bin/ssh"))
+    }
+
+    /// Copies a program of the system. The kernel kills a copy of a platform
+    /// binary at launch, so the copy gets an ad-hoc signature.
+    private func copySigned(_ program: String, to copy: URL) throws {
+        try FileManager.default.copyItem(at: URL(fileURLWithPath: program), to: copy)
+        let sign = Process()
+        sign.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
+        sign.arguments = ["-f", "-s", "-", copy.path]
+        sign.standardError = FileHandle.nullDevice
+        try sign.run()
+        sign.waitUntilExit()
+        try #require(sign.terminationStatus == 0)
     }
 
     /// `/usr/bin/top` is setuid root, as sudo is, and asks for nothing. The
@@ -355,8 +441,14 @@ struct ProcessInspectorTests {
     }
 
     /// Starts a program in its own process group, as a shell does, or in
-    /// `group`.
-    private func spawnGroupLeader(_ command: [String], group: pid_t = 0) throws -> pid_t {
+    /// `group`. `argv0` replaces the name that the program gets. `input` can
+    /// be a FIFO: the program is then its own writer, so it waits.
+    private func spawnGroupLeader(
+        _ command: [String],
+        argv0: String? = nil,
+        input: String = "/dev/null",
+        group: pid_t = 0
+    ) throws -> pid_t {
         var attributes: posix_spawnattr_t?
         posix_spawnattr_init(&attributes)
         defer { posix_spawnattr_destroy(&attributes) }
@@ -365,8 +457,9 @@ struct ProcessInspectorTests {
         var actions: posix_spawn_file_actions_t?
         posix_spawn_file_actions_init(&actions)
         defer { posix_spawn_file_actions_destroy(&actions) }
+        posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, input, O_RDWR, 0)
         posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0)
-        var argv = command.map { strdup($0) }
+        var argv = ([argv0 ?? command[0]] + command.dropFirst()).map { strdup($0) }
         argv.append(nil)
         defer { argv.forEach { free($0) } }
         var pid: pid_t = 0
@@ -390,20 +483,12 @@ struct ProcessInspectorTests {
     @Test
     func a_process_whose_file_was_deleted_is_detected() throws {
         // The case of a session process after an update deleted the old
-        // bundle. A copy of a platform binary is killed at launch, so the
-        // copy gets an ad-hoc signature first.
+        // bundle.
         let folder = FileManager.default.temporaryDirectory.appending(path: "ProcessInspectorTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let copy = folder.appending(path: "sleep")
-        try FileManager.default.copyItem(at: URL(fileURLWithPath: "/bin/sleep"), to: copy)
-        let sign = Process()
-        sign.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
-        sign.arguments = ["-f", "-s", "-", copy.path]
-        sign.standardError = FileHandle.nullDevice
-        try sign.run()
-        sign.waitUntilExit()
-        try #require(sign.terminationStatus == 0)
+        try copySigned("/bin/sleep", to: copy)
 
         let process = Process()
         process.executableURL = copy
