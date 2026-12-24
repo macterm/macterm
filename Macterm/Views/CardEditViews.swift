@@ -2,18 +2,19 @@ import SwiftUI
 
 /// The look of a card in Edit Cards (design 018 §3): the accent outline
 /// of an edited desktop widget, and a remove button (−) at the top-left
-/// corner, as in the system's widget editing. Macterm's own cards draw no
-/// box (UI review 0935), so edit mode also tints their bounds.
+/// corner, as in the system's widget editing. The project card and
+/// Shortcuts draw no box (UI review 0935), so edit mode also tints their
+/// bounds.
 struct CardEditChrome: ViewModifier {
     let isEditing: Bool
-    let isBuiltIn: Bool
+    let hasNoBox: Bool
     let title: String
     let remove: () -> Void
 
     func body(content: Content) -> some View {
         content
             .background {
-                if isEditing, isBuiltIn {
+                if isEditing, hasNoBox {
                     RoundedRectangle(cornerRadius: CardEditMetrics.cornerRadius)
                         .fill(Color.accentColor.opacity(0.08))
                 }

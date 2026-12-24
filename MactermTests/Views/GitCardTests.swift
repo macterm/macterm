@@ -39,24 +39,39 @@ struct GitCardTests {
         #expect(GitCardContent.accessibilityLabel(status) == "Branch main, no upstream branch, changed files: 1")
     }
 
-    /// The body of a small card on the lattice: the card's width, inside
-    /// its top and bottom inset.
-    private static var smallBody: CGSize {
-        let rect = ProjectScreenGrid.rect(of: CardLattice.Area(cell: .init(column: 0, row: 0), span: CardSize.small.span))
-        return CGSize(width: rect.width, height: rect.height - 2 * GitCardContent.inset)
+    /// A small card on the lattice.
+    private static var smallCard: CGRect {
+        ProjectScreenGrid.rect(of: CardLattice.Area(cell: .init(column: 0, row: 0), span: CardSize.small.span))
     }
 
-    /// The three lines of a small card fit its height, also with many
-    /// changed files: the card shows their count, never a list.
+    /// The width of the lines of a small card: the card's width inside the
+    /// insets of its box (`CardBox`, with the box's own 5 pt at each side).
+    private static var smallBodyWidth: CGFloat {
+        smallCard.width - 2 * (ExtensionCardMetrics.inset + 5)
+    }
+
+    /// The box, its title line and the three lines fit a small card, also
+    /// with many changed files: the card shows their count, never a list.
     @Test
-    func a_small_card_holds_its_lines() {
+    func a_small_card_holds_its_title_and_its_lines() {
         var status = GitStatus(branch: "feature/a-long-branch-name", upstream: "origin/feature/a-long-branch-name")
         status.changedPaths = (0 ..< 5000).map { "Sources/Module/File\($0).swift" }
-        let view = GitCardStatusView(status: status)
-            .frame(width: Self.smallBody.width)
-            .fixedSize(horizontal: false, vertical: true)
-        let height = NSHostingView(rootView: view).fittingSize.height
-        #expect(height <= Self.smallBody.height, "needs \(height) pt of \(Self.smallBody.height)")
+        let card = CardBox(accessibilityLabel: GitCardContent.name, padding: ExtensionCardMetrics.evenPadding) {
+            CardBoxTitle(name: GitCardContent.name, symbol: GitCardContent.symbol)
+        } content: {
+            GitCardStatusView(status: status)
+        }
+        let height = NSHostingView(rootView: card.frame(width: Self.smallCard.width)).fittingSize.height
+        #expect(height <= Self.smallCard.height, "needs \(height) pt of \(Self.smallCard.height)")
+    }
+
+    /// A short branch name shows whole in a small card (UI review 1204 saw
+    /// `feature/checkout` cut): the branch line has no symbol of its own.
+    @Test
+    func a_short_branch_name_fits_a_small_card() {
+        let status = GitStatus(branch: "feature/checkout", upstream: "origin/feature/checkout")
+        let width = NSHostingView(rootView: GitCardStatusView(status: status).fixedSize()).fittingSize.width
+        #expect(width <= Self.smallBodyWidth, "needs \(width) pt of \(Self.smallBodyWidth)")
     }
 
     /// Each line of a small card shows whole (UI review 1167): no
@@ -73,8 +88,8 @@ struct GitCardTests {
         for status in [noUpstream, counts, GitStatus(branch: "main", upstream: "origin/main")] {
             let width = NSHostingView(rootView: GitCardStatusView(status: status).fixedSize()).fittingSize.width
             #expect(
-                width <= Self.smallBody.width,
-                "\(GitCardContent.accessibilityLabel(status)) needs \(width) pt of \(Self.smallBody.width)"
+                width <= Self.smallBodyWidth,
+                "\(GitCardContent.accessibilityLabel(status)) needs \(width) pt of \(Self.smallBodyWidth)"
             )
         }
     }
@@ -91,7 +106,7 @@ struct GitCardTests {
         ]
         for reason in reasons {
             let width = NSHostingView(rootView: GitCardReasonView(reason: reason).fixedSize()).fittingSize.width
-            #expect(width <= Self.smallBody.width, "\(reason.line) needs \(width) pt of \(Self.smallBody.width)")
+            #expect(width <= Self.smallBodyWidth, "\(reason.line) needs \(width) pt of \(Self.smallBodyWidth)")
         }
     }
 

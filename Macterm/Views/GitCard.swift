@@ -12,6 +12,9 @@ import SwiftUI
 /// timer and no click action. A folder that is not a repository, a project
 /// with no folder and a host that no server answers for show one short
 /// line with the reason. The card never hides.
+///
+/// It has the box and the title line of an extension card (`CardBox`,
+/// Ethan, UI review 1204), with the branch symbol and "Git".
 struct GitCard: View {
     let project: Project
 
@@ -23,16 +26,18 @@ struct GitCard: View {
     private var reader = GitCardReader()
 
     var body: some View {
-        content
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .padding(.vertical, GitCardContent.inset)
-            .task(id: project.path) {
-                let (appState, windowState) = (appState, windowState)
-                await reader.run(for: project) {
-                    guard let windowState else { return NSApp.isActive }
-                    return CardRunGate.isOpen(appState.windowRegistry.nsWindow(for: windowState))
-                }
+        CardBox(accessibilityLabel: GitCardContent.name, padding: ExtensionCardMetrics.evenPadding) {
+            CardBoxTitle(name: GitCardContent.name, symbol: GitCardContent.symbol)
+        } content: {
+            content
+        }
+        .task(id: project.path) {
+            let (appState, windowState) = (appState, windowState)
+            await reader.run(for: project) {
+                guard let windowState else { return NSApp.isActive }
+                return CardRunGate.isOpen(appState.windowRegistry.nsWindow(for: windowState))
             }
+        }
     }
 
     @ViewBuilder
@@ -52,13 +57,14 @@ struct GitCard: View {
 /// What the Git card shows. Pure, so that tests check the texts with no
 /// view.
 enum GitCardContent {
-    /// The inset of the card's content from its top and bottom edges: the
-    /// inset of an extension card's content, with the 5 pt of its box
-    /// (`ExtensionCardMetrics`). The remove button of edit mode, centered on
-    /// the top-left corner, then covers no text (UI review 1167). The card
-    /// has no box, so its text has no space at the left and right edges
-    /// (Ethan, UI review 1189).
-    static let inset = ExtensionCardMetrics.inset + 5
+    /// The card's name, in its title line and for VoiceOver.
+    static var name: String {
+        CardNames.title(of: CardOffer.git.id, extensionCard: nil)
+    }
+
+    /// The symbol of the title line: the branch symbol, so that the branch
+    /// line under it needs none and has the full width of the card.
+    static let symbol = "arrow.triangle.branch"
 
     /// The branch, or the commit of a detached HEAD.
     static func branchText(_ status: GitStatus) -> String {
@@ -88,21 +94,19 @@ enum GitCardContent {
 }
 
 /// The Git state of a project, as the card shows it: three lines, each
-/// short, so that a small card shows them whole (`GitCardTests`).
+/// short, so that a small card shows them whole (`GitCardTests`). The
+/// branch line has no symbol: the title line has it, so the branch has the
+/// full width of the card (UI review 1204 saw `feature/checkout` cut).
 struct GitCardStatusView: View {
     let status: GitStatus
 
     var body: some View {
         VStack(alignment: .leading, spacing: ExtensionCardMetrics.titleGap) {
-            Label {
-                Text(verbatim: GitCardContent.branchText(status))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            } icon: {
-                Image(systemName: "arrow.triangle.branch")
-                    .foregroundStyle(.secondary)
-            }
-            .font(.headline)
+            // The font of an extension card's row, so that a short branch
+            // name fits a small card (UI review 1204).
+            Text(verbatim: GitCardContent.branchText(status))
+                .lineLimit(1)
+                .truncationMode(.middle)
             Group {
                 counts
                 files

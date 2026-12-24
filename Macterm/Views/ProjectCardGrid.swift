@@ -82,7 +82,7 @@ struct ProjectCardGrid: View {
                 .contextMenu { menu(for: frame) }
                 .modifier(CardEditChrome(
                     isEditing: isEditing,
-                    isBuiltIn: CardOffer.owner(of: frame.card) == CardOffer.macterm,
+                    hasNoBox: ProjectCardView.hasNoBox(frame.card),
                     title: CardNames.title(of: frame.card, extensionCard: extensionCards[frame.card]),
                     remove: { remove(frame.card) }
                 ))
@@ -302,12 +302,19 @@ private struct CardLatticeLines: View {
     }
 }
 
-/// One card in the card's frame. An extension card is a native
-/// `GroupBox`. Macterm's own cards have no box, no fill and no border: only
-/// their content shows (Ethan, UI review 0935). `onLattice` is false while
+/// One card in the card's frame. An extension card and the Git card are a
+/// native `GroupBox` (`CardBox`). The project card and Shortcuts have no
+/// box, no fill and no border: only their content shows (Ethan, UI review
+/// 0935). `onLattice` is false while
 /// the cards are stacked at the full width, so a small card then shows
 /// what a medium one does.
 struct ProjectCardView: View {
+    /// The cards that draw no box: the project card and Shortcuts. Edit
+    /// mode tints their bounds (`CardEditChrome`).
+    static func hasNoBox(_ card: String) -> Bool {
+        card == CardOffer.project.id || card == CardOffer.shortcuts.id
+    }
+
     let card: String
     let extensionCard: ExtensionCard?
     let size: CardSize
@@ -469,16 +476,11 @@ private struct ExtensionCardView: View {
 
     var body: some View {
         let display = card.shown(appState.cardRuns.card(card, in: project).display)
-        GroupBox {
-            VStack(alignment: .leading, spacing: ExtensionCardMetrics.titleGap) {
-                ExtensionCardTitle(name: card.name, icon: card.icon, problem: oldRowsProblem(display), open: openPalette)
-                content(display)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            }
-            .padding(ExtensionCardMetrics.padding)
+        CardBox(accessibilityLabel: card.name) {
+            ExtensionCardTitle(name: card.name, icon: card.icon, problem: oldRowsProblem(display), open: openPalette)
+        } content: {
+            content(display)
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(Text(verbatim: card.name))
     }
 
     /// The error that the title's warning glyph shows: only a failed run
@@ -577,6 +579,51 @@ struct ExtensionCardProblem: View {
     }
 }
 
+/// The box of a card in the style of an extension card (Ethan, UI review
+/// 0935): a native `GroupBox`, its title line, then the content under it,
+/// with the insets of `ExtensionCardMetrics`. An extension card and the
+/// Git card use it (Ethan, UI review 1204: the Git card had another
+/// style). `padding` is the padding of an extension card, whose last row
+/// has its own half gap under it. A card whose content has no such space
+/// gives the full inset at the bottom too (`ExtensionCardMetrics.evenPadding`).
+struct CardBox<Title: View, Content: View>: View {
+    let accessibilityLabel: String
+    var padding = ExtensionCardMetrics.padding
+    @ViewBuilder let title: Title
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        GroupBox {
+            VStack(alignment: .leading, spacing: ExtensionCardMetrics.titleGap) {
+                title
+                content
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+            .padding(padding)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(verbatim: accessibilityLabel))
+    }
+}
+
+/// The title line of a card of Macterm in a `CardBox`: a symbol and the
+/// card's name, muted and not bold, as the title of an extension card
+/// (`ExtensionCardTitle`), with no action.
+struct CardBoxTitle: View {
+    let name: String
+    let symbol: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbol)
+            Text(verbatim: name)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(.secondary)
+    }
+}
+
 /// The insets of an extension card inside its `GroupBox`: even (Ethan, UI
 /// review 0940) and loose (UI review 0947). With the box's own 5 pt, the
 /// content is 15 pt from each of the four edges, and the title and each
@@ -590,6 +637,9 @@ enum ExtensionCardMetrics {
     /// Half the gap: above and below a row, and under the title.
     static let titleGap: CGFloat = gap / 2
     static let padding = EdgeInsets(top: inset, leading: inset, bottom: inset - titleGap, trailing: inset)
+    /// The same inset at the bottom as at the other edges: for a card whose
+    /// content has no space under its last line (`CardBox`).
+    static let evenPadding = EdgeInsets(top: inset, leading: inset, bottom: inset, trailing: inset)
     /// The space between the title and the subtitle of a row.
     static let subtitleGap: CGFloat = 2
     /// The most lines of the error in a card's body. The body of a small
