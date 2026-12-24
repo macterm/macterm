@@ -57,7 +57,7 @@ enum GitCardContent {
     /// (`ExtensionCardMetrics`). The remove button of edit mode, centered on
     /// the top-left corner, then covers no text (UI review 1167). The card
     /// has no box, so its text has no space at the left and right edges
-    /// (Ethan, UI review 1189), as the project card and Shortcuts.
+    /// (Ethan, UI review 1189).
     static let inset = ExtensionCardMetrics.inset + 5
 
     /// The branch, or the commit of a detached HEAD.
