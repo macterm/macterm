@@ -25,7 +25,7 @@ struct GitCard: View {
     var body: some View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .padding(GitCardContent.inset)
+            .padding(.vertical, GitCardContent.inset)
             .task(id: project.path) {
                 let (appState, windowState) = (appState, windowState)
                 await reader.run(for: project) {
@@ -52,10 +52,12 @@ struct GitCard: View {
 /// What the Git card shows. Pure, so that tests check the texts with no
 /// view.
 enum GitCardContent {
-    /// The inset of the card's content from each edge: the inset of an
-    /// extension card's content, with the 5 pt of its box
+    /// The inset of the card's content from its top and bottom edges: the
+    /// inset of an extension card's content, with the 5 pt of its box
     /// (`ExtensionCardMetrics`). The remove button of edit mode, centered on
-    /// the top-left corner, then covers no text (UI review 1167).
+    /// the top-left corner, then covers no text (UI review 1167). The card
+    /// has no box, so its text has no space at the left and right edges
+    /// (Ethan, UI review 1189), as the project card and Shortcuts.
     static let inset = ExtensionCardMetrics.inset + 5
 
     /// The branch, or the commit of a detached HEAD.

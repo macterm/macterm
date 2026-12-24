@@ -39,10 +39,11 @@ struct GitCardTests {
         #expect(GitCardContent.accessibilityLabel(status) == "Branch main, no upstream branch, changed files: 1")
     }
 
-    /// The body of a small card on the lattice, inside the card's inset.
+    /// The body of a small card on the lattice: the card's width, inside
+    /// its top and bottom inset.
     private static var smallBody: CGSize {
         let rect = ProjectScreenGrid.rect(of: CardLattice.Area(cell: .init(column: 0, row: 0), span: CardSize.small.span))
-        return CGSize(width: rect.width - 2 * GitCardContent.inset, height: rect.height - 2 * GitCardContent.inset)
+        return CGSize(width: rect.width, height: rect.height - 2 * GitCardContent.inset)
     }
 
     /// The three lines of a small card fit its height, also with many
