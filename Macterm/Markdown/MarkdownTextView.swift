@@ -19,6 +19,16 @@ final class MarkdownTextView: NSTextView {
         return took
     }
 
+    /// The view that takes the keys when the find bar closes (Done or Escape).
+    /// AppKit's find bar asks its client for it, and no header declares it.
+    /// With no answer, AppKit takes the next key view after the bar. That can
+    /// be the view of another pane, which then gets the focus, and the zoom of
+    /// this pane ends (issue 1175).
+    @objc
+    func firstResponderWhenDeactivated() -> NSResponder {
+        self
+    }
+
     /// The text is wider when it is larger, so that a line keeps its number
     /// of characters.
     var scale: CGFloat = 1 {

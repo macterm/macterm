@@ -5862,6 +5862,22 @@
         }
       }
     },
+    "Macterm needs its server on the host to show this file." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 파일을 보려면 호스트에 Macterm 서버가 필요합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macterm 需要主机上的服务器才能显示此文件。"
+          }
+        }
+      }
+    },
     "Macterm offers Autofill when both the command and the prompt match. With no prompt, Macterm never offers the password at a prompt. Select it in Password Manager in the command palette." : {
       "localizations" : {
         "ko" : {
@@ -7415,6 +7431,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无 — 仅从面板填充"
+          }
+        }
+      }
+    },
+    "Not Connected" : {
+      "comment" : "Title of a Markdown pane whose file is on an ssh host",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "연결되지 않음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未连接"
           }
         }
       }
