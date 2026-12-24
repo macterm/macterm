@@ -914,8 +914,12 @@ final class PasswordPromptMonitor {
             tracker.bubble.close()
             return
         }
+        // The anchor only for a bubble that shows. It takes the lock of the
+        // terminal, and this runs at each tick: during heavy output the main
+        // thread waited there for seconds (issue 1185).
         let content = bubbleContent(for: tracker)
-        if tracker.bubble.show(content, anchor: probes.anchor(view), in: view) {
+        let anchor = content == nil ? nil : probes.anchor(view)
+        if tracker.bubble.show(content, anchor: anchor, in: view) {
             tracker.typedSinceBubble = false
         }
     }

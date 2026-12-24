@@ -88,4 +88,19 @@ struct SearchTicksTests {
         #expect(SearchTicks.selectedRow(rows: rows, selectedFromEnd: -1) == nil)
         #expect(SearchTicks.selectedRow(rows: [], selectedFromEnd: 0) == nil)
     }
+
+    @Test
+    func the_wait_before_a_scan_grows_with_the_cost_of_the_last_read() {
+        #expect(SearchTicks.scanDelay(lastRead: .zero) == .milliseconds(100))
+        #expect(SearchTicks.scanDelay(lastRead: .milliseconds(1)) == .milliseconds(100))
+        #expect(SearchTicks.scanDelay(lastRead: .milliseconds(50)) == .seconds(1))
+    }
+
+    @Test
+    func a_very_large_scrollback_is_not_scanned() {
+        #expect(SearchTicks.canScan(rows: 0, cols: 80))
+        #expect(SearchTicks.canScan(rows: 300_000, cols: 80))
+        #expect(!SearchTicks.canScan(rows: 300_001, cols: 80))
+        #expect(!SearchTicks.canScan(rows: .max, cols: 80))
+    }
 }
