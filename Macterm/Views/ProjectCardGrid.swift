@@ -63,6 +63,8 @@ struct ProjectCardGrid: View {
                 let dragged = drag?.card == frame.card
                 let shown = moved[frame.card] ?? frame.rect
                 let title = CardNames.title(of: frame.card, extensionCard: extensionCards[frame.card])
+                let isBuiltIn = CardOffer.owner(of: frame.card) == CardOffer.macterm
+                let outset = isEditing && isBuiltIn ? CardEditMetrics.outset : 0
                 ProjectCardView(
                     card: frame.card,
                     extensionCard: extensionCards[frame.card],
@@ -75,13 +77,16 @@ struct ProjectCardGrid: View {
                 // The card's own shape, before the chrome: a content shape
                 // after it limits every hit to the card's rect, and only the
                 // quarter of the remove button inside the card took a click
-                // (UI review 0970).
+                // (UI review 0970). In edit mode, it is as wide as the
+                // outline, so a drag and a right-click act on all of it.
+                .padding(.horizontal, outset)
                 .contentShape(.rect)
                 .gesture(dragGesture(for: frame), including: canDrag(frame) ? .all : .subviews)
                 .contextMenu { menu(for: frame) }
+                .padding(.horizontal, -outset)
                 .modifier(CardEditChrome(
                     isEditing: isEditing,
-                    isBuiltIn: CardOffer.owner(of: frame.card) == CardOffer.macterm,
+                    isBuiltIn: isBuiltIn,
                     title: title,
                     remove: { remove(frame.card) }
                 ))

@@ -126,8 +126,8 @@ struct CardEditChromeTests {
         #expect(try await !removes(at: CGSize(width: x, height: 0)), "\(x)")
     }
 
-    /// The card's own content is not the button: its title and its icon
-    /// start under the circle.
+    /// The rest of the card is not the button: a click under the circle,
+    /// inside the outline, does nothing.
     @Test
     func a_click_inside_the_card_removes_nothing() async throws {
         #expect(try await !removes(at: CGSize(width: 15, height: 18)))
