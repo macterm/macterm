@@ -47,10 +47,11 @@ struct GhosttyTerminalNSViewPaddingTests {
 
     /// 200 points hold no text between two paddings of 90 points. The
     /// surface keeps its columns, and takes the size of its view again when
-    /// the padding is small again. The second change keeps them too.
+    /// the padding is small again. The same padding again, and a larger one,
+    /// keep them too.
     @Test
     func a_narrow_view_keeps_its_grid_under_a_large_padding() throws {
-        let sizes = try update(width: 200, paddings: [90, 100])
+        let sizes = try update(width: 200, paddings: [90, 90, 100])
         #expect(UInt32(sizes.before.columns) >= SurfaceSizeGate.minimumColumns)
         #expect(sizes.after.columns == sizes.before.columns)
         #expect(sizes.after.rows == sizes.before.rows)
@@ -59,9 +60,9 @@ struct GhosttyTerminalNSViewPaddingTests {
     }
 
     /// The padding field goes up by one point for each click. The columns
-    /// go down to the smallest grid and stay there.
+    /// go down while the view has room, and never under the minimum.
     @Test
-    func a_narrow_view_keeps_the_smallest_grid_under_many_small_steps() throws {
+    func a_narrow_view_keeps_a_readable_grid_under_many_small_steps() throws {
         let sizes = try update(width: 200, paddings: Array(13 ... 102))
         #expect(UInt32(sizes.after.columns) >= SurfaceSizeGate.minimumColumns)
         #expect(sizes.last.columns == sizes.before.columns)

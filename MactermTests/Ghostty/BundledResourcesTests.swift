@@ -83,7 +83,7 @@ struct BundledResourcesTests {
             #expect(exists("ghostty/themes/\(theme)"), "default theme \(theme) is not bundled")
         }
         for (old, new) in TerminalSettings.renamedThemes {
-            #expect(!exists("ghostty/themes/\(old)"), "\(old) is bundled, so its saved name must stay")
+            #expect(!exists("ghostty/themes/\(old)"), "\(old) is bundled: remove its row from renamedThemes")
             #expect(exists("ghostty/themes/\(new)"), "\(new), the new name of \(old), is not bundled")
         }
     }

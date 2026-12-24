@@ -170,17 +170,20 @@ struct TerminalSettingsTests {
         #expect(Preferences.Keys.terminalPaddingY.read(defaults) == 12)
     }
 
-    /// The bundle has the colors of Zenbones Light as Zenbones only.
+    /// The stored value and the copy go through `currentThemeName`. The
+    /// expected name comes from it too, because a developer can have a theme
+    /// file with the old name.
     @Test
     func a_saved_theme_with_a_new_name_reads_as_that_name() {
+        let current = TerminalSettings.currentThemeName("Zenbones Light")
         let defaults = IsolatedDefaults.make()
         defaults.set("Zenbones Light", forKey: Preferences.Keys.terminalLightTheme.name)
         defaults.set("Zenbones Dark", forKey: Preferences.Keys.terminalDarkTheme.name)
-        #expect(Preferences.Keys.terminalLightTheme.read(defaults) == "Zenbones")
+        #expect(Preferences.Keys.terminalLightTheme.read(defaults) == current)
         #expect(Preferences.Keys.terminalDarkTheme.read(defaults) == "Zenbones Dark")
         let sides = ThemeResolver.Sides(light: "Zenbones Light", dark: "Zenbones Dark")
         let copied = TerminalSettings.copied(theme: sides, userConfigText: nil)
-        #expect(copied.lightTheme == "Zenbones")
+        #expect(copied.lightTheme == current)
         #expect(copied.darkTheme == "Zenbones Dark")
     }
 
