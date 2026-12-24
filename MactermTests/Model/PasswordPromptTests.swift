@@ -17,9 +17,11 @@ struct PasswordPromptIdentityTests {
     }
 
     /// The entry of a prompt with no ssh tool in front, unless the test says so.
-    private func entryID(prompt: String, asker: PasswordAsker, hasSSHTool: Bool = false) -> PasswordEntryID? {
-        PasswordPromptIdentity.entryID(prompt: prompt, asker: asker, hasSSHTool: { hasSSHTool })
+    private func entryID(prompt: String, asker: PasswordAsker, sshTool: SSHTool? = nil) -> PasswordEntryID? {
+        PasswordPromptIdentity.entryID(prompt: prompt, asker: asker, sshTool: { sshTool })
     }
+
+    private let ssh = SSHTool(path: "/usr/bin/ssh", isProtected: true)
 
     /// A program at `path`, as the process table reports it.
     private func program(_ command: String, protected: Bool = true) -> PasswordAsker {
@@ -104,8 +106,8 @@ struct PasswordPromptIdentityTests {
     @Test
     func key_passphrase_belongs_to_the_key_not_the_command() {
         let prompt = "Enter passphrase for key '/Users/e/.ssh/id_ed25519':"
-        let ssh = entryID(prompt: prompt, asker: program("/usr/bin/ssh prod"), hasSSHTool: true)
-        let add = entryID(prompt: prompt, asker: program("/usr/bin/ssh-add"), hasSSHTool: true)
+        let ssh = entryID(prompt: prompt, asker: program("/usr/bin/ssh prod"), sshTool: ssh)
+        let add = entryID(prompt: prompt, asker: program("/usr/bin/ssh-add"), sshTool: ssh)
         #expect(ssh?.command == nil)
         #expect(ssh == add)
         #expect(PasswordPromptIdentity.isKeyPassphrase("Enter passphrase for /Users/e/.ssh/id_rsa:"))
@@ -118,7 +120,7 @@ struct PasswordPromptIdentityTests {
     func a_program_that_runs_ssh_gets_the_entry_of_the_key() {
         let prompt = "Enter passphrase for key '/k':"
         for asker in [program("/bin/bash ./deploy.sh"), program("/usr/bin/git pull"), .shell] {
-            #expect(entryID(prompt: prompt, asker: asker, hasSSHTool: true) == PasswordEntryID(command: nil, prompt: prompt))
+            #expect(entryID(prompt: prompt, asker: asker, sshTool: ssh) == PasswordEntryID(command: nil, prompt: prompt))
         }
     }
 
@@ -130,6 +132,30 @@ struct PasswordPromptIdentityTests {
         }
         // `sh < fake.sh` and a shell with a startup file of someone else.
         #expect(entryID(prompt: prompt, asker: .shell) == nil)
+    }
+
+    /// Homebrew's ssh under git has the entry that it has on its own. So a
+    /// file with the name of ssh does not get the entry of the key.
+    @Test
+    func a_replaceable_ssh_under_a_protected_program_gets_the_entry_of_its_path() {
+        let prompt = "Enter passphrase for key '/k':"
+        let brew = "/opt/homebrew/Cellar/openssh/10.0p1/bin/ssh"
+        let byHand = entryID(prompt: prompt, asker: program("\(brew) prod", protected: false))
+        for asker in [program("/usr/bin/git pull"), .shell] {
+            let id = entryID(prompt: prompt, asker: asker, sshTool: SSHTool(path: brew, isProtected: false))
+            #expect(id == PasswordEntryID(command: brew, prompt: prompt))
+            #expect(id == byHand)
+        }
+    }
+
+    @Test
+    func only_a_key_passphrase_reads_the_ssh_tool() {
+        for asker in [program("/bin/bash ./x.sh"), .shell] {
+            _ = PasswordPromptIdentity.entryID(prompt: "Password:", asker: asker, sshTool: {
+                Issue.record("read for another prompt")
+                return nil
+            })
+        }
     }
 
     @Test

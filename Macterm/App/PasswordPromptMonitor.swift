@@ -76,7 +76,7 @@ final class PasswordPromptMonitor {
         /// measured from where the transcript ended at Return.
         var transcript: @MainActor (GhosttyTerminalNSView) -> String? = { $0.readText(scrollback: true) }
         var asker: @MainActor (Pane) -> PasswordAsker = PasswordPromptMonitor.asker(for:)
-        var hasSSHTool: @MainActor (Pane) -> Bool = ProcessInspector.hasSSHToolInFront(forPane:)
+        var sshTool: @MainActor (Pane) -> SSHTool? = ProcessInspector.sshTool(forPane:)
         var foregroundIsLocalShell: @MainActor (Pane) -> Bool = {
             $0.isRemote ? $0.foregroundReportIsShell : ProcessInspector.foregroundProcessIsShell(forPane: $0)
         }
@@ -791,7 +791,7 @@ final class PasswordPromptMonitor {
     }
 
     private func entryID(prompt: String, in pane: Pane) -> PasswordEntryID? {
-        PasswordPromptIdentity.entryID(prompt: prompt, asker: probes.asker(pane), hasSSHTool: { probes.hasSSHTool(pane) })
+        PasswordPromptIdentity.entryID(prompt: prompt, asker: probes.asker(pane), sshTool: { probes.sshTool(pane) })
     }
 
     /// Who asked, named by its executable's real path so a process can't

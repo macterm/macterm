@@ -14,9 +14,8 @@ import Foundation
 ///
 /// Those two shared entries answer whoever asks, so only a program the user's
 /// own processes can't replace is filed under them (`PasswordAsker
-/// .isProtected`), and a key's passphrase also needs an ssh tool in the
-/// foreground group (`PasswordPromptIdentity.entryID`): anything else named `sudo` — a `~/bin/sudo` earlier on
-/// PATH — or printing a passphrase prompt is filed under its own path, and is
+/// .isProtected`): anything else named `sudo` — a `~/bin/sudo` earlier on
+/// PATH — or printing a passphrase prompt is filed under itself, and is
 /// never offered the real sudo's password or the key's passphrase.
 ///
 /// An empty `prompt` is an entry the user added for a command alone
@@ -118,18 +117,17 @@ enum PasswordPromptIdentity {
     /// who is asking can't be told — such a prompt is neither autofilled nor
     /// offered for saving, since it could be matched against any entry.
     ///
-    /// `hasSSHTool` (`ProcessInspector.hasSSHToolInFront`) is read only for a
-    /// key passphrase. The shared entry of a key needs one, because a system
-    /// interpreter is protected too: `sh ./fake.sh` can print the prompt of
-    /// ssh. The leader does not decide, because it is the script or git when
-    /// they run ssh.
-    static func entryID(prompt: String, asker: PasswordAsker, hasSSHTool: () -> Bool) -> PasswordEntryID? {
+    /// `sshTool` is read only for a key passphrase. The shared entry of a key
+    /// needs a protected one in front, because a system interpreter is
+    /// protected too: `sh ./fake.sh` can print the prompt of ssh. The leader
+    /// does not decide, because it is the script or git when they run ssh.
+    static func entryID(prompt: String, asker: PasswordAsker, sshTool: () -> SSHTool?) -> PasswordEntryID? {
         switch asker {
         case .unknown:
             return nil
         case .shell:
-            // A shell itself never asks for the passphrase of a key.
-            if isKeyPassphrase(prompt), !hasSSHTool() { return nil }
+            // With no ssh tool in front, the shell printed the prompt.
+            if isKeyPassphrase(prompt) { return sshTool().map { keyEntryID(prompt: prompt, tool: $0) } }
             return PasswordEntryID(command: nil, prompt: prompt)
         case let .remote(scope, command):
             // The host's word is all there is: nothing is protected, so no
@@ -146,13 +144,19 @@ enum PasswordPromptIdentity {
                 // The key's own entry answers only a program that can't be
                 // swapped out; anything else keeps one entry per key of its own.
                 if !isProtected { return PasswordEntryID(command: path.isEmpty ? command : path, prompt: prompt) }
-                if hasSSHTool() { return PasswordEntryID(command: nil, prompt: prompt) }
+                return sshTool().map { keyEntryID(prompt: prompt, tool: $0) } ?? PasswordEntryID(command: command, prompt: prompt)
             }
             if isProtected, (path as NSString).lastPathComponent == "sudo" {
                 return PasswordEntryID(command: "sudo", prompt: prompt)
             }
             return PasswordEntryID(command: command.isEmpty ? nil : command, prompt: prompt)
         }
+    }
+
+    /// A tool that someone can replace gets the entry that it has as the
+    /// leader: Homebrew's ssh asks for one entry per key, also under git.
+    private static func keyEntryID(prompt: String, tool: SSHTool) -> PasswordEntryID {
+        PasswordEntryID(command: tool.isProtected ? nil : tool.path, prompt: prompt)
     }
 
     /// The entry a person declares in Settings → Password Manager → Details: the
@@ -199,6 +203,12 @@ enum PasswordPromptIdentity {
         let first = command.split(separator: " ", maxSplits: 1).first.map(String.init) ?? ""
         return (first as NSString).lastPathComponent == "sudo"
     }
+}
+
+/// A program of OpenSSH in the foreground group (`ProcessInspector.sshTool`).
+struct SSHTool: Equatable {
+    let path: String
+    let isProtected: Bool
 }
 
 /// Who is reading a password, as far as the process table can vouch for it.

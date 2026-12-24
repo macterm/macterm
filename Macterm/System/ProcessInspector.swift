@@ -241,25 +241,25 @@ enum ProcessInspector {
     /// `sftp`, `rsync` and git run `ssh`; git runs `ssh-keygen` to sign.
     static let sshTools: Set<String> = ["ssh", "ssh-add", "ssh-keygen"]
 
-    /// Whether one of `sshTools` runs in the foreground group of the pane.
+    /// `sshTool(inGroup:)` for the foreground group of the pane.
     @MainActor
-    static func hasSSHToolInFront(forPane pane: Pane) -> Bool {
-        foregroundPID(forPane: pane).map { hasSSHTool(inGroup: $0) } ?? false
+    static func sshTool(forPane pane: Pane) -> SSHTool? {
+        foregroundPID(forPane: pane).flatMap { sshTool(inGroup: $0) }
     }
 
-    /// Whether one of `sshTools` is a member of the process group. The leader
-    /// is often another program: a script, git, `scp`, or the idle shell that
-    /// runs `x=$(ssh prod)`.
+    /// The member of the process group that is one of `sshTools`, a protected
+    /// one first. The leader is often another program: a script, git, `scp`,
+    /// or the idle shell that runs `x=$(ssh prod)`.
     ///
-    /// The name of the file is sufficient, so that Homebrew's ssh keeps the
-    /// entry when a script or git runs it. This does not prove who asks: a
-    /// script can run an ssh tool and print a prompt of its own beside it.
-    /// Do not try to close that gap here. The kernel does not say who reads
-    /// the tty (issue 1158, `passwordAsker`).
-    static func hasSSHTool(inGroup group: pid_t) -> Bool {
-        (processes(PROC_PGRP_ONLY, group, limit: 4096) ?? []).contains { pid in
-            executablePath(pid: pid).map { sshTools.contains(($0 as NSString).lastPathComponent) } ?? false
+    /// This does not prove who asks: a script can run the real ssh and print
+    /// a prompt of its own beside it. Do not try to close that gap here. The
+    /// kernel does not say who reads the tty (issue 1158, `passwordAsker`).
+    static func sshTool(inGroup group: pid_t) -> SSHTool? {
+        let tools = (processes(PROC_PGRP_ONLY, group, limit: 4096) ?? []).compactMap { pid -> SSHTool? in
+            guard let path = executablePath(pid: pid), sshTools.contains((path as NSString).lastPathComponent) else { return nil }
+            return SSHTool(path: path, isProtected: isProtectedExecutable(atPath: path))
         }
+        return tools.first(where: \.isProtected) ?? tools.first
     }
 
     /// The first `limit` processes, of any user, that match the filter, or
