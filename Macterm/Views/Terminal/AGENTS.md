@@ -17,6 +17,13 @@ This file loads when you work in `Macterm/Views/Terminal/`. The root `AGENTS.md`
 - **A surface opens its pty at the size of its view** (`initial_width_px` and `initial_height_px` on `ghostty_surface_config_s`, fork patch 0012). `createSurface` gates that size with `SurfaceSizeGate` on the cell size of the last push. Without the field, libghostty starts every surface at a placeholder of 800×600 px, and the first size push races the startup of the child. Under launch load the child wins. A reattach snapshot keeps its long lines and the rows above the screen at any size (`test_reattach.py`).
 - **A pane that a split animation slides in starts its shell when the slide stops** (`GhosttyTerminalNSView.holdSurfaceCreation`, from `AnimatedSplitView`, `test_a_split_pane_shell_gets_no_resize_from_the_split`).
 
+## Search marks on the scroll bar
+
+`SearchTickOverlay` draws a mark on the scroll bar for the search matches. libghostty gives only the count of the matches, so `SearchTicks` finds the rows in the text of the scrollback.
+
+- **The cost of a scroll update does not grow with the number of matches** (issue 1185). `SearchTickOverlay.update` only stores its input. The marks are made at the layout, one time for each frame, and the view draws again only when they changed. The height of the bar limits their number (`SearchTickOverlay.marks`). Never go through all the matches there.
+- **A read of the scrollback holds the main thread and the lock of the terminal**, and the C API reads only the whole of it. So the wait before a scan grows with the time of the last read (`SearchTicks.scanDelay`), the matches are found off the main thread, and a very large scrollback gets no marks (`SearchTicks.canScan`).
+
 ## Copy mode (fork patches 0013 to 0018)
 
 Copy mode is a keyboard cursor over the scrollback, with the keys of Vim by default and the keys of Helix as a setting, over the selection model of Helix. The grammar for users is in `42-copy-mode.md` (in the docs of `macterm/website`). The **terminal's selection is the cursor**: its end is the head that the motions move, its start is the anchor.
