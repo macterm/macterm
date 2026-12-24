@@ -108,7 +108,6 @@ struct ThemeTests {
             } onChange: {
                 MainActor.assumeIsolated { flag.wasInvalidated = true }
             }
-            let before = app.unfocusedSplitFill
 
             app.setWindowThemeOverride(override)
             // The report of a surface on the new side.
@@ -118,8 +117,7 @@ struct ThemeTests {
             shown = next
 
             #expect(flag.wasInvalidated)
-            #expect(!app.unfocusedSplitFill.isVisuallyEqual(to: before))
-            #expect(app.unfocusedSplitFill.isVisuallyEqual(to: app.backgroundColor))
+            #expect(try app.unfocusedSplitFill.isVisuallyEqual(to: BundledTheme.rgb(#require(next.background))))
         }
     }
 }
