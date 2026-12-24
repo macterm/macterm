@@ -591,7 +591,7 @@ struct FrameReader {
     mutating func next() throws -> ProtocolFrame {
         while true {
             if let (frame, length) = try ProtocolFrame.parse(buffer) {
-                buffer.removeFirst(length)
+                buffer.consume(length)
                 return frame
             }
             var chunk = [UInt8](repeating: 0, count: 16 * 1024)

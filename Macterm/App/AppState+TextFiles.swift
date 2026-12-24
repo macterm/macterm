@@ -19,10 +19,11 @@ private let logger = Logger(subsystem: appBundleID, category: "TextFiles")
 extension AppState {
     /// A ⌘-click on a link in `pane`. Returns false for anything that isn't an
     /// existing local file — a URL, a path that names nothing, any link in a
-    /// remote pane (the file is on the host) — which the caller hands to the
-    /// system opener exactly as before.
+    /// remote pane other than a Markdown file (the file is on the host) —
+    /// which the caller hands to the system opener exactly as before.
     func openClickedLink(_ text: String, in pane: Pane, projects: [Project]) -> Bool {
-        guard !pane.isRemote, let parsed = FileLink.parse(text) else { return false }
+        guard let parsed = FileLink.parse(text) else { return false }
+        if pane.isRemote { return openClickedHostFile(parsed.path, in: pane) }
         let anchor = editorAnchor(for: pane)
         let link = parsed.resolved(against: (anchor?.pane ?? pane).liveLocalWorkingDirectory())
         guard TextFileOpening.isRegularFile(link.path) else { return false }
@@ -46,6 +47,66 @@ extension AppState {
             appDelegate?.finderServices.openTextFiles([link.path], line: link.line)
         }
         return true
+    }
+
+    /// A ⌘-click on a Markdown path in a remote pane: the host's file, in a
+    /// Markdown pane beside the clicked one (design/019 §3). Any other file
+    /// has no viewer. A desktop widget has no place for a split.
+    private func openClickedHostFile(_ path: String, in pane: Pane) -> Bool {
+        guard Self.isMarkdown(URL(fileURLWithPath: path)), let target = RemoteHosts.Target(pane), editorAnchor(for: pane) != nil
+        else { return false }
+        if path.hasPrefix("/") {
+            openHostFile(RemoteFile.path(path, in: "/"), beside: pane.id)
+            return true
+        }
+        let reported = pane.sessionDirectory ?? SurfaceRegistry.shared.view(of: pane)?.currentPwd
+        let pid = pane.hostShellPID
+        let id = pane.id
+        Task { [weak self] in
+            let file = await Self.hostPath(
+                path,
+                reported: reported,
+                process: {
+                    guard let pid else { return nil }
+                    return await RemoteHosts.shared.processFolder(pid: pid, destination: target.destination)
+                },
+                expand: { await RemoteHosts.shared.expand($0, destination: target.destination) }
+            )
+            guard let file else {
+                logger.info("link: no folder on the host for \(path, privacy: .public)")
+                return NSSound.beep()
+            }
+            self?.openHostFile(file, beside: id)
+        }
+        return true
+    }
+
+    /// The absolute path on the host of a path that is not absolute. It
+    /// starts at the home folder (`~`), at the folder of the shell's
+    /// process, or at the folder that the shell reported, in this order. A
+    /// report can be old: a shell without the integration sends none after a
+    /// `cd`. nil when the host gives no folder: another folder can have a
+    /// file with the same name.
+    static func hostPath(
+        _ path: String,
+        reported: String?,
+        process: () async -> String?,
+        expand: (String) async -> String?
+    ) async -> String? {
+        var full = path
+        if !path.hasPrefix("~") {
+            guard let folder = await process() ?? reported, folder.hasPrefix("/") else { return nil }
+            full = folder + "/" + path
+        } else {
+            guard let expanded = await expand(path) else { return nil }
+            full = expanded
+        }
+        return RemoteFile.path(full, in: "/")
+    }
+
+    private func openHostFile(_ path: String, beside paneID: UUID) {
+        guard let projectID = model.locate(pane: paneID)?.projectID else { return }
+        openMarkdown(path, projectID: projectID, beside: paneID, onHost: true)
     }
 
     /// Open `path` in a new pane of `projectID` — a split of its focused pane
@@ -107,9 +168,42 @@ extension AppState {
 
     /// Open in Editor of a pane that shows a Markdown file (design/019 §2):
     /// the terminal editor, where a ⌘-click on the path would put it.
+    /// A file on a host opens in the editor of the host.
     func openInEditor(_ path: String, from pane: Pane, projects: [Project]) {
+        if pane.isRemote {
+            if !openInHostEditor(path, from: pane, projects: projects) { NSSound.beep() }
+            return
+        }
         let placed = openTextFile(path, line: nil, beside: pane, projects: projects, anchor: editorAnchor(for: pane))
         if !placed { NSSound.beep() }
+    }
+
+    /// The editor of the host, in a remote pane where a local one would be.
+    /// Only a project on the same host gets a tab: a tab of another project
+    /// would start on another machine.
+    private func openInHostEditor(_ path: String, from pane: Pane, projects: [Project]) -> Bool {
+        guard let line = TextFileEditor.typedCommand(hostPath: path), let anchor = editorAnchor(for: pane) else { return false }
+        let command = PaneStartCommand.typed(line)
+        switch anchor {
+        case let .projectTab(projectID, pane):
+            var isOnHost = false
+            if case let .remote(user, host, _)? = model.project(projectID).flatMap({ ProjectPath.remote(from: $0.path) }) {
+                isOnHost = HostCommands.destination(user: user, host: host) == pane.remoteDestination
+            }
+            if textFilePlacement() == .tab, isOnHost, !showsPinnedRecords(projectID) {
+                return createTab(projectID: projectID, projects: projects, command: command) != nil
+            }
+            // With no folder, the split takes the host and the folder of the
+            // pane.
+            return splitPane(
+                pane.id,
+                direction: SplitDirection.auto(for: displayedSize(of: pane)),
+                projectID: projectID,
+                command: command
+            ) != nil
+        case let .quickTerminal(pane):
+            return QuickTerminalService.shared.splitState.autoSplit(paneID: pane.id, command: command) != nil
+        }
     }
 
     /// Where an editor opened from `pane` lands: the pane in a project of a

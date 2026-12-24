@@ -76,6 +76,7 @@ final class PasswordPromptMonitor {
         /// measured from where the transcript ended at Return.
         var transcript: @MainActor (GhosttyTerminalNSView) -> String? = { $0.readText(scrollback: true) }
         var asker: @MainActor (Pane) -> PasswordAsker = PasswordPromptMonitor.asker(for:)
+        var sshTool: @MainActor (Pane) -> SSHTool? = ProcessInspector.sshTool(forPane:)
         var foregroundIsLocalShell: @MainActor (Pane) -> Bool = {
             $0.isRemote ? $0.foregroundReportIsShell : ProcessInspector.foregroundProcessIsShell(forPane: $0)
         }
@@ -538,7 +539,7 @@ final class PasswordPromptMonitor {
         // started. Its prompt is a new sighting. A remote pane keeps its
         // entry: `RemotePasswordScope` has no scope for a moment while it
         // resolves the destination again.
-        guard pane.isRemote || PasswordPromptIdentity.entryID(prompt: id.prompt, asker: probes.asker(pane)) == id else {
+        guard pane.isRemote || entryID(prompt: id.prompt, in: pane) == id else {
             var capture = PasswordLineCapture()
             _ = capture.apply(.unknown)
             tracker.phase = .sighted(since: now(), capture: capture)
@@ -765,7 +766,7 @@ final class PasswordPromptMonitor {
         }
         // Who is asking can't be read (yet): stay sighted and look again on
         // the next tick (`confirmTyping` accounts for keys typed meanwhile).
-        guard let id = PasswordPromptIdentity.entryID(prompt: prompt, asker: probes.asker(pane)) else { return }
+        guard let id = entryID(prompt: prompt, in: pane) else { return }
         let rejected = tracker.rejectedAutofill == id
         tracker.rejectedAutofill = nil
         tracker.phase = .prompting(Prompt(
@@ -787,6 +788,10 @@ final class PasswordPromptMonitor {
         var tainted = capture
         _ = tainted.apply(.unknown)
         tracker.phase = .sighted(since: since, capture: tainted)
+    }
+
+    private func entryID(prompt: String, in pane: Pane) -> PasswordEntryID? {
+        PasswordPromptIdentity.entryID(prompt: prompt, asker: probes.asker(pane), sshTool: { probes.sshTool(pane) })
     }
 
     /// Who asked, named by its executable's real path so a process can't
@@ -914,8 +919,12 @@ final class PasswordPromptMonitor {
             tracker.bubble.close()
             return
         }
+        // The anchor only for a bubble that shows. It takes the lock of the
+        // terminal, and this runs at each tick: during heavy output the main
+        // thread waited there for seconds (issue 1185).
         let content = bubbleContent(for: tracker)
-        if tracker.bubble.show(content, anchor: probes.anchor(view), in: view) {
+        let anchor = content == nil ? nil : probes.anchor(view)
+        if tracker.bubble.show(content, anchor: anchor, in: view) {
             tracker.typedSinceBubble = false
         }
     }

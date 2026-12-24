@@ -61,8 +61,7 @@ enum ProcessInspector {
     static func foreground(ofShell shellPID: pid_t) -> SessionForeground? {
         guard let pid = foregroundGroup(ofLeader: shellPID), let path = execPath(pid: pid) ?? comm(pid: pid) else { return nil }
         let isShell = isShellProcess(pid: pid)
-        let isLoginShell = isShell && comm(pid: shellPID) == "login" && parentPID(of: pid) == shellPID
-        let isIdle = pid == shellPID || isLoginShell
+        let isIdle = pid == shellPID || (isShell && isStarted(pid, byLogin: shellPID))
         let args = argv(pid: pid)
         // sudo is named by the command that it runs, and a shell that runs a
         // script by the script, as in the session's report (`man` is a
@@ -88,6 +87,11 @@ enum ProcessInspector {
             isShell: isShell,
             command: args?.joined(separator: " ") ?? (isSudo ? path : nil)
         )
+    }
+
+    /// Whether `pid` is the shell that the `login` process `loginPID` started.
+    private static func isStarted(_ pid: pid_t, byLogin loginPID: pid_t) -> Bool {
+        comm(pid: loginPID) == "login" && parentPID(of: pid) == loginPID
     }
 
     /// The process that sudo runs for `leader`, or nil when `leader` is not
@@ -156,22 +160,26 @@ enum ProcessInspector {
     /// argv (the program parses those itself, so it can't be lied to about
     /// them). A shell running a script or a `-c` command counts as a program
     /// here (`isIdleShellInvocation`), so a prompt inside `./deploy.sh` is
-    /// filed under the script; an idle shell is `.shell`. Anything unreadable
-    /// is `.unknown`, never `.shell`: a prompt-alone entry must not answer a
-    /// program Macterm merely failed to identify.
+    /// filed under the script; an idle shell is `.shell`, by its file and not
+    /// by its argv[0] (`isShellFile`). Anything unreadable is `.unknown`, never
+    /// `.shell`: a prompt-alone entry must not answer a program Macterm merely
+    /// failed to identify.
     @MainActor
     static func passwordAsker(forPane pane: Pane) -> PasswordAsker {
         guard let pid = foregroundPID(forPane: pane) else { return .unknown }
-        return passwordAsker(pid: pid)
+        return passwordAsker(pid: pid, sessionShell: pane.sessionShell?.pid)
     }
 
     /// `passwordAsker(forPane:)` for the leader of the foreground group.
-    static func passwordAsker(pid: pid_t) -> PasswordAsker {
+    /// `sessionShell` is the shell of the pane's session, or the `login` that
+    /// started it.
+    static func passwordAsker(pid: pid_t, sessionShell: pid_t? = nil) -> PasswordAsker {
         let path = executablePath(pid: pid)
         return passwordAsker(
             path: path,
             argv: argv(pid: pid),
             isProtected: path.map(isProtectedExecutable(atPath:)) ?? false,
+            isSessionShell: { sessionShell.map { pid == $0 || isStarted(pid, byLogin: $0) } ?? false },
             isAlone: { isAloneInFront(pid: pid) }
         )
     }
@@ -187,12 +195,38 @@ enum ProcessInspector {
     /// only while it is alone (`isAloneInFront`). Else the prompt is
     /// `.unknown`. This does not prove who reads the tty: the kernel does not
     /// say it, and a process of another session can open the tty by its path.
-    static func passwordAsker(path: String?, argv: [String]?, isProtected: Bool, isAlone: () -> Bool) -> PasswordAsker {
+    ///
+    /// Do not add a check of the processes that hold the tty open. Ethan
+    /// accepted this risk (issue 1158), because such a check cannot stop the
+    /// attack. A helper that opens the tty for an instant is almost never in
+    /// the list, and a background job of the pane's shell looks like any other
+    /// job. Both read the password in a test. They also read a password that
+    /// the user types.
+    ///
+    /// An idle shell is `.shell` only when its file is a shell
+    /// (`isShellFile`), because a process sets its own argv[0]
+    /// (`exec -a zsh ./fake`). The shell of the pane's session needs less: an
+    /// update can delete its file, or leave it at the path of the old version
+    /// (Homebrew's Cellar). Then no path, or a file with the name of a shell,
+    /// is sufficient. Code that can put such a file in place of that shell
+    /// (`exec`) runs in the shell already, and can ask with `read -s`. Any
+    /// other program is filed under its own path, also a nested shell that is
+    /// not in the list of shells (Homebrew's bash).
+    static func passwordAsker(
+        path: String?,
+        argv: [String]?,
+        isProtected: Bool,
+        isSessionShell: () -> Bool,
+        isAlone: () -> Bool
+    ) -> PasswordAsker {
         if let path, isProtected, (path as NSString).lastPathComponent == "sudo" {
             return isAlone() ? .program(path: path, command: path, isProtected: true) : .unknown
         }
         guard let argv, !argv.isEmpty else { return .unknown }
-        if isIdleShellInvocation(argv) { return .shell }
+        if isIdleShellInvocation(argv) {
+            if let path, isShellFile(path) { return .shell }
+            if path.map(isShellProcessName) ?? true, isSessionShell() { return .shell }
+        }
         guard let path, let command = displayCommand([path] + argv.dropFirst()) else { return .unknown }
         return .program(path: path, command: command, isProtected: isProtected)
     }
@@ -203,11 +237,36 @@ enum ProcessInspector {
         processes(PROC_PPID_ONLY, pid)?.isEmpty == true && processes(PROC_PGRP_ONLY, pid) == [pid]
     }
 
-    /// The first two processes, of any user, that match the filter, or nil
-    /// for an error. `proc_listpids` returns 0 for an error too, so `errno`
-    /// decides.
-    private static func processes(_ filter: Int32, _ value: pid_t) -> [pid_t]? {
-        var pids: [pid_t] = [0, 0]
+    /// The programs of OpenSSH that ask for the passphrase of a key. `scp`,
+    /// `sftp`, `rsync` and git run `ssh`; git runs `ssh-keygen` to sign.
+    static let sshTools: Set<String> = ["ssh", "ssh-add", "ssh-keygen"]
+
+    /// `sshTool(inGroup:)` for the foreground group of the pane.
+    @MainActor
+    static func sshTool(forPane pane: Pane) -> SSHTool? {
+        foregroundPID(forPane: pane).flatMap { sshTool(inGroup: $0) }
+    }
+
+    /// The member of the process group that is one of `sshTools`, a protected
+    /// one first. The leader is often another program: a script, git, `scp`,
+    /// or the idle shell that runs `x=$(ssh prod)`.
+    ///
+    /// This does not prove who asks: a script can run the real ssh and print
+    /// a prompt of its own beside it. Do not try to close that gap here. The
+    /// kernel does not say who reads the tty (issue 1158, `passwordAsker`).
+    static func sshTool(inGroup group: pid_t) -> SSHTool? {
+        let tools = (processes(PROC_PGRP_ONLY, group, limit: 4096) ?? []).compactMap { pid -> SSHTool? in
+            guard let path = executablePath(pid: pid), sshTools.contains((path as NSString).lastPathComponent) else { return nil }
+            return SSHTool(path: path, isProtected: isProtectedExecutable(atPath: path))
+        }
+        return tools.first(where: \.isProtected) ?? tools.first
+    }
+
+    /// The first `limit` processes, of any user, that match the filter, or
+    /// nil for an error. `proc_listpids` returns 0 for an error too, so
+    /// `errno` decides.
+    private static func processes(_ filter: Int32, _ value: pid_t, limit: Int = 2) -> [pid_t]? {
+        var pids = [pid_t](repeating: 0, count: limit)
         let size = MemoryLayout<pid_t>.size
         errno = 0
         let bytes = proc_listpids(UInt32(filter), UInt32(value), &pids, Int32(size * pids.count))
@@ -730,20 +789,31 @@ enum ProcessInspector {
         isShellProcessName(argv0)
     }
 
-    private static let knownShellBasenames: Set<String> = {
+    /// Whether the executable at `path` (`executablePath`, with no symlinks)
+    /// is the file of a known shell. The name alone proves nothing: a program
+    /// can be a file with the name `zsh`. The symlinks resolve at each call,
+    /// because an update moves them (`/opt/homebrew/bin/nu`).
+    static func isShellFile(_ path: String) -> Bool {
+        knownShellPaths.contains { shell in
+            guard let resolved = realpath(shell, nil) else { return false }
+            defer { free(resolved) }
+            return String(cString: resolved) == path
+        }
+    }
+
+    private static let knownShellBasenames = Set(knownShellPaths.map(shellBasename).filter { !$0.isEmpty })
+
+    /// The shells of `/etc/shells`, the login shell and `$SHELL`.
+    private static let knownShellPaths: Set<String> = {
         var shells = Set<String>()
         setusershell()
         while let ptr = getusershell() {
-            let basename = shellBasename(String(cString: ptr))
-            if !basename.isEmpty { shells.insert(basename) }
+            shells.insert(String(cString: ptr))
         }
         endusershell()
 
-        if !loginShellBasename.isEmpty { shells.insert(loginShellBasename) }
-        if let envShell = ProcessInfo.processInfo.environment["SHELL"] {
-            let basename = shellBasename(envShell)
-            if !basename.isEmpty { shells.insert(basename) }
-        }
+        if let loginShell = getpwuid(getuid())?.pointee.pw_shell { shells.insert(String(cString: loginShell)) }
+        if let envShell = ProcessInfo.processInfo.environment["SHELL"] { shells.insert(envShell) }
         return shells
     }()
 

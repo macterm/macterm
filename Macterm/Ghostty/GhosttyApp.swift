@@ -306,16 +306,18 @@ final class GhosttyApp {
         let preview = themePreview
         themePreview = nil
         defer { preview?.free() }
+        // The window padding can be new here, and only here: the other
+        // updates give the same settings again. The app's update gives every
+        // surface the config too, so the hold starts before it.
+        let views = GhosttyTerminalNSView.allLiveViews()
+        let releases = views.map { $0.holdReadableGrid(padding: $0.sizeGatePadding) }
         ghostty_app_update_config(app, newConfig)
         // Also update each existing surface so changes take effect immediately
-        for view in GhosttyTerminalNSView.allLiveViews() {
+        for view in views {
             guard let surface = view.surface else { continue }
-            // The window padding can be new here, and only here: the other
-            // updates give the same settings again.
-            view.keepingReadableGrid(padding: view.sizeGatePadding) {
-                ghostty_surface_update_config(surface, view.isCursorDisabled ? newDisabledCursor ?? newConfig : newConfig)
-            }
+            ghostty_surface_update_config(surface, view.isCursorDisabled ? newDisabledCursor ?? newConfig : newConfig)
         }
+        releases.forEach { $0() }
         for view in PreviewSurfaceView.allLiveViews() {
             guard let surface = view.surface else { continue }
             ghostty_surface_update_config(surface, newConfig)

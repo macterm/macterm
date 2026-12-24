@@ -88,7 +88,7 @@ mouse-hide-while-typing = true
 
 The theme, the font, the font size and the window padding are settings of Macterm, in **Settings → Appearance → Terminal**. A line for one of these keys in your Ghostty config does nothing in Macterm. At the first launch, Macterm copies your values into these settings.
 
-A few Macterm defaults are different from the Ghostty defaults, for example `macos-option-as-alt`. Macterm also sets `tab-inherit-working-directory = false`, so new tabs open at the project root. A finished command shows a notification, the scrollback has no limit, and a close does not ask first. Macterm loads these defaults before your config, so a key that you set wins over them. `defaultsBody` in [`MactermConfig.swift`](https://github.com/macterm/macterm/blob/main/Macterm/Config/MactermConfig.swift) has the full list.
+A few Macterm defaults are different from the Ghostty defaults, for example `macos-option-as-alt`. Macterm also sets `tab-inherit-working-directory = false`, so new tabs open at the project root. A finished command shows a notification, the scrollback of a pane has a limit of 500 MB, and a close does not ask first. Macterm loads these defaults before your config, so a key that you set wins over them. `defaultsBody` in [`MactermConfig.swift`](https://github.com/macterm/macterm/blob/main/Macterm/Config/MactermConfig.swift) has the full list.
 
 Macterm has its own settings for window opacity, sidebar behavior, quick terminal size and keymaps. Open them with **Macterm → Settings**. The [configuration docs](https://macterm.thdxg.dev/docs/configuration) give the full order of precedence and the few window keys that Macterm overrides.
 
