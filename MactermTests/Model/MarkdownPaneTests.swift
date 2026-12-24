@@ -250,6 +250,9 @@ struct MarkdownPaneTests {
     func a_drawn_document_of_a_host_knows_its_host() async throws {
         let pane = Pane(projectPath: "preview-host.invalid:/src", projectID: UUID(), markdown: Self.file)
         defer { SurfaceRegistry.shared.destroySurfaces(of: pane) }
+        let host = SurfaceHost.window(UUID())
+        let surface = SurfaceRegistry.shared.surface(for: pane, in: host)
+        let document = try #require(surface.document)
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
             styleMask: .borderless,
@@ -259,8 +262,9 @@ struct MarkdownPaneTests {
         window.isReleasedWhenClosed = false
         defer { window.contentView = nil }
         window.contentView = NSHostingView(rootView: MarkdownPane(
-            pane: pane, focused: false, isZoomed: false, onFocus: {}, onSplitRequest: { _, _ in }, onZoomRequest: {}
-        ).environment(\.paneHost, .window(UUID())))
+            pane: pane, surface: surface, document: document, focused: false, isZoomed: false,
+            onFocus: {}, onSplitRequest: { _, _ in }, onZoomRequest: {}
+        ).environment(\.paneHost, host))
         window.contentView?.layoutSubtreeIfNeeded()
         #expect(try await MarkdownMediaTests.poll { pane.linkHost != nil })
         #expect(pane.linkHost === RemoteHosts.shared.host("preview-host.invalid"))
